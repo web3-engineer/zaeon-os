@@ -56,6 +56,10 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const msgsRef = useRef<MensagemWire[]>([]);
   msgsRef.current = msgs;
   const euId = eu?.id ?? null;
+  // o Pusher lê "quem sou eu" por ref: se fosse dependência do efeito, a conexão cairia e voltaria quando o `eu`
+  // chega (e o que chegasse nesse vão se perdia)
+  const euIdRef = useRef<string | null>(null);
+  euIdRef.current = euId;
 
   // ── carregar (tudo) e atualizar (só o que veio depois da última)
   const atualizarDesde = useCallback(async () => {
@@ -104,17 +108,17 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const ch = p.subscribe(canalChannel(id));
     ch.bind(EV_MENSAGEM, (m: AvisoMensagem) => {
       if (m.cortada) void atualizarDesde();
-      else setMsgs((atual) => chegouAoVivo(atual, m, euId));
+      else setMsgs((atual) => chegouAoVivo(atual, m, euIdRef.current));
       if (m.autorTipo === "agente") setAgenteDigitando(false);
       onMudou();
     });
     ch.bind(EV_DIGITANDO, (d: { estado: string }) => setAgenteDigitando(estaAtivo(normalizarEstado(d.estado))));
     ch.bind(EV_HUMANO_DIGITANDO, (d: { userId: string; nome: string }) => {
-      if (d?.userId && d.userId !== euId) setPessoaDigitando({ nome: d.nome || "Alguém", ate: Date.now() + TTL_DIGITANDO_MS });
+      if (d?.userId && d.userId !== euIdRef.current) setPessoaDigitando({ nome: d.nome || "Alguém", ate: Date.now() + TTL_DIGITANDO_MS });
     });
-    ch.bind(EV_LIDA, (d: { userId: string; lidoAte: string }) => { if (d?.userId && d.userId !== euId) setOutroLidoAte(d.lidoAte); });
+    ch.bind(EV_LIDA, (d: { userId: string; lidoAte: string }) => { if (d?.userId && d.userId !== euIdRef.current) setOutroLidoAte(d.lidoAte); });
     return () => { try { p.unsubscribe(canalChannel(id)); p.disconnect(); } catch { /* ignore */ } };
-  }, [id, euId, atualizarDesde, onMudou]);
+  }, [id, atualizarDesde, onMudou]);
 
   // "digitando…" de pessoa some sozinho
   useEffect(() => {

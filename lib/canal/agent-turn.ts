@@ -47,7 +47,9 @@ export type TurnoInput = {
 export type MsgRow = {
   id: string; canalId: string; autorTipo: string; autorId: string; texto: string; mencoes: string[]; createdAt: Date;
 };
-export type CanalRow = { id: string; ownerId: string; titulo: string; acesso: string; membros: string[]; agentes: string[]; dmCom?: string | null };
+export type CanalRow = { id: string; ownerId: string; titulo: string; acesso: string; membros: string[]; agentes: string[]; dmCom?: string | null;
+  /** Mensagens (P1): conversa 1:1 da pessoa com ESTE agente — sem passar a bola pra colega (lib/mensagens/dmAgente). */
+  dmAgente?: string | null };
 
 export type TurnoPrisma = {
   canal: { findUnique(a: { where: { id: string } }): Promise<CanalRow | null> };
@@ -161,10 +163,14 @@ export function blocoCanal(
 ): string {
   const saiu = new Set((opts.fora ?? []).map((f) => f.agentKey));
   const outros = colegas.filter((c) => c.agentKey !== agente.agentKey && !saiu.has(c.agentKey)).map((c) => `@${c.agentKey} (${c.nome})`);
-  const passa = opts.podePassar !== false;
+  // Mensagens (P1): na conversa 1:1 com o agente (estilo WhatsApp) não há colegas pra chamar — só a pessoa e ele.
+  const dm = !!canal.dmAgente;
+  const passa = !dm && opts.podePassar !== false;
   return [
-    "=== CANAL DE COWORKING ===",
-    `Canal: "${canal.titulo}". Você é ${agente.nome} e foi convocado(a) por @${agente.agentKey}.`,
+    dm ? "=== CONVERSA PRIVADA (MENSAGENS) ===" : "=== CANAL DE COWORKING ===",
+    dm
+      ? `Conversa 1 a 1 com a pessoa, estilo WhatsApp. Você é ${agente.nome}.`
+      : `Canal: "${canal.titulo}". Você é ${agente.nome} e foi convocado(a) por @${agente.agentKey}.`,
     humanos.length ? `Pessoas no canal: ${humanos.join(", ")}.` : "",
     outros.length ? `Outros agentes no canal: ${outros.join(", ")}.` : "",
     opts.fora?.length
@@ -356,7 +362,7 @@ export async function executarTurno(input: TurnoInput, deps: TurnoDeps): Promise
     void registrarUso(prisma, agente.agentKey, input.userId);
     // #396 (B): a resposta marcou um colega → ele responde sozinho em seguida (limite e regras em lib/canal/encadear).
     // Roda como "autonomo" pro teto de uso valer; um erro aqui nunca derruba a resposta que já saiu.
-    const proximo = deps.encadear
+    const proximo = deps.encadear && !canal.dmAgente
       ? proximoDaCadeia({ texto: row.texto, aliases, permitidos, eu: agente.agentKey, cadeia, jaNaCadeia: input.jaNaCadeia })
       : null;
     if (proximo && deps.encadear) {

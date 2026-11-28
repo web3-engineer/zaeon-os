@@ -226,6 +226,19 @@ describe("agent-turn · executarTurno", () => {
       expect(encadear).toHaveBeenCalledTimes(1);
     });
 
+    it("Mensagens (P1): na conversa 1:1 com um agente (dmAgente), a resposta que marca um colega NÃO o traz", async () => {
+      const m = pede();
+      const { prisma } = fakePrisma({ ...canal, agentes: ["aura"], dmAgente: "aura" }, [m]);
+      const encadear = vi.fn();
+      const gerar = vi.fn().mockResolvedValue("A parte clínica é com o **@Osler**.");
+      const r = await executarTurno({ canalId: CANAL, agentKey: "aura", userId: A, mensagemId: m.id }, { prisma, gerar, publicar: async () => {}, encadear });
+      expect(encadear).not.toHaveBeenCalled();
+      expect(r.ok && r.encadeado).toBeFalsy();
+      const ctx = JSON.stringify(gerar.mock.calls[0]![0]);
+      expect(ctx).toContain("Não chame outros agentes");
+      expect(ctx).not.toContain("CANAL DE COWORKING");
+    });
+
     it("sem @ na resposta → não encadeia", async () => {
       const m = pede();
       const { prisma } = fakePrisma(canal, [m]);

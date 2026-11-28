@@ -10,6 +10,16 @@ let celular = false;
 vi.mock("@/lib/ui/useIsMobile", () => ({ useIsMobile: () => celular, QUERY_MOBILE: "", QUERY_CELULAR: "", QUERY_CELULAR_DEITADO: "" }));
 vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: any) => <div>{text}</div> }));
 vi.mock("@/components/agents/AgentAvatar", () => ({ default: ({ nome }: any) => <span aria-hidden>{nome?.[0]}</span> }));
+// Pusher de mentira: conta quantas conexões a conversa abre
+const pusher = { criados: 0, desconectados: 0 };
+vi.mock("pusher-js", () => ({
+  default: class {
+    constructor() { pusher.criados++; }
+    subscribe() { return { bind() {} }; }
+    unsubscribe() {}
+    disconnect() { pusher.desconectados++; }
+  },
+}));
 
 import Mensagens from "./Mensagens";
 
@@ -29,13 +39,14 @@ let chamadas: { url: string; metodo: string; body?: any }[] = [];
 const resp = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
 
 beforeEach(() => {
-  celular = false; chamadas = [];
+  celular = false; chamadas = []; pusher.criados = 0; pusher.desconectados = 0;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const metodo = init?.method ?? "GET";
     chamadas.push({ url: String(url), metodo, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const u = String(url);
     if (u.startsWith("/api/mensagens/agente")) return resp(201, { canalId: CANAL_EX });
     if (u.startsWith("/api/mensagens")) return resp(200, lista);
+    if (u.includes("/mensagem")) return resp(201, { mensagem: { id: `m${Date.now()}${Math.random()}`, canalId: CANAL_EX, autorTipo: "humano", autorId: EU, texto: JSON.parse(String(init?.body)).texto, mencoes: [], createdAt: new Date().toISOString(), autorNome: "Eu", autorAvatar: null } });
     if (u.includes("/lida")) return resp(200, metodo === "GET" ? { leituras: [] } : { ok: true, lidoAte: new Date().toISOString() });
     if (u.startsWith(`/api/canal/${CANAL_EX}`)) return resp(200, detalhe(CANAL_EX, "Examiner"));
     if (u.startsWith(`/api/canal/${CANAL_GI}`)) return resp(200, { ...detalhe(CANAL_GI, "dm"), canal: { ...detalhe(CANAL_GI, "dm").canal, dmAgente: null, dmCom: GI } });
@@ -43,7 +54,7 @@ beforeEach(() => {
   }));
   Element.prototype.scrollIntoView = vi.fn();
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("<Mensagens />", () => {
   it("mostra as seções 'Seus agentes' e 'Conversas' com o selo de não lidas", async () => {
@@ -80,4 +91,33 @@ describe("<Mensagens />", () => {
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(await screen.findByPlaceholderText("Buscar conversa")).toBeTruthy();
   });
+});
+
+describe("<Mensagens /> · tempo real e carga", () => {
+  it("abrir uma conversa liga o Pusher UMA vez (sem cair e reconectar quando o 'eu' chega)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PUSHER_KEY", "k"); vi.stubEnv("NEXT_PUBLIC_PUSHER_CLUSTER", "sa1");
+    render(<Mensagens />);
+    fireEvent.click(await screen.findByRole("button", { name: /Giulia/ }));
+    await screen.findByPlaceholderText("Mensagem");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(pusher.criados).toBe(1);
+    expect(pusher.desconectados).toBe(0);
+  });
+  it("várias mensagens seguidas recarregam a lista uma vez só (não uma por mensagem)", async () => {
+    render(<Mensagens />);
+    fireEvent.click(await screen.findByRole("button", { name: /Examiner/ }));
+    const campo = await screen.findByPlaceholderText("Mensagem");
+    await waitFor(() => expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_EX}`) && c.metodo === "GET")).toBe(true));
+    await new Promise((r) => setTimeout(r, 30));
+    const listas = () => chamadas.filter((c) => c.url === "/api/mensagens" && c.metodo === "GET").length;
+    const antes = listas();
+    for (const t of ["um", "dois", "três"]) {
+      fireEvent.change(campo, { target: { value: t } });
+      fireEvent.keyDown(campo, { key: "Enter" });
+      await waitFor(() => expect(chamadas.filter((c) => c.url.endsWith("/mensagem")).length).toBeGreaterThan(0));
+    }
+    await waitFor(() => expect(chamadas.filter((c) => c.url.endsWith("/mensagem")).length).toBe(3));
+    await new Promise((r) => setTimeout(r, 1700));
+    expect(listas() - antes).toBe(1);
+  }, 8000);
 });

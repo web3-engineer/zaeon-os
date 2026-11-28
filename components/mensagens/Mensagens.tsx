@@ -5,7 +5,7 @@
  * também volta: useFecharNoVoltar). Tudo nos canais do Escritório (lib/mensagens/*, /api/mensagens).
  * `inicial` abre direto numa conversa (o P2 usa pra "Pedir um estudo" com a mensagem já escrita).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
 import { ConvidarForm } from "@/components/office/ConvitesEscritorio";
@@ -17,6 +17,7 @@ import { TXT_2, TXT_MUDO, VIDRO_PAINEL, VIDRO_POPOVER_SOLIDO } from "@/lib/canal
 
 const H = { "Content-Type": "application/json" };
 const POLL_LISTA_MS = 20_000;
+const ESPERA_RECARREGAR_MS = 1_500;
 type Lista = { agentes: ItemLista[]; conversas: ItemLista[] };
 
 export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; canalId?: string; texto?: string } }) {
@@ -78,7 +79,13 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     const zera = (xs: ItemLista[]) => xs.map((i) => (i.id === canalId ? { ...i, naoLidas: 0 } : i));
     setLista((l) => ({ agentes: zera(l.agentes), conversas: zera(l.conversas) }));
   }, []);
-  const aoMudar = useCallback(() => { void carregar(); }, [carregar]);
+  // chegou/saiu mensagem → recarrega a lista, mas UMA vez por rajada (não uma consulta por mensagem)
+  const mudouRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const aoMudar = useCallback(() => {
+    if (mudouRef.current) clearTimeout(mudouRef.current);
+    mudouRef.current = setTimeout(() => { mudouRef.current = null; void carregar(); }, ESPERA_RECARREGAR_MS);
+  }, [carregar]);
+  useEffect(() => () => { if (mudouRef.current) clearTimeout(mudouRef.current); }, []);
 
   const enviarConvite = useCallback(async (para: string): Promise<{ ok: boolean; msg: string }> => {
     try {

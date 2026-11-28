@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const A = "a".repeat(24), B = "b".repeat(24);
-const state: { user: any; canais: any[]; msgs: any[]; leituras: any[]; criados: any[] } = { user: null, canais: [], msgs: [], leituras: [], criados: [] };
+const state: { user: any; canais: any[]; msgs: any[]; leituras: any[]; criados: any[]; apagados: string[]; findFirsts: number } = { user: null, canais: [], msgs: [], leituras: [], criados: [], apagados: [], findFirsts: 0 };
 
 vi.mock("@/lib/canal/server", () => ({
   sessaoUsuario: async () => state.user,
@@ -17,10 +17,15 @@ vi.mock("@/lib/canal/server", () => ({
         return state.canais;
       },
       create: async ({ data }: any) => { const r = { id: `novo${state.criados.length}`, createdAt: new Date(), updatedAt: new Date(), dmCom: null, ...data }; state.criados.push(r); state.canais.push(r); return r; },
+      delete: async ({ where }: any) => { state.apagados.push(where.id); state.canais = state.canais.filter((c) => c.id !== where.id); return {}; },
     },
-    canalLeitura: { findMany: async () => state.leituras },
+    canalLeitura: {
+      findMany: async ({ where }: any) => state.leituras.filter((l) => l.userId === where.userId && (!where.canalId?.in || where.canalId.in.includes(l.canalId))),
+      count: async ({ where }: any) => state.leituras.filter((l) => l.userId === where.userId).length,
+      createMany: async ({ data }: any) => { state.leituras.push(...data); return { count: data.length }; },
+    },
     canalMensagem: {
-      findFirst: async ({ where }: any) => state.msgs.filter((m) => m.canalId === where.canalId).sort((x, y) => y.createdAt - x.createdAt)[0] ?? null,
+      findFirst: async ({ where }: any) => (state.findFirsts++, state.msgs).filter((m) => m.canalId === where.canalId).sort((x, y) => y.createdAt - x.createdAt)[0] ?? null,
       count: async ({ where }: any) => state.msgs.filter((m) => m.canalId === where.canalId && m.autorId !== where.autorId.not && m.autorTipo !== "sistema" && (!where.createdAt || m.createdAt > where.createdAt.gt)).length,
     },
   },
@@ -36,7 +41,9 @@ const t = (iso: string) => new Date(iso);
 
 beforeEach(() => {
   vi.stubEnv("MENSAGENS", "1");
-  state.user = user(A); state.criados = []; state.leituras = [];
+  state.user = user(A); state.criados = []; state.apagados = []; state.findFirsts = 0;
+  // um cursor em OUTRA conversa = a pessoa já usou as Mensagens (não é a primeira vez)
+  state.leituras = [{ canalId: "outro", userId: A, lidoAte: t("2026-01-01T00:00:00Z") }];
   state.canais = [
     { id: "p1", ownerId: A, titulo: "dm", acesso: "privado", membros: [], agentes: [], dmCom: B, dmAgente: null, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-28T10:00:00Z") },
     { id: "x9", ownerId: B, titulo: "alheio", acesso: "privado", membros: [], agentes: [], dmCom: null, dmAgente: null, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-28T10:00:00Z") },
@@ -63,10 +70,26 @@ describe("GET /api/mensagens", () => {
     expect(j.conversas[0]).toMatchObject({ titulo: "Giulia", naoLidas: 2, ultima: { texto: "sim", autorNome: "Você" } });
   });
   it("com cursor de leitura só conta o que veio depois", async () => {
-    state.leituras = [{ canalId: "p1", userId: A, lidoAte: t("2026-11-28T10:00:30Z") }];
+    state.leituras.push({ canalId: "p1", userId: A, lidoAte: t("2026-11-28T10:00:30Z") });
     expect((await (await get()).json()).conversas[0].naoLidas).toBe(1);
   });
-  it("?resumo=1 → só o total de não lidas", async () => {
+  it("?resumo=1 → só o total de não lidas, sem buscar a última mensagem de cada conversa", async () => {
+    expect(await (await get("?resumo=1")).json()).toEqual({ naoLidas: 2 });
+    expect(state.findFirsts).toBe(0);
+  });
+  it("primeira vez nas Mensagens (nenhum cursor): o histórico antigo NÃO vira não lido — os cursores nascem agora", async () => {
+    state.leituras = [];
+    const j = await (await get()).json();
+    expect(j.conversas[0].naoLidas).toBe(0);
+    expect(state.leituras.map((l) => [l.canalId, l.userId])).toEqual([["p1", A]]);
+    expect(await (await get("?resumo=1")).json()).toEqual({ naoLidas: 0 });
+  });
+  it("conversa de agente duplicada (corrida entre abas): a escondida não conta no selo", async () => {
+    state.canais.push(
+      { id: "ag1", ownerId: A, titulo: "Aura", acesso: "privado", membros: [], agentes: ["aura"], dmCom: null, dmAgente: "aura", createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-01T00:00:00Z") },
+      { id: "ag2", ownerId: A, titulo: "Aura", acesso: "privado", membros: [], agentes: ["aura"], dmCom: null, dmAgente: "aura", createdAt: t("2026-11-02T00:00:00Z"), updatedAt: t("2026-11-02T00:00:00Z") },
+    );
+    state.msgs.push({ canalId: "ag2", autorTipo: "agente", autorId: "aura", texto: "oi", createdAt: t("2026-11-28T12:00:00Z") });
     expect(await (await get("?resumo=1")).json()).toEqual({ naoLidas: 2 });
   });
 });
@@ -78,6 +101,17 @@ describe("POST /api/mensagens/agente", () => {
     expect(r1.canalId).toBe(r2.canalId);
     expect(state.criados).toHaveLength(1);
     expect(state.criados[0]).toMatchObject({ ownerId: A, titulo: "Examiner", acesso: "privado", membros: [], agentes: ["examiner"], dmAgente: "examiner" });
+  });
+  it("corrida: outra aba criou antes → apaga a minha e devolve a mais antiga", async () => {
+    const velha = { id: "velha", ownerId: A, titulo: "Examiner", acesso: "privado", membros: [], agentes: ["examiner"], dmCom: null, dmAgente: "examiner", createdAt: t("2026-01-01T00:00:00Z"), updatedAt: t("2026-01-01T00:00:00Z") };
+    let primeira = true;
+    const { prisma } = await import("@/lib/canal/server") as any;
+    const orig = prisma.canal.findMany;
+    // a 1ª busca não vê nada (a outra aba ainda não gravou); depois a velha aparece
+    prisma.canal.findMany = async (a: any) => { if (primeira) { primeira = false; return []; } state.canais.push(velha); prisma.canal.findMany = orig; return orig(a); };
+    const j = await (await abrir("examiner")).json();
+    expect(j.canalId).toBe("velha");
+    expect(state.apagados).toEqual(["novo0"]);
   });
   it("agente que a pessoa não pode chamar → 400", async () => {
     expect((await abrir("hacker")).status).toBe(400);

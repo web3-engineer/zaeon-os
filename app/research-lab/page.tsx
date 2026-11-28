@@ -195,7 +195,7 @@ import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, pedeFoco, pedeTablet, pedeTutor
 import { instalarMonitorIA } from "@/lib/ui/monitorIA";
 import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
-import { useMensagensResumo } from "@/lib/mensagens/useMensagensResumo";
+import { useMensagensResumo, abaMensagensBarrada } from "@/lib/mensagens/useMensagensResumo";
 import { textoSelo } from "@/components/mensagens/ListaConversas";
 import PublicarPesquisa from "@/components/estudos/PublicarPesquisa";
 import { unifiedResearchRoom, resolveLabTab, isSubTab, projetosOn, type LabTab, type ResearchSubTab } from "@/lib/research/unifiedRoom";
@@ -785,6 +785,10 @@ export default function HomeworkPage({
   })();
   const [activeTab, setActiveTabRaw] = useState<LabTab>(initialNav.tab);
   const mensagensResumo = useMensagensResumo();
+  // ?tab=mensagens (link, aba lembrada) com a flag desligada → volta pra Sala de Estudos em vez de uma tela vazia
+  useEffect(() => {
+    if (abaMensagensBarrada(activeTab, mensagensResumo)) setActiveTabRaw("sala-de-estudos");
+  }, [activeTab, mensagensResumo]);
   // #427: perfil de OUTRA pessoa aberto pelo "Ver perfil" do escritório (null = o seu)
   const [perfilVisitado, setPerfilVisitado] = useState<string | null>(null);
   // Sub-aba da Sala de Pesquisa unificada. Sem pedido explícito → a última usada → Chat.
@@ -3485,7 +3489,7 @@ export default function HomeworkPage({
             </div>
           )}
 
-          {activeTab === "mensagens" && (
+          {activeTab === "mensagens" && mensagensResumo.ligado && (
             <div className="w-full h-full">
               <Mensagens />
             </div>

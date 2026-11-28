@@ -63,3 +63,16 @@ describe("montarLista", () => {
     expect(r.agentes.find((a) => a.chave === "medicina")).toMatchObject({ id: "x", titulo: "Osler" });
   });
 });
+
+describe("semDuplicadas", () => {
+  it("fica só a conversa mais antiga de cada agente; as outras conversas passam intactas", async () => {
+    const { semDuplicadas } = await import("./lista");
+    const r = semDuplicadas([
+      canal({ id: "nova", dmAgente: "aura", createdAt: d("2026-11-02T00:00:00Z") }),
+      canal({ id: "g" }),
+      canal({ id: "velha", dmAgente: "aura", createdAt: d("2026-11-01T00:00:00Z") }),
+      canal({ id: "ex", dmAgente: "examiner" }),
+    ]);
+    expect(r.map((c) => c.id)).toEqual(["g", "velha", "ex"]);
+  });
+});

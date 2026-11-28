@@ -21,6 +21,18 @@ export type AgenteLinha = { agentKey: string; nome: string; avatarUrl: string | 
 export type PessoaLinha = { nome: string; avatar: string | null };
 
 export const PREVIA_MAX = 120;
+
+/** Corrida entre abas pode criar duas conversas com o mesmo agente: fica só a mais ANTIGA (a lista, o selo e o
+ *  /api/mensagens/agente concordam). Mantém a ordem das demais. */
+export function semDuplicadas<C extends { id: string; dmAgente?: string | null; createdAt: Date }>(canais: readonly C[]): C[] {
+  const velha = new Map<string, C>();
+  for (const c of canais) {
+    if (!c.dmAgente) continue;
+    const ja = velha.get(c.dmAgente);
+    if (!ja || c.createdAt.getTime() < ja.createdAt.getTime()) velha.set(c.dmAgente, c);
+  }
+  return canais.filter((c) => !c.dmAgente || velha.get(c.dmAgente) === c);
+}
 const previa = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, PREVIA_MAX);
 
 export function montarLista(e: {
