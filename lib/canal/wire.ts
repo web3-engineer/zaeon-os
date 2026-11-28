@@ -28,6 +28,8 @@ export function canalIdDePrivado(channelName: string): string | null {
 }
 /** #468: alguém foi tirado do escritório (payload { userId }) — a tela DELA para de ouvir o canal na hora. */
 export const EV_REMOVIDO = "membro-removido";
+/** Mensagens (P1): alguém leu a conversa privada (payload { userId, lidoAte ISO }) → os ✓✓ do outro lado acendem. */
+export const EV_LIDA = "lida";
 
 export type MensagemWire = {
   id: string;
