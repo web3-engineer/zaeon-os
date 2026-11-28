@@ -13,14 +13,21 @@ import { exigirPedidos } from "@/lib/pedidos/flags";
 import { mensagensOn } from "@/lib/mensagens/flags";
 import { MAX_PEDIDOS, paraCartao } from "@/lib/pedidos/pedidos";
 import { nomeDaQuest } from "@/lib/pedidos/quests";
+import { SLUG_PEDIDO } from "@/lib/pedidos/bloco";
 
-export async function GET() {
+export async function GET(req: Request) {
   const off = exigirPedidos(); if (off) return off;
   const u = await sessaoUsuario().catch(() => null);
   const linhas = await prisma.pedidoEstudo.findMany({ where: { status: "aberto" }, orderBy: { criadoEm: "desc" }, take: 200 });
   const ordem = [...linhas]
     .sort((a, b) => b.apoiadores.length - a.apoiadores.length || +b.criadoEm - +a.criadoEm)
     .slice(0, MAX_PEDIDOS);
+  // ?pedido=<slug> (o link do cartão no chat): se está aberto e ficou fora da lista, entra no fim — o card do link aparece
+  const noLink = new URL(req.url).searchParams.get("pedido");
+  if (noLink && SLUG_PEDIDO.test(noLink) && !ordem.some((p) => p.slug === noLink)) {
+    const p = await prisma.pedidoEstudo.findUnique({ where: { slug: noLink } }).catch(() => null);
+    if (p && p.status === "aberto") ordem.push(p);
+  }
   const gente = await pessoas(ordem.map((p) => p.autorId));
   return NextResponse.json({
     pedidos: ordem.map((p) => ({
@@ -28,5 +35,6 @@ export async function GET() {
       apoiando: !!u && (p.autorId === u.id || p.apoiadores.includes(u.id)),
     })),
     podePedirNoChat: !!u && mensagensOn(),
+    podeApoiar: !!u,
   }, { headers: { "Cache-Control": "no-store" } });
 }

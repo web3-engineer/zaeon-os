@@ -32,11 +32,11 @@ export function pedeEstudo(texto: string): boolean {
     || /\b(quero|queria|gostaria de|preciso de) (um |uma )(novo |nova )?(estudo|pesquisa) (sobre|de|em|a respeito)\b/.test(t);
 }
 
-/** O tema do pedido: o que vem depois de "estudo sobre/de/em"; sem isso, a frase toda. A descrição é a frase. */
+/** O tema do pedido: o que vem depois de "estudo sobre/de/em". Sem tema na frase → titulo "" (o agente pergunta). */
 export function temaDoPedido(objetivo: string): { titulo: string; descricao: string } {
   const descricao = objetivo.trim();
   const m = /\b(?:estudo|pesquisa)\s+(?:sobre|de|em|a respeito de)\s+(.+)$/i.exec(descricao);
-  const titulo = (m?.[1] ?? descricao).replace(/[\s.!?;:,]+$/, "").trim().slice(0, LIMITES.titulo);
+  const titulo = (m?.[1] ?? "").replace(/[\s.!?;:,]+$/, "").trim().slice(0, LIMITES.titulo);
   return { titulo, descricao };
 }
 

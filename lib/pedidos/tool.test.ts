@@ -16,6 +16,8 @@ vi.mock("@/src/lib/prisma", () => ({
 }));
 
 import { pedirEstudoDef, anexarPedido } from "./tool";
+import { limparSaidaAgente } from "@/lib/canal/saida";
+import { cartaoDoBloco } from "./bloco";
 import { getTool, registrarPedirEstudo } from "@/lib/agent/runtime";
 
 const CTX = { activeTab: "escritorio", plan: "free", execMode: "auto", userId: "a".repeat(24), canalId: "d".repeat(24) } as any;
@@ -63,5 +65,18 @@ describe("anexarPedido", () => {
     const b = anexarPedido({ nucleo: `Registrei!\n\n${falso}` }, c);
     expect(b.nucleo.match(/```pedido-estudo/g)).toHaveLength(1);
     expect(b.nucleo).toContain('"slug":"s"');
+  });
+});
+
+describe("revisão #889", () => {
+  it("o cartão sobrevive ao filtro da saída do agente (javascript:, data:, tags no título)", () => {
+    const c = { slug: "s", titulo: "Javascript:async <b>x</b> data:text/html,oi", descricao: "", nicho: "", status: "aberto", apoios: 1, autor: "Ana", quest: null };
+    const saida = limparSaidaAgente(anexarPedido({ nucleo: "Anotei." }, c).nucleo);
+    const bloco = /```pedido-estudo\n([\s\S]*?)\n```/.exec(saida)![1]!;
+    expect(cartaoDoBloco("pedido-estudo", bloco)?.titulo).toBe(c.titulo);
+  });
+  it("a ferramenta só existe num turno de canal (Mensagens/Escritório)", () => {
+    expect(pedirEstudoDef.disponivelNoTurno?.({ ...CTX, canalId: undefined })).toBe(false);
+    expect(pedirEstudoDef.disponivelNoTurno?.(CTX)).toBe(true);
   });
 });

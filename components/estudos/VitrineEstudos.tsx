@@ -91,8 +91,8 @@ export default function VitrineEstudos() {
     const [busca, setBusca] = useState("");
     const [verConectados, setVerConectados] = useState(false);
     // P2: a aba Pedidos (só aparece com PEDIDOS_ESTUDO ligada: o GET responde 200). ?pedido=<slug> abre nela.
-    const pedidos = usePedidosVitrine();
     const [pedidoNoLink] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("pedido")));
+    const pedidos = usePedidosVitrine(pedidoNoLink);
     const [verPedidos, setVerPedidos] = useState(false);
     useEffect(() => { if (pedidos.ligado && pedidoNoLink) setVerPedidos(true); }, [pedidos.ligado, pedidoNoLink]);
     const plugados = usePluginsChat();

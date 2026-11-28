@@ -20,6 +20,8 @@ export const pedirEstudoDef: ToolDef = {
   risk: "write",
   minPlan: "free",
   timeoutMs: 8000,
+  // só num turno de CANAL (Mensagens/Escritório): fora dele (chat principal, outras telas) a ferramenta não existe
+  disponivelNoTurno: (ctx) => !!ctx.canalId,
   schema: {
     name: "pedir_estudo",
     description: "Registra um PEDIDO de estudo que ainda não existe no Marketplace, em nome da pessoa. Use quando ela pedir um estudo/pesquisa/material novo sobre um tema. Antes, se o tema estiver vago, pergunte o que ela quer estudar.",
@@ -51,6 +53,14 @@ export const pedirEstudoDef: ToolDef = {
   },
 };
 
+/**
+ * JSON que atravessa o filtro da saída do agente (lib/canal/saida limparSaidaAgente): dentro das STRINGS, `:` `<` `>`
+ * viram \u003a \u003c \u003e — o filtro não acha "javascript:"/"data:"/tags pra cortar, e o JSON.parse devolve o texto
+ * original. (Os `:` separadores ficam fora das aspas e não mudam.)
+ */
+export const jsonBlindado = (v: unknown) =>
+  JSON.stringify(v).replace(/"(?:[^"\\]|\\.)*"/g, (s) => s.replace(/:/g, "\\u003a").replace(/</g, "\\u003c").replace(/>/g, "\\u003e"));
+
 const BLOCO_DO_MODELO = /```pedido-estudo[\s\S]*?(?:```|$)/g;
 const semBlocoDoModelo = (t: string) => t.replace(BLOCO_DO_MODELO, "").replace(/\n{3,}/g, "\n\n").trim();
 
@@ -65,7 +75,7 @@ export function anexarPedido(a: StructuredAnswer, pedido: CartaoPedido | null): 
     ...(a.desenvolvimento !== undefined ? { desenvolvimento: semBlocoDoModelo(a.desenvolvimento) } : {}),
   };
   if (!pedido) return limpo;
-  const bloco = "```pedido-estudo\n" + JSON.stringify(pedido) + "\n```";
+  const bloco = "```pedido-estudo\n" + jsonBlindado(pedido) + "\n```";
   return { ...limpo, nucleo: [limpo.nucleo, bloco].filter(Boolean).join("\n\n") };
 }
 

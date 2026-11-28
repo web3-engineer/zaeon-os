@@ -135,3 +135,24 @@ describe("<Mensagens /> · abrir de outra tela (P2)", () => {
     expect(((await screen.findByPlaceholderText("Mensagem")) as HTMLTextAreaElement).value).toBe("");
   });
 });
+
+describe("revisão #889 · a escolha da pessoa vence a abertura automática", () => {
+  it("abertura automática lenta + a pessoa toca em outra conversa → fica a que ela tocou", async () => {
+    let soltar!: () => void;
+    let pediuAgente = false;
+    const lenta = new Promise<void>((r) => { soltar = r; });
+    const base = (globalThis.fetch as any).getMockImplementation();
+    (globalThis.fetch as any).mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith("/api/mensagens/agente")) { pediuAgente = true; await lenta; }
+      return base(url, init);
+    });
+    sessionStorage.setItem("zaeon.mensagens.abrir", JSON.stringify({ agentKey: "aura", texto: "Quero pedir um estudo sobre " }));
+    render(<Mensagens />);
+    await waitFor(() => expect(pediuAgente).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: /Giulia/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_GI}`))).toBe(true));
+    soltar();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_EX}`))).toBe(false);
+  });
+});

@@ -53,7 +53,10 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     return () => clearInterval(t);
   }, [carregar]);
 
+  // a escolha MAIS NOVA vence: uma abertura que ainda espera a rede (a automática, por ex.) não passa por cima
+  const escolha = useRef(0);
   const abrir = useCallback(async (item: ItemLista, manterTexto = false) => {
+    const minha = ++escolha.current;
     setErro(null);
     if (!manterTexto) setTextoInicial(undefined);   // o texto pré-escrito é só da conversa pedida, não das próximas
     if (item.id) { setAberta({ ...item, id: item.id }); return; }
@@ -62,6 +65,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
       const r = await fetch("/api/mensagens/agente", { method: "POST", headers: H, body: JSON.stringify({ agentKey: item.chave }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.canalId) throw new Error(j?.error || `status ${r.status}`);
+      if (minha !== escolha.current) return;   // a pessoa já escolheu outra conversa
       setAberta({ ...item, id: j.canalId });
       void carregar();
     } catch (e) {

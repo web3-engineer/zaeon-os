@@ -38,10 +38,25 @@ export type ResultadoCriar =
   | { ok: true; pedido: PedidoRow; resultado: "criado" | "juntou" | "ja_era_seu" }
   | { ok: false; erro: string; code: "invalido" | "limite" };
 
+const comSufixo = (base: string) => `${base.slice(0, 54)}-${Math.random().toString(36).slice(2, 7).padEnd(5, "0")}`;
+
 async function slugLivre(db: DbPedidos, titulo: string): Promise<string> {
   const base = slugify(titulo);
   if (!(await db.pedidoEstudo.findUnique({ where: { slug: base } }))) return base;
-  return `${base.slice(0, 54)}-${Math.random().toString(36).slice(2, 7).padEnd(5, "0")}`;
+  return comSufixo(base);
+}
+
+/** slug único: se outra criação gravou o mesmo slug no meio-tempo (P2002), tenta de novo com sufixo (até 3 vezes). */
+async function criarComSlug(db: DbPedidos, titulo: string, data: Record<string, unknown>): Promise<PedidoRow> {
+  let slug = await slugLivre(db, titulo);
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      return await db.pedidoEstudo.create({ data: { ...data, slug } });
+    } catch (e) {
+      if ((e as { code?: string })?.code !== "P2002" || tentativa >= 2) throw e;
+      slug = comSufixo(slugify(titulo));
+    }
+  }
 }
 
 export async function criarPedido(db: DbPedidos, e: {
@@ -57,19 +72,18 @@ export async function criarPedido(db: DbPedidos, e: {
   if (aberto) {
     if (aberto.autorId === e.userId || aberto.apoiadores.includes(e.userId)) return { ok: true, pedido: aberto, resultado: "ja_era_seu" };
     await entrarComoApoio(db, aberto.id, e.userId);
-    const pedido = (await db.pedidoEstudo.findUnique({ where: { slug: aberto.slug } })) ?? aberto;
-    return { ok: true, pedido, resultado: "juntou" };
+    const depois = await db.pedidoEstudo.findUnique({ where: { slug: aberto.slug } });
+    // gravou (ou outra aba gravou o mesmo apoio) → juntou; se o pedido FECHOU no meio-tempo, segue e cria um novo
+    if (depois && depois.status === "aberto" && depois.apoiadores.includes(e.userId)) return { ok: true, pedido: depois, resultado: "juntou" };
   }
 
   const hoje = await db.pedidoEstudo.count({ where: { autorId: e.userId, criadoEm: { gte: new Date(agora.getTime() - DIA_MS) } } });
   if (hoje >= LIMITE_DIA) return { ok: false, code: "limite", erro: ERRO_LIMITE };
 
-  const pedido = await db.pedidoEstudo.create({
-    data: {
-      slug: await slugLivre(db, titulo), chave, autorId: e.userId, titulo, descricao, nicho, tags,
+  const pedido = await criarComSlug(db, titulo, {
+      chave, autorId: e.userId, titulo, descricao, nicho, tags,
       cursoId: cursoDoTema(`${titulo} ${tags.join(" ")}`, e.quests ?? QUESTS),
       origem: e.canalId ? "chat" : "vitrine", ...(e.canalId ? { canalId: e.canalId } : {}), criadoEm: agora,
-    },
   });
   return { ok: true, pedido, resultado: "criado" };
 }
@@ -81,6 +95,8 @@ export async function apoiar(db: DbPedidos, slug: string, userId: string):
   if (p.status !== "aberto") return { ok: false, code: "fechado" };
   if (p.autorId === userId || p.apoiadores.includes(userId)) return { ok: true, apoios: p.apoiadores.length + 1, apoiando: true };
   await entrarComoApoio(db, p.id, userId);
-  const depois = (await db.pedidoEstudo.findUnique({ where: { slug } })) ?? p;
+  const depois = await db.pedidoEstudo.findUnique({ where: { slug } });
+  // a escrita condicional não pegou e o pedido fechou no meio-tempo → não diz "apoiando" sem ter gravado
+  if (!depois || depois.status !== "aberto" || !depois.apoiadores.includes(userId)) return { ok: false, code: "fechado" };
   return { ok: true, apoios: new Set(depois.apoiadores).size + 1, apoiando: true };
 }

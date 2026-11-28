@@ -8,7 +8,7 @@ import { pedeEstudo, temaDoPedido } from "@/lib/pedidos/pedidos";
 
 afterEach(() => vi.unstubAllEnvs());
 
-const ctx: ToolContext = { activeTab: "escritorio", plan: "free", execMode: "auto" };
+const ctx: ToolContext = { activeTab: "escritorio", plan: "free", execMode: "auto", canalId: "d".repeat(24) };
 const CARTAO = { slug: "solana-basico", titulo: "Solana básico", descricao: "", nicho: "", status: "aberto", apoios: 1, autor: "Ana", quest: null };
 
 describe("harness × pedir_estudo", () => {
@@ -32,6 +32,7 @@ describe("roteamento: pedir um estudo vai PELO CÓDIGO até a ferramenta (não d
     expect(pedeEstudo("faz um pedido de estudo de zk proofs")).toBe(true);
     expect(pedeEstudo("o que é um estudo de caso?")).toBe(false);
     expect(temaDoPedido("Quero pedir um estudo sobre Solana do zero.")).toEqual({ titulo: "Solana do zero", descricao: "Quero pedir um estudo sobre Solana do zero." });
+    expect(temaDoPedido("faz um pedido de estudo").titulo).toBe("");
   });
   it("com a flag ligada, a heurística manda pra intenção pedir_estudo; desligada, não", () => {
     vi.stubEnv("PEDIDOS_ESTUDO", "1");
@@ -75,7 +76,33 @@ describe("flag desligada: nenhum caminho do roteador cai em pedir_estudo", () =>
     const { classify } = await import("./router");
     vi.doMock("@/lib/scholar/gemini", () => ({ geminiJson: async () => ({ intent: "pedir_estudo", kind: null }) }));
     const r = await classify("me ajuda com isso aqui por favor agora", {});
-    expect(r.intent).not.toBe("pedir_estudo");
+    expect(r.intent).toBe("conversa");
     vi.doUnmock("@/lib/scholar/gemini");
+  });
+});
+
+describe("revisão #889 · onde e quando a ferramenta roda", () => {
+  const sem = (ctxTurno: ToolContext, gen?: any) => {
+    const runToolImpl = vi.fn(async () => ({ ok: true, findings: [], provenance: {} }));
+    const genJson = gen ?? vi.fn(async (system: string): Promise<any> => (/reasoning/i.test(system) ? { reasoning: "R" } : { nucleo: "Sobre o que você quer o estudo?" }));
+    const d = buildHarnessDeps(ctxTurno, { genJson, runToolImpl: runToolImpl as any, retryDelayMs: 0 });
+    d.classify = async (o: string) => classifyHeuristic(o, {}) as any;
+    return { d, runToolImpl, genJson };
+  };
+  it("pedido VAGO ('faz um pedido de estudo') → não grava nada; o rascunho pergunta o tema", async () => {
+    vi.stubEnv("PEDIDOS_ESTUDO", "1");
+    const { d, runToolImpl, genJson } = sem(ctx);
+    await runTrajectoryTraced("faz um pedido de estudo", ctx, d);
+    expect(runToolImpl).not.toHaveBeenCalledWith("pedir_estudo", expect.anything(), expect.anything(), expect.anything());
+    const sys = (genJson.mock.calls as any[]).map((c) => String(c[0])).find((x) => x.includes("PEDIDO DE ESTUDO"));
+    expect(sys).toMatch(/pergunte o que ela quer estudar/);
+  });
+  it("fora de um canal (chat principal, outras telas) → nem roteia pra pedir_estudo nem chama a ferramenta", async () => {
+    vi.stubEnv("PEDIDOS_ESTUDO", "1");
+    const fora: ToolContext = { activeTab: "estudos", plan: "free", execMode: "auto" };
+    const { d, runToolImpl } = sem(fora);
+    d.classify = buildHarnessDeps(fora, { genJson: vi.fn() as any, runToolImpl: runToolImpl as any }).classify;
+    const r = await d.classify("quero pedir um estudo sobre Solana", fora);
+    expect(r.intent).not.toBe("pedir_estudo");
   });
 });

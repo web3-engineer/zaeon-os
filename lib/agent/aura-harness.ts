@@ -41,6 +41,7 @@ import { graficosDoTurno } from "@/lib/agent/graficosDoTurno";
 import { blocoDeFontes, fontesCitadas, fontesDoTurno } from "@/lib/documento/fontes";
 import { normalizeStudioKind } from "@/lib/agent/tools";
 import type { StructuredAnswer, Source, IntentId, Issue } from "@/lib/agent/contracts";
+import { INTENTS } from "@/lib/agent/contracts";
 import { artefatoDeAprender, pedeAula, pedeEngenhariaReversa, DIRETRIZ_ENGENHARIA_REVERSA } from "@/lib/agent/aprender";
 import { DIRETRIZ_MATEMATICA, pedeGraficoDeDados } from "@/lib/agent/matematica";
 import { blocoDoCampoGrafico } from "@/lib/chat/graficoDados";
@@ -672,7 +673,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
 
   return {
     async classify(objective, c) {
-      const r = await classify(objective, c);
+      let r = await classify(objective, c);
+      // P2: pedir_estudo só num turno de CANAL (onde a ferramenta existe); fora dele, conversa normal
+      if (r.intent === "pedir_estudo" && !(c as ToolContext).canalId) r = { ...r, intent: "conversa", mode: INTENTS.conversa.mode };
       // `quick` PULA o plan() inteiro (trajectory.ts:244: draft direto). Com um link colado, o
       // caminho rápido jamais leria a página — "resume isso: <url>" tem 3 palavras e cairia em
       // `duvida_rapida`. Sobe um degrau SÓ quando a tool existe e há endereço público de verdade.
@@ -695,7 +698,12 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // arte" precisa das duas coisas, e cortar a busca aqui seria um palpite de qualidade.)
       const dosAnexos = passosDeAnexo(ctx);
       // P2 · pedido de estudo: a ferramenta vai PELO CÓDIGO, com o tema tirado da frase (o modelo não precisa escolher)
-      if (st.intent === "pedir_estudo") return [{ tool: "pedir_estudo", args: temaDoPedido(st.objective) }];
+      if (st.intent === "pedir_estudo") {
+        const tema = temaDoPedido(st.objective);
+        // sem tema na frase ("faz um pedido de estudo") NÃO grava nada: o rascunho pergunta o que a pessoa quer estudar
+        if (!tema.titulo) { erroPedido = "A pessoa não disse o tema do estudo."; return []; }
+        return [{ tool: "pedir_estudo", args: tema }];
+      }
       if (st.intent === "gerar_artefato") {
         return [...dosAnexos, ...daWeb, { tool: "studio_generate", args: { kind: pickStudioKind(st.objective), topic: st.objective } }];
       }

@@ -11,23 +11,24 @@ import { pedirAberturaDeConversa } from "@/lib/mensagens/abrirConversa";
 
 export type PedidoNaVitrine = Cartao & { apoiando: boolean };
 export type EstadoPedidos = {
-  pronto: boolean; ligado: boolean; pedidos: PedidoNaVitrine[]; podePedirNoChat: boolean;
+  pronto: boolean; ligado: boolean; pedidos: PedidoNaVitrine[]; podePedirNoChat: boolean; podeApoiar: boolean;
   apoiar: (slug: string) => Promise<void>;
 };
 
-export function usePedidosVitrine(): EstadoPedidos {
-  const [estado, setEstado] = useState({ pronto: false, ligado: false, pedidos: [] as PedidoNaVitrine[], podePedirNoChat: false });
+/** `noLink` = o slug do ?pedido=<slug>: a API o inclui mesmo fora dos primeiros (o card do link sempre aparece). */
+export function usePedidosVitrine(noLink?: string | null): EstadoPedidos {
+  const [estado, setEstado] = useState({ pronto: false, ligado: false, pedidos: [] as PedidoNaVitrine[], podePedirNoChat: false, podeApoiar: false });
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const r = await fetch("/api/estudos/pedidos").catch(() => null);
+      const r = await fetch(`/api/estudos/pedidos${noLink ? `?pedido=${encodeURIComponent(noLink)}` : ""}`).catch(() => null);
       if (!vivo) return;
       if (!r?.ok) { setEstado((e) => ({ ...e, pronto: true, ligado: false })); return; }
       const j = await r.json().catch(() => null);
-      if (vivo) setEstado({ pronto: true, ligado: true, pedidos: j?.pedidos ?? [], podePedirNoChat: !!j?.podePedirNoChat });
+      if (vivo) setEstado({ pronto: true, ligado: true, pedidos: j?.pedidos ?? [], podePedirNoChat: !!j?.podePedirNoChat, podeApoiar: !!j?.podeApoiar });
     })();
     return () => { vivo = false; };
-  }, []);
+  }, [noLink]);
   const apoiar = useCallback(async (slug: string) => {
     let antes: PedidoNaVitrine | undefined;
     setEstado((e) => ({ ...e, pedidos: e.pedidos.map((p) => (p.slug === slug ? ((antes = p), { ...p, apoiando: true, apoios: p.apoios + 1 }) : p)) }));
@@ -58,12 +59,13 @@ export default function PedidosVitrine({ estado, destaque }: { estado: EstadoPed
           </button>
         )}
       </div>
+      {estado.pronto && estado.pedidos.length > 0 && !estado.podeApoiar && <p className="mb-3 text-[13px] text-sky-100/70">Entre na sua conta para apoiar pedidos.</p>}
       {!estado.pronto ? <p className="text-sm text-sky-100/60">Carregando pedidos…</p>
         : !estado.pedidos.length ? <p className="text-sm text-sky-100/70">Nenhum pedido aberto ainda. Peça o primeiro.</p>
         : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {estado.pedidos.map((p) => (
-              <CartaoPedido key={p.slug} c={p} apoiando={p.apoiando} destaque={p.slug === destaque} onApoiar={() => { void estado.apoiar(p.slug); }} />
+              <CartaoPedido key={p.slug} c={p} apoiando={p.apoiando} destaque={p.slug === destaque} onApoiar={estado.podeApoiar ? () => { void estado.apoiar(p.slug); } : undefined} />
             ))}
           </div>
         )}

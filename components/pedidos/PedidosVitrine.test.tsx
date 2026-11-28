@@ -10,7 +10,7 @@ let chamadas: { url: string; metodo: string }[];
 
 beforeEach(() => {
   sessionStorage.clear(); chamadas = [];
-  resposta = { status: 200, body: { pedidos: [C("b", 3), C("a", 1)], podePedirNoChat: true } };
+  resposta = { status: 200, body: { pedidos: [C("b", 3), C("a", 1)], podePedirNoChat: true, podeApoiar: true } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const metodo = init?.method ?? "GET";
     chamadas.push({ url: String(url), metodo });
@@ -58,5 +58,20 @@ describe("<PedidosVitrine />", () => {
     render(<Tela />);
     expect(await screen.findByText("Nenhum pedido aberto ainda. Peça o primeiro.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pedir um estudo" })).toBeNull();
+  });
+});
+
+describe("revisão #889", () => {
+  it("anônimo: sem botão Apoiar; no lugar, o convite pra entrar", async () => {
+    resposta = { status: 200, body: { pedidos: [C("b", 3)], podePedirNoChat: false, podeApoiar: false } };
+    render(<Tela />);
+    await screen.findAllByRole("heading", { level: 4 });
+    expect(screen.queryByRole("button", { name: /Apoiar/ })).toBeNull();
+    expect(screen.getByText("Entre na sua conta para apoiar pedidos.")).toBeTruthy();
+  });
+  it("com ?pedido=<slug>, a lista pede esse pedido junto", async () => {
+    const h = renderHook(() => usePedidosVitrine("zk-proofs"));
+    await waitFor(() => expect(h.result.current.pronto).toBe(true));
+    expect(chamadas[0]!.url).toBe("/api/estudos/pedidos?pedido=zk-proofs");
   });
 });

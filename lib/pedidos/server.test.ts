@@ -118,3 +118,37 @@ describe("corrida (duas abas apoiando ao mesmo tempo)", () => {
     expect(linhas[0].apoiadores).toEqual([BIA]);
   });
 });
+
+describe("revisão #889", () => {
+  it("apoiar: o pedido fechou entre a leitura e a escrita → fechado (não 'apoiando')", async () => {
+    await criarPedido(fake(), { userId: ANA, entrada: { titulo: "Solana básico" }, agora });
+    const db = fake();
+    const aberto = { ...linhas[0] };
+    linhas[0].status = "publicado";                       // fechou depois da leitura
+    const real = (db as any).pedidoEstudo.findUnique;
+    let primeira = true;
+    (db as any).pedidoEstudo.findUnique = async (a: any) => (primeira ? ((primeira = false), aberto) : real(a));
+    expect(await apoiar(db, linhas[0].slug, BIA)).toEqual({ ok: false, code: "fechado" });
+  });
+  it("criar: o igual fechou entre a leitura e a escrita → vira pedido NOVO (não 'juntou' sem gravar)", async () => {
+    await criarPedido(fake(), { userId: ANA, entrada: { titulo: "Solana básico" }, agora });
+    const db = fake();
+    const aberto = { ...linhas[0] };
+    linhas[0].status = "publicado";
+    (db as any).pedidoEstudo.findFirst = async () => aberto;
+    const r = await criarPedido(db, { userId: BIA, entrada: { titulo: "Solana básico" }, agora });
+    expect(r.ok && r.resultado).toBe("criado");
+    expect(linhas).toHaveLength(2);
+  });
+  it("slug já gravado por outra criação ao mesmo tempo (P2002) → tenta de novo com sufixo", async () => {
+    const db = fake();
+    const real = (db as any).pedidoEstudo.create;
+    let vez = 0;
+    (db as any).pedidoEstudo.create = async (a: any) => {
+      if (vez++ === 0) throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+      return real(a);
+    };
+    const r = await criarPedido(db, { userId: ANA, entrada: { titulo: "Solana básico" }, agora });
+    expect(r.ok && r.pedido.slug).toMatch(/^solana-basico-[a-z0-9]{5}$/);
+  });
+});
