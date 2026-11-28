@@ -7,6 +7,8 @@ import type { CursoRepo, EsqueletoRepo, Licenca, GrafoConhecimento, ArvoreEntend
 import { modulosPadrao } from "./curso";
 import { INICIANTES } from "./catalogoIniciantes";
 import { AVANCADOS } from "./catalogoAvancado";
+import { QUESTS_ESQUELETOS } from "./catalogoQuests";
+import { questOn } from "@/lib/quest/ligada";
 
 export type { EsqueletoRepo } from "./tipos";
 
@@ -33,7 +35,10 @@ export const ESQUELETOS: EsqueletoRepo[] = [
 /** Acha um esqueleto pelo id; sem id casa, cai no primeiro (há sempre ao menos um). PURA. */
 export function esqueletoPorId(id: string | undefined | null): EsqueletoRepo | undefined {
   const chave = String(id || "").trim().toLowerCase();
-  return ESQUELETOS.find((e) => e.id === chave) ?? (chave ? undefined : ESQUELETOS[0]);
+  return ESQUELETOS.find((e) => e.id === chave)
+    // P3: os cursos-trilha só existem com QUEST_PROVA ligada
+    ?? (questOn() ? QUESTS_ESQUELETOS.find((e) => e.id === chave) : undefined)
+    ?? (chave ? undefined : ESQUELETOS[0]);
 }
 
 const GRAFO_VAZIO: GrafoConhecimento = { nos: [], arestas: [] };

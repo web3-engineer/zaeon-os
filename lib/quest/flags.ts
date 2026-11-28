@@ -5,9 +5,9 @@
  */
 import { NextResponse } from "next/server";
 
-const on = (v: string | undefined) => v === "1" || v === "true";
+import { questOn } from "./ligada";
 
-export const questOn = (): boolean => on(process.env.QUEST_PROVA);
+export { questOn };
 
 export function exigirQuest(): NextResponse | null {
   return questOn() ? null : NextResponse.json({ error: "Not found" }, { status: 404 });

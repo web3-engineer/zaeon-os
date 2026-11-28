@@ -1,0 +1,1058 @@
+{
+  "modulos": [
+    {
+      "titulo": "O que uma blockchain resolve",
+      "estudo": "Uma **blockchain** é um registro compartilhado que muita gente mantém ao mesmo tempo, sem um dono central. Cada participante (um **nó**) guarda uma cópia do histórico, e as regras de quem pode mudar o quê estão no próprio protocolo — não numa empresa.\n\nO problema que ela resolve é antigo: **como várias pessoas que não confiam umas nas outras concordam sobre uma lista de fatos** (quem tem quanto, quem mandou o quê) sem precisar de um árbitro. Num banco, o árbitro é o banco. Numa blockchain, o acordo sai de três peças:\n\n1. **Criptografia de chave pública** — só quem tem a chave privada consegue *assinar* uma ordem em nome de um endereço. Qualquer um consegue *verificar* a assinatura.\n2. **Consenso** — um conjunto de validadores decide a ordem das transações e a mesma versão do histórico vale para todos.\n3. **Incentivos** — validadores ganham taxas e recompensas por seguir as regras; quebrar as regras custa caro.\n\nO resultado é um sistema em que você pode **transferir valor e rodar programas** sem pedir permissão, e em que o histórico é público e difícil de reescrever.\n\n### Onde a Solana entra\nA **Solana** é uma blockchain pensada para **velocidade e custo baixo**: blocos saem em frações de segundo e uma transação comum custa uma fração de centavo. A moeda nativa é o **SOL**, que paga taxas e serve de garantia (stake) para os validadores. A menor unidade do SOL é o **lamport**: 1 SOL = 1.000.000.000 lamports.\n\n### O que blockchain NÃO resolve\nEla não garante que um dado do mundo real seja verdadeiro (se alguém registrar uma informação falsa, ela fica registrada), não desfaz erros (uma transferência assinada não tem \"estorno\") e não protege uma chave privada que você mesmo entregou. Guarde isso: muito do que dá errado em cripto é humano, não técnico.\n\nA regra que fica: blockchain = registro compartilhado + assinaturas + consenso; na Solana, o foco é ser rápida e barata, e o SOL (em lamports) paga as taxas.\n\nFontes: https://solana.com/developers/docs/core · https://solana.com/developers/docs/core/accounts (lamports)",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Qual problema central uma blockchain resolve?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Guardar arquivos grandes mais barato que a nuvem",
+                "isCorrect": false,
+                "explanation": "Não: blockchains guardam pouco dado por transação e não competem com armazenamento em nuvem."
+              },
+              {
+                "text": "Fazer pessoas que não confiam umas nas outras concordarem sobre um histórico sem um árbitro central",
+                "isCorrect": true,
+                "explanation": "Isso: o consenso entre participantes substitui o árbitro (banco, cartório)."
+              },
+              {
+                "text": "Garantir que todo dado registrado seja verdadeiro",
+                "isCorrect": false,
+                "explanation": "Não: a blockchain registra o que foi assinado, não verifica se o fato do mundo real é verdadeiro."
+              },
+              {
+                "text": "Desfazer transferências feitas por engano",
+                "isCorrect": false,
+                "explanation": "Não: transações confirmadas não têm estorno."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Quantos lamports existem em 1 SOL?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "1.000",
+                "isCorrect": false,
+                "explanation": "Pouco: são nove casas decimais, não três."
+              },
+              {
+                "text": "1.000.000",
+                "isCorrect": false,
+                "explanation": "Pouco: são nove casas decimais, não seis."
+              },
+              {
+                "text": "1.000.000.000",
+                "isCorrect": true,
+                "explanation": "Isso: 1 SOL = 10⁹ lamports."
+              },
+              {
+                "text": "100",
+                "isCorrect": false,
+                "explanation": "Não: o lamport é bem menor que um centésimo de SOL."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que garante que só você consegue mandar SOL do seu endereço?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "O validador conhecer você pelo nome",
+                "isCorrect": false,
+                "explanation": "Não: validadores não sabem quem você é."
+              },
+              {
+                "text": "A assinatura feita com a sua chave privada",
+                "isCorrect": true,
+                "explanation": "Isso: sem a chave privada não há assinatura válida."
+              },
+              {
+                "text": "O e-mail cadastrado na carteira",
+                "isCorrect": false,
+                "explanation": "Não: o protocolo não conhece e-mail."
+              },
+              {
+                "text": "O IP do seu computador",
+                "isCorrect": false,
+                "explanation": "Não: o IP não autoriza nada na blockchain."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Como se chama a menor unidade do SOL?",
+            "marks": 2,
+            "accepted": [
+              "lamport",
+              "lamports",
+              "o lamport"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "O modelo de contas da Solana",
+      "estudo": "Na Solana, **tudo é conta** (*account*). Saldo de SOL, saldo de token, o código de um programa e os dados que esse programa guarda: cada coisa vive numa conta, identificada por um **endereço** de 32 bytes.\n\nToda conta tem os mesmos campos:\n\n- **lamports** — o saldo em SOL (em lamports);\n- **data** — bytes com o conteúdo da conta (pode ser vazio);\n- **owner** — o **programa dono** da conta;\n- **executable** — se a conta guarda um programa executável;\n- **rent_epoch** — um campo legado do antigo sistema de rent.\n\n### O dono manda\nA regra mais importante: **só o programa dono pode alterar os dados de uma conta ou tirar lamports dela**. Uma carteira comum é dona... na verdade o dono dela é o **System Program**, o programa nativo que cria contas e transfere SOL. Quando você manda SOL, o System Program debita a sua conta porque você assinou autorizando.\n\nQualquer um pode *creditar* lamports em qualquer conta; *debitar* e *escrever dados*, só o dono.\n\n### Programas não guardam estado\nDiferente de outras redes, um programa Solana é **stateless**: o código fica numa conta executável, e os dados que ele usa ficam em **outras contas**, das quais ele é o *owner*. Por isso as transações precisam listar de antemão todas as contas que vão ler ou escrever — é isso que deixa a Solana processar transações em paralelo: duas transações que não tocam as mesmas contas podem rodar ao mesmo tempo.\n\n### Rent: o depósito mínimo\nGuardar dados na rede custa. Toda conta precisa manter um **saldo mínimo proporcional ao tamanho dos seus dados** para ser **isenta de rent** (*rent-exempt*). Esse valor não é gasto: ele fica na conta e volta para você quando a conta é fechada.\n\nA regra que fica: tudo é conta (lamports, data, owner, executable, rent_epoch); só o dono escreve e debita; programas não guardam estado e as contas precisam do depósito mínimo de rent.\n\nFontes: https://solana.com/developers/docs/core/accounts · https://solana.com/developers/docs/core/programs · https://solana.com/developers/docs/core/rent",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Quem pode alterar os dados (data) de uma conta?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Qualquer pessoa que pague a taxa",
+                "isCorrect": false,
+                "explanation": "Não: pagar taxa não dá direito de escrever na conta dos outros."
+              },
+              {
+                "text": "Só o programa que é o owner da conta",
+                "isCorrect": true,
+                "explanation": "Isso: dados e débitos de lamports são exclusivos do programa dono."
+              },
+              {
+                "text": "Qualquer validador",
+                "isCorrect": false,
+                "explanation": "Não: validadores executam as regras, não escolhem o que escrever."
+              },
+              {
+                "text": "Só o System Program, sempre",
+                "isCorrect": false,
+                "explanation": "Não: o System Program só manda nas contas que pertencem a ele."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Onde um programa Solana guarda os dados que usa?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Dentro do próprio código do programa",
+                "isCorrect": false,
+                "explanation": "Não: programas são stateless; o código não guarda estado."
+              },
+              {
+                "text": "Em contas separadas das quais o programa é o owner",
+                "isCorrect": true,
+                "explanation": "Isso: o estado vive em contas que o programa possui."
+              },
+              {
+                "text": "No navegador de quem chamou",
+                "isCorrect": false,
+                "explanation": "Não: nada de estado do programa fica no cliente."
+              },
+              {
+                "text": "Num servidor da Solana Foundation",
+                "isCorrect": false,
+                "explanation": "Não: não há servidor central guardando estado."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que é o saldo mínimo de rent (rent-exempt)?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Uma taxa mensal cobrada da conta",
+                "isCorrect": false,
+                "explanation": "Não: não é cobrança recorrente; é um depósito que fica na conta."
+              },
+              {
+                "text": "Um depósito proporcional ao tamanho dos dados que fica na conta e volta quando ela é fechada",
+                "isCorrect": true,
+                "explanation": "Isso: depende do tamanho dos dados e é recuperável ao fechar a conta."
+              },
+              {
+                "text": "O valor que o validador cobra por bloco",
+                "isCorrect": false,
+                "explanation": "Não: isso seria taxa de transação, outra coisa."
+              },
+              {
+                "text": "Um imposto que vai para a Solana Foundation",
+                "isCorrect": false,
+                "explanation": "Não: o valor continua na conta."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Qual programa nativo cria contas e transfere SOL entre carteiras?",
+            "marks": 2,
+            "accepted": [
+              "system program",
+              "o system program",
+              "programa do sistema",
+              "system"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Chaves, carteiras e frase-semente",
+      "estudo": "Um **endereço** Solana é uma **chave pública** de 32 bytes do esquema **Ed25519**, mostrada em **base58** (algo como `7xKX…f9Qp`). Ela pode ser compartilhada à vontade: é para onde as pessoas mandam SOL e tokens.\n\nO par dela é a **chave privada**. Quem tem a chave privada **assina** transações em nome do endereço — ou seja, **tem o controle total** do que está ali. Não existe \"esqueci a senha\" na blockchain: perdeu a chave, perdeu o acesso; vazou a chave, alguém pode esvaziar a conta.\n\n### Carteira não guarda moedas\nUma **carteira** (Phantom, Solflare, Backpack, a CLI `solana`) é um programa que **guarda suas chaves e assina** por você. As moedas não ficam \"dentro\" da carteira: o saldo está na blockchain, na conta daquele endereço. A carteira é a caneta que assina.\n\n### Frase-semente (seed phrase)\nA maioria das carteiras gera as chaves a partir de uma **frase-semente** de 12 ou 24 palavras (padrão BIP39). A frase **é** a chave: com ela, qualquer pessoa recria todas as suas contas em qualquer carteira. Por isso:\n\n- anote em papel, guarde offline, nunca tire foto nem salve em nuvem;\n- **nenhum suporte legítimo pede a sua frase** — quem pede é golpista;\n- uma mesma frase pode gerar várias contas (caminhos de derivação), por isso a carteira mostra \"Conta 1, Conta 2…\".\n\n### Carteira de hardware\nUma **hardware wallet** (como Ledger) guarda a chave privada num chip e assina lá dentro: o computador nunca vê a chave. É o jeito mais seguro para valores maiores.\n\nA regra que fica: endereço = chave pública Ed25519 em base58 (pode mostrar); chave privada e frase-semente = controle total (nunca mostre); a carteira só guarda chaves e assina.\n\nFontes: https://solana.com/developers/docs/core/accounts · https://solana.com/developers/docs/core/wallets",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que acontece se alguém descobre a sua frase-semente?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Nada: sem a senha do app ela não serve",
+                "isCorrect": false,
+                "explanation": "Não: a senha do app protege só aquele aparelho; a frase recria tudo em outro."
+              },
+              {
+                "text": "A pessoa pode recriar suas contas e mover tudo",
+                "isCorrect": true,
+                "explanation": "Isso: a frase é a chave; quem tem, controla."
+              },
+              {
+                "text": "Só consegue ver o saldo",
+                "isCorrect": false,
+                "explanation": "Não: ela dá controle total, não só leitura."
+              },
+              {
+                "text": "A Solana bloqueia a conta automaticamente",
+                "isCorrect": false,
+                "explanation": "Não: não existe bloqueio central na blockchain."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que uma carteira (Phantom, Solflare…) realmente faz?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Guarda as moedas dentro do aplicativo",
+                "isCorrect": false,
+                "explanation": "Não: o saldo está na blockchain, não no app."
+              },
+              {
+                "text": "Guarda suas chaves e assina transações por você",
+                "isCorrect": true,
+                "explanation": "Isso: a carteira é a caneta que assina."
+              },
+              {
+                "text": "Minera novos blocos",
+                "isCorrect": false,
+                "explanation": "Não: carteiras não produzem blocos."
+              },
+              {
+                "text": "Garante o valor do SOL",
+                "isCorrect": false,
+                "explanation": "Não: nenhuma carteira garante preço."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Um endereço Solana é…",
+            "marks": 1,
+            "options": [
+              {
+                "text": "um e-mail com @",
+                "isCorrect": false,
+                "explanation": "Não: endereços não têm relação com e-mail."
+              },
+              {
+                "text": "uma chave pública Ed25519 de 32 bytes, mostrada em base58",
+                "isCorrect": true,
+                "explanation": "Isso: chave pública Ed25519, em base58."
+              },
+              {
+                "text": "o número do seu documento",
+                "isCorrect": false,
+                "explanation": "Não: a blockchain não conhece documentos pessoais."
+              },
+              {
+                "text": "uma chave privada encurtada",
+                "isCorrect": false,
+                "explanation": "Não: a chave privada nunca deve aparecer como endereço."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Quantas palavras costuma ter uma frase-semente? (responda um dos números comuns)",
+            "marks": 2,
+            "accepted": [
+              "12",
+              "24",
+              "12 ou 24",
+              "doze",
+              "vinte e quatro"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Transações, assinaturas e taxas",
+      "estudo": "Uma **transação** é o pacote que muda alguma coisa na blockchain. Ela tem duas partes:\n\n1. **assinaturas** — uma ou mais, de quem autoriza a mudança;\n2. a **mensagem**, com: a lista de **contas** envolvidas (quais só leem e quais escrevem, quais assinam), um **blockhash recente** e as **instruções**.\n\nUma **instrução** é uma chamada a um programa: \"programa X, faça Y com estas contas e estes dados\". Uma transação pode ter várias instruções, e elas são **atômicas**: ou todas acontecem, ou nenhuma.\n\n### Limites que importam\n- O tamanho máximo de uma transação é **1232 bytes** — por isso não cabe \"tudo\" numa transação só.\n- O **blockhash recente** funciona como prazo de validade: se a transação não entrar num bloco antes de o blockhash ficar **150 blocos** para trás (uns 30 segundos, com slots de 200 ms), ela **expira** e nunca mais será processada. Por isso tentar de novo é seguro: espere expirar e monte de novo com um blockhash novo.\n- Um formato novo de transação (v1) aumenta o limite para 4096 bytes; o formato comum continua em 1232.\n\n### Taxas\nCada transação paga uma **taxa base de 5000 lamports por assinatura** — metade é queimada, metade vai para o validador. Atenção: **a taxa é cobrada mesmo se a transação falhar**. Para furar a fila em horários cheios, dá para pagar uma **taxa de prioridade**: você define um **preço por unidade de computação** (em micro-lamports) e o **limite de unidades** que a transação pode usar; prioridade = preço × limite.\n\n**Unidades de computação** (*compute units*, CU) medem o trabalho que a transação dá aos validadores. Há um orçamento por transação (o máximo é **1,4 milhão de CU**), e uma instrução usa por padrão até **200 mil CU**.\n\n### Quem paga\nO **fee payer** é a primeira conta que assina; dela sai a taxa. Por isso um app pode pagar as taxas pelo usuário, assinando como fee payer.\n\nA regra que fica: transação = assinaturas + mensagem (contas, blockhash recente, instruções atômicas); até 1232 bytes; expira em 150 blocos (~30 s); taxa base de 5000 lamports por assinatura (cobrada até se falhar), mais prioridade opcional.\n\nFontes: https://solana.com/developers/docs/core/transactions · https://solana.com/developers/docs/core/fees · https://solana.com/developers/docs/core/transactions/confirmation",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que acontece se uma transação usar um blockhash muito antigo?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Ela entra mesmo assim, só mais devagar",
+                "isCorrect": false,
+                "explanation": "Não: o blockhash recente é justamente o prazo de validade."
+              },
+              {
+                "text": "Ela expira e não é aceita; é preciso montar de novo com blockhash recente",
+                "isCorrect": true,
+                "explanation": "Isso: depois de ~150 blocos a transação expira."
+              },
+              {
+                "text": "Ela é cobrada em dobro",
+                "isCorrect": false,
+                "explanation": "Não: não existe cobrança extra por isso."
+              },
+              {
+                "text": "A conta é bloqueada",
+                "isCorrect": false,
+                "explanation": "Não: nenhuma conta é bloqueada."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Uma transação tem 3 instruções e a segunda falha. O que acontece?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "A primeira fica valendo e a terceira não roda",
+                "isCorrect": false,
+                "explanation": "Não: não há efeito parcial."
+              },
+              {
+                "text": "Nenhuma das três tem efeito: a transação é atômica",
+                "isCorrect": true,
+                "explanation": "Isso: ou tudo acontece, ou nada."
+              },
+              {
+                "text": "As outras duas rodam normalmente",
+                "isCorrect": false,
+                "explanation": "Não: a falha de uma derruba todas."
+              },
+              {
+                "text": "A transação tenta de novo sozinha",
+                "isCorrect": false,
+                "explanation": "Não: não existe retentativa automática no protocolo."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Qual é a taxa base de uma transação na Solana?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "1 SOL por transação",
+                "isCorrect": false,
+                "explanation": "Não: seria absurdamente caro."
+              },
+              {
+                "text": "5000 lamports por assinatura",
+                "isCorrect": true,
+                "explanation": "Isso: taxa base por assinatura."
+              },
+              {
+                "text": "1% do valor transferido",
+                "isCorrect": false,
+                "explanation": "Não: a taxa não depende do valor transferido."
+              },
+              {
+                "text": "Grátis sempre",
+                "isCorrect": false,
+                "explanation": "Não: toda transação paga a taxa base."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Qual é o tamanho máximo de uma transação na Solana, em bytes?",
+            "marks": 2,
+            "accepted": [
+              "1232",
+              "1232 bytes",
+              "1.232"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Programas (contratos) e o runtime",
+      "estudo": "Na Solana, \"contrato inteligente\" se chama **programa**. É código compilado para **sBPF** (uma variante do bytecode BPF), guardado numa conta marcada como **executable**. Os mais comuns são escritos em **Rust**, muitas vezes com o framework **Anchor**.\n\n### Stateless\nComo você viu nas contas: o programa **não guarda estado**. Ele recebe, em cada instrução, as contas que vai ler e escrever, e só pode alterar as contas das quais é **owner**. Isso deixa claro, antes de rodar, o que cada transação toca.\n\n### Programas nativos e da biblioteca\nAlguns programas já vêm com a rede: o **System Program** (contas e SOL), o **Compute Budget Program** (taxas de prioridade). Outros são mantidos pela comunidade e usados por todo mundo, como o **Token Program** (tokens SPL).\n\n### Deploy e upgrade\nUm programa é publicado por um **loader**. No loader atualizável, existe uma **upgrade authority**: a chave que pode trocar o código depois. Se a autoridade for removida, o programa fica **imutável**. Ao usar um programa de terceiros, vale olhar quem tem essa autoridade.\n\n### PDAs: endereços do programa\nUm **PDA** (*Program Derived Address*) é um endereço derivado de **seeds** (textos, outros endereços) + o **id do programa**, escolhido para ficar **fora da curva Ed25519** — ou seja, **não tem chave privada**. Ninguém consegue assinar por ele... exceto o próprio programa, que \"assina\" para o PDA ao chamar outro programa. É assim que um programa controla contas e cofres sem que nenhuma pessoa tenha a chave.\n\n### CPI\nUm programa pode chamar outro: isso é uma **CPI** (*Cross-Program Invocation*). Um app de troca, por exemplo, chama o Token Program para mover tokens.\n\nA regra que fica: programa = código sBPF numa conta executável, sem estado; upgrade authority decide se muda; PDAs são endereços sem chave privada controlados pelo programa; programas chamam programas por CPI.\n\nFontes: https://solana.com/developers/docs/core/programs · https://solana.com/developers/docs/core/pda · https://solana.com/developers/docs/core/cpi",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Por que um PDA não tem chave privada?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Porque a chave fica com a Solana Foundation",
+                "isCorrect": false,
+                "explanation": "Não: ninguém guarda chave de PDA."
+              },
+              {
+                "text": "Porque ele é derivado de forma a ficar fora da curva Ed25519",
+                "isCorrect": true,
+                "explanation": "Isso: fora da curva, não existe chave privada correspondente."
+              },
+              {
+                "text": "Porque foi apagada depois do deploy",
+                "isCorrect": false,
+                "explanation": "Não: nunca existiu chave para apagar."
+              },
+              {
+                "text": "Porque PDAs são só para leitura",
+                "isCorrect": false,
+                "explanation": "Não: o programa pode escrever em contas no endereço de um PDA."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que a upgrade authority de um programa pode fazer?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Mover os tokens de qualquer usuário",
+                "isCorrect": false,
+                "explanation": "Não diretamente: ela troca o código — por isso confiar nela importa."
+              },
+              {
+                "text": "Trocar o código do programa",
+                "isCorrect": true,
+                "explanation": "Isso: é quem pode atualizar o programa."
+              },
+              {
+                "text": "Mudar o preço do SOL",
+                "isCorrect": false,
+                "explanation": "Não: nenhum programa controla preço de mercado."
+              },
+              {
+                "text": "Ler as chaves privadas dos usuários",
+                "isCorrect": false,
+                "explanation": "Não: chaves privadas nunca chegam a programas."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Quando um programa chama outro programa, isso se chama…",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Airdrop",
+                "isCorrect": false,
+                "explanation": "Não: airdrop é receber tokens de graça."
+              },
+              {
+                "text": "CPI (Cross-Program Invocation)",
+                "isCorrect": true,
+                "explanation": "Isso: invocação entre programas."
+              },
+              {
+                "text": "Rent",
+                "isCorrect": false,
+                "explanation": "Não: rent é o depósito mínimo das contas."
+              },
+              {
+                "text": "Staking",
+                "isCorrect": false,
+                "explanation": "Não: staking é delegar SOL a validadores."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Em que linguagem são escritos a maioria dos programas Solana?",
+            "marks": 2,
+            "accepted": [
+              "rust",
+              "em rust",
+              "rust com anchor",
+              "anchor"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Tokens SPL e Token-2022",
+      "estudo": "Um **token** na Solana não é um programa novo para cada moeda: todos usam o mesmo **Token Program**. O que muda são as **contas**.\n\n### Mint: a \"fábrica\" do token\nA **conta mint** define o token: o **suprimento** total, as **casas decimais** (um token com 6 decimais tem 1.000.000 de unidades mínimas por unidade inteira) e a **mint authority** — a chave que pode criar mais unidades. Se a mint authority for removida, o suprimento fica fixo para sempre. Pode existir também uma **freeze authority**, que consegue congelar contas daquele token.\n\n### Token accounts: onde mora o saldo\nO seu saldo de um token **não** fica na sua conta de SOL. Ele vive numa **token account**, que liga três coisas: qual **mint**, qual **dono** (o seu endereço) e quanto você tem. Para cada token, você tem (pelo menos) uma token account.\n\nA token account padrão de cada par carteira + mint é a **ATA** (*Associated Token Account*), um endereço derivado de forma determinística. Assim, quem quer te mandar USDC sabe exatamente para qual conta mandar — e, se ela ainda não existe, a transação pode criá-la (pagando o depósito de rent).\n\n### Token-2022 (Token Extensions)\nO **Token-2022** é uma versão nova do programa de tokens, com **extensões** opcionais escolhidas na criação do mint, por exemplo:\n\n- **taxa de transferência** cobrada pelo próprio token;\n- **metadados** (nome, símbolo, imagem) guardados no próprio mint;\n- tokens **intransferíveis** (*non-transferable*) — úteis para credenciais e certificados que não devem ser vendidos.\n\nA regra que fica: mint define o token (suprimento, decimais, autoridades); o saldo mora numa token account (a ATA é a padrão por carteira + mint); Token-2022 traz extensões como taxa, metadados e intransferível.\n\nFontes: https://solana.com/developers/docs/core/tokens · https://solana.com/docs/tokens/extensions",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Onde fica o seu saldo de um token SPL?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Na sua conta de SOL",
+                "isCorrect": false,
+                "explanation": "Não: SOL e tokens ficam em contas diferentes."
+              },
+              {
+                "text": "Numa token account ligada ao mint e ao seu endereço",
+                "isCorrect": true,
+                "explanation": "Isso: cada token tem sua token account."
+              },
+              {
+                "text": "Dentro da conta mint",
+                "isCorrect": false,
+                "explanation": "Não: o mint define o token, não guarda saldos individuais."
+              },
+              {
+                "text": "No aplicativo da carteira",
+                "isCorrect": false,
+                "explanation": "Não: o app só mostra o que está na blockchain."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que acontece se a mint authority de um token for removida?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "O token deixa de existir",
+                "isCorrect": false,
+                "explanation": "Não: os tokens existentes continuam."
+              },
+              {
+                "text": "Ninguém mais consegue criar novas unidades: o suprimento fica fixo",
+                "isCorrect": true,
+                "explanation": "Isso: sem mint authority, sem emissão nova."
+              },
+              {
+                "text": "Todos os saldos são congelados",
+                "isCorrect": false,
+                "explanation": "Não: congelar é papel da freeze authority."
+              },
+              {
+                "text": "O token vira NFT",
+                "isCorrect": false,
+                "explanation": "Não: NFT tem outras características."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Qual extensão do Token-2022 serve para certificados que não devem ser vendidos?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Taxa de transferência",
+                "isCorrect": false,
+                "explanation": "Não: ela cobra taxa, mas ainda deixa transferir."
+              },
+              {
+                "text": "Non-transferable (intransferível)",
+                "isCorrect": true,
+                "explanation": "Isso: o token não pode ser transferido."
+              },
+              {
+                "text": "Metadados",
+                "isCorrect": false,
+                "explanation": "Não: metadados descrevem, não travam."
+              },
+              {
+                "text": "Freeze authority",
+                "isCorrect": false,
+                "explanation": "Não: congelar é outra coisa e é reversível pela autoridade."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Qual é a sigla da token account padrão de cada carteira para um mint?",
+            "marks": 2,
+            "accepted": [
+              "ata",
+              "associated token account",
+              "a ata"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "NFTs e NFTs comprimidos",
+      "estudo": "Um **NFT** (*token não fungível*) é um token único. Na Solana, o jeito clássico de fazer um NFT é um **mint com suprimento 1 e 0 decimais**: só existe uma unidade, e ela não se divide. O que dá \"cara\" ao NFT — nome, imagem, atributos, coleção — são os **metadados**, quase sempre no padrão da **Metaplex** (Token Metadata), apontando para um arquivo JSON fora da blockchain (Arweave, IPFS).\n\n### O custo de milhões de NFTs\nCada NFT clássico precisa de várias contas (mint, token account, metadados), e cada conta paga o depósito de rent. Para emitir **milhões** de itens — ingressos, conquistas de jogo, certificados — isso fica caro.\n\n### NFTs comprimidos (cNFTs)\nA resposta é a **compressão de estado**. Um **NFT comprimido** não ganha contas próprias: os dados dos NFTs viram **folhas de uma árvore de Merkle concorrente** (*concurrent Merkle tree*), e só a **raiz** da árvore fica numa conta. As mudanças ficam registradas no histórico da blockchain (ledger), e o programa **Bubblegum**, da Metaplex, cuida de criar e transferir.\n\nConsequências práticas:\n\n- **muito mais barato** para emitir em escala — o custo fica quase todo na criação da árvore;\n- para **ler** um cNFT (dono, metadados), as carteiras e apps usam a **DAS API** (*Digital Asset Standard*), oferecida por provedores de RPC, que reconstrói os dados a partir do ledger;\n- transferir exige provar a folha na árvore (o app cuida disso).\n\nÉ o modelo usado para credenciais em escala — como as **credenciais soulbound** da própria Zaeon.\n\nA regra que fica: NFT clássico = mint com suprimento 1 e 0 decimais + metadados Metaplex; cNFT = folha numa árvore de Merkle (Bubblegum), barato em escala e lido pela DAS API.\n\nFontes: https://developers.metaplex.com/bubblegum · https://developers.metaplex.com/das-api",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Como é um NFT clássico na Solana?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Um token com suprimento de 1 milhão",
+                "isCorrect": false,
+                "explanation": "Não: suprimento grande é token fungível."
+              },
+              {
+                "text": "Um mint com suprimento 1 e 0 decimais, com metadados",
+                "isCorrect": true,
+                "explanation": "Isso: uma unidade, indivisível, descrita pelos metadados."
+              },
+              {
+                "text": "Um programa novo para cada imagem",
+                "isCorrect": false,
+                "explanation": "Não: NFTs usam o mesmo programa de tokens."
+              },
+              {
+                "text": "Uma conta de SOL com foto",
+                "isCorrect": false,
+                "explanation": "Não: a imagem fica nos metadados, não na conta de SOL."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Por que NFTs comprimidos são mais baratos em escala?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Porque não pagam taxa de transação",
+                "isCorrect": false,
+                "explanation": "Não: transações continuam pagando taxa."
+              },
+              {
+                "text": "Porque ficam como folhas de uma árvore de Merkle, sem contas próprias para cada um",
+                "isCorrect": true,
+                "explanation": "Isso: só a raiz da árvore ocupa conta."
+              },
+              {
+                "text": "Porque têm imagens menores",
+                "isCorrect": false,
+                "explanation": "Não: o tamanho da imagem não muda o custo on-chain."
+              },
+              {
+                "text": "Porque são guardados no celular",
+                "isCorrect": false,
+                "explanation": "Não: os dados ficam no ledger da blockchain."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Como apps e carteiras costumam ler os dados de um NFT comprimido?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Pela DAS API dos provedores de RPC",
+                "isCorrect": true,
+                "explanation": "Isso: a DAS API reconstrói os dados a partir do ledger."
+              },
+              {
+                "text": "Lendo a conta do NFT diretamente",
+                "isCorrect": false,
+                "explanation": "Não: cNFTs não têm conta própria para ler."
+              },
+              {
+                "text": "Por e-mail",
+                "isCorrect": false,
+                "explanation": "Não: não há nada de e-mail no processo."
+              },
+              {
+                "text": "Pelo explorer, apenas",
+                "isCorrect": false,
+                "explanation": "O explorer usa APIs também; apps não dependem dele."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Qual programa da Metaplex cria e transfere NFTs comprimidos?",
+            "marks": 2,
+            "accepted": [
+              "bubblegum",
+              "o bubblegum",
+              "metaplex bubblegum"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Consenso: validadores, Alpenglow e finalidade",
+      "estudo": "Quem decide a ordem das transações na Solana são os **validadores**: computadores que recebem transações, executam, votam e guardam o histórico. O peso do voto de cada um vem do **stake** — o SOL delegado a ele. Por isso o modelo é de **Proof of Stake**.\n\n### Slots e líderes\nO tempo é dividido em **slots**, hoje de **200 ms** (eram 400 ms até outubro de 2026). Em cada slot, um **líder** — escolhido por uma **agenda de líderes** ponderada pelo stake — monta e publica **no máximo um bloco**. Uma **época** é o conjunto de slots em que uma mesma agenda de líderes vale; a cada época a agenda é recalculada e as recompensas de stake são distribuídas.\n\n### Alpenglow: o consenso atual\nO **consenso** é como os validadores concordam sobre a ordem das transações e sobre **quando uma transação não pode mais ser desfeita** (finalidade). Desde a época 1064 (21 de outubro de 2026), a Solana usa o **Alpenglow**:\n\n- o **Votor** é o protocolo de votação: os validadores mandam votos **direto uns para os outros** (não mais como transações), juntam esses votos em **certificados** e finalizam um bloco em **uma ou duas rodadas**;\n- a meta de finalidade é de **~150 ms** — antes, com o **TowerBFT**, levava cerca de **12,8 segundos**;\n- o antigo relógio de hashes, o **Proof of History (PoH)**, saiu junto com o TowerBFT;\n- o **Rotor**, que vai substituir o **Turbine** (o protocolo que espalha os dados do bloco pela rede), vem numa fase posterior.\n\nImportante: o Alpenglow mudou **como os blocos são acordados**, não **como as transações rodam**. Programas, contas, transações e taxas continuam iguais.\n\n### Processed, confirmed, finalized\nAo mandar uma transação, você escolhe quanto esperar (o **commitment**): *processed* (entrou num bloco), *confirmed* e *finalized* (não volta mais). Com o Alpenglow, a transação vai de *processed* a *finalized* em bem menos de um segundo, e *confirmed* passa a descrever o mesmo estado que *finalized*. Para pagamentos, espere *finalized*.\n\nA regra que fica: validadores votam com peso do stake; slots de 200 ms com um líder por vez; o Alpenglow (Votor) finaliza em ~150 ms e substituiu TowerBFT e PoH; espere *finalized* para dar uma transação como certa.\n\nFontes: https://solana.com/upgrades/alpenglow · https://solana.com/developers/docs/core/transactions/confirmation · https://solana.com/developers/docs/references/terminology",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Qual protocolo de consenso a Solana usa desde outubro de 2026?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Proof of Work",
+                "isCorrect": false,
+                "explanation": "Não: a Solana não usa mineração por trabalho."
+              },
+              {
+                "text": "Alpenglow (votação pelo Votor)",
+                "isCorrect": true,
+                "explanation": "Isso: o Alpenglow está ativo desde a época 1064."
+              },
+              {
+                "text": "TowerBFT com Proof of History",
+                "isCorrect": false,
+                "explanation": "Não: o TowerBFT e o PoH foram substituídos pelo Alpenglow."
+              },
+              {
+                "text": "Proof of Authority",
+                "isCorrect": false,
+                "explanation": "Não: os validadores votam com peso do stake, não por autorização."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que define o peso do voto de um validador?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "A velocidade da internet dele",
+                "isCorrect": false,
+                "explanation": "Não: velocidade ajuda, mas não dá peso de voto."
+              },
+              {
+                "text": "O stake (SOL delegado a ele)",
+                "isCorrect": true,
+                "explanation": "Isso: é Proof of Stake."
+              },
+              {
+                "text": "A idade da conta",
+                "isCorrect": false,
+                "explanation": "Não: idade não conta."
+              },
+              {
+                "text": "O número de transações que ele envia",
+                "isCorrect": false,
+                "explanation": "Não: enviar transações não dá poder de voto."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que o Alpenglow mudou?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Como os programas executam e quanto custam as taxas",
+                "isCorrect": false,
+                "explanation": "Não: execução, programas e taxas ficaram iguais."
+              },
+              {
+                "text": "Como os validadores concordam sobre os blocos e quando eles ficam finais",
+                "isCorrect": true,
+                "explanation": "Isso: mudou o consenso e a finalidade (~150 ms)."
+              },
+              {
+                "text": "O formato dos endereços",
+                "isCorrect": false,
+                "explanation": "Não: endereços continuam chaves Ed25519."
+              },
+              {
+                "text": "A quantidade de lamports em 1 SOL",
+                "isCorrect": false,
+                "explanation": "Não: 1 SOL continua sendo 10⁹ lamports."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Como se chama o protocolo de votação do Alpenglow?",
+            "marks": 2,
+            "accepted": [
+              "votor",
+              "o votor",
+              "votor do alpenglow"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Devnet, faucet e explorer na prática",
+      "estudo": "Antes de mexer com dinheiro de verdade, todo mundo treina na **devnet**: uma rede igual à principal (**mainnet-beta**), mas com SOL de mentira, que não vale nada. Há também a **testnet**, usada mais pelos validadores para testar versões novas.\n\n### Pela linha de comando\nCom a CLI da Solana instalada:\n\n```bash\nsolana config set --url devnet     # aponta para a devnet\nsolana-keygen new                   # cria um par de chaves (e mostra a frase-semente)\nsolana address                      # mostra o seu endereço\nsolana airdrop 1                    # pede 1 SOL de teste\nsolana balance                      # confere o saldo\n```\n\nSe o `airdrop` recusar (ele tem limite por pedido e por tempo), use o **faucet** web em **faucet.solana.com**, colando o seu endereço.\n\n### Pela carteira\nCarteiras como a Phantom e a Solflare têm um seletor de rede nas configurações (modo desenvolvedor). Em devnet, você vê só o SOL de teste.\n\n### Explorer: ver tudo o que aconteceu\nO **explorer** (como **explorer.solana.com**) mostra qualquer conta, transação ou bloco. Para a devnet, escolha a rede no canto da página ou use o parâmetro `?cluster=devnet` no endereço. Para cada transação você vê:\n\n- a **assinatura** (o \"id\" da transação);\n- as contas envolvidas, as instruções e os programas chamados;\n- a taxa paga e o **status** (sucesso ou erro, com o log do programa).\n\nLer uma transação no explorer é a habilidade mais útil de toda a trilha: é assim que você confere o que um app realmente fez em seu nome.\n\n### Mão na massa\n1. Crie uma chave de devnet, peça um airdrop e confira o saldo.\n2. Mande 0,1 SOL de teste para outro endereço seu (`solana transfer <endereço> 0.1 --allow-unfunded-recipient`).\n3. Abra a assinatura no explorer em devnet e identifique: fee payer, taxa e a instrução do System Program.\n\nA regra que fica: devnet = treino com SOL sem valor; `solana config set --url devnet`, `solana-keygen new`, `solana airdrop`; faucet.solana.com quando o airdrop recusar; explorer com `?cluster=devnet` para ler o que aconteceu.\n\nFontes: https://solana.com/docs/intro/installation · https://faucet.solana.com · https://explorer.solana.com",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Por que usar a devnet para aprender?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Porque as transações lá são mais rápidas",
+                "isCorrect": false,
+                "explanation": "Não: a velocidade não é o motivo."
+              },
+              {
+                "text": "Porque o SOL de lá não vale nada: dá para errar sem perder dinheiro",
+                "isCorrect": true,
+                "explanation": "Isso: é uma rede de treino com SOL de mentira."
+              },
+              {
+                "text": "Porque não precisa de carteira",
+                "isCorrect": false,
+                "explanation": "Não: você ainda precisa de um par de chaves."
+              },
+              {
+                "text": "Porque é a rede oficial de produção",
+                "isCorrect": false,
+                "explanation": "Não: produção é a mainnet-beta."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O airdrop da CLI recusou o seu pedido. O que fazer?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Comprar SOL de devnet numa corretora",
+                "isCorrect": false,
+                "explanation": "Não: SOL de devnet não é vendido (e não vale nada)."
+              },
+              {
+                "text": "Usar o faucet web (faucet.solana.com) com o seu endereço",
+                "isCorrect": true,
+                "explanation": "Isso: o faucet web é a alternativa."
+              },
+              {
+                "text": "Criar outra blockchain",
+                "isCorrect": false,
+                "explanation": "Não: não é necessário."
+              },
+              {
+                "text": "Mandar a sua frase-semente para o suporte",
+                "isCorrect": false,
+                "explanation": "Nunca: frase-semente não se envia para ninguém."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "No explorer, o que identifica uma transação de forma única?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "O valor transferido",
+                "isCorrect": false,
+                "explanation": "Não: valores se repetem."
+              },
+              {
+                "text": "A assinatura da transação",
+                "isCorrect": true,
+                "explanation": "Isso: a assinatura é o id da transação."
+              },
+              {
+                "text": "O horário",
+                "isCorrect": false,
+                "explanation": "Não: várias transações acontecem no mesmo segundo."
+              },
+              {
+                "text": "O nome da carteira",
+                "isCorrect": false,
+                "explanation": "Não: a blockchain não conhece nomes de carteira."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Qual comando da CLI aponta a Solana para a devnet?",
+            "marks": 2,
+            "accepted": [
+              "solana config set --url devnet",
+              "solana config set -u devnet",
+              "solana config set --url https://api.devnet.solana.com"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "titulo": "Segurança: golpes, aprovações e phishing",
+      "estudo": "Na blockchain não há estorno: a segurança é sua. A boa notícia é que quase todo golpe cai em poucos padrões.\n\n### 1. Pedido de frase-semente ou chave privada\n**Ninguém legítimo pede a sua frase-semente.** Nem suporte, nem \"verificação de carteira\", nem formulário de airdrop. Quem pede, quer esvaziar sua conta.\n\n### 2. Sites falsos (phishing)\nUm site idêntico ao de um app conhecido, num endereço parecido, pede para \"conectar a carteira\" e assinar. **Conectar** só mostra seu endereço; o perigo está em **assinar**. Confira o domínio, use favoritos para os sites que você usa e desconfie de links em DM, anúncio ou e-mail.\n\n### 3. Assinaturas que entregam controle\nAlgumas transações dão poder sobre seus ativos:\n\n- **approve** (delegação de token): autoriza um **delegado** a gastar até certo valor da sua token account, até você **revogar** (*revoke*). Um \"drainer\" pede uma delegação enorme e depois leva tudo.\n- trocar o **owner** de uma conta ou assinar várias instruções escondidas numa transação \"inofensiva\".\n\nAntes de assinar, leia a **simulação** que a carteira mostra (\"você vai enviar X, receber Y\"). Se a carteira avisar que não conseguiu simular, ou se o resultado mostrar saída de ativos que você não esperava, **não assine**.\n\n### 4. Airdrops e NFTs que aparecem do nada\nTokens ou NFTs que surgem na sua carteira com um link (\"resgate aqui\") são isca para um site de phishing. Ignore; não tente vender nem \"queimar\" por um site desconhecido.\n\n### Hábitos que salvam\n- separe uma **carteira quente** (uso diário, pouco valor) de uma **carteira fria** (hardware wallet, valores maiores);\n- revise e **revogue delegações** antigas;\n- mantenha carteira e navegador atualizados;\n- para testar algo novo, use a **devnet** ou uma carteira vazia.\n\nA regra que fica: nunca entregue a frase-semente; conectar ≠ assinar; leia a simulação antes de assinar; desconfie de airdrops com link; revogue delegações (approve → revoke) que não usa.\n\nFontes: https://solana.com/developers/docs/core/tokens (approve/revoke) · https://solana.com/developers/docs/core/wallets",
+      "prova": [
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Um 'suporte' pede sua frase-semente para 'recuperar' sua carteira. O que fazer?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Enviar, porque é o suporte oficial",
+                "isCorrect": false,
+                "explanation": "Não: quem pede a frase é golpista."
+              },
+              {
+                "text": "Não enviar: nenhum suporte legítimo pede a frase",
+                "isCorrect": true,
+                "explanation": "Isso: a frase nunca é compartilhada."
+              },
+              {
+                "text": "Enviar só metade das palavras",
+                "isCorrect": false,
+                "explanation": "Não: metade já ajuda o golpista e ainda expõe você."
+              },
+              {
+                "text": "Enviar por e-mail, que é mais seguro",
+                "isCorrect": false,
+                "explanation": "Não: o meio não importa; a frase não se envia."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "O que faz uma instrução approve num token SPL?",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Confirma que o token é verdadeiro",
+                "isCorrect": false,
+                "explanation": "Não: não existe 'certificado de autenticidade' por approve."
+              },
+              {
+                "text": "Autoriza um delegado a gastar até um valor da sua token account até você revogar",
+                "isCorrect": true,
+                "explanation": "Isso: e é por isso que drainers pedem approve enorme."
+              },
+              {
+                "text": "Congela o token",
+                "isCorrect": false,
+                "explanation": "Não: congelar é da freeze authority."
+              },
+              {
+                "text": "Cria novas unidades do token",
+                "isCorrect": false,
+                "explanation": "Não: criar unidades é da mint authority."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-choice",
+          "block": {
+            "text": "Antes de assinar uma transação num app novo, o mais importante é…",
+            "marks": 1,
+            "options": [
+              {
+                "text": "Ver se o site tem um logo bonito",
+                "isCorrect": false,
+                "explanation": "Não: sites falsos copiam o visual perfeitamente."
+              },
+              {
+                "text": "Ler a simulação da carteira e conferir se o resultado é o esperado",
+                "isCorrect": true,
+                "explanation": "Isso: a simulação mostra o que realmente vai sair da sua carteira."
+              },
+              {
+                "text": "Assinar rápido antes que o preço mude",
+                "isCorrect": false,
+                "explanation": "Não: pressa é a principal arma dos golpes."
+              },
+              {
+                "text": "Desligar o antivírus",
+                "isCorrect": false,
+                "explanation": "Não: isso só reduz a sua proteção."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "q-written",
+          "block": {
+            "text": "Qual instrução desfaz uma delegação de token (o contrário de approve)?",
+            "marks": 2,
+            "accepted": [
+              "revoke",
+              "revogar",
+              "o revoke"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

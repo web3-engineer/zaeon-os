@@ -5,6 +5,8 @@
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+import { QUESTS_ESQUELETOS, itemVitrineDaQuest } from "@/lib/forja/catalogoQuests";
+import { questOn } from "@/lib/quest/ligada";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { paraUI } from "@/lib/estudos/vitrineAdmin";
@@ -32,6 +34,9 @@ async function pesquisasPublicadas() {
     }
 }
 
+/** P3 · os cursos-trilha (lib/forja/catalogoQuests) só entram na vitrine com QUEST_PROVA ligada. */
+const trilhas = () => (questOn() ? QUESTS_ESQUELETOS.map(itemVitrineDaQuest) : []);
+
 export async function GET() {
     // As SKILLS DA CASA vêm do diretório `.claude/skills`, não do banco: o catálogo é o diretório
     // (ver lib/agent/skills-dir). Fora do try do Prisma de propósito — vitrine sem banco ainda
@@ -43,8 +48,8 @@ export async function GET() {
             pesquisasPublicadas(),
             ajustesDaCuradoria(),
         ]);
-        return NextResponse.json({ itens: [...skills, ...rows.map(paraUI), ...pesquisas], ajustes });
+        return NextResponse.json({ itens: [...skills, ...trilhas(), ...rows.map(paraUI), ...pesquisas], ajustes });
     } catch {
-        return NextResponse.json({ itens: skills, ajustes: [] });
+        return NextResponse.json({ itens: [...skills, ...trilhas()], ajustes: [] });
     }
 }

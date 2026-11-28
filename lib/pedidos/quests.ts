@@ -3,7 +3,7 @@
  * P3: a Solana Blockchain Basics (curso-trilha com prova corrigida no servidor). Só vale com QUEST_PROVA ligada —
  * desligada, `questsAtivas()` é vazia e todo pedido segue "aguardando trilha".
  */
-import { questOn } from "@/lib/quest/flags";
+import { questOn } from "@/lib/quest/ligada";
 
 export type Quest = { cursoId: string; titulo: string; termos: string[] };
 
