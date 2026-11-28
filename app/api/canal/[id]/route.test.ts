@@ -191,3 +191,12 @@ describe("canal/[id] · #468 quem foi removido para de ouvir na hora", () => {
     expect(state.publicados.filter((p) => p[1] === "membro-removido")).toEqual([[CANAL, "membro-removido", { userId: B }]]);
   });
 });
+
+describe("canal/[id] · Mensagens (P1): conversa 1:1 com agente (dmAgente)", () => {
+  const dmAg = { ...turma, acesso: "privado", agentes: ["examiner"], dmAgente: "examiner" };
+  it.each([[{ acesso: "aberto" }], [{ adicionarEmail: "ana@z.com" }], [{ adicionarMembro: C }], [{ agentes: ["aura", "examiner"] }]])("PATCH %j → 400 e nada muda", async (body) => {
+    state.canal = { ...dmAg };
+    expect((await patch(body)).status).toBe(400);
+    expect(state.atualizado).toBeNull();
+  });
+});

@@ -58,6 +58,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (canal.dmCom && (body?.acesso !== undefined || body?.adicionarEmail !== undefined || body?.adicionarMembro !== undefined || body?.removerMembro !== undefined)) {
     return NextResponse.json({ error: "Conversa privada é só entre vocês dois: não muda de acesso nem recebe outras pessoas." }, { status: 400 });
   }
+  // Mensagens (P1): a conversa 1:1 com um agente é só da pessoa com ELE — não abre, não recebe gente nem outros agentes.
+  if (canal.dmAgente && (body?.acesso !== undefined || body?.adicionarEmail !== undefined || body?.adicionarMembro !== undefined || body?.removerMembro !== undefined || body?.agentes !== undefined)) {
+    return NextResponse.json({ error: "Esta conversa é só sua com este agente: não muda de acesso nem recebe outras pessoas ou agentes." }, { status: 400 });
+  }
   const data: Record<string, unknown> = {};
   if (typeof body?.titulo === "string" && body.titulo.trim()) data.titulo = body.titulo.trim().slice(0, 80);
   if (body?.acesso !== undefined) data.acesso = normalizarAcesso(body.acesso);

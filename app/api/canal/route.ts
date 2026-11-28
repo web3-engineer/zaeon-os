@@ -20,7 +20,9 @@ export async function GET() {
     take: 50,
   });
   // só o que a pessoa LÊ (a mesma regra das outras rotas): a lista nunca oferece um canal que vai dar 403
-  return NextResponse.json({ canais: canais.filter((c) => podeLer(c, u.id)).map((c) => ({ ...c, souDono: c.ownerId === u.id })) });
+  // Mensagens (P1): as conversas 1:1 com agente (dmAgente) moram nas Mensagens, não no Escritório. Filtro em JS:
+  // no Mongo, `dmAgente: null` não pega o campo ausente dos canais antigos.
+  return NextResponse.json({ canais: canais.filter((c) => !c.dmAgente && podeLer(c, u.id)).map((c) => ({ ...c, souDono: c.ownerId === u.id })) });
 }
 
 export async function POST(req: Request) {
@@ -33,7 +35,8 @@ export async function POST(req: Request) {
   // `primeiro: true` = auto-criação do cliente quando a lista veio vazia. Idempotente: se um
   // canal meu já existe (efeito duplo do React/StrictMode, duas abas), devolve ele (200).
   if (body?.primeiro === true) {
-    const meu = await prisma.canal.findFirst({ where: { ownerId: u.id }, orderBy: { createdAt: "asc" } });
+    const meus = await prisma.canal.findMany({ where: { ownerId: u.id }, orderBy: { createdAt: "asc" }, take: 10 });
+    const meu = meus.find((c) => !c.dmAgente);   // uma conversa de agente das Mensagens não é "o primeiro escritório"
     if (meu) return NextResponse.json({ canal: { ...meu, souDono: true } });
   }
   const agentes: string[] = Array.isArray(body?.agentes) ? ([...new Set(body.agentes.filter(isAgentKey))] as string[]).slice(0, 12) : ["aura"];
