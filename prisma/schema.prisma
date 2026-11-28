@@ -2008,6 +2008,23 @@ model PedidoEstudo {
   @@map("pedidos_estudo")
 }
 
+// P3 · uma TENTATIVA de prova de um módulo de curso-trilha, corrigida no SERVIDOR (lib/quest). Só isto conta como
+// prova de conhecimento (o skill_progress do curso é afirmado pelo cliente — só pra tela). Máx. 5 por módulo/24 h.
+model QuestProva {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  cursoId   String
+  noId      String
+  acertos   Int
+  total     Int
+  aprovado  Boolean
+  createdAt DateTime @default(now())
+
+  @@index([userId, cursoId, noId, createdAt])
+  @@index([userId, cursoId, aprovado])
+  @@map("quest_provas")
+}
+
 model DesafioDaNave {
   userId    String   @id @map("_id") @db.ObjectId
   texto     String

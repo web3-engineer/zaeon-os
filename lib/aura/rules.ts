@@ -5,13 +5,17 @@
  */
 export type AuraSource =
   | "node_learned" | "node_applied" | "node_validated" | "brain_completed"
-  | "credential_verified" | "edu_link" | "legacy_xp" | "reversal";
+  | "credential_verified" | "edu_link" | "legacy_xp" | "reversal"
+  // P3 · trilha com prova corrigida no servidor (lib/quest): módulo aprovado / trilha inteira
+  | "quest_node" | "quest_completed";
 
 export const AURA: Record<Exclude<AuraSource, "credential_verified" | "edu_link" | "legacy_xp" | "reversal">, number> = {
   node_learned: 5,      // nó vira "aprendido"
   node_applied: 15,     // nó vira "aplicado"
   node_validated: 50,   // nó "validado" pelo prof (+ atestado Solana) ← a moeda real
   brain_completed: 200, // TODO o backbone do cérebro validado (bônus)
+  quest_node: 15,       // P3: módulo da trilha aprovado na prova do SERVIDOR (≈ "aplicado")
+  quest_completed: 100, // P3: trilha inteira aprovada
 };
 
 /**

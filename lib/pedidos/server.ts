@@ -7,7 +7,7 @@
  */
 import { slugify } from "@/lib/estudos/vitrineAdmin";
 import { chaveDoTitulo, cursoDoTema, normalizarPedido } from "./pedidos";
-import { QUESTS, type Quest } from "./quests";
+import { questsAtivas, type Quest } from "./quests";
 
 export const LIMITE_DIA = 5;
 
@@ -82,7 +82,7 @@ export async function criarPedido(db: DbPedidos, e: {
 
   const pedido = await criarComSlug(db, titulo, {
       chave, autorId: e.userId, titulo, descricao, nicho, tags,
-      cursoId: cursoDoTema(`${titulo} ${tags.join(" ")}`, e.quests ?? QUESTS),
+      cursoId: cursoDoTema(`${titulo} ${tags.join(" ")}`, e.quests ?? questsAtivas()),
       origem: e.canalId ? "chat" : "vitrine", ...(e.canalId ? { canalId: e.canalId } : {}), criadoEm: agora,
   });
   return { ok: true, pedido, resultado: "criado" };

@@ -1,10 +1,18 @@
 /**
  * lib/pedidos/quests.ts — as TRILHAS que qualificam alguém a publicar com selo sobre um tema (spec §5 P3/P4).
- * Vazia no P2: todo pedido nasce "aguardando trilha". O P3 acrescenta a Solana Blockchain Basics.
+ * P3: a Solana Blockchain Basics (curso-trilha com prova corrigida no servidor). Só vale com QUEST_PROVA ligada —
+ * desligada, `questsAtivas()` é vazia e todo pedido segue "aguardando trilha".
  */
+import { questOn } from "@/lib/quest/flags";
+
 export type Quest = { cursoId: string; titulo: string; termos: string[] };
 
-export const QUESTS: readonly Quest[] = [];
+/** "solana" sozinha basta (trilha de 1 termo): "blockchain do bitcoin" não casa. */
+export const QUESTS: readonly Quest[] = [
+  { cursoId: "solana-basico", titulo: "Solana Blockchain Basics", termos: ["solana"] },
+];
 
-export const nomeDaQuest = (cursoId: string | null | undefined, quests: readonly Quest[] = QUESTS): string | null =>
+export const questsAtivas = (): readonly Quest[] => (questOn() ? QUESTS : []);
+
+export const nomeDaQuest = (cursoId: string | null | undefined, quests: readonly Quest[] = questsAtivas()): string | null =>
   (cursoId && quests.find((q) => q.cursoId === cursoId)?.titulo) || null;
