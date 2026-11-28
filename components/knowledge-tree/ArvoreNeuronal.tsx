@@ -60,6 +60,8 @@ export type ArvoreNeuronalProps = {
   subtitulo?: string;
   onFechar?: () => void;
   onLicaoAberta?: (id: string | null) => void;
+  /** P3 · curso-trilha: a lição só pode ser concluída depois de passar na prova (o servidor corrige). Ausente = sempre pode. */
+  podeConcluir?: (id: string) => boolean;
   /** quanto a árvore fica à mostra antes de abrir a próxima lição (ms). */
   atrasoProximaMs?: number;
   /** força o modo simplificado (celular): menos fibras/pulsos, sem dendritos. */
@@ -83,7 +85,7 @@ function arco(cx: number, cy: number, r: number, f: number): string {
 }
 
 export default function ArvoreNeuronal(props: ArvoreNeuronalProps) {
-  const { arvore, onConcluir, onReiniciar, renderLicao, renderLado, titulo, subtitulo, onFechar, onLicaoAberta } = props;
+  const { arvore, onConcluir, onReiniciar, renderLicao, renderLado, titulo, subtitulo, onFechar, onLicaoAberta, podeConcluir } = props;
   const atraso = props.atrasoProximaMs ?? 1300;
   const T = TEXTOS_ARVORE;
   const idx = useMemo(() => indexar(arvore), [arvore]);
@@ -273,13 +275,16 @@ export default function ArvoreNeuronal(props: ArvoreNeuronalProps) {
   }, []);
   const concluirAtual = useCallback(() => {
     if (!licao) return;
+    if (podeConcluir && !podeConcluir(licao)) return;
     if (!concluidas.has(licao)) onConcluir([licao]);
     voltar();
-  }, [licao, concluidas, onConcluir, voltar]);
+  }, [licao, concluidas, onConcluir, voltar, podeConcluir]);
   const proxima = useCallback(() => {
     if (!licao) return;
-    const depois = new Set(concluidas); depois.add(licao);
-    if (!concluidas.has(licao)) onConcluir([licao]);
+    // P3: sem passar na prova, "próxima" segue em frente mas NÃO marca a lição como concluída
+    const marca = !podeConcluir || podeConcluir(licao);
+    const depois = new Set(concluidas); if (marca) depois.add(licao);
+    if (marca && !concluidas.has(licao)) onConcluir([licao]);
     const prox = proximaDe(idx, licao, depois);
     limparTimers();
     if (!prox) { setLicao(null); setFoco(null); setExpandidos(visaoGeral(idx, depois)); setCompleta(true); return; }
@@ -288,7 +293,7 @@ export default function ArvoreNeuronal(props: ArvoreNeuronalProps) {
     setFoco(prox);
     setEpoca((e) => e + 1);
     timers.current.push(setTimeout(() => abrir(prox), atraso));
-  }, [licao, concluidas, onConcluir, idx, abrir, atraso]);
+  }, [licao, concluidas, onConcluir, idx, abrir, atraso, podeConcluir]);
 
   const continuar = () => { const id = licaoParaContinuar(idx, concluidas); if (id) abrir(id); };
   const verTudo = () => { limparTimers(); setFoco(null); setExpandidos(visaoGeral(idx, concluidas)); setEpoca((e) => e + 1); };
@@ -502,7 +507,10 @@ export default function ArvoreNeuronal(props: ArvoreNeuronalProps) {
               <nav className="an-nav">
                 <button type="button" className="an-btn an-ghost" onClick={voltar}>{T.voltar}</button>
                 <span className="an-nav-dir">
-                  {noLicao.id !== raiz && <button type="button" className="an-btn an-ghost" onClick={concluirAtual}>{T.concluir}</button>}
+                  {noLicao.id !== raiz && (() => {
+                    const trava = !!podeConcluir && !podeConcluir(noLicao.id);
+                    return <button type="button" className="an-btn an-ghost" onClick={concluirAtual} disabled={trava} title={trava ? "Passe na prova para concluir" : undefined}>{T.concluir}</button>;
+                  })()}
                   <button type="button" className="an-btn an-pill" onClick={proxima}>{noLicao.id === raiz ? T.comecarJornada : T.proxima}</button>
                 </span>
               </nav>

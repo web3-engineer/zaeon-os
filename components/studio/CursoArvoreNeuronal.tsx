@@ -22,6 +22,8 @@ import { carregarProgresso, salvarProgresso } from "@/lib/knowledge-tree/persist
 import type { NoArvore } from "@/lib/knowledge-tree/tipos";
 import type { CursoRepo } from "@/lib/forja/tipos";
 import type { LicaoCurada } from "@/lib/forja/licaoCurada";
+import { provaQuestHtml, CSS_PROVA_QUEST } from "@/lib/quest/html";
+import type { QuestaoPublica } from "@/lib/quest/prova";
 
 const ESC = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -32,9 +34,14 @@ type Props = {
   licoes?: Record<string, LicaoCurada>;
   titulo?: string;
   onFechar?: () => void;
+  /** P3 · curso-TRILHA: as lições vêm SEM gabarito; a prova é corrigida no servidor e libera o "concluir". */
+  quest?: boolean;
 };
 
-export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, onFechar }: Props) {
+const ROTA_PROVA = "/api/studio/forja/prova";
+const pct = (a: number, t: number) => (t ? Math.round((a / t) * 100) : 0);
+
+export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, onFechar, quest = false }: Props) {
   const { t } = useTranslation();
   const arvore = useMemo(() => noArvoreDoCurso(curso, licoes ?? {}, titulo), [curso, licoes, titulo]);
   const [userId, setUserId] = useState<string | null>(null);
@@ -45,6 +52,18 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
     carregarProgresso(cursoId).then((r) => { if (vivo) { setUserId(r.userId); setConcluidas(r.concluidas); } });
     return () => { vivo = false; };
   }, [cursoId]);
+
+  // P3 · trilha: os módulos aprovados NA PROVA DO SERVIDOR (o que conta) e quantos são
+  const [aprovados, setAprovados] = useState<string[]>([]);
+  const [totalProvas, setTotalProvas] = useState(0);
+  useEffect(() => {
+    if (!quest) return;
+    let vivo = true;
+    fetch(`${ROTA_PROVA}?cursoId=${encodeURIComponent(cursoId)}`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (vivo && j) { setAprovados(j.aprovados ?? []); setTotalProvas(j.total ?? 0); }
+    }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [quest, cursoId]);
 
   const atual = useRef<string[]>([]);
   atual.current = concluidas;
@@ -60,9 +79,53 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
     void salvarProgresso(userId, cursoId, [], { op: "reiniciar" });
   }, [userId, cursoId]);
 
+  // P3 · a prova da trilha: junta o que a pessoa marcou, manda pro servidor e pinta o que ele devolveu
+  const enviarProva = useCallback(async (card: HTMLElement, botao: HTMLButtonElement) => {
+    const noId = botao.dataset.no || "";
+    const respostas: { i: number; opcao?: number; texto?: string }[] = [];
+    card.querySelectorAll<HTMLElement>(".qv-q").forEach((q) => {
+      const i = Number(q.dataset.q);
+      const sel = q.querySelector<HTMLElement>(".qv-opt.sel");
+      const txt = q.querySelector<HTMLInputElement>(".qv-txt");
+      if (sel) respostas.push({ i, opcao: Number(sel.dataset.op) });
+      else if (txt && txt.value.trim()) respostas.push({ i, texto: txt.value });
+    });
+    const saida = card.querySelector<HTMLElement>(".qv-resultado");
+    botao.disabled = true;
+    try {
+      const r = await fetch(ROTA_PROVA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cursoId, noId, respostas }) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) { if (saida) saida.textContent = j?.error || "Não deu pra corrigir agora. Tente de novo."; return; }
+      const res = j.resultado as { acertos: number; total: number; aprovado: boolean; porQuestao: { i: number; certa: boolean; explicacao?: string }[] };
+      for (const pq of res.porQuestao) {
+        const q = card.querySelector<HTMLElement>(`.qv-q[data-q="${pq.i}"]`);
+        if (!q) continue;
+        q.classList.remove("ok", "no"); q.classList.add(pq.certa ? "ok" : "no");
+        const exp = q.querySelector<HTMLElement>(".qv-exp");
+        if (exp) exp.textContent = pq.explicacao ?? "";
+      }
+      if (saida) saida.textContent = res.aprovado ? `Aprovado: ${res.acertos}/${res.total}` : `Faltou pouco: ${res.acertos}/${res.total} — precisa de 80% (você fez ${pct(res.acertos, res.total)}%)`;
+      if (Array.isArray(j.aprovados)) setAprovados(j.aprovados);
+      if (res.aprovado) onConcluir([noId]);
+    } catch {
+      if (saida) saida.textContent = "Não deu pra corrigir agora. Tente de novo.";
+    } finally {
+      botao.disabled = false;
+    }
+  }, [cursoId, onConcluir]);
+
   // as questões do miolo (escolha / escrita) — por delegação, cada bloco independente
   const interagir = useCallback((e: MouseEvent<HTMLDivElement>) => {
     const alvo = e.target as HTMLElement;
+    // P3 · prova da trilha (.qv-*): marcar uma opção por questão; "Enviar respostas" corrige no servidor
+    const qopt = alvo.closest?.(".qv-opt") as HTMLElement | null;
+    if (qopt) {
+      qopt.closest(".qv-q")?.querySelectorAll(".qv-opt").forEach((x) => x.classList.remove("sel"));
+      qopt.classList.add("sel");
+      return;
+    }
+    const enviar = alvo.closest?.(".qv-enviar") as HTMLButtonElement | null;
+    if (enviar) { void enviarProva(e.currentTarget, enviar); return; }
     const opt = alvo.closest?.(".av-opt") as HTMLElement | null;
     const bloco = alvo.closest?.(".av-qbloco") as HTMLElement | null;
     if (!bloco) return;
@@ -75,7 +138,7 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
     }
     const ver = alvo.closest?.(".av-ver") as HTMLElement | null;
     if (ver && exp) exp.innerHTML = "<p>" + ESC(t("forja.board.aceitaExemplo")) + " <code>" + (ver.dataset.resp || "") + "</code></p>";
-  }, [t]);
+  }, [t, enviarProva]);
 
   // o miolo da lição: o mesmo HTML curado do quadro antigo (Aprendizado / No código / Teste)
   const pai = useMemo(() => {
@@ -88,9 +151,20 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
     const lic = licoes?.[no.id];
     const tipo = no.tipo === "raiz" ? "repo" : no.tipo === "modulo" ? "mod" : "sim";
     const mod = pai.get(no.id)?.titulo ?? curso.repo;
-    const html = montarConteudoLicaoHtml({ titulo: no.titulo, tipo, mod, resumo: no.resumo, lic, tr: t });
+    // P3 · trilha: o miolo sem o quiz comum (que precisaria do gabarito) + a prova que o servidor corrige
+    const html = quest
+      ? montarConteudoLicaoHtml({ titulo: no.titulo, tipo, mod, resumo: no.resumo, lic: lic ? { estudo: lic.estudo, prova: [] } : undefined, tr: t })
+        + provaQuestHtml(((lic?.prova ?? []) as unknown as QuestaoPublica[]), no.id)
+      : montarConteudoLicaoHtml({ titulo: no.titulo, tipo, mod, resumo: no.resumo, lic, tr: t });
     return <div className="av-card av-embutido" onClick={interagir} dangerouslySetInnerHTML={{ __html: html }} />;
-  }, [licoes, pai, curso.repo, t, interagir]);
+  }, [licoes, pai, curso.repo, t, interagir, quest]);
+
+  // P3 · trilha: só conclui a lição que tem prova depois de passar nela
+  const podeConcluir = useCallback((id: string) => !(licoes?.[id]?.prova?.length) || aprovados.includes(id), [licoes, aprovados]);
+  const totalTrilha = totalProvas || Object.values(licoes ?? {}).filter((l) => l?.prova?.length).length;
+  const faixaTrilha = aprovados.length >= totalTrilha && totalTrilha > 0
+    ? "Trilha concluída ✓ — você pode publicar estudos sobre Solana com selo (em breve)."
+    : `Provas aprovadas: ${aprovados.length}/${totalTrilha}`;
   const renderLado = useCallback((no: NoArvore) => {
     const sb = licoes?.[no.id]?.sandbox;
     return sb && (sb.inicial || "").trim() ? <PraticaDaLicao key={no.id} sandbox={sb} titulo={no.titulo} /> : null;
@@ -98,7 +172,7 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
 
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: CSS_CURSO_ARVORE + EMBUTIDO }} />
+      <style dangerouslySetInnerHTML={{ __html: CSS_CURSO_ARVORE + EMBUTIDO + (quest ? CSS_PROVA_QUEST : "") }} />
       <ArvoreNeuronal
         arvore={arvore}
         concluidas={concluidas}
@@ -107,8 +181,9 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
         renderLicao={renderLicao}
         renderLado={renderLado}
         titulo={(titulo || arvore.titulo || "").trim()}
-        subtitulo={curso.repo}
+        subtitulo={quest ? faixaTrilha : curso.repo}
         onFechar={onFechar}
+        podeConcluir={quest ? podeConcluir : undefined}
       />
     </>
   );

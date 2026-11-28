@@ -9,7 +9,7 @@ import { CATALOGO_CURSOS } from "./cursosCatalogo";
 afterEach(() => vi.unstubAllEnvs());
 
 describe("conteúdo da Solana Blockchain Basics", () => {
-  const { arvore, licoesPorNo } = arvoreELicoesDeCurso(cru as CursoJsonCru, "Solana Blockchain Basics");
+  const { arvore, licoesPorNo } = arvoreELicoesDeCurso(cru as CursoJsonCru, "Solana Blockchain Basics")!;
   const nos = Object.keys(licoesPorNo);
   it("10 módulos: mod:0 … mod:9", () => {
     expect(nos).toEqual(Array.from({ length: 10 }, (_, i) => `mod:${i}`));
