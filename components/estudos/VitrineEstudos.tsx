@@ -36,6 +36,7 @@ import { forjaDoItem, marcarForjaPendente } from "@/lib/forja/desbloqueioForja";
 import { estudoDoItem, marcarEstudoPendente } from "@/lib/estudos/desbloqueioEstudo";
 import { abrirCurso, cursoIdDoItem } from "@/lib/forja/abrirCurso";
 import { EVT_ESTUDOS_CHAT } from "@/lib/chat/conversasNav";
+import PedidosVitrine, { usePedidosVitrine } from "@/components/pedidos/PedidosVitrine";
 import "./vitrine-card.css";
 import "./vitrine-claim.css";
 import "./vitrine-detalhes.css";
@@ -89,6 +90,11 @@ export default function VitrineEstudos() {
     const [filtrosAbertos, setFiltrosAbertos] = useState(false);
     const [busca, setBusca] = useState("");
     const [verConectados, setVerConectados] = useState(false);
+    // P2: a aba Pedidos (só aparece com PEDIDOS_ESTUDO ligada: o GET responde 200). ?pedido=<slug> abre nela.
+    const pedidos = usePedidosVitrine();
+    const [pedidoNoLink] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("pedido")));
+    const [verPedidos, setVerPedidos] = useState(false);
+    useEffect(() => { if (pedidos.ligado && pedidoNoLink) setVerPedidos(true); }, [pedidos.ligado, pedidoNoLink]);
     const plugados = usePluginsChat();
     const conectados = useConectados();
     const desconectar = (it: ItemVitrine) => { desconectarItem(it.id); if (it.plugavel) desplugar(it.plugavel); };
@@ -196,14 +202,23 @@ export default function VitrineEstudos() {
                 <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-6 md:px-8">
                     <div className="mb-5 flex border-b border-sky-200/15" role="group" aria-label={t("marketplaceLayout.navigation")}>
                         {[false, true].map((conectados) => (
-                            <button key={String(conectados)} type="button" aria-pressed={verConectados === conectados}
-                                onClick={() => setVerConectados(conectados)}
-                                className={`min-h-11 border-b-2 px-4 py-2 text-sm font-medium ${verConectados === conectados ? "border-cyan-300 text-white" : "border-transparent text-sky-200/65 hover:text-white"}`}>
+                            <button key={String(conectados)} type="button" aria-pressed={!verPedidos && verConectados === conectados}
+                                onClick={() => { setVerPedidos(false); setVerConectados(conectados); }}
+                                className={`min-h-11 border-b-2 px-4 py-2 text-sm font-medium ${!verPedidos && verConectados === conectados ? "border-cyan-300 text-white" : "border-transparent text-sky-200/65 hover:text-white"}`}>
                                 {t(conectados ? "marketplaceLayout.connected" : "marketplaceLayout.explore")}
                                 {conectados && itensConectados.length > 0 && <span className="ml-2 text-xs">{itensConectados.length}</span>}
                             </button>
                         ))}
+                        {pedidos.ligado && (
+                            <button type="button" aria-pressed={verPedidos} onClick={() => setVerPedidos(true)}
+                                className={`min-h-11 border-b-2 px-4 py-2 text-sm font-medium ${verPedidos ? "border-cyan-300 text-white" : "border-transparent text-sky-200/65 hover:text-white"}`}>
+                                {t("marketplaceLayout.requests")}
+                                {pedidos.pedidos.length > 0 && <span className="ml-2 text-xs">{pedidos.pedidos.length}</span>}
+                            </button>
+                        )}
                     </div>
+                    {verPedidos && <PedidosVitrine estado={pedidos} destaque={pedidoNoLink} />}
+                    {!verPedidos && (<>
                     <div className="flex min-w-0 items-center gap-2">
                         <input value={busca} onChange={(e) => setBusca(e.target.value)}
                             aria-label={t("marketplaceLayout.search")} placeholder={t("marketplaceLayout.search")}
@@ -293,6 +308,7 @@ export default function VitrineEstudos() {
                         })}
                     </div>
                     {!mostra.length && <p className="mt-10 text-center font-mono text-[12px] text-sky-200/60">{verConectados ? t("marketplaceLayout.emptyConnected") : t("marketplaceLayout.empty")}</p>}
+                    </>)}
                 </div>
             </div>
 

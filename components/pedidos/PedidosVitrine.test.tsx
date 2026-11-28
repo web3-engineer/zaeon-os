@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+/** A aba Pedidos do Marketplace (P2): cards na ordem da API, Apoiar, e "Pedir um estudo" abrindo a conversa com a Aura. */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup, renderHook } from "@testing-library/react";
+import PedidosVitrine, { usePedidosVitrine } from "./PedidosVitrine";
+
+const C = (slug: string, apoios: number, apoiando = false) => ({ slug, titulo: `Tema ${slug}`, descricao: "", nicho: "", status: "aberto", apoios, autor: "Ana", quest: null, apoiando });
+let resposta: { status: number; body: any };
+let chamadas: { url: string; metodo: string }[];
+
+beforeEach(() => {
+  sessionStorage.clear(); chamadas = [];
+  resposta = { status: 200, body: { pedidos: [C("b", 3), C("a", 1)], podePedirNoChat: true } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const metodo = init?.method ?? "GET";
+    chamadas.push({ url: String(url), metodo });
+    if (metodo === "POST") return { ok: true, status: 200, json: async () => ({ apoios: 2, apoiando: true }) };
+    return { ok: resposta.status < 400, status: resposta.status, json: async () => resposta.body };
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function Tela() {
+  const estado = usePedidosVitrine();
+  return <PedidosVitrine estado={estado} />;
+}
+
+describe("usePedidosVitrine", () => {
+  it("404 → desligado", async () => {
+    resposta = { status: 404, body: {} };
+    const h = renderHook(() => usePedidosVitrine());
+    await waitFor(() => expect(h.result.current.pronto).toBe(true));
+    expect(h.result.current.ligado).toBe(false);
+  });
+});
+
+describe("<PedidosVitrine />", () => {
+  it("cards na ordem da API; Apoiar manda o POST e atualiza o número", async () => {
+    render(<Tela />);
+    const titulos = await screen.findAllByRole("heading", { level: 4 });
+    expect(titulos.map((h) => h.textContent)).toEqual(["Tema b", "Tema a"]);
+    fireEvent.click(screen.getAllByRole("button", { name: /Apoiar/ })[1]!);
+    await waitFor(() => expect(screen.getByText("2 pedindo")).toBeTruthy());
+    expect(chamadas.some((c) => c.url === "/api/estudos/pedidos/a/apoiar" && c.metodo === "POST")).toBe(true);
+  });
+  it("'Pedir um estudo' abre a conversa com a Aura já escrita", async () => {
+    const tabs: string[] = [];
+    const ouvir = (e: Event) => tabs.push((e as CustomEvent<string>).detail);
+    window.addEventListener("zaeon:set-tab", ouvir);
+    render(<Tela />);
+    fireEvent.click(await screen.findByRole("button", { name: "Pedir um estudo" }));
+    window.removeEventListener("zaeon:set-tab", ouvir);
+    expect(tabs).toEqual(["mensagens"]);
+    expect(JSON.parse(sessionStorage.getItem("zaeon.mensagens.abrir")!)).toEqual({ agentKey: "aura", texto: "Quero pedir um estudo sobre " });
+  });
+  it("sem poder pedir pelo chat → sem o botão; lista vazia → convite pro primeiro", async () => {
+    resposta = { status: 200, body: { pedidos: [], podePedirNoChat: false } };
+    render(<Tela />);
+    expect(await screen.findByText("Nenhum pedido aberto ainda. Peça o primeiro.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pedir um estudo" })).toBeNull();
+  });
+});
