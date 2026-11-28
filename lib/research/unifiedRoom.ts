@@ -26,6 +26,8 @@ export type LabTab =
   | "pevem"
   | "projetos"
   | "escritorio"
+  /** Mensagens (P1): conversas estilo WhatsApp com agentes e pessoas — só aparece com a flag MENSAGENS */
+  | "mensagens"
   | "news"
   | "profile"
   /** a IDE do agente Octa Code — só se abre pelo seletor de agente (não entra em LAB_TABS: deep-link/restauração não abrem) */
@@ -37,7 +39,7 @@ export type ResearchSubTab = "chat" | "pesquisas";
 export const projetosOn = (): boolean => ["on", "1", "true"].includes(String(process.env.NEXT_PUBLIC_PROJETOS ?? "").toLowerCase());
 
 export const LAB_TABS: readonly LabTab[] = [
-  "pesquisa", "sala-de-estudos", "pesquisas", "pevem", "projetos", "escritorio", "news", "profile",
+  "pesquisa", "sala-de-estudos", "pesquisas", "pevem", "projetos", "escritorio", "mensagens", "news", "profile",
 ];
 export const SUB_TABS: readonly ResearchSubTab[] = ["chat", "pesquisas"];
 

@@ -14,6 +14,9 @@
     "languageTitle": "언어: {{name}} — 클릭하여 변경",
     "languageAria": "현재 언어: {{name}}. 클릭하여 변경하세요."
   },
+  "mensagens": {
+    "unread": "읽지 않음 {{count}}개"
+  },
   "labSidebar": {
     "offline": "연결 없음: 인터넷이 다시 연결되면 대화가 표시됩니다.",
     "actions": "작업",
@@ -22,6 +25,7 @@
     "research": "연구실",
     "projects": "프로젝트",
     "office": "오피스",
+    "messages": "메시지",
     "profile": "프로필",
     "layout": "레이아웃",
     "focus": "집중",

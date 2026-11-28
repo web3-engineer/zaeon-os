@@ -14,6 +14,9 @@
     "languageTitle": "Idioma: {{name}} — clique para trocar",
     "languageAria": "Idioma atual: {{name}}. Clique para trocar."
   },
+  "mensagens": {
+    "unread": "{{count}} não lidas"
+  },
   "labSidebar": {
     "offline": "Sem conexão: suas conversas aparecem quando a internet voltar.",
     "actions": "Ações",
@@ -22,6 +25,7 @@
     "research": "Sala de Pesquisa",
     "projects": "Projetos",
     "office": "Escritório",
+    "messages": "Mensagens",
     "profile": "Perfil",
     "layout": "Layout",
     "focus": "Foco",

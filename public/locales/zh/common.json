@@ -14,6 +14,9 @@
     "languageTitle": "语言：{{name}} — 点击切换",
     "languageAria": "当前语言：{{name}}。点击切换。"
   },
+  "mensagens": {
+    "unread": "{{count}} 条未读"
+  },
   "labSidebar": {
     "offline": "无网络连接：网络恢复后会显示你的对话。",
     "actions": "操作",
@@ -22,6 +25,7 @@
     "research": "研究室",
     "projects": "项目",
     "office": "办公室",
+    "messages": "消息",
     "profile": "个人资料",
     "layout": "布局",
     "focus": "专注",

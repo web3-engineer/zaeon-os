@@ -12,7 +12,7 @@ import "@/src/i18n";
 
 // --- IMPORTS ---
 import { Navbar } from "@/components/main/navbar";
-import { Mic, MicOff, Code2, Building2, Loader2, Library } from "lucide-react";
+import { Mic, MicOff, Code2, Building2, Loader2, Library, MessageCircle } from "lucide-react";
 import { ConversasSlotContext } from "@/components/chat/ConversasSlot";
 import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
 import ConversasDaSala from "@/components/chat/ConversasDaSala";
@@ -100,6 +100,8 @@ const CoworkingCanal = dynamic(
   () => import("@/components/office/CoworkingCanal"),
   { ssr: false },
 );
+// Mensagens (P1): conversas estilo WhatsApp sobre os canais do Escritório (flag MENSAGENS, lida no servidor)
+const Mensagens = dynamic(() => import("@/components/mensagens/Mensagens"), { ssr: false });
 
 // ── Sidebar liquid-glass: estilo dos botões (mesma lógica das "pills") ──────────
 // Vidro translúcido + borda suave + tint no hover; ativo = vidro colorido + ring + glow.
@@ -193,6 +195,8 @@ import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, pedeFoco, pedeTablet, pedeTutor
 import { instalarMonitorIA } from "@/lib/ui/monitorIA";
 import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
+import { useMensagensResumo } from "@/lib/mensagens/useMensagensResumo";
+import { textoSelo } from "@/components/mensagens/ListaConversas";
 import PublicarPesquisa from "@/components/estudos/PublicarPesquisa";
 import { unifiedResearchRoom, resolveLabTab, isSubTab, projetosOn, type LabTab, type ResearchSubTab } from "@/lib/research/unifiedRoom";
 import { EVT_ANEXAR, pdfDaBiblioteca } from "@/components/chat/useAnexoChat";
@@ -780,6 +784,7 @@ export default function HomeworkPage({
     return fallback;
   })();
   const [activeTab, setActiveTabRaw] = useState<LabTab>(initialNav.tab);
+  const mensagensResumo = useMensagensResumo();
   // #427: perfil de OUTRA pessoa aberto pelo "Ver perfil" do escritório (null = o seu)
   const [perfilVisitado, setPerfilVisitado] = useState<string | null>(null);
   // Sub-aba da Sala de Pesquisa unificada. Sem pedido explícito → a última usada → Chat.
@@ -2718,6 +2723,11 @@ export default function HomeworkPage({
           title: "Escritório",
           subtitle: "Coworking com a turma e os agentes — @agente convoca",
         };
+      case "mensagens":
+        return {
+          title: "Mensagens",
+          subtitle: "Converse com seus agentes e com quem você conhece",
+        };
       case "pevem":
         return {
           title: "Pevem News",
@@ -2961,6 +2971,23 @@ export default function HomeworkPage({
               <Rotulo v={sidebarAberta}>{t("labSidebar.office")}</Rotulo>
             </button>
 
+            {/* Mensagens (P1): só com a flag ligada (o resumo responde 200); o selo = não lidas */}
+            {mensagensResumo.ligado && (
+              <button
+                onClick={() => setActiveTab("mensagens")}
+                title={t("labSidebar.messages")}
+                className={`${navItem(activeTab === "mensagens", "cyan")} ${pill(sidebarAberta)} relative`}
+              >
+                <MessageCircle className="w-5 h-5 shrink-0" />
+                <Rotulo v={sidebarAberta}>{t("labSidebar.messages")}</Rotulo>
+                {mensagensResumo.naoLidas > 0 && (
+                  <span aria-label={t("mensagens.unread", { count: mensagensResumo.naoLidas })} className="absolute right-1.5 top-1 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">
+                    {textoSelo(mensagensResumo.naoLidas)}
+                  </span>
+                )}
+              </button>
+            )}
+
             {/* #845: no celular o traço + os vãos viravam um buraco entre Escritório e Marketplace */}
             {!celular && <div className="h-[1px] bg-slate-300 dark:bg-white/10 my-1" />}
 
@@ -3041,7 +3068,10 @@ export default function HomeworkPage({
               { id: "menu", rotulo: t("labSidebar.menu"), icone: <Bars3Icon className="w-5 h-5" />, ativo: gaveta, onClick: () => setGaveta((v) => !v) },
               { id: "aura", rotulo: agente.nome, icone: <span className="text-[18px] leading-none text-cyan-500 dark:text-cyan-300">⟁</span>, ativo: !gaveta && (agente.tela === "ide" ? activeTab === "octa" : activeTab === "sala-de-estudos" && abaEstudos === "meus-estudos"), onClick: () => { setGaveta(false); abrirAgente(); } },
               { id: "estudos", rotulo: t("labSidebar.studies"), icone: <DocumentTextIcon className="w-5 h-5" />, ativo: !gaveta && activeTab === "sala-de-estudos" && abaEstudos === "feed", onClick: () => { setGaveta(false); irEstudos("feed"); } },
-              { id: "escritorio", rotulo: t("labSidebar.office"), icone: <Building2 className="w-5 h-5" />, ativo: !gaveta && activeTab === "escritorio", onClick: () => { setGaveta(false); setActiveTab("escritorio"); } },
+              // Mensagens (P1) ligadas: o lugar do Escritório na barra vira Mensagens (o Escritório segue no ☰)
+              mensagensResumo.ligado
+                ? { id: "mensagens", rotulo: t("labSidebar.messages"), icone: <span className="relative"><MessageCircle className="w-5 h-5" />{mensagensResumo.naoLidas > 0 && <span className="absolute -right-2.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-[14px] text-white dark:bg-cyan-400 dark:text-slate-900">{textoSelo(mensagensResumo.naoLidas)}</span>}</span>, ativo: !gaveta && activeTab === "mensagens", onClick: () => { setGaveta(false); setActiveTab("mensagens"); } }
+                : { id: "escritorio", rotulo: t("labSidebar.office"), icone: <Building2 className="w-5 h-5" />, ativo: !gaveta && activeTab === "escritorio", onClick: () => { setGaveta(false); setActiveTab("escritorio"); } },
               { id: "perfil", rotulo: t("labSidebar.profile"), icone: <UserCircleIcon className="w-5 h-5" />, ativo: !gaveta && activeTab === "profile", onClick: () => { setGaveta(false); setPerfilVisitado(null); setActiveTab("profile"); } },
             ].map((b) => (
               <button key={b.id} type="button" onClick={b.onClick} aria-current={b.ativo ? "page" : undefined}
@@ -3078,12 +3108,12 @@ export default function HomeworkPage({
         style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : recuoSidebar}
         className={`flex-1 flex flex-col h-full overflow-hidden ${barraCelular
           // celular: largura toda e o pé livre pra barra de baixo (60px + a área segura do iPhone)
-          ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" ? "" : "px-3"}`
-          : `${(activeTab === "sala-de-estudos" || activeTab === "pesquisa") ? "px-6 pb-10" : activeTab === "escritorio" ? "px-4 pt-4 pb-4" : "p-6"} gap-6`}`}
+          ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" || activeTab === "mensagens" ? "" : "px-3"}`
+          : `${(activeTab === "sala-de-estudos" || activeTab === "pesquisa") ? "px-6 pb-10" : activeTab === "escritorio" || activeTab === "mensagens" ? "px-4 pt-4 pb-4" : "p-6"} gap-6`}`}
       >
         {/* CABEÇALHO — oculto na Sala de Estudos: a barra do Omega assume o topo,
                     alinhada à borda superior da sidebar */}
-        {!["sala-de-estudos", "pesquisa", "profile", "pesquisas", "projetos", "escritorio", "octa"].includes(activeTab) && (
+        {!["sala-de-estudos", "pesquisa", "profile", "pesquisas", "projetos", "escritorio", "mensagens", "octa"].includes(activeTab) && (
           <div className="flex items-end justify-between shrink-0">
             <div>
               <h1 className="text-2xl md:text-3xl font-black uppercase tracking-wider bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600 bg-clip-text text-transparent">
@@ -3452,6 +3482,12 @@ export default function HomeworkPage({
                   }}
                 />
               )}
+            </div>
+          )}
+
+          {activeTab === "mensagens" && (
+            <div className="w-full h-full">
+              <Mensagens />
             </div>
           )}
 
