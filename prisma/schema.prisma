@@ -1978,6 +1978,36 @@ model PesquisaVitrine {
   @@index([workId])
 }
 
+// PEDIDOS DE ESTUDO (P2, lib/pedidos): alguém pede a um agente um estudo que ainda não existe; vira um card "procura-se"
+// no Marketplace que outros apoiam (+1). `chave` = título normalizado (o mesmo pedido de outra pessoa vira apoio).
+// `responsavelId`/`assumidoAte`/`pesquisaId` são do P4 (assumir/publicar com selo) — sem uso no P2.
+model PedidoEstudo {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  slug          String    @unique
+  chave         String
+  autorId       String    @db.ObjectId
+  titulo        String
+  descricao     String    @default("")
+  nicho         String    @default("")
+  tags          String[]  @default([])
+  cursoId       String?                     // a trilha que qualifica (lib/pedidos/quests); null = aguardando trilha
+  status        String    @default("aberto") // aberto | assumido | publicado | cancelado
+  apoiadores    String[]  @default([])        // userIds que apoiaram (quem pediu não entra aqui; conta como +1)
+  responsavelId String?   @db.ObjectId
+  assumidoAte   DateTime?
+  pesquisaId    String?   @db.ObjectId
+  origem        String    @default("chat")   // chat | vitrine
+  canalId       String?   @db.ObjectId
+  criadoEm      DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, criadoEm])
+  @@index([chave, status])
+  @@index([cursoId, status])
+  @@index([autorId, criadoEm])
+  @@map("pedidos_estudo")
+}
+
 model DesafioDaNave {
   userId    String   @id @map("_id") @db.ObjectId
   texto     String
