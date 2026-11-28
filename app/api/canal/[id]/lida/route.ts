@@ -16,18 +16,18 @@ import { exigirMensagens } from "@/lib/mensagens/flags";
 type Ctx = { params: { id: string } };
 
 async function carregar(id: string) {
-  const off = exigirMensagens(); if (off) return { erro: off };
+  const off = exigirMensagens(); if (off) return off;
   const u = await sessaoUsuario();
-  if (!u) return { erro: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (!isObjectId(id)) return { erro: NextResponse.json({ error: "Not found" }, { status: 404 }) };
+  if (!u) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isObjectId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const canal = await prisma.canal.findUnique({ where: { id } });
-  if (!canal) return { erro: NextResponse.json({ error: "Not found" }, { status: 404 }) };
-  if (!podeLer(canal, u.id)) return { erro: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  if (!canal) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!podeLer(canal, u.id)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   return { u, canal };
 }
 
 export async function POST(_req: Request, { params }: Ctx) {
-  const r = await carregar(params.id); if ("erro" in r) return r.erro;
+  const r = await carregar(params.id); if (r instanceof Response) return r;
   const { u, canal } = r;
   const chave = { canalId_userId: { canalId: canal.id, userId: u.id } };
   const antes = await prisma.canalLeitura.findUnique({ where: chave });
@@ -39,7 +39,7 @@ export async function POST(_req: Request, { params }: Ctx) {
 }
 
 export async function GET(_req: Request, { params }: Ctx) {
-  const r = await carregar(params.id); if ("erro" in r) return r.erro;
+  const r = await carregar(params.id); if (r instanceof Response) return r;
   const { u, canal } = r;
   if (!canal.dmCom) return NextResponse.json({ leituras: [] });
   const linhas = await prisma.canalLeitura.findMany({ where: { canalId: canal.id } });

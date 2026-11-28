@@ -944,7 +944,8 @@ const hora = (iso: string) => { try { return new Date(iso).toLocaleTimeString("p
 
 /** o texto do agente antes do markdown: negrito VAZIO ("****") some e o negrito-itálico (***x***) vira negrito — nada de
  *  asteriscos soltos na conversa */
-export const limparMarkdownDoAgente = (t: string) => t.replace(/\*{3}([^*\n]+?)\*{3}/g, "**$1**").replace(/\*{4,}/g, "");
+export { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
+import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
 
 /** Bolha: humano e agente com o MESMO vidro; identidade = avatar + nome. @mentions em destaque. */
 function Bolha({ m, minha, aliases }: { m: MensagemWire; minha: boolean; aliases: Map<string, string> }) {

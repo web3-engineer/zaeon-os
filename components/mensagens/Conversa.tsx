@@ -1,0 +1,256 @@
+"use client";
+/**
+ * Conversa — a coluna da direita das Mensagens: cabeçalho (avatar, nome, "digitando…"), bolhas com separador de dia,
+ * e o campo de mensagem (Enter envia, Shift+Enter quebra a linha, 📎 PDF). Usa as MESMAS rotas do Escritório
+ * (/api/canal/[id], /mensagem, /digitando) e o mesmo canal ao vivo (Pusher `private-canal-<id>`); sem Pusher configurado
+ * a conversa se atualiza a cada poucos segundos. Ao ler (aberta e no fim), grava o cursor (POST /lida).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import PusherClient from "pusher-js";
+import AgentAvatar from "@/components/agents/AgentAvatar";
+import { TresPontos } from "@/components/office/Presenca";
+import Bolha from "./Bolha";
+import type { ItemLista } from "@/lib/mensagens/lista";
+import { tique } from "@/lib/mensagens/leitura";
+import { agruparPorDia } from "@/lib/mensagens/agrupar";
+import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, type MensagemWire } from "@/lib/canal/wire";
+import type { AvisoMensagem } from "@/lib/canal/aviso";
+import { chegouAoVivo, confirmarEnviada, mensagemDeErro, PREFIXO_ENVIANDO } from "@/lib/canal/conexao";
+import { deveAvisarDigitando, TTL_DIGITANDO_MS } from "@/lib/canal/presenca";
+import { estaAtivo, normalizarEstado } from "@/lib/canal/estadoAgente";
+import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
+import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
+import { TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA, VIDRO_INPUT } from "@/lib/canal/vidro";
+
+const H = { "Content-Type": "application/json" };
+const POLL_SEM_PUSHER_MS = 5_000;
+const ESPERA_LIDA_MS = 1_500;
+
+type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
+
+export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou }: {
+  item: ItemLista & { id: string };
+  /** celular: volta pra lista */
+  onVoltar?: () => void;
+  textoInicial?: string;
+  /** li até aqui → a lista zera o selo desta conversa */
+  onLida: (canalId: string) => void;
+  /** chegou/saiu mensagem → a lista recarrega a prévia */
+  onMudou: () => void;
+}) {
+  const id = item.id;
+  const [msgs, setMsgs] = useState<MensagemWire[]>([]);
+  const [eu, setEu] = useState<Detalhe["eu"] | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [falhou, setFalhou] = useState<Set<string>>(new Set());
+  const [texto, setTexto] = useState(textoInicial ?? "");
+  const [outroLidoAte, setOutroLidoAte] = useState<string | null>(null);
+  const [agenteDigitando, setAgenteDigitando] = useState(false);
+  const [pessoaDigitando, setPessoaDigitando] = useState<{ nome: string; ate: number } | null>(null);
+  const [anexos, setAnexos] = useState<{ chave: string; nome: string; estado: EstadoEnvio }[]>([]);
+  const fimRef = useRef<HTMLDivElement>(null);
+  const listaRef = useRef<HTMLDivElement>(null);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+  const ultimoDigitando = useRef<number | null>(null);
+  const msgsRef = useRef<MensagemWire[]>([]);
+  msgsRef.current = msgs;
+  const euId = eu?.id ?? null;
+
+  // ── carregar (tudo) e atualizar (só o que veio depois da última)
+  const atualizarDesde = useCallback(async () => {
+    const ult = msgsRef.current.filter((m) => !m.id.startsWith(PREFIXO_ENVIANDO)).at(-1);
+    const r = await fetch(`/api/canal/${id}${ult ? `?desde=${encodeURIComponent(ult.createdAt)}` : ""}`).catch(() => null);
+    if (!r?.ok) return;
+    const j = (await r.json()) as Detalhe;
+    setMsgs((atual) => {
+      let out = atual;
+      for (const m of j.mensagens ?? []) out = chegouAoVivo(out, m, j.eu?.id ?? null);
+      return out;
+    });
+  }, [id]);
+
+  useEffect(() => {
+    let vivo = true;
+    setCarregando(true); setErro(null); setMsgs([]); setOutroLidoAte(null);
+    (async () => {
+      try {
+        const r = await fetch(`/api/canal/${id}`);
+        if (!r.ok) throw new Error(`status ${r.status}`);
+        const j = (await r.json()) as Detalhe;
+        if (!vivo) return;
+        setMsgs(j.mensagens ?? []); setEu(j.eu ?? null);
+        if (item.tipo === "pessoa") {
+          const l = await fetch(`/api/canal/${id}/lida`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+          if (vivo && l?.leituras?.[0]) setOutroLidoAte(l.leituras[0].lidoAte);
+        }
+      } catch (e) {
+        if (vivo) setErro(mensagemDeErro(e, "não deu pra abrir a conversa"));
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    })();
+    return () => { vivo = false; };
+  }, [id, item.tipo]);
+
+  // ── ao vivo (Pusher) ou, sem ele, de tempos em tempos
+  useEffect(() => {
+    const key = process.env.NEXT_PUBLIC_PUSHER_KEY, cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
+    if (!key || !cluster) {
+      const t = setInterval(() => { void atualizarDesde(); }, POLL_SEM_PUSHER_MS);
+      return () => clearInterval(t);
+    }
+    const p = new PusherClient(key, { cluster, channelAuthorization: { endpoint: "/api/canal/pusher-auth", transport: "ajax" } });
+    const ch = p.subscribe(canalChannel(id));
+    ch.bind(EV_MENSAGEM, (m: AvisoMensagem) => {
+      if (m.cortada) void atualizarDesde();
+      else setMsgs((atual) => chegouAoVivo(atual, m, euId));
+      if (m.autorTipo === "agente") setAgenteDigitando(false);
+      onMudou();
+    });
+    ch.bind(EV_DIGITANDO, (d: { estado: string }) => setAgenteDigitando(estaAtivo(normalizarEstado(d.estado))));
+    ch.bind(EV_HUMANO_DIGITANDO, (d: { userId: string; nome: string }) => {
+      if (d?.userId && d.userId !== euId) setPessoaDigitando({ nome: d.nome || "Alguém", ate: Date.now() + TTL_DIGITANDO_MS });
+    });
+    ch.bind(EV_LIDA, (d: { userId: string; lidoAte: string }) => { if (d?.userId && d.userId !== euId) setOutroLidoAte(d.lidoAte); });
+    return () => { try { p.unsubscribe(canalChannel(id)); p.disconnect(); } catch { /* ignore */ } };
+  }, [id, euId, atualizarDesde, onMudou]);
+
+  // "digitando…" de pessoa some sozinho
+  useEffect(() => {
+    if (!pessoaDigitando) return;
+    const t = setTimeout(() => setPessoaDigitando(null), Math.max(0, pessoaDigitando.ate - Date.now()));
+    return () => clearTimeout(t);
+  }, [pessoaDigitando]);
+
+  // ── rolar pro fim e marcar como lida (aberta, visível e no fim)
+  useEffect(() => { fimRef.current?.scrollIntoView?.({ block: "end" }); }, [msgs.length, agenteDigitando]);
+  useEffect(() => {
+    if (carregando || !msgs.length) return;
+    const t = setTimeout(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const el = listaRef.current;
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight > 80) return;   // lendo lá em cima
+      onLida(id);
+      void fetch(`/api/canal/${id}/lida`, { method: "POST" }).catch(() => undefined);
+    }, ESPERA_LIDA_MS);
+    return () => clearTimeout(t);
+  }, [id, msgs.length, carregando, onLida]);
+
+  // ── enviar
+  const subindo = anexos.some((a) => a.estado === "na_fila" || a.estado === "enviando");
+  const enviar = useCallback(async () => {
+    const guardados = anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
+    const t = mensagemComAnexos(texto.trim(), guardados).trim();
+    if (!t || subindo || !euId) return;
+    const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
+    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null };
+    setMsgs((m) => [...m, temp]); setTexto(""); setAnexos([]); setErro(null);
+    if (item.tipo === "agente") setAgenteDigitando(true);
+    try {
+      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto: t }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
+      setMsgs((m) => confirmarEnviada(m, tempId, j.mensagem as MensagemWire));
+      onMudou();
+    } catch (e) {
+      setFalhou((f) => new Set(f).add(tempId));
+      setAgenteDigitando(false);
+      setErro(mensagemDeErro(e, "a mensagem não foi enviada"));
+    }
+  }, [anexos, texto, subindo, euId, eu, id, item.tipo, onMudou]);
+
+  const aoDigitar = (v: string) => {
+    setTexto(v);
+    const agora = Date.now();
+    if (item.tipo !== "agente" && deveAvisarDigitando(ultimoDigitando.current, agora, v)) {
+      ultimoDigitando.current = agora;
+      void fetch(`/api/canal/${id}/digitando`, { method: "POST" }).catch(() => undefined);
+    }
+  };
+
+  const anexar = async (lista: File[]) => {
+    const { pdfs, recusados } = separarArquivos(lista);
+    if (recusados.length) setErro(`Por aqui vai PDF: ${recusados.map((f) => f.name).join(", ")} ficou de fora.`);
+    if (!pdfs.length) return;
+    const base = Date.now();
+    const novos = pdfs.map((f, i) => ({ chave: `${base}-${i}`, nome: f.name, estado: "na_fila" as EstadoEnvio }));
+    setAnexos((xs) => [...xs, ...novos]);
+    const r = await enviarLote(pdfs, { aoMudar: (i, estado) => setAnexos((xs) => xs.map((a) => (a.chave === novos[i].chave ? { ...a, estado } : a))) });
+    if (r === "nao_logado") { setAnexos([]); setErro("Entre na sua conta para anexar arquivos."); }
+  };
+
+  // ── derivados
+  const agenteRespondeuEm = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1)?.createdAt ?? null, [msgs]);
+  const grupos = useMemo(() => agruparPorDia(msgs, new Date()), [msgs]);
+  const status = agenteDigitando ? "digitando…" : pessoaDigitando ? `${pessoaDigitando.nome} está digitando…` : item.tipo === "agente" ? "online" : item.tipo === "grupo" ? "grupo" : "";
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex min-h-[60px] items-center gap-3 border-b border-white/40 px-3 py-2 dark:border-white/10">
+        {onVoltar && (
+          <button type="button" onClick={onVoltar} aria-label="Voltar" className={`flex h-11 w-11 items-center justify-center rounded-full text-xl ${TXT}`}>‹</button>
+        )}
+        {item.tipo === "agente"
+          ? <AgentAvatar src={item.avatar} nome={item.titulo} size={40} agentId={item.chave} />
+          : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-slate-600 dark:bg-white/10 dark:text-white/70">{item.tipo === "grupo" ? "#" : item.titulo[0]?.toUpperCase()}</span>}
+        <div className="min-w-0">
+          <div className={`truncate font-semibold ${TXT}`}>{item.titulo}</div>
+          {status && <div className={`text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>}
+        </div>
+      </header>
+
+      <div ref={listaRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+        {carregando && <p className={`py-6 text-center text-sm ${TXT_MUDO}`}>Abrindo a conversa…</p>}
+        {!carregando && !msgs.length && (
+          <p className={`py-6 text-center text-sm ${TXT_2}`}>{item.tipo === "agente" ? `Diga oi para ${item.titulo}.` : "Nenhuma mensagem ainda."}</p>
+        )}
+        {grupos.map((g) => (
+          <section key={g.dia}>
+            <div className="my-3 flex justify-center"><span className={`rounded-full px-3 py-1 text-[11px] ${VIDRO_BOLHA} ${TXT_2}`}>{g.dia}</span></div>
+            {g.msgs.map((m, i) => {
+              if (m.autorTipo === "sistema") return <p key={m.id} className={`my-2 text-center text-[12px] ${TXT_MUDO}`}>{m.texto}</p>;
+              const anterior = g.msgs[i - 1];
+              const primeira = !anterior || anterior.autorId !== m.autorId || anterior.autorTipo === "sistema";
+              const minha = m.autorId === euId;
+              return (
+                <Bolha key={m.id} m={m} minha={minha} primeiraDaSequencia={primeira} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
+                  tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm }) : null} />
+              );
+            })}
+          </section>
+        ))}
+        {agenteDigitando && (
+          <div className="mt-3 flex items-end gap-2"><span className="w-8" /><span className={`rounded-2xl rounded-bl-md px-3.5 py-2.5 ${VIDRO_BOLHA}`}><TresPontos /></span></div>
+        )}
+        <div ref={fimRef} />
+      </div>
+
+      {erro && <p role="alert" className="px-4 pb-1 text-[13px] text-red-600 dark:text-red-400">{erro}</p>}
+      {anexos.length > 0 && (
+        <div className={`flex flex-wrap gap-2 px-4 pb-1 text-[12px] ${TXT_2}`}>
+          {anexos.map((a) => <span key={a.chave}>📎 {a.nome} · {a.estado === "guardado" ? "pronto" : a.estado === "erro" ? "não subiu" : "subindo…"}</span>)}
+        </div>
+      )}
+      <form
+        className="flex items-end gap-2 px-3 pt-2"
+        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        onSubmit={(e) => { e.preventDefault(); void enviar(); }}
+      >
+        <input ref={arquivoRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <button type="button" onClick={() => arquivoRef.current?.click()} aria-label="Anexar PDF" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${TXT_2}`}>📎</button>
+        <textarea
+          value={texto}
+          onChange={(e) => aoDigitar(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); } }}
+          rows={1}
+          placeholder="Mensagem"
+          aria-label="Mensagem"
+          className={`max-h-40 min-h-[44px] flex-1 resize-none rounded-3xl px-4 py-2.5 text-[15px] outline-none ${VIDRO_INPUT} ${TXT}`}
+        />
+        <button type="submit" disabled={(!texto.trim() && !anexos.some((a) => a.estado === "guardado")) || subindo} aria-label="Enviar"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white disabled:opacity-40 dark:bg-cyan-400 dark:text-slate-900">➤</button>
+      </form>
+    </div>
+  );
+}

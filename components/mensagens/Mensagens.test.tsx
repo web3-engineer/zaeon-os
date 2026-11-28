@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+/**
+ * Mensagens (P1) na tela: as duas seções, a busca, abrir um agente sem conversa (cria pelo POST /api/mensagens/agente)
+ * e o celular (lista → conversa em tela cheia com voltar). fetch mockado; Pusher fora (sem NEXT_PUBLIC_PUSHER_KEY).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+
+let celular = false;
+vi.mock("@/lib/ui/useIsMobile", () => ({ useIsMobile: () => celular, QUERY_MOBILE: "", QUERY_CELULAR: "", QUERY_CELULAR_DEITADO: "" }));
+vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: any) => <div>{text}</div> }));
+vi.mock("@/components/agents/AgentAvatar", () => ({ default: ({ nome }: any) => <span aria-hidden>{nome?.[0]}</span> }));
+
+import Mensagens from "./Mensagens";
+
+const EU = "a".repeat(24), GI = "b".repeat(24), CANAL_EX = "e".repeat(24), CANAL_GI = "f".repeat(24);
+const lista = {
+  agentes: [
+    { id: null, tipo: "agente", chave: "aura", titulo: "Aura", avatar: null, ultima: null, naoLidas: 0 },
+    { id: null, tipo: "agente", chave: "examiner", titulo: "Examiner", avatar: null, ultima: null, naoLidas: 0 },
+  ],
+  conversas: [{ id: CANAL_GI, tipo: "pessoa", chave: GI, titulo: "Giulia", avatar: null, ultima: { texto: "oi", em: "2026-11-28T10:00:00.000Z", autorNome: "Giulia" }, naoLidas: 2 }],
+};
+const detalhe = (id: string, titulo: string) => ({
+  canal: { id, titulo, ownerId: EU, acesso: "privado", membros: [], agentes: [], dmCom: null, dmAgente: "examiner" },
+  eu: { id: EU, nome: "Eu", avatar: null }, mensagens: [], agentes: [{ agentKey: "examiner", nome: "Examiner", avatarUrl: null }], pessoas: [],
+});
+let chamadas: { url: string; metodo: string; body?: any }[] = [];
+const resp = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
+
+beforeEach(() => {
+  celular = false; chamadas = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const metodo = init?.method ?? "GET";
+    chamadas.push({ url: String(url), metodo, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const u = String(url);
+    if (u.startsWith("/api/mensagens/agente")) return resp(201, { canalId: CANAL_EX });
+    if (u.startsWith("/api/mensagens")) return resp(200, lista);
+    if (u.includes("/lida")) return resp(200, metodo === "GET" ? { leituras: [] } : { ok: true, lidoAte: new Date().toISOString() });
+    if (u.startsWith(`/api/canal/${CANAL_EX}`)) return resp(200, detalhe(CANAL_EX, "Examiner"));
+    if (u.startsWith(`/api/canal/${CANAL_GI}`)) return resp(200, { ...detalhe(CANAL_GI, "dm"), canal: { ...detalhe(CANAL_GI, "dm").canal, dmAgente: null, dmCom: GI } });
+    return resp(404, {});
+  }));
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("<Mensagens />", () => {
+  it("mostra as seções 'Seus agentes' e 'Conversas' com o selo de não lidas", async () => {
+    render(<Mensagens />);
+    expect(await screen.findByText("Seus agentes")).toBeTruthy();
+    expect(screen.getByText("Conversas")).toBeTruthy();
+    expect(screen.getByText("Giulia")).toBeTruthy();
+    expect(screen.getByLabelText("2 não lidas")).toBeTruthy();
+  });
+
+  it("a busca filtra as duas seções", async () => {
+    render(<Mensagens />);
+    await screen.findByText("Aura");
+    fireEvent.change(screen.getByPlaceholderText("Buscar conversa"), { target: { value: "exam" } });
+    expect(screen.queryByText("Aura")).toBeNull();
+    expect(screen.queryByText("Giulia")).toBeNull();
+    expect(screen.getByText("Examiner")).toBeTruthy();
+  });
+
+  it("abrir um agente sem conversa cria pelo POST e abre a conversa", async () => {
+    render(<Mensagens />);
+    fireEvent.click(await screen.findByRole("button", { name: /Examiner/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/mensagens/agente" && c.metodo === "POST" && c.body?.agentKey === "examiner")).toBe(true));
+    expect(await screen.findByPlaceholderText("Mensagem")).toBeTruthy();
+    expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_EX}`))).toBe(true);
+  });
+
+  it("no celular: só a lista; tocar abre só a conversa, com voltar", async () => {
+    celular = true;
+    render(<Mensagens />);
+    fireEvent.click(await screen.findByRole("button", { name: /Giulia/ }));
+    expect(await screen.findByPlaceholderText("Mensagem")).toBeTruthy();
+    expect(screen.queryByPlaceholderText("Buscar conversa")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(await screen.findByPlaceholderText("Buscar conversa")).toBeTruthy();
+  });
+});
