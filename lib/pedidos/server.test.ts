@@ -12,6 +12,13 @@ const fake = (): DbPedidos => ({
     findUnique: async ({ where }: any) => linhas.find((l) => l.slug === where.slug) ?? null,
     count: async ({ where }: any) => linhas.filter((l) => l.autorId === where.autorId && l.criadoEm >= where.criadoEm.gte).length,
     create: async ({ data }: any) => { const r = { id: `p${linhas.length}`, apoiadores: [], status: "aberto", ...data, criadoEm: data.criadoEm ?? new Date() }; linhas.push(r); return r; },
+    updateMany: async ({ where, data }: any) => {
+      const l = linhas.find((x) => x.id === where.id && (where.status === undefined || x.status === where.status) && !(where.NOT?.apoiadores?.has && x.apoiadores.includes(where.NOT.apoiadores.has)));
+      if (!l) return { count: 0 };
+      updates++;
+      l.apoiadores = [...l.apoiadores, data.apoiadores.push];
+      return { count: 1 };
+    },
     update: async ({ where, data }: any) => {
       updates++;
       const l = linhas.find((x) => x.id === where.id);
@@ -94,5 +101,20 @@ describe("apoiar", () => {
     linhas[0].status = "publicado";
     expect(await apoiar(fake(), slug(), BIA)).toEqual({ ok: false, code: "fechado" });
     expect(await apoiar(fake(), "nada", BIA)).toEqual({ ok: false, code: "nao_existe" });
+  });
+});
+
+describe("corrida (duas abas apoiando ao mesmo tempo)", () => {
+  it("a leitura viu 'ainda não apoia', mas o banco já tem o apoio → não conta duas vezes", async () => {
+    await criarPedido(fake(), { userId: ANA, entrada: { titulo: "Solana básico" }, agora });
+    const db = fake();
+    const velha = { ...linhas[0], apoiadores: [] };          // o que a 2ª aba leu
+    linhas[0].apoiadores = [BIA];                            // a 1ª aba já gravou
+    const real = (db as any).pedidoEstudo.findUnique;
+    let primeira = true;
+    (db as any).pedidoEstudo.findUnique = async (a: any) => (primeira ? ((primeira = false), velha) : real(a));
+    const r = await apoiar(db, linhas[0].slug, BIA);
+    expect(r).toEqual({ ok: true, apoios: 2, apoiando: true });
+    expect(linhas[0].apoiadores).toEqual([BIA]);
   });
 });

@@ -2,13 +2,18 @@
  * lib/pedidos/server.ts — criar e apoiar pedidos de estudo (P2). O banco entra por parâmetro (`DbPedidos`): a
  * ferramenta do agente e as rotas passam o Prisma; os testes, um falso.
  *   criar: o mesmo título (chave) já aberto vira APOIO (não conta no limite); senão, no máximo 5 por pessoa em 24 h.
- *   apoiar: +1 idempotente; quem pediu já conta como apoio; só pedido aberto recebe apoio.
+ *   apoiar: +1 idempotente; quem pediu já conta como apoio; só pedido aberto recebe apoio. O +1 é uma escrita
+ *   CONDICIONAL (só se ainda não apoia): duas abas ao mesmo tempo não contam a mesma pessoa duas vezes.
  */
 import { slugify } from "@/lib/estudos/vitrineAdmin";
 import { chaveDoTitulo, cursoDoTema, normalizarPedido } from "./pedidos";
 import { QUESTS, type Quest } from "./quests";
 
 export const LIMITE_DIA = 5;
+
+/** +1 só se o pedido ainda está aberto E a pessoa ainda não está lá (no banco, não na leitura de antes). */
+const entrarComoApoio = (db: DbPedidos, id: string, userId: string) =>
+  db.pedidoEstudo.updateMany({ where: { id, status: "aberto", NOT: { apoiadores: { has: userId } } }, data: { apoiadores: { push: userId } } });
 const DIA_MS = 24 * 3600_000;
 export const ERRO_LIMITE = "Você já fez 5 pedidos hoje. Amanhã dá pra pedir mais.";
 
@@ -25,6 +30,7 @@ export type DbPedidos = {
     count(a: { where: Record<string, unknown> }): Promise<number>;
     create(a: { data: Record<string, unknown> }): Promise<PedidoRow>;
     update(a: { where: { id: string }; data: Record<string, unknown> }): Promise<PedidoRow>;
+    updateMany(a: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>;
   };
 };
 
@@ -50,7 +56,8 @@ export async function criarPedido(db: DbPedidos, e: {
   const aberto = await db.pedidoEstudo.findFirst({ where: { chave, status: "aberto" } });
   if (aberto) {
     if (aberto.autorId === e.userId || aberto.apoiadores.includes(e.userId)) return { ok: true, pedido: aberto, resultado: "ja_era_seu" };
-    const pedido = await db.pedidoEstudo.update({ where: { id: aberto.id }, data: { apoiadores: { push: e.userId } } });
+    await entrarComoApoio(db, aberto.id, e.userId);
+    const pedido = (await db.pedidoEstudo.findUnique({ where: { slug: aberto.slug } })) ?? aberto;
     return { ok: true, pedido, resultado: "juntou" };
   }
 
@@ -73,6 +80,7 @@ export async function apoiar(db: DbPedidos, slug: string, userId: string):
   if (!p) return { ok: false, code: "nao_existe" };
   if (p.status !== "aberto") return { ok: false, code: "fechado" };
   if (p.autorId === userId || p.apoiadores.includes(userId)) return { ok: true, apoios: p.apoiadores.length + 1, apoiando: true };
-  const depois = await db.pedidoEstudo.update({ where: { id: p.id }, data: { apoiadores: { push: userId } } });
-  return { ok: true, apoios: depois.apoiadores.length + 1, apoiando: true };
+  await entrarComoApoio(db, p.id, userId);
+  const depois = (await db.pedidoEstudo.findUnique({ where: { slug } })) ?? p;
+  return { ok: true, apoios: new Set(depois.apoiadores).size + 1, apoiando: true };
 }

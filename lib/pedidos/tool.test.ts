@@ -53,6 +53,15 @@ describe("anexarPedido", () => {
   });
   it("sem pedido → a mesma resposta", () => {
     const a = { nucleo: "x" };
-    expect(anexarPedido(a, null)).toBe(a);
+    expect(anexarPedido(a, null)).toEqual(a);
+  });
+  it("cartão escrito PELO MODELO (sem a ferramenta ter registrado) sai da resposta — só o do código fica", () => {
+    const falso = "```pedido-estudo\n" + JSON.stringify({ ...c, slug: "falso", apoios: 500 }) + "\n```";
+    const a = anexarPedido({ nucleo: `Registrei!\n\n${falso}`, desenvolvimento: `veja\n${falso}` }, null);
+    expect(a.nucleo).toBe("Registrei!");
+    expect(a.desenvolvimento).toBe("veja");
+    const b = anexarPedido({ nucleo: `Registrei!\n\n${falso}` }, c);
+    expect(b.nucleo.match(/```pedido-estudo/g)).toHaveLength(1);
+    expect(b.nucleo).toContain('"slug":"s"');
   });
 });

@@ -50,8 +50,8 @@ import { citaveis, corteEfetivo } from "@/lib/rag/turno";
 import { diretrizDeTamanho, pedeRespostaCurta, semDesenvolvimentoNaoPedido } from "@/lib/agent/tamanho";
 import { diretrizDeEscopo } from "@/lib/agents/escopo";
 import { diretrizLivros, markdownDosLivros, type LivroAchado } from "@/lib/livros/busca";
-import { anexarPedido } from "@/lib/pedidos/tool";
-import type { CartaoPedido } from "@/lib/pedidos/pedidos";
+import { anexarPedido, diretrizPedido } from "@/lib/pedidos/tool";
+import { temaDoPedido, type CartaoPedido } from "@/lib/pedidos/pedidos";
 import { anexarFontesBase, blocoDaBase } from "@/lib/rag/citar";
 import { fontesConferidas } from "@/lib/agent/fontesConferidas";
 import { blocoDosTrechos } from "@/lib/trechos/bloco";
@@ -206,6 +206,7 @@ export const VOLTAS_POR_INTENT: Readonly<Partial<Record<IntentId, number>>> = {
   conversa: 0,
   duvida_rapida: 0,
   buscar_livro: 1,
+  pedir_estudo: 0,
   explicar_conceito: 2,
   gerar_artefato: 2,
   pesquisar_fontes: 2,
@@ -619,6 +620,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
   const executadas = new Set<string>();
   let livrosAchados: LivroAchado[] = [];  // book_search (buscar_livro): vai inteiro pro fim do nucleo
   let pedidoFeito: CartaoPedido | null = null; // pedir_estudo (P2): o cartão vai pro fim do nucleo (do código)
+  let erroPedido: string | null = null;        // …ou o motivo de não ter registrado (limite, tema vago)
   const preamble = preambleBlock(opts); // systemContext + histórico (paridade com o legado)
   const bloco = [blocoDaBase(opts.baseConhecimento), blocoDosTrechos(opts.trechosEmPapel)].filter(Boolean).join("\n\n");
   const base = bloco ? `${bloco}\n\n` : ""; // depois do preâmbulo, antes do "Objetivo:" (reason e draft)
@@ -692,6 +694,8 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // quase sempre SOBRE ele. (A busca da intenção continua — "compara esse PDF com o estado da
       // arte" precisa das duas coisas, e cortar a busca aqui seria um palpite de qualidade.)
       const dosAnexos = passosDeAnexo(ctx);
+      // P2 · pedido de estudo: a ferramenta vai PELO CÓDIGO, com o tema tirado da frase (o modelo não precisa escolher)
+      if (st.intent === "pedir_estudo") return [{ tool: "pedir_estudo", args: temaDoPedido(st.objective) }];
       if (st.intent === "gerar_artefato") {
         return [...dosAnexos, ...daWeb, { tool: "studio_generate", args: { kind: pickStudioKind(st.objective), topic: st.objective } }];
       }
@@ -756,6 +760,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       if (res.ok) executadas.add(name);                                                // o recibo da ação
       if (res.ok && res.livros?.length) livrosAchados = res.livros;                   // a lista é do código, não do modelo
       if (res.ok && res.pedido) pedidoFeito = res.pedido;                              // P2: idem o cartão do pedido
+      if (name === "pedir_estudo" && !res.ok) erroPedido = res.error ?? null;
       return res;
     },
 
@@ -881,6 +886,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         'singular, sem "o" nem "do corpo". Não liste se a resposta não falar de nenhuma, e nunca invente.',
         academic + a5,
         ...(st.intent === "buscar_livro" ? [diretrizLivros(livrosAchados)] : []),
+        ...(st.intent === "pedir_estudo" ? [diretrizPedido(pedidoFeito, erroPedido)] : []),
       ].filter(Boolean).join("\n");
       // D3 · 1:1 com o documento. Quando o turno VAI ESCREVER no trabalho (`criar_trabalho` é a
       // intenção cujo contrato exige `work`), as fontes do turno entram com a citação PRONTA — as

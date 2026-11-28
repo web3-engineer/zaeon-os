@@ -11,10 +11,8 @@ import { NextResponse } from "next/server";
 import { prisma, sessaoUsuario, pessoas } from "@/lib/canal/server";
 import { exigirPedidos } from "@/lib/pedidos/flags";
 import { mensagensOn } from "@/lib/mensagens/flags";
-import { paraCartao } from "@/lib/pedidos/pedidos";
+import { MAX_PEDIDOS, paraCartao } from "@/lib/pedidos/pedidos";
 import { nomeDaQuest } from "@/lib/pedidos/quests";
-
-export const MAX_PEDIDOS = 60;
 
 export async function GET() {
   const off = exigirPedidos(); if (off) return off;

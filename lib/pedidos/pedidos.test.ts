@@ -11,6 +11,15 @@ describe("chaveDoTitulo", () => {
   it("minúsculas, sem acento, sem pontuação, espaços colapsados", () => {
     expect(chaveDoTitulo("  Solana  BÁSICO!! ")).toBe("solana basico");
   });
+  it("não junta temas diferentes: C++ ≠ C#; títulos em chinês/coreano/russo têm chave própria", () => {
+    expect(chaveDoTitulo("C++ básico")).not.toBe(chaveDoTitulo("C# básico"));
+    expect(chaveDoTitulo("区块链基础")).toBe("区块链基础");
+    expect(chaveDoTitulo("블록체인 기초")).not.toBe("");
+    expect(chaveDoTitulo("Основы блокчейна")).not.toBe(chaveDoTitulo("区块链基础"));
+  });
+  it("título só de pontuação → inválido (chave vazia)", () => {
+    expect(normalizarPedido({ titulo: "!!!???" }).ok).toBe(false);
+  });
 });
 
 describe("normalizarPedido", () => {

@@ -11,7 +11,12 @@ vi.mock("@/lib/canal/server", () => ({
     pedidoEstudo: {
       findMany: async ({ where }: any) => state.linhas.filter((l) => l.status === where.status),
       findUnique: async ({ where }: any) => state.linhas.find((l) => l.slug === where.slug) ?? null,
-      update: async ({ where, data }: any) => { const l = state.linhas.find((x) => x.id === where.id); l.apoiadores = [...l.apoiadores, data.apoiadores.push]; return l; },
+      updateMany: async ({ where, data }: any) => {
+        const l = state.linhas.find((x) => x.id === where.id && x.status === where.status && !x.apoiadores.includes(where.NOT.apoiadores.has));
+        if (!l) return { count: 0 };
+        l.apoiadores = [...l.apoiadores, data.apoiadores.push];
+        return { count: 1 };
+      },
     },
   },
 }));

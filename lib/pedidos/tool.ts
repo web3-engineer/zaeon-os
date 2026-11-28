@@ -51,9 +51,30 @@ export const pedirEstudoDef: ToolDef = {
   },
 };
 
-/** O cartão do pedido no fim do `nucleo`, num bloco ```pedido-estudo (o ChatMarkdown desenha o cartão). */
+const BLOCO_DO_MODELO = /```pedido-estudo[\s\S]*?(?:```|$)/g;
+const semBlocoDoModelo = (t: string) => t.replace(BLOCO_DO_MODELO, "").replace(/\n{3,}/g, "\n\n").trim();
+
+/**
+ * O cartão do pedido no fim do `nucleo`, num bloco ```pedido-estudo (o ChatMarkdown desenha o cartão). Roda SEMPRE:
+ * um cartão que o MODELO escreveu (imitando o histórico, ou por injeção num grupo) sai — só o do código fica.
+ */
 export function anexarPedido(a: StructuredAnswer, pedido: CartaoPedido | null): StructuredAnswer {
-  if (!pedido) return a;
+  const limpo: StructuredAnswer = {
+    ...a,
+    nucleo: semBlocoDoModelo(a.nucleo ?? ""),
+    ...(a.desenvolvimento !== undefined ? { desenvolvimento: semBlocoDoModelo(a.desenvolvimento) } : {}),
+  };
+  if (!pedido) return limpo;
   const bloco = "```pedido-estudo\n" + JSON.stringify(pedido) + "\n```";
-  return { ...a, nucleo: [a.nucleo?.trim(), bloco].filter(Boolean).join("\n\n") };
+  return { ...limpo, nucleo: [limpo.nucleo, bloco].filter(Boolean).join("\n\n") };
+}
+
+/** A diretriz do rascunho no turno de pedido de estudo: o que o SISTEMA fez (ou o motivo de não ter feito). */
+export function diretrizPedido(pedido: CartaoPedido | null, erro: string | null): string {
+  if (pedido) {
+    return `PEDIDO DE ESTUDO: o sistema JÁ registrou o pedido «${pedido.titulo}» e o cartão aparece LOGO ABAIXO do seu texto — não escreva o cartão nem bloco de código. ` +
+      "Em 1–2 frases no `nucleo`, confirme e diga que quem completar a trilha do tema pode publicar o estudo com selo.";
+  }
+  return `PEDIDO DE ESTUDO: o pedido NÃO foi registrado. Motivo: ${erro ?? "não deu pra registrar agora"} ` +
+    "Diga isso à pessoa com essas palavras — nunca diga que registrou — e, se o tema estiver vago, pergunte o que ela quer estudar. Não escreva o cartão.";
 }
