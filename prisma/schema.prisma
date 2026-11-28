@@ -1289,11 +1289,13 @@ model Canal {
   agentes     String[] @default([])        // agentKeys presentes no canal
   cartolinaId String?  @db.ObjectId        // quadro compartilhado (PR da cartolina)
   dmCom       String?  @db.ObjectId        // conversa privada 1 a 1 (#396): o outro lado; só os dois leem
+  dmAgente    String?                      // Mensagens (P1): conversa 1 a 1 do dono com ESTE agentKey (só ele responde)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([ownerId, updatedAt])
   @@index([dmCom, updatedAt])
+  @@index([ownerId, dmAgente])           // NÃO único: no Mongo os muitos canais sem dmAgente colidiriam
   @@map("canais")
 }
 
@@ -1338,6 +1340,20 @@ model CanalMensagem {
 
   @@index([canalId, createdAt])
   @@map("canal_mensagens")
+}
+
+// Mensagens (P1): até onde cada pessoa LEU cada conversa. Não lidas = mensagens depois de `lidoAte` que não são dela
+// nem linha de sistema (lib/mensagens/leitura.ts). Só anda pra frente.
+model CanalLeitura {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  canalId   String   @db.ObjectId
+  userId    String   @db.ObjectId
+  lidoAte   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@unique([canalId, userId])
+  @@index([userId])
+  @@map("canal_leituras")
 }
 
 // Agenda do escritório (#396): horário de trabalho semanal de cada pessoa no canal. Todos do canal veem.
