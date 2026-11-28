@@ -22,6 +22,7 @@ import {
 import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
+import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { lerAnexoDef, listarAnexosDef } from "@/lib/agent/toolsAnexo";
@@ -38,6 +39,8 @@ export type ToolResult = {
   ok: boolean;
   /** book_search: os livros achados (vão inteiros pra resposta — a lista é do código, não do modelo). */
   livros?: import("@/lib/livros/busca").LivroAchado[];
+  /** pedir_estudo (P2): o cartão do pedido (vai pro fim da resposta pelo código — lib/pedidos/tool anexarPedido). */
+  pedido?: import("@/lib/pedidos/pedidos").CartaoPedido;
   findings?: Finding[];
   artifact?: StudioRef;
   error?: string;
@@ -48,6 +51,8 @@ export type ToolResult = {
 /** O contexto que o runtime enxerga: world-state + os campos de gating (plano/execMode/curso/GPU). */
 export type ToolContext = AgentContext & {
   userId?: string;      // dono do turno — memory_search FILTRA por isto (nunca cruza usuários)
+  /** o canal do Escritório/Mensagens onde o turno roda (pedir_estudo grava de onde o pedido veio). */
+  canalId?: string;
   /** #562: de quem é a memória que o memory_search pode ler, quando não é a do dono do turno (Escritório em grupo = o escritório). */
   memoriaDe?: string;
   plan?: Plan;
@@ -449,6 +454,14 @@ export function registrarAbrirUrl(env: Record<string, string | undefined> = proc
   return true;
 }
 registrarAbrirUrl();
+
+/** P2: `pedir_estudo` só com PEDIDOS_ESTUDO ligada (lib/pedidos/tool). Desligada, nem o cardápio a anuncia. */
+export function registrarPedirEstudo(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.PEDIDOS_ESTUDO !== "1" && env.PEDIDOS_ESTUDO !== "true") return false;
+  registerTool(pedirEstudoDef);
+  return true;
+}
+registrarPedirEstudo();
 
 /**
  * `baixar_para_base` (F1b) precisa de DUAS coisas de pé, e por isso checa as duas: o Leitor (de onde

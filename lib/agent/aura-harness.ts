@@ -50,6 +50,8 @@ import { citaveis, corteEfetivo } from "@/lib/rag/turno";
 import { diretrizDeTamanho, pedeRespostaCurta, semDesenvolvimentoNaoPedido } from "@/lib/agent/tamanho";
 import { diretrizDeEscopo } from "@/lib/agents/escopo";
 import { diretrizLivros, markdownDosLivros, type LivroAchado } from "@/lib/livros/busca";
+import { anexarPedido } from "@/lib/pedidos/tool";
+import type { CartaoPedido } from "@/lib/pedidos/pedidos";
 import { anexarFontesBase, blocoDaBase } from "@/lib/rag/citar";
 import { fontesConferidas } from "@/lib/agent/fontesConferidas";
 import { blocoDosTrechos } from "@/lib/trechos/bloco";
@@ -616,6 +618,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
    *  promessa mede — "vou baixar o PDF" é verdade se `baixar_para_base` rodou, e mentira se não. */
   const executadas = new Set<string>();
   let livrosAchados: LivroAchado[] = [];  // book_search (buscar_livro): vai inteiro pro fim do nucleo
+  let pedidoFeito: CartaoPedido | null = null; // pedir_estudo (P2): o cartão vai pro fim do nucleo (do código)
   const preamble = preambleBlock(opts); // systemContext + histórico (paridade com o legado)
   const bloco = [blocoDaBase(opts.baseConhecimento), blocoDosTrechos(opts.trechosEmPapel)].filter(Boolean).join("\n\n");
   const base = bloco ? `${bloco}\n\n` : ""; // depois do preâmbulo, antes do "Objetivo:" (reason e draft)
@@ -752,6 +755,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       if (!res.ok) observations.push({ tool: name, code: res.code, error: res.error }); // A1
       if (res.ok) executadas.add(name);                                                // o recibo da ação
       if (res.ok && res.livros?.length) livrosAchados = res.livros;                   // a lista é do código, não do modelo
+      if (res.ok && res.pedido) pedidoFeito = res.pedido;                              // P2: idem o cartão do pedido
       return res;
     },
 
@@ -1053,11 +1057,11 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
           intent: st.intent,
         });
         if (gs.length) comBase.graficos = gs;
-        return anexarLivros(comBase, livrosAchados);
+        return anexarPedido(anexarLivros(comBase, livrosAchados), pedidoFeito);
       } catch (e: any) {
         // degradado: núcleo honesto via messageForError (nunca string à mão), laço segue.
         // …mas a lista de livros (se a busca achou) sai mesmo assim: é dado, não depende do modelo
-        return anexarLivros({ nucleo: messageForError(classifyError(String(e?.message ?? e))), rascunhoFalhou: true }, livrosAchados);
+        return anexarPedido(anexarLivros({ nucleo: messageForError(classifyError(String(e?.message ?? e))), rascunhoFalhou: true }, livrosAchados), pedidoFeito);
       }
     },
 
