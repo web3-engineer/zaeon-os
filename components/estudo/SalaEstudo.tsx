@@ -7,6 +7,7 @@
  * Linguagem visual = a do blueprint da Sala de Estudos (papel azul técnico, traço ciano).
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronDown, ChevronRight, FileText, Workflow, Presentation, Code2, Image as ImageIcon, Folder, FolderOpen,
   MessageSquare, X, Send, PanelLeft, BadgeCheck, Bot, CircleDashed, ChevronLeft,
@@ -31,9 +32,18 @@ function MarcaRevisao({ r }: { r?: Revisao }) {
   return <span title="Ainda sem revisão"><CircleDashed className="h-3.5 w-3.5" style={{ color: C.coral }} /></span>;
 }
 
-type Props = { estudo: Estudo };
+export type OutroEstudo = { id: string; titulo: string; quando: string };
+type Props = {
+  estudo: Estudo;
+  /** os outros estudos da pessoa (a lista na sidebar principal) */
+  outros?: OutroEstudo[];
+  /** o lugar embaixo de "Sala de Estudos" na sidebar principal (portal, como o BlueprintsSlot) */
+  slotSidebar?: HTMLElement | null;
+  /** a árvore do estudo aberto mora NA sidebar principal (em vez da coluna da sala) */
+  arvoreNaSidebar?: boolean;
+};
 
-export default function SalaEstudo({ estudo }: Props) {
+export default function SalaEstudo({ estudo, outros = [], slotSidebar, arvoreNaSidebar }: Props) {
   const [arvore] = useState<NoEstudo[]>(estudo.arvore);
   const [arquivos, setArquivos] = useState<Arquivo[]>(estudo.arquivos);
   const [abertos, setAbertos] = useState<string[]>(["a1"]);
@@ -185,9 +195,34 @@ export default function SalaEstudo({ estudo }: Props) {
     </nav>
   );
 
+  // a lista dos estudos na sidebar principal; com a árvore lá, o estudo aberto desdobra a árvore embaixo do nome
+  const grupos = [...new Set([{ id: estudo.id, titulo: estudo.titulo, quando: "Hoje" }, ...outros].map((e) => e.quando))];
+  const todos = [{ id: estudo.id, titulo: estudo.titulo, quando: "Hoje" }, ...outros];
+  const listaNaSidebar = slotSidebar ? createPortal(
+    <div className="pb-1 pl-2 pr-1" style={{ fontFamily: LETRA, color: C.tinta }}>
+      {grupos.map((g) => (
+        <div key={g} className="mb-2">
+          <p className="px-2 pb-1 pt-1 text-[11.5px]" style={{ color: "rgba(255,255,255,.4)" }}>{g}</p>
+          {todos.filter((e) => e.quando === g).map((e) => {
+            const aberto = e.id === estudo.id;
+            return (
+              <div key={e.id}>
+                <button type="button" className="z-foco w-full truncate rounded-[10px] px-2 py-1.5 text-left text-[13px]" style={{ color: aberto ? C.ambar : "rgba(255,255,255,.7)", background: aberto ? "rgba(255,211,107,.08)" : undefined }}>{e.titulo}</button>
+                {aberto && arvoreNaSidebar && <div className="mt-1 pb-2 pr-1 text-[13px]">{ramo(arvore, 0)}</div>}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>,
+    slotSidebar,
+  ) : null;
+  const colunaArvore = !(slotSidebar && arvoreNaSidebar);
+
   return (
     <div className="flex h-full flex-col" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
       <style>{CSS}</style>
+      {listaNaSidebar}
 
       {/* topo */}
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 md:px-6" style={{ borderColor: C.linha }}>
@@ -206,7 +241,7 @@ export default function SalaEstudo({ estudo }: Props) {
 
       <div className="relative flex min-h-0 flex-1">
         {/* árvore */}
-        <aside className="hidden w-[300px] shrink-0 border-r md:block" style={{ borderColor: C.linha }}>{painelArvore}</aside>
+        {colunaArvore && <aside className="hidden w-[300px] shrink-0 border-r md:block" style={{ borderColor: C.linha }}>{painelArvore}</aside>}
         {arvoreMovel && (
           <div className="fixed inset-0 z-40 md:hidden" style={{ background: "rgba(5,15,30,.6)" }} onClick={() => setArvoreMovel(false)}>
             <aside className="h-full w-[86%] max-w-[320px] border-r" style={{ background: C.fundo, borderColor: C.linha }} onClick={(e) => e.stopPropagation()}>{painelArvore}</aside>
