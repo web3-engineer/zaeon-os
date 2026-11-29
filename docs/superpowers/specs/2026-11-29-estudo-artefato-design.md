@@ -23,7 +23,7 @@ ficam só dentro do texto da mensagem. Nenhum artefato sabe a que módulo ou li�
 - **Objetivos:** criar um estudo com uma frase no chat; o estudo junta VÁRIAS conversas; cada conversa salva sozinha,
   na lição em que está, os arquivos que gera; a sala nova mostra a árvore, o arquivo aberto e a conversa; mover
   arquivos (arrastar ou pedir no chat); editar a árvore (renomear, criar, apagar, reordenar módulos/lições/pastas).
-- **Fora do escopo (peças 2–4):** revisão, publicação, WhatsApp, ícones. Aqui só os GANCHOS: `revisao` por lição e
+- **Fora do escopo:** cursores ao vivo. **Peças 2–4:** revisão, publicação, WhatsApp, ícones. Aqui só os GANCHOS: `revisao` por lição e
   `status` do estudo.
 - **Anti-objetivos:** inundar a árvore com cada resposta do chat; perder ou duplicar o que já existe (os artefatos do
   Studio e o TCC são APONTADOS, não copiados); quebrar a Sala de Estudos de hoje com a flag desligada; pôr o estudo
@@ -108,6 +108,24 @@ artefatos já gravados nela (os `meta.bloco` das mensagens) para a primeira liç
 3. Sem migração dos estudos antigos; "Virar estudo" importa uma conversa antiga quando você quiser.
 4. Pastas só dentro de lições.
 5. O Blueprint vira uma aba dentro do estudo.
+
+## Compartilhar (decidido com o dono: o estudo é COMPARTILHADO)
+Mesmo desenho do quadro compartilhado de hoje (`lib/cartolina/access.ts`, `lib/estudos/convites-board.ts`), com
+modelos próprios:
+- **Papéis:** `dono` (= `Estudo.ownerId`), `editor`, `leitor` — `EstudoMembro { estudoId, userId, papel }` (único por
+  par). O acesso passa pelas funções PURAS de `lib/cartolina/access.ts` (`papelDe`, `podeLer`, `podeEscrever`,
+  `podeAdministrar`) — toda rota do estudo decide por elas; sem papel = 404.
+- **Convite nominal:** `ConviteEstudo { estudoId, deId, paraId, papel, status: pendente|aceito|recusado }`, aceitar
+  numa transação que cria o membro (nunca rebaixa quem já é membro), como o `ConviteBoard`. O convite chega em
+  Mensagens/notificação como os do quadro.
+- **O que cada um faz:** leitor vê a árvore e abre os arquivos; editor também edita a árvore, move e cria arquivos e
+  conversa no estudo; só o dono convida/remove gente, apaga o estudo e (peça 2) manda revisar e publica.
+- **Conversas:** cada pessoa tem as SUAS conversas dentro do estudo (`Conversation.userId` = quem conversa); os
+  ARQUIVOS que elas geram são de todos. `EstudoArquivo` ganha `autorId`; a árvore mostra quem criou.
+- **Ao vivo:** a sala relê a árvore e os arquivos a cada 5 s enquanto está aberta (e na volta do foco); edição da
+  árvore com `rev` (conflito → relê e reaplica). Cursores ao vivo ficam fora desta peça.
+- **Quadros compartilhados antigos:** continuam abertos (entrada "Estudos antigos"), inclusive os links de convite.
+- **Na sidebar:** os estudos dos outros em que você é membro aparecem na lista, com o nome do dono.
 
 ## Respostas à leitura do construtor
 - **Blueprint com a flag ligada:** `blueprintDoTurno` NÃO roda pra conversa que tem `estudoId` (o estudo já guarda o
