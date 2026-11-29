@@ -27,9 +27,12 @@ describe("trilhaLiberada (o catálogo pago: a trilha da Zaeon também é comprad
   const dbc = (n: number, onde: any[] = []) => ({ compra: { count: async ({ where }: any) => { onde.push(where); return n; } } }) as any;
   it("trilha paga sem compra → false; com compra confirmada do item forja:<id> → true", async () => {
     const onde: any[] = [];
-    expect(await trilhaLiberada(dbc(0, onde), U, "solana-basico")).toBe(false);
-    expect(onde[0]).toEqual({ userId: U, itemId: "forja:solana-basico", status: "confirmada" });
-    expect(await trilhaLiberada(dbc(1), U, "solana-basico")).toBe(true);
+    expect(await trilhaLiberada(dbc(0, onde), U, "outra-trilha")).toBe(false);
+    expect(onde[0]).toEqual({ userId: U, itemId: "forja:outra-trilha", status: "confirmada" });
+    expect(await trilhaLiberada(dbc(1), U, "outra-trilha")).toBe(true);
+  });
+  it("Solana Basics é grátis (pedido do dono): a prova não exige compra", async () => {
+    expect(await trilhaLiberada(dbc(0), U, "solana-basico")).toBe(true);
   });
   it("um dos 7 grátis → liberada sem compra", async () => {
     expect(await trilhaLiberada(dbc(0), U, "quiz")).toBe(true);

@@ -2,14 +2,15 @@
 import { describe, it, expect } from "vitest";
 import { GRATIS_NO_MERCADO, PRECO_POR_RARIDADE, precoUsdDoItem, itemPagoDe } from "./catalogoPago";
 import { CATALOGO } from "@/lib/estudos/vitrine";
+import { QUESTS_ESQUELETOS, itemVitrineDaQuest } from "@/lib/forja/catalogoQuests";
 import { PRECO_MIN_USD, PRECO_MAX_USD } from "./preco";
 
-describe("os 7 grátis", () => {
-  it("são exatamente Octa Code, Eiffel, Noether e os 4 primeiros projetos", () => {
-    expect([...GRATIS_NO_MERCADO].sort()).toEqual(["eiffel-cad", "forja:app-de-clima", "forja:calculadora", "forja:lista-de-tarefas", "forja:quiz", "noether-matematica", "octa-code"]);
+describe("os grátis", () => {
+  it("são Octa Code, Eiffel, Noether, os 4 primeiros projetos e a trilha Solana Basics", () => {
+    expect([...GRATIS_NO_MERCADO].sort()).toEqual(["eiffel-cad", "forja:app-de-clima", "forja:calculadora", "forja:lista-de-tarefas", "forja:quiz", "forja:solana-basico", "noether-matematica", "octa-code"]);
   });
-  it("todos os 7 existem no catálogo (nenhum id errado)", () => {
-    const ids = new Set(CATALOGO.map((i) => i.id));
+  it("todos existem no catálogo ou nas trilhas (nenhum id errado)", () => {
+    const ids = new Set([...CATALOGO, ...QUESTS_ESQUELETOS.map(itemVitrineDaQuest)].map((i) => i.id));
     for (const id of GRATIS_NO_MERCADO) expect(ids.has(id), id).toBe(true);
   });
 });
