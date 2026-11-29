@@ -76,3 +76,16 @@ it("reprovou → 'Faltou pouco' e Concluir segue travado; limite (429) mostra a 
   fireEvent.click(document.querySelector(".qv-enviar")!);
   await waitFor(() => expect(document.querySelector(".qv-resultado")!.textContent).toBe("Você já tentou 5 vezes hoje. Revise o estudo e volte amanhã."));
 });
+
+it("o miolo da lição NÃO é redesenhado quando o estado muda (o React do app compara o __html por identidade)", async () => {
+  await abrirModulo();
+  const card = document.querySelector(".av-card") as any;
+  const chave = Object.keys(card).find((k) => k.startsWith("__reactProps"))!;
+  const antes = card[chave].dangerouslySetInnerHTML;
+  fireEvent.click(document.querySelector('.qv-opt[data-q="0"][data-op="1"]')!);
+  fireEvent.click(document.querySelector(".qv-enviar")!);
+  await screen.findByText("Provas aprovadas: 1/10");   // aprovados mudou → re-render
+  const depois = (document.querySelector(".av-card") as any)[chave].dangerouslySetInnerHTML;
+  expect(depois).toBe(antes);
+  expect(document.querySelector(".qv-resultado")!.textContent).toContain("Aprovado");
+});

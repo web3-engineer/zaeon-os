@@ -147,6 +147,7 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
     andar(arvore);
     return m;
   }, [arvore]);
+  const htmlDaLicao = useRef(new Map<string, { __html: string }>());
   const renderLicao = useCallback((no: NoArvore) => {
     const lic = licoes?.[no.id];
     const tipo = no.tipo === "raiz" ? "repo" : no.tipo === "modulo" ? "mod" : "sim";
@@ -156,7 +157,12 @@ export default function CursoArvoreNeuronal({ curso, cursoId, licoes, titulo, on
       ? montarConteudoLicaoHtml({ titulo: no.titulo, tipo, mod, resumo: no.resumo, lic: lic ? { estudo: lic.estudo, prova: [] } : undefined, tr: t })
         + provaQuestHtml(((lic?.prova ?? []) as unknown as QuestaoPublica[]), no.id)
       : montarConteudoLicaoHtml({ titulo: no.titulo, tipo, mod, resumo: no.resumo, lic, tr: t });
-    return <div className="av-card av-embutido" onClick={interagir} dangerouslySetInnerHTML={{ __html: html }} />;
+    // O MESMO objeto __html enquanto o HTML não muda: o React do app (o do Next) compara a prop por IDENTIDADE e
+    // reescreveria o miolo a cada re-render — apagando o que a pessoa marcou e o resultado da prova (P3).
+    const ant = htmlDaLicao.current.get(no.id);
+    const corpo = ant && ant.__html === html ? ant : { __html: html };
+    htmlDaLicao.current.set(no.id, corpo);
+    return <div className="av-card av-embutido" onClick={interagir} dangerouslySetInnerHTML={corpo} />;
   }, [licoes, pai, curso.repo, t, interagir, quest]);
 
   // P3 · trilha: só conclui a lição que tem prova depois de passar nela
