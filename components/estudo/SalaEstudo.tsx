@@ -42,9 +42,16 @@ type Comum = {
   outros?: OutroEstudo[];
   /** o lugar embaixo de "Sala de Estudos" na sidebar principal (portal, como o BlueprintsSlot) */
   slotSidebar?: HTMLElement | null;
+  /** o que ocupa o CENTRO no lugar do arquivo aberto (o documento do "Abrir", o blueprint da conversa — SalaEstudos) */
+  centro?: ReactNode;
+  /** abriu um arquivo (na árvore ou nas abas): quem pôs o `centro` devolve o lugar pro arquivo */
+  onSairDoCentro?: () => void;
 };
 type Props =
-  | (Comum & { estudoId: string; estudo?: undefined; arvoreNaSidebar?: undefined; /** clicar em outro estudo da lista */ onAbrirOutro?: (id: string) => void })
+  | (Comum & {
+      estudoId: string; estudo?: undefined; arvoreNaSidebar?: undefined; /** clicar em outro estudo da lista */ onAbrirOutro?: (id: string) => void;
+      /** a conversa aberta na coluna da conversa mudou (null = nenhuma) */ onConversaAtiva?: (scopeId: string | null) => void;
+    })
   | (Comum & { estudo: Estudo; estudoId?: undefined; /** a árvore do estudo aberto mora NA sidebar principal (prévia B) */ arvoreNaSidebar?: boolean; onAbrirOutro?: undefined });
 
 export default function SalaEstudo(p: Props) {
@@ -52,13 +59,15 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro }: Comum & { estudoId: string; onAbrirOutro?: (id: string) => void }) {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro }: Comum & {
+  estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
+}) {
   const fonte = useEstudo(estudoId);
   return (
     <Sala
-      fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel
+      fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel centro={centro} onSairDoCentro={onSairDoCentro}
       conversa={(c) => (
-        <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} />
+        <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
       )}
     />
   );
@@ -82,7 +91,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, onAbrirOutro }: Comum & {
+function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, onAbrirOutro, centro, onSairDoCentro }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -145,7 +154,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
 
   const alternar = (id: string) => setExpandidos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const revelar = (noId: string) => setExpandidos((s) => new Set([...s, ...caminhoDo(arvore, noId).map((n) => n.id)]));
-  const abrir = (id: string) => { setAbertos((a) => (a.includes(id) ? a : [...a, id])); setAtivo(id); setArvoreMovel(false); };
+  const abrir = (id: string) => { setAbertos((a) => (a.includes(id) ? a : [...a, id])); setAtivo(id); setArvoreMovel(false); onSairDoCentro?.(); };
   const fechar = (id: string) => {
     setAbertos((a) => {
       const resto = a.filter((x) => x !== id);
@@ -372,7 +381,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 const Ic = ICONE[a.tipo], sel = id === ativo;
                 return (
                   <div key={id} className="flex shrink-0 items-center border-r" style={{ borderColor: C.linha, background: sel ? C.folha : undefined, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}>
-                    <button role="tab" aria-selected={sel} type="button" onClick={() => setAtivo(id)} className="z-foco flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave, fontFamily: MONO }}>
+                    <button role="tab" aria-selected={sel && !centro} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} className="z-foco flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave, fontFamily: MONO }}>
                       <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{a.nome}
                     </button>
                     <button type="button" aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco mr-1 rounded-[2px] p-1" style={{ color: C.apagado }}><X className="h-3 w-3" /></button>
@@ -382,7 +391,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             </div>
           )}
           <div className="z-papel min-h-0 flex-1 overflow-y-auto">
-            {arquivoAtivo ? <Visor a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} /> : (
+            {centro ? centro : arquivoAtivo ? <Visor a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} /> : (
               <div className="grid h-full place-items-center p-8 text-center">
                 <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
                   {edita ? "Escolha um arquivo na árvore, ou peça algo na conversa: o que ela gerar abre aqui e fica guardado na lição." : "Escolha um arquivo na árvore para abrir aqui."}

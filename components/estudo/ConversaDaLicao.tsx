@@ -32,12 +32,14 @@ type Props = {
   onEscolherLicao?: (noId: string) => void;
   /** um turno ou artefato acabou de ser gravado: a sala relê o estudo pra mostrar o arquivo novo */
   aoSalvar?: () => void;
+  /** a conversa aberta mudou (null = nenhuma) — a aba Blueprint da Sala de Estudos mostra o blueprint dela */
+  onConversaAtiva?: (scopeId: string | null) => void;
 };
 
 const licoesDe = (a: NoEstudo[]): NoEstudo[] => a.flatMap((n) => (n.tipo === "licao" ? [n] : []).concat(licoesDe(n.filhos)));
 const JSON_H = { "Content-Type": "application/json" };
 
-export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscolherLicao, aoSalvar }: Props) {
+export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscolherLicao, aoSalvar, onConversaAtiva }: Props) {
   const escreve = podeEscrever(papel);
   const orfao = !noId || !idsDosNos(arvore).has(noId);
   const caminho = noId ? caminhoDo(arvore, noId) : [];
@@ -78,6 +80,9 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
     return [...locais, ...doServidor];
   }, [conversas, novas, noId]);
   const conversaAtiva = todas.find((c) => c.id === ativa) ?? (ativa ? { id: ativa, titulo: TITULO_PADRAO, tocadaEm: Date.now() } : null);
+  const avisarAtiva = useRef(onConversaAtiva);
+  avisarAtiva.current = onConversaAtiva;
+  useEffect(() => { avisarAtiva.current?.(ativa); }, [ativa]);
 
   const ligar = useCallback(async (scopeId: string, alvo: string) => {
     const r = await fetch(`/api/estudo/${encodeURIComponent(estudoId)}`, { method: "PUT", headers: JSON_H, body: JSON.stringify({ conversa: { scopeId, noId: alvo } }) }).catch(() => null);

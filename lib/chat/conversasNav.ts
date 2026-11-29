@@ -57,11 +57,23 @@ export function irPraAbaEstudos(aba: AbaEstudos): void {
   window.dispatchEvent(new CustomEvent<AbaEstudos>(EVT_ESTUDOS_IR, { detail: aba }));
 }
 
-/** O cartão "Abrir o estudo" do chat: avisa a vitrine qual estudo abrir e leva pra aba dos estudos. */
+/**
+ * O cartão "Abrir o estudo" do chat (e o "Virar estudo" da sidebar): avisa a Sala de Estudos qual estudo abrir e leva
+ * pra aba dos estudos. A sala pode ainda nem estar montada (ela só monta com a aba): o pedido fica guardado até ela ler
+ * (`consumirEstudoPedido`).
+ */
 export const EVT_ABRIR_ESTUDO_ARTEFATO = "zaeon:estudo-artefato:abrir";
+let estudoPedido: string | null = null;
 export function abrirEstudo(estudoId: string): void {
+  estudoPedido = estudoId;
   window.dispatchEvent(new CustomEvent(EVT_ABRIR_ESTUDO_ARTEFATO, { detail: { estudoId } }));
   irPraAbaEstudos("feed");
+}
+/** a sala atendeu (ou leu ao montar): o id pedido, e apaga */
+export function consumirEstudoPedido(): string | null {
+  const id = estudoPedido;
+  estudoPedido = null;
+  return id;
 }
 
 /**

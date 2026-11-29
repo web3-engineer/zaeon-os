@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+/** A Sala de Estudos nova (flag ESTUDO_ARTEFATO): a lista, os convites, abrir pelo cartão do chat, Estudos antigos,
+ *  as vistas Arquivos | Blueprint e o documento que o "Abrir" da sala pede. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+
+const pedirTexto = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ui/avisos", () => ({ pedirTexto }));
+// a sala do estudo tem o seu próprio teste; aqui ela só diz qual estudo abriu e devolve o "centro" que recebeu
+vi.mock("./SalaEstudo", async () => {
+  const { abrirDocumento } = await import("@/lib/chat/documentos");
+  return {
+    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void }) => (
+      <div data-testid="sala" data-estudo={p.estudoId}>
+        <button type="button" onClick={() => abrirDocumento({ sala: "estudos", studioKind: "diagram", artifactId: "art1", titulo: "Mapa do crânio", focar: true })}>Abrir doc</button>
+        <button type="button" onClick={() => p.onConversaAtiva?.("conv1")}>Escolher conversa</button>
+        <button type="button" onClick={() => p.onSairDoCentro?.()}>Abrir arquivo</button>
+        <div data-testid="centro">{p.centro ?? "arquivos"}</div>
+      </div>
+    ),
+  };
+});
+vi.mock("@/components/studio/DocumentoArtefato", () => ({ default: ({ doc }: { doc: { titulo: string } }) => <div data-testid="doc">{doc.titulo}</div> }));
+vi.mock("@/components/blueprint/PranchaBlueprint", () => ({ default: ({ id }: { id: string }) => <div data-testid="prancha">{id}</div> }));
+
+import SalaEstudos from "./SalaEstudos";
+import { abrirEstudo, EVT_ABRIR_ESTUDO_ARTEFATO } from "@/lib/chat/conversasNav";
+import { abrirDocumento } from "@/lib/chat/documentos";
+import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
+
+const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
+const HOJE = new Date().toISOString();
+const ESTUDOS = [
+  { id: "e1", titulo: "Anatomia", ownerId: "eu", papel: "dono", updatedAt: HOJE },
+  { id: "e2", titulo: "Cálculo I", ownerId: "ana", donoNome: "Ana", papel: "editor", updatedAt: HOJE },
+];
+
+function servidor(o: { estudos?: unknown[]; convites?: unknown[]; blueprint?: unknown } = {}) {
+  const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+  let estudos = o.estudos ?? ESTUDOS;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+    const url = String(u), metodo = init?.method ?? "GET";
+    chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+    if (url === "/api/estudo" && metodo === "GET") return ok({ estudos });
+    if (url === "/api/estudo" && metodo === "POST") { estudos = [{ id: "novo", titulo: "Física", ownerId: "eu", papel: "dono", updatedAt: HOJE }, ...estudos]; return ok({ ok: true, id: "novo", rev: 0 }); }
+    if (url === "/api/estudo/convites") return ok({ convites: o.convites ?? [] });
+    if (url.startsWith("/api/estudo/convites/")) return ok({ ok: true });
+    if (url.startsWith("/api/blueprint?")) return o.blueprint ? ok({ blueprint: o.blueprint }) : ok({ blueprint: null });
+    return ok({});
+  });
+  return chamadas;
+}
+
+beforeEach(() => { pedirTexto.mockReset(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("SalaEstudos — a lista", () => {
+  it("vazia: a frase do chat e o botão Novo estudo, que pede o nome e cria", async () => {
+    const chamadas = servidor({ estudos: [] });
+    pedirTexto.mockResolvedValue("Física");
+    render(<SalaEstudos />);
+    expect(await screen.findByText('Nenhum estudo ainda. Peça no chat: "cria um estudo de …"')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Novo estudo" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST" && c.url === "/api/estudo")?.corpo).toEqual({ titulo: "Física" }));
+    expect((await screen.findByTestId("sala")).dataset.estudo).toBe("novo");
+  });
+
+  it("Novo estudo cancelado não cria nada", async () => {
+    const chamadas = servidor({ estudos: [] });
+    pedirTexto.mockResolvedValue(null);
+    render(<SalaEstudos />);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo estudo" }));
+    await waitFor(() => expect(pedirTexto).toHaveBeenCalled());
+    expect(chamadas.some((c) => c.metodo === "POST")).toBe(false);
+  });
+
+  it("lista os estudos (o de outra pessoa com o nome dela) e clicar abre a sala", async () => {
+    servidor();
+    render(<SalaEstudos />);
+    expect(await screen.findByRole("button", { name: /Cálculo I/ })).toBeTruthy();
+    expect(screen.getByText("de Ana")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Anatomia/ }));
+    expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
+    // e volta pra lista
+    fireEvent.click(screen.getByRole("button", { name: "Voltar aos estudos" }));
+    expect(await screen.findByRole("button", { name: /Anatomia/ })).toBeTruthy();
+    expect(screen.queryByTestId("sala")).toBeNull();
+  });
+
+  it("convites pendentes no topo: aceitar responde e abre o estudo; recusar some com ele", async () => {
+    const chamadas = servidor({ convites: [{ id: "c1", estudoId: "e9", papel: "editor", titulo: "Histologia", deNome: "Bia" }, { id: "c2", estudoId: "e8", papel: "leitor", titulo: "Genética", deNome: "Caio" }] });
+    render(<SalaEstudos />);
+    const convites = await screen.findByRole("region", { name: "Convites" });
+    expect(within(convites).getByText(/Bia convidou você para "Histologia"/)).toBeTruthy();
+    fireEvent.click(within(convites).getByRole("button", { name: "Recusar o convite para Genética" }));
+    await waitFor(() => expect(chamadas.find((c) => c.url === "/api/estudo/convites/c2")?.corpo).toEqual({ aceitar: false }));
+    await waitFor(() => expect(within(convites).queryByText(/Genética/)).toBeNull());
+    fireEvent.click(within(convites).getByRole("button", { name: "Aceitar o convite para Histologia" }));
+    await waitFor(() => expect(chamadas.find((c) => c.url === "/api/estudo/convites/c1")?.corpo).toEqual({ aceitar: true }));
+    expect((await screen.findByTestId("sala")).dataset.estudo).toBe("e9");
+  });
+});
+
+describe("SalaEstudos — abrir pelo cartão do chat", () => {
+  it("o evento do cartão abre o estudo", async () => {
+    servidor();
+    render(<SalaEstudos />);
+    await screen.findByRole("button", { name: /Anatomia/ });
+    act(() => { window.dispatchEvent(new CustomEvent(EVT_ABRIR_ESTUDO_ARTEFATO, { detail: { estudoId: "e2" } })); });
+    expect(screen.getByTestId("sala").dataset.estudo).toBe("e2");
+  });
+
+  it("pedido feito antes da sala montar (o cartão leva pra aba): abre ao montar, uma vez só", async () => {
+    servidor();
+    abrirEstudo("e2");
+    render(<SalaEstudos />);
+    expect((await screen.findByTestId("sala")).dataset.estudo).toBe("e2");
+    cleanup();
+    render(<SalaEstudos />);
+    expect(await screen.findByRole("button", { name: /Anatomia/ })).toBeTruthy();
+    expect(screen.queryByTestId("sala")).toBeNull();
+  });
+});
+
+describe("SalaEstudos — Estudos antigos", () => {
+  it("uma entrada na lista mostra a sala de hoje, e dá pra voltar", async () => {
+    servidor();
+    render(<SalaEstudos antigos={<div data-testid="antiga">sala de hoje <button type="button">Abrir board compartilhado</button></div>} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Estudos antigos" }));
+    expect(screen.getByTestId("antiga")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Abrir board compartilhado" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar aos estudos" }));
+    expect(screen.queryByTestId("antiga")).toBeNull();
+    expect(await screen.findByRole("button", { name: /Anatomia/ })).toBeTruthy();
+  });
+});
+
+describe("SalaEstudos — dentro do estudo", () => {
+  const abrir = async () => { render(<SalaEstudos />); fireEvent.click(await screen.findByRole("button", { name: /Anatomia/ })); };
+
+  it("o Abrir de um documento DENTRO da sala mostra o documento no centro; abrir um arquivo volta", async () => {
+    servidor();
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir doc" }));
+    expect(within(screen.getByTestId("centro")).getByTestId("doc").textContent).toBe("Mapa do crânio");
+    expect(screen.getByRole("tab", { name: /Mapa do crânio/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir arquivo" }));
+    expect(screen.getByTestId("centro").textContent).toBe("arquivos");
+  });
+
+  it("um documento pedido FORA da sala (o chat escondido) não entra nela", async () => {
+    servidor();
+    await abrir();
+    act(() => { abrirDocumento({ sala: "estudos", studioKind: "aula", artifactId: "x", titulo: "Aula solta", focar: true }); });
+    expect(screen.queryByTestId("doc")).toBeNull();
+  });
+
+  it("Blueprint sem conversa aberta: o aviso; com a conversa: a prancha do blueprint dela", async () => {
+    const chamadas = servidor({ blueprint: { id: "bp1", scopeId: "conv1", doc: {}, rev: 1, papel: "dono", updatedAt: HOJE, compartilhado: 0 } });
+    await abrir();
+    fireEvent.click(screen.getByRole("tab", { name: "Blueprint" }));
+    expect(screen.getByText("Esta conversa ainda não tem blueprint.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
+    expect((await screen.findByTestId("prancha")).textContent).toBe("bp1");
+    expect(chamadas.some((c) => c.url === "/api/blueprint?scopeId=conv1")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "Arquivos" }));
+    expect(screen.getByTestId("centro").textContent).toBe("arquivos");
+  });
+
+  it("Blueprint de uma conversa que não tem: o aviso", async () => {
+    servidor();
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Blueprint" }));
+    expect(await screen.findByText("Esta conversa ainda não tem blueprint.")).toBeTruthy();
+  });
+
+  it("com a sidebar principal: a lista dos estudos vai pra ela, com os convites e Estudos antigos", async () => {
+    servidor({ convites: [{ id: "c1", estudoId: "e9", papel: "editor", titulo: "Histologia", deNome: "Bia" }] });
+    const slot = document.createElement("div");
+    document.body.appendChild(slot);
+    render(<BlueprintsSlotContext.Provider value={{ el: slot }}><SalaEstudos antigos={<div />} /></BlueprintsSlotContext.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Anatomia/ }));
+    await waitFor(() => expect(within(slot).getByRole("button", { name: /Cálculo I/ })).toBeTruthy());
+    expect(within(slot).getByRole("region", { name: "Convites" })).toBeTruthy();
+    expect(within(slot).getByRole("button", { name: "Estudos antigos" })).toBeTruthy();
+    fireEvent.click(within(slot).getByRole("button", { name: /Cálculo I/ }));
+    expect(screen.getByTestId("sala").dataset.estudo).toBe("e2");
+    slot.remove();
+  });
+});
