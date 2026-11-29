@@ -1,0 +1,65 @@
+/**
+ * lib/estudo/tipos — o ESTUDO como artefato: uma árvore de módulos → lições → pastas, com os ARQUIVOS que o chat
+ * gera presos a um nó. (Rascunho do visual, /zz-estudo; o modelo do banco vem depois do visual aprovado.)
+ */
+export type TipoNo = "modulo" | "licao" | "pasta";
+
+/** a revisão de uma lição: ninguém olhou ainda, os agentes aprovaram, ou um professor da área aprovou */
+export type Revisao = "pendente" | "agentes" | "professor";
+
+export type NoEstudo = {
+  id: string;
+  tipo: TipoNo;
+  titulo: string;
+  filhos: NoEstudo[];
+  revisao?: Revisao;
+};
+
+export type TipoArquivo = "texto" | "diagrama" | "aula" | "codigo" | "imagem";
+
+export type Arquivo = {
+  id: string;
+  /** o nó (lição ou pasta) onde o arquivo mora */
+  noId: string;
+  nome: string;
+  tipo: TipoArquivo;
+  /** texto/diagrama/código: markdown (o diagrama é um bloco ```mermaid); aula: slides separados por "\n---\n"; imagem: SVG */
+  conteudo: string;
+  lang?: string;
+  /** quem criou: a conversa do estudo ("chat") ou a pessoa ("voce") */
+  origem: "chat" | "voce";
+  criadoEm: number;
+};
+
+export type Estudo = {
+  id: string;
+  titulo: string;
+  arvore: NoEstudo[];
+  arquivos: Arquivo[];
+};
+
+/** o caminho de um nó até a raiz (módulo › lição › pasta) */
+export function caminhoDo(arvore: NoEstudo[], id: string): NoEstudo[] {
+  for (const n of arvore) {
+    if (n.id === id) return [n];
+    const c = caminhoDo(n.filhos, id);
+    if (c.length) return [n, ...c];
+  }
+  return [];
+}
+
+/** todos os ids de um nó e dos seus descendentes */
+export function idsAbaixo(n: NoEstudo): string[] {
+  return [n.id, ...n.filhos.flatMap(idsAbaixo)];
+}
+
+/** quantas lições, e quantas revisadas (por agentes ou professor) */
+export function progressoRevisao(arvore: NoEstudo[]): { licoes: number; revisadas: number } {
+  let licoes = 0, revisadas = 0;
+  const andar = (ns: NoEstudo[]) => ns.forEach((n) => {
+    if (n.tipo === "licao") { licoes++; if (n.revisao && n.revisao !== "pendente") revisadas++; }
+    andar(n.filhos);
+  });
+  andar(arvore);
+  return { licoes, revisadas };
+}
