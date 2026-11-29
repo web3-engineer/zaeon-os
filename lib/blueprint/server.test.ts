@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { blueprintDoTurno, gravarDoc, listarBlueprints, type BlueprintDb, type GenJson } from "./server";
+import { blueprintDaConversa, blueprintDoTurno, garantirBlueprint, gravarDoc, listarBlueprints, type BlueprintDb, type GenJson } from "./server";
 import { docVazio, type DocBlueprint } from "./tipos";
 import { bancoFalso } from "./__teste__/banco";
 
@@ -122,5 +122,17 @@ describe("vídeo que falhou não segura lugar", () => {
     const docs = (linhas[0]!.cards as DocBlueprint).documentos;
     expect(docs.find((d) => d.id === "a")).toMatchObject({ base: false }); expect(docs.find((d) => d.id === "a")!.videoId).toBeUndefined();
     expect(docs.find((d) => d.id === "b")!.videoId).toBe("b".repeat(24));
+  });
+});
+
+describe("blueprintDaConversa — a aba Blueprint da sala do estudo", () => {
+  it("o blueprint da MINHA conversa; conversa sem blueprint ou de outra pessoa = null", async () => {
+    const { db } = bancoFalso();
+    const eu = "a".repeat(24), outra = "b".repeat(24);
+    const id = await garantirBlueprint(eu, "conv-1", "Crânio", db);
+    await garantirBlueprint(outra, "conv-2", "Dela", db);
+    expect(await blueprintDaConversa(eu, "conv-1", db)).toMatchObject({ id, scopeId: "conv-1", papel: "dono" });
+    expect(await blueprintDaConversa(eu, "conv-9", db)).toBeNull();
+    expect(await blueprintDaConversa(eu, "conv-2", db)).toBeNull();
   });
 });

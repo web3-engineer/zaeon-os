@@ -86,7 +86,8 @@ export async function getRecent(
 }
 
 export type DadosConversa = { titulo?: string; parentId?: string; contexto?: string };
-export type ConversaLista = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number };
+/** `estudoId`: o estudo (como artefato) a que a conversa está presa — a rota só repassa com a flag ESTUDO_ARTEFATO */
+export type ConversaLista = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number; estudoId?: string };
 
 /** #663: guarda o título e o elo da sub-conversa. Só escreve o que veio, para não apagar o resto. */
 export async function guardarConversa(userId: string, surface: Surface, scopeId: string, d: DadosConversa): Promise<string> {
@@ -107,13 +108,14 @@ export async function listarConversas(userId: string, surface: Surface, doEstudo
     where: { userId, surface, scopeId: { not: null }, title: { not: null }, messages: { some: {} }, ...estudo },
     orderBy: { updatedAt: "desc" },
     take: 200,
-    select: { scopeId: true, title: true, parentScopeId: true, contextoHerdado: true, createdAt: true, updatedAt: true },
+    select: { scopeId: true, title: true, parentScopeId: true, contextoHerdado: true, estudoId: true, createdAt: true, updatedAt: true },
   });
   return rows.map((r) => ({
     id: r.scopeId!, titulo: r.title!,
     ...(r.parentScopeId ? { parentId: r.parentScopeId } : {}),
     ...(r.contextoHerdado ? { contexto: r.contextoHerdado } : {}),
     criadaEm: r.createdAt.getTime(), tocadaEm: r.updatedAt.getTime(),
+    ...(r.estudoId ? { estudoId: r.estudoId } : {}),
   }));
 }
 

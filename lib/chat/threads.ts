@@ -26,6 +26,9 @@ export type Thread = {
   parentId?: string;
   /** Contexto herdado da mãe (título + o fim da última resposta) — vai junto no 1º envio da filha. */
   contexto?: string;
+  /** Estudo como artefato (flag ESTUDO_ARTEFATO): o estudo a que a conversa está presa — vem do servidor (a etiqueta da sidebar). */
+  estudoId?: string;
+  estudoTitulo?: string;
 };
 
 export const CHAVE_INDICE = "zaeon.cowork.threads.v1";

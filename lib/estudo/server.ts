@@ -57,6 +57,28 @@ export async function papelNoEstudo(db: EstudoDb, estudoId: string, userId: stri
   return papel ? { estudo, papel } : null;
 }
 
+/** o pedaço do Prisma que `titulosDosEstudos` usa (injetável nos testes) */
+export type TitulosDb = {
+  estudo: { findMany(a: { where: { id: { in: string[] } }; select: { id: true; titulo: true; ownerId: true } }): Promise<{ id: string; titulo: string; ownerId: string }[]> };
+  estudoMembro: { findMany(a: { where: { userId: string; estudoId: { in: string[] } }; select: { estudoId: true; papel: true } }): Promise<{ estudoId: string; papel: string }[]> };
+};
+/**
+ * O nome de cada estudo em que a pessoa TEM papel, em lote (2 consultas, para a lista de conversas — sem N+1).
+ * Estudo sem papel (saiu, ou nunca entrou) fica fora: nem o nome dele aparece.
+ */
+export async function titulosDosEstudos(db: TitulosDb, userId: string, ids: readonly string[]): Promise<Map<string, string>> {
+  const unicos = [...new Set(ids.filter(Boolean))];
+  const out = new Map<string, string>();
+  if (!unicos.length || !userId) return out;
+  const [estudos, membros] = await Promise.all([
+    db.estudo.findMany({ where: { id: { in: unicos } }, select: { id: true, titulo: true, ownerId: true } }),
+    db.estudoMembro.findMany({ where: { userId, estudoId: { in: unicos } }, select: { estudoId: true, papel: true } }),
+  ]);
+  const papelPorId = new Map(membros.map((m) => [m.estudoId, m.papel]));
+  for (const e of estudos) if (papelDe(e.ownerId, userId, papelPorId.get(e.id))) out.set(e.id, e.titulo);
+  return out;
+}
+
 export async function criarEstudo(db: EstudoDb, a: { ownerId: string; titulo: string; arvore: unknown }): Promise<EstudoRow> {
   const arvore = validarArvore(a.arvore);
   return db.estudo.create({ data: { ownerId: a.ownerId, titulo: a.titulo.trim().slice(0, 120) || "Estudo", arvore: arvore as never } });
