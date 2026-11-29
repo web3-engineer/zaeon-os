@@ -40,6 +40,8 @@ function servidor(papel: string, arquivos = [arq("a1"), arq("a2", { autorId: "an
 const abrirSala = async () => {
   render(<SalaEstudo estudoId="e1" />);
   await screen.findByRole("heading", { name: "Anatomia" });
+  // a 1ª leitura abre o módulo num efeito logo depois do título: espera a lição aparecer (aberta ou fechada)
+  await waitFor(() => expect(screen.queryByText("a1.md") ?? screen.queryByRole("button", { name: "Abrir Crânio" })).toBeTruthy());
   // abre a lição Crânio (mostra os arquivos dela)
   if (!screen.queryByText("a1.md")) fireEvent.click(screen.getByRole("button", { name: "Abrir Crânio" }));
   await screen.findByText("a1.md");
