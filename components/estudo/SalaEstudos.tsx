@@ -9,8 +9,9 @@
  *
  * O cartão "Abrir o estudo" do chat chega por EVT_ABRIR_ESTUDO_ARTEFATO, ou pelo pedido guardado em
  * lib/chat/conversasNav (a sala só monta quando a aba abre — o evento sai antes).
- * O "Abrir" de documento (EVT_ABRIR_DOC) só é atendido quando o clique foi DENTRO desta sala: o chat da sala fica montado
- * escondido e continua com o seu próprio comportamento.
+ * O "Abrir" de documento (EVT_ABRIR_DOC) só é atendido quando vem DESTA sala (origem "sala-estudo": o Visor marca, e
+ * o clique dentro da sala marca o resto, como os cartões da conversa da lição). O chat de sempre fica montado escondido
+ * e ignora essa origem (lib/chat/documentos).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -20,7 +21,7 @@ import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
 import { useBlueprintsSlot } from "@/components/blueprint/BlueprintsSlot";
 import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
 import { consumirEstudoPedido, EVT_ABRIR_ESTUDO_ARTEFATO } from "@/lib/chat/conversasNav";
-import { EVT_ABRIR_DOC, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
+import { daSalaDoEstudo, EVT_ABRIR_DOC, marcarCliqueNaSalaEstudo, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
 import { agruparPorDia } from "@/lib/chat/threads";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
@@ -88,20 +89,19 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   }, [abrir, carregar]);
 
   // o "Abrir" de um documento DENTRO da sala (Visor, cartões da conversa): o documento vai pro centro dela
-  const cliqueNaSala = useRef(false);
   const abertoRef = useRef<Aberto>(null);
   abertoRef.current = aberto;
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<DocArtefato>).detail;
-      if (!cliqueNaSala.current || abertoRef.current?.tipo !== "estudo" || !d || d.sala !== "estudos" || !d.artifactId) return;
+      if (!daSalaDoEstudo(d) || abertoRef.current?.tipo !== "estudo" || !d || d.sala !== "estudos" || !d.artifactId) return;
       setDoc(d);
       setVista("doc");
     };
     window.addEventListener(EVT_ABRIR_DOC, on);
     return () => window.removeEventListener(EVT_ABRIR_DOC, on);
   }, []);
-  const marcarClique = () => { cliqueNaSala.current = true; setTimeout(() => { cliqueNaSala.current = false; }, 0); };
+  const marcarClique = () => marcarCliqueNaSalaEstudo();
 
   const novoEstudo = async () => {
     if (ocupado) return;

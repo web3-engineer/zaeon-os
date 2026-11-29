@@ -26,7 +26,7 @@ vi.mock("@/components/blueprint/PranchaBlueprint", () => ({ default: ({ id }: { 
 
 import SalaEstudos from "./SalaEstudos";
 import { abrirEstudo, EVT_ABRIR_ESTUDO_ARTEFATO } from "@/lib/chat/conversasNav";
-import { abrirDocumento } from "@/lib/chat/documentos";
+import { abrirDocumento, EVT_ABRIR_DOC } from "@/lib/chat/documentos";
 import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
 
 const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
@@ -155,6 +155,24 @@ describe("SalaEstudos — dentro do estudo", () => {
     await abrir();
     act(() => { abrirDocumento({ sala: "estudos", studioKind: "aula", artifactId: "x", titulo: "Aula solta", focar: true }); });
     expect(screen.queryByTestId("doc")).toBeNull();
+  });
+
+  it("o Abrir dentro da sala sai marcado com a origem sala-estudo (o chat escondido e a Pesquisa ignoram)", async () => {
+    servidor();
+    await abrir();
+    const vistos: any[] = [];
+    const on = (e: Event) => vistos.push((e as CustomEvent).detail);
+    window.addEventListener(EVT_ABRIR_DOC, on);
+    try { fireEvent.click(screen.getByRole("button", { name: "Abrir doc" })); } finally { window.removeEventListener(EVT_ABRIR_DOC, on); }
+    expect(vistos).toHaveLength(1);
+    expect(vistos[0].origem).toBe("sala-estudo");
+  });
+
+  it("um documento marcado com a origem sala-estudo (o Visor) entra na sala mesmo sem o clique", async () => {
+    servidor();
+    await abrir();
+    act(() => { abrirDocumento({ sala: "estudos", studioKind: "aula", artifactId: "x", titulo: "Aula do visor", focar: true, origem: "sala-estudo" }); });
+    expect(screen.getByTestId("doc").textContent).toBe("Aula do visor");
   });
 
   it("Blueprint sem conversa aberta: o aviso; com a conversa: a prancha do blueprint dela", async () => {

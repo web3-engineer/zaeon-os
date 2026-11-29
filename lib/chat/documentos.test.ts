@@ -35,3 +35,28 @@ describe("destinoDoDoc — em qual aba o documento entra e se foca", () => {
     });
   });
 });
+
+describe("origem sala-estudo — o documento aberto NA sala do estudo não vai para o chat escondido", () => {
+  it("destinoDoDoc: origem sala-estudo não entra em aba nenhuma do chat", async () => {
+    const { ORIGEM_SALA_ESTUDO } = await import("./documentos");
+    expect(destinoDoDoc(doc({ focar: true, origem: ORIGEM_SALA_ESTUDO }), "A")).toEqual({ aba: null, foca: false });
+    expect(destinoDoDoc(doc({ focar: true, autoAbrir: true, origem: ORIGEM_SALA_ESTUDO }), "A")).toEqual({ aba: null, foca: false });
+  });
+  it("abrirDocumento dentro de um clique marcado pela sala leva a origem; fora do clique, não", async () => {
+    const { abrirDocumento, marcarCliqueNaSalaEstudo, daSalaDoEstudo, EVT_ABRIR_DOC } = await import("./documentos");
+    const vistos: DocArtefato[] = [];
+    const alvo = new EventTarget();
+    const g = globalThis as any;
+    const antes = g.window;
+    g.window = alvo;
+    g.CustomEvent ??= class extends Event { detail: unknown; constructor(t: string, i?: { detail?: unknown }) { super(t); this.detail = i?.detail; } };
+    alvo.addEventListener(EVT_ABRIR_DOC, (e) => vistos.push((e as CustomEvent<DocArtefato>).detail));
+    try {
+      marcarCliqueNaSalaEstudo();
+      abrirDocumento(doc());
+      await new Promise((r) => setTimeout(r, 0));
+      abrirDocumento(doc({ artifactId: "a2" }));
+    } finally { g.window = antes; }
+    expect(vistos.map(daSalaDoEstudo)).toEqual([true, false]);
+  });
+});
