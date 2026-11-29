@@ -50,9 +50,9 @@ describe("estudoDoChat", () => {
   });
   it("mover sem estudo ou leitor = sem_estudo", async () => {
     const a = fake({ id: "c1", estudoId: null, noId: null });
-    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso em Ossos" }, { db: a.db, ensure: a.ensure, gen: a.gen })).toMatchObject({ motivo: "sem_estudo" });
+    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso na lição Ossos" }, { db: a.db, ensure: a.ensure, gen: a.gen })).toMatchObject({ motivo: "sem_estudo" });
     const b = fake({ id: "c1", estudoId: "e0", noId: "l1" }, "leitor");
-    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso em Ossos" }, { db: b.db, ensure: b.ensure, gen: b.gen })).toMatchObject({ motivo: "sem_estudo" });
+    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso na lição Ossos" }, { db: b.db, ensure: b.ensure, gen: b.gen })).toMatchObject({ motivo: "sem_estudo" });
   });
   it("sem intenção → null", async () => {
     const f = fake(null);
