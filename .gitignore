@@ -98,3 +98,9 @@ _PROD_B64_DELETE_AFTER.txt
 # public/models/atlas.json — que SIM é versionado — aponta para /models/body/*.
 # Sem ela, /api/health responde atlas.geometria=off e a busca/inspeção do mentor continua inteira.
 public/models/body/
+
+# programa Anchor do marketplace (solana/): build, ledger local e a chave do endereço do programa
+solana/target/
+solana/.anchor/
+solana/test-ledger/
+.env.programa-devnet.local
