@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import type { NoEstudo } from "@/lib/estudo/tipos";
+
+const abrirDocumento = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/chat/documentos", () => ({ abrirDocumento }));
+vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: { text: string }) => <div data-testid="md">{text}</div> }));
+// a conversa tem o seu próprio teste; aqui só importa onde ela salva e se ela aparece
+vi.mock("./ConversaDaLicao", () => ({ default: ({ noId, papel }: { noId: string | null; papel: string }) => <div data-testid="conversa" data-no={noId ?? ""} data-papel={papel} /> }));
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
+
+import SalaEstudo from "./SalaEstudo";
+import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
+import Visor from "./Visor";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); abrirDocumento.mockReset(); });
+beforeEach(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); });
+
+const ARVORE: NoEstudo[] = [{
+  id: "m1", tipo: "modulo", titulo: "Sistema esquelético", filhos: [
+    { id: "l1", tipo: "licao", titulo: "Crânio", filhos: [] },
+    { id: "l2", tipo: "licao", titulo: "Coluna", filhos: [] },
+  ],
+}];
+const arq = (id: string, o: object = {}) => ({ id, estudoId: "e1", noId: "l1", nome: `${id}.md`, tipo: "texto", conteudo: `conteúdo ${id}`, lang: null, ref: null, origem: "chat", autorId: "eu1", conversaId: null, chave: id, createdAt: "2026-11-29T12:00:00.000Z", ...o });
+const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
+
+function servidor(papel: string, arquivos = [arq("a1"), arq("a2", { autorId: "ana", autorNome: "Ana" })]) {
+  const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+    const metodo = init?.method ?? "GET";
+    chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+    if (metodo === "GET" && String(u) === "/api/estudo/e1") return ok({ estudo: { id: "e1", titulo: "Anatomia", rev: 3, status: "rascunho", arvore: ARVORE }, arquivos, papel, eu: "eu1" });
+    if (metodo === "PUT") return ok({ ok: true, rev: 4 });
+    return ok({ ok: true, pessoas: [], membros: [] });
+  });
+  return chamadas;
+}
+const abrirSala = async () => {
+  render(<SalaEstudo estudoId="e1" />);
+  await screen.findByRole("heading", { name: "Anatomia" });
+  // abre a lição Crânio (mostra os arquivos dela)
+  if (!screen.queryByText("a1.md")) fireEvent.click(screen.getByRole("button", { name: "Abrir Crânio" }));
+  await screen.findByText("a1.md");
+};
+
+describe("SalaEstudo ligada aos dados", () => {
+  it("mostra o nome do autor só nos arquivos dos outros", async () => {
+    servidor("editor");
+    await abrirSala();
+    const linha2 = screen.getByText("a2.md").closest("[data-arquivo]") as HTMLElement;
+    expect(within(linha2).getByText("Ana")).toBeTruthy();
+    const linha1 = screen.getByText("a1.md").closest("[data-arquivo]") as HTMLElement;
+    expect(within(linha1).queryByText("Ana")).toBeNull();
+  });
+
+  it("leitor: sem menu nos nós, nada arrasta, sem Compartilhar; a conversa recebe o papel", async () => {
+    servidor("leitor");
+    await abrirSala();
+    expect(screen.queryAllByRole("button", { name: /^Mais ações/ })).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Novo módulo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Compartilhar" })).toBeNull();
+    const linha = screen.getByText("a1.md").closest("[data-arquivo]") as HTMLElement;
+    expect(linha.getAttribute("draggable")).toBe("false");
+    expect(screen.getByTestId("conversa").dataset.papel).toBe("leitor");
+  });
+
+  it("editor: arrastar um arquivo pra outra lição chama a rota de mover", async () => {
+    const chamadas = servidor("editor");
+    await abrirSala();
+    const linha = screen.getByText("a1.md").closest("[data-arquivo]") as HTMLElement;
+    expect(linha.getAttribute("draggable")).toBe("true");
+    const dados: Record<string, string> = {};
+    const dataTransfer = { setData: (k: string, v: string) => { dados[k] = v; }, getData: (k: string) => dados[k] ?? "", effectAllowed: "" };
+    fireEvent.dragStart(linha, { dataTransfer });
+    const alvo = screen.getByRole("button", { name: "Coluna" }).parentElement as HTMLElement;
+    fireEvent.dragOver(alvo, { dataTransfer });
+    fireEvent.drop(alvo, { dataTransfer });
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PATCH")?.corpo).toEqual({ arquivoId: "a1", noId: "l2" }));
+  });
+
+  it("apagar a lição com 2 arquivos: confirma dizendo pra onde eles vão, e eles aparecem em Sem lugar", async () => {
+    const chamadas = servidor("dono");
+    await abrirSala();
+    expect(screen.queryByRole("region", { name: "Sem lugar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações: Crânio" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Apagar" }));
+    expect(screen.getByText("2 arquivos vão para Sem lugar.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    const balde = await screen.findByRole("region", { name: "Sem lugar" });
+    expect(within(balde).getByText("a1.md")).toBeTruthy();
+    expect(within(balde).getByText("a2.md")).toBeTruthy();
+    const put = chamadas.find((c) => c.metodo === "PUT")!;
+    expect(put.corpo.rev).toBe(3);
+    expect(put.corpo.arvore[0].filhos.map((n: NoEstudo) => n.id)).toEqual(["l2"]);
+    // a conversa que salvava na lição apagada fica sem lugar (ela mesma pede "Escolha onde salvar")
+    expect(screen.getByTestId("conversa").dataset.no).toBe("l1");
+  });
+
+  it("renomear e criar lição pelo menu do nó", async () => {
+    const chamadas = servidor("editor");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações: Sistema esquelético" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Nova lição" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome da lição" }), { target: { value: "Membros" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar" }));
+    await screen.findByRole("button", { name: "Membros" });
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações: Coluna" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Renomear" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Novo nome" }), { target: { value: "Coluna vertebral" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await screen.findByRole("button", { name: "Coluna vertebral" });
+    await waitFor(() => expect(chamadas.filter((c) => c.metodo === "PUT")).toHaveLength(2));
+  });
+
+  it("só o dono vê Compartilhar, que abre a busca de pessoas", async () => {
+    servidor("dono");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+    expect(await screen.findByRole("dialog", { name: "Compartilhar" })).toBeTruthy();
+  });
+
+  it("a conversa salva na lição escolhida na árvore", async () => {
+    servidor("editor");
+    await abrirSala();
+    expect(screen.getByTestId("conversa").dataset.no).toBe("l1");
+    fireEvent.click(screen.getByRole("button", { name: "Coluna" }));
+    expect(screen.getByTestId("conversa").dataset.no).toBe("l2");
+  });
+});
+
+describe("a prévia /zz-estudo continua com o estudo de mentira", () => {
+  it("abre sem rede, com o resumo do Crânio aberto e o chat de mentira", () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    render(<SalaEstudo estudo={ESTUDO_EXEMPLO} />);
+    expect(screen.getByRole("heading", { name: ESTUDO_EXEMPLO.titulo })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "resumo.md" })).toBeTruthy();
+    expect(screen.getByText(/Estamos na lição Crânio/)).toBeTruthy();
+    expect(screen.queryByTestId("conversa")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Compartilhar" })).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("Visor", () => {
+  const base = { id: "v1", noId: "l1", nome: "suturas", origem: "chat" as const, criadoEm: 0, conteudo: "" };
+  it("artefato do Studio: botão Abrir → abrirDocumento com o tipo e o id do artefato", () => {
+    render(<Visor a={{ ...base, tipo: "diagrama", ref: { studio: "art9" } }} arvore={ARVORE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ sala: "estudos", studioKind: "diagram", artifactId: "art9", titulo: "suturas" }));
+  });
+  it("imagem do Studio: pela URL do arquivo do artefato", () => {
+    render(<Visor a={{ ...base, tipo: "imagem", ref: { studio: "img7" } }} arvore={ARVORE} />);
+    expect((screen.getByRole("img", { name: "suturas" }) as HTMLImageElement).getAttribute("src")).toBe("/api/studio/img7/file");
+  });
+  it("documento da pesquisa: Abrir leva ao editor do trabalho", () => {
+    const tcc = vi.fn();
+    render(<Visor a={{ ...base, tipo: "documento", ref: { research: "w1" } }} arvore={ARVORE} onAbrirTcc={tcc} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(tcc).toHaveBeenCalledWith("w1");
+  });
+  it("código guardado sem cerca vira bloco com a linguagem", () => {
+    render(<Visor a={{ ...base, tipo: "codigo", lang: "python", conteudo: "print(1)" }} arvore={ARVORE} />);
+    expect(screen.getByTestId("md").textContent).toBe("```python\nprint(1)\n```");
+  });
+});

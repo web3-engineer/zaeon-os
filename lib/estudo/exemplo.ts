@@ -1,4 +1,7 @@
-/** lib/estudo/exemplo — um estudo de mentira (Anatomia) pra desenhar o visual em /zz-estudo. Sem banco, sem login. */
+/**
+ * lib/estudo/exemplo — um estudo de mentira (Anatomia) SÓ para a prévia /zz-estudo (SalaEstudo com a prop `estudo`).
+ * Sem banco, sem login. A sala de verdade (SalaEstudo com `estudoId`) lê do servidor e não usa nada daqui.
+ */
 import type { Arquivo, Estudo } from "./tipos";
 
 const T0 = Date.UTC(2026, 10, 27, 13, 0);

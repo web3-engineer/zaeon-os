@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import type { NoEstudo } from "@/lib/estudo/tipos";
+
+const m = vi.hoisted(() => ({
+  enviar: vi.fn(async (_t: string) => {}),
+  opcoes: [] as any[],
+  mensagens: [] as any[],
+  gerarArtefato: vi.fn(),
+  gravarArtefato: vi.fn(),
+  gravarTurno: vi.fn(),
+}));
+vi.mock("@/lib/chat/useAuraChat", () => ({
+  useAuraChat: (o: any) => { m.opcoes.push(o); return { mensagens: m.mensagens, enviar: m.enviar, enviando: false, limpar: () => {} }; },
+}));
+vi.mock("@/lib/studio/studioClient", () => ({ gerarArtefato: m.gerarArtefato }));
+vi.mock("@/lib/chat/conversasServidor", () => ({ gravarArtefato: m.gravarArtefato, gravarTurno: m.gravarTurno }));
+vi.mock("@/components/study/StructuredAnswerView", () => ({ default: ({ answer }: any) => <div data-testid="resposta">{answer.nucleo}</div> }));
+vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: { text: string }) => <div>{text}</div> }));
+
+import ConversaDaLicao from "./ConversaDaLicao";
+
+const ARVORE: NoEstudo[] = [{ id: "m1", tipo: "modulo", titulo: "Sistema esquelético", filhos: [
+  { id: "l1", tipo: "licao", titulo: "Crânio", filhos: [] },
+  { id: "l2", tipo: "licao", titulo: "Coluna", filhos: [] },
+] }];
+const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
+
+function servidor(conversas: unknown[] = []) {
+  const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+    const metodo = init?.method ?? "GET";
+    chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+    if (metodo === "GET") return ok({ conversas });
+    return ok({ ok: true });
+  });
+  return chamadas;
+}
+beforeEach(() => { m.enviar.mockClear(); m.opcoes = []; m.mensagens = []; m.gerarArtefato.mockReset(); m.gravarArtefato.mockReset(); m.gravarTurno.mockReset(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("ConversaDaLicao", () => {
+  it("lista só as MINHAS conversas desta lição e mostra onde salva", async () => {
+    const chamadas = servidor([{ id: "t1", titulo: "suturas", criadaEm: 1, tocadaEm: 2 }]);
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    expect(await screen.findByText("suturas")).toBeTruthy();
+    expect(chamadas[0].url).toBe("/api/ai/conversas?surface=estudos&estudoId=e1&noId=l1");
+    expect(screen.getByText("Salvando em").textContent).toContain("Salvando em");
+    expect(screen.getByText("Sistema esquelético › Crânio")).toBeTruthy();
+    // o chat é o de sempre, na conversa aberta
+    await waitFor(() => expect(m.opcoes.at(-1)).toMatchObject({ scopeId: "t1", surface: "estudos" }));
+  });
+
+  it("Nova conversa nesta lição: liga a conversa nova à lição ANTES da 1ª mensagem", async () => {
+    const chamadas = servidor([]);
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa nesta lição" }));
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === "PUT")).toBe(true));
+    const put = chamadas.find((c) => c.metodo === "PUT")!;
+    expect(put.url).toBe("/api/estudo/e1");
+    expect(put.corpo).toEqual({ conversa: { scopeId: expect.stringMatching(/^t[a-z0-9]+$/), noId: "l1" } });
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe(put.corpo.conversa.scopeId));
+    expect(m.enviar).not.toHaveBeenCalled();
+  });
+
+  it("sem conversa ainda: o primeiro envio cria e liga a conversa, depois manda a mensagem", async () => {
+    const chamadas = servidor([]);
+    render(<ConversaDaLicao estudoId="e1" noId="l2" papel="dono" arvore={ARVORE} />);
+    const caixa = await screen.findByRole("textbox", { name: "Mensagem" });
+    fireEvent.change(caixa, { target: { value: "faz um diagrama das vértebras" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(m.enviar).toHaveBeenCalledWith("faz um diagrama das vértebras"));
+    const put = chamadas.find((c) => c.metodo === "PUT")!;
+    expect(put.corpo.conversa.noId).toBe("l2");
+    expect(m.opcoes.at(-1)?.scopeId).toBe(put.corpo.conversa.scopeId);
+  });
+
+  it("lição que não existe mais: pede pra escolher onde salvar e trava o envio até escolher", async () => {
+    const chamadas = servidor([{ id: "t1", titulo: "velha", criadaEm: 1, tocadaEm: 2 }]);
+    const escolher = vi.fn();
+    render(<ConversaDaLicao estudoId="e1" noId="sumiu" papel="editor" arvore={ARVORE} onEscolherLicao={escolher} />);
+    expect(await screen.findByText("Escolha onde salvar")).toBeTruthy();
+    const caixa = screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement;
+    fireEvent.change(caixa, { target: { value: "oi" } });
+    expect((screen.getByRole("button", { name: "Enviar" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(caixa.disabled).toBe(true);
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Escolha onde salvar" }), { target: { value: "l2" } });
+    // a conversa aberta passa a salvar na lição escolhida
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PUT")?.corpo).toEqual({ conversa: { scopeId: "t1", noId: "l2" } }));
+    expect(escolher).toHaveBeenCalledWith("l2");
+  });
+
+  it("trocar de lição troca as conversas: a da lição de antes sai da tela", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) =>
+      ok({ conversas: String(u).includes("noId=l1") ? [{ id: "t1", titulo: "da l1", criadaEm: 1, tocadaEm: 2 }] : [] }));
+    const { rerender } = render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    expect(await screen.findByText("da l1")).toBeTruthy();
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    const antes = m.opcoes.length;
+    rerender(<ConversaDaLicao estudoId="e1" noId="l2" papel="editor" arvore={ARVORE} />);
+    await waitFor(() => expect(screen.queryByText("da l1")).toBeNull());
+    expect(screen.getByText("Sistema esquelético › Coluna")).toBeTruthy();
+    // o chat da conversa da l1 não renderiza mais (nenhuma chamada nova ao hook com t1)
+    expect(m.opcoes.slice(antes + 1).some((o) => o.scopeId === "t1")).toBe(false);
+  });
+
+  it("leitor não conversa: sem caixa de mensagem nem nova conversa", async () => {
+    servidor([]);
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="leitor" arvore={ARVORE} />);
+    await screen.findByText(/só leitura/i);
+    expect(screen.queryByRole("textbox", { name: "Mensagem" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nova conversa nesta lição" })).toBeNull();
+  });
+
+  it("resposta estruturada pelo StructuredAnswerView; turno pronto vai pro servidor", async () => {
+    servidor([{ id: "t1", titulo: "suturas", criadaEm: 1, tocadaEm: 2 }]);
+    const aoSalvar = vi.fn();
+    const { rerender } = render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} aoSalvar={aoSalvar} />);
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    m.mensagens = [{ id: "u", role: "user", text: "o que é sutura?", at: 1 }, { id: "r", role: "assistant", text: "", chegando: true, at: 2 }];
+    rerender(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} aoSalvar={aoSalvar} />);
+    m.mensagens = [m.mensagens[0], { id: "r", role: "assistant", text: "Articulação fibrosa", answer: { nucleo: "Articulação fibrosa" }, at: 2 }];
+    rerender(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} aoSalvar={aoSalvar} />);
+    expect(screen.getByTestId("resposta").textContent).toBe("Articulação fibrosa");
+    await waitFor(() => expect(m.gravarTurno).toHaveBeenCalledTimes(1));
+    expect(m.gravarTurno.mock.calls[0]).toEqual(["estudos", expect.objectContaining({ id: "t1" }), "o que é sutura?", "Articulação fibrosa"]);
+    expect(aoSalvar).toHaveBeenCalled();
+  });
+
+  it("ação do Studio: gera o artefato e grava na conversa (o servidor anexa na lição)", async () => {
+    servidor([{ id: "t1", titulo: "suturas", criadaEm: 1, tocadaEm: 2 }]);
+    m.gerarArtefato.mockResolvedValue({ tipo: "pronto", bloco: { studioKind: "diagram", artifactId: "art1", title: "Suturas" } });
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    await act(async () => { m.opcoes.at(-1).onAcao({ kind: "diagram", topic: "suturas do crânio", msgId: "r" }); });
+    await waitFor(() => expect(m.gravarArtefato).toHaveBeenCalled());
+    expect(m.gerarArtefato).toHaveBeenCalledWith("diagram", expect.objectContaining({ topic: "suturas do crânio", sala: "estudos" }));
+    expect(m.gravarArtefato).toHaveBeenCalledWith("estudos", expect.objectContaining({ id: "t1" }), { studioKind: "diagram", artifactId: "art1", title: "Suturas" });
+  });
+});
