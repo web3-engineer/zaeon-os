@@ -40,7 +40,7 @@ export default function PublicarPesquisa({ work, jaEnviado, onFechar, onEnviado 
     const comecarExame = async () => {
         setComecando(true); setErroSelo(null);
         try {
-            const r = await fetch("/api/estudos/exame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workId: work.id }) });
+            const r = await fetch("/api/estudos/exame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workId: work.id, resumo, nicho }) });
             const d = await r.json().catch(() => ({}));
             if (!r.ok) { setErroSelo(d?.error ?? "Não deu pra começar o exame agora."); return; }
             pedirAberturaDeConversa({ agentKey: "examiner" });

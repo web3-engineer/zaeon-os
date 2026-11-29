@@ -42,7 +42,7 @@ describe("<PublicarPesquisa /> · com selo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publicar com selo" }));
     await waitFor(() => expect(tabs).toEqual(["mensagens"]));
     window.removeEventListener("zaeon:set-tab", ouvir);
-    expect(chamadas.find((c) => c.metodo === "POST" && c.url === "/api/estudos/exame")!.body).toEqual({ workId: W.id });
+    expect(chamadas.find((c) => c.metodo === "POST" && c.url === "/api/estudos/exame")!.body).toEqual({ workId: W.id, resumo: "", nicho: "" });
     expect(JSON.parse(sessionStorage.getItem("zaeon.mensagens.abrir")!)).toEqual({ agentKey: "examiner" });
     expect(fechar).toHaveBeenCalled();
   });
@@ -59,9 +59,9 @@ describe("<PublicarPesquisa /> · com selo", () => {
     expect(await screen.findByText(/Ainda não há trilha que habilite este tema/)).toBeTruthy();
   });
   it("erro do servidor ao começar (429) aparece no modal", async () => {
-    inicio = { status: 429, body: { error: "Você já fez 3 exames hoje para este trabalho. Volte amanhã." } };
+    inicio = { status: 429, body: { error: "Você chegou ao limite de exames de hoje (3 por trabalho, 6 no total). Volte amanhã." } };
     abrir();
     fireEvent.click(await screen.findByRole("button", { name: "Publicar com selo" }));
-    expect(await screen.findByText("Você já fez 3 exames hoje para este trabalho. Volte amanhã.")).toBeTruthy();
+    expect(await screen.findByText("Você chegou ao limite de exames de hoje (3 por trabalho, 6 no total). Volte amanhã.")).toBeTruthy();
   });
 });

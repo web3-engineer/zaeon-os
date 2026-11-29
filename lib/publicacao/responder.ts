@@ -7,7 +7,7 @@
  *     mesma pergunta duas vezes;
  *   - exame aberto há mais de 24 h vira "expirado" e o chat volta ao normal.
  */
-import { textoDoTrabalho, avaliarResposta, resultadoExame, pedeCancelar, N_PERGUNTAS, NOTA_MAX, APROVA_COM, type Gen } from "./exame";
+import { textoDoTrabalho, avaliarResposta, resultadoExame, pedeCancelar, hashDoTexto, N_PERGUNTAS, NOTA_MAX, APROVA_COM, type Gen } from "./exame";
 import { tituloDaTrilha } from "./server";
 
 const DIA_MS = 24 * 3600_000;
@@ -15,6 +15,8 @@ const DIA_MS = 24 * 3600_000;
 export type ExameRow = {
   id: string; userId: string; workId: string; pedidoId: string | null; cursoId: string; canalId: string; status: string;
   perguntas: string[]; respostas: string[]; notas: number[]; comentarios: string[]; createdAt: Date;
+  /** o hash do texto examinado, e o resumo/nicho do modal (vão pra pesquisa) */
+  textoHash?: string; resumo?: string; nicho?: string;
 };
 
 export type DbResponder = {
@@ -42,7 +44,7 @@ export type Desfecho = "cancelado" | "proxima" | "repetir" | "aprovado" | "repro
 export async function responderExame(
   db: DbResponder,
   e: { exame: ExameRow; texto: string },
-  deps: { gen: Gen; falar: (texto: string) => Promise<unknown>; aoAprovar: (exame: ExameRow) => Promise<{ slug: string } | null> },
+  deps: { gen: Gen; falar: (texto: string) => Promise<unknown>; aoAprovar: (exame: ExameRow) => Promise<{ slug: string; pendente?: true } | null> },
 ): Promise<Desfecho> {
   const x = e.exame;
   if (pedeCancelar(e.texto)) {
@@ -54,7 +56,14 @@ export async function responderExame(
   const pergunta = x.perguntas[idx];
   if (!pergunta) return "repetir";
   const w = await db.researchWork.findFirst({ where: { id: x.workId, userId: x.userId } });
-  const av = await avaliarResposta({ pergunta, resposta: e.texto, texto: w ? textoDoTrabalho(w) : "", trilha: tituloDaTrilha(x.cursoId) }, deps.gen);
+  const textoAgora = w ? textoDoTrabalho(w) : "";
+  // o selo vale para o texto EXAMINADO: se o trabalho mudou (ou sumiu) no meio, o exame não segue
+  if (x.textoHash && (!w || hashDoTexto(textoAgora) !== x.textoHash)) {
+    await db.exameAutor.updateMany({ where: { id: x.id, status: "em_andamento" }, data: { status: "cancelado" } });
+    await deps.falar("O texto do trabalho mudou depois que o exame começou. Para o selo valer para o texto novo, comece um exame novo.");
+    return "cancelado";
+  }
+  const av = await avaliarResposta({ pergunta, resposta: e.texto, texto: textoAgora, trilha: tituloDaTrilha(x.cursoId) }, deps.gen);
   if (!av) {
     await deps.falar("Não consegui avaliar agora — mande a resposta de novo, por favor.");
     return "repetir";
@@ -77,8 +86,10 @@ export async function responderExame(
   }
   await db.exameAutor.updateMany({ where: { id: x.id }, data: { status: "aprovado" } });
   const pub = await deps.aoAprovar({ ...x, ...depois, status: "aprovado" });
-  await deps.falar(pub
-    ? `Aprovado com ${soma}/${total}! Seu estudo foi publicado com selo de autor verificado: ${linkDaPesquisa(pub.slug)}`
-    : `Aprovado com ${soma}/${total}! Não consegui publicar agora — tente "Publicar com selo" de novo em instantes.`);
+  await deps.falar(!pub
+    ? `Aprovado com ${soma}/${total}! Não consegui publicar agora — tente "Publicar com selo" de novo em instantes.`
+    : pub.pendente
+      ? `Aprovado com ${soma}/${total}! Como a curadoria já tinha recusado este trabalho, ele volta pra fila dela — já com o selo de autor verificado.`
+      : `Aprovado com ${soma}/${total}! Seu estudo foi publicado com selo de autor verificado: ${linkDaPesquisa(pub.slug)}`);
   return "aprovado";
 }

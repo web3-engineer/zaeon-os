@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const m = vi.hoisted(() => ({ user: { id: "a".repeat(24) } as any, inicio: null as any, estado: null as any, chamadas: [] as any[] }));
 vi.mock("@/lib/canal/server", () => ({ sessaoUsuario: async () => m.user, prisma: {} }));
 vi.mock("@/lib/canal/realtime", () => ({ publicarPusher: async () => {} }));
+vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/publicacao/server", async () => {
   const real = await vi.importActual<any>("@/lib/publicacao/server");
   return { ...real, iniciarExame: async (_db: any, e: any) => { m.chamadas.push(e); return m.inicio; }, estadoDaPublicacao: async () => m.estado };
@@ -32,10 +33,16 @@ describe("POST /api/estudos/exame", () => {
     expect(await r.json()).toEqual({ canalId: "k", exameId: "e" });
     expect(m.chamadas[0].userId).toBe("a".repeat(24));
   });
+  it("leva o resumo e o nicho do modal até o exame", async () => {
+    m.inicio = { ok: true, canalId: "k", exameId: "e" };
+    await post({ workId: W, resumo: "Do que trata", nicho: "blockchain" });
+    expect(m.chamadas[0]).toMatchObject({ resumo: "Do que trata", nicho: "blockchain" });
+  });
   it.each([
     [{ ok: false, code: "nao_existe" }, 404, undefined],
     [{ ok: false, code: "sem_trilha" }, 422, "Ainda não há trilha que habilite este tema."],
-    [{ ok: false, code: "limite" }, 429, "Você já fez 3 exames hoje para este trabalho. Volte amanhã."],
+    [{ ok: false, code: "limite" }, 429, "Você chegou ao limite de exames de hoje (3 por trabalho, 6 no total). Volte amanhã."],
+    [{ ok: false, code: "pedido_invalido" }, 409, "Este pedido não pode receber este estudo: ele já foi fechado, foi assumido por outra pessoa ou é de outro tema."],
     [{ ok: false, code: "llm" }, 503, "O Examiner não conseguiu preparar as perguntas agora. Tente de novo em instantes."],
     [{ ok: false, code: "texto_curto" }, 422, "O trabalho precisa ter pelo menos um rascunho de verdade (umas 600 letras) para o exame."],
   ])("%j → %i", async (inicio, status, erro) => {

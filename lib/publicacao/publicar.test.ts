@@ -16,7 +16,7 @@ const db = () => ({
   },
   pedidoEstudo: {
     findUnique: async ({ where }: any) => st.pedidos.find((p: any) => (where.id ? p.id === where.id : p.slug === where.slug)) ?? null,
-    findFirst: async ({ where }: any) => st.pedidos.find((p: any) => p.chave === where.chave && p.status === where.status) ?? null,
+    findFirst: async ({ where }: any) => st.pedidos.find((p: any) => (where.chave === undefined || p.chave === where.chave) && p.status === where.status && (where.responsavelId === undefined || p.responsavelId === where.responsavelId) && (where.cursoId === undefined || p.cursoId === where.cursoId)) ?? null,
     count: async () => 0,
     create: async ({ data }: any) => { const r = { id: `pe${st.pedidos.length}`, apoiadores: [], status: "aberto", ...data }; st.pedidos.push(r); return r; },
     update: async ({ where, data }: any) => { const r = st.pedidos.find((p: any) => p.id === where.id); Object.assign(r, data); return r; },
@@ -66,5 +66,35 @@ describe("pesquisaParaUI · selo", () => {
   it("verificada → selos.autorVerificado com o nome da trilha; normal → sem", () => {
     expect(pesquisaParaUI({ ...base, seloVerificado: true, cursoId: "solana-basico" }).selos.autorVerificado).toBe("Solana Blockchain Basics");
     expect(pesquisaParaUI(base).selos.autorVerificado).toBeUndefined();
+  });
+});
+
+describe("revisão P4", () => {
+  it("o texto mudou desde o exame → não publica", async () => {
+    const { hashDoTexto } = await import("./exame");
+    const r = await publicarVerificado(db(), { exame: exame({ textoHash: hashDoTexto("o texto que foi examinado") }), userId: U, nomeAutor: "Ana", agora }, deps());
+    expect(r).toBeNull();
+    expect(st.pesquisas).toHaveLength(0);
+  });
+  it("leva o resumo e o nicho do modal; grava o pedidoId na pesquisa", async () => {
+    await publicarVerificado(db(), { exame: exame({ resumo: "Do que trata", nicho: "blockchain" }), userId: U, nomeAutor: "Ana", agora }, deps());
+    expect(st.pesquisas[0]).toMatchObject({ resumo: "Do que trata", nicho: "blockchain", pedidoId: "pe0" });
+  });
+  it("pedido que EU assumi (sem pedidoId no exame) → é ele que fecha, sem criar outro", async () => {
+    st.pedidos.push({ id: P, slug: "solana-zero", autorId: OUTRA, titulo: "Solana do zero", status: "assumido", responsavelId: U, cursoId: "solana-basico", apoiadores: [] });
+    await publicarVerificado(db(), { exame: exame(), userId: U, nomeAutor: "Ana", agora }, deps());
+    expect(st.pedidos).toHaveLength(1);
+    expect(st.pedidos[0]).toMatchObject({ status: "publicado", pesquisaId: "pv0" });
+  });
+  it("pedido de outra pessoa já publicado ou assumido por outro → não mexe nem avisa", async () => {
+    st.pedidos.push({ id: P, slug: "solana-zero", autorId: OUTRA, titulo: "Solana do zero", status: "publicado", pesquisaId: "outra", apoiadores: [] });
+    await publicarVerificado(db(), { exame: exame({ pedidoId: P }), userId: U, nomeAutor: "Ana", agora }, deps());
+    expect(st.pedidos[0]).toMatchObject({ status: "publicado", pesquisaId: "outra" });
+    expect(avisar).not.toHaveBeenCalled();
+  });
+  it("cópia RECUSADA pela curadoria → o novo exame volta pra fila (pendente), não direto pro ar", async () => {
+    st.pesquisas.push({ id: "pv0", slug: "contas-na-solana", workId: W, contaId: U, status: "recusada", seloVerificado: false });
+    await publicarVerificado(db(), { exame: exame(), userId: U, nomeAutor: "Ana", agora }, deps());
+    expect(st.pesquisas[0]).toMatchObject({ status: "pendente", seloVerificado: true });
   });
 });

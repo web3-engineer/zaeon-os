@@ -7,7 +7,7 @@ import type { ExameRow } from "./responder";
 import { linkDaPesquisa } from "./responder";
 import { EXAMINER } from "./server";
 
-export async function aoAprovarExame(exame: ExameRow): Promise<{ slug: string } | null> {
+export async function aoAprovarExame(exame: ExameRow): Promise<{ slug: string; pendente?: true } | null> {
   try {
     const { prisma } = await import("@/src/lib/prisma");
     const { publicarVerificado } = await import("./publicar");

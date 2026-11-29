@@ -7,12 +7,17 @@ const TEXTO = "As contas da Solana guardam lamports e dados; só o programa dono
 let st: any;
 const db = () => ({
   researchWork: { findFirst: async ({ where }: any) => st.works.find((w: any) => w.id === where.id && w.userId === where.userId) ?? null },
-  pedidoEstudo: { findUnique: async ({ where }: any) => st.pedidos.find((p: any) => p.slug === where.slug) ?? null },
+  pedidoEstudo: {
+    findUnique: async ({ where }: any) => st.pedidos.find((p: any) => p.slug === where.slug) ?? null,
+    findFirst: async ({ where }: any) => st.pedidos.find((p: any) => p.status === where.status && p.responsavelId === where.responsavelId && p.cursoId === where.cursoId) ?? null,
+  },
   questProva: { findMany: async ({ where }: any) => st.provas.filter((p: any) => p.userId === where.userId && p.cursoId === where.cursoId && p.aprovado === where.aprovado) },
   exameAutor: {
-    count: async ({ where }: any) => st.exames.filter((x: any) => x.userId === where.userId && x.workId === where.workId && x.createdAt >= where.createdAt.gte).length,
-    updateMany: async ({ where, data }: any) => { let n = 0; for (const x of st.exames) if (x.userId === where.userId && x.workId === where.workId && x.status === where.status) { Object.assign(x, data); n++; } return { count: n }; },
-    create: async ({ data }: any) => { const r = { id: `e${st.exames.length}`, createdAt: st.agora, ...data }; st.exames.push(r); return r; },
+    count: async ({ where }: any) => st.exames.filter((x: any) => x.userId === where.userId && (where.workId === undefined || x.workId === where.workId) && x.createdAt >= where.createdAt.gte).length,
+    updateMany: async ({ where, data }: any) => { let n = 0; for (const x of st.exames) if (x.userId === where.userId && (where.workId === undefined || x.workId === where.workId) && x.status === where.status && (where.id?.not === undefined || x.id !== where.id.not)) { Object.assign(x, data); n++; } return { count: n }; },
+    create: async ({ data }: any) => { await Promise.resolve(); const r = { id: `e${st.exames.length}`, createdAt: st.agora, ...data }; st.exames.push(r); return r; },
+    update: async ({ where, data }: any) => { const r = st.exames.find((x: any) => x.id === where.id); Object.assign(r, data); return r; },
+    delete: async ({ where }: any) => { st.exames = st.exames.filter((x: any) => x.id !== where.id); return {}; },
   },
   canal: {
     findMany: async ({ where }: any) => st.canais.filter((c: any) => c.ownerId === where.ownerId && c.dmAgente === where.dmAgente),
@@ -94,5 +99,55 @@ describe("iniciarExame", () => {
     st.pedidos.push({ id: "p".repeat(24), slug: "solana-zero", cursoId: "solana-basico", status: "aberto" });
     await iniciarExame(db(), { userId: U, workId: W, pedidoSlug: "solana-zero", agora: st.agora }, deps());
     expect(st.exames[0].pedidoId).toBe("p".repeat(24));
+  });
+});
+
+describe("revisão P4", () => {
+  it("guarda o hash do texto examinado, o resumo e o nicho do modal", async () => {
+    st.provas = todos();
+    await iniciarExame(db(), { userId: U, workId: W, resumo: "Resumo", nicho: "blockchain", agora: st.agora }, deps());
+    const { hashDoTexto, textoDoTrabalho } = await import("./exame");
+    expect(st.exames[0]).toMatchObject({ textoHash: hashDoTexto(textoDoTrabalho(st.works[0])), resumo: "Resumo", nicho: "blockchain" });
+  });
+  it("pedido de outra pessoa já fechado, ou assumido por OUTRO → pedido_invalido", async () => {
+    st.provas = todos();
+    st.pedidos.push({ id: "p".repeat(24), slug: "fechado", cursoId: "solana-basico", status: "publicado" });
+    st.pedidos.push({ id: "q".repeat(24), slug: "de-outro", cursoId: "solana-basico", status: "assumido", responsavelId: OUTRO });
+    expect(await iniciarExame(db(), { userId: U, workId: W, pedidoSlug: "fechado", agora: st.agora }, deps())).toEqual({ ok: false, code: "pedido_invalido" });
+    expect(await iniciarExame(db(), { userId: U, workId: W, pedidoSlug: "de-outro", agora: st.agora }, deps())).toEqual({ ok: false, code: "pedido_invalido" });
+  });
+  it("pedido de uma trilha que não é a do tema do trabalho → pedido_invalido", async () => {
+    st.provas = todos();
+    st.works[0] = { id: W, userId: U, title: "Receita de bolo", content: "bolo de cenoura ".repeat(60), secoes: null };
+    st.pedidos.push({ id: "p".repeat(24), slug: "solana", cursoId: "solana-basico", status: "aberto" });
+    expect(await iniciarExame(db(), { userId: U, workId: W, pedidoSlug: "solana", agora: st.agora }, deps())).toEqual({ ok: false, code: "pedido_invalido" });
+  });
+  it("o pedido que EU assumi entra sozinho no exame", async () => {
+    st.provas = todos();
+    st.pedidos.push({ id: "h".repeat(24), slug: "meu", cursoId: "solana-basico", status: "assumido", responsavelId: U });
+    await iniciarExame(db(), { userId: U, workId: W, agora: st.agora }, deps());
+    expect(st.exames[0].pedidoId).toBe("h".repeat(24));
+  });
+  it("limite atômico: 6 inícios em paralelo → no máximo 3 exames ficam", async () => {
+    st.provas = todos();
+    await Promise.all(Array.from({ length: 6 }, () => iniciarExame(db(), { userId: U, workId: W, agora: st.agora }, deps())));
+    expect(st.exames.filter((x: any) => x.status !== "removido").length).toBeLessThanOrEqual(3);
+  });
+  it("limite por pessoa (vários trabalhos): 6 exames em 24 h no total", async () => {
+    st.provas = todos();
+    for (let i = 0; i < 6; i++) st.exames.push({ id: `x${i}`, userId: U, workId: `w${i}`, status: "reprovado", createdAt: st.agora });
+    expect(await iniciarExame(db(), { userId: U, workId: W, agora: st.agora }, deps())).toEqual({ ok: false, code: "limite" });
+  });
+  it("modelo falhou → a tentativa não conta (a linha preparada sai)", async () => {
+    st.provas = todos();
+    gen = vi.fn(async () => ({ perguntas: [] }));
+    await iniciarExame(db(), { userId: U, workId: W, agora: st.agora }, deps());
+    expect(st.exames).toHaveLength(0);
+  });
+  it("um exame aberto de OUTRO trabalho no mesmo chat também é cancelado", async () => {
+    st.provas = todos();
+    st.exames.push({ id: "velho", userId: U, workId: "outro", status: "em_andamento", createdAt: new Date("2026-11-28T11:00:00Z") });
+    await iniciarExame(db(), { userId: U, workId: W, agora: st.agora }, deps());
+    expect(st.exames.find((x: any) => x.id === "velho").status).toBe("cancelado");
   });
 });

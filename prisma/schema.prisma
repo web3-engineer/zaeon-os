@@ -2040,7 +2040,10 @@ model ExameAutor {
   pedidoId    String?  @db.ObjectId
   cursoId     String
   canalId     String   @db.ObjectId
-  status      String   @default("em_andamento") // em_andamento | aprovado | reprovado | cancelado | expirado
+  status      String   @default("em_andamento") // preparando | em_andamento | aprovado | reprovado | cancelado | expirado
+  textoHash   String   @default("")              // sha256 do texto EXAMINADO: publica só se ainda for o mesmo
+  resumo      String   @default("")              // o resumo e o nicho do modal (vão pra pesquisa ao publicar)
+  nicho       String   @default("")
   perguntas   String[]
   respostas   String[] @default([])
   notas       Int[]    @default([])

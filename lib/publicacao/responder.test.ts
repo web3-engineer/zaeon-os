@@ -86,3 +86,16 @@ describe("responderExame", () => {
     expect(falas[0]).toBe("ok (nota 1/2)");
   });
 });
+
+describe("revisão P4 · o texto examinado é o que vai ser publicado", () => {
+  it("o trabalho mudou depois que o exame começou → exame cancelado, nada corrigido", async () => {
+    const { hashDoTexto, textoDoTrabalho } = await import("./exame");
+    st.exames.push(exame({ textoHash: hashDoTexto(textoDoTrabalho(st.works[0])) } as any));
+    st.works[0].content = "outro texto, colado depois";
+    const g = gen();
+    expect(await responderExame(db(), { exame: st.exames[0], texto: "r" }, deps(g))).toBe("cancelado");
+    expect(st.exames[0].status).toBe("cancelado");
+    expect(g).not.toHaveBeenCalled();
+    expect(falas[0]).toBe("O texto do trabalho mudou depois que o exame começou. Para o selo valer para o texto novo, comece um exame novo.");
+  });
+});
