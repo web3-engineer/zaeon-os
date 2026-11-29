@@ -129,6 +129,7 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   const lista = (naSidebar: boolean) => (
     <ListaEstudos
       naSidebar={naSidebar} estudos={estudos} erro={erroLista} convites={convites} abertoId={aberto?.tipo === "estudo" ? aberto.id : null}
+      // na sidebar o aviso não aparece aqui: com um estudo aberto ele mora na barra da sala (que existe com ou sem sidebar)
       ocupado={ocupado} aviso={naSidebar ? null : aviso} temAntigos={!!antigos}
       onAbrir={abrir} onNovo={() => void novoEstudo()} onAntigos={() => setAberto({ tipo: "antigos" })}
       onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
@@ -194,6 +195,12 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
             </span>
           )}
         </div>,
+      )}
+      {aviso && (
+        <div role="alert" className="flex flex-none items-center gap-3 border-b px-4 py-2 text-[13px]" style={{ borderColor: C.linha, background: "rgba(255,107,122,.1)", color: C.coral, fontFamily: LETRA }}>
+          <span>{aviso}</span>
+          <button type="button" onClick={() => setAviso(null)} aria-label="Fechar o aviso" className="z-foco ml-auto rounded-[3px] p-1"><X className="h-3.5 w-3.5" /></button>
+        </div>
       )}
       <div className="min-h-0 flex-1">
         <SalaEstudo estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa} />

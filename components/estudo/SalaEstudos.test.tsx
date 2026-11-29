@@ -36,12 +36,13 @@ const ESTUDOS = [
   { id: "e2", titulo: "Cálculo I", ownerId: "ana", donoNome: "Ana", papel: "editor", updatedAt: HOJE },
 ];
 
-function servidor(o: { estudos?: unknown[]; convites?: unknown[]; blueprint?: unknown } = {}) {
+function servidor(o: { estudos?: unknown[]; convites?: unknown[]; blueprint?: unknown; falhaPost?: boolean } = {}) {
   const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
   let estudos = o.estudos ?? ESTUDOS;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
     const url = String(u), metodo = init?.method ?? "GET";
     chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+    if (o.falhaPost && metodo === "POST") return ok({ error: "x" }, 500);
     if (url === "/api/estudo" && metodo === "GET") return ok({ estudos });
     if (url === "/api/estudo" && metodo === "POST") { estudos = [{ id: "novo", titulo: "Física", ownerId: "eu", papel: "dono", updatedAt: HOJE }, ...estudos]; return ok({ ok: true, id: "novo", rev: 0 }); }
     if (url === "/api/estudo/convites") return ok({ convites: o.convites ?? [] });
@@ -188,5 +189,48 @@ describe("SalaEstudos — dentro do estudo", () => {
     fireEvent.click(within(slot).getByRole("button", { name: /Cálculo I/ }));
     expect(screen.getByTestId("sala").dataset.estudo).toBe("e2");
     slot.remove();
+  });
+});
+
+describe("SalaEstudos — erros com um estudo aberto (a lista mora na sidebar)", () => {
+  const CONVITE = { id: "c1", estudoId: "e9", papel: "editor", titulo: "Histologia", deNome: "Bia" };
+  const abrirComSidebar = async () => {
+    const slot = document.createElement("div");
+    document.body.appendChild(slot);
+    render(<BlueprintsSlotContext.Provider value={{ el: slot }}><SalaEstudos /></BlueprintsSlotContext.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Anatomia/ }));
+    await waitFor(() => expect(within(slot).getByRole("button", { name: "Novo estudo" })).toBeTruthy());
+    return slot;
+  };
+
+  it("Novo estudo que falhou: o aviso aparece", async () => {
+    servidor({ falhaPost: true });
+    pedirTexto.mockResolvedValue("Física");
+    const slot = await abrirComSidebar();
+    fireEvent.click(within(slot).getByRole("button", { name: "Novo estudo" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Não consegui criar o estudo agora. Tente de novo.");
+    expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
+    slot.remove();
+  });
+
+  it("responder um convite que falhou: o aviso aparece, e o convite fica", async () => {
+    servidor({ falhaPost: true, convites: [CONVITE] });
+    const slot = await abrirComSidebar();
+    fireEvent.click(within(slot).getByRole("button", { name: "Aceitar o convite para Histologia" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Não consegui responder o convite agora. Tente de novo.");
+    expect(within(slot).getByText(/Bia convidou você para "Histologia"/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar o aviso" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    slot.remove();
+  });
+
+  it("só a lista (nenhum estudo aberto): o aviso aparece nela; abrir um estudo apaga o aviso de antes", async () => {
+    servidor({ falhaPost: true });
+    pedirTexto.mockResolvedValue("Física");
+    render(<SalaEstudos />);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo estudo" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Não consegui criar o estudo agora. Tente de novo.");
+    fireEvent.click(screen.getByRole("button", { name: /Anatomia/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
