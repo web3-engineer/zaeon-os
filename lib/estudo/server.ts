@@ -119,7 +119,7 @@ function nomeLivre(nome: string, usados: Set<string>): string {
 }
 
 export type NovoArquivo = {
-  estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: { studio?: string; research?: string };
+  estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: { studio?: string; kind?: string; research?: string };
   origem: "chat" | "voce"; autorId: string; conversaId?: string; chave: string;
 };
 /** quem chama confere o papel (rota / salvar automático); aqui só dedupe por chave, nó existente e nome único no nó */

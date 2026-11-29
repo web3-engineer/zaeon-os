@@ -42,6 +42,7 @@ const arvoreSegura = (x: unknown): NoEstudo[] => { try { return validarArvore(x)
 export function arquivoDoServidor(r: Record<string, any>): ArquivoSala {
   const ref = r.ref && typeof r.ref === "object" ? {
     ...(typeof r.ref.studio === "string" ? { studio: r.ref.studio } : {}),
+    ...(typeof r.ref.kind === "string" && r.ref.kind ? { kind: r.ref.kind } : {}),
     ...(typeof r.ref.research === "string" ? { research: r.ref.research } : {}),
   } : undefined;
   return {
@@ -79,23 +80,27 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const gravando = useRef(0);
   const fila = useRef<Promise<unknown>>(Promise.resolve());
   const vivo = useRef(true);
+  /** o estudo em que o hook está AGORA: resposta (ou gravação) que começou noutro estudo não toca em nada */
+  const atual = useRef(estudoId);
+  const doAtual = (id: string) => vivo.current && atual.current === id;
+  const url = (id: string) => `/api/estudo/${encodeURIComponent(id)}`;
 
   const setEstudo = useCallback((e: EstudoSala | null) => { estudoRef.current = e; if (vivo.current) setEstudoState(e); }, []);
   const setArquivos = useCallback((a: ArquivoSala[]) => { arquivosRef.current = a; if (vivo.current) setArquivosState(a); }, []);
 
   /** lê do servidor; `forcar` = aplica mesmo com mudança local no meio (depois de um conflito/falha) */
   const ler = useCallback(async (forcar = false) => {
-    const v = versao.current;
+    const id = estudoId, v = versao.current;
     try {
-      const r = await fetch(`/api/estudo/${encodeURIComponent(estudoId)}`, { cache: "no-store" });
-      if (!vivo.current) return;
+      const r = await fetch(url(id), { cache: "no-store" });
+      if (!doAtual(id)) return;
       if (!r.ok) {
         if (r.status === 404 || r.status === 403) { setErro("nao_existe"); setEstudo(null); setArquivos([]); setPapel(null); }
         else if (!estudoRef.current) setErro("falha");
         return;
       }
       const d = await corpo(r);
-      if (!vivo.current || !d?.estudo) return;
+      if (!doAtual(id) || !d?.estudo) return;
       if (!forcar && (versao.current !== v || gravando.current > 0)) return;
       setEstudo({ id: String(d.estudo.id), titulo: String(d.estudo.titulo ?? ""), rev: Number(d.estudo.rev) || 0, status: d.estudo.status ?? "rascunho", arvore: arvoreSegura(d.estudo.arvore) });
       setArquivos(Array.isArray(d.arquivos) ? d.arquivos.map(arquivoDoServidor) : []);
@@ -103,31 +108,38 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       setEu(typeof d.eu === "string" ? d.eu : null);
       setErro(null);
     } catch {
-      if (vivo.current && !estudoRef.current) setErro("falha");
+      if (doAtual(id) && !estudoRef.current) setErro("falha");
     } finally {
-      if (vivo.current) setCarregando(false);
+      if (doAtual(id)) setCarregando(false);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estudoId, setEstudo, setArquivos]);
 
   useEffect(() => {
+    // outro estudo: nada do anterior sobra (árvore, rev, fila de gravações, leituras no ar)
     vivo.current = true;
+    if (atual.current !== estudoId) {
+      atual.current = estudoId;
+      versao.current++;
+      gravando.current = 0;
+      fila.current = Promise.resolve();
+      setEstudo(null); setArquivos([]); setPapel(null); setEu(null); setErro(null); setAviso(null);
+    }
     setCarregando(true);
     void ler(true);
     const t = intervalo > 0 ? setInterval(() => { if (document.visibilityState === "visible") void ler(); }, intervalo) : null;
     const foco = () => { void ler(); };
     window.addEventListener("focus", foco);
     return () => { vivo.current = false; if (t) clearInterval(t); window.removeEventListener("focus", foco); };
-  }, [ler, intervalo]);
+  }, [estudoId, ler, intervalo, setEstudo, setArquivos]);
 
   /** relê já (sem passar por cima de uma mudança local que ainda está gravando) */
   const recarregar = useCallback(() => ler(), [ler]);
 
-  const put = (arvore: NoEstudo[], rev: number) =>
-    fetch(`/api/estudo/${encodeURIComponent(estudoId)}`, { method: "PUT", headers: JSON_H, body: JSON.stringify({ arvore, rev }) });
-
   const aplicar = useCallback(async (f: (a: NoEstudo[]) => NoEstudo[]): Promise<boolean> => {
-    const e = estudoRef.current;
-    if (!e) return false;
+    const id = atual.current, e = estudoRef.current;
+    if (!e || !doAtual(id)) return false;
+    const put = (arvore: NoEstudo[], rev: number) => fetch(url(id), { method: "PUT", headers: JSON_H, body: JSON.stringify({ arvore, rev }) });
     let nova: NoEstudo[];
     try { nova = f(e.arvore); } catch { return false; } // mudança que não cabe (ErroArvore): nada muda
     versao.current++;
@@ -135,8 +147,10 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
     setEstudo({ ...e, arvore: nova });
     try {
       const r1 = await put(nova, e.rev);
-      if (r1.ok) { const d = await corpo(r1); setEstudo({ ...estudoRef.current!, rev: Number(d.rev) || e.rev + 1 }); return true; }
+      if (!doAtual(id)) return false;
+      if (r1.ok) { const d = await corpo(r1); if (doAtual(id)) setEstudo({ ...estudoRef.current!, rev: Number(d.rev) || e.rev + 1 }); return doAtual(id); }
       const d1 = r1.status === 409 ? await corpo(r1) : null;
+      if (!doAtual(id)) return false;
       if (!d1?.atual) { await ler(true); return false; }
       // conflito: a árvore de quem gravou antes, com a MESMA mudança por cima (uma vez)
       const base = arvoreSegura(d1.atual.arvore), revAtual = Number(d1.atual.rev) || 0;
@@ -145,17 +159,19 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       versao.current++;
       setEstudo({ ...estudoRef.current!, arvore: segunda, rev: revAtual });
       const r2 = await put(segunda, revAtual);
-      if (r2.ok) { const d = await corpo(r2); setEstudo({ ...estudoRef.current!, rev: Number(d.rev) || revAtual + 1 }); return true; }
+      if (!doAtual(id)) return false;
+      if (r2.ok) { const d = await corpo(r2); if (doAtual(id)) setEstudo({ ...estudoRef.current!, rev: Number(d.rev) || revAtual + 1 }); return doAtual(id); }
       await ler(true);
-      if (r2.status === 409) setAviso(AVISO_CONFLITO);
+      if (r2.status === 409 && doAtual(id)) setAviso(AVISO_CONFLITO);
       return false;
     } catch {
-      await ler(true);
+      if (doAtual(id)) await ler(true);
       return false;
     } finally {
-      gravando.current--;
+      if (atual.current === id) gravando.current = Math.max(0, gravando.current - 1);
     }
-  }, [estudoId, ler, setEstudo]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ler, setEstudo]);
 
   // uma gravação por vez: a 2ª parte do rev que a 1ª acabou de ganhar
   const salvarArvore = useCallback((f: (a: NoEstudo[]) => NoEstudo[]) => {
@@ -164,27 +180,30 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
     return p;
   }, [aplicar]);
 
-  const rotaArquivos = `/api/estudo/${encodeURIComponent(estudoId)}/arquivos`;
-  const mudarArquivo = useCallback(async (id: string, local: (a: ArquivoSala) => ArquivoSala | null, req: () => Promise<Response>, depois?: (d: any) => void) => {
+  const mudarArquivo = useCallback(async (arquivoId: string, local: (a: ArquivoSala) => ArquivoSala | null, req: (rota: string) => Promise<Response>, depois?: (d: any) => void) => {
+    const id = atual.current;
     versao.current++;
-    setArquivos(arquivosRef.current.flatMap((a) => (a.id === id ? (local(a) ?? []) : [a])));
+    setArquivos(arquivosRef.current.flatMap((a) => (a.id === arquivoId ? (local(a) ?? []) : [a])));
     try {
-      const r = await req();
+      const r = await req(`${url(id)}/arquivos`);
+      if (!doAtual(id)) return false;
       if (!r.ok) { await ler(true); return false; }
-      depois?.(await corpo(r));
+      const d = await corpo(r);
+      if (doAtual(id)) depois?.(d);
       return true;
-    } catch { await ler(true); return false; }
+    } catch { if (doAtual(id)) await ler(true); return false; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ler, setArquivos]);
 
   const moverArquivo = useCallback((id: string, noId: string) =>
-    mudarArquivo(id, (a) => ({ ...a, noId }), () => fetch(rotaArquivos, { method: "PATCH", headers: JSON_H, body: JSON.stringify({ arquivoId: id, noId }) })), [mudarArquivo, rotaArquivos]);
+    mudarArquivo(id, (a) => ({ ...a, noId }), (rota) => fetch(rota, { method: "PATCH", headers: JSON_H, body: JSON.stringify({ arquivoId: id, noId }) })), [mudarArquivo]);
 
   const renomearArquivo = useCallback((id: string, nome: string) =>
-    mudarArquivo(id, (a) => ({ ...a, nome }), () => fetch(rotaArquivos, { method: "PATCH", headers: JSON_H, body: JSON.stringify({ arquivoId: id, nome }) }),
-      (d) => { if (typeof d?.nome === "string") setArquivos(arquivosRef.current.map((a) => (a.id === id ? { ...a, nome: d.nome } : a))); }), [mudarArquivo, rotaArquivos, setArquivos]);
+    mudarArquivo(id, (a) => ({ ...a, nome }), (rota) => fetch(rota, { method: "PATCH", headers: JSON_H, body: JSON.stringify({ arquivoId: id, nome }) }),
+      (d) => { if (typeof d?.nome === "string") setArquivos(arquivosRef.current.map((a) => (a.id === id ? { ...a, nome: d.nome } : a))); }), [mudarArquivo, setArquivos]);
 
   const apagarArquivo = useCallback((id: string) =>
-    mudarArquivo(id, () => null, () => fetch(`${rotaArquivos}?arquivoId=${encodeURIComponent(id)}`, { method: "DELETE" })), [mudarArquivo, rotaArquivos]);
+    mudarArquivo(id, () => null, (rota) => fetch(`${rota}?arquivoId=${encodeURIComponent(id)}`, { method: "DELETE" })), [mudarArquivo]);
 
   return {
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),

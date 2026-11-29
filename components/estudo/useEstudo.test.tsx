@@ -147,4 +147,42 @@ describe("useEstudo", () => {
       ["DELETE", "/api/estudo/e1/arquivos?arquivoId=a1", undefined],
     ]);
   });
+
+  it("ref do servidor traz o kind do Studio", async () => {
+    servidor(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [arq({ tipo: "documento", ref: { studio: "x1", kind: "faq" } })], papel: "dono" }));
+    const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+    await waitFor(() => expect(result.current.arquivos).toHaveLength(1));
+    expect(result.current.arquivos[0].ref).toEqual({ studio: "x1", kind: "faq" });
+  });
+
+  it("trocar de estudo: leitura atrasada do anterior é ignorada e a próxima gravação vai pro estudo novo", async () => {
+    let soltaVelha!: (r: Response) => void;
+    let leiturasE1 = 0;
+    const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      const url = String(u), metodo = init?.method ?? "GET";
+      chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+      if (metodo === "PUT") return ok({ ok: true, rev: 8 });
+      if (url === "/api/estudo/e1") {
+        if (++leiturasE1 === 1) return ok({ estudo: estudo(modulo([licao("l1", "Do e1")]), 3), arquivos: [arq()], papel: "dono" });
+        return new Promise<Response>((r) => { soltaVelha = r; });
+      }
+      return ok({ estudo: { ...estudo([{ id: "q1", tipo: "modulo", titulo: "Q", filhos: [licao("k1", "Do e2")] }], 7), id: "e2" }, arquivos: [], papel: "dono" });
+    });
+    const { result, rerender } = renderHook(({ id }) => useEstudo(id, { intervalo: 0 }), { initialProps: { id: "e1" } });
+    await waitFor(() => expect(result.current.estudo?.rev).toBe(3));
+    act(() => { window.dispatchEvent(new Event("focus")); }); // leitura do e1 fica no ar
+    await waitFor(() => expect(leiturasE1).toBe(2));
+    rerender({ id: "e2" });
+    await waitFor(() => expect(result.current.estudo?.id).toBe("e2"));
+    expect(result.current.arquivos).toEqual([]);
+    await act(async () => { soltaVelha(ok({ estudo: estudo(modulo([licao("l1", "VELHO")]), 99), arquivos: [arq()], papel: "dono" })); await new Promise((r) => setTimeout(r, 10)); });
+    expect(result.current.estudo).toMatchObject({ id: "e2", rev: 7 });
+    await act(async () => { await result.current.salvarArvore((a) => renomearNo(a, "k1", "Luz")); });
+    const put = chamadas.find((c) => c.metodo === "PUT")!;
+    expect(put.url).toBe("/api/estudo/e2");
+    expect(put.corpo.rev).toBe(7);
+    expect(put.corpo.arvore[0].id).toBe("q1");
+    expect(put.corpo.arvore[0].filhos[0].titulo).toBe("Luz");
+  });
 });

@@ -30,8 +30,8 @@ export type Arquivo = {
   origem: "chat" | "voce";
   criadoEm: number;
   autorId?: string;
-  /** vínculo com um documento do Studio ou um trabalho da pesquisa */
-  ref?: { studio?: string; research?: string };
+  /** vínculo com um documento do Studio (com o kind dele, que reabre do jeito certo) ou um trabalho da pesquisa */
+  ref?: { studio?: string; kind?: string; research?: string };
   conversaId?: string;
 };
 

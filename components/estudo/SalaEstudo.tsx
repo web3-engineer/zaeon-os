@@ -48,7 +48,8 @@ type Props =
   | (Comum & { estudo: Estudo; estudoId?: undefined; /** a árvore do estudo aberto mora NA sidebar principal (prévia B) */ arvoreNaSidebar?: boolean; onAbrirOutro?: undefined });
 
 export default function SalaEstudo(p: Props) {
-  return p.estudoId ? <SalaDados {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
+  // key: outro estudo = outra sala (abas, lição escolhida, expandidos e o hook começam do zero)
+  return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
 function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro }: Comum & { estudoId: string; onAbrirOutro?: (id: string) => void }) {

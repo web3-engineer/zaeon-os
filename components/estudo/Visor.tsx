@@ -13,7 +13,7 @@ import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
 import { C, MONO, hora } from "./estilo";
 
-/** o tipo do arquivo → o kind do Studio que abre ele (o inverso de tipoDoKind do salvar automático) */
+/** linhas antigas sem ref.kind: o tipo do arquivo → o kind do Studio que abre ele (o inverso de tipoDoKind do salvar automático) */
 const KIND: Partial<Record<TipoArquivo, string>> = { diagrama: "diagram", aula: "aula", imagem: "image", documento: "guide" };
 
 function autoria(a: ArquivoSala, eu?: string | null): string {
@@ -54,7 +54,7 @@ function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string
     return (
       <Abrir
         texto="Este arquivo foi feito pelo Studio. Ele abre na aba de documentos."
-        onClick={() => abrirDocumento({ sala: "estudos", studioKind: KIND[a.tipo] ?? "guide", artifactId: studio, titulo: a.nome, focar: true })}
+        onClick={() => abrirDocumento({ sala: "estudos", studioKind: a.ref?.kind || (KIND[a.tipo] ?? "guide"), artifactId: studio, titulo: a.nome, focar: true })}
       />
     );
   }

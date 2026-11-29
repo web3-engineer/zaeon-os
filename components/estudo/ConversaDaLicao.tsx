@@ -18,6 +18,7 @@ import { useAuraChat, type MsgAura } from "@/lib/chat/useAuraChat";
 import { idsDosNos } from "@/lib/estudo/arvore";
 import { caminhoDo, type NoEstudo } from "@/lib/estudo/tipos";
 import { gerarArtefato } from "@/lib/studio/studioClient";
+import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO } from "./estilo";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
@@ -186,7 +187,9 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
 }) {
   const scopeId = conversa.id;
   const [gerando, setGerando] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string; cor: string } | null>(null);
+  /** o que o Studio devolveu SEM número (guia, cartões, imagem sem id…): aparece aqui, mas não fica na lição */
+  const [soltos, setSoltos] = useState<{ id: string; titulo: string; markdown: string; dataUrl?: string }[]>([]);
   const criadaEm = useRef(Date.now());
   const msgsRef = useRef<MsgAura[]>([]);
   const aoSalvarRef = useRef(aoSalvar);
@@ -201,14 +204,20 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
   const onAcao = useCallback(async (a: { kind: string; topic: string }) => {
     setGerando(a.kind);
     setAviso(null);
+    // sem spaceId: a sala do estudo não tem um StudySpace (o desktop usa o estudo em foco ou cria um); o texto do
+    // Studio sai do assunto pedido
     const r = await gerarArtefato(a.kind, { topic: a.topic, sala: "estudos" }).catch(() => ({ tipo: "erro" as const }));
     setGerando(null);
     if (r.tipo === "pronto" && r.bloco.artifactId) {
       // gravado na conversa, o servidor anexa o artefato na lição dela
       gravarArtefato("estudos", thread(), { studioKind: r.bloco.studioKind, artifactId: r.bloco.artifactId, title: r.bloco.title || a.topic });
-      setAviso("Pronto: guardado na lição.");
+      setAviso({ texto: "Pronto: guardado na lição.", cor: C.verde });
       setTimeout(() => aoSalvarRef.current?.(), 1500);
-    } else if (r.tipo === "erro") setAviso("Não consegui gerar isso agora.");
+    } else if (r.tipo === "pronto") {
+      const titulo = r.bloco.title || a.topic;
+      setSoltos((ss) => [...ss, { id: `${Date.now()}-${ss.length}`, titulo, markdown: blocoEmMarkdown({ ...r.bloco, title: titulo }), ...(r.bloco.dataUrl ? { dataUrl: r.bloco.dataUrl } : {}) }]);
+      setAviso({ texto: "Isso ainda não fica guardado na lição.", cor: C.ambar });
+    } else if (r.tipo === "erro") setAviso({ texto: "Não consegui gerar isso agora.", cor: C.coral });
   }, [thread]);
 
   const { mensagens, enviar, enviando } = useAuraChat({ scopeId, surface: "estudos", onAcao: (a) => void onAcao(a) });
@@ -240,7 +249,7 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
   }, [mensagens, thread]);
 
   const fim = useRef<HTMLDivElement>(null);
-  useEffect(() => { fim.current?.scrollIntoView?.({ block: "end" }); }, [mensagens, gerando]);
+  useEffect(() => { fim.current?.scrollIntoView?.({ block: "end" }); }, [mensagens, gerando, soltos]);
 
   return (
     <>
@@ -263,7 +272,13 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
           </div>
         ))}
         {gerando && <p className="text-[12.5px]" style={{ color: C.traco, fontFamily: MONO }}>Gerando {gerando}…</p>}
-        {aviso && <p className="text-[12.5px]" style={{ color: aviso.startsWith("Pronto") ? C.verde : C.coral }}>{aviso}</p>}
+        {soltos.map((x) => (
+          <div key={x.id} className="mr-2 rounded-[4px] px-3 py-2 text-[13.5px] leading-relaxed" style={{ border: `1px dashed ${C.fio}` }}>
+            {x.dataUrl && <img src={x.dataUrl} alt={x.titulo} className="mb-2 w-full rounded-[3px]" />}
+            {x.markdown && (!x.dataUrl || x.markdown !== `## ${x.titulo}`) && <ChatMarkdown text={x.markdown} />}
+          </div>
+        ))}
+        {aviso && <p className="text-[12.5px]" style={{ color: aviso.cor }}>{aviso.texto}</p>}
         <div ref={fim} />
       </div>
       <Caixa travado={travado} enviando={enviando} onEnviar={(t) => void enviar(t)} />

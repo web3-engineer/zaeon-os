@@ -121,6 +121,23 @@ describe("SalaEstudo ligada aos dados", () => {
     expect(await screen.findByRole("dialog", { name: "Compartilhar" })).toBeTruthy();
   });
 
+  it("trocar de estudo remonta a sala: abas e lição do estudo de antes não vazam", async () => {
+    servidor("editor");
+    const { rerender } = render(<SalaEstudo estudoId="e1" />);
+    await screen.findByRole("heading", { name: "Anatomia" });
+    fireEvent.click(await screen.findByRole("button", { name: "a1.md" }));
+    expect(screen.getByRole("tab", { name: "a1.md" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Coluna" }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => ok({
+      estudo: { id: "e2", titulo: "Física", rev: 1, status: "rascunho", arvore: [{ id: "n1", tipo: "modulo", titulo: "Ótica", filhos: [{ id: "n2", tipo: "licao", titulo: "Luz", filhos: [] }] }] },
+      arquivos: [], papel: "editor", eu: "eu1",
+    }));
+    rerender(<SalaEstudo estudoId="e2" />);
+    await screen.findByRole("heading", { name: "Física" });
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByTestId("conversa").dataset.no).toBe("n2");
+  });
+
   it("a conversa salva na lição escolhida na árvore", async () => {
     servidor("editor");
     await abrirSala();
@@ -149,6 +166,16 @@ describe("Visor", () => {
     render(<Visor a={{ ...base, tipo: "diagrama", ref: { studio: "art9" } }} arvore={ARVORE} />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
     expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ sala: "estudos", studioKind: "diagram", artifactId: "art9", titulo: "suturas" }));
+  });
+  it("o kind guardado no ref vale mais que o tipo (documento de flashcards abre como flashcards)", () => {
+    render(<Visor a={{ ...base, tipo: "documento", ref: { studio: "fc1", kind: "flashcards" } }} arvore={ARVORE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ studioKind: "flashcards", artifactId: "fc1" }));
+  });
+  it("linha antiga sem kind: documento cai no guia", () => {
+    render(<Visor a={{ ...base, tipo: "documento", ref: { studio: "g1" } }} arvore={ARVORE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ studioKind: "guide", artifactId: "g1" }));
   });
   it("imagem do Studio: pela URL do arquivo do artefato", () => {
     render(<Visor a={{ ...base, tipo: "imagem", ref: { studio: "img7" } }} arvore={ARVORE} />);

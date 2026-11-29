@@ -54,7 +54,7 @@ export async function anexarArtefato(db: SalvarDb, a: { userId: string; surface?
   if (!d.estudoId || !d.noId) return false;
   const r = await criarArquivo(db, {
     estudoId: d.estudoId, noId: d.noId, nome: (a.bloco.title || a.bloco.studioKind).slice(0, 120), tipo: tipoDoKind(a.bloco.studioKind),
-    ref: { studio: a.bloco.artifactId }, origem: "chat", autorId: a.userId, conversaId: a.scopeId, chave: `studio:${a.bloco.artifactId}`,
+    ref: { studio: a.bloco.artifactId, kind: a.bloco.studioKind }, origem: "chat", autorId: a.userId, conversaId: a.scopeId, chave: `studio:${a.bloco.artifactId}`,
   });
   return r.ok;
 }

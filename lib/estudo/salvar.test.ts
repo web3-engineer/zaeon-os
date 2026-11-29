@@ -77,7 +77,8 @@ describe("anexarArtefato", () => {
     expect(await anexarArtefato(f.db, a)).toBe(true);
     await anexarArtefato(f.db, a);
     expect(f.arqs).toHaveLength(1);
-    expect(f.arqs[0]).toMatchObject({ tipo: "diagrama", nome: "Meu diagrama", ref: { studio: "art1" }, chave: "studio:art1" });
+    // o kind do Studio vai junto: é ele que reabre o artefato do jeito certo (guia, flashcards… viram "documento")
+    expect(f.arqs[0]).toMatchObject({ tipo: "diagrama", nome: "Meu diagrama", ref: { studio: "art1", kind: "diagram" }, chave: "studio:art1" });
   });
   it("sem lição → false", async () => {
     expect(await anexarArtefato(fake({ estudoId: "e1", noId: null }).db, a)).toBe(false);

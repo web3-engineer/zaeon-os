@@ -139,4 +139,27 @@ describe("ConversaDaLicao", () => {
     expect(m.gerarArtefato).toHaveBeenCalledWith("diagram", expect.objectContaining({ topic: "suturas do crânio", sala: "estudos" }));
     expect(m.gravarArtefato).toHaveBeenCalledWith("estudos", expect.objectContaining({ id: "t1" }), { studioKind: "diagram", artifactId: "art1", title: "Suturas" });
   });
+
+  it("ação do Studio sem número (guia, flashcards…): mostra o conteúdo na conversa e avisa que não fica na lição", async () => {
+    servidor([{ id: "t1", titulo: "suturas", criadaEm: 1, tocadaEm: 2 }]);
+    m.gerarArtefato.mockResolvedValue({ tipo: "pronto", bloco: { studioKind: "flashcards", title: "Cartões do crânio", data: { cards: [{ front: "Quantos ossos?", back: "22" }] } } });
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    await act(async () => { m.opcoes.at(-1).onAcao({ kind: "flashcards", topic: "crânio", msgId: "r" }); });
+    expect(await screen.findByText("Isso ainda não fica guardado na lição.")).toBeTruthy();
+    expect(screen.getByText(/Cartões do crânio/)).toBeTruthy();
+    expect(screen.getByText(/Quantos ossos\?/)).toBeTruthy();
+    expect(m.gravarArtefato).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Gerando/)).toBeNull();
+  });
+
+  it("imagem sem número: aparece na conversa pela dataUrl, com o mesmo aviso", async () => {
+    servidor([{ id: "t1", titulo: "suturas", criadaEm: 1, tocadaEm: 2 }]);
+    m.gerarArtefato.mockResolvedValue({ tipo: "pronto", bloco: { studioKind: "image", title: "Crânio lateral", dataUrl: "data:image/png;base64,AAAA" } });
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    await act(async () => { m.opcoes.at(-1).onAcao({ kind: "image", topic: "crânio", msgId: "r" }); });
+    expect((await screen.findByRole("img", { name: "Crânio lateral" })).getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(screen.getByText("Isso ainda não fica guardado na lição.")).toBeTruthy();
+  });
 });
