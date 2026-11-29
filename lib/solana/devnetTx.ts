@@ -133,7 +133,8 @@ export async function enviar(url: string, semente: Uint8Array, ins: readonly Ins
 }
 /** a transação já na rede, lida em JSON (o que o marketplace confere: quem pagou, quanto pra quem, o memo) */
 export type TxParseada = {
-  meta: { err: unknown } | null;
+  /** innerInstructions: as chamadas internas (CPIs) — as transferências que um programa fez */
+  meta: { err: unknown; innerInstructions?: { index: number; instructions?: unknown[] }[] } | null;
   transaction: { message: { accountKeys: { pubkey: string; signer: boolean }[]; instructions: unknown[] } };
 };
 /** null = ainda não chegou (ou é de outra rede) */
