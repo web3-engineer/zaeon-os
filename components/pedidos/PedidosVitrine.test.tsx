@@ -75,3 +75,28 @@ describe("revisão #889", () => {
     expect(chamadas[0]!.url).toBe("/api/estudos/pedidos?pedido=zk-proofs");
   });
 });
+
+describe("P4 · assumir", () => {
+  it("'Assumir' só quando posso; clicar faz o POST e o card vira 'Você assumiu'", async () => {
+    resposta = { status: 200, body: { pedidos: [{ ...C("x", 2), podeAssumir: true }, { ...C("y", 1), podeAssumir: false }], podePedirNoChat: true, podeApoiar: true } };
+    (globalThis.fetch as any).mockImplementation(async (url: string, init?: RequestInit) => {
+      const metodo = init?.method ?? "GET";
+      chamadas.push({ url: String(url), metodo });
+      if (String(url).endsWith("/assumir")) return { ok: true, status: 200, json: async () => ({ assumidoAte: "2026-12-12T12:00:00.000Z" }) };
+      if (metodo === "POST") return { ok: true, status: 200, json: async () => ({ apoios: 2, apoiando: true }) };
+      return { ok: true, status: 200, json: async () => resposta.body };
+    });
+    render(<Tela />);
+    const botoes = await screen.findAllByRole("button", { name: "Assumir" });
+    expect(botoes).toHaveLength(1);
+    fireEvent.click(botoes[0]!);
+    await screen.findByText(/Você assumiu — publique com selo até 12\/12/);
+    expect(chamadas.some((c) => c.url === "/api/estudos/pedidos/x/assumir" && c.metodo === "POST")).toBe(true);
+  });
+  it("assumido por outra pessoa → mostra quem e até quando, sem Apoiar nem Assumir", async () => {
+    resposta = { status: 200, body: { pedidos: [{ ...C("z", 3), status: "assumido", responsavel: "Bia", assumidoAte: "2026-12-12T12:00:00.000Z", assumidoPorMim: false }], podePedirNoChat: false, podeApoiar: true } };
+    render(<Tela />);
+    expect(await screen.findByText(/Assumido por Bia até 12\/12/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Apoiar|Assumir/ })).toBeNull();
+  });
+});
