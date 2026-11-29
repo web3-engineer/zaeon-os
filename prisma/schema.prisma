@@ -1958,6 +1958,12 @@ model PesquisaVitrine {
   autor       String   @default("")       // o nome mostrado quando não há conta ligada
   contaId     String?  @db.ObjectId       // a CONTA que publicou (User)
   workId      String?  @db.ObjectId       // o trabalho da Sala de Pesquisa de onde veio (origem "usuario")
+  // P4 · publicado COM SELO (lib/publicacao): exame do Examiner aprovado sobre o próprio texto, autor com a trilha concluída
+  seloVerificado Boolean   @default(false)
+  cursoId        String?                    // a trilha que habilitou (lib/pedidos/quests)
+  pedidoId       String?   @db.ObjectId     // o pedido de estudo atendido
+  exameId        String?   @db.ObjectId     // o ExameAutor aprovado
+  verificadoEm   DateTime?
   origem      String   @default("admin")  // admin|console|usuario
   status      String   @default("publicada") // pendente|publicada|recusada
   motivo      String?                     // por que foi recusada (a pessoa vê)
@@ -2023,6 +2029,29 @@ model QuestProva {
   @@index([userId, cursoId, noId, createdAt])
   @@index([userId, cursoId, aprovado])
   @@map("quest_provas")
+}
+
+// P4 · o EXAME do Examiner antes de publicar com selo: 4 perguntas sobre o PRÓPRIO texto, uma por vez, no chat do
+// Examiner (canalId). Cada resposta ganha nota 0–2 de uma rubrica (LLM); aprova com ≥ 6/8. Máx. 3 por trabalho/24 h.
+model ExameAutor {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  workId      String   @db.ObjectId
+  pedidoId    String?  @db.ObjectId
+  cursoId     String
+  canalId     String   @db.ObjectId
+  status      String   @default("em_andamento") // em_andamento | aprovado | reprovado | cancelado | expirado
+  perguntas   String[]
+  respostas   String[] @default([])
+  notas       Int[]    @default([])
+  comentarios String[] @default([])
+  modelo      String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, workId, createdAt])
+  @@index([canalId, status])
+  @@map("exames_autor")
 }
 
 model DesafioDaNave {

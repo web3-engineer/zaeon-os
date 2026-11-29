@@ -40,7 +40,7 @@ export type ItemVitrine = {
   preco: number;
   /** as frações: quantas existem e quantas já foram vendidas (o vetor fracionado do conhecimento) */
   fracoes: { total: number; vendidas: number };
-  selos: { supervisionado: boolean; linksOk: boolean; codigoPrivado: boolean };
+  selos: { supervisionado: boolean; linksOk: boolean; codigoPrivado: boolean; /** P4: o título da trilha que verificou o autor (selo "✓ Autor verificado") */ autorVerificado?: string };
   /** o que vem no blueprint (as entregas) */
   entrega: string[];
   /** um toque de ironia (o dono: "outras tipificações profundas — ou não — contêm ironia") */
