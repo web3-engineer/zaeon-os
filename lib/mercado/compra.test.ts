@@ -1,6 +1,8 @@
 /** Marketplace na devnet · checkout (cotação travada 10 min), pagar com a carteira Zaeon, confirmar pela rede. */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { abrirCheckout, pagarComZaeon, confirmarCompra, comprou, comprouItem, type DbCompra } from "./compra";
+import { TESOURO_DO_PROGRAMA, instrucaoComprarCurso, instrucaoComprarItem, reciboDa, discriminador } from "./programa";
+import { montarMensagem, PROGRAMA_SISTEMA } from "@/lib/solana/devnetTx";
 import { deBase58, base58, novaChave } from "@/lib/solana/devnetTx";
 import { txDe } from "./verificar.test";
 
@@ -27,7 +29,7 @@ const db = (): DbCompra => ({
   compra: {
     findFirst: async ({ where }) => st.compras.find((c: any) => casa(c, where)) ?? null,
     count: async ({ where }) => st.compras.filter((c: any) => casa(c, where)).length,
-    create: async ({ data }) => { const r = { id: `k${st.compras.length}`, assinatura: null, ...data } as any; st.compras.push(r); return r; },
+    create: async ({ data }) => { const r = { id: (st.compras.length + 1).toString(16).padStart(24, "c"), assinatura: null, ...data } as any; st.compras.push(r); return r; },
     updateMany: async ({ where, data }) => { const rs = st.compras.filter((c: any) => casa(c, where)); rs.forEach((r: any) => Object.assign(r, data)); return { count: rs.length }; },
   },
 });
@@ -213,5 +215,56 @@ describe("item do catálogo (pago 100% pro tesouro da Zaeon — não tem autor)"
   it("comprar o item não conta como comprar um curso de autor (e vice-versa)", async () => {
     st.compras.push({ id: "kx", userId: U, cursoAutorId: C, status: "confirmada" });
     expect(await comprouItem(db(), U, "ps5-rev")).toBe(false);
+  });
+});
+
+describe("pelo PROGRAMA zaeon_mercado (MERCADO_PROGRAMA_ID ligado)", () => {
+  const PROG = "9kNZtQXrRFap2qQa7Y4Ra2ML8tagkjG1yUTM9M1AFg2V";
+  const TP = TESOURO_DO_PROGRAMA;
+  const dp = (over: any = {}) => deps({ tesouro: TP, programa: PROG, itemPago: async (id: string) => (id === "ps5-rev" ? { id, titulo: "PS5", precoUsd: 20 } : null), ...over });
+  const dadosB58 = (nome: string, id: string, total: bigint) => { const t = Buffer.alloc(8); t.writeBigUInt64LE(total); return base58(Uint8Array.from([...discriminador(nome), ...Buffer.from(id, "hex"), ...t])); };
+  const tr = (para: string, lamports: number) => ({ program: "system", parsed: { type: "transfer", info: { source: PAG, destination: para, lamports } } });
+  const txCurso = (id: string) => ({
+    meta: { err: null, innerInstructions: [{ index: 0, instructions: [tr(AUT, 112_500_000), tr(TP, 12_500_000)] }] },
+    transaction: { message: { accountKeys: [{ pubkey: PAG, signer: true }], instructions: [{ programId: PROG, accounts: [PAG, AUT, TP, reciboDa(id, PROG), PROGRAMA_SISTEMA], data: dadosB58("comprar_curso", id, 125_000_000n) }] } },
+  }) as any;
+
+  it("o checkout nasce no programa (grava o endereço) e a carteira Zaeon paga com UMA chamada ao programa", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, dp());
+    expect(st.compras[0]).toMatchObject({ programa: PROG, tesouro: TP, lamportsAutor: 112_500_000n, lamportsZaeon: 12_500_000n });
+    const prep = preparar();
+    await pagarComZaeon(db(), { userId: U, compraId: r.compraId, agora }, { semente: async () => new Uint8Array(32), preparar: prep.fn, buscar: async () => null });
+    expect((prep.fn.mock.calls[0] as any)[1]).toEqual([instrucaoComprarCurso({ programa: PROG, comprador: PAG, autor: AUT, tesouro: TP, compraId: r.compraId, total: 125_000_000n })]);
+  });
+  it("Phantom/Solflare: a mensagem pra assinar é a chamada ao programa", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "externa", enderecoExterno: EXT, agora }, dp());
+    const esperada = montarMensagem(EXT, base58(new Uint8Array(32).fill(7)), [instrucaoComprarCurso({ programa: PROG, comprador: EXT, autor: AUT, tesouro: TP, compraId: r.compraId, total: 125_000_000n })]);
+    expect([...deBase58(r.mensagem)]).toEqual([...esperada]);
+  });
+  it("item pelo programa: comprar_item, tudo pro tesouro", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, itemId: "ps5-rev", carteira: "zaeon", agora }, dp());
+    const prep = preparar();
+    await pagarComZaeon(db(), { userId: U, compraId: r.compraId, agora }, { semente: async () => new Uint8Array(32), preparar: prep.fn, buscar: async () => null });
+    expect((prep.fn.mock.calls[0] as any)[1]).toEqual([instrucaoComprarItem({ programa: PROG, comprador: PAG, tesouro: TP, compraId: r.compraId, total: 250_000_000n })]);
+  });
+  it("confirmar: lê a chamada ao programa na rede → confirmada; a transação do caminho antigo NÃO vale", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, dp());
+    expect(await confirmarCompra(db(), { userId: U, compraId: r.compraId, assinatura: "s-velha", agora }, { buscar: async () => txDe({ memo: `zaeon:compra:${r.compraId}`, aut: AUT, tes: TP }) as any })).toEqual({ ok: false, code: "memo_errado" });
+    expect(await confirmarCompra(db(), { userId: U, compraId: r.compraId, assinatura: "s-prog", agora }, { buscar: async () => txCurso(r.compraId) })).toEqual({ ok: true, status: "confirmada" });
+  });
+  it("compra pendente de ANTES (sem programa gravado) continua conferida pelo caminho antigo, mesmo com o programa ligado", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, deps());
+    expect(st.compras[0].programa).toBeUndefined();
+    expect(await confirmarCompra(db(), { userId: U, compraId: r.compraId, assinatura: "s1", agora }, { buscar: async () => txDe({ memo: `zaeon:compra:${r.compraId}`, aut: AUT, tes: TES }) as any })).toEqual({ ok: true, status: "confirmada" });
+  });
+  it("checkout aberto pelo caminho antigo não é reaproveitado depois de ligar o programa", async () => {
+    const a: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, deps({ tesouro: TP }));
+    const b: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, dp());
+    expect(b.compraId).not.toBe(a.compraId);
+    expect(st.compras.find((c: any) => c.id === b.compraId).programa).toBe(PROG);
+  });
+  it("tesouro do env ≠ o fixo no programa → recusa antes de montar (a compra falharia na rede)", async () => {
+    expect(await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, dp({ tesouro: TES }))).toEqual({ ok: false, code: "tesouro_diferente" });
+    expect(st.compras).toHaveLength(0);
   });
 });

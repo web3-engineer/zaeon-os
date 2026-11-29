@@ -19,6 +19,7 @@ const MSG: Record<string, [string, number]> = {
   pagador_errado: ["Essa transação foi paga por outra carteira.", 422],
   valor_errado: ["O valor pago não confere com o checkout.", 422],
   memo_errado: ["Essa transação é de outra compra.", 422],
+  recibo_errado: ["O recibo dessa transação é de outra compra.", 422],
   assinatura_usada: ["Essa transação já foi usada em outra compra.", 409],
   ja_comprado: ["Você já tem este curso.", 409],
 };

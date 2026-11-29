@@ -14,7 +14,8 @@
 import { base58, montarMensagem, type Instrucao, type TxParseada } from "@/lib/solana/devnetTx";
 import { enderecoValido } from "@/lib/cyber/carteira";
 import { PRAZO_CHECKOUT_MS, dividir, memoDaCompra, usdEmLamports } from "./preco";
-import { verificarPagamento, type VerificacaoRuim } from "./verificar";
+import { verificarPagamento, verificarPrograma, type VerificacaoRuim } from "./verificar";
+import { TESOURO_DO_PROGRAMA, instrucaoComprarCurso, instrucaoComprarItem } from "./programa";
 
 const LAMPORTS = 1_000_000_000;
 
@@ -23,6 +24,8 @@ export type LinhaCompra = {
   id: string; userId: string; cursoAutorId?: string | null; itemId?: string | null; status: string; carteira: string; pagador: string; autorEndereco: string; tesouro: string;
   lamportsTotal?: bigint; lamportsAutor: bigint; lamportsZaeon: bigint; solUsd?: number; precoUsd?: number; assinatura: string | null; expiraEm: Date;
   pagaEm?: Date | null;
+  /** o PROGRAMA zaeon_mercado em que a compra nasceu (congelado); vazio = o caminho antigo (System + memo) */
+  programa?: string | null;
 };
 
 /** a transação já assinada (a assinatura existe antes de sair) e o envio */
@@ -52,15 +55,27 @@ const chaveDe = (c: Pick<LinhaCompra, "cursoAutorId" | "itemId">): { cursoAutorI
 const jaTem = (db: Pick<DbCompra, "compra">, userId: string, chave: { cursoAutorId: string } | { itemId: string }) =>
   "itemId" in chave ? comprouItem(db, userId, chave.itemId) : comprou(db, userId, chave.cursoAutorId);
 
-/** as instruções da compra, na ordem: autor, Zaeon, memo (o item do catálogo não tem autor: a parte zero não vai) */
-export const instrucoesDaCompra = (c: Pick<LinhaCompra, "id" | "autorEndereco" | "tesouro" | "lamportsAutor" | "lamportsZaeon">): Instrucao[] => [
+/**
+ * as instruções da compra. Pelo PROGRAMA (a compra nasceu com ele): UMA chamada — comprar_curso (90/10) ou comprar_item
+ * (100% tesouro). Pelo caminho antigo, na ordem: autor, Zaeon, memo (o item não tem autor: a parte zero não vai).
+ */
+export const instrucoesDaCompra = (c: Pick<LinhaCompra, "id" | "pagador" | "autorEndereco" | "tesouro" | "lamportsAutor" | "lamportsZaeon" | "programa" | "itemId">): Instrucao[] => {
+  if (c.programa) {
+    const total = BigInt(c.lamportsAutor) + BigInt(c.lamportsZaeon);
+    return [c.itemId
+      ? instrucaoComprarItem({ programa: c.programa, comprador: c.pagador, tesouro: c.tesouro, compraId: c.id, total })
+      : instrucaoComprarCurso({ programa: c.programa, comprador: c.pagador, autor: c.autorEndereco, tesouro: c.tesouro, compraId: c.id, total })];
+  }
+  return instrucoesDoSistema(c);
+};
+const instrucoesDoSistema = (c: Pick<LinhaCompra, "id" | "autorEndereco" | "tesouro" | "lamportsAutor" | "lamportsZaeon">): Instrucao[] => [
   ...(BigInt(c.lamportsAutor) > 0n ? [{ transferir: { para: c.autorEndereco, lamports: BigInt(c.lamportsAutor) } }] : []),
   { transferir: { para: c.tesouro, lamports: BigInt(c.lamportsZaeon) } },
   { memo: memoDaCompra(c.id) },
 ];
 
 export type Checkout = { ok: true; compraId: string; usd: number; sol: number; lamports: string; expiraEm: string; mensagem?: string };
-export type ErroCheckout = "nao_existe" | "ja_comprado" | "proprio" | "sem_cotacao" | "endereco_invalido";
+export type ErroCheckout = "nao_existe" | "ja_comprado" | "proprio" | "sem_cotacao" | "endereco_invalido" | "tesouro_diferente";
 
 export async function abrirCheckout(
   db: DbCompra,
@@ -72,6 +87,8 @@ export async function abrirCheckout(
     buscar: (assinatura: string) => Promise<TxParseada | null>;
     /** o item PAGO do catálogo pelo id (o preço é do servidor); grátis/inexistente → null */
     itemPago?: (id: string) => Promise<{ id: string; titulo: string; precoUsd: number } | null>;
+    /** o programa zaeon_mercado publicado (MERCADO_PROGRAMA_ID); vazio → o caminho antigo */
+    programa?: string | null;
   },
 ): Promise<Checkout | { ok: false; code: ErroCheckout }> {
   const agora = e.agora ?? new Date();
@@ -86,6 +103,9 @@ export async function abrirCheckout(
     if (curso.autorId === e.userId) return { ok: false, code: "proprio" };
     produto = { chave: { cursoAutorId: curso.id }, precoUsd: curso.precoUsd, autorId: curso.autorId };
   }
+  const programa = deps.programa ?? null;
+  // o tesouro é FIXO no programa: com outro no env, a compra falharia na rede — recusa antes de montar
+  if (programa && deps.tesouro !== TESOURO_DO_PROGRAMA) return { ok: false, code: "tesouro_diferente" };
   if (await jaTem(db, e.userId, produto.chave)) return { ok: false, code: "ja_comprado" };
   // um pagamento que já saiu e não foi confirmado (a aba fechou, a devnet demorou): confere ANTES de cobrar de novo
   const enviada = await db.compra.findFirst({ where: { userId: e.userId, ...produto.chave, status: "pendente", assinatura: { not: null } } });
@@ -97,6 +117,7 @@ export async function abrirCheckout(
   const pagador = e.carteira === "externa" ? e.enderecoExterno! : (await deps.carteiraDe(e.userId)).endereco;
 
   let c = await db.compra.findFirst({ where: { userId: e.userId, ...produto.chave, status: "pendente", carteira: e.carteira, pagador, expiraEm: { gt: agora } } });
+  if (c && (c.programa ?? null) !== programa) c = null;   // o caminho é congelado na compra: mudou o programa → checkout novo
   if (!c) {
     const cot = await deps.cotar();
     if (!cot || !(cot.solUsd > 0)) return { ok: false, code: "sem_cotacao" };
@@ -106,7 +127,7 @@ export async function abrirCheckout(
     const autorEndereco = produto.autorId ? await deps.enderecoDe(produto.autorId) : deps.tesouro;
     c = await db.compra.create({
       data: {
-        userId: e.userId, ...produto.chave, status: "pendente", carteira: e.carteira, pagador, autorEndereco, tesouro: deps.tesouro,
+        userId: e.userId, ...produto.chave, status: "pendente", carteira: e.carteira, pagador, autorEndereco, tesouro: deps.tesouro, ...(programa ? { programa } : {}),
         lamportsTotal: total, lamportsAutor: autor, lamportsZaeon: zaeon, solUsd: cot.solUsd, precoUsd: produto.precoUsd,
         expiraEm: new Date(agora.getTime() + PRAZO_CHECKOUT_MS),
       },
@@ -171,7 +192,7 @@ export async function confirmarCompra(
   db: DbCompra,
   e: { userId: string; compraId: string; assinatura: string; agora?: Date },
   deps: { buscar: (assinatura: string) => Promise<TxParseada | null> },
-): Promise<{ ok: true; status: "confirmada" } | { ok: false; code: VerificacaoRuim | "nao_existe" | "assinatura_usada" | "ja_comprado" }> {
+): Promise<{ ok: true; status: "confirmada" } | { ok: false; code: VerificacaoRuim | "recibo_errado" | "nao_existe" | "assinatura_usada" | "ja_comprado" }> {
   const agora = e.agora ?? new Date();
   const c = await db.compra.findFirst({ where: { id: e.compraId, userId: e.userId } });
   if (!c) return { ok: false, code: "nao_existe" };
@@ -183,7 +204,11 @@ export async function confirmarCompra(
     await db.compra.updateMany({ where: { id: c.id, status: "pendente", assinatura: null }, data: { assinatura: e.assinatura, pagaEm: agora } });
     return { ok: false, code: "nao_encontrada" };
   }
-  const v = verificarPagamento(tx, { pagador: c.pagador, autor: c.autorEndereco, tesouro: c.tesouro, lamportsAutor: BigInt(c.lamportsAutor), lamportsZaeon: BigInt(c.lamportsZaeon), memo: memoDaCompra(c.id) });
+  const base = { pagador: c.pagador, autor: c.autorEndereco, tesouro: c.tesouro, lamportsAutor: BigInt(c.lamportsAutor), lamportsZaeon: BigInt(c.lamportsZaeon) };
+  // a conferência segue o caminho em que a COMPRA nasceu (não o env de agora)
+  const v = c.programa
+    ? verificarPrograma(tx, { ...base, programa: c.programa, compraId: c.id, tipo: c.itemId ? "item" : "curso" })
+    : verificarPagamento(tx, { ...base, memo: memoDaCompra(c.id) });
   if (v !== "ok") return { ok: false, code: v };
   if (await jaTem(db, e.userId, chaveDe(c))) return { ok: false, code: "ja_comprado" };
   const gravou = await db.compra.updateMany({ where: { id: c.id, status: { in: ["pendente", "expirada"] } }, data: { status: "confirmada", assinatura: e.assinatura, confirmadaEm: agora } });

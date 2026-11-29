@@ -23,8 +23,9 @@ const MSG_CHECKOUT = {
   sem_cotacao: "A cotação do SOL está indisponível agora — tente de novo em instantes.",
   endereco_invalido: "Endereço de carteira inválido.",
   sem_tesouro: "O marketplace ainda não tem a carteira de recebimento configurada.",
+  tesouro_diferente: "A carteira de recebimento não é a do programa do marketplace — avise o suporte.",
 } as const;
-const STATUS = { nao_existe: 404, ja_comprado: 409, proprio: 409, sem_cotacao: 503, endereco_invalido: 400 } as const;
+const STATUS = { nao_existe: 404, ja_comprado: 409, proprio: 409, sem_cotacao: 503, endereco_invalido: 400, tesouro_diferente: 503 } as const;
 
 export async function POST(req: Request) {
   const off = exigirMercado(); if (off) return off;

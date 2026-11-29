@@ -47,5 +47,7 @@ export async function depsCheckoutReais() {
     },
     buscar: buscarNaDevnet,
     itemPago: async (id: string) => (await import("./catalogoServidor")).itemPagoNoServidor(id),
+    /** o programa zaeon_mercado publicado; vazio → o checkout usa System + memo */
+    programa: (await import("./programa")).programaId(),
   };
 }

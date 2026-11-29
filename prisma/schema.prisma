@@ -1773,6 +1773,7 @@ model Compra {
   precoUsd      Float
   assinatura    String?   // gravada ANTES do envio (carteira Zaeon) ou quando a Phantom devolve — nunca se perde
   pagaEm        DateTime? // quando a assinatura saiu (pra saber se ela ainda pode aparecer na rede)
+  programa      String?   // o programa zaeon_mercado em que a compra nasceu (vazio = System + memo, o caminho antigo)
   expiraEm      DateTime
   confirmadaEm  DateTime?
   criadoEm      DateTime  @default(now())
