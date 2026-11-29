@@ -11,7 +11,8 @@ const m = vi.hoisted(() => ({
   gravarArtefato: vi.fn(),
   gravarTurno: vi.fn(),
 }));
-vi.mock("@/lib/chat/useAuraChat", () => ({
+vi.mock("@/lib/chat/useAuraChat", async (orig) => ({
+  ...(await orig<any>()),
   useAuraChat: (o: any) => { m.opcoes.push(o); return { mensagens: m.mensagens, enviar: m.enviar, enviando: false, limpar: () => {} }; },
 }));
 vi.mock("@/lib/studio/studioClient", () => ({ gerarArtefato: m.gerarArtefato }));
@@ -162,4 +163,21 @@ describe("ConversaDaLicao", () => {
     expect((await screen.findByRole("img", { name: "Crânio lateral" })).getAttribute("src")).toBe("data:image/png;base64,AAAA");
     expect(screen.getByText("Isso ainda não fica guardado na lição.")).toBeTruthy();
   });
+  it("a conversa começada fora da sala hidrata do servidor (surface estudos, o scopeId dela)", async () => {
+    servidor([{ id: "t1", titulo: "criou o estudo", criadaEm: 1, tocadaEm: 2 }]);
+    render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+    await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+    const hidratar = m.opcoes.at(-1)!.hidratar as () => Promise<any[]>;
+    expect(typeof hidratar).toBe("function");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) => ok(String(u).startsWith("/api/ai/transcript?")
+      ? { messages: [{ id: "w1", role: "user", text: "cria um estudo de crânio", at: "2026-11-29T12:00:00.000Z" }, { id: "w2", role: "assistant", text: "Criei.", at: "2026-11-29T12:00:01.000Z" }] }
+      : {}));
+    const msgs = await hidratar();
+    expect(msgs.map((x) => [x.role, x.text])).toEqual([["user", "cria um estudo de crânio"], ["assistant", "Criei."]]);
+    const url = String((globalThis.fetch as any).mock.calls.at(-1)[0]);
+    expect(url).toMatch(/^\/api\/ai\/transcript\?/);
+    expect(new URLSearchParams(url.split("?")[1]).get("surface")).toBe("estudos");
+    expect(new URLSearchParams(url.split("?")[1]).get("scopeId")).toBe("t1");
+  });
+
 });

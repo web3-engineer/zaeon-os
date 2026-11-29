@@ -5,7 +5,9 @@
  * nova à lição ANTES da 1ª mensagem (PUT /api/estudo/[id] { conversa }). O chat é o de sempre (useAuraChat) e as
  * respostas saem no StructuredAnswerView. O que a conversa gera o servidor salva sozinho na lição (o turno e os
  * artefatos do Studio gravados na conversa). Lição que não existe mais → "Escolha onde salvar", e nada é enviado
- * até escolher. Leitor não conversa.
+ * até escolher. A conversa começada fora da sala (o "cria um estudo" do chat principal, "Virar estudo", outro aparelho)
+ * não está no navegador: o chat hidrata do servidor (GET /api/ai/transcript, surface estudos) e o turno seguinte leva o
+ * histórico. Leitor não conversa.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Send } from "lucide-react";
@@ -14,7 +16,8 @@ import StructuredAnswerView from "@/components/study/StructuredAnswerView";
 import { podeEscrever, type Papel } from "@/lib/cartolina/access";
 import { gravarArtefato, gravarTurno } from "@/lib/chat/conversasServidor";
 import { novoId, tituloAPartirDe, TITULO_PADRAO, type Thread } from "@/lib/chat/threads";
-import { useAuraChat, type MsgAura } from "@/lib/chat/useAuraChat";
+import { mensagensDoTranscript, useAuraChat, type MsgAura } from "@/lib/chat/useAuraChat";
+import { hydrateTranscript } from "@/lib/agent/transcriptClient";
 import { idsDosNos } from "@/lib/estudo/arvore";
 import { caminhoDo, type NoEstudo } from "@/lib/estudo/tipos";
 import { gerarArtefato } from "@/lib/studio/studioClient";
@@ -225,7 +228,10 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
     } else if (r.tipo === "erro") setAviso({ texto: "Não consegui gerar isso agora.", cor: C.coral });
   }, [thread]);
 
-  const { mensagens, enviar, enviando } = useAuraChat({ scopeId, surface: "estudos", onAcao: (a) => void onAcao(a) });
+  // a conversa começada fora da sala (chat principal, Virar estudo, outro aparelho) vem do servidor; a lista desta
+  // sala é a das conversas "estudos", e é lá que o L1 delas mora
+  const hidratar = useCallback(() => hydrateTranscript("estudos", scopeId).then(mensagensDoTranscript), [scopeId]);
+  const { mensagens, enviar, enviando } = useAuraChat({ scopeId, surface: "estudos", onAcao: (a) => void onAcao(a), hidratar });
   msgsRef.current = mensagens;
 
   // a 1ª mensagem de uma conversa recém-ligada à lição
