@@ -3,12 +3,77 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useBoardEstudos } from "./useBoardEstudos";
 import type { CardEstudo } from "@/lib/estudos/board";
+vi.mock("pusher-js", () => ({ default: class { subscribe() { return { bind() {}, members: { each() {} } }; } disconnect() {} } }));
 
 const card: CardEstudo = { id: "nota-1", tipo: "nota", x: 10, y: 20, w: 260, corpo: "Minha nota" };
 const initial = () => ({ id: "board-1", titulo: "Estudos", cards: [{ ...card }], rev: 0, papel: "dono", donoId: "eu" });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("salvamento de posições", () => {
+  it("mantém uma atualização periódica de reserva mesmo com tempo real configurado", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PUSHER_KEY", "test-key");
+    vi.stubEnv("NEXT_PUBLIC_PUSHER_CLUSTER", "test-cluster");
+    const interval = vi.spyOn(window, "setInterval");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ board: initial(), compartilhados: [] }) })));
+    const { unmount } = renderHook(() => useBoardEstudos({ euId: "eu" }));
+    await waitFor(() => expect(interval.mock.calls.some(([, ms]) => ms === 30000)).toBe(true));
+    unmount(); interval.mockRestore();
+  });
+  it("não troca silenciosamente para o board próprio quando o compartilhado não abre", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/board-2")
+      ? { ok: false, status: 403 }
+      : { ok: true, json: async () => ({ board: initial(), compartilhados: [] }) }));
+    const { result, unmount } = renderHook(() => useBoardEstudos({ boardId: "board-2", euId: "eu" }));
+    await waitFor(() => expect(result.current.erro).toBeTruthy());
+    expect(result.current.board).toBeNull();
+    unmount();
+  });
+  it("ignora uma atualização atrasada do board que acabou de ser fechado", async () => {
+    let polling: (() => void) | undefined;
+    const original = window.setInterval.bind(window);
+    const interval = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler, ms?: number) => {
+      if (ms === 5000) polling = handler as () => void;
+      return original(handler, ms);
+    }) as typeof window.setInterval);
+    let resolver!: (v: unknown) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/board-1")) return await new Promise((r) => { resolver = r; });
+      if (url.endsWith("/board-2")) return { ok: true, json: async () => ({ board: { ...initial(), id: "board-2" } }) };
+      return { ok: true, json: async () => ({ board: initial(), compartilhados: [] }) };
+    }));
+    const { result, unmount } = renderHook(() => useBoardEstudos({ euId: "eu" }));
+    await waitFor(() => expect(polling).toBeDefined());
+    act(() => polling!());
+    await act(async () => { await result.current.abrir("board-2"); });
+    await waitFor(() => expect(result.current.board?.id).toBe("board-2"));
+    await act(async () => resolver({ ok: true, json: async () => ({ board: initial() }) }));
+    expect(result.current.board?.id).toBe("board-2");
+    unmount(); interval.mockRestore();
+  });
+  it("não substitui uma revisão mais recente com a resposta atrasada de uma gravação", async () => {
+    let polling: (() => void) | undefined;
+    const original = window.setInterval.bind(window);
+    const interval = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler, ms?: number) => {
+      if (ms === 5000) polling = handler as () => void;
+      return original(handler, ms);
+    }) as typeof window.setInterval);
+    let resolverSalvar!: (v: unknown) => void;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") return await new Promise((r) => { resolverSalvar = r; });
+      if (url.endsWith("/board-1")) return { ok: true, json: async () => ({ board: { ...initial(), rev: 2, cards: [{ ...card, x: 300 }] } }) };
+      return { ok: true, json: async () => ({ board: initial(), compartilhados: [] }) };
+    }));
+    const { result, unmount } = renderHook(() => useBoardEstudos({ euId: "eu" }));
+    await waitFor(() => expect(polling).toBeDefined());
+    act(() => result.current.mudar([{ ...card, x: 150 }]));
+    await waitFor(() => expect(resolverSalvar).toBeDefined());
+    await act(async () => polling!());
+    await waitFor(() => expect(result.current.board?.rev).toBe(2));
+    await act(async () => resolverSalvar({ ok: true, json: async () => ({ board: { ...initial(), rev: 1, cards: [{ ...card, x: 150 }] } }) }));
+    expect(result.current.board?.rev).toBe(2);
+    await waitFor(() => expect(result.current.board?.cards[0]?.x).toBe(300));
+    unmount(); interval.mockRestore();
+  });
   it("não troca de board enquanto uma posição não puder ser salva", async () => {
     const fetcher = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PATCH"
       ? { ok: false, status: 500 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LARGURA, aplicarOps, boardInicial, filhosDe, lerCards, mesclarRemoto, posicaoDoFilho, profundidade, raizDe, sanitizarCard, urlSegura, type CardEstudo } from "./board";
+import { MAX_CARDS_ESTUDO, LARGURA, aplicarOps, boardInicial, filhosDe, lerCards, mesclarRemoto, posicaoDoFilho, profundidade, raizDe, sanitizarCard, urlSegura, type CardEstudo } from "./board";
 
 const card = (o: Partial<CardEstudo> & { id: string }): CardEstudo => ({ tipo: "nota", x: 0, y: 0, w: 260, ...o });
 
@@ -22,10 +22,21 @@ describe("o board de MEUS ESTUDOS", () => {
     expect(r.map((c) => c.id).sort()).toEqual(["f", "n", "novo"]);
     expect(r.find((c) => c.id === "f")!.pai).toBeUndefined(); expect(r.find((c) => c.id === "n")!.x).toBe(5);
   });
+  it("não descarta silenciosamente novos cards ao atingir o limite", () => {
+    const cheio = Array.from({ length: MAX_CARDS_ESTUDO }, (_, i) => card({ id: `n${i}` }));
+    expect(() => aplicarOps(cheio, { upsert: [card({ id: "novo" })] })).toThrow("board_limit");
+    expect(aplicarOps(cheio, { upsert: [card({ id: "n0", x: 5 })] })).toHaveLength(MAX_CARDS_ESTUDO);
+    expect(aplicarOps(cheio, { remove: ["n0"], upsert: [card({ id: "novo" })] })).toHaveLength(MAX_CARDS_ESTUDO);
+  });
   it("mescla o remoto sem perder a minha edição em voo", () => {
     const local = [card({ id: "a", x: 99 }), card({ id: "b" })], remoto = [card({ id: "a", x: 1 }), card({ id: "c" })];
     const m = mesclarRemoto(local, remoto, new Set(["a"]));
     expect(m.find((c) => c.id === "a")!.x).toBe(99); expect(m.map((c) => c.id).sort()).toEqual(["a", "c"]);
+  });
+  it("não ressuscita um card excluído localmente enquanto a exclusão está pendente", () => {
+    const local = [card({ id: "outro" })];
+    const remoto = [card({ id: "excluido" }), card({ id: "outro" })];
+    expect(mesclarRemoto(local, remoto, new Set(["excluido"])).map((c) => c.id)).toEqual(["outro"]);
   });
   it("as RAMIFICAÇÕES crescem da DIREITA pra ESQUERDA: o filho fica à esquerda do pai, os irmãos descem em leque", () => {
     const pai = card({ id: "e", tipo: "estudo", x: 1000, y: 100, w: 380 }), h = () => 120;
