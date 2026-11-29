@@ -13,6 +13,7 @@ import { guard } from "@/src/lib/ratelimit";
 import { studioUid } from "@/lib/studio/auth";
 import { exigirMercado } from "@/lib/mercado/flags";
 import { genReal } from "@/lib/publicacao/exame";
+import { indisponivel } from "@/lib/mercado/resposta";
 import { criarRascunho, estadoParaPesquisa, type DbCursoAutor } from "@/lib/mercado/cursoAutorServer";
 
 const SLUG = /^[a-z0-9-]{1,80}$/;
@@ -24,7 +25,9 @@ export async function GET(req: Request) {
   if (!SLUG.test(pesquisa)) return NextResponse.json({ error: "pesquisa inválida" }, { status: 400 });
   const uid = await studioUid();
   if (!uid) return NextResponse.json({ podeCriar: false, curso: null });
-  return NextResponse.json(await estadoParaPesquisa(db(), uid, pesquisa), { headers: { "Cache-Control": "no-store" } });
+  try {
+    return NextResponse.json(await estadoParaPesquisa(db(), uid, pesquisa), { headers: { "Cache-Control": "no-store" } });
+  } catch (e) { return indisponivel("curso do estudo", e); }
 }
 
 const ERROS = {
@@ -43,7 +46,8 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as { pesquisa?: unknown };
   const pesquisa = typeof b.pesquisa === "string" && SLUG.test(b.pesquisa) ? b.pesquisa : null;
   if (!pesquisa) return NextResponse.json({ error: "pesquisa inválida" }, { status: 400 });
-  const r = await criarRascunho(db(), uid, pesquisa, { gen: genReal });
+  let r: Awaited<ReturnType<typeof criarRascunho>>;
+  try { r = await criarRascunho(db(), uid, pesquisa, { gen: genReal }); } catch (e) { return indisponivel("criar curso", e); }
   if (r.ok) return NextResponse.json({ slug: r.slug }, { status: 201 });
   const [error, status] = ERROS[r.code];
   return NextResponse.json({ error, code: r.code }, { status });

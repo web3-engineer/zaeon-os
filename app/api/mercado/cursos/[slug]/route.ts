@@ -11,6 +11,7 @@ import { prisma } from "@/src/lib/prisma";
 import { guard } from "@/src/lib/ratelimit";
 import { studioUid } from "@/lib/studio/auth";
 import { exigirMercado } from "@/lib/mercado/flags";
+import { indisponivel } from "@/lib/mercado/resposta";
 import { cursoParaLeitor, salvarCurso, type DbCursoAutor } from "@/lib/mercado/cursoAutorServer";
 
 const SLUG = /^[a-z0-9-]{1,80}$/;
@@ -19,7 +20,8 @@ const db = () => prisma as unknown as DbCursoAutor;
 export async function GET(_req: Request, { params }: { params: { slug: string } }) {
   const off = exigirMercado(); if (off) return off;
   if (!SLUG.test(params.slug)) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const r = await cursoParaLeitor(db(), await studioUid(), params.slug);
+  let r: Awaited<ReturnType<typeof cursoParaLeitor>>;
+  try { r = await cursoParaLeitor(db(), await studioUid(), params.slug); } catch (e) { return indisponivel("ler curso", e); }
   if (!r) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(r, { headers: { "Cache-Control": "no-store" } });
 }
@@ -32,7 +34,8 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   const rl = await guard(req, "mercado-curso-salvar", "ai-light");
   if (!rl.ok) return rl.response;
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const r = await salvarCurso(db(), uid, params.slug, b);
+  let r: Awaited<ReturnType<typeof salvarCurso>>;
+  try { r = await salvarCurso(db(), uid, params.slug, b); } catch (e) { return indisponivel("salvar curso", e); }
   if (r.ok) return NextResponse.json({ ok: true });
   if (r.code === "nao_existe") return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (r.code === "nao_e_autor") return NextResponse.json({ error: "Só o autor edita o curso." }, { status: 403 });

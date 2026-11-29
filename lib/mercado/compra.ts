@@ -56,7 +56,9 @@ export async function abrirCheckout(
   db: DbCompra,
   e: { userId: string; slug: string; carteira: "zaeon" | "externa"; enderecoExterno?: string; agora?: Date },
   deps: {
-    cotar: () => Promise<{ solUsd: number } | null>; carteiraDe: (userId: string) => Promise<{ endereco: string }>; tesouro: string; blockhash: () => Promise<string>;
+    cotar: () => Promise<{ solUsd: number } | null>; carteiraDe: (userId: string) => Promise<{ endereco: string }>;
+    /** só o endereço do autor (sem abastecer a carteira dele) */
+    enderecoDe: (userId: string) => Promise<string>; tesouro: string; blockhash: () => Promise<string>;
     buscar: (assinatura: string) => Promise<TxParseada | null>;
   },
 ): Promise<Checkout | { ok: false; code: ErroCheckout }> {
@@ -80,7 +82,7 @@ export async function abrirCheckout(
     if (!cot || !(cot.solUsd > 0)) return { ok: false, code: "sem_cotacao" };
     const total = usdEmLamports(curso.precoUsd, cot.solUsd);
     const { autor, zaeon } = dividir(total);
-    const autorEndereco = (await deps.carteiraDe(curso.autorId)).endereco;
+    const autorEndereco = await deps.enderecoDe(curso.autorId);
     c = await db.compra.create({
       data: {
         userId: e.userId, cursoAutorId: curso.id, status: "pendente", carteira: e.carteira, pagador, autorEndereco, tesouro: deps.tesouro,

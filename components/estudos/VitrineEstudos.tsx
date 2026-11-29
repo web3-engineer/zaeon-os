@@ -115,11 +115,14 @@ export default function VitrineEstudos() {
     const [itensDb, setItensDb] = useState<ItemVitrine[]>([]);
     // a CURADORIA do dono (lib/estudos/curadoria): textos, tags, foto, raridade, ordem e cards escondidos
     const [ajustes, setAjustes] = useState<Ajuste[]>([]);
+    // o marketplace na devnet está ligado? (a vitrine diz; desligado, o botão "transformar em curso" nem pergunta)
+    const [mercado, setMercado] = useState(false);
     useEffect(() => {
         let vivo = true;
         fetch("/api/estudos/vitrine", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
             if (vivo && Array.isArray(d?.itens)) setItensDb(d.itens as ItemVitrine[]);
             if (vivo && Array.isArray(d?.ajustes)) setAjustes(d.ajustes as Ajuste[]);
+            if (vivo) setMercado(d?.mercado === true);
         }).catch(() => undefined);
         return () => { vivo = false; };
     }, []);
@@ -414,7 +417,7 @@ export default function VitrineEstudos() {
             )}
             {cursoAberto && <CursoComprado key={cursoAberto} slug={cursoAberto} onFechar={() => setCursoAberto(null)} />}
             {pastaAberta && (
-                <PastaPesquisa key={pastaAberta.id} item={pastaAberta} cor={COR_RARIDADE[pastaAberta.raridade]} onFechar={() => setPastaAberta(null)} />
+                <PastaPesquisa key={pastaAberta.id} item={pastaAberta} cor={COR_RARIDADE[pastaAberta.raridade]} mercado={mercado} onFechar={() => setPastaAberta(null)} />
             )}
 
             {/* ── DEPOIS DO PLUG: voltar à vitrine ou abrir onde a build ficou ── */}

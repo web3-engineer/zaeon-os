@@ -22,7 +22,7 @@ export const buscarNaDevnet = (assinatura: string) => buscarTransacao(rpcDevnet(
 
 /** o que o checkout precisa de verdade: cotação, carteiras Zaeon (pagador e autor), tesouro, blockhash, semente */
 export async function depsCheckoutReais() {
-  const [{ prisma }, { cotarSol }, { garantirCarteira, sementeDaCarteira }, { rpc, transacaoAssinada }] = await Promise.all([
+  const [{ prisma }, { cotarSol }, { garantirCarteira, enderecoDaCarteira, sementeDaCarteira }, { rpc, transacaoAssinada }] = await Promise.all([
     import("@/src/lib/prisma"), import("@/lib/solana/cotacao"), import("./carteira"), import("@/lib/solana/devnetTx"),
   ]);
   const db = prisma as unknown as import("./carteira").DbCarteira;
@@ -32,6 +32,7 @@ export async function depsCheckoutReais() {
     tesouro: t?.endereco ?? null,
     cotar: async () => (await import("./preco")).cotacaoUsavel(await cotarSol()),
     carteiraDe: (userId: string) => garantirCarteira(db, userId, depsCarteiraReais()),
+    enderecoDe: (userId: string) => enderecoDaCarteira(db, userId, depsCarteiraReais()),
     blockhash: async () => (await rpc<{ value: { blockhash: string } }>(url, "getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash,
     semente: async (userId: string) => {
       const c = await db.cofre.findUnique({ where: { userId } });

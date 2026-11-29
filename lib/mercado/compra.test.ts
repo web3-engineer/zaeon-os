@@ -34,6 +34,7 @@ const db = (): DbCompra => ({
 const deps = (over: any = {}) => ({
   cotar: async () => ({ solUsd: 80 }),
   carteiraDe: async (uid: string) => ({ endereco: uid === AUTOR ? AUT : PAG }),
+  enderecoDe: async (uid: string) => (uid === AUTOR ? AUT : PAG),
   tesouro: TES,
   blockhash: async () => base58(new Uint8Array(32).fill(7)),
   buscar: async () => null,
@@ -45,6 +46,12 @@ beforeEach(() => {
 });
 
 describe("abrirCheckout", () => {
+  it("a carteira do AUTOR só dá o endereço: o checkout de outra pessoa não abastece a carteira dele", async () => {
+    const carteiraDe = vi.fn(async (uid: string) => ({ endereco: uid === AUTOR ? AUT : PAG }));
+    await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, deps({ carteiraDe }));
+    expect(carteiraDe.mock.calls.map((c) => c[0])).toEqual([U]);
+    expect(st.compras[0].autorEndereco).toBe(AUT);
+  });
   it("US$ 10 a 80 → 0,125 SOL, 90/10, expira em 10 min", async () => {
     const r: any = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, deps());
     expect(r).toMatchObject({ ok: true, usd: 10, sol: 0.125, lamports: "125000000", expiraEm: "2026-11-28T12:10:00.000Z" });

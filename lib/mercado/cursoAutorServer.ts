@@ -57,11 +57,22 @@ export async function criarRascunho(db: DbCursoAutor, userId: string, pesquisaSl
   const modulos = await gerarCurso({ titulo: p.titulo, texto: textoDaPesquisa(p), trilha: tituloDaTrilha(p.cursoId) }, deps.gen);
   if (!modulos) return { ok: false as const, code: "llm" as const };
   const base = slugify(p.titulo) || "curso";
-  const slug = (await db.cursoAutor.findUnique({ where: { slug: base } })) ? `${base}-${Date.now().toString(36).slice(-5)}` : base;
-  await db.cursoAutor.create({
-    data: { autorId: userId, pesquisaId: p.id, slug, titulo: p.titulo, resumo: "", cursoId: p.cursoId, precoUsd: PRECO_INICIAL_USD, modulos: { modulos }, status: "rascunho" },
-  });
-  return { ok: true as const, slug };
+  const sufixo = () => `${base}-${(Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(-6)}`;
+  let slug = (await db.cursoAutor.findUnique({ where: { slug: base } })) ? sufixo() : base;
+  const dados = { autorId: userId, pesquisaId: p.id, titulo: p.titulo, resumo: "", cursoId: p.cursoId, precoUsd: PRECO_INICIAL_USD, modulos: { modulos }, status: "rascunho" };
+  // dois cliques ao mesmo tempo: o índice único (pesquisaId, slug) barra o 2º — ele devolve o curso do 1º, ou tenta outro slug
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    try {
+      await db.cursoAutor.create({ data: { ...dados, slug } });
+      return { ok: true as const, slug };
+    } catch (e) {
+      const outro = await db.cursoAutor.findUnique({ where: { pesquisaId: p.id } });
+      if (outro) return { ok: true as const, slug: outro.slug };
+      if (tentativa === 2) throw e;
+      slug = sufixo();
+    }
+  }
+  throw new Error("inalcançável");
 }
 
 export async function salvarCurso(

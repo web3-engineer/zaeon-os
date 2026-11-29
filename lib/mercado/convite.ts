@@ -20,6 +20,7 @@ export async function convidarAposTrilha(
 
 /** os efeitos de verdade (Examiner: abrir o DM e falar como agente) — import tardio, só servidor */
 export async function convidarAposTrilhaReal(userId: string, cursoId: string): Promise<void> {
+  if (!mercadoCompleto() || cursoId.startsWith(CURSO_AUTOR_PREFIXO)) return;   // desligado: nem carrega o banco e o chat
   const [{ prisma }, { abrirDmAgente }, { falarComoAgente }, { publicarPusher }, { EXAMINER }] = await Promise.all([
     import("@/src/lib/prisma"), import("@/lib/mensagens/abrirDmAgente"), import("@/lib/canal/falarComoAgente"), import("@/lib/canal/realtime"), import("@/lib/publicacao/server"),
   ]);

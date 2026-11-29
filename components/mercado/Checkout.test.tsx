@@ -67,3 +67,24 @@ describe("revisão · a devnet demorou", () => {
     expect(chamadas.filter((c) => c.url.endsWith("/confirmar")).at(-1)!.body).toEqual({ assinatura: "s".repeat(88) });
   });
 });
+
+describe("outras carteiras do navegador (Wallet Standard)", () => {
+  it("a Solflare na página → 'Pagar com a Solflare (devnet)': checkout externo com o endereço dela, assina, confirma", async () => {
+    const END = "So1f1are1111111111111111111111111111111111";
+    const assinar = vi.fn(async () => [{ signature: Uint8Array.from([7, 7, 7]) }]);
+    const solflare = {
+      name: "Solflare", chains: ["solana:devnet"], accounts: [],
+      features: { "standard:connect": { connect: async () => ({ accounts: [{ address: END }] }) }, "solana:signAndSendTransaction": { signAndSendTransaction: assinar } },
+    };
+    const ouvir = (e: Event) => (e as CustomEvent).detail.register(solflare);
+    window.addEventListener("wallet-standard:app-ready", ouvir);
+    rotas["POST /api/mercado/checkout"] = { status: 201, body: { compraId: "k".repeat(24), usd: 10, sol: 0.125, lamports: "125000000", expiraEm: "x", mensagem: "2" } };
+    render(<Checkout slug="contas" titulo="Contas" precoUsd={10} onComprado={() => {}} onFechar={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a Solflare \(devnet\)/ }));
+    expect(await screen.findByText(/Pago na devnet/)).toBeTruthy();
+    expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ slug: "contas", carteira: "externa", endereco: END });
+    expect(assinar).toHaveBeenCalledTimes(1);
+    expect(chamadas.filter((c) => c.url.endsWith("/confirmar")).at(-1)!.body).toEqual({ assinatura: "3MuY" });
+    window.removeEventListener("wallet-standard:app-ready", ouvir);
+  });
+});

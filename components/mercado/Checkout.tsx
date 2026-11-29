@@ -2,11 +2,13 @@
 /**
  * Checkout — comprar um curso de autor na DEVNET. Dois jeitos, o mesmo preço (US$ → SOL na cotação, travada 10 min):
  *   - carteira Zaeon (um clique: o servidor assina com a carteira da pessoa, abastecida pelo tesouro);
- *   - Phantom (a carteira do navegador assina a mesma transação: 90% autor, 10% Zaeon, memo da compra).
+ *   - Phantom, Solflare ou outra carteira do navegador (Wallet Standard): ela assina a mesma transação (90% autor,
+ *     10% Zaeon, memo da compra).
  * O curso só abre depois que o SERVIDOR leu a transação na devnet (/confirmar). Mostra o link do explorer.
  */
 import { useEffect, useState } from "react";
 import { assinarEEnviar, conectar, provedorSolana } from "./phantom";
+import { descobrirCarteiras, type CarteiraNav } from "./carteiras";
 import "./mercado.css";
 
 type Carteira = { endereco: string; saldoSol: number; abastecida: string; explorer: string };
@@ -32,6 +34,14 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
   const [pago, setPago] = useState<{ explorer: string } | null>(null);
   const [sol, setSol] = useState<number | null>(null);
   const [pendente, setPendente] = useState<{ compraId: string; assinatura: string } | null>(null);
+  const [outras, setOutras] = useState<CarteiraNav[]>([]);
+
+  // as outras carteiras do navegador (Solflare, Backpack…) — as que carregarem depois também aparecem
+  useEffect(() => {
+    const parar = new AbortController();
+    setOutras(descobrirCarteiras(setOutras, parar.signal));
+    return () => parar.abort();
+  }, []);
 
   useEffect(() => {
     let vivo = true;
@@ -78,25 +88,30 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
     }
   }
 
-  async function pagarPhantom() {
-    setErro(null);
+  /** a Phantom pelo caminho próprio (./phantom) */
+  function phantom(): CarteiraNav | null {
     const prov = provedorSolana();
-    if (!prov) { setErro("Nenhuma Phantom neste navegador. Instale a Phantom (e ative o modo testnet) ou pague com a carteira Zaeon."); return; }
-    setOcupado("Conectando a Phantom…");
+    return prov ? { nome: "Phantom", conectar: () => conectar(prov), assinarEEnviar: (m) => assinarEEnviar(prov, m) } : null;
+  }
+
+  async function pagarNoNavegador(w: CarteiraNav | null) {
+    setErro(null);
+    if (!w) { setErro("Nenhuma carteira Solana neste navegador. Instale a Phantom ou a Solflare (na devnet) ou pague com a carteira Zaeon."); return; }
+    setOcupado(`Conectando a ${w.nome}…`);
     try {
-      const endereco = await conectar(prov);
-      if (!endereco) throw new Error("A Phantom não devolveu o endereço.");
+      const endereco = await w.conectar();
+      if (!endereco) throw new Error(`A ${w.nome} não devolveu o endereço.`);
       const c = await post("/api/mercado/checkout", { slug, carteira: "externa", endereco });
       if (c.body?.code === "ja_comprado") { setJaTem(true); return; }
       if (!c.ok) throw new Error(c.body?.error ?? "Não consegui abrir o checkout.");
       setSol(c.body.sol);
-      setOcupado("Assine na Phantom (devnet)…");
-      const assinatura = await assinarEEnviar(prov, c.body.mensagem);
+      setOcupado(`Assine na ${w.nome} (devnet)…`);
+      const assinatura = await w.assinarEEnviar(c.body.mensagem);
       setOcupado("Conferindo na devnet…");
       setPago(await confirmar(c.body.compraId, assinatura));
     } catch (e) {
       const m = (e as Error).message || "";
-      setErro(/blockhash|simulat/i.test(m) ? "A Phantom parece estar na mainnet: ative o modo testnet (devnet) e tente de novo." : m);
+      setErro(/blockhash|simulat/i.test(m) ? `A ${w.nome} parece estar na mainnet: troque a rede pra devnet e tente de novo.` : m);
     } finally {
       setOcupado(null);
     }
@@ -132,7 +147,10 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
               ) : (
                 <>
                   <button type="button" className="mk-btn" disabled={!!ocupado} onClick={pagarZaeon}>Pagar com a carteira Zaeon</button>
-                  <button type="button" className="mk-btn mk-sec" disabled={!!ocupado} onClick={pagarPhantom}>Pagar com a Phantom (devnet)</button>
+                  <button type="button" className="mk-btn mk-sec" disabled={!!ocupado} onClick={() => void pagarNoNavegador(phantom())}>Pagar com a Phantom (devnet)</button>
+                  {outras.map((w) => (
+                    <button key={w.nome} type="button" className="mk-btn mk-sec" disabled={!!ocupado} onClick={() => void pagarNoNavegador(w)}>Pagar com a {w.nome} (devnet)</button>
+                  ))}
                 </>
               )}
             </div>

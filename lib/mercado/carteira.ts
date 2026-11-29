@@ -2,9 +2,11 @@
  * lib/mercado/carteira.ts — a CARTEIRA ZAEON na devnet (marketplace, 28/11/2026). É a mesma chave por pessoa do cofre
  * (`Cofre`, a semente cifrada com TOKEN_ENC_KEY; lib/solana/devnetTx assina, sem SDK): um jurado compra com zero setup.
  *   - criada no 1º uso;
- *   - abastecida UMA vez com 0,5 SOL de teste pelo TESOURO da plataforma (env ZAEON_TESOURO_SEMENTE, 🔒); sem tesouro
- *     ou se ele falhar, o faucet público da devnet; os dois falharam → a carteira funciona com saldo 0 e tenta de novo
- *     na próxima vez;
+ *   - abastecida UMA vez com 0,5 SOL de teste pelo TESOURO da plataforma (env ZAEON_TESOURO_SEMENTE, 🔒); sem tesouro,
+ *     o faucet público da devnet (falhou → tenta de novo na próxima vez);
+ *   - o tesouro deu ERRO: pode ter saído mesmo assim (timeout) — então NÃO cai no faucet e NÃO desmarca. Só manda de
+ *     novo depois que aquela transação não pode mais cair (o blockhash vence em ~1 min; o prazo é 2) E a carteira
+ *     continua com 0 SOL (sem saber o saldo, não arrisca);
  *   - a marcação `abastecidoEm` é CONDICIONAL e vem ANTES do envio: duas abas abertas não abastecem duas vezes.
  */
 import { base58, deBase58, novaChave, publicaDe, LAMPORTS, type Instrucao } from "@/lib/solana/devnetTx";
@@ -12,6 +14,8 @@ import { CONFIG_COFRE_PADRAO } from "@/lib/cyber/cofre";
 
 export const TOPUP_SOL = 0.5;
 export const MEMO_ABASTECER = "zaeon:abastecer";
+/** depois disso uma transação do tesouro que deu erro não pode mais cair (blockhash vencido) */
+export const PRAZO_REABASTECER_MS = 120_000;
 
 export type LinhaCarteira = { id: string; userId: string; endereco: string; sementeCifrada: string; abastecidoEm: Date | null };
 
@@ -45,7 +49,7 @@ export function tesouro(env: Record<string, string | undefined> = process.env): 
   }
 }
 
-async function linhaDe(db: DbCarteira, userId: string, deps: DepsCarteira): Promise<LinhaCarteira> {
+async function linhaDe(db: DbCarteira, userId: string, deps: Pick<DepsCarteira, "cifrar">): Promise<LinhaCarteira> {
   const ja = await db.cofre.findUnique({ where: { userId } });
   if (ja) return ja;
   const k = novaChave();
@@ -64,31 +68,44 @@ export type CarteiraZaeon = { endereco: string; saldoSol: number; abastecida: "t
 
 export async function garantirCarteira(db: DbCarteira, userId: string, deps: DepsCarteira, agora = new Date()): Promise<CarteiraZaeon> {
   const c = await linhaDe(db, userId, deps);
+  const antes = c.abastecidoEm;   // lido UMA vez: a marcação condicional compara com este valor
   let abastecida: CarteiraZaeon["abastecida"] = "ja";
   let assinatura: string | undefined;
-  if (!c.abastecidoEm) {
-    const pegou = await db.cofre.updateMany({ where: { id: c.id, abastecidoEm: null }, data: { abastecidoEm: agora } });
-    if (pegou.count) {
+  let saldoSol: number | null = null;
+  let pode = !antes;
+  if (antes && agora.getTime() - new Date(antes).getTime() > PRAZO_REABASTECER_MS) {
+    saldoSol = await deps.saldo(c.endereco).catch(() => null);
+    pode = saldoSol === 0;   // nada chegou e não chega mais → pode mandar de novo
+  }
+  if (pode && (await db.cofre.updateMany({ where: { id: c.id, abastecidoEm: antes }, data: { abastecidoEm: agora } })).count) {
+    if (deps.tesouro) {
       try {
-        if (!deps.tesouro) throw new Error("sem tesouro");
         assinatura = await deps.enviar(deps.tesouro.semente, [
           { transferir: { para: c.endereco, lamports: BigInt(Math.round(TOPUP_SOL * LAMPORTS)) } },
           { memo: MEMO_ABASTECER },
         ]);
         abastecida = "tesouro";
       } catch {
-        try {
-          assinatura = await deps.airdrop(c.endereco, TOPUP_SOL);
-          abastecida = "airdrop";
-        } catch {
-          await db.cofre.updateMany({ where: { id: c.id }, data: { abastecidoEm: null } });
-          abastecida = "falhou";
-        }
+        abastecida = "falhou";   // a marcação fica: depois do prazo, com 0 SOL, tenta de novo
+      }
+    } else {
+      try {
+        assinatura = await deps.airdrop(c.endereco, TOPUP_SOL);
+        abastecida = "airdrop";
+      } catch {
+        await db.cofre.updateMany({ where: { id: c.id, abastecidoEm: agora }, data: { abastecidoEm: null } });   // o faucet não mandou nada
+        abastecida = "falhou";
       }
     }
+    saldoSol = null;
   }
-  const saldoSol = await deps.saldo(c.endereco).catch(() => 0);
+  if (saldoSol === null) saldoSol = await deps.saldo(c.endereco).catch(() => 0);
   return { endereco: c.endereco, saldoSol, abastecida, ...(assinatura ? { assinatura } : {}) };
+}
+
+/** só o endereço (cria a carteira se faltar, SEM abastecer): a carteira do AUTOR que recebe no checkout de outra pessoa */
+export async function enderecoDaCarteira(db: DbCarteira, userId: string, deps: Pick<DepsCarteira, "cifrar">): Promise<string> {
+  return (await linhaDe(db, userId, deps)).endereco;
 }
 
 /** a semente (só servidor) — pra carteira Zaeon assinar a compra */

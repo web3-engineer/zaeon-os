@@ -9,7 +9,10 @@ const db = (): DbCursoAutor => ({
   pesquisaVitrine: { findUnique: async ({ where }) => st.pesquisas.find((p: any) => p.slug === where.slug) ?? null },
   cursoAutor: {
     findUnique: async ({ where }: any) => st.cursos.find((c: any) => (where.slug ? c.slug === where.slug : c.pesquisaId === where.pesquisaId)) ?? null,
-    create: async ({ data }) => { const r = { id: `ca${st.cursos.length}`, ...data } as any; st.cursos.push(r); return r; },
+    create: async ({ data }) => {
+      if (st.cursos.some((c: any) => c.pesquisaId === data.pesquisaId || c.slug === data.slug)) throw new Error("unique");   // como o índice único do Mongo
+      const r = { id: `ca${st.cursos.length}`, ...data } as any; st.cursos.push(r); return r;
+    },
     update: async ({ where, data }) => { const r = st.cursos.find((c: any) => c.id === where.id); Object.assign(r, data); return r; },
   },
   compra: { count: async ({ where }: any) => st.compras.filter((c: any) => c.userId === where.userId && c.cursoAutorId === where.cursoAutorId && c.status === where.status).length },
@@ -38,6 +41,20 @@ describe("criar o curso do estudo", () => {
     expect(await criarRascunho(db(), AUTOR, "contas-na-solana", { gen })).toEqual({ ok: true, slug: "contas-na-solana" });
     expect(genMock).toHaveBeenCalledTimes(1);
     expect(await estadoParaPesquisa(db(), AUTOR, "contas-na-solana")).toEqual({ podeCriar: false, curso: { slug: "contas-na-solana", status: "rascunho" } });
+  });
+  it("dois cliques ao mesmo tempo → os dois recebem o MESMO curso (o índice único segura; não vira erro 500)", async () => {
+    const d = db();
+    const [a, b] = await Promise.all([criarRascunho(d, AUTOR, "contas-na-solana", { gen }), criarRascunho(d, AUTOR, "contas-na-solana", { gen })]);
+    expect(a).toEqual({ ok: true, slug: "contas-na-solana" });
+    expect(b).toEqual({ ok: true, slug: "contas-na-solana" });
+    expect(st.cursos).toHaveLength(1);
+  });
+  it("outro curso já usa o slug ao mesmo tempo → ganha um sufixo, não erro", async () => {
+    st.pesquisas.push({ ...st.pesquisas[0], id: "q".repeat(24), slug: "contas-na-solana-2" });
+    const d = db();
+    const [a, b] = await Promise.all([criarRascunho(d, AUTOR, "contas-na-solana", { gen }), criarRascunho(d, AUTOR, "contas-na-solana-2", { gen })]);
+    expect(a.ok && b.ok).toBe(true);
+    expect(new Set(st.cursos.map((c: any) => c.slug)).size).toBe(2);
   });
   it("outra pessoa → nao_e_autor; sem selo → sem_selo; não existe → nao_existe; o agente falhou → llm", async () => {
     expect(await criarRascunho(db(), OUTRO, "contas-na-solana", { gen })).toEqual({ ok: false, code: "nao_e_autor" });

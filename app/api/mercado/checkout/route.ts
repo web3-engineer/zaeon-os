@@ -34,7 +34,8 @@ export async function POST(req: Request) {
   const slug = typeof b.slug === "string" && SLUG.test(b.slug) ? b.slug : null;
   const carteira = b.carteira === "externa" ? "externa" : b.carteira === "zaeon" ? "zaeon" : null;
   if (!slug || !carteira) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
-  const deps = await depsCheckoutReais();
+  const deps = await depsCheckoutReais().catch(() => null);
+  if (!deps) return NextResponse.json({ error: "A devnet ou o banco não responderam agora — tente de novo.", code: "rede" }, { status: 503 });
   if (!deps.tesouro) return NextResponse.json({ error: MSG_CHECKOUT.sem_tesouro, code: "sem_tesouro" }, { status: 503 });
   const r = await abrirCheckout(prisma as unknown as DbCompra, {
     userId: uid, slug, carteira, ...(carteira === "externa" ? { enderecoExterno: typeof b.endereco === "string" ? b.endereco : "" } : {}),

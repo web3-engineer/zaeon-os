@@ -64,8 +64,8 @@ export async function GET() {
             ajustesDaCuradoria(),
             cursosDeAutor(),
         ]);
-        return NextResponse.json({ itens: [...skills, ...trilhas(), ...cursos, ...rows.map(paraUI), ...pesquisas], ajustes });
+        return NextResponse.json({ itens: [...skills, ...trilhas(), ...cursos, ...rows.map(paraUI), ...pesquisas], ajustes, mercado: mercadoCompleto() });
     } catch {
-        return NextResponse.json({ itens: [...skills, ...trilhas()], ajustes: [] });
+        return NextResponse.json({ itens: [...skills, ...trilhas()], ajustes: [], mercado: mercadoCompleto() });
     }
 }
