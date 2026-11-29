@@ -20,8 +20,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     const { data, erro } = normalizarPesquisa(b, { parcial: true });
     if (erro || !data) return json({ erro: erro ?? "Dados inválidos." }, 400);
     if (data.status === "publicada") data.motivo = null; // aprovada: o motivo de uma recusa antiga sai
+    // P4: tirar do ar uma pesquisa COM SELO → o selo sai e a AURA do estudo publicado é revertida (auditável)
+    const antes = data.status === "recusada"
+        ? await prisma.pesquisaVitrine.findUnique({ where: { id: params.id }, select: { id: true, contaId: true, seloVerificado: true } }).catch(() => null)
+        : null;
+    const tiraSelo = !!antes?.seloVerificado;
     try {
-        const pesquisa = await prisma.pesquisaVitrine.update({ where: { id: params.id }, data: data as Record<string, never> });
+        const pesquisa = await prisma.pesquisaVitrine.update({ where: { id: params.id }, data: { ...data, ...(tiraSelo ? { seloVerificado: false } : {}) } as Record<string, never> });
+        if (tiraSelo && antes?.contaId) {
+            const { reverseAura } = await import("@/lib/aura/ledger");
+            await reverseAura(prisma as never, { userId: antes.contaId, source: "study_published", refId: antes.id, reason: "Estudo com selo retirado pela curadoria" }).catch(() => undefined);
+        }
         return json({ pesquisa });
     } catch {
         return json({ erro: "Pesquisa não encontrada." }, 404);
