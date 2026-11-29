@@ -5,9 +5,11 @@
  * nova à lição ANTES da 1ª mensagem (PUT /api/estudo/[id] { conversa }). O chat é o de sempre (useAuraChat) e as
  * respostas saem no StructuredAnswerView. O que a conversa gera o servidor salva sozinho na lição (o turno e os
  * artefatos do Studio gravados na conversa). Lição que não existe mais → "Escolha onde salvar", e nada é enviado
- * até escolher. A conversa começada fora da sala (o "cria um estudo" do chat principal, "Virar estudo", outro aparelho)
- * não está no navegador: o chat hidrata do servidor (GET /api/ai/transcript, surface estudos) e o turno seguinte leva o
- * histórico. Leitor não conversa.
+ * até escolher. As minhas conversas do estudo cuja lição foi apagada (ou que nunca tiveram lição) ficam no grupo
+ * "Sem lugar" (GET /api/ai/conversas?estudoId= traz o noId de cada uma): abrir uma trava o envio até escolher a lição.
+ * A conversa começada fora da sala (o "cria um estudo" do chat principal, "Virar estudo", outro aparelho) não está no
+ * navegador: o chat hidrata do servidor (GET /api/ai/transcript, surface estudos) e o turno seguinte leva o histórico.
+ * Leitor não conversa.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Send } from "lucide-react";
@@ -25,6 +27,7 @@ import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO } from "./estilo";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
+type ConversaDoEstudo = Conversa & { noId?: string };
 type Props = {
   estudoId: string;
   /** a lição (ou pasta) escolhida na árvore: é onde a conversa salva */
@@ -44,7 +47,9 @@ const JSON_H = { "Content-Type": "application/json" };
 
 export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscolherLicao, aoSalvar, onConversaAtiva }: Props) {
   const escreve = podeEscrever(papel);
-  const orfao = !noId || !idsDosNos(arvore).has(noId);
+  const idsArvore = useMemo(() => idsDosNos(arvore), [arvore]);
+  const chaveIds = useMemo(() => [...idsArvore].sort().join(","), [idsArvore]);
+  const orfao = !noId || !idsArvore.has(noId);
   const caminho = noId ? caminhoDo(arvore, noId) : [];
   const [conversas, setConversas] = useState<Conversa[] | null>(null);
   const [novas, setNovas] = useState<(Conversa & { noId: string })[]>([]);
@@ -52,6 +57,8 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
   const [pendente, setPendente] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
+  /** TODAS as minhas conversas deste estudo, com a lição de cada uma (pra achar as que ficaram sem lugar) */
+  const [doEstudo, setDoEstudo] = useState<ConversaDoEstudo[]>([]);
   /** a conversa que acabou de ser levada pra outra lição continua aberta lá */
   const manter = useRef<string | null>(null);
 
@@ -77,12 +84,30 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
     return () => { vivo = false; };
   }, [estudoId, noId, escreve]);
 
+  // as minhas conversas do estudo inteiro (relê quando a árvore muda: uma lição apagada deixa conversas sem lugar)
+  useEffect(() => {
+    if (!escreve) { setDoEstudo([]); return; }
+    let vivo = true;
+    fetch(`/api/ai/conversas?${new URLSearchParams({ surface: "estudos", estudoId })}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { conversas: [] }))
+      .catch(() => ({ conversas: [] }))
+      .then((d: { conversas?: ConversaDoEstudo[] }) => { if (vivo) setDoEstudo(Array.isArray(d.conversas) ? d.conversas : []); });
+    return () => { vivo = false; };
+  }, [estudoId, escreve, chaveIds]);
+
   const todas = useMemo(() => {
     const doServidor = conversas ?? [];
     const locais = novas.filter((c) => c.noId === noId && !doServidor.some((s) => s.id === c.id));
     return [...locais, ...doServidor];
   }, [conversas, novas, noId]);
-  const conversaAtiva = todas.find((c) => c.id === ativa) ?? (ativa ? { id: ativa, titulo: TITULO_PADRAO, tocadaEm: Date.now() } : null);
+  /** sem lugar = sem lição, ou com a lição fora da árvore (e não é uma conversa da lição na tela, nem uma recém-religada) */
+  const semLugar = useMemo(() => doEstudo.filter((c) =>
+    (!c.noId || !idsArvore.has(c.noId)) && !todas.some((t) => t.id === c.id) && !novas.some((n) => n.id === c.id && idsArvore.has(n.noId)),
+  ), [doEstudo, idsArvore, todas, novas]);
+  const ativaSemLugar = !!ativa && semLugar.some((c) => c.id === ativa);
+  const travado = orfao || ativaSemLugar;
+  const conversaAtiva = todas.find((c) => c.id === ativa) ?? semLugar.find((c) => c.id === ativa)
+    ?? (ativa ? { id: ativa, titulo: TITULO_PADRAO, tocadaEm: Date.now() } : null);
   const avisarAtiva = useRef(onConversaAtiva);
   avisarAtiva.current = onConversaAtiva;
   useEffect(() => { avisarAtiva.current?.(ativa); }, [ativa]);
@@ -113,6 +138,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
       manter.current = ativa;
       const c = conversaAtiva;
       if (c) setNovas((ns) => [{ ...c, noId: alvo }, ...ns.filter((x) => x.id !== c.id)]);
+      setDoEstudo((ds) => ds.map((x) => (x.id === ativa ? { ...x, noId: alvo } : x)));
     }
     onEscolherLicao?.(alvo);
   };
@@ -129,7 +155,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
           <p className="text-[12px] leading-snug" style={{ color: C.suave }}>
             {orfao ? "Sem lição escolhida" : <>Lição <span style={{ color: C.ambar }}>{caminho.map((n) => n.titulo).join(" › ")}</span></>}
           </p>
-        ) : orfao ? (
+        ) : travado ? (
           <label className="block text-[12px]" style={{ color: C.ambar }}>
             <span>Escolha onde salvar</span>
             <select
@@ -139,7 +165,9 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
               <option value="" style={{ color: "#000" }}>Escolha uma lição</option>
               {licoesDe(arvore).map((l) => <option key={l.id} value={l.id} style={{ color: "#000" }}>{caminhoDo(arvore, l.id).map((n) => n.titulo).join(" › ")}</option>)}
             </select>
-            <span className="mt-1 block" style={{ color: C.suave }}>A lição desta conversa não existe mais. Até você escolher, nada é salvo.</span>
+            <span className="mt-1 block" style={{ color: C.suave }}>
+              {orfao ? "A lição desta conversa não existe mais. Até você escolher, nada é salvo." : "Esta conversa está sem lição. Até você escolher, nada é salvo."}
+            </span>
           </label>
         ) : (
           <p className="text-[12px] leading-snug" style={{ color: C.suave }}>
@@ -164,6 +192,23 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
             )}
           </div>
         )}
+        {escreve && semLugar.length > 0 && (
+          <div role="group" aria-label="Sem lugar" className="mt-2">
+            <p className="text-[11.5px]" style={{ color: C.apagado }}>Sem lugar</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {semLugar.slice(0, 6).map((c) => (
+                <button
+                  key={c.id} type="button" onClick={() => setAtiva(c.id)} aria-pressed={c.id === ativa}
+                  className="z-foco flex max-w-[220px] items-center gap-1.5 rounded-[3px] border border-dashed px-2 py-0.5 text-[12px]"
+                  style={{ borderColor: c.id === ativa ? C.ambar : C.linha, color: c.id === ativa ? C.ambar : C.suave }}
+                >
+                  <span className="truncate">{c.titulo}</span>
+                  <span className="shrink-0 text-[11px]" style={{ color: C.ambar }}>Escolha onde salvar</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {erro && <p role="alert" className="mt-1.5 text-[12px]" style={{ color: C.coral }}>{erro}</p>}
       </div>
 
@@ -173,7 +218,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
         </div>
       ) : conversaAtiva ? (
         <Chat
-          key={conversaAtiva.id} conversa={conversaAtiva} travado={orfao} primeira={pendente} onPrimeira={() => setPendente(null)}
+          key={conversaAtiva.id} conversa={conversaAtiva} travado={travado} primeira={pendente} onPrimeira={() => setPendente(null)}
           aoSalvar={aoSalvar}
         />
       ) : (

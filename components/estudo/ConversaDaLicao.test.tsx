@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from "@testing-library/react";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 
 const m = vi.hoisted(() => ({
@@ -180,4 +180,49 @@ describe("ConversaDaLicao", () => {
     expect(new URLSearchParams(url.split("?")[1]).get("scopeId")).toBe("t1");
   });
 
+  describe("Sem lugar: as minhas conversas cuja lição foi apagada (ou que nunca tiveram lição)", () => {
+    function comOrfas() {
+      const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+        const url = String(u), metodo = init?.method ?? "GET";
+        chamadas.push({ url, metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+        if (metodo !== "GET") return ok({ ok: true });
+        if (url.includes("noId=")) return ok({ conversas: [{ id: "t1", titulo: "da l1", criadaEm: 1, tocadaEm: 2 }] });
+        return ok({ conversas: [
+          { id: "t1", titulo: "da l1", noId: "l1", criadaEm: 1, tocadaEm: 2 },
+          { id: "t9", titulo: "da apagada", noId: "sumiu", criadaEm: 1, tocadaEm: 3 },
+          { id: "t8", titulo: "sem lição", criadaEm: 1, tocadaEm: 4 },
+        ] });
+      });
+      return chamadas;
+    }
+    it("aparecem num grupo Sem lugar, cada uma com Escolha onde salvar", async () => {
+      const chamadas = comOrfas();
+      render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
+      const grupo = await screen.findByRole("group", { name: "Sem lugar" });
+      expect(within(grupo).getByRole("button", { name: /da apagada/ }).textContent).toContain("Escolha onde salvar");
+      expect(within(grupo).getByRole("button", { name: /sem lição/ }).textContent).toContain("Escolha onde salvar");
+      expect(within(grupo).queryByRole("button", { name: /da l1/ })).toBeNull();
+      expect(chamadas.some((c) => c.url === "/api/ai/conversas?surface=estudos&estudoId=e1")).toBe(true);
+    });
+    it("abrir uma delas trava o envio até escolher a lição; escolher religa a conversa (PUT) e ela sai do grupo", async () => {
+      const chamadas = comOrfas();
+      const escolher = vi.fn();
+      render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} onEscolherLicao={escolher} />);
+      fireEvent.click(await screen.findByRole("button", { name: /da apagada/ }));
+      await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t9"));
+      expect((screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement).disabled).toBe(true);
+      fireEvent.change(screen.getByRole("combobox", { name: "Escolha onde salvar" }), { target: { value: "l2" } });
+      await waitFor(() => expect(chamadas.find((c) => c.metodo === "PUT")?.corpo).toEqual({ conversa: { scopeId: "t9", noId: "l2" } }));
+      expect(escolher).toHaveBeenCalledWith("l2");
+      await waitFor(() => expect(within(screen.getByRole("group", { name: "Sem lugar" })).queryByRole("button", { name: /da apagada/ })).toBeNull());
+    });
+    it("leitor não vê o grupo (nem lê a lista)", async () => {
+      const chamadas = comOrfas();
+      render(<ConversaDaLicao estudoId="e1" noId="l1" papel="leitor" arvore={ARVORE} />);
+      await screen.findByText(/Você tem só leitura/);
+      expect(screen.queryByRole("group", { name: "Sem lugar" })).toBeNull();
+      expect(chamadas.some((c) => c.url.startsWith("/api/ai/conversas"))).toBe(false);
+    });
+  });
 });

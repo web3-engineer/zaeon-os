@@ -103,6 +103,22 @@ describe("/api/ai/conversas", () => {
     expect(w).toMatchObject({ userId: "u1", estudoId: E });
     expect("noId" in w).toBe(false);
   });
+  it("?estudoId= (sem noId), flag ligada: cada conversa diz a lição dela (noId), pra sala achar as que ficaram sem lugar", async () => {
+    process.env.ESTUDO_ARTEFATO = "1";
+    const E = "a".repeat(24);
+    m.conv.findMany.mockResolvedValue([
+      { scopeId: "t1", title: "a", parentScopeId: null, contextoHerdado: null, noId: "l1", createdAt: new Date(1), updatedAt: new Date(2) },
+      { scopeId: "t2", title: "b", parentScopeId: null, contextoHerdado: null, noId: null, createdAt: new Date(1), updatedAt: new Date(2) },
+    ]);
+    const r = await GET(new Request(`http://x?surface=estudos&estudoId=${E}`));
+    expect((await r.json()).conversas.map((c: any) => [c.id, c.noId])).toEqual([["t1", "l1"], ["t2", undefined]]);
+    expect(m.conv.findMany.mock.calls[0]![0].select).toMatchObject({ noId: true });
+  });
+  it("a lista de sempre (sem estudoId) não traz noId", async () => {
+    m.conv.findMany.mockResolvedValue([{ scopeId: "t1", title: "a", parentScopeId: null, contextoHerdado: null, noId: "l1", createdAt: new Date(1), updatedAt: new Date(2) }]);
+    const r = await GET(new Request("http://x?surface=estudos"));
+    expect("noId" in (await r.json()).conversas[0]).toBe(false);
+  });
   it("sem os filtros, nada muda: a consulta não fala de estudo", async () => {
     m.conv.findMany.mockResolvedValue([]);
     await GET(new Request("http://x?surface=estudos"));

@@ -22,7 +22,7 @@ const salaValida = (v: unknown): v is Surface => v === "estudos" || v === "pesqu
 type Lista = Awaited<ReturnType<typeof listarConversas>>;
 /** o estudo de cada conversa (o nome, em lote). Flag desligada = a lista de sempre, sem falar de estudo. */
 async function comEstudos(userId: string, conversas: Lista) {
-  if (!estudoArtefatoOn()) return conversas.map(({ estudoId: _fora, ...c }) => c);
+  if (!estudoArtefatoOn()) return conversas.map(({ estudoId: _fora, noId: _no, ...c }) => c);
   const ids = conversas.flatMap((c) => (c.estudoId ? [c.estudoId] : []));
   const db = (await import("@/src/lib/prisma")).prisma as unknown as TitulosDb;
   const titulos = ids.length ? await titulosDosEstudos(db, userId, ids) : new Map<string, string>();
