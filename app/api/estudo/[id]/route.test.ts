@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({ userId: "u1" as string | null, s: {} as Record<str
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
-vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
+vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo","ligarConversa"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
 vi.mock("@/lib/estudo/convites", () => Object.fromEntries(["criarConviteEstudo","responderConviteEstudo","removerMembro","conviteDoUsuario"].map((k) => [k, (...a: any[]) => m.c[k](...a)])));
 beforeEach(() => { m.userId = "u1"; m.s = {}; m.c = {}; process.env.ESTUDO_ARTEFATO = "1"; });
 afterEach(() => { delete process.env.ESTUDO_ARTEFATO; });
@@ -27,7 +27,8 @@ describe("/api/estudo/[id]", () => {
     m.s.lerEstudo = vi.fn(async () => null);
     expect((await GET(req("GET"), ctx)).status).toBe(404);
     m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1" }, arquivos: [], papel: "leitor" }));
-    expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor" });
+    // "eu" = o id da sessão: a sala mostra o nome do autor só nos arquivos dos OUTROS
+    expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1" });
   });
   it("PUT: ok devolve rev; conflito = 409 com atual; leitor = 403; estranho = 404; invalida = 400", async () => {
     m.s.salvarArvore = vi.fn(async () => ({ ok: true, rev: 3 }));
@@ -54,5 +55,35 @@ describe("/api/estudo/[id]", () => {
     expect((await DELETE(req("DELETE"), ctx)).status).toBe(403);
     m.s.apagarEstudo = vi.fn(async () => ({ ok: false, motivo: "nao_existe" }));
     expect((await DELETE(req("DELETE"), ctx)).status).toBe(404);
+  });
+  describe("PUT { conversa }: liga a MINHA conversa a uma lição", () => {
+    const conversa = { scopeId: "t1abc", noId: "l1" };
+    it("ok: chama ligarConversa com o userId da sessão (nunca do corpo)", async () => {
+      m.s.ligarConversa = vi.fn(async () => ({ ok: true }));
+      m.s.salvarArvore = vi.fn();
+      const r = await PUT(req("PUT", { conversa, userId: "outro" }), ctx);
+      expect(await r.json()).toEqual({ ok: true });
+      expect(m.s.ligarConversa.mock.calls[0].slice(1, 5)).toEqual(["e1", "u1", "t1abc", "l1"]);
+      expect(m.s.salvarArvore).not.toHaveBeenCalled();
+    });
+    it("leitor = 403; estranho = 404; nó que não existe = 400", async () => {
+      for (const [motivo, st] of [["sem_permissao", 403], ["nao_existe", 404], ["no_invalido", 400]] as const) {
+        m.s.ligarConversa = vi.fn(async () => ({ ok: false, motivo }));
+        expect((await PUT(req("PUT", { conversa }), ctx)).status).toBe(st);
+      }
+    });
+    it("corpo ruim = 400 sem chamar o repositório: junto com arvore/rev, scopeId > 200 ou com espaço, noId vazio", async () => {
+      m.s.ligarConversa = vi.fn(); m.s.salvarArvore = vi.fn();
+      for (const body of [
+        { conversa, arvore: [], rev: 1 },
+        { conversa: { scopeId: "x".repeat(201), noId: "l1" } },
+        { conversa: { scopeId: "com espaço", noId: "l1" } },
+        { conversa: { scopeId: "t1", noId: "" } },
+        { conversa: { scopeId: "t1" } },
+        { conversa: "t1" },
+      ]) expect((await PUT(req("PUT", body), ctx)).status).toBe(400);
+      expect(m.s.ligarConversa).not.toHaveBeenCalled();
+      expect(m.s.salvarArvore).not.toHaveBeenCalled();
+    });
   });
 });

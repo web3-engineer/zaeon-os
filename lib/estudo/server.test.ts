@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { estudoArtefatoOn } from "./flag";
-import { apagarArquivo, apagarEstudo, criarArquivo, criarEstudo, lerEstudo, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type EstudoDb } from "./server";
+import { apagarArquivo, apagarEstudo, criarArquivo, criarEstudo, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type EstudoDb, type LigarDb } from "./server";
 
 /** db falso em memória (só o que o repositório usa) */
 function fake() {
@@ -154,5 +154,38 @@ describe("apagarEstudo", () => {
     expect(await apagarEstudo(db, e.id, "dono")).toEqual({ ok: true });
     expect([estudos, membros, arqs, convites].map((l) => l.length)).toEqual([0, 0, 0, 0]);
     expect(convs).toEqual([{ estudoId: null, noId: null }, { estudoId: "outro", noId: "l1" }]);
+  });
+});
+
+describe("ligarConversa", () => {
+  /** o db do cenário + conversation.update (a conversa que o ensure criou) */
+  async function comConversas() {
+    const c = await cenario();
+    const convs: Record<string, any> = {};
+    const ensure = async (userId: string, surface: string, scopeId: string) => {
+      const id = `c-${userId}-${scopeId}`;
+      convs[id] ??= { id, userId, surface, scopeId, estudoId: null, noId: null };
+      return id;
+    };
+    const db: LigarDb = { ...c.db, conversation: { ...c.db.conversation, update: async ({ where, data }) => { Object.assign(convs[where.id], data); return convs[where.id]; } } };
+    return { ...c, db, convs, ensure };
+  }
+  it("editor liga a SUA conversa à lição (cria se não existe)", async () => {
+    const { db, e, convs, ensure } = await comConversas();
+    expect(await ligarConversa(db, e.id, "ed", "t1", "l2", ensure)).toEqual({ ok: true });
+    expect(convs["c-ed-t1"]).toMatchObject({ userId: "ed", surface: "estudos", scopeId: "t1", estudoId: e.id, noId: "l2" });
+  });
+  it("religar troca a lição", async () => {
+    const { db, e, convs, ensure } = await comConversas();
+    await ligarConversa(db, e.id, "dono", "t1", "l1", ensure);
+    await ligarConversa(db, e.id, "dono", "t1", "l2", ensure);
+    expect(convs["c-dono-t1"].noId).toBe("l2");
+  });
+  it("leitor = sem_permissao; estranho = nao_existe; nó que não existe = no_invalido; nada é criado", async () => {
+    const { db, e, convs, ensure } = await comConversas();
+    expect(await ligarConversa(db, e.id, "le", "t1", "l1", ensure)).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(await ligarConversa(db, e.id, "estranho", "t1", "l1", ensure)).toEqual({ ok: false, motivo: "nao_existe" });
+    expect(await ligarConversa(db, e.id, "ed", "t1", "zz", ensure)).toEqual({ ok: false, motivo: "no_invalido" });
+    expect(Object.keys(convs)).toEqual([]);
   });
 });

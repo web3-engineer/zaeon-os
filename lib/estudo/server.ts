@@ -195,3 +195,27 @@ export async function apagarEstudo(db: EstudoDb, estudoId: string, userId: strin
   await db.estudo.delete({ where: { id: estudoId } });
   return { ok: true };
 }
+
+/** o db de ligarConversa: o do repositório + o update da conversa */
+export type LigarDb = EstudoDb & {
+  conversation: EstudoDb["conversation"] & { update(a: { where: { id: string }; data: { estudoId: string; noId: string } }): Promise<unknown> };
+};
+export type EnsureConversa = (userId: string, surface: "estudos", scopeId: string, opts: object) => Promise<string>;
+const ensureDeProducao: EnsureConversa = async (u, s, sc, o) => (await import("@/lib/agent/transcript")).ensureConversation(u, s, sc, o);
+
+/**
+ * "Nova conversa nesta lição" / "Escolha onde salvar": a conversa DE QUEM PEDE (userId da sessão) passa a salvar no
+ * nó `noId` deste estudo. Cria a conversa se ela ainda não existe (antes da 1ª mensagem). Só quem escreve; o nó tem
+ * que existir na árvore.
+ */
+export async function ligarConversa(
+  db: LigarDb, estudoId: string, userId: string, scopeId: string, noId: string, ensure: EnsureConversa = ensureDeProducao,
+): Promise<{ ok: true } | { ok: false; motivo: "nao_existe" | "sem_permissao" | "no_invalido" }> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { ok: false, motivo: "nao_existe" };
+  if (!podeEscrever(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  if (!idsDosNos(arvoreDe(r.estudo)).has(noId)) return { ok: false, motivo: "no_invalido" };
+  const id = await ensure(userId, "estudos", scopeId, {});
+  await db.conversation.update({ where: { id }, data: { estudoId, noId } });
+  return { ok: true };
+}

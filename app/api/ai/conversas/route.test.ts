@@ -88,6 +88,30 @@ describe("/api/ai/conversas", () => {
     expect((await r.json()).conversas).toEqual([{ id: "t1", titulo: "java", parentId: "m", contexto: "fio", criadaEm: 1, tocadaEm: 2 }]);
     expect(m.conv.findMany.mock.calls[0]![0].where).toMatchObject({ userId: "u1", surface: "estudos", scopeId: { not: null }, title: { not: null }, messages: { some: {} } });
   });
+  it("estudo como artefato: ?estudoId=&noId= lista só as MINHAS conversas daquela lição", async () => {
+    const E = "a".repeat(24);
+    m.conv.findMany.mockResolvedValue([{ scopeId: "t9", title: "crânio", parentScopeId: null, contextoHerdado: null, createdAt: new Date(1), updatedAt: new Date(2) }]);
+    const r = await GET(new Request(`http://x?surface=estudos&estudoId=${E}&noId=l11`));
+    expect((await r.json()).conversas).toEqual([{ id: "t9", titulo: "crânio", criadaEm: 1, tocadaEm: 2 }]);
+    expect(m.conv.findMany.mock.calls[0]![0].where).toMatchObject({ userId: "u1", surface: "estudos", estudoId: E, noId: "l11", scopeId: { not: null } });
+    m.conv.findMany.mockClear();
+    await GET(new Request(`http://x?surface=estudos&estudoId=${E}`));
+    const w = m.conv.findMany.mock.calls[0]![0].where;
+    expect(w).toMatchObject({ userId: "u1", estudoId: E });
+    expect("noId" in w).toBe(false);
+  });
+  it("sem os filtros, nada muda: a consulta não fala de estudo", async () => {
+    m.conv.findMany.mockResolvedValue([]);
+    await GET(new Request("http://x?surface=estudos"));
+    const w = m.conv.findMany.mock.calls[0]![0].where;
+    expect("estudoId" in w || "noId" in w).toBe(false);
+  });
+  it("estudoId que não é ObjectId, ou noId ruim = 400 sem tocar no banco", async () => {
+    for (const qs of ["estudoId=xyz", `estudoId=${"a".repeat(24)}&noId=com%20espa%C3%A7o`, `noId=l1`]) {
+      expect((await GET(new Request(`http://x?surface=estudos&${qs}`))).status).toBe(400);
+    }
+    expect(m.conv.findMany).not.toHaveBeenCalled();
+  });
   it("apagar leva a conversa, as sub-conversas e as mensagens, só da própria conta", async () => {
     m.conv.findMany.mockResolvedValue([{ id: "c1" }, { id: "c2" }]);
     expect((await del("surface=estudos&scopeId=t1")).status).toBe(200);

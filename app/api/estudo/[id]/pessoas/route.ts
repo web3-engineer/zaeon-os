@@ -18,7 +18,15 @@ async function soDono(id: string, userId: string): Promise<Response | null> {
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "pessoas"); if ("response" in a) return a.response;
   const nega = await soDono(params.id, a.userId); if (nega) return nega;
-  const q = new URL(req.url).searchParams.get("q")?.trim().slice(0, 80) ?? "";
+  const url = new URL(req.url);
+  // ?membros=1: quem já está no estudo (a lista do "Compartilhar", com o botão de remover)
+  if (url.searchParams.get("membros") === "1") {
+    const ms = await prisma.estudoMembro.findMany({ where: { estudoId: params.id } });
+    const ids = [...new Set(ms.map((x) => x.userId))];
+    const nomes = new Map((ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name ?? ""]));
+    return NextResponse.json({ membros: ms.map((x) => ({ userId: x.userId, nome: nomes.get(x.userId) ?? "", papel: x.papel })) });
+  }
+  const q = url.searchParams.get("q")?.trim().slice(0, 80) ?? "";
   if (q.length < 2) return NextResponse.json({ pessoas: [] });
   const pessoas = await prisma.user.findMany({ where: { name: { contains: q, mode: "insensitive" }, id: { not: a.userId } }, select: { id: true, name: true, image: true, course: true }, take: 10 });
   return NextResponse.json({ pessoas });

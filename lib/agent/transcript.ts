@@ -100,9 +100,11 @@ export async function guardarConversa(userId: string, surface: Surface, scopeId:
  * #663: as conversas da conta. Só as com título e mensagens: as outras são marcas do mapa (gatekeeper), que nascem
  * sem mensagens, e as gravações antigas por estudo em foco, que nunca tiveram título e não são conversas da lista.
  */
-export async function listarConversas(userId: string, surface: Surface): Promise<ConversaLista[]> {
+export async function listarConversas(userId: string, surface: Surface, doEstudo?: { estudoId: string; noId?: string }): Promise<ConversaLista[]> {
+  // estudo como artefato: só as conversas desta conta presas ao estudo (e à lição, se veio)
+  const estudo = doEstudo ? { estudoId: doEstudo.estudoId, ...(doEstudo.noId ? { noId: doEstudo.noId } : {}) } : {};
   const rows = await prisma.conversation.findMany({
-    where: { userId, surface, scopeId: { not: null }, title: { not: null }, messages: { some: {} } },
+    where: { userId, surface, scopeId: { not: null }, title: { not: null }, messages: { some: {} }, ...estudo },
     orderBy: { updatedAt: "desc" },
     take: 200,
     select: { scopeId: true, title: true, parentScopeId: true, contextoHerdado: true, createdAt: true, updatedAt: true },
