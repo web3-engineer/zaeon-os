@@ -14,10 +14,12 @@ export function slug(s: string): string {
   return semAcento(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/g, "");
 }
 
-const GATILHOS = ["salva isso", "salve", "salvar", "guarda isso", "guarde", "faz um resumo", "faca um resumo", "resume isso"];
+/** só as formas imperativas, como FRASE inteira (limite de palavra): "como salvar um arquivo?" e "aguarde" não pedem */
+const GATILHOS = ["salva isso", "salve isso", "guarda isso", "guarde isso", "faz um resumo", "faca um resumo", "resume isso"];
+const RE_GATILHOS = GATILHOS.map((g) => new RegExp(`(^|[^a-z0-9])${g.replace(/ /g, "\\s+")}(?![a-z0-9])`));
 export function pedeSalvar(pedido: string): boolean {
   const p = semAcento(String(pedido ?? "")).toLowerCase();
-  return GATILHOS.some((g) => p.includes(g));
+  return RE_GATILHOS.some((re) => re.test(p));
 }
 
 const EXT: Record<string, string> = {
@@ -33,7 +35,7 @@ export function arquivosDoTexto(texto: string, pedido: string): ArquivoExtraido[
   const re = /```([^\n`]*)\n([\s\S]*?)```/g;
   const resto = String(texto ?? "").replace(re, (bloco, info: string, corpo: string) => {
     const lang = info.trim().split(/\s+/)[0] ?? "";
-    if (!lang) return "";
+    if (!lang) return bloco; // sem linguagem (saída, desenho em ASCII): fica no texto
     const conteudo = bloco.trim();
     if (lang.toLowerCase() === "mermaid") {
       const linha = corpo.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("%%") && !/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|gantt|pie|mindmap|journey|timeline)\b/i.test(l));
