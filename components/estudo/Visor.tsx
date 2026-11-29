@@ -17,6 +17,7 @@ import DiagramView from "@/components/studio/DiagramView";
 import AulaView from "@/components/aula-interativa/AulaView";
 import { abrirDocumento, KINDS_EM_ABA, ORIGEM_SALA_ESTUDO } from "@/lib/chat/documentos";
 import { blocoEmMarkdown } from "./blocoLegivel";
+import { MenuArquivo } from "./MenuNo";
 import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
 import { C, MONO, hora } from "./estilo";
@@ -44,12 +45,21 @@ type Comum = {
   onAbrirTcc?: (workId: string) => void;
 };
 
-export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, edita }: Comum & { a: ArquivoSala; arvore: NoEstudo[] }) {
+export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, edita, onRenomear, onApagar }: Comum & {
+  a: ArquivoSala; arvore: NoEstudo[];
+  /** o menu do arquivo (renomear, apagar) — a sala só passa para quem edita */
+  onRenomear?: (nome: string) => void; onApagar?: () => void;
+}) {
   const caminho = caminhoDo(arvore, a.noId);
   return (
     <article className="mx-auto max-w-[760px] px-5 py-6 md:px-10 md:py-9">
       <p className="text-[12.5px]" style={{ color: C.suave }}>{caminho.length ? caminho.map((n) => n.titulo).join(" › ") : "Sem lugar"}</p>
-      <h2 className="mt-1 text-[24px] font-semibold tracking-[-0.01em]" style={{ fontFamily: MONO, fontWeight: 500 }}>{a.nome}</h2>
+      <div className="mt-1 flex items-start gap-2">
+        <h2 className="min-w-0 flex-1 break-words text-[24px] font-semibold tracking-[-0.01em]" style={{ fontFamily: MONO, fontWeight: 500 }}>{a.nome}</h2>
+        {edita && onRenomear && onApagar && (
+          <div className="pt-1.5"><MenuArquivo nome={a.nome} aponta={a.ref?.studio ? "studio" : a.ref?.research ? "research" : undefined} onRenomear={onRenomear} onApagar={onApagar} /></div>
+        )}
+      </div>
       <p className="mt-1 text-[12px]" style={{ color: C.apagado }}>{autoria(a, eu)}</p>
       <div className="mt-6 text-[15px] leading-[1.65]">
         {estudoId && (a.ref?.studio || a.ref?.research)

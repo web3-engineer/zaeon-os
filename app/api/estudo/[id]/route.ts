@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, salvarArvore, type LigarDb } from "@/lib/estudo/server";
+import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, renomearEstudo, salvarArvore, type LigarDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
 
 export const runtime = "nodejs";
@@ -19,6 +19,13 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "salvar"); if ("response" in a) return a.response;
   const body = await req.json().catch(() => ({}));
+  // { titulo } = renomear o estudo (dono ou editor); exclusivo com { arvore, rev } e { conversa }
+  if (body?.titulo !== undefined) {
+    if (body.arvore !== undefined || body.rev !== undefined || body.conversa !== undefined) return invalido();
+    if (typeof body.titulo !== "string" || !body.titulo.trim() || body.titulo.trim().length > 120) return invalido();
+    const t = await renomearEstudo(await prismaDb(), params.id, a.userId, body.titulo);
+    return t.ok ? NextResponse.json({ ok: true, titulo: t.titulo }) : falhaEstudo(t.motivo);
+  }
   // { conversa: { scopeId, noId } } = ligar a MINHA conversa a uma lição; exclusivo com { arvore, rev }
   if (body?.conversa !== undefined) {
     const c = body.conversa;

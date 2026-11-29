@@ -18,12 +18,12 @@ import {
   ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, CircleDashed, Users, Plus, Inbox,
 } from "lucide-react";
 import { podeAdministrar, podeEscrever } from "@/lib/cartolina/access";
-import { adicionarNo, idsDosNos, primeiraLicao, removerNo, renomearNo } from "@/lib/estudo/arvore";
+import { adicionarNo, idsDosNos, moverEntreIrmaos, primeiraLicao, removerNo, renomearNo } from "@/lib/estudo/arvore";
 import { caminhoDo, idsAbaixo, progressoRevisao, type Estudo, type NoEstudo, type Revisao } from "@/lib/estudo/tipos";
 import { useEstudo, type ArquivoSala, type FonteEstudo } from "./useEstudo";
 import { useEstudoLocal, ConversaPrevia } from "./previa";
 import ConversaDaLicao from "./ConversaDaLicao";
-import MenuNo, { CampoNome } from "./MenuNo";
+import MenuNo, { CampoNome, MenuEstudo } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
 import { C, CSS, ICONE, LETRA, MONO } from "./estilo";
@@ -46,6 +46,10 @@ type Comum = {
   centro?: ReactNode;
   /** abriu um arquivo (na árvore ou nas abas): quem pôs o `centro` devolve o lugar pro arquivo */
   onSairDoCentro?: () => void;
+  /** o dono apagou o estudo (a lista volta) */
+  onEstudoApagado?: () => void;
+  /** o nome do estudo mudou (a lista relê) */
+  onEstudoMudou?: () => void;
 };
 type Props =
   | (Comum & {
@@ -59,13 +63,14 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro }: Comum & {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
   return (
     <Sala
       fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
+      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou}
       conversa={(c) => (
         <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
       )}
@@ -91,7 +96,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, onAbrirOutro, centro, onSairDoCentro }: Comum & {
+function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -250,6 +255,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                     onRenomear={(t) => void fonte.salvarArvore((a) => renomearNo(a, n.id, t))}
                     onNovo={(t) => novoFilho(n, t)}
                     onApagar={() => void fonte.salvarArvore((a) => removerNo(a, n.id).arvore)}
+                    onSubir={i > 0 ? () => void fonte.salvarArvore((a) => moverEntreIrmaos(a, n.id, -1)) : undefined}
+                    onDescer={i < nos.length - 1 ? () => void fonte.salvarArvore((a) => moverEntreIrmaos(a, n.id, 1)) : undefined}
                   />
                 )}
               </div>
@@ -347,6 +354,13 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
           <span className="text-[12.5px]" style={{ color: C.suave }}>{revisadas} de {licoes} lições revisadas</span>
         </div>
         {papel === "leitor" && <span className="rounded-[3px] border px-2 py-0.5 text-[12px]" style={{ borderColor: C.linha, color: C.suave }}>Só leitura</span>}
+        {edita && (
+          <MenuEstudo
+            titulo={estudo.titulo}
+            onRenomear={fonte.renomearEstudo ? (t) => { void fonte.renomearEstudo!(t).then((ok) => { if (ok) onEstudoMudou?.(); }); } : undefined}
+            onApagar={fonte.apagarEstudo && podeAdministrar(papel) ? () => { void fonte.apagarEstudo!().then((ok) => { if (ok) onEstudoApagado?.(); }); } : undefined}
+          />
+        )}
         <div className="ml-auto flex items-center gap-2">
           {compartilhavel && podeAdministrar(papel) && (
             <button type="button" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
@@ -393,7 +407,13 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             </div>
           )}
           <div className="z-papel min-h-0 flex-1 overflow-y-auto">
-            {centro ? centro : arquivoAtivo ? <Visor a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} estudoId={ligada ? estudo.id : undefined} edita={edita} /> : (
+            {centro ? centro : arquivoAtivo ? (
+              <Visor
+                a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} estudoId={ligada ? estudo.id : undefined} edita={edita}
+                onRenomear={edita ? (nome) => void fonte.renomearArquivo(arquivoAtivo.id, nome) : undefined}
+                onApagar={edita ? () => { fechar(arquivoAtivo.id); void fonte.apagarArquivo(arquivoAtivo.id); } : undefined}
+              />
+            ) : (
               <div className="grid h-full place-items-center p-8 text-center">
                 <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
                   {edita ? "Escolha um arquivo na árvore, ou peça algo na conversa: o que ela gerar abre aqui e fica guardado na lição." : "Escolha um arquivo na árvore para abrir aqui."}

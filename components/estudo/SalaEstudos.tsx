@@ -203,7 +203,10 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
         </div>
       )}
       <div className="min-h-0 flex-1">
-        <SalaEstudo estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa} />
+        <SalaEstudo
+          estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
+          onEstudoApagado={voltar} onEstudoMudou={() => void carregar()}
+        />
       </div>
     </div>
   );

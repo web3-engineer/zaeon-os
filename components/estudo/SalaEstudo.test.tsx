@@ -156,6 +156,93 @@ describe("SalaEstudo ligada aos dados", () => {
   });
 });
 
+describe("editar arquivo, estudo e a ordem dos nós", () => {
+  it("leitor: sem menu do estudo nem do arquivo", async () => {
+    servidor("leitor");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+    expect(screen.queryByRole("button", { name: "Mais ações do estudo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mais ações do arquivo" })).toBeNull();
+  });
+
+  it("renomear um arquivo pelo menu do arquivo aberto: PATCH com o nome novo", async () => {
+    const chamadas = servidor("editor");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Renomear" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Novo nome do arquivo" }), { target: { value: "suturas.md" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PATCH")?.corpo).toEqual({ arquivoId: "a1", nome: "suturas.md" }));
+    expect(screen.getByRole("heading", { name: "suturas.md" })).toBeTruthy();
+  });
+
+  it("apagar um arquivo do Studio pede confirmação, tira só a linha do estudo e fecha a aba", async () => {
+    const chamadas = servidor("editor", [arq("a1"), arq("a3", { nome: "mapa", tipo: "documento", conteudo: null, ref: { studio: "g1", kind: "guide" } })]);
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Apagar" }));
+    expect(screen.getByText("Apagar o arquivo “mapa”?")).toBeTruthy();
+    expect(screen.getByText("Ele sai do estudo. O documento do Studio não é apagado.")).toBeTruthy();
+    expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1/arquivos?arquivoId=a3"));
+    expect(chamadas.some((c) => c.url.startsWith("/api/studio"))).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "mapa" })).toBeNull());
+    expect(screen.queryByText("mapa")).toBeNull();
+  });
+
+  it("editor renomeia o estudo, mas não vê Apagar o estudo", async () => {
+    const chamadas = servidor("editor");
+    const mudou = vi.fn();
+    render(<SalaEstudo estudoId="e1" onEstudoMudou={mudou} />);
+    await screen.findByRole("heading", { name: "Anatomia" });
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações do estudo" }));
+    expect(screen.queryByRole("menuitem", { name: "Apagar o estudo" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Renomear o estudo" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome do estudo" }), { target: { value: "Anatomia humana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("heading", { name: "Anatomia humana" })).toBeTruthy();
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PUT")?.corpo).toEqual({ titulo: "Anatomia humana" }));
+    await waitFor(() => expect(mudou).toHaveBeenCalled());
+  });
+
+  it("dono apaga o estudo depois de confirmar (o texto diz que o Studio e os trabalhos ficam)", async () => {
+    const chamadas = servidor("dono");
+    const apagado = vi.fn();
+    render(<SalaEstudo estudoId="e1" onEstudoApagado={apagado} />);
+    await screen.findByRole("heading", { name: "Anatomia" });
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações do estudo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Apagar o estudo" }));
+    expect(screen.getByText("Apagar o estudo Anatomia? Os arquivos do Studio e os trabalhos não são apagados.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações do estudo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Apagar o estudo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(apagado).toHaveBeenCalled());
+    expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1");
+  });
+
+  it("Subir e Descer reordenam o nó entre os irmãos; na ponta a opção não aparece", async () => {
+    const chamadas = servidor("editor");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações: Crânio" }));
+    expect(screen.queryByRole("menuitem", { name: "Subir" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Descer" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PUT")?.corpo.arvore[0].filhos.map((n: NoEstudo) => n.id)).toEqual(["l2", "l1"]));
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações: Crânio" }));
+    expect(screen.queryByRole("menuitem", { name: "Descer" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Subir" })).toBeTruthy();
+    // o módulo sozinho na raiz não sobe nem desce
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações: Sistema esquelético" }));
+    expect(screen.queryByRole("menuitem", { name: "Subir" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Descer" })).toBeNull();
+  });
+});
+
 describe("a prévia /zz-estudo continua com o estudo de mentira", () => {
   it("abre sem rede, com o resumo do Crânio aberto e o chat de mentira", () => {
     const f = vi.spyOn(globalThis, "fetch");

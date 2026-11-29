@@ -5,6 +5,7 @@
  *   · salvarArvore(f) é otimista: aplica `f` na hora, grava com o `rev`; 409 → troca pela árvore atual do servidor
  *     e reaplica a MESMA `f` uma vez; um 2º 409 → relê e avisa ("Outra pessoa mudou a árvore; recarreguei.");
  *   · mover/renomear/apagar arquivo: na hora na tela, pela rota de arquivos; falhou → relê.
+ *   · renomearEstudo (PUT { titulo }, dono ou editor): na hora na tela; falhou → relê. apagarEstudo (DELETE, só o dono).
  * Uma leitura que começou antes de uma mudança local não sobrescreve a mudança (o servidor ainda não a tem).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -32,6 +33,10 @@ export type FonteEstudo = {
   moverArquivo: (arquivoId: string, noId: string) => Promise<boolean>;
   renomearArquivo: (arquivoId: string, nome: string) => Promise<boolean>;
   apagarArquivo: (arquivoId: string) => Promise<boolean>;
+  /** o nome do estudo (a prévia não tem) */
+  renomearEstudo?: (titulo: string) => Promise<boolean>;
+  /** apaga o estudo (só o dono; a prévia não tem) */
+  apagarEstudo?: () => Promise<boolean>;
   recarregar: () => Promise<void>;
 };
 
@@ -205,8 +210,31 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const apagarArquivo = useCallback((id: string) =>
     mudarArquivo(id, () => null, (rota) => fetch(`${rota}?arquivoId=${encodeURIComponent(id)}`, { method: "DELETE" })), [mudarArquivo]);
 
+  const renomearEstudo = useCallback(async (titulo: string) => {
+    const id = atual.current, e = estudoRef.current, limpo = titulo.trim();
+    if (!e || !limpo || !doAtual(id)) return false;
+    versao.current++;
+    setEstudo({ ...e, titulo: limpo });
+    try {
+      const r = await fetch(url(id), { method: "PUT", headers: JSON_H, body: JSON.stringify({ titulo: limpo }) });
+      if (!doAtual(id)) return false;
+      if (!r.ok) { await ler(true); return false; }
+      const d = await corpo(r);
+      if (doAtual(id) && typeof d?.titulo === "string" && estudoRef.current) setEstudo({ ...estudoRef.current, titulo: d.titulo });
+      return true;
+    } catch { if (doAtual(id)) await ler(true); return false; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ler, setEstudo]);
+
+  const apagarEstudo = useCallback(async () => {
+    const id = atual.current;
+    const r = await fetch(url(id), { method: "DELETE" }).catch(() => null);
+    return !!r?.ok;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return {
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),
-    salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, recarregar,
+    salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar,
   };
 }

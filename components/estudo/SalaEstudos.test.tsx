@@ -11,11 +11,13 @@ vi.mock("@/lib/ui/avisos", () => ({ pedirTexto }));
 vi.mock("./SalaEstudo", async () => {
   const { abrirDocumento } = await import("@/lib/chat/documentos");
   return {
-    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void }) => (
+    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void; onEstudoApagado?: () => void; onEstudoMudou?: () => void }) => (
       <div data-testid="sala" data-estudo={p.estudoId}>
         <button type="button" onClick={() => abrirDocumento({ sala: "estudos", studioKind: "diagram", artifactId: "art1", titulo: "Mapa do crânio", focar: true })}>Abrir doc</button>
         <button type="button" onClick={() => p.onConversaAtiva?.("conv1")}>Escolher conversa</button>
         <button type="button" onClick={() => p.onSairDoCentro?.()}>Abrir arquivo</button>
+        <button type="button" onClick={() => p.onEstudoApagado?.()}>Estudo apagado</button>
+        <button type="button" onClick={() => p.onEstudoMudou?.()}>Estudo mudou</button>
         <div data-testid="centro">{p.centro ?? "arquivos"}</div>
       </div>
     ),
@@ -173,6 +175,18 @@ describe("SalaEstudos — dentro do estudo", () => {
     await abrir();
     act(() => { abrirDocumento({ sala: "estudos", studioKind: "aula", artifactId: "x", titulo: "Aula do visor", focar: true, origem: "sala-estudo" }); });
     expect(screen.getByTestId("doc").textContent).toBe("Aula do visor");
+  });
+
+  it("o estudo apagado: volta pra lista e relê; renomeado: relê a lista", async () => {
+    const chamadas = servidor();
+    await abrir();
+    const antes = chamadas.filter((c) => c.url === "/api/estudo").length;
+    fireEvent.click(screen.getByRole("button", { name: "Estudo mudou" }));
+    await waitFor(() => expect(chamadas.filter((c) => c.url === "/api/estudo").length).toBe(antes + 1));
+    fireEvent.click(screen.getByRole("button", { name: "Estudo apagado" }));
+    expect(screen.queryByTestId("sala")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Estudos" })).toBeTruthy();
+    await waitFor(() => expect(chamadas.filter((c) => c.url === "/api/estudo").length).toBe(antes + 2));
   });
 
   it("Blueprint sem conversa aberta: o aviso; com a conversa: a prancha do blueprint dela", async () => {

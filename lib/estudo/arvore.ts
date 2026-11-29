@@ -103,6 +103,27 @@ export function moverNo(arvore: NoEstudo[], id: string, novoPaiId: string | null
   return copia;
 }
 
+/** o pai de um nó (null = está na raiz; undefined = o nó não existe) */
+export function paiDe(arvore: NoEstudo[], id: string): string | null | undefined {
+  if (arvore.some((n) => n.id === id)) return null;
+  for (const n of arvore) {
+    if (n.filhos.some((f) => f.id === id)) return n.id;
+    const p = paiDe(n.filhos, id);
+    if (p !== undefined) return p;
+  }
+  return undefined;
+}
+
+/** "Subir" (-1) / "Descer" (+1): troca o nó de lugar com o irmão do lado, no mesmo pai. Na ponta, lança. */
+export function moverEntreIrmaos(arvore: NoEstudo[], id: string, dir: -1 | 1): NoEstudo[] {
+  const pai = paiDe(arvore, id);
+  if (pai === undefined) throw new ErroArvore("no");
+  const irmaos = pai === null ? arvore : acharNo(arvore, pai)!.filhos;
+  const i = irmaos.findIndex((n) => n.id === id), j = i + dir;
+  if (j < 0 || j >= irmaos.length) throw new ErroArvore("lugar");
+  return moverNo(arvore, id, pai, j);
+}
+
 /** aceita qualquer coisa vinda de fora e devolve uma árvore válida (descarta o inválido, aplica tetos, corta títulos) */
 export function validarArvore(x: unknown): NoEstudo[] {
   if (!Array.isArray(x)) throw new ErroArvore("invalida");

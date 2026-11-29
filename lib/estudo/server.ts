@@ -19,6 +19,7 @@ export type EstudoDb = {
     findMany(a: { where: Obj; orderBy?: Obj; take?: number }): Promise<EstudoRow[]>;
     create(a: { data: { ownerId: string; titulo: string; arvore: never } }): Promise<EstudoRow>;
     updateMany(a: { where: { id: string; rev: number }; data: { arvore: never; rev: number } }): Promise<{ count: number }>;
+    update(a: { where: { id: string }; data: { titulo: string } }): Promise<unknown>;
     delete(a: { where: { id: string } }): Promise<unknown>;
   };
   conviteEstudo: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
@@ -130,6 +131,17 @@ export async function salvarArvore(db: EstudoDb, estudoId: string, userId: strin
   const atual = await db.estudo.findUnique({ where: { id: estudoId } });
   if (!atual) return { ok: false, motivo: "nao_existe" };
   return { ok: false, motivo: "conflito", atual: { arvore: atual.arvore, rev: atual.rev } };
+}
+
+/** o nome do estudo: dono ou editor; 1–120 caracteres (sem os espaços das pontas) */
+export async function renomearEstudo(db: EstudoDb, estudoId: string, userId: string, titulo: string): Promise<{ ok: true; titulo: string } | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalida" }> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { ok: false, motivo: "nao_existe" };
+  if (!podeEscrever(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  const limpo = String(titulo ?? "").trim();
+  if (!limpo || limpo.length > 120) return { ok: false, motivo: "invalida" };
+  await db.estudo.update({ where: { id: estudoId }, data: { titulo: limpo } });
+  return { ok: true, titulo: limpo };
 }
 
 /** "resumo.md" → "resumo-2.md" (o sufixo vem antes da extensão) */

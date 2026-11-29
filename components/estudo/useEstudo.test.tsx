@@ -185,4 +185,26 @@ describe("useEstudo", () => {
     expect(put.corpo.arvore[0].id).toBe("q1");
     expect(put.corpo.arvore[0].filhos[0].titulo).toBe("Luz");
   });
+  it("renomearEstudo: PUT { titulo } e o título muda na hora; apagarEstudo: DELETE", async () => {
+    const s = servidor(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "dono", eu: "eu1" }), [ok({ ok: true, titulo: "Crânio" })]);
+    const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    let r: boolean | undefined;
+    await act(async () => { r = await result.current.renomearEstudo!("Crânio"); });
+    expect(r).toBe(true);
+    expect(s.puts()[0]).toMatchObject({ url: "/api/estudo/e1", corpo: { titulo: "Crânio" } });
+    expect(result.current.estudo!.titulo).toBe("Crânio");
+    await act(async () => { r = await result.current.apagarEstudo!(); });
+    expect(r).toBe(true);
+    expect(s.chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1");
+  });
+  it("renomearEstudo que o servidor recusa: volta o título do servidor", async () => {
+    servidor(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "editor", eu: "eu1" }), [ok({ error: "x" }, 403)]);
+    const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    let r: boolean | undefined;
+    await act(async () => { r = await result.current.renomearEstudo!("Outro"); });
+    expect(r).toBe(false);
+    expect(result.current.estudo!.titulo).toBe("Anatomia");
+  });
 });

@@ -42,3 +42,29 @@ describe("arvore", () => {
   });
   it("primeiraLicao", () => { expect(primeiraLicao(ESTUDO_EXEMPLO.arvore)).toBe("l11"); expect(primeiraLicao([])).toBeNull(); });
 });
+
+describe("moverEntreIrmaos (Subir / Descer no menu do nó)", () => {
+  const A = (): NoEstudo[] => [
+    { id: "m1", tipo: "modulo", titulo: "M1", filhos: [
+      { id: "l1", tipo: "licao", titulo: "L1", filhos: [] },
+      { id: "l2", tipo: "licao", titulo: "L2", filhos: [{ id: "p1", tipo: "pasta", titulo: "P1", filhos: [] }, { id: "p2", tipo: "pasta", titulo: "P2", filhos: [] }] },
+    ] },
+    { id: "m2", tipo: "modulo", titulo: "M2", filhos: [] },
+  ];
+  it("sobe e desce entre os irmãos, sem mudar de pai e sem mutar a original", async () => {
+    const { moverEntreIrmaos } = await import("./arvore");
+    const a = A();
+    expect(moverEntreIrmaos(a, "l2", -1)[0].filhos.map((n) => n.id)).toEqual(["l2", "l1"]);
+    expect(moverEntreIrmaos(a, "l1", 1)[0].filhos.map((n) => n.id)).toEqual(["l2", "l1"]);
+    expect(moverEntreIrmaos(a, "p1", 1)[0].filhos[1].filhos.map((n) => n.id)).toEqual(["p2", "p1"]);
+    expect(moverEntreIrmaos(a, "m2", -1).map((n) => n.id)).toEqual(["m2", "m1"]);
+    expect(moverEntreIrmaos(a, "m2", -1)[1].filhos.map((n) => n.id)).toEqual(["l1", "l2"]);
+    expect(a[0].filhos.map((n) => n.id)).toEqual(["l1", "l2"]);
+  });
+  it("na ponta ou nó que não existe: lança (a sala não muda nada)", async () => {
+    const { moverEntreIrmaos } = await import("./arvore");
+    expect(() => moverEntreIrmaos(A(), "l1", -1)).toThrow(ErroArvore);
+    expect(() => moverEntreIrmaos(A(), "m2", 1)).toThrow(ErroArvore);
+    expect(() => moverEntreIrmaos(A(), "nada", 1)).toThrow(ErroArvore);
+  });
+});

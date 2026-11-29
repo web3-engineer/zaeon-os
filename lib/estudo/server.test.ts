@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { estudoArtefatoOn } from "./flag";
-import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
+import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, renomearEstudo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
 
 /** db falso em memória (só o que o repositório usa) */
 function fake() {
@@ -15,6 +15,7 @@ function fake() {
       create: async ({ data }) => { const e = { id: id(), rev: 0, status: "rascunho", createdAt: agora(), updatedAt: agora(), ...data }; estudos.push(e); return e as any; },
       delete: async ({ where }) => { estudos.splice(estudos.findIndex((x) => x.id === where.id), 1); },
       updateMany: async ({ where, data }) => { const e = estudos.find((x) => x.id === where.id && x.rev === where.rev); if (!e) return { count: 0 }; Object.assign(e, data, { updatedAt: agora() }); return { count: 1 }; },
+      update: async ({ where, data }) => { const e = estudos.find((x) => x.id === where.id)!; Object.assign(e, data, { updatedAt: agora() }); return e; },
     },
     estudoMembro: {
       findUnique: async ({ where }) => membros.find((m) => m.estudoId === where.estudoId_userId.estudoId && m.userId === where.estudoId_userId.userId) ?? null,
@@ -190,6 +191,20 @@ describe("ligarConversa", () => {
   });
 });
 
+describe("renomearEstudo", () => {
+  it("dono e editor renomeiam (corta espaço); leitor = sem_permissao; estranho = nao_existe; vazio = invalida", async () => {
+    const { db, e, estudos } = await cenario();
+    expect(await renomearEstudo(db, e.id, "dono", "  Anatomia  ")).toEqual({ ok: true, titulo: "Anatomia" });
+    expect(estudos[0].titulo).toBe("Anatomia");
+    expect(await renomearEstudo(db, e.id, "ed", "Crânio")).toEqual({ ok: true, titulo: "Crânio" });
+    expect(await renomearEstudo(db, e.id, "le", "X")).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(await renomearEstudo(db, e.id, "estranho", "X")).toEqual({ ok: false, motivo: "nao_existe" });
+    expect(await renomearEstudo(db, e.id, "dono", "   ")).toEqual({ ok: false, motivo: "invalida" });
+    expect(await renomearEstudo(db, e.id, "dono", "x".repeat(121))).toEqual({ ok: false, motivo: "invalida" });
+    expect(estudos[0].titulo).toBe("Crânio");
+  });
+});
+
 describe("conteudoDoArquivo — o membro lê o artefato que OUTRA pessoa salvou no estudo", () => {
   async function comRefs() {
     const c = await cenario();
@@ -224,6 +239,14 @@ describe("conteudoDoArquivo — o membro lê o artefato que OUTRA pessoa salvou 
     expect(await conteudoDoArquivo(db, outro.id, "ed", st)).toEqual({ ok: false, motivo: "nao_existe" });
     expect(await conteudoDoArquivo(db, e.id, "ed", tx)).toEqual({ ok: false, motivo: "nao_existe" });
     expect(await conteudoDoArquivo(db, e.id, "ed", "nao-tem")).toEqual({ ok: false, motivo: "nao_existe" });
+  });
+  it("apagar o arquivo que aponta pro Studio/Pesquisa tira só a linha do estudo (o artefato e o trabalho ficam)", async () => {
+    const { db, e, st, rs, arts, works, arqs } = await comRefs();
+    expect(await apagarArquivo(db, e.id, "ed", st)).toEqual({ ok: true });
+    expect(await apagarArquivo(db, e.id, "ed", rs)).toEqual({ ok: true });
+    expect(arqs.some((a) => a.id === st || a.id === rs)).toBe(false);
+    expect(arts.map((a) => a.id)).toEqual(["art1"]);
+    expect(works.map((w) => w.id)).toEqual(["w1"]);
   });
   it("o artefato tem que ser de quem o salvou no estudo (ref forjado para o artefato de outra pessoa = nao_existe)", async () => {
     const { db, e, arts, works } = await comRefs();
