@@ -4,9 +4,11 @@
  * Tudo sem travar o chat: se o servidor falhar, a conversa segue com a cópia do navegador.
  */
 import { appendTranscript, hydrateTranscript, type TranscriptWire } from "@/lib/agent/transcriptClient";
+import { blocoDaMensagem } from "@/lib/chat/bloco";
 import { armazemDaConta, chaveDaConta, contaDaSessao } from "@/lib/chat/contaNoNavegador";
 import { ESCOPO_COWORK, ESCOPO_PESQUISA, carregarMensagens, chaveDaThread, criarThread, listarThreads, salvarThreads, type Armazem, type Escopo, type Thread } from "@/lib/chat/threads";
 
+export { blocoDaMensagem };
 export type SalaConversa = "estudos" | "pesquisa";
 export type ConversaServidor = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number };
 
@@ -53,12 +55,6 @@ export function gravarArtefato(sala: SalaConversa, thread: Thread | undefined, b
 }
 
 /** O bloco de diagrama/aula guardado na mensagem, ou nada. */
-export function blocoDaMensagem(w: TranscriptWire): { studioKind: string; artifactId: string; title?: string } | null {
-  const b = (w.meta as { bloco?: { studioKind?: unknown; artifactId?: unknown; title?: unknown } } | undefined)?.bloco;
-  if (!b || typeof b.studioKind !== "string" || typeof b.artifactId !== "string") return null;
-  return { studioKind: b.studioKind, artifactId: b.artifactId, title: typeof b.title === "string" ? b.title : undefined };
-}
-
 export function renomearNoServidor(sala: SalaConversa, thread: Thread | undefined): void {
   if (!thread) return;
   void fetch("/api/ai/conversas", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ surface: sala, scopeId: thread.id, ...dadosDa(thread) }) }).catch(() => {});

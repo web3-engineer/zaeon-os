@@ -58,6 +58,18 @@ describe("salvarDoTurno", () => {
   });
 });
 
+describe("salvarDoTurno — texto longo", () => {
+  it("6000 chars com mermaid depois do 4500 → diagrama e texto inteiro", async () => {
+    const f = fake({ estudoId: "e1", noId: "l1" });
+    const texto = "## Longo\n" + "palavra ".repeat(560) + "\n\n" + MERMAID + "\n\n" + "final ".repeat(250);
+    expect(texto.length).toBeGreaterThan(6000 - 100);
+    await salvarDoTurno(f.db, { userId: "dono", scopeId: "s", prompt: "", answer: answer({ nucleo: "", desenvolvimento: texto }) });
+    expect(f.arqs.map((x) => x.tipo).sort()).toEqual(["diagrama", "texto"]);
+    expect(f.arqs.find((x) => x.tipo === "texto").conteudo).toContain("final final");
+    expect(f.arqs.find((x) => x.tipo === "texto").conteudo.length).toBeGreaterThan(5000);
+  });
+});
+
 describe("anexarArtefato", () => {
   const a = { userId: "dono", surface: "estudos", scopeId: "s", bloco: { studioKind: "diagram", artifactId: "art1", title: "Meu diagrama" } };
   it("diagram → tipo diagrama com ref.studio; 2x → 1 arquivo", async () => {

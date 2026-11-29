@@ -4,7 +4,6 @@
  */
 import { podeEscrever } from "@/lib/cartolina/access";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
-import { textoDaResposta } from "@/lib/blueprint/patch";
 import { arquivosDoTexto } from "./extrair";
 import { criarArquivo, papelNoEstudo, type EstudoDb } from "./server";
 import type { TipoArquivo } from "./tipos";
@@ -12,7 +11,7 @@ import type { TipoArquivo } from "./tipos";
 type ConversaRow = { estudoId: string | null; noId: string | null };
 /** o recorte do db: o do repositório + a busca da conversa */
 export type SalvarDb = EstudoDb & {
-  conversation: { findFirst(a: { where: { userId: string; scopeId: string; surface?: string }; orderBy: { updatedAt: "desc" } }): Promise<ConversaRow | null> };
+  conversation: { findFirst(a: { where: { userId: string; scopeId: string }; orderBy: { updatedAt: "desc" } }): Promise<ConversaRow | null> };
 };
 
 export function tipoDoKind(kind: string): TipoArquivo {
@@ -23,8 +22,8 @@ export function tipoDoKind(kind: string): TipoArquivo {
 }
 
 /** conversa → estudo/lição onde o usuário PODE escrever; senão null (ou temEstudo sem lição) */
-async function destino(db: SalvarDb, userId: string, scopeId: string, surface?: string): Promise<{ temEstudo: boolean; estudoId?: string; noId?: string }> {
-  const conv = await db.conversation.findFirst({ where: { userId, scopeId, ...(surface ? { surface } : {}) }, orderBy: { updatedAt: "desc" } });
+async function destino(db: SalvarDb, userId: string, scopeId: string): Promise<{ temEstudo: boolean; estudoId?: string; noId?: string }> {
+  const conv = await db.conversation.findFirst({ where: { userId, scopeId }, orderBy: { updatedAt: "desc" } });
   if (!conv?.estudoId) return { temEstudo: false };
   if (!conv.noId) return { temEstudo: true };
   const r = await papelNoEstudo(db, conv.estudoId, userId);
@@ -38,7 +37,7 @@ export async function salvarDoTurno(db: SalvarDb, a: { userId: string; scopeId: 
   if (!d.estudoId || !d.noId) return { temEstudo: d.temEstudo, salvos: 0 };
   let salvos = 0;
   const base = { estudoId: d.estudoId, noId: d.noId, origem: "chat" as const, autorId: a.userId, conversaId: a.scopeId };
-  for (const f of arquivosDoTexto(textoDaResposta(a.answer), a.prompt)) {
+  for (const f of arquivosDoTexto([a.answer.nucleo, a.answer.desenvolvimento].filter(Boolean).join("\n\n"), a.prompt)) {
     const r = await criarArquivo(db, { ...base, nome: f.nome, tipo: f.tipo, conteudo: f.conteudo, lang: f.lang, chave: `turno:${a.scopeId}:${f.hash}` });
     if (r.ok && r.novo) salvos++;
   }
@@ -50,8 +49,8 @@ export async function salvarDoTurno(db: SalvarDb, a: { userId: string; scopeId: 
   return { temEstudo: true, salvos };
 }
 
-export async function anexarArtefato(db: SalvarDb, a: { userId: string; surface: string; scopeId: string; bloco: { studioKind: string; artifactId: string; title?: string } }): Promise<boolean> {
-  const d = await destino(db, a.userId, a.scopeId, a.surface);
+export async function anexarArtefato(db: SalvarDb, a: { userId: string; surface?: string; scopeId: string; bloco: { studioKind: string; artifactId: string; title?: string } }): Promise<boolean> {
+  const d = await destino(db, a.userId, a.scopeId);
   if (!d.estudoId || !d.noId) return false;
   const r = await criarArquivo(db, {
     estudoId: d.estudoId, noId: d.noId, nome: (a.bloco.title || a.bloco.studioKind).slice(0, 120), tipo: tipoDoKind(a.bloco.studioKind),
