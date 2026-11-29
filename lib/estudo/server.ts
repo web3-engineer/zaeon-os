@@ -2,7 +2,7 @@
  * lib/estudo/server — o repositório do ESTUDO como artefato (db injetado, papéis pelas funções puras da cartolina).
  * Sem papel = null / "nao_existe" (nunca revela que o estudo existe). Os testes usam um db falso em memória.
  */
-import { papelDe, podeEscrever, type Papel } from "@/lib/cartolina/access";
+import { papelDe, podeAdministrar, podeEscrever, type Papel } from "@/lib/cartolina/access";
 import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
 import type { NoEstudo, TipoArquivo } from "./tipos";
 
@@ -19,10 +19,14 @@ export type EstudoDb = {
     findMany(a: { where: Obj; orderBy?: Obj; take?: number }): Promise<EstudoRow[]>;
     create(a: { data: { ownerId: string; titulo: string; arvore: never } }): Promise<EstudoRow>;
     updateMany(a: { where: { id: string; rev: number }; data: { arvore: never; rev: number } }): Promise<{ count: number }>;
+    delete(a: { where: { id: string } }): Promise<unknown>;
   };
+  conviteEstudo: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
+  conversation: { updateMany(a: { where: { estudoId: string }; data: { estudoId: null; noId: null } }): Promise<unknown> };
   estudoMembro: {
     findUnique(a: { where: { estudoId_userId: { estudoId: string; userId: string } } }): Promise<{ papel: string } | null>;
     findMany(a: { where: { userId: string } }): Promise<{ estudoId: string; papel: string }[]>;
+    deleteMany(a: { where: { estudoId: string } }): Promise<unknown>;
   };
   estudoArquivo: {
     findUnique(a: { where: { id: string } }): Promise<ArquivoRow | null>;
@@ -31,6 +35,7 @@ export type EstudoDb = {
     create(a: { data: Omit<ArquivoRow, "id" | "createdAt"> }): Promise<ArquivoRow>;
     update(a: { where: { id: string }; data: Partial<Pick<ArquivoRow, "noId" | "nome">> }): Promise<ArquivoRow>;
     delete(a: { where: { id: string } }): Promise<unknown>;
+    deleteMany(a: { where: { estudoId: string } }): Promise<unknown>;
   };
   user: { findMany(a: { where: { id: { in: string[] } }; select: { id: true; name: true } }): Promise<{ id: string; name: string | null }[]> };
 };
@@ -175,5 +180,18 @@ export async function apagarArquivo(db: EstudoDb, estudoId: string, userId: stri
   const x = await arquivoEditavel(db, estudoId, userId, arquivoId);
   if ("motivo" in x) return { ok: false, motivo: x.motivo === "no_invalido" ? "nao_existe" : x.motivo };
   await db.estudoArquivo.delete({ where: { id: arquivoId } });
+  return { ok: true };
+}
+
+/** só o dono apaga; leva arquivos, membros e convites, e solta as conversas presas ao estudo (elas continuam existindo) */
+export async function apagarEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ ok: true } | { ok: false; motivo: "nao_existe" | "sem_permissao" }> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { ok: false, motivo: "nao_existe" };
+  if (!podeAdministrar(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  await db.conversation.updateMany({ where: { estudoId }, data: { estudoId: null, noId: null } });
+  await db.estudoArquivo.deleteMany({ where: { estudoId } });
+  await db.estudoMembro.deleteMany({ where: { estudoId } });
+  await db.conviteEstudo.deleteMany({ where: { estudoId } });
+  await db.estudo.delete({ where: { id: estudoId } });
   return { ok: true };
 }

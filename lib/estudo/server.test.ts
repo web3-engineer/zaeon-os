@@ -1,23 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { estudoArtefatoOn } from "./flag";
-import { apagarArquivo, criarArquivo, criarEstudo, lerEstudo, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type EstudoDb } from "./server";
+import { apagarArquivo, apagarEstudo, criarArquivo, criarEstudo, lerEstudo, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type EstudoDb } from "./server";
 
 /** db falso em memória (só o que o repositório usa) */
 function fake() {
   let n = 0; const id = () => String(++n).padStart(24, "0");
   let t = 1000; const agora = () => new Date(t++);
-  const estudos: any[] = [], membros: any[] = [], arqs: any[] = [];
+  const estudos: any[] = [], membros: any[] = [], arqs: any[] = [], convites: any[] = [], convs: any[] = [];
   const users: Record<string, string> = {};
   const db: EstudoDb = {
     estudo: {
       findUnique: async ({ where }) => estudos.find((e) => e.id === where.id) ?? null,
       findMany: async ({ where }: any) => estudos.filter((e) => where.OR.some((c: any) => c.ownerId ? e.ownerId === c.ownerId : c.id.in.includes(e.id))).sort((a, b) => b.updatedAt - a.updatedAt),
       create: async ({ data }) => { const e = { id: id(), rev: 0, status: "rascunho", createdAt: agora(), updatedAt: agora(), ...data }; estudos.push(e); return e as any; },
+      delete: async ({ where }) => { estudos.splice(estudos.findIndex((x) => x.id === where.id), 1); },
       updateMany: async ({ where, data }) => { const e = estudos.find((x) => x.id === where.id && x.rev === where.rev); if (!e) return { count: 0 }; Object.assign(e, data, { updatedAt: agora() }); return { count: 1 }; },
     },
     estudoMembro: {
       findUnique: async ({ where }) => membros.find((m) => m.estudoId === where.estudoId_userId.estudoId && m.userId === where.estudoId_userId.userId) ?? null,
       findMany: async ({ where }) => membros.filter((m) => m.userId === where.userId),
+      deleteMany: async ({ where }) => { for (let i = membros.length - 1; i >= 0; i--) if (membros[i].estudoId === where.estudoId) membros.splice(i, 1); },
     },
     estudoArquivo: {
       findUnique: async ({ where }) => arqs.find((a) => a.id === where.id) ?? null,
@@ -26,10 +28,13 @@ function fake() {
       create: async ({ data }) => { const a = { id: id(), createdAt: agora(), ...data }; arqs.push(a); return a as any; },
       update: async ({ where, data }) => { const a = arqs.find((x) => x.id === where.id)!; Object.assign(a, data); return a; },
       delete: async ({ where }) => { arqs.splice(arqs.findIndex((x) => x.id === where.id), 1); },
+      deleteMany: async ({ where }) => { for (let i = arqs.length - 1; i >= 0; i--) if (arqs[i].estudoId === where.estudoId) arqs.splice(i, 1); },
     },
+    conviteEstudo: { deleteMany: async ({ where }) => { for (let i = convites.length - 1; i >= 0; i--) if (convites[i].estudoId === where.estudoId) convites.splice(i, 1); } },
+    conversation: { updateMany: async ({ where, data }) => { convs.filter((c) => c.estudoId === where.estudoId).forEach((c) => Object.assign(c, data)); } },
     user: { findMany: async ({ where }) => where.id.in.filter((i) => users[i]).map((i) => ({ id: i, name: users[i] })) },
   };
-  return { db, membros, arqs, users };
+  return { db, estudos, membros, arqs, convites, convs, users };
 }
 const ARV = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];
 const novoArq = (estudoId: string, o: any = {}) => ({ estudoId, noId: "l1", nome: "resumo.md", tipo: "texto" as const, origem: "chat" as const, autorId: "dono", chave: "k1", ...o });
@@ -134,5 +139,20 @@ describe("listarEstudos", () => {
     expect(l.map((x) => [x.id, x.papel]).sort()).toEqual([[e.id, "editor"], [meu.id, "dono"]].sort());
     expect(l.find((x) => x.id === e.id)?.donoNome).toBe("Ana");
     expect(await listarEstudos(db, "estranho")).toEqual([]);
+  });
+});
+
+describe("apagarEstudo", () => {
+  it("dono apaga tudo e solta as conversas; editor = sem_permissao; estranho = nao_existe", async () => {
+    const { db, e, estudos, membros, arqs, convites, convs } = await cenario();
+    await criarArquivo(db, novoArq(e.id));
+    convites.push({ estudoId: e.id, paraId: "x" });
+    convs.push({ estudoId: e.id, noId: "l1" }, { estudoId: "outro", noId: "l1" });
+    expect(await apagarEstudo(db, e.id, "ed")).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(await apagarEstudo(db, e.id, "estranho")).toEqual({ ok: false, motivo: "nao_existe" });
+    expect(estudos).toHaveLength(1);
+    expect(await apagarEstudo(db, e.id, "dono")).toEqual({ ok: true });
+    expect([estudos, membros, arqs, convites].map((l) => l.length)).toEqual([0, 0, 0, 0]);
+    expect(convs).toEqual([{ estudoId: null, noId: null }, { estudoId: "outro", noId: "l1" }]);
   });
 });

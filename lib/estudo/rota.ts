@@ -1,0 +1,27 @@
+/**
+ * Porta comum das rotas /api/estudo: flag desligada = 404 (antes de tudo), depois rate-limit + SESSÃO
+ * (o userId vem sempre da sessão, nunca do corpo).
+ */
+import { NextResponse } from "next/server";
+import { entrarNoBoard } from "@/lib/estudos/rota";
+import { estudoArtefatoOn } from "./flag";
+
+const J = (error: string, status: number, extra?: object) => NextResponse.json({ error, ...extra }, { status });
+export const naoExiste = () => J("Not found", 404);
+export const invalido = () => J("Inválido", 400);
+export const semPermissao = () => J("Sem permissão", 403);
+
+export async function entrarNoEstudo(req: Request, balde: string, limite: "ai-heavy" | "ai-light" = "ai-light"): Promise<{ userId: string } | { response: Response }> {
+  if (!estudoArtefatoOn()) return { response: naoExiste() };
+  return entrarNoBoard(req, `estudo-${balde}`, limite);
+}
+
+/** motivos do repositório → HTTP (sem_permissao só chega aqui quando a pessoa TEM papel; estranho é nao_existe) */
+export function falhaEstudo(motivo: string, extra?: object): Response {
+  switch (motivo) {
+    case "nao_existe": case "not_found": return naoExiste();
+    case "sem_permissao": case "forbidden": return semPermissao();
+    case "conflito": case "conflict": return J("Conflito", 409, extra);
+    default: return invalido(); // invalida / no_invalido / invalid
+  }
+}
