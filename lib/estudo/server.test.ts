@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { estudoArtefatoOn } from "./flag";
-import { apagarArquivo, apagarEstudo, criarArquivo, criarEstudo, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type EstudoDb, type LigarDb } from "./server";
+import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
 
 /** db falso em memória (só o que o repositório usa) */
 function fake() {
@@ -187,5 +187,52 @@ describe("ligarConversa", () => {
     expect(await ligarConversa(db, e.id, "estranho", "t1", "l1", ensure)).toEqual({ ok: false, motivo: "nao_existe" });
     expect(await ligarConversa(db, e.id, "ed", "t1", "zz", ensure)).toEqual({ ok: false, motivo: "no_invalido" });
     expect(Object.keys(convs)).toEqual([]);
+  });
+});
+
+describe("conteudoDoArquivo — o membro lê o artefato que OUTRA pessoa salvou no estudo", () => {
+  async function comRefs() {
+    const c = await cenario();
+    const arts: any[] = [{ id: "art1", ownerId: "dono", kind: "diagram", title: "Suturas", status: "done", mime: "text/html", storageRef: "html", meta: { x: 1 } }];
+    const works: any[] = [{ id: "w1", userId: "dono", title: "TCC", secoes: [{ id: "s1", titulo: "Intro", corpo: "Oi" }, { lixo: true }] }];
+    const db: ConteudoDb = {
+      ...c.db,
+      studioArtifact: { findUnique: async ({ where }) => arts.find((a) => a.id === where.id) ?? null },
+      researchWork: { findUnique: async ({ where }) => works.find((w) => w.id === where.id) ?? null },
+    };
+    const st = await criarArquivo(db, novoArq(c.e.id, { nome: "Suturas", tipo: "diagrama", ref: { studio: "art1", kind: "diagram" }, chave: "studio:art1" }));
+    const rs = await criarArquivo(db, novoArq(c.e.id, { nome: "TCC", tipo: "documento", ref: { research: "w1" }, chave: "research:w1" }));
+    const tx = await criarArquivo(db, novoArq(c.e.id, { chave: "t1" }));
+    if (!st.ok || !rs.ok || !tx.ok) throw new Error();
+    return { ...c, db, arts, works, st: st.id, rs: rs.id, tx: tx.id };
+  }
+  it("editor e leitor leem o artefato do Studio do dono", async () => {
+    const { db, e, st } = await comRefs();
+    for (const u of ["ed", "le", "dono"]) {
+      const r = await conteudoDoArquivo(db, e.id, u, st);
+      expect(r).toMatchObject({ ok: true, tipo: "studio", artefato: { id: "art1", kind: "diagram", title: "Suturas", storageRef: "html", meta: { x: 1 } } });
+    }
+  });
+  it("o trabalho da pesquisa vem só para ler: título e seções limpas", async () => {
+    const { db, e, rs } = await comRefs();
+    expect(await conteudoDoArquivo(db, e.id, "le", rs)).toMatchObject({ ok: true, tipo: "research", trabalho: { id: "w1", titulo: "TCC", secoes: [{ id: "s1", titulo: "Intro", corpo: "Oi" }] } });
+  });
+  it("estranho, arquivo de outro estudo, arquivo sem ref e id que não existe = nao_existe", async () => {
+    const { db, e, st, tx } = await comRefs();
+    expect(await conteudoDoArquivo(db, e.id, "estranho", st)).toEqual({ ok: false, motivo: "nao_existe" });
+    const outro = await criarEstudo(db, { ownerId: "ed", titulo: "Outro", arvore: ARV });
+    expect(await conteudoDoArquivo(db, outro.id, "ed", st)).toEqual({ ok: false, motivo: "nao_existe" });
+    expect(await conteudoDoArquivo(db, e.id, "ed", tx)).toEqual({ ok: false, motivo: "nao_existe" });
+    expect(await conteudoDoArquivo(db, e.id, "ed", "nao-tem")).toEqual({ ok: false, motivo: "nao_existe" });
+  });
+  it("o artefato tem que ser de quem o salvou no estudo (ref forjado para o artefato de outra pessoa = nao_existe)", async () => {
+    const { db, e, arts, works } = await comRefs();
+    arts.push({ id: "alheio", ownerId: "fulano", kind: "image", title: "x", status: "done", storageRef: "png", meta: null });
+    works.push({ id: "walheio", userId: "fulano", title: "x", secoes: [] });
+    const a = await criarArquivo(db, novoArq(e.id, { autorId: "ed", tipo: "imagem", ref: { studio: "alheio" }, chave: "studio:alheio" }));
+    const b = await criarArquivo(db, novoArq(e.id, { autorId: "ed", tipo: "documento", ref: { research: "walheio" }, chave: "research:walheio" }));
+    if (!a.ok || !b.ok) throw new Error();
+    expect(await conteudoDoArquivo(db, e.id, "dono", a.id)).toEqual({ ok: false, motivo: "nao_existe" });
+    expect(await conteudoDoArquivo(db, e.id, "dono", b.id)).toEqual({ ok: false, motivo: "nao_existe" });
   });
 });

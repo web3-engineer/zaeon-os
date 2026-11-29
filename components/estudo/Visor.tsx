@@ -2,13 +2,21 @@
 /**
  * Visor — o arquivo aberto na sala do estudo.
  *   texto/diagrama/código → ChatMarkdown (o código guardado sem cerca ganha a cerca com a linguagem) · aula → slides ·
- *   imagem → SVG guardado ou o arquivo do artefato do Studio (/api/studio/<id>/file) ·
- *   outro artefato do Studio → "Abrir" (abrirDocumento) · documento da pesquisa → "Abrir" (o editor do trabalho).
+ *   imagem → SVG guardado.
+ * Arquivo que aponta pro Studio ou pra Pesquisa, na sala ligada a um estudo (estudoId): abre PELO ESTUDO
+ * (/api/estudo/[id]/arquivos/[arquivoId]/conteudo), então todo membro abre o que outra pessoa gerou (as rotas do Studio e
+ * do TCC seguem só do dono). Imagem e diagrama pelo arquivo; aula no player (o áudio de cada beat também pelo estudo);
+ * guia/FAQ/cartões em texto; caderno/forja/app → "Abrir" no centro da sala; trabalho da pesquisa → as seções, só para
+ * ler (o autor, se edita, ainda abre o editor do trabalho). Sem estudoId (a prévia): o "Abrir" de antes.
+ * Todo "Abrir" daqui sai com a origem "sala-estudo" (só a sala atende; o chat escondido ignora).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
-import { abrirDocumento } from "@/lib/chat/documentos";
+import DiagramView from "@/components/studio/DiagramView";
+import AulaView from "@/components/aula-interativa/AulaView";
+import { abrirDocumento, KINDS_EM_ABA, ORIGEM_SALA_ESTUDO } from "@/lib/chat/documentos";
+import { blocoEmMarkdown } from "./blocoLegivel";
 import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
 import { C, MONO, hora } from "./estilo";
@@ -27,7 +35,16 @@ function comCerca(a: ArquivoSala): string {
   return `\`\`\`${a.lang ?? ""}\n${a.conteudo}\n\`\`\``;
 }
 
-export default function Visor({ a, arvore, eu, onAbrirTcc }: { a: ArquivoSala; arvore: NoEstudo[]; eu?: string | null; onAbrirTcc?: (workId: string) => void }) {
+type Comum = {
+  /** o estudo da sala ligada aos dados; sem ele (a prévia) o Studio/Pesquisa abrem pelo "Abrir" de antes */
+  estudoId?: string;
+  /** quem olha pode editar o estudo (leitor nunca vê controle de edição) */
+  edita?: boolean;
+  eu?: string | null;
+  onAbrirTcc?: (workId: string) => void;
+};
+
+export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, edita }: Comum & { a: ArquivoSala; arvore: NoEstudo[] }) {
   const caminho = caminhoDo(arvore, a.noId);
   return (
     <article className="mx-auto max-w-[760px] px-5 py-6 md:px-10 md:py-9">
@@ -35,11 +52,15 @@ export default function Visor({ a, arvore, eu, onAbrirTcc }: { a: ArquivoSala; a
       <h2 className="mt-1 text-[24px] font-semibold tracking-[-0.01em]" style={{ fontFamily: MONO, fontWeight: 500 }}>{a.nome}</h2>
       <p className="mt-1 text-[12px]" style={{ color: C.apagado }}>{autoria(a, eu)}</p>
       <div className="mt-6 text-[15px] leading-[1.65]">
-        <Corpo a={a} onAbrirTcc={onAbrirTcc} />
+        {estudoId && (a.ref?.studio || a.ref?.research)
+          ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
+          : <Corpo a={a} onAbrirTcc={onAbrirTcc} />}
       </div>
     </article>
   );
 }
+
+const abrirNaSala = (d: Omit<Parameters<typeof abrirDocumento>[0], "sala" | "origem">) => abrirDocumento({ sala: "estudos", ...d, origem: ORIGEM_SALA_ESTUDO });
 
 function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string) => void }) {
   const research = a.ref?.research, studio = a.ref?.studio;
@@ -54,13 +75,84 @@ function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string
     return (
       <Abrir
         texto="Este arquivo foi feito pelo Studio. Ele abre na aba de documentos."
-        onClick={() => abrirDocumento({ sala: "estudos", studioKind: a.ref?.kind || (KIND[a.tipo] ?? "guide"), artifactId: studio, titulo: a.nome, focar: true })}
+        onClick={() => abrirNaSala({ studioKind: a.ref?.kind || (KIND[a.tipo] ?? "guide"), artifactId: studio, titulo: a.nome, focar: true })}
       />
     );
   }
   if (a.tipo === "aula") return <Aula texto={a.conteudo} />;
   if (a.tipo === "imagem") return <img alt={a.nome} src={`data:image/svg+xml;utf8,${encodeURIComponent(a.conteudo)}`} className="w-full max-w-[560px]" />;
   return <ChatMarkdown text={comCerca(a)} />;
+}
+
+type Lido =
+  | { tipo: "studio"; kind: string; titulo: string; meta: any }
+  | { tipo: "research"; titulo: string; secoes: { id: string; titulo: string; corpo: string }[] };
+
+const Aviso = ({ texto, status }: { texto: string; status?: boolean }) => (
+  <p role={status ? "status" : undefined} className="text-[14px]" style={{ color: C.suave }}>{texto}</p>
+);
+
+/** o artefato do Studio / trabalho da pesquisa lido pela rota do estudo (vale pra qualquer membro) */
+function PeloEstudo({ a, estudoId, eu, edita, onAbrirTcc }: Comum & { a: ArquivoSala; estudoId: string }) {
+  const base = `/api/estudo/${encodeURIComponent(estudoId)}/arquivos/${encodeURIComponent(a.id)}/conteudo`;
+  const studio = a.ref?.studio, kind = a.ref?.kind || (KIND[a.tipo] ?? "guide");
+  // imagem e diagrama vêm direto do arquivo; o resto precisa do conteúdo (JSON)
+  const peloArquivo = !!studio && (a.tipo === "imagem" || kind === "diagram");
+  const [lido, setLido] = useState<Lido | "erro" | null>(null);
+  const [imagemFalhou, setImagemFalhou] = useState(false);
+  useEffect(() => {
+    if (peloArquivo) return;
+    let vivo = true;
+    fetch(base, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => { if (vivo) setLido(d?.tipo === "studio" || d?.tipo === "research" ? d : "erro"); })
+      .catch(() => { if (vivo) setLido("erro"); });
+    return () => { vivo = false; };
+  }, [base, peloArquivo]);
+
+  if (studio && a.tipo === "imagem") {
+    return imagemFalhou ? <Aviso texto="Não consegui abrir a imagem." />
+      : <img alt={a.nome} src={`${base}?arquivo=1`} onError={() => setImagemFalhou(true)} className="w-full max-w-[560px] rounded-[3px]" />;
+  }
+  if (studio && kind === "diagram") {
+    return <div className="h-[70vh] min-h-[360px]"><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
+  }
+  if (lido === null) return <Aviso texto="Abrindo o arquivo…" status />;
+  if (lido === "erro") return <Aviso texto="Não consegui abrir este arquivo." />;
+
+  if (lido.tipo === "research") {
+    const research = a.ref?.research;
+    // o editor do trabalho é do autor (a rota do TCC é só do dono): só ele, e só se edita o estudo
+    const doAutor = !!(edita && research && eu && a.autorId === eu && onAbrirTcc);
+    return (
+      <div>
+        {lido.secoes.length
+          ? <div className="space-y-6">{lido.secoes.map((s) => <ChatMarkdown key={s.id} text={`## ${s.titulo}\n\n${s.corpo}`} />)}</div>
+          : <Aviso texto="Este trabalho ainda não tem seções." />}
+        {doAutor && (
+          <button type="button" onClick={() => onAbrirTcc!(research!)} className="z-foco mt-5 inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir no editor do trabalho
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (lido.kind === "aula") {
+    const aula = lido.meta?.aula;
+    if (!aula) return <Aviso texto="Não consegui abrir esta aula." />;
+    return <AulaView artifactId={studio!} dados={{ aula, tempos: lido.meta?.tempos ?? {} }} audioUrl={(b) => `${base}?beat=${encodeURIComponent(b)}`} />;
+  }
+  if (KINDS_EM_ABA.has(lido.kind)) {
+    return (
+      <Abrir
+        texto="Este arquivo foi feito pelo Studio. Ele abre no centro da sala."
+        onClick={() => abrirNaSala({ studioKind: lido.kind, artifactId: studio!, titulo: a.nome, data: lido.meta, focar: true })}
+      />
+    );
+  }
+  const md = blocoEmMarkdown({ studioKind: lido.kind, title: lido.titulo || a.nome, data: lido.meta });
+  return md && md !== `## ${lido.titulo || a.nome}` ? <ChatMarkdown text={md} /> : <Aviso texto="Este arquivo do Studio não tem prévia aqui." />;
 }
 
 function Abrir({ texto, onClick }: { texto: string; onClick: () => void }) {

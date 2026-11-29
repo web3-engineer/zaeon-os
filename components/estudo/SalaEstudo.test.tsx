@@ -4,7 +4,7 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-li
 import type { NoEstudo } from "@/lib/estudo/tipos";
 
 const abrirDocumento = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/chat/documentos", () => ({ abrirDocumento }));
+vi.mock("@/lib/chat/documentos", () => ({ abrirDocumento, ORIGEM_SALA_ESTUDO: "sala-estudo", KINDS_EM_ABA: new Set(["diagram", "aula", "caderno", "forja", "device"]) }));
 vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: { text: string }) => <div data-testid="md">{text}</div> }));
 // a conversa tem o seu próprio teste; aqui só importa onde ela salva e se ela aparece
 vi.mock("./ConversaDaLicao", () => ({ default: ({ noId, papel }: { noId: string | null; papel: string }) => <div data-testid="conversa" data-no={noId ?? ""} data-papel={papel} /> }));
@@ -140,6 +140,13 @@ describe("SalaEstudo ligada aos dados", () => {
     expect(screen.getByTestId("conversa").dataset.no).toBe("n2");
   });
 
+  it("a imagem do Studio que OUTRA pessoa salvou abre pela rota do estudo (não pela do Studio, que é só do dono)", async () => {
+    servidor("leitor", [arq("a1"), arq("a3", { nome: "cranio.png", tipo: "imagem", conteudo: null, ref: { studio: "img1", kind: "image" }, autorId: "ana", autorNome: "Ana" })]);
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: /cranio\.png/ }));
+    expect(screen.getByRole("img", { name: "cranio.png" }).getAttribute("src")).toBe("/api/estudo/e1/arquivos/a3/conteudo?arquivo=1");
+  });
+
   it("a conversa salva na lição escolhida na árvore", async () => {
     servidor("editor");
     await abrirSala();
@@ -162,12 +169,12 @@ describe("a prévia /zz-estudo continua com o estudo de mentira", () => {
   });
 });
 
-describe("Visor", () => {
+describe("Visor sem estudo (a prévia): o Abrir de antes", () => {
   const base = { id: "v1", noId: "l1", nome: "suturas", origem: "chat" as const, criadoEm: 0, conteudo: "" };
   it("artefato do Studio: botão Abrir → abrirDocumento com o tipo e o id do artefato", () => {
     render(<Visor a={{ ...base, tipo: "diagrama", ref: { studio: "art9" } }} arvore={ARVORE} />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
-    expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ sala: "estudos", studioKind: "diagram", artifactId: "art9", titulo: "suturas" }));
+    expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ sala: "estudos", studioKind: "diagram", artifactId: "art9", titulo: "suturas", origem: "sala-estudo" }));
   });
   it("o kind guardado no ref vale mais que o tipo (documento de flashcards abre como flashcards)", () => {
     render(<Visor a={{ ...base, tipo: "documento", ref: { studio: "fc1", kind: "flashcards" } }} arvore={ARVORE} />);

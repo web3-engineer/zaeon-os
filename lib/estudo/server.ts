@@ -2,7 +2,7 @@
  * lib/estudo/server — o repositório do ESTUDO como artefato (db injetado, papéis pelas funções puras da cartolina).
  * Sem papel = null / "nao_existe" (nunca revela que o estudo existe). Os testes usam um db falso em memória.
  */
-import { papelDe, podeAdministrar, podeEscrever, type Papel } from "@/lib/cartolina/access";
+import { papelDe, podeAdministrar, podeEscrever, podeLer, type Papel } from "@/lib/cartolina/access";
 import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
 import type { NoEstudo, TipoArquivo } from "./tipos";
 
@@ -240,4 +240,50 @@ export async function ligarConversa(
   const id = await ensure(userId, "estudos", scopeId, {});
   await db.conversation.update({ where: { id }, data: { estudoId, noId } });
   return { ok: true };
+}
+
+export type ArtefatoRow = { id: string; ownerId: string; kind: string; title: string; status: string; mime: string | null; storageRef: string | null; meta: unknown };
+export type TrabalhoRow = { id: string; userId: string; title: string | null; secoes: unknown };
+/** o db da leitura pelo estudo: o do repositório + a leitura (só) do artefato do Studio e do trabalho da pesquisa */
+export type ConteudoDb = EstudoDb & {
+  studioArtifact: { findUnique(a: { where: { id: string } }): Promise<ArtefatoRow | null> };
+  researchWork: { findUnique(a: { where: { id: string } }): Promise<TrabalhoRow | null> };
+};
+export type Secao = { id: string; titulo: string; corpo: string };
+export type ConteudoArquivo =
+  | { ok: true; tipo: "studio"; arquivo: ArquivoRow; artefato: ArtefatoRow }
+  | { ok: true; tipo: "research"; arquivo: ArquivoRow; trabalho: { id: string; titulo: string; secoes: Secao[] } }
+  | { ok: false; motivo: "nao_existe" };
+
+const secoesLimpas = (x: unknown): Secao[] => (Array.isArray(x) ? x : []).flatMap((s) => {
+  if (!s || typeof s !== "object") return [];
+  const o = s as Obj;
+  if (typeof o.id !== "string" || (typeof o.titulo !== "string" && typeof o.corpo !== "string")) return [];
+  return [{ id: o.id, titulo: typeof o.titulo === "string" ? o.titulo : "", corpo: typeof o.corpo === "string" ? o.corpo : "" }];
+});
+
+/**
+ * A leitura do arquivo PELO ESTUDO: quem tem papel no estudo (podeLer) lê o artefato do Studio ou o trabalho da pesquisa
+ * que o arquivo aponta, mesmo sem ser o dono deles (as rotas do Studio e do TCC continuam só do dono). Só leitura.
+ * O arquivo tem que ser deste estudo, e o artefato/trabalho tem que ser de QUEM o salvou aqui (autorId): um ref
+ * forjado para o artefato de outra pessoa não abre nada. Qualquer falta = nao_existe (404).
+ */
+export async function conteudoDoArquivo(db: ConteudoDb, estudoId: string, userId: string, arquivoId: string): Promise<ConteudoArquivo> {
+  const nao = { ok: false as const, motivo: "nao_existe" as const };
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r || !podeLer(r.papel)) return nao;
+  const arq = await db.estudoArquivo.findUnique({ where: { id: arquivoId } }).catch(() => null);
+  if (!arq || arq.estudoId !== estudoId) return nao;
+  const ref = (arq.ref && typeof arq.ref === "object" ? arq.ref : {}) as Obj;
+  if (typeof ref.studio === "string" && ref.studio) {
+    const art = await db.studioArtifact.findUnique({ where: { id: ref.studio } }).catch(() => null);
+    if (!art || art.ownerId !== arq.autorId) return nao;
+    return { ok: true, tipo: "studio", arquivo: arq, artefato: art };
+  }
+  if (typeof ref.research === "string" && ref.research) {
+    const w = await db.researchWork.findUnique({ where: { id: ref.research } }).catch(() => null);
+    if (!w || w.userId !== arq.autorId) return nao;
+    return { ok: true, tipo: "research", arquivo: arq, trabalho: { id: w.id, titulo: w.title ?? "", secoes: secoesLimpas(w.secoes) } };
+  }
+  return nao;
 }

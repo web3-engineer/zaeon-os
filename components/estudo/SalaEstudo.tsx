@@ -65,7 +65,7 @@ function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiv
   const fonte = useEstudo(estudoId);
   return (
     <Sala
-      fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel centro={centro} onSairDoCentro={onSairDoCentro}
+      fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
       conversa={(c) => (
         <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
       )}
@@ -91,7 +91,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, onAbrirOutro, centro, onSairDoCentro }: Comum & {
+function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, onAbrirOutro, centro, onSairDoCentro }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -99,6 +99,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   conversa: (c: Ctx) => ReactNode;
   /** "Compartilhar" (só o dono; a prévia não tem) */
   compartilhavel?: boolean;
+  /** ligada aos dados (o Visor lê o Studio/Pesquisa pela rota do estudo; a prévia não tem rota) */
+  ligada?: boolean;
   onAbrirOutro?: (id: string) => void;
 }) {
   const { estudo, arquivos, papel } = fonte;
@@ -391,7 +393,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             </div>
           )}
           <div className="z-papel min-h-0 flex-1 overflow-y-auto">
-            {centro ? centro : arquivoAtivo ? <Visor a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} /> : (
+            {centro ? centro : arquivoAtivo ? <Visor a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} estudoId={ligada ? estudo.id : undefined} edita={edita} /> : (
               <div className="grid h-full place-items-center p-8 text-center">
                 <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
                   {edita ? "Escolha um arquivo na árvore, ou peça algo na conversa: o que ela gerar abre aqui e fica guardado na lição." : "Escolha um arquivo na árvore para abrir aqui."}
