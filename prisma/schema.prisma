@@ -745,11 +745,15 @@ model Conversation {
   // #663: sub-conversa da Árvore — o scopeId da conversa-mãe e o trecho herdado dela.
   parentScopeId    String?
   contextoHerdado  String?
+  // Estudo como artefato: conversa presa a um nó (lição/pasta) de um Estudo.
+  estudoId  String?       @db.ObjectId
+  noId      String?
   messages  ChatMessage[]
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
   @@index([userId, surface, scopeId])
+  @@index([estudoId])
   @@map("conversations")
 }
 
@@ -1990,4 +1994,66 @@ model ReaDominio {
   @@index([userId])
   @@index([dominio])
   @@map("rea_dominios")
+}
+
+// Estudo como artefato: árvore (módulos → lições → pastas) + arquivos presos a um nó.
+model Estudo {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId   String   @db.ObjectId
+  titulo    String
+  arvore    Json
+  rev       Int      @default(0)
+  status    String   @default("rascunho") // rascunho | em_revisao | revisado | publicado
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId, updatedAt])
+  @@map("estudos")
+}
+
+model EstudoArquivo {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId   String   @db.ObjectId
+  noId       String
+  nome       String
+  tipo       String
+  conteudo   String?
+  lang       String?
+  ref        Json?
+  origem     String
+  autorId    String   @db.ObjectId
+  conversaId String?
+  chave      String   // obrigatória: o índice único do Mongo trata ausente/null como valor
+  createdAt  DateTime @default(now())
+
+  @@unique([estudoId, chave])
+  @@index([estudoId, noId])
+  @@map("estudo_arquivos")
+}
+
+model EstudoMembro {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId  String   @db.ObjectId
+  userId    String   @db.ObjectId
+  papel     String
+  createdAt DateTime @default(now())
+
+  @@unique([estudoId, userId])
+  @@index([userId])
+  @@map("estudo_membros")
+}
+
+model ConviteEstudo {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId  String   @db.ObjectId
+  deId      String   @db.ObjectId
+  paraId    String   @db.ObjectId
+  papel     String
+  status    String   @default("pendente")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([estudoId, paraId])
+  @@index([paraId, status])
+  @@map("convites_estudo")
 }

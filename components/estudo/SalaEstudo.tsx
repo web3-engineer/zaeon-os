@@ -23,7 +23,7 @@ const C = {
 const LETRA = "var(--font-space), 'Space Grotesk', system-ui, sans-serif";
 const MONO = "var(--font-code), 'JetBrains Mono', ui-monospace, monospace";
 
-const ICONE: Record<TipoArquivo, typeof FileText> = { texto: FileText, diagrama: Workflow, aula: Presentation, codigo: Code2, imagem: ImageIcon };
+const ICONE: Record<TipoArquivo, typeof FileText> = { texto: FileText, diagrama: Workflow, aula: Presentation, codigo: Code2, imagem: ImageIcon, documento: FileText };
 const hora = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 function MarcaRevisao({ r }: { r?: Revisao }) {

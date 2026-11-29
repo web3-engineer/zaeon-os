@@ -61,6 +61,8 @@ Lordose cervical e lombar, cifose torácica e sacral. Elas distribuem a carga co
 export const ESTUDO_EXEMPLO: Estudo = {
   id: "e-anatomia",
   titulo: "Anatomia humana",
+  rev: 0,
+  status: "rascunho",
   arvore: [
     {
       id: "m1", tipo: "modulo", titulo: "Sistema esquelético", filhos: [

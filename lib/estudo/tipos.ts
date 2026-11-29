@@ -15,7 +15,7 @@ export type NoEstudo = {
   revisao?: Revisao;
 };
 
-export type TipoArquivo = "texto" | "diagrama" | "aula" | "codigo" | "imagem";
+export type TipoArquivo = "texto" | "diagrama" | "aula" | "codigo" | "imagem" | "documento";
 
 export type Arquivo = {
   id: string;
@@ -29,11 +29,19 @@ export type Arquivo = {
   /** quem criou: a conversa do estudo ("chat") ou a pessoa ("voce") */
   origem: "chat" | "voce";
   criadoEm: number;
+  autorId?: string;
+  /** vínculo com um documento do Studio ou um trabalho da pesquisa */
+  ref?: { studio?: string; research?: string };
+  conversaId?: string;
 };
+
+export type StatusEstudo = "rascunho" | "em_revisao" | "revisado" | "publicado";
 
 export type Estudo = {
   id: string;
   titulo: string;
+  rev: number;
+  status: StatusEstudo;
   arvore: NoEstudo[];
   arquivos: Arquivo[];
 };
