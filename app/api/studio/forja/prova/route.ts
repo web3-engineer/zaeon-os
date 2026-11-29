@@ -42,7 +42,13 @@ async function trilhaOuCursoComprado(cursoId: unknown, userId: string): Promise<
     if (r.code === "autor") return NextResponse.json({ error: "O autor não faz a prova do próprio curso.", code: r.code }, { status: 403 });
     return null;
   }
-  return trilha(cursoId);
+  const t = trilha(cursoId);
+  // catálogo pago (marketplace ligado): a trilha da Zaeon é comprada na devnet antes da prova
+  if (t && mercadoCompleto()) {
+    const { trilhaLiberada } = await import("@/lib/mercado/provaAutor");
+    if (!(await trilhaLiberada(prisma as never, userId, t.esq.id))) return NextResponse.json({ error: "Compre a trilha no Marketplace (devnet) para fazer a prova.", code: "nao_comprado" }, { status: 403 });
+  }
+  return t;
 }
 
 export async function POST(req: Request) {

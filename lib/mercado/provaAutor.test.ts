@@ -1,6 +1,6 @@
 /** Marketplace · a prova do curso de autor: só quem COMPROU faz (o autor não se gradua no próprio curso). */
 import { describe, it, expect } from "vitest";
-import { licoesDoCursoComprado } from "./provaAutor";
+import { licoesDoCursoComprado, trilhaLiberada } from "./provaAutor";
 import { MODULOS_OK } from "./cursoAutor.test";
 
 const AUTOR = "a".repeat(24), U = "b".repeat(24), ID = "c".repeat(24);
@@ -20,5 +20,18 @@ describe("licoesDoCursoComprado", () => {
     expect(await licoesDoCursoComprado(db(1), AUTOR, `autor:${ID}`)).toEqual({ ok: false, code: "autor" });
     expect(await licoesDoCursoComprado(db(1, "rascunho"), U, `autor:${ID}`)).toEqual({ ok: false, code: "nao_existe" });
     expect(await licoesDoCursoComprado(db(1), U, "autor:xyz")).toEqual({ ok: false, code: "nao_existe" });
+  });
+});
+
+describe("trilhaLiberada (o catálogo pago: a trilha da Zaeon também é comprada antes da prova)", () => {
+  const dbc = (n: number, onde: any[] = []) => ({ compra: { count: async ({ where }: any) => { onde.push(where); return n; } } }) as any;
+  it("trilha paga sem compra → false; com compra confirmada do item forja:<id> → true", async () => {
+    const onde: any[] = [];
+    expect(await trilhaLiberada(dbc(0, onde), U, "solana-basico")).toBe(false);
+    expect(onde[0]).toEqual({ userId: U, itemId: "forja:solana-basico", status: "confirmada" });
+    expect(await trilhaLiberada(dbc(1), U, "solana-basico")).toBe(true);
+  });
+  it("um dos 7 grátis → liberada sem compra", async () => {
+    expect(await trilhaLiberada(dbc(0), U, "quiz")).toBe(true);
   });
 });

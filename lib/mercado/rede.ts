@@ -46,5 +46,6 @@ export async function depsCheckoutReais() {
       return { assinatura: tx.assinatura, transmitir: async () => { await rpc<string>(url, "sendTransaction", [tx.base64, { encoding: "base64", preflightCommitment: "confirmed" }]); } };
     },
     buscar: buscarNaDevnet,
+    itemPago: async (id: string) => (await import("./catalogoServidor")).itemPagoNoServidor(id),
   };
 }

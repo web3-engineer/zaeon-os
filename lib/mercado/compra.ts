@@ -1,6 +1,7 @@
 /**
- * lib/mercado/compra.ts — o CHECKOUT e a COMPRA de um curso na devnet (banco e efeitos por parâmetro).
- *   abrirCheckout: a cotação do momento vira lamports (travada 10 min); 90% autor / 10% Zaeon; reaproveita o checkout
+ * lib/mercado/compra.ts — o CHECKOUT e a COMPRA na devnet (banco e efeitos por parâmetro): um CURSO DE AUTOR (90% autor
+ * / 10% Zaeon) ou um ITEM do catálogo pago (lib/mercado/catalogoPago: 100% pro tesouro, uma transferência só).
+ *   abrirCheckout: a cotação do momento vira lamports (travada 10 min); reaproveita o checkout
  *                  aberto igual; pra Phantom devolve a MENSAGEM pronta (a carteira dela paga e assina);
  *   pagarComZaeon: o servidor assina com a carteira Zaeon da pessoa. A transação é ASSINADA antes de sair e a
  *                  assinatura é gravada (condicional) ANTES do envio: clicar de novo, outra aba ou um timeout que na
@@ -19,7 +20,7 @@ const LAMPORTS = 1_000_000_000;
 
 export type CursoAVenda = { id: string; slug: string; autorId: string; precoUsd: number; status: string; titulo: string };
 export type LinhaCompra = {
-  id: string; userId: string; cursoAutorId: string; status: string; carteira: string; pagador: string; autorEndereco: string; tesouro: string;
+  id: string; userId: string; cursoAutorId?: string | null; itemId?: string | null; status: string; carteira: string; pagador: string; autorEndereco: string; tesouro: string;
   lamportsTotal?: bigint; lamportsAutor: bigint; lamportsZaeon: bigint; solUsd?: number; precoUsd?: number; assinatura: string | null; expiraEm: Date;
   pagaEm?: Date | null;
 };
@@ -42,9 +43,18 @@ export type DbCompra = {
 export const comprou = async (db: Pick<DbCompra, "compra">, userId: string, cursoAutorId: string): Promise<boolean> =>
   (await db.compra.count({ where: { userId, cursoAutorId, status: "confirmada" } })) > 0;
 
-/** as instruções da compra, na ordem: autor, Zaeon, memo */
+export const comprouItem = async (db: Pick<DbCompra, "compra">, userId: string, itemId: string): Promise<boolean> =>
+  (await db.compra.count({ where: { userId, itemId, status: "confirmada" } })) > 0;
+
+/** o que a compra compra: o curso de autor OU o item do catálogo */
+const chaveDe = (c: Pick<LinhaCompra, "cursoAutorId" | "itemId">): { cursoAutorId: string } | { itemId: string } =>
+  c.itemId ? { itemId: c.itemId } : { cursoAutorId: c.cursoAutorId ?? "" };
+const jaTem = (db: Pick<DbCompra, "compra">, userId: string, chave: { cursoAutorId: string } | { itemId: string }) =>
+  "itemId" in chave ? comprouItem(db, userId, chave.itemId) : comprou(db, userId, chave.cursoAutorId);
+
+/** as instruções da compra, na ordem: autor, Zaeon, memo (o item do catálogo não tem autor: a parte zero não vai) */
 export const instrucoesDaCompra = (c: Pick<LinhaCompra, "id" | "autorEndereco" | "tesouro" | "lamportsAutor" | "lamportsZaeon">): Instrucao[] => [
-  { transferir: { para: c.autorEndereco, lamports: BigInt(c.lamportsAutor) } },
+  ...(BigInt(c.lamportsAutor) > 0n ? [{ transferir: { para: c.autorEndereco, lamports: BigInt(c.lamportsAutor) } }] : []),
   { transferir: { para: c.tesouro, lamports: BigInt(c.lamportsZaeon) } },
   { memo: memoDaCompra(c.id) },
 ];
@@ -54,21 +64,31 @@ export type ErroCheckout = "nao_existe" | "ja_comprado" | "proprio" | "sem_cotac
 
 export async function abrirCheckout(
   db: DbCompra,
-  e: { userId: string; slug: string; carteira: "zaeon" | "externa"; enderecoExterno?: string; agora?: Date },
+  e: { userId: string; /** curso de autor */ slug?: string; /** ou item do catálogo */ itemId?: string; carteira: "zaeon" | "externa"; enderecoExterno?: string; agora?: Date },
   deps: {
     cotar: () => Promise<{ solUsd: number } | null>; carteiraDe: (userId: string) => Promise<{ endereco: string }>;
     /** só o endereço do autor (sem abastecer a carteira dele) */
     enderecoDe: (userId: string) => Promise<string>; tesouro: string; blockhash: () => Promise<string>;
     buscar: (assinatura: string) => Promise<TxParseada | null>;
+    /** o item PAGO do catálogo pelo id (o preço é do servidor); grátis/inexistente → null */
+    itemPago?: (id: string) => Promise<{ id: string; titulo: string; precoUsd: number } | null>;
   },
 ): Promise<Checkout | { ok: false; code: ErroCheckout }> {
   const agora = e.agora ?? new Date();
-  const curso = await db.cursoAutor.findUnique({ where: { slug: e.slug } });
-  if (!curso || curso.status !== "publicado") return { ok: false, code: "nao_existe" };
-  if (curso.autorId === e.userId) return { ok: false, code: "proprio" };
-  if (await comprou(db, e.userId, curso.id)) return { ok: false, code: "ja_comprado" };
+  let produto: { chave: { cursoAutorId: string } | { itemId: string }; precoUsd: number; autorId: string | null };
+  if (e.itemId) {
+    const it = deps.itemPago ? await deps.itemPago(e.itemId) : null;
+    if (!it) return { ok: false, code: "nao_existe" };
+    produto = { chave: { itemId: it.id }, precoUsd: it.precoUsd, autorId: null };
+  } else {
+    const curso = e.slug ? await db.cursoAutor.findUnique({ where: { slug: e.slug } }) : null;
+    if (!curso || curso.status !== "publicado") return { ok: false, code: "nao_existe" };
+    if (curso.autorId === e.userId) return { ok: false, code: "proprio" };
+    produto = { chave: { cursoAutorId: curso.id }, precoUsd: curso.precoUsd, autorId: curso.autorId };
+  }
+  if (await jaTem(db, e.userId, produto.chave)) return { ok: false, code: "ja_comprado" };
   // um pagamento que já saiu e não foi confirmado (a aba fechou, a devnet demorou): confere ANTES de cobrar de novo
-  const enviada = await db.compra.findFirst({ where: { userId: e.userId, cursoAutorId: curso.id, status: "pendente", assinatura: { not: null } } });
+  const enviada = await db.compra.findFirst({ where: { userId: e.userId, ...produto.chave, status: "pendente", assinatura: { not: null } } });
   if (enviada?.assinatura) {
     const r = await confirmarCompra(db, { userId: e.userId, compraId: enviada.id, assinatura: enviada.assinatura, agora }, { buscar: deps.buscar }).catch(() => null);
     if (r?.ok) return { ok: false, code: "ja_comprado" };
@@ -76,17 +96,18 @@ export async function abrirCheckout(
   if (e.carteira === "externa" && !enderecoValido(e.enderecoExterno)) return { ok: false, code: "endereco_invalido" };
   const pagador = e.carteira === "externa" ? e.enderecoExterno! : (await deps.carteiraDe(e.userId)).endereco;
 
-  let c = await db.compra.findFirst({ where: { userId: e.userId, cursoAutorId: curso.id, status: "pendente", carteira: e.carteira, pagador, expiraEm: { gt: agora } } });
+  let c = await db.compra.findFirst({ where: { userId: e.userId, ...produto.chave, status: "pendente", carteira: e.carteira, pagador, expiraEm: { gt: agora } } });
   if (!c) {
     const cot = await deps.cotar();
     if (!cot || !(cot.solUsd > 0)) return { ok: false, code: "sem_cotacao" };
-    const total = usdEmLamports(curso.precoUsd, cot.solUsd);
-    const { autor, zaeon } = dividir(total);
-    const autorEndereco = await deps.enderecoDe(curso.autorId);
+    const total = usdEmLamports(produto.precoUsd, cot.solUsd);
+    // curso de autor: 90/10; item do catálogo: tudo pro tesouro (não tem autor)
+    const { autor, zaeon } = produto.autorId ? dividir(total) : { autor: 0n, zaeon: total };
+    const autorEndereco = produto.autorId ? await deps.enderecoDe(produto.autorId) : deps.tesouro;
     c = await db.compra.create({
       data: {
-        userId: e.userId, cursoAutorId: curso.id, status: "pendente", carteira: e.carteira, pagador, autorEndereco, tesouro: deps.tesouro,
-        lamportsTotal: total, lamportsAutor: autor, lamportsZaeon: zaeon, solUsd: cot.solUsd, precoUsd: curso.precoUsd,
+        userId: e.userId, ...produto.chave, status: "pendente", carteira: e.carteira, pagador, autorEndereco, tesouro: deps.tesouro,
+        lamportsTotal: total, lamportsAutor: autor, lamportsZaeon: zaeon, solUsd: cot.solUsd, precoUsd: produto.precoUsd,
         expiraEm: new Date(agora.getTime() + PRAZO_CHECKOUT_MS),
       },
     });
@@ -94,7 +115,7 @@ export async function abrirCheckout(
   const total = BigInt(c.lamportsAutor) + BigInt(c.lamportsZaeon);
   const mensagem = e.carteira === "externa" ? base58(montarMensagem(pagador, await deps.blockhash(), instrucoesDaCompra(c))) : undefined;
   return {
-    ok: true, compraId: c.id, usd: curso.precoUsd, sol: Number(total) / LAMPORTS, lamports: String(total), expiraEm: new Date(c.expiraEm).toISOString(),
+    ok: true, compraId: c.id, usd: produto.precoUsd, sol: Number(total) / LAMPORTS, lamports: String(total), expiraEm: new Date(c.expiraEm).toISOString(),
     ...(mensagem ? { mensagem } : {}),
   };
 }
@@ -115,7 +136,7 @@ export async function pagarComZaeon(
   if (!c) return { ok: false, code: "nao_existe" };
   if (c.carteira !== "zaeon") return { ok: false, code: "nao_e_zaeon" };
   if (c.status === "confirmada" && c.assinatura) return { ok: true, assinatura: c.assinatura };
-  if (await comprou(db, e.userId, c.cursoAutorId)) return { ok: false, code: "ja_comprado" };
+  if (await jaTem(db, e.userId, chaveDe(c))) return { ok: false, code: "ja_comprado" };
   if (c.assinatura) {
     // já saiu uma: ela entrou, ou ainda pode entrar → a MESMA; sumiu de vez (blockhash vencido) → libera um envio novo
     const tx = await deps.buscar(c.assinatura).catch(() => null);
@@ -164,7 +185,7 @@ export async function confirmarCompra(
   }
   const v = verificarPagamento(tx, { pagador: c.pagador, autor: c.autorEndereco, tesouro: c.tesouro, lamportsAutor: BigInt(c.lamportsAutor), lamportsZaeon: BigInt(c.lamportsZaeon), memo: memoDaCompra(c.id) });
   if (v !== "ok") return { ok: false, code: v };
-  if (await comprou(db, e.userId, c.cursoAutorId)) return { ok: false, code: "ja_comprado" };
+  if (await jaTem(db, e.userId, chaveDe(c))) return { ok: false, code: "ja_comprado" };
   const gravou = await db.compra.updateMany({ where: { id: c.id, status: { in: ["pendente", "expirada"] } }, data: { status: "confirmada", assinatura: e.assinatura, confirmadaEm: agora } });
   if (!gravou.count) {
     const agoraLinha = await db.compra.findFirst({ where: { id: c.id } });

@@ -1,6 +1,6 @@
 /** Marketplace na devnet · checkout (cotação travada 10 min), pagar com a carteira Zaeon, confirmar pela rede. */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { abrirCheckout, pagarComZaeon, confirmarCompra, comprou, type DbCompra } from "./compra";
+import { abrirCheckout, pagarComZaeon, confirmarCompra, comprou, comprouItem, type DbCompra } from "./compra";
 import { deBase58, base58, novaChave } from "@/lib/solana/devnetTx";
 import { txDe } from "./verificar.test";
 
@@ -177,5 +177,41 @@ describe("revisão · pagar não cobra duas vezes nem perde a compra", () => {
     st.cursos.push({ id: "c2", slug: "outro", autorId: AUTOR, precoUsd: 10, status: "publicado", titulo: "Outro" });
     const b = (await abrirCheckout(db(), { userId: U, slug: "outro", carteira: "zaeon", agora }, deps()) as any).compraId;
     expect(await confirmarCompra(db(), { userId: U, compraId: b, assinatura: "sA", agora }, { buscar: async () => txDe({ memo: `zaeon:compra:${a}`, aut: AUT, tes: TES }) as any })).toEqual({ ok: false, code: "memo_errado" });
+  });
+});
+
+describe("item do catálogo (pago 100% pro tesouro da Zaeon — não tem autor)", () => {
+  const depsItem = (over: any = {}) => deps({ itemPago: async (id: string) => (id === "ps5-rev" ? { id, titulo: "Engenharia reversa do PS5", precoUsd: 20 } : null), ...over });
+  const txItem = (memo: string, lamports = 250_000_000) => ({
+    meta: { err: null },
+    transaction: { message: {
+      accountKeys: [{ pubkey: PAG, signer: true }, { pubkey: TES, signer: false }],
+      instructions: [{ program: "system", parsed: { type: "transfer", info: { source: PAG, destination: TES, lamports } } }, { program: "spl-memo", parsed: memo }],
+    } },
+  });
+  it("US$ 20 a 80 → 0,25 SOL, TUDO pro tesouro, uma transferência só + memo", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, itemId: "ps5-rev", carteira: "zaeon", agora }, depsItem());
+    expect(r).toMatchObject({ ok: true, usd: 20, sol: 0.25, lamports: "250000000" });
+    expect(st.compras[0]).toMatchObject({ itemId: "ps5-rev", autorEndereco: TES, tesouro: TES, lamportsAutor: 0n, lamportsZaeon: 250_000_000n });
+    expect(st.compras[0].cursoAutorId).toBeUndefined();
+    const prep = preparar();
+    await pagarComZaeon(db(), { userId: U, compraId: r.compraId, agora }, { semente: async () => new Uint8Array(32), preparar: prep.fn, buscar: async () => null });
+    expect((prep.fn.mock.calls[0] as any)[1]).toEqual([{ transferir: { para: TES, lamports: 250_000_000n } }, { memo: `zaeon:compra:${r.compraId}` }]);
+  });
+  it("a rede confere o valor pro tesouro → confirmada; menos que o preço → valor_errado", async () => {
+    const r: any = await abrirCheckout(db(), { userId: U, itemId: "ps5-rev", carteira: "zaeon", agora }, depsItem());
+    const memo = `zaeon:compra:${r.compraId}`;
+    expect(await confirmarCompra(db(), { userId: U, compraId: r.compraId, assinatura: "s-pouco", agora }, { buscar: async () => txItem(memo, 249_999_999) as any })).toEqual({ ok: false, code: "valor_errado" });
+    expect(await confirmarCompra(db(), { userId: U, compraId: r.compraId, assinatura: "s-ok", agora }, { buscar: async () => txItem(memo) as any })).toEqual({ ok: true, status: "confirmada" });
+    expect(await comprouItem(db(), U, "ps5-rev")).toBe(true);
+    expect(await abrirCheckout(db(), { userId: U, itemId: "ps5-rev", carteira: "zaeon", agora }, depsItem())).toEqual({ ok: false, code: "ja_comprado" });
+  });
+  it("item grátis ou que não existe → nao_existe (o preço sai do servidor, nunca do navegador)", async () => {
+    expect(await abrirCheckout(db(), { userId: U, itemId: "octa-code", carteira: "zaeon", agora }, depsItem())).toEqual({ ok: false, code: "nao_existe" });
+    expect(st.compras).toHaveLength(0);
+  });
+  it("comprar o item não conta como comprar um curso de autor (e vice-versa)", async () => {
+    st.compras.push({ id: "kx", userId: U, cursoAutorId: C, status: "confirmada" });
+    expect(await comprouItem(db(), U, "ps5-rev")).toBe(false);
   });
 });

@@ -88,3 +88,31 @@ describe("outras carteiras do navegador (Wallet Standard)", () => {
     window.removeEventListener("wallet-standard:app-ready", ouvir);
   });
 });
+
+describe("item do catálogo pago + a forja na hora certa", () => {
+  it("item: checkout {item}, paga, e SÓ depois da confirmação na devnet chama onPago (a vitrine forja a carta)", async () => {
+    rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: [], cursos: [] } };
+    const onPago = vi.fn();
+    render(<Checkout item="ps5-rev" titulo="Engenharia reversa do PS5" precoUsd={20} onComprado={() => {}} onPago={onPago} onFechar={() => {}} />);
+    expect(await screen.findByText(/100% pra Zaeon/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    await waitFor(() => expect(onPago).toHaveBeenCalledWith({ explorer: "https://explorer.solana.com/tx/sss?cluster=devnet" }));
+    expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ item: "ps5-rev", carteira: "zaeon" });
+    const ordem = chamadas.filter((c) => c.metodo === "POST").map((c) => c.url.split("/").pop());
+    expect(ordem).toEqual(["checkout", "pagar", "confirmar"]);
+  });
+  it("a devnet ainda não confirmou → onPago NÃO é chamado (nada de forja antes da hora)", async () => {
+    rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: [], cursos: [] } };
+    rotas[`POST /api/mercado/checkout/${"k".repeat(24)}/confirmar`] = { status: 422, body: { code: "nao_encontrada", error: "Ainda não achei." } };
+    const onPago = vi.fn();
+    render(<Checkout item="ps5-rev" titulo="PS5" precoUsd={20} onComprado={() => {}} onPago={onPago} onFechar={() => {}} esperaMs={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    expect(await screen.findByRole("button", { name: "Verificar de novo" })).toBeTruthy();
+    expect(onPago).not.toHaveBeenCalled();
+  });
+  it("item que a pessoa já comprou → oferece abrir, sem cobrar", async () => {
+    rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: ["ps5-rev"], cursos: [] } };
+    render(<Checkout item="ps5-rev" titulo="PS5" precoUsd={20} onComprado={() => {}} onFechar={() => {}} />);
+    expect(await screen.findByText(/já é seu/)).toBeTruthy();
+  });
+});

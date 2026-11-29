@@ -1759,7 +1759,8 @@ model CursoAutor {
 model Compra {
   id            String    @id @default(auto()) @map("_id") @db.ObjectId
   userId        String    @db.ObjectId
-  cursoAutorId  String    @db.ObjectId
+  cursoAutorId  String?   @db.ObjectId // o curso de AUTOR comprado (90% autor / 10% Zaeon)…
+  itemId        String?   // …ou o item PAGO do catálogo (lib/mercado/catalogoPago: 100% pro tesouro)
   status        String    // pendente | confirmada | expirada
   carteira      String    // zaeon | externa | cloak
   pagador       String
@@ -1777,6 +1778,7 @@ model Compra {
   criadoEm      DateTime  @default(now())
 
   @@index([userId, cursoAutorId, status])
+  @@index([userId, itemId, status])
   @@index([assinatura])
   @@map("compras")
 }

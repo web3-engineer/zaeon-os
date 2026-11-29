@@ -39,6 +39,7 @@ import { EVT_ESTUDOS_CHAT } from "@/lib/chat/conversasNav";
 import PedidosVitrine, { usePedidosVitrine } from "@/components/pedidos/PedidosVitrine";
 import Checkout from "@/components/mercado/Checkout";
 import CursoComprado from "@/components/mercado/CursoComprado";
+import { compraDoItem } from "@/lib/mercado/vitrinePaga";
 import "./vitrine-card.css";
 import "./vitrine-claim.css";
 import "./vitrine-detalhes.css";
@@ -127,7 +128,22 @@ export default function VitrineEstudos() {
         return () => { vivo = false; };
     }, []);
 
-    const estaConectado = (it: ItemVitrine) => conectados.includes(it.id) || (!!it.plugavel && plugados.includes(it.plugavel));
+    // marketplace na devnet: o que a pessoa COMPROU (confirmado na rede) — um item pago só conecta se for dela
+    const [comprados, setComprados] = useState<{ itens: string[]; cursos: string[] }>({ itens: [], cursos: [] });
+    useEffect(() => {
+        if (!mercado) return;
+        let vivo = true;
+        fetch("/api/mercado/compras", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+            if (vivo && d && Array.isArray(d.itens) && Array.isArray(d.cursos)) setComprados({ itens: d.itens, cursos: d.cursos });
+        }).catch(() => undefined);
+        return () => { vivo = false; };
+    }, [mercado]);
+    const cobra = (it: ItemVitrine) => compraDoItem(it, { ligado: mercado, itens: comprados.itens });
+    const estaConectado = (it: ItemVitrine) => {
+        const c = cobra(it);
+        if (c.pago && !c.meu) return false;
+        return conectados.includes(it.id) || (!!it.plugavel && plugados.includes(it.plugavel));
+    };
 
     // ── o RITUAL DE CONEXÃO (dois estágios + desintegração) ──
     const [inspecionando, setInspecionando] = useState<ItemVitrine | null>(null);
@@ -143,8 +159,23 @@ export default function VitrineEstudos() {
     const spinRef = useRef<HTMLDivElement>(null);
     const forjandoRef = useRef(false);
     const timersRef = useRef<number[]>([]);
-    const inspecionar = (it: ItemVitrine) => { forjandoRef.current = false; setFases({}); setInspecionando(it); };
-    const fecharInspect = () => { forjandoRef.current = false; timersRef.current.forEach(clearTimeout); timersRef.current = []; setFases({}); setInspecionando(null); };
+    // a forja DEPOIS DA COMPRA: o recibo (explorer) fica na doca e, no fim, o que abrir (o curso de autor) no lugar do "depois"
+    const [recibo, setRecibo] = useState<string | null>(null);
+    const posForjaRef = useRef<((it: ItemVitrine) => void) | null>(null);
+    const inspecionar = (it: ItemVitrine) => { forjandoRef.current = false; posForjaRef.current = null; setRecibo(null); setFases({}); setInspecionando(it); };
+    const fecharInspect = () => { forjandoRef.current = false; timersRef.current.forEach(clearTimeout); timersRef.current = []; setFases({}); setRecibo(null); setInspecionando(null); };
+    /** a rede CONFIRMOU o pagamento: só agora a carta gira, é prensada e forjada (e conecta) */
+    const forjarAposCompra = (it: ItemVitrine, explorer: string, pos?: (it: ItemVitrine) => void) => {
+        timersRef.current.forEach(clearTimeout); timersRef.current = [];
+        setCheckout(null);
+        if (it.cursoAutor) setComprados((c) => ({ ...c, cursos: [...new Set([...c.cursos, it.cursoAutor!.slug])] }));
+        else setComprados((c) => ({ ...c, itens: [...new Set([...c.itens, it.id])] }));
+        posForjaRef.current = pos ?? null;
+        forjandoRef.current = true;
+        setRecibo(explorer);
+        setFases({ forja: true });
+        setInspecionando(it);
+    };
     const confirmar = () => { forjandoRef.current = true; setFases((f) => ({ ...f, forja: true })); };
 
     useEffect(() => {
@@ -169,7 +200,7 @@ export default function VitrineEstudos() {
                         window.setTimeout(() => setFases((f) => ({ ...f, impact: false })), 1160),
                         window.setTimeout(() => { conectarItem(it.id); if (it.plugavel) plugar(it.plugavel); marcarCadernoPendente(cadernoDoItem(it)); marcarForjaPendente(forjaDoItem(it)); marcarEstudoPendente(estudoDoItem(it)); }, 1700), // COMPRA/PLUG acontece (+ caderno de jornada, curso de repo, ou o módulo da skill: board/device/agente)
                         window.setTimeout(() => setFases((f) => ({ ...f, desintegra: true })), 1860),        // a carta desintegra e sai de cena
-                        window.setTimeout(() => { setDepois(it); fecharInspect(); }, 2600),
+                        window.setTimeout(() => { const pos = posForjaRef.current; posForjaRef.current = null; if (pos) pos(it); else setDepois(it); fecharInspect(); }, 2600),
                     );
                 } else {
                     card.style.transform = `rotateY(${angle % 360}deg)`;
@@ -199,7 +230,8 @@ export default function VitrineEstudos() {
     // junta os cards do admin (banco) com o catálogo embutido, sem repetir id
     const catalogo = useMemo(() => aplicarAjustes(mesclarCatalogo(itensDb), ajustes), [itensDb, ajustes]);
     const itens = useMemo(() => filtrarVitrine(catalogo, filtro, busca), [catalogo, filtro, busca]);
-    const itensConectados = useMemo(() => catalogo.filter((i) => conectados.includes(i.id) || (i.plugavel && plugados.includes(i.plugavel))), [catalogo, conectados, plugados]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const itensConectados = useMemo(() => catalogo.filter(estaConectado), [catalogo, conectados, plugados, comprados, mercado]);
     const mostra = verConectados ? filtrarVitrine(itensConectados, filtro, busca) : itens;
     // as abas que só existem quando o banco tem item (Pesquisas) ficam escondidas até a primeira chegar
     const abas = useMemo(() => filtrosVisiveis(catalogo), [catalogo]);
@@ -246,6 +278,19 @@ export default function VitrineEstudos() {
 
                     <div className="vt-grid vt-market-grid">
                         {mostra.map((it) => {
+                            if (it.exemploEstudo && cobra(it).pago && !cobra(it).meu) {
+                                // catálogo pago (devnet): o estudo de exemplo também é comprado antes de abrir o caderno
+                                return (
+                                    <CartaVitrine
+                                        key={it.id}
+                                        it={it}
+                                        className="[&_.vt-spine]:hidden [&_.vt-type]:hidden"
+                                        onClick={() => setCheckout(it)}
+                                        precoNode={<span><SolanaMark size={12} title="SOL" /> US$ {cobra(it).precoUsd} · devnet</span>}
+                                        acaoNode={<button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>}
+                                    />
+                                );
+                            }
                             if (it.exemploEstudo) {
                                 return (
                                     <CartaVitrine
@@ -269,7 +314,9 @@ export default function VitrineEstudos() {
                                         it={it}
                                         onClick={() => setCheckout(it)}
                                         precoNode={<span><SolanaMark size={12} title="SOL" /> US$ {it.precoUsd ?? "—"} · devnet</span>}
-                                        acaoNode={<button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>}
+                                        acaoNode={comprados.cursos.includes(it.cursoAutor.slug)
+                                            ? <button type="button" className="vt-abrir-pasta" onClick={(e) => { e.stopPropagation(); setCursoAberto(it.cursoAutor!.slug); }}>▶ abrir curso</button>
+                                            : <button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>}
                                     />
                                 );
                             }
@@ -303,19 +350,23 @@ export default function VitrineEstudos() {
                             }
                             const p = precoDe(it);
                             const conectado = estaConectado(it);
+                            const c = cobra(it);
                             const acao = verConectados
                                 ? <button type="button" className="vt-desplug" onClick={(e) => { e.stopPropagation(); desconectar(it); }}>⊘ desconectar</button>
                                 : conectado
                                     ? <span className="vt-conectado">✓ conectado</span>
-                                    : <button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); inspecionar(it); }}>{it.plugavel ? "⌁ plug" : "comprar"}</button>;
+                                    : c.pago && !c.meu
+                                        // catálogo pago (devnet): primeiro o pagamento; a forja vem DEPOIS da confirmação na rede
+                                        ? <button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>
+                                        : <button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); inspecionar(it); }}>{c.meu ? "⌁ conectar" : it.plugavel ? "⌁ plug" : "comprar"}</button>;
                             return (
                                 <CartaVitrine
                                     key={it.id}
                                     it={it}
                                     onClick={(alvo) => abrirDetalhes(it, alvo)}
-                                    badgeGratis={it.preco === 0 && !p.orq}
-                                    precoFree={p.graa}
-                                    precoNode={p.node}
+                                    badgeGratis={it.preco === 0 && !p.orq && !c.pago}
+                                    precoFree={p.graa && !c.pago}
+                                    precoNode={c.pago ? (c.meu ? <span>✓ comprado · devnet</span> : <span><SolanaMark size={12} title="SOL" /> US$ {c.precoUsd} · devnet</span>) : p.node}
                                     acaoNode={
                                         <span className="vt-btns">
                                             <button type="button" className="vt-det" title="Ver detalhes" onClick={(e) => { e.stopPropagation(); abrirDetalhes(it, (e.currentTarget.closest(".vt-card") as HTMLElement) ?? e.currentTarget); }}>detalhes</button>
@@ -339,9 +390,10 @@ export default function VitrineEstudos() {
                 const conectado = estaConectado(it);
                 const travado = !!it.plugavel && orq && estadoOrq[it.plugavel]?.estado !== "liberado" && !conectado;
                 const planoPro = !!it.plugavel && orq;
+                const cIt = cobra(it);
                 const glow = it.raridade === "lendaria" ? 44 : it.raridade === "epica" ? 32 : it.raridade === "rara" ? 22 : 16;
                 return (
-                    <div className={`vt-claim${fases.open ? " open" : ""}${fases.forja ? " forja" : ""}${fases.clamp ? " clamp" : ""}${fases.impact ? " impact" : ""}${fases.lit ? " lit" : ""}${fases.desintegra ? " desintegra" : ""}`} style={{ "--cor": cor, "--glow": `${glow}px` } as CSSProperties} role="dialog" aria-modal="true" aria-label={it.titulo} onClick={fecharInspect}>
+                    <div className={`vt-claim${fases.open ? " open" : ""}${fases.forja ? " forja" : ""}${fases.clamp ? " clamp" : ""}${fases.impact ? " impact" : ""}${fases.lit ? " lit" : ""}${fases.desintegra ? " desintegra" : ""}`} style={{ "--cor": cor, "--glow": `${glow}px` } as CSSProperties} role="dialog" aria-modal="true" aria-label={it.titulo} onClick={recibo ? undefined : fecharInspect}>
                         <div className="vt-claim-bk" />
                         <div className="vt-stage">
                             <div className="vt-cradle" />
@@ -369,9 +421,13 @@ export default function VitrineEstudos() {
                                 <div className="vt-dock-title">{it.titulo}</div>
                                 <div className="vt-dock-sub">{it.subtitulo}</div>
                             </div>
-                            <div className="vt-dock-price">{planoPro ? "no plano Pro" : it.preco > 0 ? <><SolanaMark size={15} title="SOL" />{precoTexto(it.preco)}</> : "Grátis"}</div>
+                            <div className="vt-dock-price">{it.cursoAutor ? <><SolanaMark size={15} title="SOL" />US$ {it.precoUsd} · devnet</> : cIt.pago ? <><SolanaMark size={15} title="SOL" />US$ {cIt.precoUsd} · devnet</> : planoPro ? "no plano Pro" : it.preco > 0 ? <><SolanaMark size={15} title="SOL" />{precoTexto(it.preco)}</> : "Grátis"}</div>
                             <div className="vt-dock-act">
-                                {conectado ? (
+                                {recibo ? (
+                                    <div className="vt-dock-done">✓ pago na devnet · <a href={recibo} target="_blank" rel="noreferrer">ver no explorer</a> · forjando…</div>
+                                ) : cIt.pago && !cIt.meu ? (
+                                    <button type="button" className="vt-dock-btn" onClick={() => { fecharInspect(); setCheckout(it); }}>comprar · devnet</button>
+                                ) : conectado ? (
                                     <div className="vt-dock-done">✓ conectado · disponível {destinoDe(it).texto}</div>
                                 ) : travado ? (
                                     <div className="vt-dock-lock">{estadoOrq[it.plugavel!]?.estado === "exige_plano" ? "🔒 " : "⏳ "}{estadoOrq[it.plugavel!]?.aviso ?? "verificando…"}</div>
@@ -395,7 +451,10 @@ export default function VitrineEstudos() {
                         item={detalhe.it}
                         cor={COR_RARIDADE[detalhe.it.raridade]}
                         origem={detalhe.origem}
-                        carta={<CartaVitrine it={detalhe.it} badgeGratis={detalhe.it.preco === 0 && !p.orq} precoFree={p.graa} precoNode={p.node} />}
+                        carta={(() => {
+                            const c = cobra(detalhe.it);
+                            return <CartaVitrine it={detalhe.it} badgeGratis={detalhe.it.preco === 0 && !p.orq && !c.pago} precoFree={p.graa && !c.pago} precoNode={c.pago ? <span><SolanaMark size={12} title="SOL" /> US$ {c.precoUsd} · devnet</span> : p.node} />;
+                        })()}
                         onFechar={() => setDetalhe(null)}
                     />
                 );
@@ -412,6 +471,18 @@ export default function VitrineEstudos() {
                     titulo={checkout.titulo}
                     precoUsd={checkout.precoUsd ?? 0}
                     onComprado={() => { setCursoAberto(checkout.cursoAutor!.slug); setCheckout(null); }}
+                    onPago={({ explorer }) => { const slug = checkout.cursoAutor!.slug; forjarAposCompra(checkout, explorer, () => setCursoAberto(slug)); }}
+                    onFechar={() => setCheckout(null)}
+                />
+            )}
+            {checkout && !checkout.cursoAutor && (
+                <Checkout
+                    key={checkout.id}
+                    item={checkout.id}
+                    titulo={checkout.titulo}
+                    precoUsd={cobra(checkout).precoUsd}
+                    onComprado={() => { const it = checkout; setCheckout(null); setComprados((c) => ({ ...c, itens: [...new Set([...c.itens, it.id])] })); inspecionar(it); }}
+                    onPago={({ explorer }) => forjarAposCompra(checkout, explorer)}
                     onFechar={() => setCheckout(null)}
                 />
             )}
@@ -429,7 +500,9 @@ export default function VitrineEstudos() {
                         <p>Já está na sua conta, disponível {destinoDe(depois).texto}. Quer abrir agora ou continuar explorando?</p>
                         <div className="vd-dois">
                             <button type="button" className="vd-bt voltar" onClick={() => setDepois(null)}>← voltar à vitrine</button>
-                            <button type="button" className="vd-bt abrir" onClick={() => { const cid = cursoIdDoItem(depois); setDepois(null); if (cid) abrirCurso({ cursoId: cid, titulo: depois.titulo }); else abrirDestino(destinoDe(depois)); }}>abrir {destinoDe(depois).texto} ↗</button>
+                            {depois.cadernoEstudoId
+                                ? <Link className="vd-bt abrir" href={`/estudos/caderno/${encodeURIComponent(depois.cadernoEstudoId)}`} onClick={() => setDepois(null)}>abrir o caderno ↗</Link>
+                                : <button type="button" className="vd-bt abrir" onClick={() => { const cid = cursoIdDoItem(depois); setDepois(null); if (cid) abrirCurso({ cursoId: cid, titulo: depois.titulo }); else abrirDestino(destinoDe(depois)); }}>abrir {destinoDe(depois).texto} ↗</button>}
                         </div>
                     </div>
                 </div>

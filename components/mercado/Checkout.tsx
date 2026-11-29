@@ -1,10 +1,12 @@
 "use client";
 /**
- * Checkout — comprar um curso de autor na DEVNET. Dois jeitos, o mesmo preço (US$ → SOL na cotação, travada 10 min):
+ * Checkout — comprar na DEVNET um curso de autor (`slug`, 90% autor) ou um item do catálogo pago (`item`, 100% pro
+ * tesouro da Zaeon). Os jeitos de pagar, o mesmo preço (US$ → SOL na cotação, travada 10 min):
  *   - carteira Zaeon (um clique: o servidor assina com a carteira da pessoa, abastecida pelo tesouro);
  *   - Phantom, Solflare ou outra carteira do navegador (Wallet Standard): ela assina a mesma transação (90% autor,
  *     10% Zaeon, memo da compra).
  * O curso só abre depois que o SERVIDOR leu a transação na devnet (/confirmar). Mostra o link do explorer.
+ * Com `onPago`, a confirmação passa a vez pra vitrine — é nessa hora (e só nela) que a carta é forjada.
  */
 import { useEffect, useState } from "react";
 import { assinarEEnviar, conectar, provedorSolana } from "./phantom";
@@ -12,7 +14,13 @@ import { descobrirCarteiras, type CarteiraNav } from "./carteiras";
 import "./mercado.css";
 
 type Carteira = { endereco: string; saldoSol: number; abastecida: string; explorer: string };
-type Props = { slug: string; titulo: string; precoUsd: number; onComprado: () => void; onFechar: () => void; /** intervalo entre as conferências (teste: 0) */ esperaMs?: number };
+type Props = {
+  /** curso de autor */ slug?: string; /** ou item do catálogo pago */ item?: string;
+  titulo: string; precoUsd: number; onComprado: () => void; onFechar: () => void;
+  /** a rede confirmou o pagamento (a vitrine forja a carta) — sem isto, o recibo aparece aqui mesmo */
+  onPago?: (r: { explorer: string }) => void;
+  /** intervalo entre as conferências (teste: 0) */ esperaMs?: number;
+};
 
 const curto = (s: string) => (s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s);
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -26,7 +34,8 @@ const post = (url: string, body: unknown) => json(url, { method: "POST", headers
 /** a devnet ainda não mostrou a transação: a assinatura fica aqui (e no servidor) pra conferir de novo, sem pagar de novo */
 class AindaNaoApareceu extends Error {}
 
-export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar, esperaMs = 2_000 }: Props) {
+export default function Checkout({ slug, item, titulo, precoUsd, onComprado, onFechar, onPago, esperaMs = 2_000 }: Props) {
+  const produto = slug ? { slug } : { item: item ?? "" };
   const [carteira, setCarteira] = useState<Carteira | null>(null);
   const [jaTem, setJaTem] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -45,10 +54,14 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
 
   useEffect(() => {
     let vivo = true;
-    void json(`/api/mercado/cursos/${slug}`).then((r) => { if (vivo && r.ok && (r.body.comprado || r.body.souAutor)) setJaTem(true); });
+    if (slug) void json(`/api/mercado/cursos/${slug}`).then((r) => { if (vivo && r.ok && (r.body.comprado || r.body.souAutor)) setJaTem(true); });
+    else if (item) void json("/api/mercado/compras").then((r) => { if (vivo && r.ok && Array.isArray(r.body.itens) && r.body.itens.includes(item)) setJaTem(true); });
     void json("/api/mercado/carteira").then((r) => { if (vivo && r.ok) setCarteira(r.body); });
     return () => { vivo = false; };
-  }, [slug]);
+  }, [slug, item]);
+
+  /** pago e conferido na devnet: a vitrine forja a carta (onPago) ou o recibo fica aqui */
+  const concluir = (r: { explorer: string }) => (onPago ? onPago({ explorer: r.explorer }) : setPago(r));
 
   /** a devnet leva uns segundos pra "confirmar": tenta de novo enquanto não acha */
   async function confirmar(compraId: string, assinatura: string) {
@@ -66,13 +79,13 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
   async function verificarDeNovo() {
     if (!pendente) return;
     setErro(null); setOcupado("Conferindo na devnet…");
-    try { setPago(await confirmar(pendente.compraId, pendente.assinatura)); } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
+    try { concluir(await confirmar(pendente.compraId, pendente.assinatura)); } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }
 
   async function pagarZaeon() {
     setErro(null); setOcupado("Abrindo o checkout…");
     try {
-      const c = await post("/api/mercado/checkout", { slug, carteira: "zaeon" });
+      const c = await post("/api/mercado/checkout", { ...produto, carteira: "zaeon" });
       if (c.body?.code === "ja_comprado") { setJaTem(true); return; }
       if (!c.ok) throw new Error(c.body?.error ?? "Não consegui abrir o checkout.");
       setSol(c.body.sol);
@@ -80,7 +93,7 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
       const p = await post(`/api/mercado/checkout/${c.body.compraId}/pagar`, {});
       if (!p.ok) throw new Error(p.body?.error ?? "O pagamento não saiu.");
       setOcupado("Conferindo na devnet…");
-      setPago(await confirmar(c.body.compraId, p.body.assinatura));
+      concluir(await confirmar(c.body.compraId, p.body.assinatura));
     } catch (e) {
       setErro((e as Error).message);
     } finally {
@@ -101,14 +114,14 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
     try {
       const endereco = await w.conectar();
       if (!endereco) throw new Error(`A ${w.nome} não devolveu o endereço.`);
-      const c = await post("/api/mercado/checkout", { slug, carteira: "externa", endereco });
+      const c = await post("/api/mercado/checkout", { ...produto, carteira: "externa", endereco });
       if (c.body?.code === "ja_comprado") { setJaTem(true); return; }
       if (!c.ok) throw new Error(c.body?.error ?? "Não consegui abrir o checkout.");
       setSol(c.body.sol);
       setOcupado(`Assine na ${w.nome} (devnet)…`);
       const assinatura = await w.assinarEEnviar(c.body.mensagem);
       setOcupado("Conferindo na devnet…");
-      setPago(await confirmar(c.body.compraId, assinatura));
+      concluir(await confirmar(c.body.compraId, assinatura));
     } catch (e) {
       const m = (e as Error).message || "";
       setErro(/blockhash|simulat/i.test(m) ? `A ${w.nome} parece estar na mainnet: troque a rede pra devnet e tente de novo.` : m);
@@ -121,13 +134,13 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar,
     <div className="mk-fundo" role="dialog" aria-modal="true" aria-label={`Comprar ${titulo}`} onClick={onFechar}>
       <div className="mk-caixa" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="mk-fechar" onClick={onFechar} aria-label="Fechar">✕</button>
-        <div className="mk-rot">Comprar curso · Solana devnet</div>
+        <div className="mk-rot">{slug ? "Comprar curso" : "Comprar"} · Solana devnet</div>
         <h3 className="mk-titulo">{titulo}</h3>
         <div className="mk-preco">US$ {precoUsd.toLocaleString("pt-BR")}</div>
-        <div className="mk-sub">{sol != null ? `≈ ${sol.toLocaleString("pt-BR", { maximumFractionDigits: 6 })} SOL · ` : ""}pago em SOL de teste na devnet · 90% vai pro autor</div>
+        <div className="mk-sub">{sol != null ? `≈ ${sol.toLocaleString("pt-BR", { maximumFractionDigits: 6 })} SOL · ` : ""}pago em SOL de teste na devnet · {slug ? "90% vai pro autor" : "100% pra Zaeon"}</div>
 
         {jaTem ? (
-          <div className="mk-botoes"><div className="mk-ok">Este curso já é seu.</div><button type="button" className="mk-btn" onClick={onComprado}>Abrir curso</button></div>
+          <div className="mk-botoes"><div className="mk-ok">{slug ? "Este curso já é seu." : "Este item já é seu."}</div><button type="button" className="mk-btn" onClick={onComprado}>{slug ? "Abrir curso" : "Abrir"}</button></div>
         ) : pago ? (
           <div className="mk-ok">
             Pago na devnet ✓ <a href={pago.explorer} target="_blank" rel="noreferrer">ver no explorer</a>
