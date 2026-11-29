@@ -9,15 +9,16 @@ const db = (): DbCursoAutor => ({
   pesquisaVitrine: { findUnique: async ({ where }) => st.pesquisas.find((p: any) => p.slug === where.slug) ?? null },
   cursoAutor: {
     findUnique: async ({ where }: any) => st.cursos.find((c: any) => (where.slug ? c.slug === where.slug : c.pesquisaId === where.pesquisaId)) ?? null,
-    create: async ({ data }) => { const r = { id: `ca${st.cursos.length}`, ...data }; st.cursos.push(r); return r; },
+    create: async ({ data }) => { const r = { id: `ca${st.cursos.length}`, ...data } as any; st.cursos.push(r); return r; },
     update: async ({ where, data }) => { const r = st.cursos.find((c: any) => c.id === where.id); Object.assign(r, data); return r; },
   },
   compra: { count: async ({ where }: any) => st.compras.filter((c: any) => c.userId === where.userId && c.cursoAutorId === where.cursoAutorId && c.status === where.status).length },
   questProva: { findMany: async () => [] } as any,
 });
-const gen = vi.fn(async () => ({ modulos: MODULOS_OK }));
+const genMock = vi.fn(async () => ({ modulos: MODULOS_OK }));
+const gen = genMock as any;
 beforeEach(() => {
-  gen.mockClear();
+  genMock.mockClear();
   st = {
     pesquisas: [{ id: P, slug: "contas-na-solana", titulo: "Contas na Solana", contaId: AUTOR, seloVerificado: true, status: "publicada", cursoId: "solana-basico", partes: [{ tipo: "artigo", titulo: "Artigo", conteudo: "As contas…" }] }],
     cursos: [], compras: [],
@@ -30,12 +31,12 @@ describe("criar o curso do estudo", () => {
     const r = await criarRascunho(db(), AUTOR, "contas-na-solana", { gen });
     expect(r).toEqual({ ok: true, slug: "contas-na-solana" });
     expect(st.cursos[0]).toMatchObject({ autorId: AUTOR, pesquisaId: P, cursoId: "solana-basico", precoUsd: 10, status: "rascunho" });
-    expect((gen.mock.calls[0] as any)[1]).toContain("As contas…");
+    expect((genMock.mock.calls[0] as any)[1]).toContain("As contas…");
   });
   it("de novo → o mesmo curso, sem chamar o agente", async () => {
     await criarRascunho(db(), AUTOR, "contas-na-solana", { gen });
     expect(await criarRascunho(db(), AUTOR, "contas-na-solana", { gen })).toEqual({ ok: true, slug: "contas-na-solana" });
-    expect(gen).toHaveBeenCalledTimes(1);
+    expect(genMock).toHaveBeenCalledTimes(1);
     expect(await estadoParaPesquisa(db(), AUTOR, "contas-na-solana")).toEqual({ podeCriar: false, curso: { slug: "contas-na-solana", status: "rascunho" } });
   });
   it("outra pessoa → nao_e_autor; sem selo → sem_selo; não existe → nao_existe; o agente falhou → llm", async () => {

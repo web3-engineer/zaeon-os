@@ -22,7 +22,7 @@ const db = (): DbCompra => ({
   compra: {
     findFirst: async ({ where }) => st.compras.find((c: any) => casa(c, where)) ?? null,
     count: async ({ where }) => st.compras.filter((c: any) => casa(c, where)).length,
-    create: async ({ data }) => { const r = { id: `k${st.compras.length}`, assinatura: null, ...data }; st.compras.push(r); return r; },
+    create: async ({ data }) => { const r = { id: `k${st.compras.length}`, assinatura: null, ...data } as any; st.compras.push(r); return r; },
     updateMany: async ({ where, data }) => { const rs = st.compras.filter((c: any) => casa(c, where)); rs.forEach((r: any) => Object.assign(r, data)); return { count: rs.length }; },
   },
 });

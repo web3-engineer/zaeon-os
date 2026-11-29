@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+/** Marketplace · o checkout: carteira Zaeon em um clique (abrir → pagar → confirmar), com o link do explorer. */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import Checkout from "./Checkout";
+
+let rotas: Record<string, { status: number; body: any }>;
+let chamadas: { url: string; metodo: string; body?: any }[];
+beforeEach(() => {
+  chamadas = [];
+  rotas = {
+    "GET /api/mercado/cursos/contas": { status: 200, body: { comprado: false, souAutor: false } },
+    "GET /api/mercado/carteira": { status: 200, body: { endereco: "Zae1111111111111111111111111111111111111111", saldoSol: 0.5, abastecida: "tesouro", explorer: "https://solscan.io/x" } },
+    "POST /api/mercado/checkout": { status: 201, body: { compraId: "k".repeat(24), usd: 10, sol: 0.125, lamports: "125000000", expiraEm: "x" } },
+    [`POST /api/mercado/checkout/${"k".repeat(24)}/pagar`]: { status: 200, body: { assinatura: "s".repeat(88) } },
+    [`POST /api/mercado/checkout/${"k".repeat(24)}/confirmar`]: { status: 200, body: { status: "confirmada", explorer: "https://explorer.solana.com/tx/sss?cluster=devnet" } },
+  };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const metodo = init?.method ?? "GET";
+    chamadas.push({ url: String(url), metodo, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const r = rotas[`${metodo} ${url}`] ?? { status: 404, body: {} };
+    return { ok: r.status < 400, status: r.status, json: async () => r.body };
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("<Checkout />", () => {
+  it("carteira Zaeon: abre o checkout, paga, confirma na devnet e mostra o explorer", async () => {
+    const comprado = vi.fn();
+    render(<Checkout slug="contas" titulo="Contas na Solana" precoUsd={10} onComprado={comprado} onFechar={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    expect(await screen.findByText(/Pago na devnet/)).toBeTruthy();
+    const ordem = chamadas.filter((c) => c.metodo === "POST").map((c) => c.url.split("/").pop());
+    expect(ordem).toEqual(["checkout", "pagar", "confirmar"]);
+    expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ slug: "contas", carteira: "zaeon" });
+    expect((screen.getByRole("link", { name: /explorer/i }) as HTMLAnchorElement).href).toContain("cluster=devnet");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir curso" }));
+    expect(comprado).toHaveBeenCalled();
+  });
+  it("sem cotação (503) → a mensagem, nada pago", async () => {
+    rotas["POST /api/mercado/checkout"] = { status: 503, body: { error: "A cotação do SOL está indisponível agora — tente de novo em instantes.", code: "sem_cotacao" } };
+    render(<Checkout slug="contas" titulo="Contas" precoUsd={10} onComprado={() => {}} onFechar={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    expect(await screen.findByText(/cotação do SOL está indisponível/)).toBeTruthy();
+    expect(chamadas.some((c) => c.url.endsWith("/pagar"))).toBe(false);
+  });
+  it("já comprado → oferece abrir o curso direto", async () => {
+    rotas["GET /api/mercado/cursos/contas"] = { status: 200, body: { comprado: true, souAutor: false } };
+    render(<Checkout slug="contas" titulo="Contas" precoUsd={10} onComprado={() => {}} onFechar={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Abrir curso" })).toBeTruthy();
+  });
+});

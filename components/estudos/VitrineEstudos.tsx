@@ -37,6 +37,8 @@ import { estudoDoItem, marcarEstudoPendente } from "@/lib/estudos/desbloqueioEst
 import { abrirCurso, cursoIdDoItem } from "@/lib/forja/abrirCurso";
 import { EVT_ESTUDOS_CHAT } from "@/lib/chat/conversasNav";
 import PedidosVitrine, { usePedidosVitrine } from "@/components/pedidos/PedidosVitrine";
+import Checkout from "@/components/mercado/Checkout";
+import CursoComprado from "@/components/mercado/CursoComprado";
 import "./vitrine-card.css";
 import "./vitrine-claim.css";
 import "./vitrine-detalhes.css";
@@ -132,6 +134,9 @@ export default function VitrineEstudos() {
     const abrirDetalhes = (it: ItemVitrine, alvo: HTMLElement) => setDetalhe({ it, origem: alvo.getBoundingClientRect() });
     const [pastaAberta, setPastaAberta] = useState<ItemVitrine | null>(null);
     const [pesquisaAberta, setPesquisaAberta] = useState<ItemVitrine | null>(null);
+    // marketplace na devnet: o checkout do curso de autor e o curso comprado
+    const [checkout, setCheckout] = useState<ItemVitrine | null>(null);
+    const [cursoAberto, setCursoAberto] = useState<string | null>(null);
     const spinRef = useRef<HTMLDivElement>(null);
     const forjandoRef = useRef(false);
     const timersRef = useRef<number[]>([]);
@@ -251,6 +256,17 @@ export default function VitrineEstudos() {
                                                 {t("landing.vitrine.abrir_caderno", { defaultValue: "Abrir caderno" })}
                                             </Link>
                                         )}
+                                    />
+                                );
+                            }
+                            if (it.cursoAutor) {
+                                return (
+                                    <CartaVitrine
+                                        key={it.id}
+                                        it={it}
+                                        onClick={() => setCheckout(it)}
+                                        precoNode={<span><SolanaMark size={12} title="SOL" /> US$ {it.precoUsd ?? "—"} · devnet</span>}
+                                        acaoNode={<button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>}
                                     />
                                 );
                             }
@@ -386,6 +402,17 @@ export default function VitrineEstudos() {
             {pesquisaAberta && (
                 <PesquisaAberta key={pesquisaAberta.id} item={pesquisaAberta} cor={COR_RARIDADE[pesquisaAberta.raridade]} onFechar={() => setPesquisaAberta(null)} />
             )}
+            {checkout?.cursoAutor && (
+                <Checkout
+                    key={checkout.id}
+                    slug={checkout.cursoAutor.slug}
+                    titulo={checkout.titulo}
+                    precoUsd={checkout.precoUsd ?? 0}
+                    onComprado={() => { setCursoAberto(checkout.cursoAutor!.slug); setCheckout(null); }}
+                    onFechar={() => setCheckout(null)}
+                />
+            )}
+            {cursoAberto && <CursoComprado key={cursoAberto} slug={cursoAberto} onFechar={() => setCursoAberto(null)} />}
             {pastaAberta && (
                 <PastaPesquisa key={pastaAberta.id} item={pastaAberta} cor={COR_RARIDADE[pastaAberta.raridade]} onFechar={() => setPastaAberta(null)} />
             )}

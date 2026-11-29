@@ -43,7 +43,7 @@ export async function estadoParaPesquisa(db: DbCursoAutor, userId: string, pesqu
   const souAutor = p.contaId === userId;
   return {
     podeCriar: souAutor && !!p.seloVerificado && p.status === "publicada" && !curso,
-    curso: curso && (souAutor || curso.status === "publicado") ? { slug: curso.slug, status: curso.status } : null,
+    curso: curso && souAutor ? { slug: curso.slug, status: curso.status } : null,   // o botão "Editar curso" é só do autor
   };
 }
 
