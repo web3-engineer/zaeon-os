@@ -97,5 +97,13 @@ export async function enviar(url: string, semente: Uint8Array, ins: readonly Ins
   const tx = transacaoAssinada(semente, value.blockhash, ins);
   return rpc<string>(url, "sendTransaction", [tx.base64, { encoding: "base64", preflightCommitment: "confirmed" }]);
 }
+/** a transação já na rede, lida em JSON (o que o marketplace confere: quem pagou, quanto pra quem, o memo) */
+export type TxParseada = {
+  meta: { err: unknown } | null;
+  transaction: { message: { accountKeys: { pubkey: string; signer: boolean }[]; instructions: unknown[] } };
+};
+/** null = ainda não chegou (ou é de outra rede) */
+export const buscarTransacao = (url: string, assinatura: string) =>
+  rpc<TxParseada | null>(url, "getTransaction", [assinatura, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]);
 /** o faucet da devnet (limitado por eles — pode recusar) */
 export const pedirAirdrop = (url: string, endereco: string, sol: number) => rpc<string>(url, "requestAirdrop", [endereco, Math.round(sol * LAMPORTS)]);

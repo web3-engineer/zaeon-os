@@ -1726,10 +1726,58 @@ model Cofre {
   posicoes       Json
   saldoRede      Float    @default(0)
   ultimaRodada   DateTime?
+  abastecidoEm   DateTime? // marketplace na devnet: o tesouro já mandou o SOL de teste (uma vez só)
   criadoEm       DateTime @default(now())
   atualizadoEm   DateTime @updatedAt
 
   @@map("cofres")
+}
+
+// Marketplace na devnet (28/11/2026): o CURSO que um autor verificado montou a partir do estudo com selo dele. Os
+// módulos ficam no formato do Solana Basics ({ modulos: [{ titulo, estudo, prova[] }] }); a prova é corrigida pelo
+// servidor (cursoId "autor:<id>"). Um curso por estudo.
+model CursoAutor {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  autorId      String   @db.ObjectId
+  pesquisaId   String   @unique @db.ObjectId
+  slug         String   @unique
+  titulo       String
+  resumo       String   @default("")
+  cursoId      String   // a trilha do selo (o tema em que o autor é verificado)
+  precoUsd     Float
+  modulos      Json
+  status       String   @default("rascunho") // rascunho | publicado
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([status])
+  @@map("cursos_autor")
+}
+
+// a COMPRA de um curso na devnet: o checkout (cotação travada 10 min) e a transação que pagou (90% autor, 10% Zaeon,
+// memo zaeon:compra:<id>) — só vira "confirmada" depois que o servidor leu a transação na rede
+model Compra {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  cursoAutorId  String    @db.ObjectId
+  status        String    // pendente | confirmada | expirada
+  carteira      String    // zaeon | externa | cloak
+  pagador       String
+  autorEndereco String
+  tesouro       String
+  lamportsTotal BigInt
+  lamportsAutor BigInt
+  lamportsZaeon BigInt
+  solUsd        Float
+  precoUsd      Float
+  assinatura    String?
+  expiraEm      DateTime
+  confirmadaEm  DateTime?
+  criadoEm      DateTime  @default(now())
+
+  @@index([userId, cursoAutorId, status])
+  @@index([assinatura])
+  @@map("compras")
 }
 
 // cada OPERAÇÃO do cofre (compra, venda, depósito, saque): quem decidiu, a que preço, por quê e a ASSINATURA da
