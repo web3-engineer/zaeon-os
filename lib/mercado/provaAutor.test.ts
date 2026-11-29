@@ -12,7 +12,7 @@ const db = (compras: number, status = "publicado") => ({
 describe("licoesDoCursoComprado", () => {
   it("comprado → as lições (mod:0..2) e o id da trilha autor:<id>", async () => {
     const r: any = await licoesDoCursoComprado(db(1), U, `autor:${ID}`);
-    expect(r).toMatchObject({ ok: true, cursoId: `autor:${ID}`, titulo: "Contas" });
+    expect(r).toMatchObject({ ok: true, cursoId: `autor:${ID}`, titulo: "Curso de autor: Contas" });
     expect(Object.keys(r.licoesPorNo)).toEqual(["mod:0", "mod:1", "mod:2"]);
   });
   it("não comprado / autor / rascunho / id ruim", async () => {

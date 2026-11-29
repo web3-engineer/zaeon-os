@@ -2,9 +2,13 @@
  * lib/mercado/compra.ts — o CHECKOUT e a COMPRA de um curso na devnet (banco e efeitos por parâmetro).
  *   abrirCheckout: a cotação do momento vira lamports (travada 10 min); 90% autor / 10% Zaeon; reaproveita o checkout
  *                  aberto igual; pra Phantom devolve a MENSAGEM pronta (a carteira dela paga e assina);
- *   pagarComZaeon: o servidor assina com a carteira Zaeon da pessoa;
+ *   pagarComZaeon: o servidor assina com a carteira Zaeon da pessoa. A transação é ASSINADA antes de sair e a
+ *                  assinatura é gravada (condicional) ANTES do envio: clicar de novo, outra aba ou um timeout que na
+ *                  verdade entrou devolvem a MESMA assinatura — nunca uma segunda cobrança. Não paga checkout vencido nem
+ *                  curso que a pessoa já tem;
  *   confirmarCompra: lê a transação na rede (lib/mercado/verificar) — só então "confirmada". Pago depois dos 10 min
- *                  com a transação certa confirma igual (o dinheiro saiu). Gravação CONDICIONAL; assinatura não se reusa.
+ *                  com a transação certa confirma igual (o dinheiro saiu). A assinatura que ainda não apareceu fica
+ *                  GUARDADA na compra, e o próximo checkout dessa pessoa nesse curso confere ela antes de cobrar de novo.
  */
 import { base58, montarMensagem, type Instrucao, type TxParseada } from "@/lib/solana/devnetTx";
 import { enderecoValido } from "@/lib/cyber/carteira";
@@ -17,7 +21,13 @@ export type CursoAVenda = { id: string; slug: string; autorId: string; precoUsd:
 export type LinhaCompra = {
   id: string; userId: string; cursoAutorId: string; status: string; carteira: string; pagador: string; autorEndereco: string; tesouro: string;
   lamportsTotal?: bigint; lamportsAutor: bigint; lamportsZaeon: bigint; solUsd?: number; precoUsd?: number; assinatura: string | null; expiraEm: Date;
+  pagaEm?: Date | null;
 };
+
+/** a transação já assinada (a assinatura existe antes de sair) e o envio */
+export type Preparada = { assinatura: string; transmitir: () => Promise<void> };
+/** quanto esperar uma transação enviada aparecer antes de considerar que ela não entrou (o blockhash vence em ~1 min) */
+export const ESPERA_TX_MS = 2 * 60_000;
 
 export type DbCompra = {
   cursoAutor: { findUnique(a: { where: { slug: string } }): Promise<CursoAVenda | null> };
@@ -45,13 +55,22 @@ export type ErroCheckout = "nao_existe" | "ja_comprado" | "proprio" | "sem_cotac
 export async function abrirCheckout(
   db: DbCompra,
   e: { userId: string; slug: string; carteira: "zaeon" | "externa"; enderecoExterno?: string; agora?: Date },
-  deps: { cotar: () => Promise<{ solUsd: number } | null>; carteiraDe: (userId: string) => Promise<{ endereco: string }>; tesouro: string; blockhash: () => Promise<string> },
+  deps: {
+    cotar: () => Promise<{ solUsd: number } | null>; carteiraDe: (userId: string) => Promise<{ endereco: string }>; tesouro: string; blockhash: () => Promise<string>;
+    buscar: (assinatura: string) => Promise<TxParseada | null>;
+  },
 ): Promise<Checkout | { ok: false; code: ErroCheckout }> {
   const agora = e.agora ?? new Date();
   const curso = await db.cursoAutor.findUnique({ where: { slug: e.slug } });
   if (!curso || curso.status !== "publicado") return { ok: false, code: "nao_existe" };
   if (curso.autorId === e.userId) return { ok: false, code: "proprio" };
   if (await comprou(db, e.userId, curso.id)) return { ok: false, code: "ja_comprado" };
+  // um pagamento que já saiu e não foi confirmado (a aba fechou, a devnet demorou): confere ANTES de cobrar de novo
+  const enviada = await db.compra.findFirst({ where: { userId: e.userId, cursoAutorId: curso.id, status: "pendente", assinatura: { not: null } } });
+  if (enviada?.assinatura) {
+    const r = await confirmarCompra(db, { userId: e.userId, compraId: enviada.id, assinatura: enviada.assinatura, agora }, { buscar: deps.buscar }).catch(() => null);
+    if (r?.ok) return { ok: false, code: "ja_comprado" };
+  }
   if (e.carteira === "externa" && !enderecoValido(e.enderecoExterno)) return { ok: false, code: "endereco_invalido" };
   const pagador = e.carteira === "externa" ? e.enderecoExterno! : (await deps.carteiraDe(e.userId)).endereco;
 
@@ -82,19 +101,46 @@ const SEM_SALDO = /insufficient|no record of a prior credit|debit an account/i;
 
 export async function pagarComZaeon(
   db: DbCompra,
-  e: { userId: string; compraId: string },
-  deps: { semente: (userId: string) => Promise<Uint8Array>; enviar: (semente: Uint8Array, ins: readonly Instrucao[]) => Promise<string> },
-): Promise<{ ok: true; assinatura: string } | { ok: false; code: "nao_existe" | "nao_e_zaeon" | "saldo" | "rede" }> {
+  e: { userId: string; compraId: string; agora?: Date },
+  deps: {
+    semente: (userId: string) => Promise<Uint8Array>;
+    preparar: (semente: Uint8Array, ins: readonly Instrucao[]) => Promise<Preparada>;
+    buscar: (assinatura: string) => Promise<TxParseada | null>;
+  },
+): Promise<{ ok: true; assinatura: string } | { ok: false; code: "nao_existe" | "nao_e_zaeon" | "saldo" | "rede" | "ja_comprado" | "expirado" }> {
+  const agora = e.agora ?? new Date();
   const c = await db.compra.findFirst({ where: { id: e.compraId, userId: e.userId } });
   if (!c) return { ok: false, code: "nao_existe" };
   if (c.carteira !== "zaeon") return { ok: false, code: "nao_e_zaeon" };
   if (c.status === "confirmada" && c.assinatura) return { ok: true, assinatura: c.assinatura };
+  if (await comprou(db, e.userId, c.cursoAutorId)) return { ok: false, code: "ja_comprado" };
+  if (c.assinatura) {
+    // já saiu uma: ela entrou, ou ainda pode entrar → a MESMA; sumiu de vez (blockhash vencido) → libera um envio novo
+    const tx = await deps.buscar(c.assinatura).catch(() => null);
+    const recente = !!c.pagaEm && agora.getTime() - new Date(c.pagaEm).getTime() < ESPERA_TX_MS;
+    if (tx || recente) return { ok: true, assinatura: c.assinatura };
+    await db.compra.updateMany({ where: { id: c.id, status: "pendente", assinatura: c.assinatura }, data: { assinatura: null, pagaEm: null } });
+  }
+  if (agora.getTime() > new Date(c.expiraEm).getTime()) {
+    await db.compra.updateMany({ where: { id: c.id, status: "pendente", assinatura: null }, data: { status: "expirada" } });
+    return { ok: false, code: "expirado" };
+  }
+  const prep = await deps.preparar(await deps.semente(e.userId), instrucoesDaCompra(c));
+  const pegou = await db.compra.updateMany({ where: { id: c.id, status: "pendente", assinatura: null }, data: { assinatura: prep.assinatura, pagaEm: agora } });
+  if (!pegou.count) {
+    const outra = await db.compra.findFirst({ where: { id: c.id } });   // outra aba enviou primeiro
+    return outra?.assinatura ? { ok: true, assinatura: outra.assinatura } : { ok: false, code: "rede" };
+  }
   try {
-    const assinatura = await deps.enviar(await deps.semente(e.userId), instrucoesDaCompra(c));
-    await db.compra.updateMany({ where: { id: c.id, status: "pendente" }, data: { assinatura } });
-    return { ok: true, assinatura };
+    await prep.transmitir();
+    return { ok: true, assinatura: prep.assinatura };
   } catch (err) {
-    return { ok: false, code: SEM_SALDO.test(String((err as Error)?.message)) ? "saldo" : "rede" };
+    if (SEM_SALDO.test(String((err as Error)?.message))) {
+      // recusada na simulação: não saiu nada → libera
+      await db.compra.updateMany({ where: { id: c.id, assinatura: prep.assinatura }, data: { assinatura: null, pagaEm: null } });
+      return { ok: false, code: "saldo" };
+    }
+    return { ok: false, code: "rede" };   // pode ter entrado: a assinatura fica, o próximo clique confere
   }
 }
 
@@ -109,6 +155,11 @@ export async function confirmarCompra(
   if (c.status === "confirmada") return { ok: true, status: "confirmada" };
   if (await db.compra.findFirst({ where: { assinatura: e.assinatura, id: { not: c.id } } })) return { ok: false, code: "assinatura_usada" };
   const tx = await deps.buscar(e.assinatura);
+  if (!tx) {
+    // ainda não apareceu: GUARDA a assinatura (a Phantom só existe no navegador) pro próximo checkout conferir
+    await db.compra.updateMany({ where: { id: c.id, status: "pendente", assinatura: null }, data: { assinatura: e.assinatura, pagaEm: agora } });
+    return { ok: false, code: "nao_encontrada" };
+  }
   const v = verificarPagamento(tx, { pagador: c.pagador, autor: c.autorEndereco, tesouro: c.tesouro, lamportsAutor: BigInt(c.lamportsAutor), lamportsZaeon: BigInt(c.lamportsZaeon), memo: memoDaCompra(c.id) });
   if (v !== "ok") return { ok: false, code: v };
   if (await comprou(db, e.userId, c.cursoAutorId)) return { ok: false, code: "ja_comprado" };

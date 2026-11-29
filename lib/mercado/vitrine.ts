@@ -16,7 +16,7 @@ export function cursoAutorParaUI(c: CursoAutorCard, autorNome: string): ItemVitr
     tipo: "curso", execucao: "dyom", modelo: "livro", autor: autorNome, raridade: "rara", profundidade: 50,
     preco: 0, precoUsd: c.precoUsd, fracoes: { total: 1, vendidas: 0 },
     selos: { supervisionado: false, linksOk: true, codigoPrivado: false, autorVerificado: trilha },
-    entrega: [`${n} módulos com prova`, "credencial na Solana (devnet)"],
+    entrega: [`${n} módulos com prova`, "credencial de conclusão na Solana"],
     tags: ["curso", "devnet", "autor verificado"],
     cursoAutor: { slug: c.slug },
   };

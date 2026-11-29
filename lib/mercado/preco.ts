@@ -24,4 +24,12 @@ export function dividir(total: bigint): { autor: bigint; zaeon: bigint } {
   return { autor, zaeon: total - autor };
 }
 
+/** cotação que pode travar um preço: ao vivo, ou do cache com até 5 min (o CoinGecko caiu há pouco); mais velha → null */
+export const IDADE_MAX_COTACAO_MS = 5 * 60_000;
+export function cotacaoUsavel(c: { solUsd: number; em: number; fonte: string } | null, agora = Date.now()): { solUsd: number } | null {
+  if (!c || !(c.solUsd > 0)) return null;
+  if (c.fonte !== "coingecko" && agora - c.em > IDADE_MAX_COTACAO_MS) return null;
+  return { solUsd: c.solUsd };
+}
+
 export const memoDaCompra = (id: string): string => `zaeon:compra:${id}`;

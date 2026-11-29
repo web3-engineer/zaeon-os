@@ -1770,7 +1770,8 @@ model Compra {
   lamportsZaeon BigInt
   solUsd        Float
   precoUsd      Float
-  assinatura    String?
+  assinatura    String?   // gravada ANTES do envio (carteira Zaeon) ou quando a Phantom devolve — nunca se perde
+  pagaEm        DateTime? // quando a assinatura saiu (pra saber se ela ainda pode aparecer na rede)
   expiraEm      DateTime
   confirmadaEm  DateTime?
   criadoEm      DateTime  @default(now())

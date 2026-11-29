@@ -27,3 +27,15 @@ describe("verificarPagamento", () => {
   it("10% da Zaeon faltando → valor_errado", () => expect(verificarPagamento(txDe({ zaeon: 0 }), esperado)).toBe("valor_errado"));
   it("memo de outra compra → memo_errado", () => expect(verificarPagamento(txDe({ memo: "zaeon:compra:outra" }), esperado)).toBe("memo_errado"));
 });
+
+describe("revisão · uma transação, uma compra", () => {
+  const base = txDe();
+  const comMemos = (...memos: string[]) => ({ ...base, transaction: { message: { ...base.transaction.message, instructions: [...base.transaction.message.instructions.slice(0, 2), ...memos.map((m) => ({ program: "spl-memo", parsed: m }))] } } });
+  it("dois memos (duas compras na mesma transação) → memo_errado", () => {
+    expect(verificarPagamento(comMemos("zaeon:compra:abc", "zaeon:compra:outra") as any, esperado)).toBe("memo_errado");
+  });
+  it("um memo com dois ids → memo_errado; só espaços em volta → ok", () => {
+    expect(verificarPagamento(comMemos("zaeon:compra:abc zaeon:compra:outra") as any, esperado)).toBe("memo_errado");
+    expect(verificarPagamento(comMemos("  zaeon:compra:abc ") as any, esperado)).toBe("ok");
+  });
+});

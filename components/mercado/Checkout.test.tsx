@@ -50,3 +50,20 @@ describe("<Checkout />", () => {
     expect(await screen.findByRole("button", { name: "Abrir curso" })).toBeTruthy();
   });
 });
+
+describe("revisão · a devnet demorou", () => {
+  it("não achou ainda → guarda a assinatura e oferece 'Verificar de novo' (sem pagar de novo)", async () => {
+    const conf = `POST /api/mercado/checkout/${"k".repeat(24)}/confirmar`;
+    rotas[conf] = { status: 422, body: { code: "nao_encontrada", error: "Ainda não achei esse pagamento na devnet." } };
+    render(<Checkout slug="contas" titulo="Contas" precoUsd={10} onComprado={() => {}} onFechar={() => {}} esperaMs={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    const de_novo = await screen.findByRole("button", { name: "Verificar de novo" });
+    const pagos = () => chamadas.filter((c) => c.url.endsWith("/pagar")).length;
+    expect(pagos()).toBe(1);
+    rotas[conf] = { status: 200, body: { status: "confirmada", explorer: "https://explorer.solana.com/tx/sss?cluster=devnet" } };
+    fireEvent.click(de_novo);
+    expect(await screen.findByText(/Pago na devnet/)).toBeTruthy();
+    expect(pagos()).toBe(1);
+    expect(chamadas.filter((c) => c.url.endsWith("/confirmar")).at(-1)!.body).toEqual({ assinatura: "s".repeat(88) });
+  });
+});

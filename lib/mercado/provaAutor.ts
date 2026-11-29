@@ -23,5 +23,5 @@ export async function licoesDoCursoComprado(
   if (!(await db.compra.count({ where: { userId, cursoAutorId: c.id, status: "confirmada" } }))) return { ok: false, code: "nao_comprado" };
   const v = validarModulos(c.modulos);
   if (!v.ok) return { ok: false, code: "nao_existe" };
-  return { ok: true, cursoId, titulo: c.titulo, licoesPorNo: licoesDoCursoAutor({ titulo: c.titulo, resumo: c.resumo, modulos: v.modulos }) };
+  return { ok: true, cursoId, titulo: `Curso de autor: ${c.titulo}`, licoesPorNo: licoesDoCursoAutor({ titulo: c.titulo, resumo: c.resumo, modulos: v.modulos }) };
 }

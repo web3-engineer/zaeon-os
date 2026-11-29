@@ -38,7 +38,8 @@ export async function POST(req: Request) {
   if (!deps.tesouro) return NextResponse.json({ error: MSG_CHECKOUT.sem_tesouro, code: "sem_tesouro" }, { status: 503 });
   const r = await abrirCheckout(prisma as unknown as DbCompra, {
     userId: uid, slug, carteira, ...(carteira === "externa" ? { enderecoExterno: typeof b.endereco === "string" ? b.endereco : "" } : {}),
-  }, { ...deps, tesouro: deps.tesouro });
+  }, { ...deps, tesouro: deps.tesouro }).catch(() => null);
+  if (!r) return NextResponse.json({ error: "A devnet ou o banco não responderam agora — tente de novo.", code: "rede" }, { status: 503 });
   if (r.ok) { const { ok: _ok, ...corpo } = r; return NextResponse.json(corpo, { status: 201 }); }
   return NextResponse.json({ error: MSG_CHECKOUT[r.code], code: r.code }, { status: STATUS[r.code] });
 }

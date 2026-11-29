@@ -9,6 +9,11 @@ const PAG = "Pag1111111111111111111111111111111111111111", AUT = novaChave().end
 const EXT = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
 const agora = new Date("2026-11-28T12:00:00Z");
 let st: any;
+/** a transação assinada ANTES de enviar (a assinatura já existe); `erro` = o envio falha */
+const preparar = (erro?: Error, assinatura = "sig1") => {
+  const transmitir = vi.fn(async () => { if (erro) throw erro; });
+  return { fn: vi.fn(async () => ({ assinatura, transmitir })), transmitir };
+};
 const casa = (r: any, w: any) => Object.entries(w).every(([k, v]: any) => {
   if (v && typeof v === "object" && !(v instanceof Date)) {
     if ("in" in v) return v.in.includes(r[k]);
@@ -31,6 +36,7 @@ const deps = (over: any = {}) => ({
   carteiraDe: async (uid: string) => ({ endereco: uid === AUTOR ? AUT : PAG }),
   tesouro: TES,
   blockhash: async () => base58(new Uint8Array(32).fill(7)),
+  buscar: async () => null,
   ...over,
 });
 
@@ -75,9 +81,9 @@ describe("pagarComZaeon + confirmarCompra", () => {
   const abrir = async () => (await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, deps()) as any).compraId as string;
   it("a carteira Zaeon assina 90/10 + memo; a rede confere → confirmada e o curso é dele", async () => {
     const id = await abrir();
-    const enviar = vi.fn(async () => "sig1");
-    expect(await pagarComZaeon(db(), { userId: U, compraId: id }, { semente: async () => new Uint8Array(32), enviar })).toEqual({ ok: true, assinatura: "sig1" });
-    expect((enviar.mock.calls[0] as any)[1]).toEqual([
+    const prep = preparar();
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: prep.fn, buscar: async () => null })).toEqual({ ok: true, assinatura: "sig1" });
+    expect((prep.fn.mock.calls[0] as any)[1]).toEqual([
       { transferir: { para: AUT, lamports: 112_500_000n } }, { transferir: { para: TES, lamports: 12_500_000n } }, { memo: `zaeon:compra:${id}` },
     ]);
     const r = await confirmarCompra(db(), { userId: U, compraId: id, assinatura: "sig1", agora }, { buscar: async () => txDe({ memo: `zaeon:compra:${id}`, aut: AUT, tes: TES }) });
@@ -86,8 +92,11 @@ describe("pagarComZaeon + confirmarCompra", () => {
   });
   it("sem SOL de teste → saldo; outra falha → rede", async () => {
     const id = await abrir();
-    expect(await pagarComZaeon(db(), { userId: U, compraId: id }, { semente: async () => new Uint8Array(32), enviar: async () => { throw new Error("Attempt to debit an account but found no record of a prior credit."); } })).toEqual({ ok: false, code: "saldo" });
-    expect(await pagarComZaeon(db(), { userId: U, compraId: id }, { semente: async () => new Uint8Array(32), enviar: async () => { throw new Error("timeout"); } })).toEqual({ ok: false, code: "rede" });
+    const semSaldo = preparar(new Error("Attempt to debit an account but found no record of a prior credit."));
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: semSaldo.fn, buscar: async () => null })).toEqual({ ok: false, code: "saldo" });
+    expect(st.compras[0].assinatura).toBeNull();
+    const caiu = preparar(new Error("timeout"));
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: caiu.fn, buscar: async () => null })).toEqual({ ok: false, code: "rede" });
   });
   it("a Phantom em outra rede: não achou na devnet → nao_encontrada (continua pendente)", async () => {
     const id = await abrir();
@@ -110,5 +119,56 @@ describe("pagarComZaeon + confirmarCompra", () => {
   it("de outra pessoa → nao_existe", async () => {
     const id = await abrir();
     expect(await confirmarCompra(db(), { userId: AUTOR, compraId: id, assinatura: "s", agora }, { buscar: async () => null })).toEqual({ ok: false, code: "nao_existe" });
+  });
+});
+
+describe("revisão · pagar não cobra duas vezes nem perde a compra", () => {
+  const abrir = async (o: any = {}) => (await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora }, deps(o)) as any).compraId as string;
+  const sem = async () => new Uint8Array(32);
+  it("clicar em pagar de novo (ou outra aba) → não envia outra transação", async () => {
+    const id = await abrir();
+    const p = preparar();
+    await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: sem, preparar: p.fn, buscar: async () => null });
+    const p2 = preparar(undefined, "sig2");
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora: new Date(agora.getTime() + 20_000) }, { semente: sem, preparar: p2.fn, buscar: async () => null })).toEqual({ ok: true, assinatura: "sig1" });
+    expect(p2.transmitir).not.toHaveBeenCalled();
+  });
+  it("o envio deu timeout mas a transação entrou → pagar de novo devolve a MESMA assinatura", async () => {
+    const id = await abrir();
+    await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: sem, preparar: preparar(new Error("timeout")).fn, buscar: async () => null });
+    const p2 = preparar(undefined, "sig2");
+    const r = await pagarComZaeon(db(), { userId: U, compraId: id, agora: new Date(agora.getTime() + 5 * 60_000) }, { semente: sem, preparar: p2.fn, buscar: async () => txDe({ memo: `zaeon:compra:${id}`, aut: AUT, tes: TES }) as any });
+    expect(r).toEqual({ ok: true, assinatura: "sig1" });
+    expect(p2.transmitir).not.toHaveBeenCalled();
+  });
+  it("já comprou por outro caminho → ja_comprado, nada enviado", async () => {
+    const id = await abrir();
+    st.compras.push({ id: "k9", userId: U, cursoAutorId: C, status: "confirmada" });
+    const p = preparar();
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: sem, preparar: p.fn, buscar: async () => null })).toEqual({ ok: false, code: "ja_comprado" });
+    expect(p.transmitir).not.toHaveBeenCalled();
+  });
+  it("checkout vencido (cotação de mais de 10 min) → expirado, nada enviado", async () => {
+    const id = await abrir();
+    const p = preparar();
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora: new Date(agora.getTime() + 11 * 60_000) }, { semente: sem, preparar: p.fn, buscar: async () => null })).toEqual({ ok: false, code: "expirado" });
+    expect(st.compras[0].status).toBe("expirada");
+    expect(p.transmitir).not.toHaveBeenCalled();
+  });
+  it("Phantom: a assinatura que ainda não apareceu fica GUARDADA; reabrir o checkout depois confirma a compra", async () => {
+    const id = (await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "externa", enderecoExterno: EXT, agora }, deps()) as any).compraId;
+    expect(await confirmarCompra(db(), { userId: U, compraId: id, assinatura: "sigP", agora }, { buscar: async () => null })).toEqual({ ok: false, code: "nao_encontrada" });
+    expect(st.compras[0].assinatura).toBe("sigP");
+    const tx = { ...txDe({ memo: `zaeon:compra:${id}`, aut: AUT, tes: TES }) } as any;
+    tx.transaction.message.accountKeys[0].pubkey = EXT; tx.transaction.message.instructions.forEach((i: any) => { if (i.parsed?.info) i.parsed.info.source = EXT; });
+    const r = await abrirCheckout(db(), { userId: U, slug: "contas-na-solana", carteira: "zaeon", agora: new Date(agora.getTime() + 60 * 60_000) }, deps({ buscar: async () => tx }));
+    expect(r).toEqual({ ok: false, code: "ja_comprado" });
+    expect(st.compras[0].status).toBe("confirmada");
+  });
+  it("a transação de uma compra não confirma outra (o memo é de uma só)", async () => {
+    const a = await abrir();
+    st.cursos.push({ id: "c2", slug: "outro", autorId: AUTOR, precoUsd: 10, status: "publicado", titulo: "Outro" });
+    const b = (await abrirCheckout(db(), { userId: U, slug: "outro", carteira: "zaeon", agora }, deps()) as any).compraId;
+    expect(await confirmarCompra(db(), { userId: U, compraId: b, assinatura: "sA", agora }, { buscar: async () => txDe({ memo: `zaeon:compra:${a}`, aut: AUT, tes: TES }) as any })).toEqual({ ok: false, code: "memo_errado" });
   });
 });

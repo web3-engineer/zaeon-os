@@ -14,7 +14,9 @@ const MSG = {
   nao_existe: ["Checkout não encontrado.", 404],
   nao_e_zaeon: ["Este checkout é de outra carteira.", 409],
   saldo: ["Sua carteira Zaeon está sem SOL de teste. Abra a carteira de novo para abastecer, ou pague com a Phantom.", 402],
-  rede: ["A devnet não respondeu agora — tente de novo.", 503],
+  rede: ["A devnet não respondeu agora. Se o pagamento saiu, ele aparece em instantes — tente de novo.", 503],
+  ja_comprado: ["Você já tem este curso.", 409],
+  expirado: ["A cotação deste checkout venceu (10 min). Abra o checkout de novo.", 410],
 } as const;
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -24,7 +26,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!isObjectId(params.id)) return NextResponse.json({ error: "id inválido" }, { status: 400 });
   const rl = await guard(req, "mercado-pagar", "ai-light");
   if (!rl.ok) return rl.response;
-  const r = await pagarComZaeon(prisma as unknown as DbCompra, { userId: uid, compraId: params.id }, await depsCheckoutReais());
+  let r: Awaited<ReturnType<typeof pagarComZaeon>>;
+  try {
+    r = await pagarComZaeon(prisma as unknown as DbCompra, { userId: uid, compraId: params.id }, await depsCheckoutReais());
+  } catch {
+    r = { ok: false, code: "rede" };
+  }
   if (r.ok) return NextResponse.json({ assinatura: r.assinatura });
   const [error, status] = MSG[r.code];
   return NextResponse.json({ error, code: r.code }, { status });

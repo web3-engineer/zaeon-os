@@ -10,6 +10,6 @@ describe("cursoAutorParaUI", () => {
       id: "curso-autor-contas", tipo: "curso", titulo: "Contas na Solana", subtitulo: "Do zero", autor: "Ana", preco: 0, precoUsd: 7,
       cursoAutor: { slug: "contas" }, selos: { autorVerificado: "Solana Blockchain Basics" },
     });
-    expect(it_.entrega).toEqual(["3 módulos com prova", "credencial na Solana (devnet)"]);
+    expect(it_.entrega).toEqual(["3 módulos com prova", "credencial de conclusão na Solana"]);
   });
 });

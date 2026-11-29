@@ -10,7 +10,7 @@ import { assinarEEnviar, conectar, provedorSolana } from "./phantom";
 import "./mercado.css";
 
 type Carteira = { endereco: string; saldoSol: number; abastecida: string; explorer: string };
-type Props = { slug: string; titulo: string; precoUsd: number; onComprado: () => void; onFechar: () => void };
+type Props = { slug: string; titulo: string; precoUsd: number; onComprado: () => void; onFechar: () => void; /** intervalo entre as conferências (teste: 0) */ esperaMs?: number };
 
 const curto = (s: string) => (s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s);
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -21,13 +21,17 @@ async function json(url: string, init?: RequestInit): Promise<{ ok: boolean; sta
 }
 const post = (url: string, body: unknown) => json(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar }: Props) {
+/** a devnet ainda não mostrou a transação: a assinatura fica aqui (e no servidor) pra conferir de novo, sem pagar de novo */
+class AindaNaoApareceu extends Error {}
+
+export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar, esperaMs = 2_000 }: Props) {
   const [carteira, setCarteira] = useState<Carteira | null>(null);
   const [jaTem, setJaTem] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pago, setPago] = useState<{ explorer: string } | null>(null);
   const [sol, setSol] = useState<number | null>(null);
+  const [pendente, setPendente] = useState<{ compraId: string; assinatura: string } | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -38,13 +42,21 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar 
 
   /** a devnet leva uns segundos pra "confirmar": tenta de novo enquanto não acha */
   async function confirmar(compraId: string, assinatura: string) {
-    for (let i = 0; i < 8; i++) {
+    const TENTATIVAS = 15;
+    for (let i = 0; i < TENTATIVAS; i++) {
       const r = await post(`/api/mercado/checkout/${compraId}/confirmar`, { assinatura });
-      if (r.ok) return r.body as { explorer: string };
-      if (r.body?.code !== "nao_encontrada" || i === 7) throw new Error(r.body?.error ?? "Não consegui confirmar o pagamento.");
-      await espera(2_000);
+      if (r.ok) { setPendente(null); return r.body as { explorer: string }; }
+      if (r.body?.code !== "nao_encontrada") throw new Error(r.body?.error ?? "Não consegui confirmar o pagamento.");
+      if (i < TENTATIVAS - 1) await espera(esperaMs);
     }
-    throw new Error("Não consegui confirmar o pagamento.");
+    setPendente({ compraId, assinatura });
+    throw new AindaNaoApareceu("O pagamento saiu, mas a devnet ainda não mostrou. Ele não se perde: verifique de novo em instantes.");
+  }
+
+  async function verificarDeNovo() {
+    if (!pendente) return;
+    setErro(null); setOcupado("Conferindo na devnet…");
+    try { setPago(await confirmar(pendente.compraId, pendente.assinatura)); } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }
 
   async function pagarZaeon() {
@@ -115,8 +127,14 @@ export default function Checkout({ slug, titulo, precoUsd, onComprado, onFechar 
               </div>
             )}
             <div className="mk-botoes">
-              <button type="button" className="mk-btn" disabled={!!ocupado} onClick={pagarZaeon}>Pagar com a carteira Zaeon</button>
-              <button type="button" className="mk-btn mk-sec" disabled={!!ocupado} onClick={pagarPhantom}>Pagar com a Phantom (devnet)</button>
+              {pendente ? (
+                <button type="button" className="mk-btn" disabled={!!ocupado} onClick={() => void verificarDeNovo()}>Verificar de novo</button>
+              ) : (
+                <>
+                  <button type="button" className="mk-btn" disabled={!!ocupado} onClick={pagarZaeon}>Pagar com a carteira Zaeon</button>
+                  <button type="button" className="mk-btn mk-sec" disabled={!!ocupado} onClick={pagarPhantom}>Pagar com a Phantom (devnet)</button>
+                </>
+              )}
             </div>
             {ocupado && <div className="mk-sub" style={{ marginTop: 10 }}>{ocupado}</div>}
           </>

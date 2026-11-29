@@ -52,7 +52,7 @@ export default function CursoComprado({ slug, onFechar }: { slug: string; onFech
           <>
             <div className="mk-rot">Curso de autor verificado em {curso.trilha} · {aprovados.length}/{curso.modulos.length} módulos</div>
             <h3 className="mk-titulo">{curso.titulo}</h3>
-            {completou && <div className="mk-ok">Curso concluído 🎉 Sua credencial está sendo emitida na Solana (devnet).</div>}
+            {completou && <div className="mk-ok">Curso concluído 🎉 Sua credencial de conclusão está sendo emitida na Solana.</div>}
             {curso.modulos.map((m) => {
               const feito = aprovados.includes(m.id);
               const c = correcao[m.id];

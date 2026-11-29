@@ -22,7 +22,7 @@ export const buscarNaDevnet = (assinatura: string) => buscarTransacao(rpcDevnet(
 
 /** o que o checkout precisa de verdade: cotação, carteiras Zaeon (pagador e autor), tesouro, blockhash, semente */
 export async function depsCheckoutReais() {
-  const [{ prisma }, { cotarSol }, { garantirCarteira, sementeDaCarteira }, { rpc, enviar }] = await Promise.all([
+  const [{ prisma }, { cotarSol }, { garantirCarteira, sementeDaCarteira }, { rpc, transacaoAssinada }] = await Promise.all([
     import("@/src/lib/prisma"), import("@/lib/solana/cotacao"), import("./carteira"), import("@/lib/solana/devnetTx"),
   ]);
   const db = prisma as unknown as import("./carteira").DbCarteira;
@@ -30,7 +30,7 @@ export async function depsCheckoutReais() {
   const t = tesouro();
   return {
     tesouro: t?.endereco ?? null,
-    cotar: async () => { const c = await cotarSol(); return c ? { solUsd: c.solUsd } : null; },
+    cotar: async () => (await import("./preco")).cotacaoUsavel(await cotarSol()),
     carteiraDe: (userId: string) => garantirCarteira(db, userId, depsCarteiraReais()),
     blockhash: async () => (await rpc<{ value: { blockhash: string } }>(url, "getLatestBlockhash", [{ commitment: "confirmed" }])).value.blockhash,
     semente: async (userId: string) => {
@@ -38,7 +38,12 @@ export async function depsCheckoutReais() {
       if (!c) throw new Error("sem carteira");
       return sementeDaCarteira(c, decryptToken);
     },
-    enviar: (semente: Uint8Array, ins: readonly import("@/lib/solana/devnetTx").Instrucao[]) => enviar(url, semente, ins),
+    /** assina ANTES de enviar: a assinatura já existe (e vai pro banco) antes da transação sair */
+    preparar: async (semente: Uint8Array, ins: readonly import("@/lib/solana/devnetTx").Instrucao[]) => {
+      const { value } = await rpc<{ value: { blockhash: string } }>(url, "getLatestBlockhash", [{ commitment: "confirmed" }]);
+      const tx = transacaoAssinada(semente, value.blockhash, ins);
+      return { assinatura: tx.assinatura, transmitir: async () => { await rpc<string>(url, "sendTransaction", [tx.base64, { encoding: "base64", preflightCommitment: "confirmed" }]); } };
+    },
     buscar: buscarNaDevnet,
   };
 }

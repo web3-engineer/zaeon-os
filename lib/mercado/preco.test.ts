@@ -22,3 +22,14 @@ describe("preço do curso", () => {
     expect(memoDaCompra("abc")).toBe("zaeon:compra:abc");
   });
 });
+
+describe("revisão · cotação velha não trava preço", () => {
+  it("ao vivo ou cache recente → usa; cache de mais de 5 min → null", async () => {
+    const { cotacaoUsavel } = await import("./preco");
+    const agora = Date.parse("2026-11-28T12:00:00Z");
+    expect(cotacaoUsavel({ solUsd: 80, em: agora - 30_000, fonte: "coingecko" }, agora)).toEqual({ solUsd: 80 });
+    expect(cotacaoUsavel({ solUsd: 80, em: agora - 4 * 60_000, fonte: "cache" }, agora)).toEqual({ solUsd: 80 });
+    expect(cotacaoUsavel({ solUsd: 80, em: agora - 6 * 60_000, fonte: "cache" }, agora)).toBeNull();
+    expect(cotacaoUsavel(null, agora)).toBeNull();
+  });
+});
