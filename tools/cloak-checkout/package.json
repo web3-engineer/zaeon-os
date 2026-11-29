@@ -1,0 +1,16 @@
+{
+  "name": "zaeon-cloak-checkout",
+  "private": true,
+  "description": "Checkout PRIVADO de um curso com a Cloak (Solana mainnet, dinheiro real). Ferramenta separada do app: dependências próprias.",
+  "type": "module",
+  "scripts": {
+    "checkout": "tsx checkout.ts"
+  },
+  "dependencies": {
+    "@cloak.dev/sdk": "0.2.14",
+    "@solana/kit": "8.3.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0"
+  }
+}

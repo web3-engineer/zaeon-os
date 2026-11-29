@@ -6,9 +6,9 @@
 import { NextResponse } from "next/server";
 import { questOn } from "@/lib/quest/ligada";
 import { publicacaoOn } from "@/lib/publicacao/ligada";
-import { mercadoOn, cloakOn } from "./ligada";
+import { mercadoOn } from "./ligada";
 
-export { mercadoOn, cloakOn };
+export { mercadoOn };
 
 export const mercadoCompleto = (): boolean => mercadoOn() && questOn() && publicacaoOn();
 
