@@ -141,7 +141,8 @@ export async function abrirCheckout(
   };
 }
 
-const SEM_SALDO = /insufficient|no record of a prior credit|debit an account/i;
+/** a rede recusou por falta de SOL — direto (System) ou dentro do programa (o System na CPI devolve o erro 0x1) */
+const SEM_SALDO = /insufficient|no record of a prior credit|debit an account|custom program error: 0x1\b/i;
 
 export async function pagarComZaeon(
   db: DbCompra,

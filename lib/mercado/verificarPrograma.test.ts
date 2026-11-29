@@ -51,6 +51,14 @@ describe("verificarPrograma", () => {
     expect(verificarPrograma(txCurso({ tes: outro }), esperado)).toBe("valor_errado");
     expect(verificarPrograma(txCurso({ autor: 112_499_999 }), esperado)).toBe("valor_errado");
   });
+  it("só contam as transferências internas DA chamada ao programa (não as de outra instrução da transação)", () => {
+    const t = txCurso();
+    const outra = { programId: novaChave().endereco, accounts: [PAG], data: "" };
+    t.transaction.message.instructions = [outra, t.transaction.message.instructions[0]];
+    expect(verificarPrograma(t, esperado)).toBe("valor_errado");   // as internas estão no índice 0 (a outra)
+    t.meta.innerInstructions[0].index = 1;
+    expect(verificarPrograma(t, esperado)).toBe("ok");
+  });
   it("sem chamada ao programa (só transferências, o caminho antigo) → memo_errado", () => {
     const t = txCurso(); t.transaction.message.instructions = [tr(AUT, 112_500_000), tr(TES, 12_500_000)];
     expect(verificarPrograma(t, esperado)).toBe("memo_errado");

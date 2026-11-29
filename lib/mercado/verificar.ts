@@ -43,7 +43,7 @@ export function verificarPagamento(
  * antigo (a transação existe, não falhou, o pagador é a 1ª conta e assina): UMA chamada ao programa, com o
  * discriminador do tipo e o id DESTA compra (senão `memo_errado` — o papel que o memo tinha) e total ≥ o do checkout;
  * as contas são as do checkout, inclusive o recibo PDA desta compra (`recibo_errado`); e as transferências INTERNAS do
- * pagador pagaram autor e tesouro pelo menos o esperado.
+ * pagador DENTRO dessa chamada pagaram autor e tesouro pelo menos o esperado.
  */
 export type VerificacaoPrograma = Verificacao | "recibo_errado";
 type InsPrograma = { programId?: string; accounts?: string[]; data?: string };
@@ -57,9 +57,10 @@ export function verificarPrograma(
   if (!tx.meta || tx.meta.err) return "falhou_na_rede";
   const contas = tx.transaction?.message?.accountKeys ?? [];
   if (contas[0]?.pubkey !== e.pagador || !contas[0]?.signer) return "pagador_errado";
-  const chamadas = ((tx.transaction?.message?.instructions ?? []) as InsPrograma[]).filter((i) => i.programId === e.programa);
-  if (chamadas.length !== 1) return "memo_errado";
-  const ch = chamadas[0];
+  const todas = (tx.transaction?.message?.instructions ?? []) as InsPrograma[];
+  const indices = todas.flatMap((i, n) => (i.programId === e.programa ? [n] : []));
+  if (indices.length !== 1) return "memo_errado";
+  const ch = todas[indices[0]];
   let d: Uint8Array;
   try { d = deBase58(ch.data ?? ""); } catch { return "memo_errado"; }
   const disc = discriminador(e.tipo === "curso" ? "comprar_curso" : "comprar_item");
@@ -72,7 +73,7 @@ export function verificarPrograma(
   if (recibo !== reciboDa(e.pagador, e.compraId, e.programa)) return "recibo_errado";
   // o que de fato saiu do pagador, por destino (as CPIs do programa aparecem como instruções internas)
   const recebido = new Map<string, bigint>();
-  const internas = (tx.meta.innerInstructions ?? []).flatMap((g) => (g.instructions ?? []) as InsInterna[]);
+  const internas = (tx.meta.innerInstructions ?? []).filter((g) => g.index === indices[0]).flatMap((g) => (g.instructions ?? []) as InsInterna[]);
   for (const i of internas) {
     const p = i.parsed;
     if (i.program === "system" && p?.type === "transfer" && p.info?.source === e.pagador && p.info.destination && typeof p.info.lamports === "number") {

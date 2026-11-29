@@ -104,6 +104,13 @@ describe("pagarComZaeon + confirmarCompra", () => {
     const semSaldo = preparar(new Error("Attempt to debit an account but found no record of a prior credit."));
     expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: semSaldo.fn, buscar: async () => null })).toEqual({ ok: false, code: "saldo" });
     expect(st.compras[0].assinatura).toBeNull();
+    // pelo programa, a falta de SOL vem do System dentro da CPI: "custom program error: 0x1"
+    const cpi = preparar(new Error("Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1"));
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: cpi.fn, buscar: async () => null })).toEqual({ ok: false, code: "saldo" });
+    expect(st.compras[0].assinatura).toBeNull();
+    const outroErro = preparar(new Error("custom program error: 0x1770"));
+    expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: outroErro.fn, buscar: async () => null })).toEqual({ ok: false, code: "rede" });
+    st.compras[0].assinatura = null; st.compras[0].pagaEm = null;
     const caiu = preparar(new Error("timeout"));
     expect(await pagarComZaeon(db(), { userId: U, compraId: id, agora }, { semente: async () => new Uint8Array(32), preparar: caiu.fn, buscar: async () => null })).toEqual({ ok: false, code: "rede" });
   });
@@ -226,7 +233,7 @@ describe("pelo PROGRAMA zaeon_mercado (MERCADO_PROGRAMA_ID ligado)", () => {
   const tr = (para: string, lamports: number) => ({ program: "system", parsed: { type: "transfer", info: { source: PAG, destination: para, lamports } } });
   const txCurso = (id: string) => ({
     meta: { err: null, innerInstructions: [{ index: 0, instructions: [tr(AUT, 112_500_000), tr(TP, 12_500_000)] }] },
-    transaction: { message: { accountKeys: [{ pubkey: PAG, signer: true }], instructions: [{ programId: PROG, accounts: [PAG, AUT, TP, reciboDa(id, PROG), PROGRAMA_SISTEMA], data: dadosB58("comprar_curso", id, 125_000_000n) }] } },
+    transaction: { message: { accountKeys: [{ pubkey: PAG, signer: true }], instructions: [{ programId: PROG, accounts: [PAG, AUT, TP, reciboDa(PAG, id, PROG), PROGRAMA_SISTEMA], data: dadosB58("comprar_curso", id, 125_000_000n) }] } },
   }) as any;
 
   it("o checkout nasce no programa (grava o endereço) e a carteira Zaeon paga com UMA chamada ao programa", async () => {
