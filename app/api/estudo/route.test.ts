@@ -4,6 +4,7 @@ vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
 vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
+vi.mock("@/lib/estudo/virar", () => ({ virarEstudo: (...a: any[]) => m.s.virarEstudo(...a) }));
 vi.mock("@/lib/estudo/convites", () => Object.fromEntries(["criarConviteEstudo","responderConviteEstudo","removerMembro","conviteDoUsuario"].map((k) => [k, (...a: any[]) => m.c[k](...a)])));
 beforeEach(() => { m.userId = "u1"; m.s = {}; m.c = {}; process.env.ESTUDO_ARTEFATO = "1"; });
 afterEach(() => { delete process.env.ESTUDO_ARTEFATO; });
@@ -39,5 +40,18 @@ describe("/api/estudo", () => {
     const { ErroArvore } = await import("@/lib/estudo/arvore");
     m.s.criarEstudo = vi.fn(async () => { throw new ErroArvore("invalida"); });
     expect((await POST(req("POST", { titulo: "x", arvore: "?" }))).status).toBe(400);
+  });
+  it("POST { deConversa }: vira estudo com o userId da sessão; 404/409/400", async () => {
+    m.s.virarEstudo = vi.fn(async () => ({ ok: true, id: "e5", rev: 0 }));
+    expect(await (await POST(req("POST", { deConversa: "s1", userId: "hacker" }))).json()).toEqual({ ok: true, id: "e5", rev: 0 });
+    expect(m.s.virarEstudo.mock.calls[0][1]).toEqual({ userId: "u1", scopeId: "s1" });
+    m.s.virarEstudo = vi.fn(async () => ({ ok: false, motivo: "nao_existe" }));
+    expect((await POST(req("POST", { deConversa: "s1" }))).status).toBe(404);
+    m.s.virarEstudo = vi.fn(async () => ({ ok: false, motivo: "conflito", estudoId: "e7" }));
+    const r = await POST(req("POST", { deConversa: "s1" }));
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ estudoId: "e7" });
+    expect((await POST(req("POST", { deConversa: "x".repeat(201) }))).status).toBe(400);
+    expect((await POST(req("POST", { deConversa: 5 }))).status).toBe(400);
   });
 });

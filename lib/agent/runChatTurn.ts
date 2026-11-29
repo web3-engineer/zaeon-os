@@ -492,6 +492,15 @@ export async function runChatTurn(
         if (videoDoc) out.answer = { ...out.answer, videoDoc };
       }
     }
+    // ESTUDO COMO ARTEFATO: "cria um estudo de X" / "põe isso em <lição>" — AGUARDADO (o cartão "Abrir o estudo" vai NESTA resposta).
+    if (userId && out.mode === "structured" && (await import("@/lib/estudo/flag")).estudoArtefatoOn()) {
+      const it = await import("@/lib/estudo/intencao");
+      if (it.pedeCriarEstudo(prompt) || it.pedeMoverPara(prompt)) {
+        const cs = await import("@/lib/estudo/chat-server");
+        const estudo = await cs.estudoDoChat({ userId, scopeId: typeof ac.cartolinaScopeId === "string" ? ac.cartolinaScopeId : null, prompt }, await cs.depsDeProducao(userId)).catch(() => null);
+        if (estudo) out.answer = { ...out.answer, estudo };
+      }
+    }
     // BLUEPRINT REA (engenharia reversa): "faz a engenharia reversa de X" / "como X funciona por dentro" cria o
     // blueprint da conversa — um MÓDULO próprio no chat (estilo REA: achados por proveniência + reconstrução).
     // AGUARDADO só o `iniciarRea` (cria o id, pra o card ir NESTA resposta); a composição corre em 2º plano.

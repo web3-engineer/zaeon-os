@@ -57,6 +57,13 @@ export function irPraAbaEstudos(aba: AbaEstudos): void {
   window.dispatchEvent(new CustomEvent<AbaEstudos>(EVT_ESTUDOS_IR, { detail: aba }));
 }
 
+/** O cartão "Abrir o estudo" do chat: avisa a vitrine qual estudo abrir e leva pra aba dos estudos. */
+export const EVT_ESTUDO_ABRIR = "zaeon:estudo:abrir";
+export function abrirEstudo(estudoId: string): void {
+  window.dispatchEvent(new CustomEvent(EVT_ESTUDO_ABRIR, { detail: { estudoId } }));
+  irPraAbaEstudos("feed");
+}
+
 /**
  * #845: no celular a faixa "Biblioteca" saiu da conversa (ficava entre a caixa e o teclado) e virou um item do Menu.
  * O pedido fica guardado até a conversa atender — ela pode ainda nem estar montada quando o Menu é tocado.
