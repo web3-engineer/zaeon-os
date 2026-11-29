@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ItemVitrine } from "@/lib/estudos/vitrine";
+import SeloAutor from "./SeloAutor";
 import { COR_PARTE, NOME_PARTE, arquivoDaParte, tamanhoParte, type Parte } from "@/lib/estudos/pesquisas";
 import { nichoDe, publicadorDe, validadoresDe } from "@/lib/estudos/detalhes";
 import "./vitrine-pasta.css";
@@ -82,6 +83,7 @@ export default function PastaPesquisa({ item, cor, onFechar }: { item: ItemVitri
                         {pub.avatarUrl ? <img src={pub.avatarUrl} alt="" /> : pub.inicial}
                     </span>
                     <span>{pub.nome}{pub.verificada && <span className="vp-vf" title="conta verificada"> ◆</span>}</span>
+                    {item.selos.autorVerificado && <><span className="vp-sep">·</span><SeloAutor trilha={item.selos.autorVerificado} slug={item.pasta?.slug} /></>}
                     <span className="vp-sep">·</span>
                     <span>{n} {n === 1 ? "parte" : "partes"}</span>
                     {validadores != null && <><span className="vp-sep">·</span><span>{validadores.toLocaleString("pt-BR")} validadores</span></>}
