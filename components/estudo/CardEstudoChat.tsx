@@ -9,7 +9,7 @@ const MOTIVO: Record<string, string> = {
 };
 
 export default function CardEstudoChat({ estudo }: { estudo: NonNullable<StructuredAnswer["estudo"]> }) {
-  const linha = estudo.motivo ? (MOTIVO[estudo.motivo] ?? "Não consegui mexer no estudo agora.") : estudo.acao === "criado" ? "Estudo criado" : `Vou salvar em ${estudo.licao ?? "outra lição"}`;
+  const linha = estudo.motivo === "ja_tem_estudo" ? `Esta conversa já está no estudo ${estudo.titulo}.` : estudo.motivo ? (MOTIVO[estudo.motivo] ?? "Não consegui mexer no estudo agora.") : estudo.acao === "criado" ? "Estudo criado" : `Vou salvar em ${estudo.licao ?? "outra lição"}`;
   return (
     <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan-400/30 bg-[#0b2c4d]/90 px-3 py-2.5 text-sky-50">
       <div className="min-w-0 flex-1">

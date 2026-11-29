@@ -13,6 +13,11 @@ describe("pedeCriarEstudo", () => {
     expect(pedeCriarEstudo("o que é um estudo de caso?")).toBeNull();
     expect(pedeCriarEstudo("estudar pra prova")).toBeNull();
     expect(pedeCriarEstudo("")).toBeNull();
+    expect(pedeCriarEstudo("faz um estudo de caso da Apple")).toBeNull();
+    expect(pedeCriarEstudo("faça um estudo de mercado sobre cafés")).toBeNull();
+    expect(pedeCriarEstudo("abre um estudo de caso")).toBeNull();
+    expect(pedeCriarEstudo("cria um estudo de viabilidade")).toBeNull();
+    expect(pedeCriarEstudo("monta um estudo sobre impacto ambiental")).toBeNull();
   });
 });
 

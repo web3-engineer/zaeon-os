@@ -58,9 +58,9 @@ export function irPraAbaEstudos(aba: AbaEstudos): void {
 }
 
 /** O cartão "Abrir o estudo" do chat: avisa a vitrine qual estudo abrir e leva pra aba dos estudos. */
-export const EVT_ESTUDO_ABRIR = "zaeon:estudo:abrir";
+export const EVT_ABRIR_ESTUDO_ARTEFATO = "zaeon:estudo-artefato:abrir";
 export function abrirEstudo(estudoId: string): void {
-  window.dispatchEvent(new CustomEvent(EVT_ESTUDO_ABRIR, { detail: { estudoId } }));
+  window.dispatchEvent(new CustomEvent(EVT_ABRIR_ESTUDO_ARTEFATO, { detail: { estudoId } }));
   irPraAbaEstudos("feed");
 }
 

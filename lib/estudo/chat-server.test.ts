@@ -58,4 +58,28 @@ describe("estudoDoChat", () => {
     const f = fake(null);
     expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "oi" }, { db: f.db, ensure: f.ensure, gen: f.gen })).toBeNull();
   });
+  it("criar com conversa já ligada: não cria nem religa", async () => {
+    const f = fake({ id: "c1", estudoId: "e0", noId: "l1" });
+    const r = await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "cria um estudo de anatomia" }, { db: f.db, ensure: f.ensure, gen: f.gen });
+    expect(r).toEqual({ estudoId: "e0", titulo: "T", acao: "criado", motivo: "ja_tem_estudo" });
+    expect(f.db.estudo.create).not.toHaveBeenCalled();
+    expect(f.upd).not.toHaveBeenCalled();
+  });
+  it("frases comuns não movem nem geram cartão", async () => {
+    const f = fake({ id: "c1", estudoId: "e0", noId: "l1" });
+    for (const p of ["salva isso pra mim", "guarda isso pra depois", "coloca em ordem alfabética", "põe isso em tópicos", "move para a direita", "salva no pdf"]) {
+      expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: p }, { db: f.db, ensure: f.ensure, gen: f.gen })).toBeNull();
+    }
+    expect(f.upd).not.toHaveBeenCalled();
+    const sem = fake({ id: "c1", estudoId: null, noId: null });
+    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso em tópicos" }, { db: sem.db, ensure: sem.ensure, gen: sem.gen })).toBeNull();
+  });
+  it("alvo curto não vira startsWith; 'lição Crânio' move", async () => {
+    const f = fake({ id: "c1", estudoId: "e0", noId: "l1" });
+    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso em Sis" }, { db: f.db, ensure: f.ensure, gen: f.gen })).toBeNull();
+    const t = JSON.parse(JSON.stringify(arvore)); t[0].filhos.push({ id: "l4", tipo: "licao", titulo: "Crânio", filhos: [] });
+    f.db.estudo.findUnique = vi.fn(async () => ({ id: "e0", ownerId: "u1", titulo: "T", arvore: t, rev: 0, status: "ativo" }));
+    expect(await estudoDoChat({ userId: "u1", scopeId: "s1", prompt: "põe isso na lição Crânio" }, { db: f.db, ensure: f.ensure, gen: f.gen })).toMatchObject({ licao: "Crânio" });
+    expect((f.upd.mock.calls[0] as any)[0].data).toEqual({ noId: "l4" });
+  });
 });

@@ -10,6 +10,8 @@ const MOVER = /(?:^|[^\p{L}])(?:põe|poe|coloca|coloque|salva|salve|move|mova|gu
 export function pedeCriarEstudo(texto: string): string | null {
   const m = CRIAR.exec(texto ?? "");
   const t = m ? limpa(m[1]) : "";
+  // "estudo de caso / de mercado / de viabilidade / de impacto" é um gênero de trabalho, não um estudo no app
+  if (/^(caso|mercado|viabilidade|impacto)/.test(t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())) return null;
   return t || null;
 }
 
