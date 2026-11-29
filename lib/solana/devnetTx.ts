@@ -34,28 +34,77 @@ import { compactU16 } from "./base58";
 export { compactU16 };
 export const PROGRAMA_MEMO = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 export const PROGRAMA_SISTEMA = "11111111111111111111111111111111";
-export type Instrucao = { memo: string } | { transferir: { para: string; lamports: bigint } };
+/** uma conta de uma instrução genérica: quem assina e quem é escrito */
+export type ContaIns = { chave: string; assina: boolean; escreve: boolean };
+export type Instrucao =
+  | { memo: string }
+  | { transferir: { para: string; lamports: bigint } }
+  /** chamar um programa qualquer (ex.: o zaeon_mercado): as contas na ordem que ele espera e os dados */
+  | { programa: string; contas: readonly ContaIns[]; dados: Uint8Array };
 
-/** a MENSAGEM (o que se assina): o pagador é o único assinante; as contas, o blockhash e as instruções */
+/** a instrução no formato genérico (transferir e memo viram o mesmo formato) */
+function generica(i: Instrucao, pagador: string): { programa: string; contas: readonly ContaIns[]; dados: Uint8Array } {
+  if ("programa" in i) return i;
+  if ("memo" in i) {
+    const d = Buffer.from(i.memo, "utf8"); if (d.length > 566) throw new Error("memo grande demais");
+    return { programa: PROGRAMA_MEMO, contas: [], dados: Uint8Array.from(d) };
+  }
+  const d = Buffer.alloc(12); d.writeUInt32LE(2, 0); d.writeBigUInt64LE(i.transferir.lamports, 4);   // (SystemInstruction::Transfer = 2)
+  return { programa: PROGRAMA_SISTEMA, contas: [{ chave: pagador, assina: true, escreve: true }, { chave: i.transferir.para, assina: false, escreve: true }], dados: Uint8Array.from(d) };
+}
+
+/**
+ * a MENSAGEM legada (o que se assina). As contas, sem repetir, na ordem da Solana: o pagador; quem assina e escreve;
+ * quem só assina; quem só escreve; só leitura (os programas chamados entram aqui). Dentro de cada grupo, a ordem em que
+ * apareceram. Cabeçalho: [nº de assinantes, assinantes só leitura, não assinantes só leitura].
+ */
 export function montarMensagem(pagador: string, blockhash: string, ins: readonly Instrucao[]): Uint8Array {
-  // as contas: [pagador (assina, escreve), destinos (escrevem), programas (só leitura)]
-  const destinos = [...new Set(ins.flatMap((i) => ("transferir" in i ? [i.transferir.para] : [])))].filter((d) => d !== pagador);
-  const programas = [...new Set(ins.map((i) => ("memo" in i ? PROGRAMA_MEMO : PROGRAMA_SISTEMA)))];
-  const contas = [pagador, ...destinos, ...programas], idx = (k: string) => contas.indexOf(k);
-  const bytes: number[] = [1, 0, programas.length, ...compactU16(contas.length)];
+  const gs = ins.map((i) => generica(i, pagador));
+  const papel = new Map<string, { assina: boolean; escreve: boolean }>([[pagador, { assina: true, escreve: true }]]);
+  const junta = (chave: string, assina: boolean, escreve: boolean) => {
+    const p = papel.get(chave);
+    if (p) { p.assina ||= assina; p.escreve ||= escreve; } else papel.set(chave, { assina, escreve });
+  };
+  for (const g of gs) { for (const c of g.contas) junta(c.chave, c.assina, c.escreve); junta(g.programa, false, false); }
+  const todas = [...papel.entries()];
+  const grupo = (a: boolean, e: boolean) => todas.filter(([, p]) => p.assina === a && p.escreve === e).map(([k]) => k);
+  const contas = [pagador, ...grupo(true, true).filter((k) => k !== pagador), ...grupo(true, false), ...grupo(false, true), ...grupo(false, false)];
+  const idx = (k: string) => contas.indexOf(k);
+  const bytes: number[] = [grupo(true, true).length + grupo(true, false).length, grupo(true, false).length, grupo(false, false).length, ...compactU16(contas.length)];
   for (const c of contas) { const b = deBase58(c); if (b.length !== 32) throw new Error(`conta inválida: ${c}`); bytes.push(...b); }
   const bh = deBase58(blockhash); if (bh.length !== 32) throw new Error("blockhash inválido"); bytes.push(...bh);
-  bytes.push(...compactU16(ins.length));
-  for (const i of ins) {
-    if ("memo" in i) {
-      const d = Buffer.from(i.memo, "utf8"); if (d.length > 566) throw new Error("memo grande demais");
-      bytes.push(idx(PROGRAMA_MEMO), ...compactU16(0), ...compactU16(d.length), ...d);
-    } else {
-      const d = Buffer.alloc(12); d.writeUInt32LE(2, 0); d.writeBigUInt64LE(i.transferir.lamports, 4);   // (SystemInstruction::Transfer = 2)
-      bytes.push(idx(PROGRAMA_SISTEMA), ...compactU16(2), idx(pagador), idx(i.transferir.para), ...compactU16(12), ...d);
-    }
-  }
+  bytes.push(...compactU16(gs.length));
+  for (const g of gs) bytes.push(idx(g.programa), ...compactU16(g.contas.length), ...g.contas.map((c) => idx(c.chave)), ...compactU16(g.dados.length), ...g.dados);
   return Uint8Array.from(bytes);
+}
+
+// ── o PDA (endereço derivado de programa): sha256(sementes ‖ bump ‖ programa ‖ "ProgramDerivedAddress") FORA da curva ed25519 ──
+const P_ED = 2n ** 255n - 19n;
+const modP = (x: bigint) => ((x % P_ED) + P_ED) % P_ED;   // o % do BigInt guarda o sinal
+const D_ED = modP(-121665n * inversoMod(121666n));
+function potMod(b: bigint, e: bigint): bigint { let r = 1n; b %= P_ED; if (b < 0n) b += P_ED; while (e > 0n) { if (e & 1n) r = (r * b) % P_ED; b = (b * b) % P_ED; e >>= 1n; } return r; }
+function inversoMod(a: bigint): bigint { return potMod(((a % P_ED) + P_ED) % P_ED, P_ED - 2n); }
+/** os 32 bytes são um ponto válido da curva ed25519? (a mesma regra do decompress do curve25519-dalek) */
+export function naCurva(bytes: Uint8Array): boolean {
+  let y = 0n; for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(i === 31 ? bytes[i] & 0x7f : bytes[i]);
+  y %= P_ED;
+  const yy = (y * y) % P_ED, u = (yy - 1n + P_ED) % P_ED, v = (D_ED * yy + 1n) % P_ED;
+  const v3 = (v * v % P_ED) * v % P_ED, v7 = (v3 * v3 % P_ED) * v % P_ED;
+  const x = (u * v3 % P_ED) * potMod(u * v7, (P_ED - 5n) / 8n) % P_ED;
+  const vxx = (v * x % P_ED) * x % P_ED;
+  return vxx === u || vxx === (P_ED - u) % P_ED;
+}
+export function acharPda(sementes: readonly Uint8Array[], programa: string): { endereco: string; bump: number } {
+  const prog = deBase58(programa);
+  if (prog.length !== 32) throw new Error("programa inválido");
+  for (let bump = 255; bump >= 0; bump--) {
+    const h = crypto.createHash("sha256");
+    for (const s of sementes) { if (s.length > 32) throw new Error("semente grande demais"); h.update(s); }
+    h.update(Uint8Array.of(bump)).update(prog).update("ProgramDerivedAddress");
+    const end = Uint8Array.from(h.digest());
+    if (!naCurva(end)) return { endereco: base58(end), bump };
+  }
+  throw new Error("nenhum bump serve");
 }
 /** a transação assinada, em base64 (o que o `sendTransaction` recebe) */
 export function transacaoAssinada(semente: Uint8Array, blockhash: string, ins: readonly Instrucao[]): { base64: string; assinatura: string } {
