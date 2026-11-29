@@ -1,0 +1,179 @@
+/**
+ * lib/estudo/server — o repositório do ESTUDO como artefato (db injetado, papéis pelas funções puras da cartolina).
+ * Sem papel = null / "nao_existe" (nunca revela que o estudo existe). Os testes usam um db falso em memória.
+ */
+import { papelDe, podeEscrever, type Papel } from "@/lib/cartolina/access";
+import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
+import type { NoEstudo, TipoArquivo } from "./tipos";
+
+export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date };
+export type ArquivoRow = {
+  id: string; estudoId: string; noId: string; nome: string; tipo: string; conteudo: string | null; lang: string | null; ref: unknown;
+  origem: string; autorId: string; conversaId: string | null; chave: string; createdAt: Date;
+};
+type Obj = Record<string, unknown>;
+/** o pedaço do Prisma que o repositório usa (injetável nos testes) */
+export type EstudoDb = {
+  estudo: {
+    findUnique(a: { where: { id: string } }): Promise<EstudoRow | null>;
+    findMany(a: { where: Obj; orderBy?: Obj; take?: number }): Promise<EstudoRow[]>;
+    create(a: { data: { ownerId: string; titulo: string; arvore: never } }): Promise<EstudoRow>;
+    updateMany(a: { where: { id: string; rev: number }; data: { arvore: never; rev: number } }): Promise<{ count: number }>;
+  };
+  estudoMembro: {
+    findUnique(a: { where: { estudoId_userId: { estudoId: string; userId: string } } }): Promise<{ papel: string } | null>;
+    findMany(a: { where: { userId: string } }): Promise<{ estudoId: string; papel: string }[]>;
+  };
+  estudoArquivo: {
+    findUnique(a: { where: { id: string } }): Promise<ArquivoRow | null>;
+    findFirst(a: { where: { estudoId: string; chave: string } }): Promise<ArquivoRow | null>;
+    findMany(a: { where: Obj; orderBy?: Obj }): Promise<ArquivoRow[]>;
+    create(a: { data: Omit<ArquivoRow, "id" | "createdAt"> }): Promise<ArquivoRow>;
+    update(a: { where: { id: string }; data: Partial<Pick<ArquivoRow, "noId" | "nome">> }): Promise<ArquivoRow>;
+    delete(a: { where: { id: string } }): Promise<unknown>;
+  };
+  user: { findMany(a: { where: { id: { in: string[] } }; select: { id: true; name: true } }): Promise<{ id: string; name: string | null }[]> };
+};
+export const prismaDb = async () => (await import("@/src/lib/prisma")).prisma as unknown as EstudoDb;
+
+const TETO_LISTA = 100;
+const primeiroNome = (n?: string | null) => (n ?? "").trim().split(/\s+/)[0] || undefined;
+const arvoreDe = (e: Pick<EstudoRow, "arvore">): NoEstudo[] => { try { return validarArvore(e.arvore); } catch { return []; } };
+
+export type ResumoEstudo = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: Papel; updatedAt: Date };
+export type ArquivoComAutor = ArquivoRow & { autorNome?: string };
+
+export async function papelNoEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; papel: Papel } | null> {
+  if (!estudoId || !userId) return null;
+  const estudo = await db.estudo.findUnique({ where: { id: estudoId } }).catch(() => null);
+  if (!estudo) return null;
+  const m = estudo.ownerId === userId ? null : await db.estudoMembro.findUnique({ where: { estudoId_userId: { estudoId, userId } } });
+  const papel = papelDe(estudo.ownerId, userId, m?.papel);
+  return papel ? { estudo, papel } : null;
+}
+
+export async function criarEstudo(db: EstudoDb, a: { ownerId: string; titulo: string; arvore: unknown }): Promise<EstudoRow> {
+  const arvore = validarArvore(a.arvore);
+  return db.estudo.create({ data: { ownerId: a.ownerId, titulo: a.titulo.trim().slice(0, 120) || "Estudo", arvore: arvore as never } });
+}
+
+export async function listarEstudos(db: EstudoDb, userId: string): Promise<ResumoEstudo[]> {
+  const membros = await db.estudoMembro.findMany({ where: { userId } });
+  const papelPorId = new Map(membros.map((m) => [m.estudoId, m.papel]));
+  const estudos = await db.estudo.findMany({
+    where: { OR: [{ ownerId: userId }, { id: { in: [...papelPorId.keys()] } }] },
+    orderBy: { updatedAt: "desc" },
+    take: TETO_LISTA,
+  });
+  const outros = [...new Set(estudos.map((e) => e.ownerId).filter((o) => o !== userId))];
+  const nomes = new Map<string, string | null>();
+  if (outros.length) (await db.user.findMany({ where: { id: { in: outros } }, select: { id: true, name: true } })).forEach((u) => nomes.set(u.id, u.name));
+  const out: ResumoEstudo[] = [];
+  for (const e of estudos) {
+    const papel = papelDe(e.ownerId, userId, papelPorId.get(e.id));
+    if (!papel) continue;
+    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt });
+  }
+  return out.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime()).slice(0, TETO_LISTA);
+}
+
+export async function lerEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; arquivos: ArquivoComAutor[]; papel: Papel } | null> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return null;
+  const rows = await db.estudoArquivo.findMany({ where: { estudoId }, orderBy: { createdAt: "asc" } });
+  const ids = [...new Set(rows.map((a) => a.autorId))];
+  const nomes = new Map<string, string | null>();
+  if (ids.length) (await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).forEach((u) => nomes.set(u.id, u.name));
+  return { ...r, arquivos: rows.map((a) => ({ ...a, autorNome: primeiroNome(nomes.get(a.autorId)) })) };
+}
+
+export type ResultadoSalvar =
+  | { ok: true; rev: number }
+  | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalida" }
+  | { ok: false; motivo: "conflito"; atual: { arvore: unknown; rev: number } };
+
+export async function salvarArvore(db: EstudoDb, estudoId: string, userId: string, a: { arvore: unknown; rev: number }): Promise<ResultadoSalvar> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { ok: false, motivo: "nao_existe" };
+  if (!podeEscrever(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  let arvore: NoEstudo[];
+  try { arvore = validarArvore(a.arvore); } catch (e) { if (e instanceof ErroArvore) return { ok: false, motivo: "invalida" }; throw e; }
+  const { count } = await db.estudo.updateMany({ where: { id: estudoId, rev: a.rev }, data: { arvore: arvore as never, rev: a.rev + 1 } });
+  if (count === 1) return { ok: true, rev: a.rev + 1 };
+  const atual = await db.estudo.findUnique({ where: { id: estudoId } });
+  if (!atual) return { ok: false, motivo: "nao_existe" };
+  return { ok: false, motivo: "conflito", atual: { arvore: atual.arvore, rev: atual.rev } };
+}
+
+/** "resumo.md" → "resumo-2.md" (o sufixo vem antes da extensão) */
+function nomeLivre(nome: string, usados: Set<string>): string {
+  if (!usados.has(nome)) return nome;
+  const i = nome.lastIndexOf(".");
+  const [base, ext] = i > 0 ? [nome.slice(0, i), nome.slice(i)] : [nome, ""];
+  for (let n = 2; ; n++) if (!usados.has(`${base}-${n}${ext}`)) return `${base}-${n}${ext}`;
+}
+
+export type NovoArquivo = {
+  estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: { studio?: string; research?: string };
+  origem: "chat" | "voce"; autorId: string; conversaId?: string; chave: string;
+};
+/** quem chama confere o papel (rota / salvar automático); aqui só dedupe por chave, nó existente e nome único no nó */
+export async function criarArquivo(db: EstudoDb, a: NovoArquivo): Promise<{ ok: true; id: string; novo: boolean } | { ok: false; motivo: "nao_existe" | "no_invalido" }> {
+  const estudo = await db.estudo.findUnique({ where: { id: a.estudoId } });
+  if (!estudo) return { ok: false, motivo: "nao_existe" };
+  const ja = await db.estudoArquivo.findFirst({ where: { estudoId: a.estudoId, chave: a.chave } });
+  if (ja) return { ok: true, id: ja.id, novo: false };
+  if (!idsDosNos(arvoreDe(estudo)).has(a.noId)) return { ok: false, motivo: "no_invalido" };
+  const doNo = await db.estudoArquivo.findMany({ where: { estudoId: a.estudoId, noId: a.noId } });
+  const nome = nomeLivre(a.nome, new Set(doNo.map((x) => x.nome)));
+  try {
+    const c = await db.estudoArquivo.create({
+      data: { estudoId: a.estudoId, noId: a.noId, nome, tipo: a.tipo, conteudo: a.conteudo ?? null, lang: a.lang ?? null, ref: (a.ref ?? null) as never, origem: a.origem, autorId: a.autorId, conversaId: a.conversaId ?? null, chave: a.chave },
+    });
+    return { ok: true, id: c.id, novo: true };
+  } catch (e) {
+    if ((e as { code?: string })?.code === "P2002") {
+      const existente = await db.estudoArquivo.findFirst({ where: { estudoId: a.estudoId, chave: a.chave } });
+      if (existente) return { ok: true, id: existente.id, novo: false };
+    }
+    throw e;
+  }
+}
+
+type MotivoEscrita = "nao_existe" | "sem_permissao" | "no_invalido";
+async function arquivoEditavel(db: EstudoDb, estudoId: string, userId: string, arquivoId: string): Promise<{ r: { estudo: EstudoRow; papel: Papel }; arq: ArquivoRow } | { motivo: MotivoEscrita }> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { motivo: "nao_existe" };
+  if (!podeEscrever(r.papel)) return { motivo: "sem_permissao" };
+  const arq = await db.estudoArquivo.findUnique({ where: { id: arquivoId } });
+  if (!arq || arq.estudoId !== estudoId) return { motivo: "nao_existe" };
+  return { r, arq };
+}
+
+export async function moverArquivo(db: EstudoDb, estudoId: string, userId: string, arquivoId: string, noId: string): Promise<{ ok: true } | { ok: false; motivo: MotivoEscrita }> {
+  const x = await arquivoEditavel(db, estudoId, userId, arquivoId);
+  if ("motivo" in x) return { ok: false, motivo: x.motivo };
+  if (!idsDosNos(arvoreDe(x.r.estudo)).has(noId)) return { ok: false, motivo: "no_invalido" };
+  const doNo = await db.estudoArquivo.findMany({ where: { estudoId, noId } });
+  const nome = nomeLivre(x.arq.nome, new Set(doNo.filter((o) => o.id !== arquivoId).map((o) => o.nome)));
+  await db.estudoArquivo.update({ where: { id: arquivoId }, data: { noId, nome } });
+  return { ok: true };
+}
+
+export async function renomearArquivo(db: EstudoDb, estudoId: string, userId: string, arquivoId: string, nome: string): Promise<{ ok: true; nome: string } | { ok: false; motivo: MotivoEscrita }> {
+  const x = await arquivoEditavel(db, estudoId, userId, arquivoId);
+  if ("motivo" in x) return { ok: false, motivo: x.motivo };
+  const limpo = nome.trim().slice(0, 120);
+  if (!limpo) return { ok: false, motivo: "no_invalido" };
+  const doNo = await db.estudoArquivo.findMany({ where: { estudoId, noId: x.arq.noId } });
+  const final = nomeLivre(limpo, new Set(doNo.filter((o) => o.id !== arquivoId).map((o) => o.nome)));
+  await db.estudoArquivo.update({ where: { id: arquivoId }, data: { nome: final } });
+  return { ok: true, nome: final };
+}
+
+export async function apagarArquivo(db: EstudoDb, estudoId: string, userId: string, arquivoId: string): Promise<{ ok: true } | { ok: false; motivo: "nao_existe" | "sem_permissao" }> {
+  const x = await arquivoEditavel(db, estudoId, userId, arquivoId);
+  if ("motivo" in x) return { ok: false, motivo: x.motivo === "no_invalido" ? "nao_existe" : x.motivo };
+  await db.estudoArquivo.delete({ where: { id: arquivoId } });
+  return { ok: true };
+}

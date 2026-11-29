@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { estudoArtefatoOn } from "./flag";
+import { apagarArquivo, criarArquivo, criarEstudo, lerEstudo, listarEstudos, moverArquivo, renomearArquivo, salvarArvore, type EstudoDb } from "./server";
+
+/** db falso em memória (só o que o repositório usa) */
+function fake() {
+  let n = 0; const id = () => String(++n).padStart(24, "0");
+  let t = 1000; const agora = () => new Date(t++);
+  const estudos: any[] = [], membros: any[] = [], arqs: any[] = [];
+  const users: Record<string, string> = {};
+  const db: EstudoDb = {
+    estudo: {
+      findUnique: async ({ where }) => estudos.find((e) => e.id === where.id) ?? null,
+      findMany: async ({ where }: any) => estudos.filter((e) => where.OR.some((c: any) => c.ownerId ? e.ownerId === c.ownerId : c.id.in.includes(e.id))).sort((a, b) => b.updatedAt - a.updatedAt),
+      create: async ({ data }) => { const e = { id: id(), rev: 0, status: "rascunho", createdAt: agora(), updatedAt: agora(), ...data }; estudos.push(e); return e as any; },
+      updateMany: async ({ where, data }) => { const e = estudos.find((x) => x.id === where.id && x.rev === where.rev); if (!e) return { count: 0 }; Object.assign(e, data, { updatedAt: agora() }); return { count: 1 }; },
+    },
+    estudoMembro: {
+      findUnique: async ({ where }) => membros.find((m) => m.estudoId === where.estudoId_userId.estudoId && m.userId === where.estudoId_userId.userId) ?? null,
+      findMany: async ({ where }) => membros.filter((m) => m.userId === where.userId),
+    },
+    estudoArquivo: {
+      findUnique: async ({ where }) => arqs.find((a) => a.id === where.id) ?? null,
+      findFirst: async ({ where }) => arqs.find((a) => a.estudoId === where.estudoId && a.chave === where.chave) ?? null,
+      findMany: async ({ where }: any) => arqs.filter((a) => a.estudoId === where.estudoId && (where.noId === undefined || a.noId === where.noId)),
+      create: async ({ data }) => { const a = { id: id(), createdAt: agora(), ...data }; arqs.push(a); return a as any; },
+      update: async ({ where, data }) => { const a = arqs.find((x) => x.id === where.id)!; Object.assign(a, data); return a; },
+      delete: async ({ where }) => { arqs.splice(arqs.findIndex((x) => x.id === where.id), 1); },
+    },
+    user: { findMany: async ({ where }) => where.id.in.filter((i) => users[i]).map((i) => ({ id: i, name: users[i] })) },
+  };
+  return { db, membros, arqs, users };
+}
+const ARV = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];
+const novoArq = (estudoId: string, o: any = {}) => ({ estudoId, noId: "l1", nome: "resumo.md", tipo: "texto" as const, origem: "chat" as const, autorId: "dono", chave: "k1", ...o });
+
+async function cenario() {
+  const f = fake();
+  const e = await criarEstudo(f.db, { ownerId: "dono", titulo: "T", arvore: ARV });
+  f.membros.push({ estudoId: e.id, userId: "ed", papel: "editor" }, { estudoId: e.id, userId: "le", papel: "leitor" });
+  return { ...f, e };
+}
+
+describe("flag", () => {
+  it("só com ESTUDO_ARTEFATO=1", () => {
+    expect(estudoArtefatoOn({})).toBe(false);
+    expect(estudoArtefatoOn({ ESTUDO_ARTEFATO: "1" })).toBe(true);
+  });
+});
+
+describe("papéis", () => {
+  it("leitor lê mas não escreve; estranho não vê", async () => {
+    const { db, e } = await cenario();
+    expect(await lerEstudo(db, e.id, "le")).toMatchObject({ papel: "leitor" });
+    expect(await salvarArvore(db, e.id, "le", { arvore: ARV, rev: 0 })).toEqual({ ok: false, motivo: "sem_permissao" });
+    const c = await criarArquivo(db, novoArq(e.id));
+    if (!c.ok) throw new Error();
+    expect(await moverArquivo(db, e.id, "le", c.id, "l2")).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(await apagarArquivo(db, e.id, "le", c.id)).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(await lerEstudo(db, e.id, "estranho")).toBeNull();
+    expect(await salvarArvore(db, e.id, "estranho", { arvore: ARV, rev: 0 })).toEqual({ ok: false, motivo: "nao_existe" });
+  });
+  it("lerEstudo traz o primeiro nome do autor", async () => {
+    const { db, e, users } = await cenario();
+    users.dono = "Maria Souza";
+    await criarArquivo(db, novoArq(e.id));
+    const r = await lerEstudo(db, e.id, "ed");
+    expect(r?.arquivos[0].autorNome).toBe("Maria");
+  });
+});
+
+describe("salvarArvore", () => {
+  it("rev velho = conflito com o atual; rev certo sobe", async () => {
+    const { db, e } = await cenario();
+    expect(await salvarArvore(db, e.id, "ed", { arvore: ARV, rev: 0 })).toEqual({ ok: true, rev: 1 });
+    const r = await salvarArvore(db, e.id, "dono", { arvore: ARV, rev: 0 });
+    expect(r).toMatchObject({ ok: false, motivo: "conflito", atual: { rev: 1 } });
+    expect(await salvarArvore(db, e.id, "dono", { arvore: ARV, rev: 1 })).toEqual({ ok: true, rev: 2 });
+  });
+  it("árvore inválida é recusada", async () => {
+    const { db, e } = await cenario();
+    expect(await salvarArvore(db, e.id, "dono", { arvore: "x", rev: 0 })).toEqual({ ok: false, motivo: "invalida" });
+  });
+});
+
+describe("criarArquivo", () => {
+  it("mesma chave 2x = um registro", async () => {
+    const { db, e, arqs } = await cenario();
+    const a = await criarArquivo(db, novoArq(e.id));
+    const b = await criarArquivo(db, novoArq(e.id));
+    expect(a).toMatchObject({ ok: true, novo: true });
+    expect(b).toMatchObject({ ok: true, novo: false });
+    expect(arqs).toHaveLength(1);
+  });
+  it("nome repetido no nó ganha -2", async () => {
+    const { db, e, arqs } = await cenario();
+    await criarArquivo(db, novoArq(e.id, { chave: "a" }));
+    await criarArquivo(db, novoArq(e.id, { chave: "b" }));
+    expect(arqs.map((a) => a.nome)).toEqual(["resumo.md", "resumo-2.md"]);
+  });
+  it("nó inexistente é recusado", async () => {
+    const { db, e } = await cenario();
+    expect(await criarArquivo(db, novoArq(e.id, { noId: "zzz" }))).toEqual({ ok: false, motivo: "no_invalido" });
+  });
+  it("corrida P2002 devolve o existente", async () => {
+    const { db, e, arqs } = await cenario();
+    const original = db.estudoArquivo.findFirst; let primeira = true;
+    db.estudoArquivo.findFirst = async (a) => { if (primeira) { primeira = false; return null; } return original(a); };
+    db.estudoArquivo.create = async () => { arqs.push({ id: "x", estudoId: e.id, chave: "k1" }); throw Object.assign(new Error("dup"), { code: "P2002" }); };
+    expect(await criarArquivo(db, novoArq(e.id))).toEqual({ ok: true, id: "x", novo: false });
+  });
+});
+
+describe("mover / renomear / apagar", () => {
+  it("mover pra nó inexistente = no_invalido; pra existente funciona", async () => {
+    const { db, e, arqs } = await cenario();
+    const c = await criarArquivo(db, novoArq(e.id));
+    if (!c.ok) throw new Error();
+    expect(await moverArquivo(db, e.id, "ed", c.id, "nada")).toEqual({ ok: false, motivo: "no_invalido" });
+    expect(await moverArquivo(db, e.id, "ed", c.id, "l2")).toEqual({ ok: true });
+    expect(arqs[0].noId).toBe("l2");
+    expect(await renomearArquivo(db, e.id, "ed", c.id, "novo.md")).toEqual({ ok: true, nome: "novo.md" });
+    expect(await apagarArquivo(db, e.id, "dono", c.id)).toEqual({ ok: true });
+    expect(arqs).toHaveLength(0);
+  });
+});
+
+describe("listarEstudos", () => {
+  it("traz o meu e o de outro onde sou editor, com papel", async () => {
+    const { db, e, users } = await cenario();
+    users.dono = "Ana Lima";
+    const meu = await criarEstudo(db, { ownerId: "ed", titulo: "Meu", arvore: ARV });
+    const l = await listarEstudos(db, "ed");
+    expect(l.map((x) => [x.id, x.papel]).sort()).toEqual([[e.id, "editor"], [meu.id, "dono"]].sort());
+    expect(l.find((x) => x.id === e.id)?.donoNome).toBe("Ana");
+    expect(await listarEstudos(db, "estranho")).toEqual([]);
+  });
+});
