@@ -20,6 +20,24 @@ describe("convites do board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("Nenhum convite pendente.")).toBeTruthy();
   });
+  it("informa quando a busca por nome não encontra ninguém", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estudos/convites"
+      ? { ok: true, json: async () => ({ convites: [] }) }
+      : { ok: true, json: async () => ({ pessoas: [] }) }));
+    render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /pessoas/ }));
+    fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Pessoa inexistente" } });
+    expect(await screen.findByText("Nenhuma pessoa encontrada." )).toBeTruthy();
+  });
+  it("distingue falha na busca de uma busca sem resultados", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estudos/convites"
+      ? { ok: true, json: async () => ({ convites: [] }) }
+      : { ok: false }));
+    render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /pessoas/ }));
+    fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
+    expect(await screen.findByText("Não foi possível buscar pessoas. Tente novamente." )).toBeTruthy();
+  });
   it("busca pelo nome e envia a permissão escolhida", async () => {
     const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
       if (url === "/api/estudos/convites") return { ok: true, json: async () => ({ convites: [] }) };
