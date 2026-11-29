@@ -544,6 +544,13 @@ export async function runChatTurn(
         .then((g) => g.gatekeeperDoTurno({ userId, scopeId, prompt, history: params.history, answer }))
         .catch(() => null)
         .then(async (sinal) => {
+          // estudo como artefato: a conversa de um estudo salva na lição dela e não gera blueprint solto
+          const { estudoArtefatoOn } = await import("@/lib/estudo/flag");
+          if (estudoArtefatoOn()) {
+            const [{ salvarDoTurno }, { prismaDb }] = await Promise.all([import("@/lib/estudo/salvar"), import("@/lib/estudo/server")]);
+            const r = await salvarDoTurno((await prismaDb()) as Parameters<typeof salvarDoTurno>[0], { userId, scopeId, prompt, answer }).catch(() => null);
+            if (r?.temEstudo) return;
+          }
           const [{ blueprintOn }, { textoDaResposta }] = await Promise.all([import("@/lib/blueprint/tipos"), import("@/lib/blueprint/patch")]);
           if (!blueprintOn()) return;
           const { blueprintDoTurno } = await import("@/lib/blueprint/server");
