@@ -42,7 +42,10 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
     const r = await fetch(`/api/estudos/board/${bid}`, { cache: "no-store" }).catch(() => null);
     if (!r?.ok) return;
     const { board: b } = (await r.json()) as { board: BoardCliente };
-    setBoard((atual) => (atual && atual.id === b.id ? { ...b, cards: mesclarRemoto(atual.cards, b.cards, pendentes()) } : b));
+    setBoard((atual) => {
+      if (!atual || atual.id !== b.id || b.rev < atual.rev) return atual;
+      return { ...b, cards: mesclarRemoto(atual.cards, b.cards, pendentes()) };
+    });
   }, []);
 
   // ── carregar (o meu, ou o do link) ──
@@ -59,7 +62,8 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
         setCompartilhados(j.compartilhados ?? []);
         if (alvo.id && alvo.id !== j.board.id) {
           const r = await fetch(`/api/estudos/board/${alvo.id}`, { cache: "no-store" });
-          if (r.ok) { const { board: b } = await r.json(); if (vivo) setBoard(b); return; }
+          if (!r.ok) throw new Error("Não foi possível abrir este board. Verifique seu acesso ou o convite.");
+          const { board: b } = await r.json(); if (vivo) setBoard(b); return;
         }
         setBoard(j.board);
       } catch (e) { if (vivo) setErro(e instanceof Error ? e.message : "Não deu pra abrir o board."); }
@@ -79,9 +83,13 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
     let sucesso = false;
     try {
       const r = await fetch(`/api/estudos/board/${b.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
-      if (!r.ok) throw new Error(r.status === 403 ? "Você não tem permissão para salvar neste board." : "Não foi possível salvar. Tente novamente.");
+      if (!r.ok) {
+        let detalhe = "";
+        try { const j = await r.json(); if (typeof j?.error === "string") detalhe = j.error; } catch { /* resposta sem detalhes */ }
+        throw new Error(r.status === 403 ? "Você não tem permissão para salvar neste board." : detalhe || "Não foi possível salvar. Tente novamente.");
+      }
       const { board: nb } = (await r.json()) as { board: BoardCliente };
-      setBoard((atual) => (atual && atual.id === nb.id ? { ...nb, cards: mesclarRemoto(atual.cards, nb.cards, pendentesFila()) } : atual));
+      setBoard((atual) => (atual && atual.id === nb.id && atual.rev <= nb.rev ? { ...nb, cards: mesclarRemoto(atual.cards, nb.cards, pendentesFila()) } : atual));
       sucesso = true; setErroSalvar(null);
     } catch (e) {
       // Restaura a operação, sem substituir uma edição ou exclusão mais recente.
@@ -95,9 +103,11 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
       const temFila = !!(fila.current.upsert.size || fila.current.remove.size || fila.current.titulo !== undefined);
       setPendente(temFila);
       if (sucesso && temFila) agendar();
+      // Confirma a revisão atual depois de soltar os ids em voo; outro usuário pode ter salvo em seguida.
+      if (sucesso) void reler(b.id);
     }
     return sucesso && !fila.current.upsert.size && !fila.current.remove.size && fila.current.titulo === undefined;
-  }, []);
+  }, [reler]);
   const agendar = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => void gravar(), 350); }, [gravar]);
 
   // O navegador avisa se a pessoa tentar sair antes da confirmação do servidor.
@@ -127,15 +137,23 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
   useEffect(() => {
     const id = board?.id; if (!id) return;
     const key = process.env.NEXT_PUBLIC_PUSHER_KEY, cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
-    let p: PusherClient | null = null, vivo = true, poll: ReturnType<typeof setInterval> | null = null;
-    const semRealtime = () => { if (!poll) poll = setInterval(() => { if (document.visibilityState === "visible") void reler(id); }, 5000); };
+    let p: PusherClient | null = null, vivo = true, poll: ReturnType<typeof setInterval> | null = null, intervalo = 0;
+    const consultar = (ms: number) => {
+      if (poll && intervalo === ms) return;
+      if (poll) clearInterval(poll);
+      intervalo = ms;
+      poll = setInterval(() => { if (document.visibilityState === "visible") void reler(id); }, ms);
+    };
+    const semRealtime = () => consultar(5000);
     if (!key || !cluster) { semRealtime(); return () => { if (poll) clearInterval(poll); }; }
+    // Reserva contra falhas silenciosas no envio dos eventos em tempo real.
+    consultar(30000);
     (async () => {
       const Pusher = (await import("pusher-js")).default; if (!vivo) return;
       p = new Pusher(key, { cluster, channelAuthorization: { endpoint: `/api/estudos/board/${id}/pusher-auth`, transport: "ajax" } });
       const ch: any = p.subscribe(`presence-estudos-${id}`); canal.current = ch;
       const lista = () => { const out: Presente[] = []; ch.members?.each((m: any) => out.push({ id: String(m.id), nome: m.info?.nome ?? "Alguém", imagem: m.info?.imagem ?? null, cor: m.info?.cor ?? "#7fd8ff" })); setPresentes(out); };
-      ch.bind("pusher:subscription_succeeded", lista); ch.bind("pusher:member_added", lista);
+      ch.bind("pusher:subscription_succeeded", () => { lista(); consultar(30000); }); ch.bind("pusher:member_added", lista);
       ch.bind("pusher:member_removed", (m: any) => { lista(); setCursores((c) => { const n = { ...c }; delete n[String(m.id)]; return n; }); });
       ch.bind("pusher:subscription_error", semRealtime);
       ch.bind(EV_MUDOU, (d: { rev: number; por: string }) => { if (d?.por !== o.euId && (boardRef.current?.rev ?? 0) < d.rev) void reler(id); });

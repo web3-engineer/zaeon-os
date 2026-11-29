@@ -107,13 +107,15 @@ export function aplicarOps(atual: readonly CardEstudo[], ops: OpsBoard, o: { ser
     if (!o.servidor) { const antes = mapa.get(c.id)?.selos; delete c.selos; if (antes) c.selos = antes; }
     mapa.set(c.id, c);
   }
-  const out = [...mapa.values()].slice(0, MAX_CARDS_ESTUDO);
+  if (mapa.size > MAX_CARDS_ESTUDO) throw new Error("board_limit");
+  const out = [...mapa.values()];
   return out.map((c) => { if (c.pai && !mapa.has(c.pai)) { const { pai: _p, ...solto } = c; void _p; return solto; } return c; });
 }
 /** junta o estado REMOTO com o local sem perder o que eu ainda não salvei (`pendentes` = ids com edição minha em voo) */
 export function mesclarRemoto(local: readonly CardEstudo[], remoto: readonly CardEstudo[], pendentes: ReadonlySet<string>): CardEstudo[] {
   const meus = new Map(local.filter((c) => pendentes.has(c.id)).map((c) => [c.id, c] as const));
-  const out = remoto.map((c) => meus.get(c.id) ?? c);
+  // Ausente no local + pendente significa exclusão, não um card a restaurar.
+  const out = remoto.filter((c) => !pendentes.has(c.id) || meus.has(c.id)).map((c) => meus.get(c.id) ?? c);
   for (const [id, c] of meus) if (!remoto.some((r) => r.id === id)) out.push(c);
   return out;
 }
