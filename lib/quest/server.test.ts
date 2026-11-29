@@ -8,6 +8,7 @@ const db = (): DbQuest => ({
   questProva: {
     count: async ({ where }: any) => linhas.filter((l) => l.userId === where.userId && l.cursoId === where.cursoId && l.noId === where.noId && l.createdAt >= where.createdAt.gte).length,
     create: async ({ data }: any) => { const r = { id: `q${linhas.length}`, createdAt: new Date(), ...data }; linhas.push(r); return r; },
+    delete: async ({ where }: any) => { linhas = linhas.filter((l) => l.id !== where.id); return {}; },
     findMany: async ({ where }: any) => linhas.filter((l) => l.userId === where.userId && l.cursoId === where.cursoId && l.aprovado === where.aprovado),
   },
 }) as unknown as DbQuest;
@@ -41,7 +42,7 @@ describe("registrarTentativa", () => {
     const depois = new Date(agora.getTime() + 25 * 3600_000);
     expect((await registrarTentativa(db(), { userId: U, cursoId: C, noId: "mod:0", resultado: ok, nos: NOS, titulo: "T", agora: depois }, deps())).ok).toBe(true);
   });
-  it("aprovou o último dos 10 → completou, AURA quest_completed e a credencial UMA vez; aprovar de novo não repete", async () => {
+  it("aprovou o último dos 10 → completou, AURA quest_completed e a credencial", async () => {
     for (const n of NOS.slice(0, 9)) await registrarTentativa(db(), { userId: U, cursoId: C, noId: n, resultado: ok, nos: NOS, titulo: "T", agora }, deps());
     expect(aoConcluir).not.toHaveBeenCalled();
     const r = await registrarTentativa(db(), { userId: U, cursoId: C, noId: "mod:9", resultado: ok, nos: NOS, titulo: "T", agora }, deps());
@@ -49,7 +50,25 @@ describe("registrarTentativa", () => {
     expect(grant).toHaveBeenCalledWith(expect.anything(), { userId: U, source: "quest_completed", refId: C, reason: "Trilha T concluída" });
     expect(aoConcluir).toHaveBeenCalledTimes(1);
     expect(aoConcluir).toHaveBeenCalledWith(U, C, "T");
-    await registrarTentativa(db(), { userId: U, cursoId: C, noId: "mod:9", resultado: ok, nos: NOS, titulo: "T", agora }, deps());
-    expect(aoConcluir).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("revisão final P3", () => {
+  it("20 tentativas em paralelo no mesmo módulo → no máximo 5 ficam gravadas", async () => {
+    const rs = await Promise.all(Array.from({ length: 20 }, () => registrarTentativa(db(), { userId: U, cursoId: C, noId: "mod:0", resultado: ruim, nos: NOS, titulo: "T", agora }, deps())));
+    expect(linhas.length).toBeLessThanOrEqual(LIMITE_TENTATIVAS);
+    expect(rs.filter((r) => r.ok).length).toBe(linhas.length);
+  });
+  it("os 2 últimos módulos passam ao mesmo tempo → a trilha é concluída mesmo assim", async () => {
+    for (const n of NOS.slice(0, 8)) await registrarTentativa(db(), { userId: U, cursoId: C, noId: n, resultado: ok, nos: NOS, titulo: "T", agora }, deps());
+    await Promise.all(["mod:8", "mod:9"].map((n) => registrarTentativa(db(), { userId: U, cursoId: C, noId: n, resultado: ok, nos: NOS, titulo: "T", agora }, deps())));
+    expect(aoConcluir).toHaveBeenCalled();
+    expect(grant).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ source: "quest_completed" }));
+  });
+  it("a credencial falhou antes? aprovar de novo depois de completa chama de novo (é idempotente; tenta cunhar outra vez)", async () => {
+    for (const n of NOS) await registrarTentativa(db(), { userId: U, cursoId: C, noId: n, resultado: ok, nos: NOS, titulo: "T", agora }, deps());
+    const antes = aoConcluir.mock.calls.length;
+    await registrarTentativa(db(), { userId: U, cursoId: C, noId: "mod:3", resultado: ok, nos: NOS, titulo: "T", agora }, deps());
+    expect(aoConcluir.mock.calls.length).toBe(antes + 1);
   });
 });

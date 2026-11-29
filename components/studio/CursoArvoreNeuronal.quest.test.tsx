@@ -89,3 +89,8 @@ it("o miolo da lição NÃO é redesenhado quando o estado muda (o React do app 
   expect(depois).toBe(antes);
   expect(document.querySelector(".qv-resultado")!.textContent).toContain("Aprovado");
 });
+
+it("o motivo de Concluir travado aparece na tela (não só no title — no celular não existe hover)", async () => {
+  await abrirModulo();
+  expect(screen.getByText("Passe na prova para concluir")).toBeTruthy();
+});

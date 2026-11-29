@@ -34,14 +34,15 @@ describe("corrigirProva", () => {
     expect(corrigirProva(L, "nada").acertos).toBe(0);
   });
   it("i repetido: vale a primeira resposta", () => {
-    const r = corrigirProva(L, [{ i: 0, opcao: 0 }, { i: 0, opcao: 1 }]);
+    const r = corrigirProva(L, [{ i: 0, opcao: 0 }, { i: 0, opcao: 1 }, { i: 1, opcao: 0 }, { i: 2, opcao: 1 }, { i: 3, texto: "poh" }]);
     expect(r.porQuestao[0]).toMatchObject({ certa: false });
   });
-  it("a explicação devolvida é só a da opção ESCOLHIDA; escrita não devolve explicação nem as aceitas", () => {
-    const r = corrigirProva(L, [{ i: 0, opcao: 0 }, { i: 3, texto: "errado" }]);
+  it("aprovado: a explicação devolvida é só a da opção ESCOLHIDA; escrita não devolve explicação nem as aceitas", () => {
+    const r = corrigirProva(L, [{ i: 0, opcao: 0 }, { i: 1, opcao: 0 }, { i: 2, opcao: 1 }, { i: 3, texto: "poh" }]);
+    expect(r.aprovado).toBe(true);
     expect(r.porQuestao[0]).toEqual({ i: 0, certa: false, explicacao: "eA" });
     expect(JSON.stringify(r)).not.toContain("eB");
-    expect(r.porQuestao[3]).toEqual({ i: 3, certa: false });
+    expect(r.porQuestao[3]).toEqual({ i: 3, certa: true });
     expect(JSON.stringify(r)).not.toContain("proof of history");
   });
 });
@@ -54,5 +55,22 @@ describe("provaPublica", () => {
     expect(p.prova[0]).toEqual({ tipo: "escolha", enunciado: "A?", opcoes: ["a", "b"], pontos: 1 });
     expect(p.prova[3]).toEqual({ tipo: "escrita", enunciado: "D?", pontos: 2 });
     expect(p.estudo).toBe("texto");
+  });
+});
+
+describe("revisão final P3", () => {
+  const W: LicaoCurada = { estudo: "", prova: [{ tipo: "escrita", enunciado: "Linguagem?", aceitas: ["rust"], pontos: 2 }, { tipo: "escrita", enunciado: "Programa?", aceitas: ["system program"], pontos: 2 }] } as unknown as LicaoCurada;
+  it("palavra inteira: 'trust' não vale 'rust'; 'em rust' vale; 'ecosystem program' não vale 'system program'", () => {
+    expect(corrigirProva(W, [{ i: 0, texto: "trust" }]).acertos).toBe(0);
+    expect(corrigirProva(W, [{ i: 0, texto: "em Rust" }]).acertos).toBe(2);
+    expect(corrigirProva(W, [{ i: 1, texto: "ecosystem program" }]).acertos).toBe(0);
+  });
+  it("resposta escrita com mais de 6 palavras não vale (sem 'enfiar' todas as respostas numa só)", () => {
+    expect(corrigirProva(W, [{ i: 0, texto: "lamport system program 1232 rust bubblegum votor revoke" }]).acertos).toBe(0);
+  });
+  it("reprovou → só a nota: nenhuma questão diz se acertou (sem eliminar opções por tentativa)", () => {
+    const r = corrigirProva(L, [{ i: 0, opcao: 1 }]);
+    expect(r.aprovado).toBe(false);
+    expect(r.porQuestao).toEqual([]);
   });
 });

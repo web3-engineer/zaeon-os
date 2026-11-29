@@ -2,8 +2,9 @@
  * lib/quest/prova.ts — a prova de um módulo de curso-TRILHA, corrigida no SERVIDOR (P3). PURO.
  *   provaPublica: a lição como vai pro navegador — perguntas SEM gabarito (nada de correta/explicacao/aceitas) e sem
  *                 desafio/sandbox (a trilha prova só com perguntas).
- *   corrigirProva: compara as respostas com o gabarito do JSON do curso. Aprovado = ≥ 80% dos pontos. Volta, por
- *                 questão, só certa/errada e a explicação da opção ESCOLHIDA — nunca o gabarito inteiro.
+ *   corrigirProva: compara as respostas com o gabarito do JSON do curso. Aprovado = ≥ 80% dos pontos. REPROVOU → só a
+ *                 nota (nenhuma questão diz se acertou: senão, a cada tentativa a pessoa eliminaria opções até achar o
+ *                 gabarito). APROVOU → por questão, certa/errada e a explicação da opção ESCOLHIDA — nunca o gabarito.
  */
 import type { LicaoCurada } from "@/lib/forja/licaoCurada";
 import { normalize } from "@/lib/aulas/normalize";
@@ -41,11 +42,18 @@ function porIndice(respostas: unknown): Map<number, Resposta> {
   return m;
 }
 
-/** escrita: igual a uma aceita, ou contém uma aceita de 4+ letras (normalizado: caixa, acento, pontuação, espaços) */
+/** escrita com mais palavras que isto não vale: ninguém "enfia" todas as respostas da trilha numa string só */
+export const MAX_PALAVRAS_ESCRITA = 6;
+
+/**
+ * escrita: a resposta contém uma aceita como PALAVRAS INTEIRAS ("em rust" ✓, "trust" ✗), normalizado (caixa, acento,
+ * pontuação, espaços), com no máximo 6 palavras. Vazia nunca vale.
+ */
 function escritaCerta(texto: string | undefined, aceitas: string[]): boolean {
   const t = normalize(texto);
-  if (!t) return false;
-  return aceitas.map(normalize).some((a) => a && (t === a || (a.length >= 4 && t.includes(a))));
+  if (!t || t.split(" ").length > MAX_PALAVRAS_ESCRITA) return false;
+  const emVolta = ` ${t} `;
+  return aceitas.map(normalize).some((a) => a && emVolta.includes(` ${a} `));
 }
 
 export function corrigirProva(l: LicaoCurada, respostas: unknown): Correcao {
@@ -65,5 +73,6 @@ export function corrigirProva(l: LicaoCurada, respostas: unknown): Correcao {
     if (certa) acertos += pts;
     return { i, certa };
   });
-  return { acertos, total, aprovado: total > 0 && acertos / total >= APROVACAO, porQuestao };
+  const aprovado = total > 0 && acertos / total >= APROVACAO;
+  return { acertos, total, aprovado, porQuestao: aprovado ? porQuestao : [] };
 }

@@ -1,11 +1,12 @@
 /**
  * lib/quest/server.ts — registrar uma tentativa de prova de curso-TRILHA (P3). O banco e os efeitos entram por
  * parâmetro (rota passa o Prisma; teste passa falsos).
- *   - no máximo 5 tentativas por módulo, por pessoa, em 24 h corridas (a 6ª não grava nada);
+ *   - no máximo 5 tentativas por módulo, por pessoa, em 24 h corridas (a 6ª não grava nada). Conta DEPOIS de gravar:
+ *     se passou do limite (pedidos em paralelo), apaga a própria linha e recusa — o limite vale mesmo em rajada;
  *   - aprovou → AURA quest_node ("<curso>:<no>"), idempotente;
- *   - aprovou o ÚLTIMO módulo que faltava → AURA quest_completed ("<curso>") + a credencial do curso (uma vez:
- *     só na tentativa que COMPLETA a trilha; aprovar de novo depois não repete). Os dois são idempotentes no banco,
- *     então duas abas completando ao mesmo tempo também não duplicam.
+ *   - aprovou e a trilha está completa (lido do banco DEPOIS de gravar) → AURA quest_completed ("<curso>") + a credencial
+ *     do curso. Os dois são idempotentes no banco, então chamar de novo é seguro — e é o que recupera uma credencial que
+ *     falhou (Crossmint fora) ou dois módulos finais aprovados ao mesmo tempo (cada um via 9/10 antes de gravar).
  */
 import type { GrantInput } from "@/lib/aura/ledger";
 
@@ -16,7 +17,8 @@ const DIA_MS = 24 * 3600_000;
 export type DbQuest = {
   questProva: {
     count(a: { where: Record<string, unknown> }): Promise<number>;
-    create(a: { data: Record<string, unknown> }): Promise<unknown>;
+    create(a: { data: Record<string, unknown> }): Promise<{ id: string }>;
+    delete(a: { where: { id: string } }): Promise<unknown>;
     findMany(a: { where: Record<string, unknown>; select?: Record<string, boolean> }): Promise<{ noId: string }[]>;
   };
 };
@@ -53,21 +55,23 @@ export async function registrarTentativa(db: DbQuest, e: {
   nos: string[]; agora?: Date;
 }, efeitos: EfeitosQuest = efeitosReais): Promise<ResultadoTentativa> {
   const agora = e.agora ?? new Date();
-  const tentativas = await db.questProva.count({ where: { userId: e.userId, cursoId: e.cursoId, noId: e.noId, createdAt: { gte: new Date(agora.getTime() - DIA_MS) } } });
-  if (tentativas >= LIMITE_TENTATIVAS) return { ok: false, code: "limite" };
+  const janela = { userId: e.userId, cursoId: e.cursoId, noId: e.noId, createdAt: { gte: new Date(agora.getTime() - DIA_MS) } };
+  if ((await db.questProva.count({ where: janela })) >= LIMITE_TENTATIVAS) return { ok: false, code: "limite" };
 
-  const antes = await aprovadosDe(db, e.userId, e.cursoId);
   const { acertos, total, aprovado } = e.resultado;
-  await db.questProva.create({ data: { userId: e.userId, cursoId: e.cursoId, noId: e.noId, acertos, total, aprovado, createdAt: agora } });
+  const linha = await db.questProva.create({ data: { userId: e.userId, cursoId: e.cursoId, noId: e.noId, acertos, total, aprovado, createdAt: agora } });
+  // rajada: várias passaram no count acima ao mesmo tempo → quem estourou o limite desfaz a própria tentativa
+  if ((await db.questProva.count({ where: janela })) > LIMITE_TENTATIVAS) {
+    await db.questProva.delete({ where: { id: linha.id } }).catch(() => undefined);
+    return { ok: false, code: "limite" };
+  }
 
-  const depois = new Set(antes);
   if (aprovado) {
-    depois.add(e.noId);
     await efeitos.grant(db, { userId: e.userId, source: "quest_node", refId: `${e.cursoId}:${e.noId}`, reason: `Trilha ${e.titulo}: módulo aprovado` });
   }
+  const depois = await aprovadosDe(db, e.userId, e.cursoId);
   const completo = e.nos.length > 0 && e.nos.every((n) => depois.has(n));
-  const jaEstava = e.nos.length > 0 && e.nos.every((n) => antes.has(n));
-  if (aprovado && completo && !jaEstava) {
+  if (aprovado && completo) {
     await efeitos.grant(db, { userId: e.userId, source: "quest_completed", refId: e.cursoId, reason: `Trilha ${e.titulo} concluída` });
     efeitos.aoConcluir(e.userId, e.cursoId, e.titulo);
   }

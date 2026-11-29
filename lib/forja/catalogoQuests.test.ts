@@ -50,3 +50,28 @@ describe("catálogo da trilha", () => {
     });
   });
 });
+
+describe("revisão final P3 · conteúdo", () => {
+  const txt = JSON.stringify(cru);
+  it("Token-2022 é um programa SEPARADO (nada de 'todos usam o mesmo Token Program')", () => {
+    expect(txt).not.toContain("todos usam o mesmo **Token Program**");
+    expect(txt).toMatch(/Token-2022\*\* é um \*\*programa separado/);
+  });
+  it("sem rascunho esquecido no módulo 2", () => {
+    expect(txt).not.toContain("é dona... na verdade");
+  });
+  it("aceitas: 'anchor' não é linguagem; '12 palavras' vale; 'solana config set -ud' vale", () => {
+    const m = (cru as any).modulos;
+    const escrita = (i: number) => m[i].prova.find((p: any) => p.kind === "q-written").block.accepted as string[];
+    expect(escrita(4)).not.toContain("anchor");
+    expect(escrita(2)).toEqual(expect.arrayContaining(["12 palavras", "24 palavras"]));
+    expect(escrita(8)).toContain("solana config set -ud");
+  });
+});
+
+it("toda resposta aceita cabe no limite de palavras da correção (senão nunca valeria)", async () => {
+  const { normalize } = await import("@/lib/aulas/normalize");
+  const { MAX_PALAVRAS_ESCRITA } = await import("@/lib/quest/prova");
+  for (const m of (cru as any).modulos) for (const p of m.prova) if (p.kind === "q-written")
+    for (const a of p.block.accepted) expect(normalize(a).split(" ").length, a).toBeLessThanOrEqual(MAX_PALAVRAS_ESCRITA);
+});

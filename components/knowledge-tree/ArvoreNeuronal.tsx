@@ -509,7 +509,10 @@ export default function ArvoreNeuronal(props: ArvoreNeuronalProps) {
                 <span className="an-nav-dir">
                   {noLicao.id !== raiz && (() => {
                     const trava = !!podeConcluir && !podeConcluir(noLicao.id);
-                    return <button type="button" className="an-btn an-ghost" onClick={concluirAtual} disabled={trava} title={trava ? "Passe na prova para concluir" : undefined}>{T.concluir}</button>;
+                    return <>
+                      {trava && <span className="an-trava" style={{ fontSize: 12, opacity: 0.75, alignSelf: "center" }}>Passe na prova para concluir</span>}
+                      <button type="button" className="an-btn an-ghost" onClick={concluirAtual} disabled={trava} title={trava ? "Passe na prova para concluir" : undefined}>{T.concluir}</button>
+                    </>;
                   })()}
                   <button type="button" className="an-btn an-pill" onClick={proxima}>{noLicao.id === raiz ? T.comecarJornada : T.proxima}</button>
                 </span>
