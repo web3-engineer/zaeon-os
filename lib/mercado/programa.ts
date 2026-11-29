@@ -3,7 +3,8 @@
  * montada sem SDK. Só servidor (usa o sha256 do Node via devnetTx).
  *   - comprar_curso: 90% autor / 10% tesouro; comprar_item: 100% tesouro;
  *   - dados = discriminador Anchor (sha256("global:<nome>")[0..8]) ‖ compra_id (os 12 bytes do ObjectId) ‖ total (u64 LE);
- *   - o RECIBO é o PDA ["recibo", compra_id]: a mesma compra não paga duas vezes na rede.
+ *   - o RECIBO é o PDA ["recibo", comprador, compra_id]: a mesma compra não paga duas vezes na rede, e ninguém mais
+ *     consegue criar o recibo de uma compra alheia antes do comprador (o comprador entra na semente).
  * Ligado por MERCADO_PROGRAMA_ID (o endereço do programa publicado); vazio → o checkout usa System + memo.
  */
 import { createHash } from "node:crypto";
@@ -25,7 +26,8 @@ function idBytes(compraId: string): Uint8Array {
   return Uint8Array.from(Buffer.from(compraId, "hex"));
 }
 
-export const reciboDa = (compraId: string, programa: string): string => acharPda([Buffer.from("recibo"), idBytes(compraId)], programa).endereco;
+export const reciboDa = (comprador: string, compraId: string, programa: string): string =>
+  acharPda([Buffer.from("recibo"), deBase58(comprador), idBytes(compraId)], programa).endereco;
 
 function dados(nome: string, compraId: string, total: bigint): Uint8Array {
   const t = Buffer.alloc(8); t.writeBigUInt64LE(total);
@@ -39,7 +41,7 @@ export function instrucaoComprarCurso(e: { programa: string; comprador: string; 
       { chave: e.comprador, assina: true, escreve: true },
       { chave: e.autor, assina: false, escreve: true },
       { chave: e.tesouro, assina: false, escreve: true },
-      { chave: reciboDa(e.compraId, e.programa), assina: false, escreve: true },
+      { chave: reciboDa(e.comprador, e.compraId, e.programa), assina: false, escreve: true },
       { chave: PROGRAMA_SISTEMA, assina: false, escreve: false },
     ],
     dados: dados("comprar_curso", e.compraId, e.total),
@@ -52,7 +54,7 @@ export function instrucaoComprarItem(e: { programa: string; comprador: string; t
     contas: [
       { chave: e.comprador, assina: true, escreve: true },
       { chave: e.tesouro, assina: false, escreve: true },
-      { chave: reciboDa(e.compraId, e.programa), assina: false, escreve: true },
+      { chave: reciboDa(e.comprador, e.compraId, e.programa), assina: false, escreve: true },
       { chave: PROGRAMA_SISTEMA, assina: false, escreve: false },
     ],
     dados: dados("comprar_item", e.compraId, e.total),

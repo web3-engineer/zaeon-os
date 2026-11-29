@@ -39,7 +39,7 @@ export function verificarPagamento(
 }
 
 /**
- * A conferência de uma compra paga pelo PROGRAMA zaeon_mercado (Compra.via = "programa"). Além do que vale pro caminho
+ * A conferência de uma compra paga pelo PROGRAMA zaeon_mercado (Compra.programa preenchido). Além do que vale pro caminho
  * antigo (a transação existe, não falhou, o pagador é a 1ª conta e assina): UMA chamada ao programa, com o
  * discriminador do tipo e o id DESTA compra (senão `memo_errado` — o papel que o memo tinha) e total ≥ o do checkout;
  * as contas são as do checkout, inclusive o recibo PDA desta compra (`recibo_errado`); e as transferências INTERNAS do
@@ -69,7 +69,7 @@ export function verificarPrograma(
   const acc = ch.accounts ?? [];
   const [autor, tesouro, recibo] = e.tipo === "curso" ? [acc[1], acc[2], acc[3]] : [e.tesouro, acc[1], acc[2]];
   if (acc[0] !== e.pagador || autor !== e.autor || tesouro !== e.tesouro) return "valor_errado";
-  if (recibo !== reciboDa(e.compraId, e.programa)) return "recibo_errado";
+  if (recibo !== reciboDa(e.pagador, e.compraId, e.programa)) return "recibo_errado";
   // o que de fato saiu do pagador, por destino (as CPIs do programa aparecem como instruções internas)
   const recebido = new Map<string, bigint>();
   const internas = (tx.meta.innerInstructions ?? []).flatMap((g) => (g.instructions ?? []) as InsInterna[]);

@@ -18,8 +18,9 @@ describe("programa", () => {
   it("discriminador = sha256('global:<nome>')[0..8]", () => {
     expect([...discriminador("comprar_curso")]).toEqual([...createHash("sha256").update("global:comprar_curso").digest().subarray(0, 8)]);
   });
-  it("reciboDa: o PDA [\"recibo\", id] — o mesmo que a CLI dá", () => {
-    expect(reciboDa(ID, PROG)).toBe("HEGXp2yfQ2oBXs2FuEooALYQovSxJhUC146sKfA4ix9h");
+  it("reciboDa: o PDA [\"recibo\", comprador, id] — o mesmo que a CLI dá; outro comprador → outro recibo", () => {
+    expect(reciboDa(TESOURO_DO_PROGRAMA, ID, PROG)).toBe("8UDgT7oTAhCcTDzCdR1vaDDG4KjMgRypkLTg7k8QQciM");
+    expect(reciboDa(C, ID, PROG)).not.toBe(reciboDa(A, ID, PROG));
   });
   it("comprar_curso: dados = disc ‖ id (12) ‖ total u64 LE; contas comprador, autor, tesouro, recibo, sistema", () => {
     const i: any = instrucaoComprarCurso({ programa: PROG, comprador: C, autor: A, tesouro: TESOURO_DO_PROGRAMA, compraId: ID, total: 125_000_000n });
@@ -27,13 +28,13 @@ describe("programa", () => {
     expect([...i.dados]).toEqual([...discriminador("comprar_curso"), ...Buffer.from(ID, "hex"), ...Buffer.from([0x40, 0x59, 0x73, 0x07, 0, 0, 0, 0])]);
     expect(i.contas).toEqual([
       { chave: C, assina: true, escreve: true }, { chave: A, assina: false, escreve: true }, { chave: TESOURO_DO_PROGRAMA, assina: false, escreve: true },
-      { chave: "HEGXp2yfQ2oBXs2FuEooALYQovSxJhUC146sKfA4ix9h", assina: false, escreve: true }, { chave: PROGRAMA_SISTEMA, assina: false, escreve: false },
+      { chave: reciboDa(C, ID, PROG), assina: false, escreve: true }, { chave: PROGRAMA_SISTEMA, assina: false, escreve: false },
     ]);
   });
   it("comprar_item: sem autor", () => {
     const i: any = instrucaoComprarItem({ programa: PROG, comprador: C, tesouro: TESOURO_DO_PROGRAMA, compraId: ID, total: 1n });
     expect([...i.dados.subarray(0, 8)]).toEqual([...discriminador("comprar_item")]);
-    expect(i.contas.map((c: any) => c.chave)).toEqual([C, TESOURO_DO_PROGRAMA, "HEGXp2yfQ2oBXs2FuEooALYQovSxJhUC146sKfA4ix9h", PROGRAMA_SISTEMA]);
+    expect(i.contas.map((c: any) => c.chave)).toEqual([C, TESOURO_DO_PROGRAMA, reciboDa(C, ID, PROG), PROGRAMA_SISTEMA]);
   });
   it("id que não é ObjectId → erro (o recibo é dos 12 bytes do id)", () => {
     expect(() => instrucaoComprarItem({ programa: PROG, comprador: C, tesouro: TESOURO_DO_PROGRAMA, compraId: "k1", total: 1n })).toThrow();

@@ -32,7 +32,10 @@ fn disc(nome: &str) -> [u8; 8] {
     h[..8].try_into().unwrap()
 }
 
-fn recibo(id: &[u8; 12]) -> Address { Address::find_program_address(&[b"recibo", id], &programa()).0 }
+/// o recibo é PDA ["recibo", comprador, compra_id]
+fn recibo(comprador: &Address, id: &[u8; 12]) -> Address {
+    Address::find_program_address(&[b"recibo", comprador.as_ref(), id], &programa()).0
+}
 
 fn dados(nome: &str, id: &[u8; 12], total: u64) -> Vec<u8> {
     let mut d = disc(nome).to_vec();
@@ -48,7 +51,7 @@ fn ix_curso(comprador: &Address, autor: &Address, tes: &Address, id: &[u8; 12], 
             AccountMeta::new(*comprador, true),
             AccountMeta::new(*autor, false),
             AccountMeta::new(*tes, false),
-            AccountMeta::new(recibo(id), false),
+            AccountMeta::new(recibo(comprador, id), false),
             AccountMeta::new_readonly(sistema(), false),
         ],
         data: dados("comprar_curso", id, total),
@@ -61,7 +64,7 @@ fn ix_item(comprador: &Address, tes: &Address, id: &[u8; 12], total: u64) -> Ins
         accounts: vec![
             AccountMeta::new(*comprador, true),
             AccountMeta::new(*tes, false),
-            AccountMeta::new(recibo(id), false),
+            AccountMeta::new(recibo(comprador, id), false),
             AccountMeta::new_readonly(sistema(), false),
         ],
         data: dados("comprar_item", id, total),
@@ -75,8 +78,8 @@ fn enviar(svm: &mut LiteSVM, quem: &Keypair, ix: Instruction) -> Result<(), Stri
 }
 
 /// o recibo: 8 (discriminador) + comprador 32 + autor 32 + total 8 + autor_lamports 8 + zaeon_lamports 8 + tipo 1 + quando 8 + bump 1
-fn ler_recibo(svm: &LiteSVM, id: &[u8; 12]) -> (Address, Address, u64, u64, u64, u8) {
-    let a = svm.get_account(&recibo(id)).expect("recibo criado");
+fn ler_recibo(svm: &LiteSVM, comprador: &Address, id: &[u8; 12]) -> (Address, Address, u64, u64, u64, u8) {
+    let a = svm.get_account(&recibo(comprador, id)).expect("recibo criado");
     assert_eq!(a.owner, programa());
     let d = &a.data[8..];
     let u = |i: usize| u64::from_le_bytes(d[i..i + 8].try_into().unwrap());
@@ -98,7 +101,7 @@ fn curso_divide_90_10_e_grava_o_recibo() {
     enviar(&mut svm, &comprador, ix_curso(&comprador.pubkey(), &autor, &tesouro(), &ID, 125_000_000)).unwrap();
     assert_eq!(svm.get_balance(&autor), Some(112_500_000));
     assert_eq!(svm.get_balance(&tesouro()), Some(12_500_000));
-    let (c, a, total, la, lz, tipo) = ler_recibo(&svm, &ID);
+    let (c, a, total, la, lz, tipo) = ler_recibo(&svm, &comprador.pubkey(), &ID);
     assert_eq!((c, a, total, la, lz, tipo), (comprador.pubkey(), autor, 125_000_000, 112_500_000, 12_500_000, 0));
 }
 
@@ -116,7 +119,7 @@ fn item_vai_todo_pro_tesouro() {
     let (mut svm, comprador) = svm();
     enviar(&mut svm, &comprador, ix_item(&comprador.pubkey(), &tesouro(), &ID, 250_000_000)).unwrap();
     assert_eq!(svm.get_balance(&tesouro()), Some(250_000_000));
-    let (c, a, total, la, lz, tipo) = ler_recibo(&svm, &ID);
+    let (c, a, total, la, lz, tipo) = ler_recibo(&svm, &comprador.pubkey(), &ID);
     assert_eq!((c, a, total, la, lz, tipo), (comprador.pubkey(), tesouro(), 250_000_000, 0, 250_000_000, 1));
 }
 
@@ -156,6 +159,22 @@ fn recibo_de_outra_compra_e_recusado() {
     let (mut svm, comprador) = svm();
     let autor = Keypair::new().pubkey();
     let mut ix = ix_curso(&comprador.pubkey(), &autor, &tesouro(), &ID, 125_000_000);
-    ix.accounts[3] = AccountMeta::new(recibo(&[9u8; 12]), false);
+    ix.accounts[3] = AccountMeta::new(recibo(&comprador.pubkey(), &[9u8; 12]), false);
     erro(enviar(&mut svm, &comprador, ix), 2006);
+}
+
+#[test]
+fn ninguem_toma_antes_o_recibo_da_compra_de_outro() {
+    let (mut svm, vitima) = svm();
+    let intruso = Keypair::new();
+    svm.airdrop(&intruso.pubkey(), 10_000_000_000).unwrap();
+    let autor = Keypair::new().pubkey();
+    // o intruso tenta criar o recibo da vítima (mesmo id): as sementes não batem
+    let mut ix = ix_curso(&intruso.pubkey(), &autor, &tesouro(), &ID, 1_000_000);
+    ix.accounts[3] = AccountMeta::new(recibo(&vitima.pubkey(), &ID), false);
+    erro(enviar(&mut svm, &intruso, ix), 2006);
+    // pagar o mesmo id com a própria carteira só cria o recibo DELE; a vítima ainda paga a compra dela
+    enviar(&mut svm, &intruso, ix_item(&intruso.pubkey(), &tesouro(), &ID, 1_000_000)).unwrap();
+    enviar(&mut svm, &vitima, ix_curso(&vitima.pubkey(), &autor, &tesouro(), &ID, 125_000_000)).unwrap();
+    assert_eq!(ler_recibo(&svm, &vitima.pubkey(), &ID).0, vitima.pubkey());
 }

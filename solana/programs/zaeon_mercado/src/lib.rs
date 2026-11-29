@@ -3,8 +3,9 @@
 //! - `comprar_curso`: o curso de AUTOR. O autor recebe `total * 9 / 10` (arredondado pra baixo) e o tesouro da Zaeon o
 //!   resto — a mesma conta de `lib/mercado/preco.dividir` no app.
 //! - `comprar_item`: um item pago do catálogo (não tem autor): tudo pro tesouro.
-//! - Cada compra cria um RECIBO (PDA `["recibo", compra_id]`, `compra_id` = os 12 bytes do id da compra no banco). O
-//!   recibo só nasce uma vez: a mesma compra não é paga duas vezes, nem direto na rede.
+//! - Cada compra cria um RECIBO (PDA `["recibo", comprador, compra_id]`, `compra_id` = os 12 bytes do id da compra no
+//!   banco). O recibo só nasce uma vez: a mesma compra não é paga duas vezes, nem direto na rede; e, com o comprador na
+//!   semente, ninguém cria antes dele o recibo da compra de outra pessoa.
 //! - O tesouro é FIXO no programa: ninguém troca o destino da parte da Zaeon.
 //! O preço continua do servidor (cotação US$ → SOL); o programa recebe o total e garante a divisão.
 use anchor_lang::prelude::*;
@@ -83,7 +84,7 @@ pub struct ComprarCurso<'info> {
     /// CHECK: só recebe SOL, e tem que ser o tesouro da Zaeon
     #[account(mut, address = TESOURO @ ErroMercado::TesouroErrado)]
     pub tesouro: AccountInfo<'info>,
-    #[account(init, payer = comprador, space = 8 + Recibo::INIT_SPACE, seeds = [SEMENTE_RECIBO, compra_id.as_ref()], bump)]
+    #[account(init, payer = comprador, space = 8 + Recibo::INIT_SPACE, seeds = [SEMENTE_RECIBO, comprador.key().as_ref(), compra_id.as_ref()], bump)]
     pub recibo: Account<'info, Recibo>,
     pub system_program: Program<'info, System>,
 }
@@ -96,7 +97,7 @@ pub struct ComprarItem<'info> {
     /// CHECK: só recebe SOL, e tem que ser o tesouro da Zaeon
     #[account(mut, address = TESOURO @ ErroMercado::TesouroErrado)]
     pub tesouro: AccountInfo<'info>,
-    #[account(init, payer = comprador, space = 8 + Recibo::INIT_SPACE, seeds = [SEMENTE_RECIBO, compra_id.as_ref()], bump)]
+    #[account(init, payer = comprador, space = 8 + Recibo::INIT_SPACE, seeds = [SEMENTE_RECIBO, comprador.key().as_ref(), compra_id.as_ref()], bump)]
     pub recibo: Account<'info, Recibo>,
     pub system_program: Program<'info, System>,
 }
