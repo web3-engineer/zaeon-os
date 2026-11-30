@@ -275,5 +275,21 @@ describe("useEstudo", () => {
       expect(r).toBe(true);
       expect(chamadas.some((c) => c.metodo === "DELETE" && c.url === "/api/estudo/e1/publicar")).toBe(true);
     });
+
+    it("publicar: 409 arquivo traz o nome; 500 falha_copia traz o código", async () => {
+      rotas(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "dono", eu: "eu1", academico: false, curso: null }), {
+        "POST /api/estudo/e1/publicar": [ok({ code: "arquivo", nome: "figura.png" }, 409), ok({ code: "falha_copia" }, 500), ok({}, 500)],
+      });
+      const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+      await waitFor(() => expect(result.current.carregando).toBe(false));
+      const e = { titulo: "Anatomia", resumo: "Ossos.", precoUsd: 14 };
+      let r: unknown;
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "arquivo", nome: "figura.png" });
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "falha_copia" });
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "falha" });
+    });
   });
 });

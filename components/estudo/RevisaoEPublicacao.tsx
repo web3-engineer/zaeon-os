@@ -32,7 +32,9 @@ const ERRO_PUBLICAR: Record<string, string> = {
   academico: AGUARDANDO,
   sem_licoes: "O curso precisa de pelo menos 2 lições aprovadas.",
   invalido: `Confira o título (até ${MAX_TITULO} letras), o resumo (até ${MAX_RESUMO}) e o preço.`,
+  falha_copia: "Não consegui publicar agora. Tente de novo em instantes.",
 };
+const arquivoSumiu = (nome: string) => `Não achei o arquivo “${nome}”. Abra a lição, apague ou gere de novo esse arquivo e revise de novo.`;
 
 /** as lições que têm arquivo (nelas ou nas pastas delas), na ordem da árvore */
 export function licoesComArquivo(arvore: NoEstudo[], arquivos: ArquivoSala[]): NoEstudo[] {
@@ -250,6 +252,7 @@ function DialogoPublicar({ atualizar: atualizarAoAbrir, tituloInicial, publicar,
     if (!vivo.current) return;
     setEnviando(false);
     if (r.ok) setFeito({ slug: r.slug, versao: r.versao });
+    else if (r.code === "arquivo" && r.nome) setErro(arquivoSumiu(r.nome));
     else setErro(ERRO_PUBLICAR[r.code] ?? "Não consegui publicar agora. Tente de novo.");
   };
 

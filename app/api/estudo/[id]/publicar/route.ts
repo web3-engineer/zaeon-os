@@ -1,6 +1,7 @@
 /**
  * /api/estudo/[id]/publicar — o dono publica o estudo revisado como curso (cópia congelada) ou retira da vitrine.
  *   POST { titulo, resumo, precoUsd } → 201 { slug, versao } · 409 { code } (academico/pendentes/sem_licoes/mudou)
+ *     · 409 { code: "arquivo", nome } (o binário do Studio sumiu) · 500 { code: "falha_copia" } (erro inesperado da cópia)
  *   DELETE → 200 (o curso vira `retirado`; quem comprou continua lendo)
  */
 import { NextResponse } from "next/server";
@@ -20,10 +21,18 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const body = await req.json().catch(() => null);
   if (!body || typeof body.titulo !== "string" || typeof body.resumo !== "string" || typeof body.precoUsd !== "number") return invalido();
   const db = (await prismaDb()) as unknown as PublicarDb;
-  const r = await publicarCurso(db, params.id, a.userId, { titulo: body.titulo, resumo: body.resumo, precoUsd: body.precoUsd }, {
-    ler: readStudioFile, gravar: writeStudioFile, slug: slugDoCurso,
-  });
+  let r: Awaited<ReturnType<typeof publicarCurso>>;
+  try {
+    r = await publicarCurso(db, params.id, a.userId, { titulo: body.titulo, resumo: body.resumo, precoUsd: body.precoUsd }, {
+      ler: readStudioFile, gravar: writeStudioFile, slug: slugDoCurso,
+    });
+  } catch (err) {
+    // a tentativa já desfez as próprias linhas; a sala pede pra tentar de novo
+    console.error("[estudo/publicar] cópia falhou", params.id, err);
+    return NextResponse.json({ code: "falha_copia" }, { status: 500 });
+  }
   if (r.ok) return NextResponse.json({ slug: r.slug, versao: r.versao }, { status: 201 });
+  if (r.motivo === "arquivo") return NextResponse.json({ code: "arquivo", nome: r.nome }, { status: 409 });
   if (CONFLITO.has(r.motivo)) return NextResponse.json({ code: r.motivo }, { status: 409 });
   return falhaEstudo(r.motivo);
 }

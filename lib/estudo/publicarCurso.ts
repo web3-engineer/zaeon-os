@@ -47,7 +47,9 @@ export type DepsPublicar = {
 
 export type ResultadoPublicar =
   | { ok: true; slug: string; versao: number }
-  | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalido" | "academico" | "pendentes" | "sem_licoes" | "mudou" };
+  | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalido" | "academico" | "pendentes" | "sem_licoes" | "mudou" }
+  /** o binário do Studio de um arquivo não existe mais (apagado/nunca gerado): o dono tem que mexer nele e revisar de novo */
+  | { ok: false; motivo: "arquivo"; nome: string };
 
 const ALFA = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -92,6 +94,43 @@ function textoDaLicao(copias: Copia[]): string {
 }
 
 const P2002 = (e: unknown) => (e as { code?: string })?.code === "P2002";
+/** o arquivo não existe no storage (o fs devolve ENOENT); outro erro é inesperado e derruba a tentativa */
+const SUMIU = (e: unknown) => (e as { code?: string })?.code === "ENOENT";
+/** lê um binário; o que não existe vira null (o resto lança) */
+const lerSeExiste = async (ler: DepsPublicar["ler"], id: string, ext: string): Promise<Buffer | null> => {
+  try { return await ler(id, ext); } catch (err) { if (SUMIU(err)) return null; throw err; }
+};
+type Binarios = { principal: Buffer | null; beats: { beat: string; ext: string; b: Buffer }[]; semBeat: string[] };
+
+/** lê os binários de um arquivo do Studio ANTES da linha dele nascer (o meta copiado já sai sem os beats que sumiram) */
+async function binariosDe(art: ArtefatoRow, ler: DepsPublicar["ler"]): Promise<Binarios | "sumiu"> {
+  let principal: Buffer | null = null;
+  if (art.storageRef) {
+    principal = await lerSeExiste(ler, art.id, art.storageRef);
+    if (!principal) return "sumiu";
+  }
+  const beats: Binarios["beats"] = [], semBeat: string[] = [];
+  if (art.kind === "aula") {
+    const tempos = (art.meta as { tempos?: Record<string, { audio?: unknown }> } | null)?.tempos ?? {};
+    for (const [beat, t] of Object.entries(tempos)) {
+      const ext = t?.audio;
+      if (!BEAT.test(beat) || (ext !== "mp3" && ext !== "wav")) continue;
+      const b = await lerSeExiste(ler, `${art.id}-${beat}`, ext);
+      if (b) beats.push({ beat, ext, b }); else semBeat.push(beat); // a aula vai sem essa narração
+    }
+  }
+  return { principal, beats, semBeat };
+}
+
+/** o meta copiado sem o `tempos` dos beats que não têm arquivo (cópia: o apontado do dono não muda) */
+function semOsBeats(meta: Record<string, unknown> | null, semBeat: string[]): Record<string, unknown> | null {
+  if (!meta || !semBeat.length) return meta;
+  const interno = meta.meta as { tempos?: Record<string, unknown> } | null;
+  if (!interno?.tempos) return meta;
+  const tempos = { ...interno.tempos };
+  for (const b of semBeat) delete tempos[b];
+  return { ...meta, meta: { ...interno, tempos } };
+}
 
 export async function publicarCurso(
   db: PublicarDb, estudoId: string, userId: string, e: { titulo: string; resumo: string; precoUsd: number }, deps: DepsPublicar,
@@ -182,10 +221,14 @@ export async function publicarCurso(
   let trocou = false;
   try {
     for (const [ordem, x] of copias.entries()) {
+      // os binários deste arquivo são lidos antes (só leitura): o que sumiu muda o meta da linha ou recusa a publicação
+      const bins = x.art ? await binariosDe(x.art, deps.ler) : null;
+      if (bins === "sumiu") { await desfazer(); return { ok: false, motivo: "arquivo", nome: x.a.nome }; }
+      const meta = bins ? semOsBeats(x.meta, bins.semBeat) : x.meta;
       let row: { id: string };
       try {
         row = await db.cursoEstudoArquivo.create({
-          data: { cursoId: c.id, versao, noId: x.a.noId, nome: x.a.nome, tipo: x.a.tipo, lang: x.a.lang, conteudo: x.conteudo, ref: x.ref, meta: x.meta, ordem },
+          data: { cursoId: c.id, versao, noId: x.a.noId, nome: x.a.nome, tipo: x.a.tipo, lang: x.a.lang, conteudo: x.conteudo, ref: x.ref, meta, ordem },
         });
       } catch (err) {
         if (!P2002(err)) throw err;
@@ -193,17 +236,10 @@ export async function publicarCurso(
         return { ok: false, motivo: "mudou" };
       }
       meus.push(row.id);
-      if (!x.art) continue;
+      if (!x.art || !bins) continue;
       const destino = `curso-${c.id}-${row.id}`;
-      if (x.art.storageRef) await deps.gravar(destino, x.art.storageRef, await deps.ler(x.art.id, x.art.storageRef));
-      if (x.art.kind === "aula") {
-        const tempos = (x.art.meta as { tempos?: Record<string, { audio?: unknown }> } | null)?.tempos ?? {};
-        for (const [beat, t] of Object.entries(tempos)) {
-          const ext = t?.audio;
-          if (!BEAT.test(beat) || (ext !== "mp3" && ext !== "wav")) continue;
-          await deps.gravar(`${destino}-${beat}`, ext, await deps.ler(`${x.art.id}-${beat}`, ext));
-        }
-      }
+      if (x.art.storageRef && bins.principal) await deps.gravar(destino, x.art.storageRef, bins.principal);
+      for (const { beat, ext, b } of bins.beats) await deps.gravar(`${destino}-${beat}`, ext, b);
     }
     // 6. fase 2: o curso passa a apontar pra versão nova, SÓ se ninguém trocou a versão no meio tempo
     const { count } = await db.cursoEstudo.updateMany({

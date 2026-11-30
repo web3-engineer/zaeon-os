@@ -218,6 +218,59 @@ describe("publicarCurso", () => {
     expect(f.cursos[0].provas.l2.estudo).toContain("slide 1");
   });
 
+  it("beat sem arquivo é pulado: a aula vai sem aquela narração e o tempo dela sai do meta copiado", async () => {
+    const artefatos = [
+      { id: "aula1", ownerId: "dono", kind: "aula", title: "Aula", status: "ready", mime: null, storageRef: null,
+        meta: { tempos: { b1: { audio: "mp3", ms: 10 }, b2: { audio: "wav", ms: 20 } }, outro: 1 } },
+    ];
+    const f = fake({ artefatos, arquivos: [arq("a1", "l1"), arq("a2", "l2", { tipo: "aula", conteudo: "slide", ref: { studio: "aula1", kind: "aula" } })] });
+    await f.aprovar("l1", "l2");
+    const d = deps();
+    d.ler.mockImplementation(async (id: string, ext: string) => {
+      if (id === "aula1-b1") throw Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" });
+      return Buffer.from(`${id}.${ext}`);
+    });
+    expect((await publicarCurso(f.db, "e1", "dono", E, d)).ok).toBe(true);
+    const fa = f.cArqs.find((x) => x.noId === "l2");
+    expect(d.gravar.mock.calls.map((c) => c[0])).toEqual([`curso-${f.cursos[0].id}-${fa.id}-b2`]);
+    expect(fa.meta.meta).toEqual({ tempos: { b2: { audio: "wav", ms: 20 } }, outro: 1 });
+    // o apontado do dono não foi mexido
+    expect(artefatos[0].meta.tempos).toHaveProperty("b1");
+  });
+
+  it("binário principal que sumiu: arquivo + nome, desfaz as linhas desta tentativa (1ª publicação e republicar)", async () => {
+    const artefatos = [{ id: "img1", ownerId: "dono", kind: "imagem", title: "F", status: "ready", mime: "image/png", storageRef: "png", meta: {} }];
+    const arquivos = [arq("a0", "l1"), arq("a1", "l1", { nome: "figura.png", tipo: "imagem", conteudo: null, ref: { studio: "img1" } }), arq("a3", "l2")];
+    const sumiu = () => {
+      const d = deps();
+      d.ler.mockImplementation(async () => { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); });
+      return d;
+    };
+    const f = fake({ artefatos, arquivos });
+    await f.aprovar("l1", "l2");
+    expect(await publicarCurso(f.db, "e1", "dono", E, sumiu())).toEqual({ ok: false, motivo: "arquivo", nome: "figura.png" });
+    expect(f.cursos).toHaveLength(0);
+    expect(f.cArqs).toHaveLength(0);
+    expect(f.estudo.status).toBe("revisado");
+    // republicar: a versão no ar fica inteira
+    await publicarCurso(f.db, "e1", "dono", E, deps());
+    const antes = JSON.parse(JSON.stringify({ curso: f.cursos[0], arqs: f.cArqs }));
+    expect(await publicarCurso(f.db, "e1", "dono", { ...E, titulo: "Outro" }, sumiu())).toEqual({ ok: false, motivo: "arquivo", nome: "figura.png" });
+    expect(f.cursos[0]).toEqual(antes.curso);
+    expect(f.cArqs).toEqual(antes.arqs);
+  });
+
+  it("erro inesperado ao ler o binário (não é arquivo sumido) continua lançando e desfaz", async () => {
+    const artefatos = [{ id: "img1", ownerId: "dono", kind: "imagem", title: "F", status: "ready", mime: "image/png", storageRef: "png", meta: {} }];
+    const f = fake({ artefatos, arquivos: [arq("a0", "l1"), arq("a1", "l1", { tipo: "imagem", conteudo: null, ref: { studio: "img1" } }), arq("a3", "l2")] });
+    await f.aprovar("l1", "l2");
+    const d = deps();
+    d.ler.mockImplementation(async () => { throw Object.assign(new Error("EACCES"), { code: "EACCES" }); });
+    await expect(publicarCurso(f.db, "e1", "dono", E, d)).rejects.toThrow("EACCES");
+    expect(f.cursos).toHaveLength(0);
+    expect(f.cArqs).toHaveLength(0);
+  });
+
   it("republicar sobe a versão e apaga os arquivos antigos só depois", async () => {
     const f = fake();
     await f.aprovar("l1", "l2");
@@ -305,6 +358,7 @@ describe("publicarCurso com tentativas ao mesmo tempo", () => {
     expect(f.log).toContain("arq.create v2 P2002");
     expect(dB.gravar).not.toHaveBeenCalled();
     expect(dB.ler).not.toHaveBeenCalled();
+    await ate(() => dA.gravar.mock.calls.length === 1); // A parada copiando o binário (lido antes da linha dele)
     expect(f.cArqs.filter((a) => a.versao === 2).map((a) => a.ordem)).toEqual([0, 1]); // só as de A até aqui
     gA.abre();
     expect(await pA).toEqual({ ok: true, slug: "curso-de-f-sica-abcd", versao: 2 });

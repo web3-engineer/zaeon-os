@@ -54,6 +54,17 @@ describe("/api/estudo/[id]/publicar", () => {
       expect(await r.json()).toEqual({ code: motivo });
     }
   });
+  it("arquivo do Studio sumido = 409 { code: arquivo, nome }; erro inesperado da cópia = 500 { code: falha_copia }", async () => {
+    m.r.publicarCurso = vi.fn(async () => ({ ok: false, motivo: "arquivo", nome: "figura.png" }));
+    let r = await POST(req("POST", B), ctx);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ code: "arquivo", nome: "figura.png" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.r.publicarCurso = vi.fn(async () => { throw new Error("disco cheio"); });
+    r = await POST(req("POST", B), ctx);
+    expect(r.status).toBe(500);
+    expect(await r.json()).toEqual({ code: "falha_copia" });
+  });
   it("invalido 400, não-dono 403, estranho 404", async () => {
     for (const [motivo, st] of [["invalido", 400], ["sem_permissao", 403], ["nao_existe", 404]] as const) {
       m.r.publicarCurso = vi.fn(async () => ({ ok: false, motivo }));

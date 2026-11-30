@@ -138,6 +138,19 @@ describe("RevisaoEPublicacao", () => {
     expect(await screen.findByText("Uma lição mudou ou ainda não foi revisada. Revise de novo antes de publicar.")).toBeTruthy();
   });
 
+  it("arquivo sumido mostra o nome e o que fazer; falha da cópia pede pra tentar de novo", async () => {
+    flag(true);
+    const publicar = vi.fn()
+      .mockResolvedValueOnce({ ok: false, code: "arquivo", nome: "figura.png" })
+      .mockResolvedValueOnce({ ok: false, code: "falha_copia" });
+    render(<RevisaoEPublicacao fonte={fonte({ licoes: aprovadas(), publicar })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Publicar como curso" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publicar na vitrine" }));
+    expect(await screen.findByText("Não achei o arquivo “figura.png”. Abra a lição, apague ou gere de novo esse arquivo e revise de novo.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Publicar na vitrine" }));
+    expect(await screen.findByText("Não consegui publicar agora. Tente de novo em instantes.")).toBeTruthy();
+  });
+
   it("publicado: versão, atualizar (quando pronto) e retirar da vitrine", async () => {
     flag(true);
     const retirar = vi.fn(async () => true);

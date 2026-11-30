@@ -24,7 +24,7 @@ export type EstudoSala = { id: string; titulo: string; rev: number; status: Stat
 export type CursoSala = { slug: string; versao: number; status: string };
 /** a resposta de POST /api/estudo/[id]/revisao */
 export type RespostaRevisao = { licoes: { noId: string; revisao: "pendente" | "agentes" | "ajustar"; falhou?: true }[]; limite?: true };
-export type RespostaPublicar = { ok: true; slug: string; versao: number } | { ok: false; code: string };
+export type RespostaPublicar = { ok: true; slug: string; versao: number } | { ok: false; code: string; nome?: string };
 export type DadosPublicar = { titulo: string; resumo: string; precoUsd: number };
 
 /** o que a sala precisa de um estudo — o de verdade (useEstudo) ou o de mentira da prévia */
@@ -304,7 +304,9 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       const d = await corpo(r);
       if (doAtual(id)) await ler();
       if (r.ok && typeof d?.slug === "string") return { ok: true, slug: d.slug, versao: Number(d.versao) || 1 };
+      if (r.status === 409 && d?.code === "arquivo" && typeof d.nome === "string") return { ok: false, code: "arquivo", nome: d.nome };
       if (r.status === 409 && typeof d?.code === "string") return { ok: false, code: d.code };
+      if (r.status === 500 && d?.code === "falha_copia") return { ok: false, code: "falha_copia" };
       return { ok: false, code: r.status === 400 ? "invalido" : "falha" };
     } catch { return { ok: false, code: "falha" }; }
   // eslint-disable-next-line react-hooks/exhaustive-deps
