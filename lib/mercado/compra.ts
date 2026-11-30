@@ -51,7 +51,7 @@ export const comprou = async (db: Pick<DbCompra, "compra">, userId: string, curs
 export const comprouItem = async (db: Pick<DbCompra, "compra">, userId: string, itemId: string): Promise<boolean> =>
   (await db.compra.count({ where: { userId, itemId, status: "confirmada" } })) > 0;
 
-export const comprouCursoEstudo = async (db: Pick<DbCompra, "compra">, userId: string, cursoEstudoId: string): Promise<boolean> =>
+export const comprouCursoEstudo = async (db: { compra: Pick<DbCompra["compra"], "count"> }, userId: string, cursoEstudoId: string): Promise<boolean> =>
   (await db.compra.count({ where: { userId, cursoEstudoId, status: "confirmada" } })) > 0;
 
 type Chave = { cursoAutorId: string } | { itemId: string } | { cursoEstudoId: string };
