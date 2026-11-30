@@ -1,8 +1,9 @@
 /** Estudo revisado vira curso · GET /api/mercado/estudos/[slug]: a prévia sem login; o resto só pra quem comprou. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const m = vi.hoisted(() => ({ uid: null as string | null, ler: vi.fn() }));
+const m = vi.hoisted(() => ({ uid: null as string | null, ler: vi.fn(), guard: vi.fn() }));
 vi.mock("@/lib/studio/auth", () => ({ studioUid: async () => m.uid }));
+vi.mock("@/src/lib/ratelimit", () => ({ guard: (...a: unknown[]) => m.guard(...a) }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/mercado/cursoEstudo", () => ({ cursoEstudoParaLeitor: (...a: unknown[]) => m.ler(...a) }));
 
@@ -13,7 +14,7 @@ const req = () => new Request("http://x/api/mercado/estudos/fisica-x7k2");
 const ligar = () => { for (const k of ["MARKETPLACE_DEVNET", "QUEST_PROVA", "PUBLICAR_VERIFICADO", "MENSAGENS", "ESTUDO_ARTEFATO", "ESTUDO_CURSO"]) vi.stubEnv(k, "1"); };
 const PREVIA = { slug: "fisica-x7k2", titulo: "Física", resumo: "r", autor: "Ana", precoUsd: 9, arvore: [], licoes: 2, arquivos: 3 };
 
-beforeEach(() => { m.uid = null; m.ler.mockReset(); ligar(); });
+beforeEach(() => { m.uid = null; m.ler.mockReset(); m.guard.mockReset(); m.guard.mockResolvedValue({ ok: true }); ligar(); });
 afterEach(() => vi.unstubAllEnvs());
 
 describe("GET /api/mercado/estudos/[slug]", () => {
@@ -48,5 +49,12 @@ describe("GET /api/mercado/estudos/[slug]", () => {
   it("banco fora do ar → 503", async () => {
     m.ler.mockRejectedValue(new Error("fora"));
     expect((await GET(req(), ctx())).status).toBe(503);
+  });
+  it("limite de pedidos (a prévia é pública) → a resposta do guard, sem ler nada", async () => {
+    m.guard.mockResolvedValue({ ok: false, response: new Response("devagar", { status: 429 }) });
+    const r = await GET(req(), ctx());
+    expect(r.status).toBe(429);
+    expect(m.guard.mock.calls[0].slice(1)).toEqual(["mercado-estudo-previa", "ai-light"]);
+    expect(m.ler).not.toHaveBeenCalled();
   });
 });

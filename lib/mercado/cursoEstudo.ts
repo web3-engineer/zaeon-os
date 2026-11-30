@@ -31,10 +31,11 @@ export type DbCursoEstudo = {
 };
 
 export type Acesso = "dono" | "comprou" | "nao";
-export type ArquivoLeitor = { id: string; noId: string; nome: string; tipo: string; lang?: string; conteudo: string; ref?: Record<string, unknown> };
+/** `studio: true` = cópia de um artefato do Studio: o conteúdo vem de /api/mercado/estudos/[slug]/arquivos/[id] */
+export type ArquivoLeitor = { id: string; noId: string; nome: string; tipo: string; lang?: string; conteudo: string; ref?: Record<string, unknown>; studio?: true };
 export type Previa = { slug: string; titulo: string; resumo: string; autor: string; precoUsd: number; arvore: NoEstudo[]; licoes: number; arquivos: number };
 export type LeituraCurso =
-  | { ok: true; prévia: Previa; acesso: Acesso; arquivos?: ArquivoLeitor[]; provas?: Record<string, LicaoPublica> }
+  | { ok: true; prévia: Previa; acesso: Acesso; cursoId?: string; arquivos?: ArquivoLeitor[]; provas?: Record<string, LicaoPublica> }
   | { ok: false };
 
 /** só os títulos (a cópia já sai limpa da publicação; aqui garante de novo, sem confiar no JSON) */
@@ -82,6 +83,8 @@ const paraLeitor = (r: ArquivoCursoRow): ArquivoLeitor => ({
   ...(r.lang ? { lang: r.lang } : {}),
   conteudo: r.conteudo ?? "",
   ...(r.ref && typeof r.ref === "object" && !Array.isArray(r.ref) ? { ref: r.ref as Record<string, unknown> } : {}),
+  // só a marca: o meta (com o `arquivo` interno) fica no servidor
+  ...(r.meta && typeof r.meta === "object" && (r.meta as { tipo?: unknown }).tipo === "studio" ? { studio: true as const } : {}),
 });
 
 export async function cursoEstudoParaLeitor(db: DbCursoEstudo, userId: string | null, slug: string): Promise<LeituraCurso> {
@@ -97,7 +100,7 @@ export async function cursoEstudoParaLeitor(db: DbCursoEstudo, userId: string | 
   const rows = await db.cursoEstudoArquivo.findMany({ where: versao, orderBy: { ordem: "asc" } });
   const provas: Record<string, LicaoPublica> = {};
   for (const [noId, l] of Object.entries(licoesDe(c.provas))) provas[noId] = provaPublica(l);
-  return { ok: true, prévia: { ...base, arquivos: rows.length }, acesso, arquivos: rows.map(paraLeitor), provas };
+  return { ok: true, prévia: { ...base, arquivos: rows.length }, acesso, cursoId: cursoIdDoEstudo(c.id), arquivos: rows.map(paraLeitor), provas };
 }
 
 /** um arquivo da versão atual pra quem tem acesso (a rota decide o que servir dele); senão null */

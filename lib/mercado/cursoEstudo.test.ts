@@ -62,6 +62,7 @@ describe("cursoEstudoParaLeitor", () => {
     });
     expect(r.arquivos).toBeUndefined();
     expect(r.provas).toBeUndefined();
+    expect(r.cursoId).toBeUndefined();
     const texto = JSON.stringify(r);
     for (const k of ["texto novo", "texto l1", "isCorrect", "P1?", "storageRef"]) expect(texto).not.toContain(k);
     expect(db.cursoEstudoArquivo.findMany).not.toHaveBeenCalled();
@@ -81,7 +82,11 @@ describe("cursoEstudoParaLeitor", () => {
     expect(r.acesso).toBe("comprou");
     expect(r.arquivos?.map((a) => a.id)).toEqual(["1".repeat(24), "2".repeat(24), "3".repeat(24)]);
     expect(r.arquivos?.[0]).toEqual({ id: "1".repeat(24), noId: "l1", nome: "a.md", tipo: "texto", conteudo: "texto novo" });
-    expect(r.arquivos?.[1]).toEqual({ id: "2".repeat(24), noId: "p1", nome: "diagrama", tipo: "diagrama", conteudo: "", ref: { kind: "diagram" } });
+    // o arquivo do Studio copiado vem marcado (`studio: true`): o leitor busca o conteúdo pela rota de arquivos do curso
+    expect(r.arquivos?.[1]).toEqual({ id: "2".repeat(24), noId: "p1", nome: "diagrama", tipo: "diagrama", conteudo: "", ref: { kind: "diagram" }, studio: true });
+    expect(r.arquivos?.[0].studio).toBeUndefined();
+    // o id da prova (cursoId "estudo:<id>") vai pra quem tem acesso
+    expect(r.cursoId).toBe(`estudo:${CID}`);
     expect(r.arquivos?.[2]).toMatchObject({ lang: "ts" });
     expect(r.provas?.l1.estudo).toBe("texto l1");
     expect(r.provas?.l1.prova).toHaveLength(5);
@@ -95,6 +100,7 @@ describe("cursoEstudoParaLeitor", () => {
     const r = await cursoEstudoParaLeitor(db, DONO, "fisica-x7k2");
     expect(r.ok && r.acesso).toBe("dono");
     expect(r.ok && r.arquivos?.length).toBe(3);
+    expect(r.ok && r.cursoId).toBe(`estudo:${CID}`);
   });
 
   it("retirado: quem comprou e o dono seguem lendo; os outros (e o anônimo) não veem nem a prévia", async () => {

@@ -83,3 +83,35 @@ describe("vitrine · catálogo pago na devnet", () => {
     await waitFor(() => expect(chamadas.filter((c) => c.url === "/api/mercado/cursos/contas").length).toBeGreaterThan(1));
   }, 20000);
 });
+
+describe("vitrine · curso do estudo revisado pelos agentes", () => {
+  const curso = { id: "curso-estudo-fisica-x7k2", titulo: "Física do átomo", subtitulo: "x", tipo: "curso", execucao: "dyom", modelo: "livro", autor: "Ana", raridade: "rara", profundidade: 50, preco: 0, precoUsd: 9, fracoes: { total: 1, vendidas: 0 }, selos: { supervisionado: false, linksOk: true, codigoPrivado: false, revisadoPorAgentes: true }, entrega: [], tags: [], cursoEstudo: { slug: "fisica-x7k2" } };
+  const PREVIA = { slug: "fisica-x7k2", titulo: "Física do átomo", resumo: "r", autor: "Ana", precoUsd: 9, arvore: [], licoes: 2, arquivos: 2 };
+  beforeEach(() => {
+    rotas["GET /api/estudos/vitrine"] = { status: 200, body: { itens: [curso], ajustes: [], mercado: true } };
+    rotas["GET /api/mercado/estudos/fisica-x7k2"] = { status: 200, body: { "prévia": PREVIA, acesso: "nao" } };
+  });
+  it("card do curso do estudo mostra o selo revisado por agentes e o preço", async () => {
+    render(<VitrineEstudos />);
+    const carta = await waitFor(() => cartaDe("Física do átomo"));
+    expect(within(carta).getByRole("img", { name: "Revisado pelos agentes" })).toBeTruthy();
+    expect(within(carta).getByText(/US\$ 9 · devnet/)).toBeTruthy();
+  });
+  it("comprar abre o Checkout com estudo", async () => {
+    render(<VitrineEstudos />);
+    const carta = await waitFor(() => cartaDe("Física do átomo"));
+    fireEvent.click(within(carta).getByRole("button", { name: /comprar Física do átomo/ }));
+    expect(await screen.findByText(/90% vai pro autor/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/mercado/checkout")).toBe(true));
+    expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ estudo: "fisica-x7k2", carteira: "zaeon" });
+  });
+  it("já comprado (compras.estudos) → ▶ abrir curso abre o leitor do curso", async () => {
+    rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: [], cursos: [], estudos: ["fisica-x7k2"] } };
+    render(<VitrineEstudos />);
+    const botao = await screen.findByRole("button", { name: /abrir curso/ });
+    fireEvent.click(botao);
+    expect(await screen.findByRole("dialog", { name: "Física do átomo" })).toBeTruthy();
+    expect(chamadas.some((c) => c.url === "/api/mercado/estudos/fisica-x7k2")).toBe(true);
+  });
+});
