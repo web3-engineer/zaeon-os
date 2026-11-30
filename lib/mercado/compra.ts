@@ -21,7 +21,7 @@ const LAMPORTS = 1_000_000_000;
 
 export type CursoAVenda = { id: string; slug: string; autorId: string; precoUsd: number; status: string; titulo: string };
 export type LinhaCompra = {
-  id: string; userId: string; cursoAutorId?: string | null; itemId?: string | null; status: string; carteira: string; pagador: string; autorEndereco: string; tesouro: string;
+  id: string; userId: string; cursoAutorId?: string | null; itemId?: string | null; cursoEstudoId?: string | null; status: string; carteira: string; pagador: string; autorEndereco: string; tesouro: string;
   lamportsTotal?: bigint; lamportsAutor: bigint; lamportsZaeon: bigint; solUsd?: number; precoUsd?: number; assinatura: string | null; expiraEm: Date;
   pagaEm?: Date | null;
   /** o PROGRAMA zaeon_mercado em que a compra nasceu (congelado); vazio = o caminho antigo (System + memo) */
@@ -34,6 +34,8 @@ export type Preparada = { assinatura: string; transmitir: () => Promise<void> };
 export const ESPERA_TX_MS = 2 * 60_000;
 
 export type DbCompra = {
+  /** o curso do ESTUDO revisado (publicado pelo dono do estudo; a compra paga 90/10 pra ele) */
+  cursoEstudo: { findUnique(a: { where: { slug: string } }): Promise<CursoAVenda | null> };
   cursoAutor: { findUnique(a: { where: { slug: string } }): Promise<CursoAVenda | null> };
   compra: {
     findFirst(a: { where: Record<string, unknown> }): Promise<LinhaCompra | null>;
@@ -49,11 +51,17 @@ export const comprou = async (db: Pick<DbCompra, "compra">, userId: string, curs
 export const comprouItem = async (db: Pick<DbCompra, "compra">, userId: string, itemId: string): Promise<boolean> =>
   (await db.compra.count({ where: { userId, itemId, status: "confirmada" } })) > 0;
 
-/** o que a compra compra: o curso de autor OU o item do catálogo */
-const chaveDe = (c: Pick<LinhaCompra, "cursoAutorId" | "itemId">): { cursoAutorId: string } | { itemId: string } =>
-  c.itemId ? { itemId: c.itemId } : { cursoAutorId: c.cursoAutorId ?? "" };
-const jaTem = (db: Pick<DbCompra, "compra">, userId: string, chave: { cursoAutorId: string } | { itemId: string }) =>
-  "itemId" in chave ? comprouItem(db, userId, chave.itemId) : comprou(db, userId, chave.cursoAutorId);
+export const comprouCursoEstudo = async (db: Pick<DbCompra, "compra">, userId: string, cursoEstudoId: string): Promise<boolean> =>
+  (await db.compra.count({ where: { userId, cursoEstudoId, status: "confirmada" } })) > 0;
+
+type Chave = { cursoAutorId: string } | { itemId: string } | { cursoEstudoId: string };
+/** o que a compra compra: o curso de autor, o item do catálogo OU o curso do estudo */
+const chaveDe = (c: Pick<LinhaCompra, "cursoAutorId" | "itemId" | "cursoEstudoId">): Chave =>
+  c.itemId ? { itemId: c.itemId } : c.cursoEstudoId ? { cursoEstudoId: c.cursoEstudoId } : { cursoAutorId: c.cursoAutorId ?? "" };
+const jaTem = (db: Pick<DbCompra, "compra">, userId: string, chave: Chave) =>
+  "itemId" in chave ? comprouItem(db, userId, chave.itemId)
+    : "cursoEstudoId" in chave ? comprouCursoEstudo(db, userId, chave.cursoEstudoId)
+    : comprou(db, userId, chave.cursoAutorId);
 
 /**
  * as instruções da compra. Pelo PROGRAMA (a compra nasceu com ele): UMA chamada — comprar_curso (90/10) ou comprar_item
@@ -79,7 +87,7 @@ export type ErroCheckout = "nao_existe" | "ja_comprado" | "proprio" | "sem_cotac
 
 export async function abrirCheckout(
   db: DbCompra,
-  e: { userId: string; /** curso de autor */ slug?: string; /** ou item do catálogo */ itemId?: string; carteira: "zaeon" | "externa"; enderecoExterno?: string; agora?: Date },
+  e: { userId: string; /** curso de autor */ slug?: string; /** ou item do catálogo */ itemId?: string; /** ou o curso do estudo */ estudoSlug?: string; carteira: "zaeon" | "externa"; enderecoExterno?: string; agora?: Date },
   deps: {
     cotar: () => Promise<{ solUsd: number } | null>; carteiraDe: (userId: string) => Promise<{ endereco: string }>;
     /** só o endereço do autor (sem abastecer a carteira dele) */
@@ -92,11 +100,16 @@ export async function abrirCheckout(
   },
 ): Promise<Checkout | { ok: false; code: ErroCheckout }> {
   const agora = e.agora ?? new Date();
-  let produto: { chave: { cursoAutorId: string } | { itemId: string }; precoUsd: number; autorId: string | null };
+  let produto: { chave: Chave; precoUsd: number; autorId: string | null };
   if (e.itemId) {
     const it = deps.itemPago ? await deps.itemPago(e.itemId) : null;
     if (!it) return { ok: false, code: "nao_existe" };
     produto = { chave: { itemId: it.id }, precoUsd: it.precoUsd, autorId: null };
+  } else if (e.estudoSlug) {
+    const ce = await db.cursoEstudo.findUnique({ where: { slug: e.estudoSlug } });
+    if (!ce || ce.status !== "publicado") return { ok: false, code: "nao_existe" };
+    if (ce.autorId === e.userId) return { ok: false, code: "proprio" };
+    produto = { chave: { cursoEstudoId: ce.id }, precoUsd: ce.precoUsd, autorId: ce.autorId };
   } else {
     const curso = e.slug ? await db.cursoAutor.findUnique({ where: { slug: e.slug } }) : null;
     if (!curso || curso.status !== "publicado") return { ok: false, code: "nao_existe" };
