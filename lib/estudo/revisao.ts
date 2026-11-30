@@ -56,6 +56,9 @@ function blocoDoArquivo(a: ArquivoRow, ap: Apontado | undefined): string {
   return `${cab}\n${corpo.slice(0, L.arquivo)}`;
 }
 
+/** o aluno não pode fechar (nem reabrir) o bloco de dados: os marcadores viram outra coisa em todo texto dele */
+const neutra = (t: string) => t.replace(/LICAO>>>/g, "LICAO»»").replace(/<<<LICAO/g, "««LICAO");
+
 export function textoParaModelo(e: EntradaRevisao): string {
   let corpo = "";
   for (const a of e.arquivos) {
@@ -65,7 +68,8 @@ export function textoParaModelo(e: EntradaRevisao): string {
     corpo += (corpo ? "\n\n" : "") + bloco;
     if (corpo.length > L.licao) corpo = corpo.slice(0, L.licao);
   }
-  return `<<<LICAO\nEstudo: ${e.estudo}\nLição: ${e.caminho.join(" › ")}\n\n${corpo}\nLICAO>>>`;
+  // neutraliza o texto inteiro (nomes, conteúdo, título e seções apontados) depois de montar, sem deixar emenda de marcador
+  return `<<<LICAO\n${neutra(`Estudo: ${e.estudo}\nLição: ${e.caminho.join(" › ")}\n\n${corpo}`)}\nLICAO>>>`;
 }
 
 export type Veredito = { veredito: "aprovada"; problemas: Problema[]; prova: QuestaoCrua[] } | { veredito: "ajustar"; problemas: Problema[] };
