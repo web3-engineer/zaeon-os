@@ -56,20 +56,33 @@ function fake(o: Opts = {}) {
     estudoRevisao: { findMany: async () => revisoes, upsert: async () => undefined },
     estudoRevisaoUso: { count: async () => 0, create: async () => ({ id: "x" }), delete: async () => undefined },
     cursoEstudo: {
-      findUnique: async ({ where }: any) => cursos.find((c) => c.estudoId === where.estudoId) ?? null,
-      create: vi.fn(async ({ data }: any) => { const c = { id: `c${++seq}`, ...data }; cursos.push(c); log.push(`curso.create v${c.versao}`); return c; }),
-      update: vi.fn(async ({ where, data }: any) => { const c = cursos.find((x) => x.id === where.id); Object.assign(c, data); log.push(`curso.update v${data.versao}`); return c; }),
-      updateMany: vi.fn(async ({ where, data }: any) => { let n = 0; for (const c of cursos) if (c.estudoId === where.estudoId) { Object.assign(c, data); n++; } return { count: n }; }),
-      delete: vi.fn(async ({ where }: any) => { cursos.splice(cursos.findIndex((c) => c.id === where.id), 1); log.push("curso.delete"); }),
+      // como o Prisma: devolve cópias (quem leu não vê a troca de versão de outra tentativa)
+      findUnique: async ({ where }: any) => { const c = cursos.find((x) => x.estudoId === where.estudoId); return c ? { ...c } : null; },
+      create: vi.fn(async ({ data }: any) => { const c = { id: `c${++seq}`, ...data }; cursos.push(c); log.push(`curso.create v${c.versao}`); return { ...c }; }),
+      update: vi.fn(async ({ where, data }: any) => { const c = cursos.find((x) => x.id === where.id); Object.assign(c, data); log.push(`curso.update ${data.status}`); return c; }),
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        let n = 0;
+        for (const c of cursos) if (Object.entries(where).every(([k, v]) => c[k] === v)) { Object.assign(c, data); n++; }
+        log.push(`curso.updateMany ${JSON.stringify(where)} → ${n}`);
+        return { count: n };
+      }),
+      delete: vi.fn(async () => { throw new Error("não usar"); }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        for (let i = cursos.length - 1; i >= 0; i--) if (Object.entries(where).every(([k, v]) => cursos[i][k] === v)) cursos.splice(i, 1);
+        log.push("curso.deleteMany");
+      }),
     },
     cursoEstudoArquivo: {
       create: vi.fn(async ({ data }: any) => { const r = { id: `f${++seq}`, ...data }; cArqs.push(r); log.push(`arq.create v${data.versao}`); return r; }),
+      findFirst: async ({ where }: any) => [...cArqs].filter((r) => r.cursoId === where.cursoId).sort((a, b) => b.versao - a.versao)[0] ?? null,
       deleteMany: vi.fn(async ({ where }: any) => {
-        const bate = (r: any) => r.cursoId === where.cursoId && (typeof where.versao === "number" ? r.versao === where.versao
-          : where.versao?.lt !== undefined ? r.versao < where.versao.lt : where.versao?.gt !== undefined ? r.versao > where.versao.gt : true);
+        const bate = (r: any) => (where.id?.in ? where.id.in.includes(r.id) : true)
+          && (where.cursoId === undefined || r.cursoId === where.cursoId)
+          && (where.versao === undefined || (typeof where.versao === "number" ? r.versao === where.versao : r.versao < where.versao.lt))
+          && (where.id?.notIn ? !where.id.notIn.includes(r.id) : true);
         const antes = cArqs.length;
         for (let i = cArqs.length - 1; i >= 0; i--) if (bate(cArqs[i])) cArqs.splice(i, 1);
-        log.push(`arq.deleteMany ${JSON.stringify(where.versao)}`);
+        log.push(`arq.deleteMany ${JSON.stringify(where.versao ?? null)}`);
         return { count: antes - cArqs.length };
       }),
     },
@@ -206,7 +219,7 @@ describe("publicarCurso", () => {
     expect(f.cursos[0]).toMatchObject({ versao: 2, titulo: "Novo nome", precoUsd: 14, status: "publicado" });
     expect(f.cArqs.every((a) => a.versao === 2)).toBe(true);
     expect(f.cArqs.some((a) => v1.includes(a.id))).toBe(false);
-    const iUpd = f.log.indexOf("curso.update v2");
+    const iUpd = f.log.findIndex((l) => l.startsWith('curso.updateMany {"id"') && l.endsWith("→ 1"));
     const iDel = f.log.indexOf('arq.deleteMany {"lt":2}');
     expect(iUpd).toBeGreaterThan(f.log.lastIndexOf("arq.create v2"));
     expect(iDel).toBeGreaterThan(iUpd);
@@ -240,7 +253,7 @@ describe("publicarCurso", () => {
     const criado = (f.db as any).cursoEstudo.create.mock.calls[0][0].data;
     expect(criado.status).toBe("retirado");
     expect(f.log[0]).toBe("curso.create v1");
-    expect(f.log.indexOf("curso.update v1")).toBeGreaterThan(f.log.lastIndexOf("arq.create v1"));
+    expect(f.log.findIndex((l) => l.startsWith("curso.updateMany"))).toBeGreaterThan(f.log.lastIndexOf("arq.create v1"));
   });
 
   it("preço fora da lista = invalido (e título/resumo fora do limite)", async () => {
@@ -252,6 +265,107 @@ describe("publicarCurso", () => {
     ]) expect(await publicarCurso(f.db, "e1", "dono", e, deps())).toEqual({ ok: false, motivo: "invalido" });
     for (const p of [5, 9, 14, 20]) expect((await publicarCurso(f.db, "e1", "dono", { ...E, precoUsd: p }, deps())).ok).toBe(true);
     expect(f.cursos).toHaveLength(1);
+  });
+});
+
+const comImagem = () => fake({
+  artefatos: [{ id: "img1", ownerId: "dono", kind: "imagem", title: "F", status: "ready", mime: "image/png", storageRef: "png", meta: {} }],
+  arquivos: [arq("a0", "l1"), arq("a1", "l1", { tipo: "imagem", conteudo: null, ref: { studio: "img1" } }), arq("a3", "l2")],
+});
+const portao = () => { let abre!: () => void; const p = new Promise<void>((r) => { abre = r; }); return { p, abre }; };
+const ate = async (cond: () => boolean) => { for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 0)); expect(cond()).toBe(true); };
+/** o curso como o leitor vê: as linhas da versão atual */
+const lidos = (f: ReturnType<typeof fake>) => f.cArqs.filter((a) => a.cursoId === f.cursos[0].id && a.versao === f.cursos[0].versao);
+const destinoDe = (d: { gravar: { mock: { calls: unknown[][] } } }) => String(d.gravar.mock.calls[0][0]);
+
+describe("publicarCurso com tentativas ao mesmo tempo", () => {
+  it("duas publicações intercaladas: a que perde devolve mudou e só tira as linhas dela", async () => {
+    const f = comImagem();
+    await f.aprovar("l1", "l2");
+    await publicarCurso(f.db, "e1", "dono", E, deps());
+    const gA = portao(), gB = portao();
+    const dA = { ...deps(), gravar: vi.fn(async (_i: string, _e: string, _b: Buffer) => { await gA.p; }) };
+    const dB = { ...deps(), gravar: vi.fn(async (_i: string, _e: string, _b: Buffer) => { await gB.p; }) };
+    const pA = publicarCurso(f.db, "e1", "dono", { ...E, titulo: "A" }, dA);
+    const pB = publicarCurso(f.db, "e1", "dono", { ...E, titulo: "B" }, dB);
+    await ate(() => dA.gravar.mock.calls.length === 1 && dB.gravar.mock.calls.length === 1);
+    gA.abre();
+    expect(await pA).toEqual({ ok: true, slug: "curso-de-f-sica-abcd", versao: 2 });
+    gB.abre();
+    expect(await pB).toEqual({ ok: false, motivo: "mudou" });
+    expect(f.cursos[0]).toMatchObject({ versao: 2, titulo: "A", status: "publicado" });
+    // o leitor vê a cópia inteira da A (3 arquivos, a imagem é a que A copiou) e nada da B
+    const v = lidos(f);
+    expect(v.map((a) => a.ordem)).toEqual([0, 1, 2]);
+    expect(destinoDe(dA)).toBe(`curso-${f.cursos[0].id}-${v[1].id}`);
+    expect(f.cArqs.some((a) => destinoDe(dB).endsWith(`-${a.id}`))).toBe(false);
+    expect(f.cArqs).toHaveLength(3);
+  });
+
+  it("a tentativa que falha nunca apaga os arquivos da versão atual", async () => {
+    const f = comImagem();
+    await f.aprovar("l1", "l2");
+    await publicarCurso(f.db, "e1", "dono", E, deps());
+    const gB = portao();
+    const dB = { ...deps(), gravar: vi.fn(async (_i: string, _e: string, _b: Buffer) => { await gB.p; throw new Error("disco cheio"); }) };
+    const pB = publicarCurso(f.db, "e1", "dono", { ...E, titulo: "B" }, dB);
+    await ate(() => dB.gravar.mock.calls.length === 1);
+    // a B já gravou linhas na versão 2: a A pula pra 3 (passa de tudo que existe)
+    expect(await publicarCurso(f.db, "e1", "dono", { ...E, titulo: "A" }, deps())).toMatchObject({ ok: true, versao: 3 });
+    const antes = JSON.parse(JSON.stringify(lidos(f)));
+    gB.abre();
+    await expect(pB).rejects.toThrow("disco cheio");
+    expect(f.cursos[0]).toMatchObject({ versao: 3, titulo: "A", status: "publicado" });
+    expect(lidos(f)).toEqual(antes);
+    expect(antes).toHaveLength(3);
+  });
+
+  it("1ª publicação intercalada: quem perde não apaga o curso de quem venceu", async () => {
+    const f = comImagem();
+    await f.aprovar("l1", "l2");
+    const gA = portao();
+    const dA = { ...deps(), gravar: vi.fn(async (_i: string, _e: string, _b: Buffer) => { await gA.p; }) };
+    const pA = publicarCurso(f.db, "e1", "dono", { ...E, titulo: "A" }, dA);
+    await ate(() => dA.gravar.mock.calls.length === 1);
+    // B acha o curso escondido da A e publica por cima
+    expect(await publicarCurso(f.db, "e1", "dono", { ...E, titulo: "B" }, deps())).toMatchObject({ ok: true, versao: 2 });
+    gA.abre();
+    expect(await pA).toEqual({ ok: false, motivo: "mudou" });
+    expect(f.cursos).toHaveLength(1);
+    expect(f.cursos[0]).toMatchObject({ versao: 2, titulo: "B", status: "publicado" });
+    expect(lidos(f)).toHaveLength(3);
+    expect(f.cArqs).toHaveLength(3);
+  });
+
+  it("1ª publicação: P2002 com o curso de outra tentativa = mudou, sem mexer nele", async () => {
+    const f = fake();
+    await f.aprovar("l1", "l2");
+    const outro = { id: "cX", estudoId: "e1", slug: "outro", versao: 1, status: "retirado", titulo: "Outro" };
+    (f.db as any).cursoEstudo.create = vi.fn(async () => { f.cursos.push(outro); throw Object.assign(new Error("dup"), { code: "P2002" }); });
+    expect(await publicarCurso(f.db, "e1", "dono", E, deps())).toEqual({ ok: false, motivo: "mudou" });
+    expect(f.cursos).toEqual([{ id: "cX", estudoId: "e1", slug: "outro", versao: 1, status: "retirado", titulo: "Outro" }]);
+    expect(f.cArqs).toHaveLength(0);
+  });
+
+  it("slug repetido (P2002 sem curso do estudo) tenta outro slug", async () => {
+    const f = fake();
+    await f.aprovar("l1", "l2");
+    const real = (f.db as any).cursoEstudo.create;
+    let n = 0;
+    (f.db as any).cursoEstudo.create = vi.fn(async (a: any) => { if (n++ === 0) throw Object.assign(new Error("dup"), { code: "P2002" }); return real(a); });
+    const d = deps();
+    expect(await publicarCurso(f.db, "e1", "dono", E, d)).toMatchObject({ ok: true, versao: 1 });
+    expect(d.slug).toHaveBeenCalledTimes(2);
+  });
+
+  it("status do estudo que não grava não derruba o curso já no ar", async () => {
+    const f = fake();
+    await f.aprovar("l1", "l2");
+    (f.db as any).estudo.update = vi.fn(async () => { throw new Error("mongo caiu"); });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await publicarCurso(f.db, "e1", "dono", E, deps())).toMatchObject({ ok: true, versao: 1 });
+    expect(f.cursos[0].status).toBe("publicado");
+    warn.mockRestore();
   });
 });
 

@@ -19,20 +19,22 @@ const L = LIMITE_PUBLICAR;
 
 type CursoRow = { id: string; estudoId: string; autorId: string; slug: string; titulo: string; resumo: string; precoUsd: number; arvore: unknown; provas: unknown; versao: number; status: string };
 type CursoArquivoRow = { id: string; cursoId: string; versao: number; noId: string; nome: string; tipo: string; lang: string | null; conteudo: string; ref: unknown; meta: unknown; ordem: number };
-type FiltroVersao = number | { lt: number } | { gt: number };
+type DadosCurso = Partial<Omit<CursoRow, "id" | "estudoId" | "autorId" | "slug">>;
 
 /** o db de publicar: o da revisão + escrita do curso e dos arquivos copiados */
 export type PublicarDb = Omit<RevisaoDb, "cursoEstudo"> & {
   cursoEstudo: {
     findUnique(a: { where: { estudoId: string } }): Promise<CursoRow | null>;
     create(a: { data: Omit<CursoRow, "id"> }): Promise<CursoRow>;
-    update(a: { where: { id: string }; data: Partial<Omit<CursoRow, "id" | "estudoId" | "autorId" | "slug">> }): Promise<unknown>;
-    delete(a: { where: { id: string } }): Promise<unknown>;
-    updateMany(a: { where: { estudoId: string }; data: { status: "retirado" } }): Promise<unknown>;
+    update(a: { where: { id: string }; data: DadosCurso }): Promise<unknown>;
+    /** `{ id, versao }` = a troca de versão condicional (fase 2); `{ estudoId }` = retirar ao apagar o estudo */
+    updateMany(a: { where: { estudoId: string } | { id: string; versao: number }; data: DadosCurso }): Promise<{ count: number }>;
+    deleteMany(a: { where: { id: string; versao: number; status: string } }): Promise<unknown>;
   };
   cursoEstudoArquivo: {
     create(a: { data: Omit<CursoArquivoRow, "id"> }): Promise<{ id: string }>;
-    deleteMany(a: { where: { cursoId: string; versao: FiltroVersao } }): Promise<unknown>;
+    findFirst(a: { where: { cursoId: string }; orderBy: { versao: "desc" } }): Promise<{ versao: number } | null>;
+    deleteMany(a: { where: { id: { in: string[] } } | { cursoId: string; versao: { lt: number } } | { cursoId: string; versao: number; id: { notIn: string[] } } }): Promise<unknown>;
   };
 };
 
@@ -157,20 +159,30 @@ export async function publicarCurso(
       novo = true;
     } catch (err) {
       if (!P2002(err)) throw err;
-      curso = await db.cursoEstudo.findUnique({ where: { estudoId } }); // outro clique criou; senão, slug repetido: tenta outro
+      // outro clique está criando o curso deste estudo: não mexe no dele; senão foi o slug repetido e tenta outro
+      if (await db.cursoEstudo.findUnique({ where: { estudoId } })) return { ok: false, motivo: "mudou" };
     }
   }
   if (!curso) throw new Error("publicarCurso: não consegui criar o curso");
   const c = curso;
-  const versao = novo ? 1 : c.versao + 1;
+  // a versão nova passa de tudo que já existe (inclusive a sobra de uma tentativa que caiu, que nunca é apagada aqui)
+  const maior = novo ? 0 : (await db.cursoEstudoArquivo.findFirst({ where: { cursoId: c.id }, orderBy: { versao: "desc" } }))?.versao ?? 0;
+  const versao = novo ? 1 : Math.max(c.versao, maior) + 1;
+  const meus: string[] = []; // só as linhas DESTA tentativa entram na limpeza (outra tentativa pode estar na mesma versão)
+  const desfazer = async () => {
+    if (meus.length) await db.cursoEstudoArquivo.deleteMany({ where: { id: { in: meus } } }).catch(() => undefined);
+    // o curso novo só some se ainda é o esconderijo desta tentativa (ninguém publicou por cima)
+    if (novo) await db.cursoEstudo.deleteMany({ where: { id: c.id, versao: 1, status: "retirado" } }).catch(() => undefined);
+  };
 
   // 5. fase 1: todos os arquivos da versão nova (com as cópias dos binários)
+  let trocou = false;
   try {
-    if (!novo) await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao: { gt: c.versao } } }); // sobra de uma tentativa que caiu
     for (const [ordem, x] of copias.entries()) {
       const row = await db.cursoEstudoArquivo.create({
         data: { cursoId: c.id, versao, noId: x.a.noId, nome: x.a.nome, tipo: x.a.tipo, lang: x.a.lang, conteudo: x.conteudo, ref: x.ref, meta: x.meta, ordem },
       });
+      meus.push(row.id);
       if (!x.art) continue;
       const destino = `curso-${c.id}-${row.id}`;
       if (x.art.storageRef) await deps.gravar(destino, x.art.storageRef, await deps.ler(x.art.id, x.art.storageRef));
@@ -183,18 +195,25 @@ export async function publicarCurso(
         }
       }
     }
-    // 6. fase 2: o curso passa a apontar pra versão nova
-    await db.cursoEstudo.update({ where: { id: c.id }, data: { titulo, resumo, precoUsd: e.precoUsd, arvore: congelada, provas, versao, status: "publicado" } });
+    // 6. fase 2: o curso passa a apontar pra versão nova, SÓ se ninguém trocou a versão no meio tempo
+    const { count } = await db.cursoEstudo.updateMany({
+      where: { id: c.id, versao: c.versao },
+      data: { titulo, resumo, precoUsd: e.precoUsd, arvore: congelada, provas, versao, status: "publicado" },
+    });
+    trocou = count === 1;
   } catch (err) {
-    await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao } }).catch(() => undefined);
-    if (novo) await db.cursoEstudo.delete({ where: { id: c.id } }).catch(() => undefined);
+    await desfazer();
     throw err;
   }
-  // as versões antigas já não são lidas por ninguém (falhar aqui só deixa lixo)
-  if (!novo) await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao: { lt: versao } } }).catch(() => undefined);
+  if (!trocou) { await desfazer(); return { ok: false, motivo: "mudou" }; }
 
-  // 7. o estudo fica publicado
-  await db.estudo.update({ where: { id: estudoId }, data: { status: "publicado" } });
+  // a versão anterior e as linhas de quem perdeu a corrida nesta versão já não são lidas por ninguém (falhar só deixa lixo)
+  if (!novo) await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao: { lt: versao } } }).catch(() => undefined);
+  await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao, id: { notIn: meus } } }).catch(() => undefined);
+
+  // 7. o estudo fica publicado (o curso já está no ar: falhar aqui não desfaz nada)
+  await db.estudo.update({ where: { id: estudoId }, data: { status: "publicado" } })
+    .catch((err) => console.warn("[publicarCurso] status do estudo não gravou", estudoId, err));
   return { ok: true, slug: c.slug, versao };
 }
 
