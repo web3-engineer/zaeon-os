@@ -11,8 +11,8 @@ import MenuNavigation from "@/components/sub/MenuNavigation";
 import { precarregarCyber } from "@/lib/cyber/precarga";
 import styles from "./hero-aquario.module.css";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
-import MarCardumes from "./MarCardumes";
 import CiclosAquario from "./CiclosAquario";
+import MarCardumes from "./MarCardumes";
 
 /** o botão do cyberespaço (lá embaixo, em cima do módulo) pede o login daqui quando a pessoa está deslogada */
 export const EVENTO_ABRIR_LOGIN = "zaeon:abrir-login";
@@ -136,7 +136,7 @@ export default function HeroPage() {
     <main className={`relative isolate flex min-h-[65svh] w-full flex-col items-center justify-center overflow-hidden px-5 pb-16 pt-24 text-center font-display md:min-h-svh ${styles.aquario}`}>
       <div ref={fundo} className={styles.oceano} aria-hidden="true">
         <CiclosAquario />
-        <MarCardumes />
+        <MarCardumes leve />
       </div>
 
       <motion.div

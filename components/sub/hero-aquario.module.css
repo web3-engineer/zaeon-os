@@ -852,3 +852,57 @@
   stroke-width: 1.5;
   opacity: .45;
 }
+
+
+
+/* Transições entre mar, borboletas, anatomia, cérebro e DNA. */
+.natureza, :global(.dark) .natureza { background: none; }
+.natureza::after { display: none; }
+.dnaOriginal, :global(.dark) .dnaOriginal { background: none; box-shadow: none; }
+.dnaOriginal::after { display: none; }
+.redeNeural { position: absolute; inset: 0; width: 100%; height: 100%; color: #168ba0; opacity: 0; animation: sinapses-cerebro 83s ease-in-out infinite; }
+:global(.dark) .redeNeural { color: #83edff; }
+.sinapses { stroke: currentColor; stroke-width: .12; opacity: .65; }
+.noNeural { fill: currentColor; transform-box: fill-box; transform-origin: center; animation: impulso-neural 4.8s ease-in-out infinite; }
+.haloNeural { opacity: .16; }
+@keyframes sinapses-cerebro { 0%, 60% { opacity: 0; } 62%, 64.5% { opacity: .7; } 67.5%, 100% { opacity: 0; } }
+@keyframes impulso-neural { 0%, 100% { opacity: .45; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.45); } }
+@media (prefers-reduced-motion: reduce) { .redeNeural, .noNeural { animation: none; } .redeNeural { opacity: 0; } }
+
+/* Peixes leves sobre o tema, sem oceano, vegetação ou filtros de tela inteira. */
+.cardumesLeves, :global(.dark) .cardumesLeves { background: transparent; }
+.cardumesLeves::after { display: none; }
+.cardumesLeves .cardume { color: #36a6df; }
+.cardumesLeves .peixe { box-shadow: 0 0 8px 2px #37baf575; }
+:global(.dark) .cardumesLeves .cardume { color: #72d8ff; }
+@keyframes revelar-mar {
+  0%, 14.4577% { opacity: 1; }
+  22.8916%, 90% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* Dois cardumes em faixas separadas, nadando em sentidos opostos. */
+.cardumesLeves .cardume { top: 8%; height: 1px; animation: fluxo-cardume 22s -5s linear infinite; }
+.cardumesLeves .cardume:nth-child(2 of .cardume) { top: 63%; height: 1px; animation: fluxo-cardume-volta 25s -12s linear infinite; }
+.cardumesLeves .peixe:nth-child(1) { left: 112px; top: 0; --porte: .8; }
+.cardumesLeves .peixe:nth-child(2) { left: 56px; top: 38px; --porte: .72; }
+.cardumesLeves .peixe:nth-child(3) { left: 0; top: 76px; --porte: .82; }
+.cardumesLeves .peixe:nth-child(4) { left: 60px; top: 114px; --porte: .68; }
+.cardumesLeves .peixe:nth-child(5) { left: 116px; top: 152px; --porte: .76; }
+.cardumesLeves .fluxoBolhas { opacity: .36; }
+@keyframes fluxo-cardume {
+  0% { transform: translate(-240px, 0); }
+  30% { transform: translate(15%, -8px); }
+  65% { transform: translate(60%, 4px); }
+  100% { transform: translate(calc(100% + 180px), 0); }
+}
+@keyframes fluxo-cardume-volta {
+  0% { transform: translate(calc(100% + 240px), 0) scaleX(-1); }
+  30% { transform: translate(85%, 8px) scaleX(-1); }
+  65% { transform: translate(40%, -4px) scaleX(-1); }
+  100% { transform: translate(-180px, 0) scaleX(-1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cardumesLeves .cardume { animation: none; transform: translate(22%, 0); }
+  .cardumesLeves .cardume:nth-child(2 of .cardume) { animation: none; transform: translate(75%, 0) scaleX(-1); }
+}
