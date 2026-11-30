@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { chaveDoTitulo, normalizarPedido, cursoDoTema, paraCartao } from "./pedidos";
-import { QUESTS } from "./quests";
+import { questsAtivas } from "./quests";
 import { pedidosOn, exigirPedidos } from "./flags";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -44,7 +44,7 @@ describe("cursoDoTema", () => {
   });
   it("sem sobreposição → null; lista vazia (P2) → null", () => {
     expect(cursoDoTema("receitas de bolo", SOLANA)).toBeNull();
-    expect(cursoDoTema("solana blockchain", QUESTS)).toBeNull();
+    expect(cursoDoTema("solana blockchain", questsAtivas())).toBeNull(); // QUEST_PROVA desligada
   });
   it("um termo só não basta quando a trilha tem vários", () => {
     expect(cursoDoTema("blockchain do bitcoin", SOLANA)).toBeNull();

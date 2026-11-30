@@ -40,7 +40,7 @@ export type ItemVitrine = {
   preco: number;
   /** as frações: quantas existem e quantas já foram vendidas (o vetor fracionado do conhecimento) */
   fracoes: { total: number; vendidas: number };
-  selos: { supervisionado: boolean; linksOk: boolean; codigoPrivado: boolean };
+  selos: { supervisionado: boolean; linksOk: boolean; codigoPrivado: boolean; /** P4: o título da trilha que verificou o autor (selo "✓ Autor verificado") */ autorVerificado?: string };
   /** o que vem no blueprint (as entregas) */
   entrega: string[];
   /** um toque de ironia (o dono: "outras tipificações profundas — ou não — contêm ironia") */
@@ -51,6 +51,10 @@ export type ItemVitrine = {
    * a conversão para SOL feita ao vivo na exibição (lib/solana/cotacao).
    */
   precoBRL?: number;
+  /** marketplace na devnet: o preço do curso de autor em US$ (5–20); o SOL sai da cotação na hora do checkout */
+  precoUsd?: number;
+  /** marketplace na devnet: o card é um curso de AUTOR (compra na devnet, abre o curso comprado) */
+  cursoAutor?: { slug: string };
   /**
    * a conta DONA do item. Todo item pago e todo curso pertencem ao fundador (DONO_VITRINE) — regra
    * do dono, verificada no portão das skills. `undefined` nos itens grátis e no catálogo simulado.

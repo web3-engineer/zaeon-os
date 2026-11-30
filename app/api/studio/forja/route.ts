@@ -18,6 +18,7 @@ import { projetoCuradoDoCurso } from "@/lib/forja/projetosCurados";
 import { cardsCacheados } from "@/lib/forja/cardsLocal";
 import { tutoriaisDoCurso } from "@/lib/forja/tutoriais";
 import { arvoreNeuronalLigada } from "@/lib/knowledge-tree/flag";
+import { provaPublica } from "@/lib/quest/prova";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -39,12 +40,16 @@ export async function POST(req: Request) {
   // recalcula a cada abertura — não depende do que ficou no artefato cacheado.
   const curado = conteudoCuradoDoCurso(esq);
   if (curado) curso.arvore = curado.arvore;
-  const licoesPorNo = curado?.licoesPorNo ?? {};
+  // P3 · curso-TRILHA: as lições saem SEM gabarito (lib/quest/prova provaPublica) — a prova é corrigida no servidor
+  // (/api/studio/forja/prova). O navegador nunca vê correta/explicacao/aceitas, nem desafio/sandbox.
+  const licoesPorNo = esq.quest
+    ? Object.fromEntries(Object.entries(curado?.licoesPorNo ?? {}).map(([no, l]) => [no, provaPublica(l)]))
+    : curado?.licoesPorNo ?? {};
 
   // F2 — tutorial de arquivo: os cards GERADOS do repo real (cache da box) vêm primeiro; sem eles, os
   // cards de demonstração curados por curso. Vazio = o curso ainda não tem a prática "digite o código".
   const projeto = projetoCuradoDoCurso(esq.id);
-  const gerados = projeto ? [] : await cardsCacheados(esq.repo).catch(() => []);
+  const gerados = projeto || esq.quest ? [] : await cardsCacheados(esq.repo).catch(() => []);
   const cards = gerados.length ? gerados : tutoriaisDoCurso(esq.id);
   const prepararTeste = projeto?.prepararTeste;
 
@@ -57,5 +62,5 @@ export async function POST(req: Request) {
     data: { ownerId: userId, sourceIds: [chave], kind: "forja", skin: skinDaVitrine({ kind: "forja" }), status: "done", title: esq.titulo, mime: "application/json", meta: curso as unknown as object },
   }));
 
-  return NextResponse.json({ id: art.id, status: "done", title: esq.titulo, meta: { ...curso, licoesPorNo }, cards, prepararTeste, pacotes: projeto?.pacotes, arvoreNeuronal: arvoreNeuronalLigada() });
+  return NextResponse.json({ id: art.id, status: "done", title: esq.titulo, meta: { ...curso, licoesPorNo, ...(esq.quest ? { quest: true } : {}) }, cards, prepararTeste, pacotes: projeto?.pacotes, arvoreNeuronal: arvoreNeuronalLigada() });
 }

@@ -7,7 +7,7 @@
  */
 import { slugify } from "@/lib/estudos/vitrineAdmin";
 import { chaveDoTitulo, cursoDoTema, normalizarPedido } from "./pedidos";
-import { QUESTS, type Quest } from "./quests";
+import { questsAtivas, type Quest } from "./quests";
 
 export const LIMITE_DIA = 5;
 
@@ -82,7 +82,7 @@ export async function criarPedido(db: DbPedidos, e: {
 
   const pedido = await criarComSlug(db, titulo, {
       chave, autorId: e.userId, titulo, descricao, nicho, tags,
-      cursoId: cursoDoTema(`${titulo} ${tags.join(" ")}`, e.quests ?? QUESTS),
+      cursoId: cursoDoTema(`${titulo} ${tags.join(" ")}`, e.quests ?? questsAtivas()),
       origem: e.canalId ? "chat" : "vitrine", ...(e.canalId ? { canalId: e.canalId } : {}), criadoEm: agora,
   });
   return { ok: true, pedido, resultado: "criado" };
@@ -99,4 +99,31 @@ export async function apoiar(db: DbPedidos, slug: string, userId: string):
   // a escrita condicional não pegou e o pedido fechou no meio-tempo → não diz "apoiando" sem ter gravado
   if (!depois || depois.status !== "aberto" || !depois.apoiadores.includes(userId)) return { ok: false, code: "fechado" };
   return { ok: true, apoios: new Set(depois.apoiadores).size + 1, apoiando: true };
+}
+
+// ─────────────────────────── P4 · assumir um pedido ───────────────────────────
+
+export const PRAZO_ASSUMIDO_MS = 14 * 86_400_000;
+
+/**
+ * Assumir: só pedido ABERTO, com trilha, por quem concluiu essa trilha (`elegivelPara`). A escrita é condicional
+ * (status ainda "aberto"): dois ao mesmo tempo, só um ganha. Fica com a pessoa por 14 dias.
+ */
+export async function assumir(
+  db: DbPedidos, slug: string, userId: string, elegivelPara: (cursoId: string) => Promise<boolean>, agora = new Date(),
+): Promise<{ ok: true; assumidoAte: Date } | { ok: false; code: "nao_existe" | "fechado" | "sem_trilha" | "nao_elegivel" | "ja_assumido" }> {
+  const p = await db.pedidoEstudo.findUnique({ where: { slug } });
+  if (!p) return { ok: false, code: "nao_existe" };
+  if (p.status === "assumido") return { ok: false, code: "ja_assumido" };
+  if (p.status !== "aberto") return { ok: false, code: "fechado" };
+  if (!p.cursoId) return { ok: false, code: "sem_trilha" };
+  if (!(await elegivelPara(p.cursoId))) return { ok: false, code: "nao_elegivel" };
+  const assumidoAte = new Date(agora.getTime() + PRAZO_ASSUMIDO_MS);
+  const r = await db.pedidoEstudo.updateMany({ where: { id: p.id, status: "aberto" }, data: { status: "assumido", responsavelId: userId, assumidoAte } });
+  return r.count ? { ok: true, assumidoAte } : { ok: false, code: "ja_assumido" };
+}
+
+/** prazo de quem assumiu venceu sem publicar → o pedido volta a aberto (chamado antes de listar) */
+export async function soltarVencidos(db: DbPedidos, agora = new Date()): Promise<void> {
+  await db.pedidoEstudo.updateMany({ where: { status: "assumido", assumidoAte: { lt: agora } }, data: { status: "aberto", responsavelId: null, assumidoAte: null } });
 }

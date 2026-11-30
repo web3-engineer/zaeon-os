@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { criarPedido, apoiar, LIMITE_DIA, type DbPedidos } from "./server";
+import { criarPedido, apoiar, assumir, soltarVencidos, LIMITE_DIA, type DbPedidos } from "./server";
 
 const ANA = "a".repeat(24), BIA = "b".repeat(24), CAU = "c".repeat(24);
 let linhas: any[];
@@ -150,5 +150,46 @@ describe("revisão #889", () => {
     };
     const r = await criarPedido(db, { userId: ANA, entrada: { titulo: "Solana básico" }, agora });
     expect(r.ok && r.pedido.slug).toMatch(/^solana-basico-[a-z0-9]{5}$/);
+  });
+});
+
+describe("assumir / soltarVencidos (P4)", () => {
+  const fakeA = () => {
+    const d = fake() as any;
+    d.pedidoEstudo.updateMany = async ({ where, data }: any) => {
+      let n = 0;
+      for (const l of linhas) {
+        const casa = (where.id === undefined || l.id === where.id) && (where.status === undefined || l.status === where.status)
+          && (!where.assumidoAte?.lt || (l.assumidoAte && l.assumidoAte < where.assumidoAte.lt));
+        if (casa) { Object.assign(l, data); n++; }
+      }
+      return { count: n };
+    };
+    return d;
+  };
+  const sim = async () => true, nao = async () => false;
+  beforeEach(async () => {
+    linhas.push({ id: "pa", slug: "solana-zero", chave: "solana zero", autorId: ANA, status: "aberto", cursoId: "solana-basico", apoiadores: [], criadoEm: agora });
+    linhas.push({ id: "pb", slug: "sem-trilha", chave: "sem trilha", autorId: ANA, status: "aberto", cursoId: null, apoiadores: [], criadoEm: agora });
+  });
+  it("elegível → assumido por 14 dias", async () => {
+    const r = await assumir(fakeA(), "solana-zero", BIA, sim, agora);
+    expect(r).toEqual({ ok: true, assumidoAte: new Date(agora.getTime() + 14 * 86_400_000) });
+    expect(linhas.find((l) => l.id === "pa")).toMatchObject({ status: "assumido", responsavelId: BIA });
+  });
+  it("não elegível → nao_elegivel; pedido sem trilha → sem_trilha; inexistente → nao_existe", async () => {
+    expect(await assumir(fakeA(), "solana-zero", BIA, nao, agora)).toEqual({ ok: false, code: "nao_elegivel" });
+    expect(await assumir(fakeA(), "sem-trilha", BIA, sim, agora)).toEqual({ ok: false, code: "sem_trilha" });
+    expect(await assumir(fakeA(), "nada", BIA, sim, agora)).toEqual({ ok: false, code: "nao_existe" });
+  });
+  it("dois ao mesmo tempo → um assume, o outro recebe ja_assumido", async () => {
+    const [a, b] = await Promise.all([assumir(fakeA(), "solana-zero", BIA, sim, agora), assumir(fakeA(), "solana-zero", CAU, sim, agora)]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    expect([a, b].find((r) => !r.ok)).toEqual({ ok: false, code: "ja_assumido" });
+  });
+  it("prazo vencido → volta a aberto", async () => {
+    await assumir(fakeA(), "solana-zero", BIA, sim, agora);
+    await soltarVencidos(fakeA(), new Date(agora.getTime() + 15 * 86_400_000));
+    expect(linhas.find((l) => l.id === "pa")).toMatchObject({ status: "aberto", responsavelId: null, assumidoAte: null });
   });
 });

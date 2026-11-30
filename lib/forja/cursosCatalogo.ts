@@ -19,9 +19,12 @@ import markdownParaHtml from "./cursos/markdown-para-html.json";
 import encurtadorDeUrl from "./cursos/encurtador-de-url.json";
 import apiRestCrud from "./cursos/api-rest-crud.json";
 import portfolio from "./cursos/portfolio.json";
+import solanaBasico from "./cursos/solana-basico.json";
 
 /** Os 10 cursos INICIANTES do catálogo (lib/forja/catalogoIniciantes), com conteúdo autoral real. */
 export const CATALOGO_CURSOS: Record<string, CursoJsonCru> = {
+  // P3 · curso-TRILHA (lib/forja/catalogoQuests): provas corrigidas no servidor
+  "solana-basico": solanaBasico as CursoJsonCru,
   "lista-de-tarefas": listaDeTarefas as CursoJsonCru,
   "app-de-clima": appDeClima as CursoJsonCru,
   "calculadora": calculadora as CursoJsonCru,

@@ -1726,10 +1726,62 @@ model Cofre {
   posicoes       Json
   saldoRede      Float    @default(0)
   ultimaRodada   DateTime?
+  abastecidoEm   DateTime? // marketplace na devnet: o tesouro já mandou o SOL de teste (uma vez só)
   criadoEm       DateTime @default(now())
   atualizadoEm   DateTime @updatedAt
 
   @@map("cofres")
+}
+
+// Marketplace na devnet (28/11/2026): o CURSO que um autor verificado montou a partir do estudo com selo dele. Os
+// módulos ficam no formato do Solana Basics ({ modulos: [{ titulo, estudo, prova[] }] }); a prova é corrigida pelo
+// servidor (cursoId "autor:<id>"). Um curso por estudo.
+model CursoAutor {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  autorId      String   @db.ObjectId
+  pesquisaId   String   @unique @db.ObjectId
+  slug         String   @unique
+  titulo       String
+  resumo       String   @default("")
+  cursoId      String   // a trilha do selo (o tema em que o autor é verificado)
+  precoUsd     Float
+  modulos      Json
+  status       String   @default("rascunho") // rascunho | publicado
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([status])
+  @@map("cursos_autor")
+}
+
+// a COMPRA de um curso na devnet: o checkout (cotação travada 10 min) e a transação que pagou (90% autor, 10% Zaeon,
+// memo zaeon:compra:<id>) — só vira "confirmada" depois que o servidor leu a transação na rede
+model Compra {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @db.ObjectId
+  cursoAutorId  String?   @db.ObjectId // o curso de AUTOR comprado (90% autor / 10% Zaeon)…
+  itemId        String?   // …ou o item PAGO do catálogo (lib/mercado/catalogoPago: 100% pro tesouro)
+  status        String    // pendente | confirmada | expirada
+  carteira      String    // zaeon | externa | cloak
+  pagador       String
+  autorEndereco String
+  tesouro       String
+  lamportsTotal BigInt
+  lamportsAutor BigInt
+  lamportsZaeon BigInt
+  solUsd        Float
+  precoUsd      Float
+  assinatura    String?   // gravada ANTES do envio (carteira Zaeon) ou quando a Phantom devolve — nunca se perde
+  pagaEm        DateTime? // quando a assinatura saiu (pra saber se ela ainda pode aparecer na rede)
+  programa      String?   // o programa zaeon_mercado em que a compra nasceu (vazio = System + memo, o caminho antigo)
+  expiraEm      DateTime
+  confirmadaEm  DateTime?
+  criadoEm      DateTime  @default(now())
+
+  @@index([userId, cursoAutorId, status])
+  @@index([userId, itemId, status])
+  @@index([assinatura])
+  @@map("compras")
 }
 
 // cada OPERAÇÃO do cofre (compra, venda, depósito, saque): quem decidiu, a que preço, por quê e a ASSINATURA da
@@ -1958,6 +2010,12 @@ model PesquisaVitrine {
   autor       String   @default("")       // o nome mostrado quando não há conta ligada
   contaId     String?  @db.ObjectId       // a CONTA que publicou (User)
   workId      String?  @db.ObjectId       // o trabalho da Sala de Pesquisa de onde veio (origem "usuario")
+  // P4 · publicado COM SELO (lib/publicacao): exame do Examiner aprovado sobre o próprio texto, autor com a trilha concluída
+  seloVerificado Boolean   @default(false)
+  cursoId        String?                    // a trilha que habilitou (lib/pedidos/quests)
+  pedidoId       String?   @db.ObjectId     // o pedido de estudo atendido
+  exameId        String?   @db.ObjectId     // o ExameAutor aprovado
+  verificadoEm   DateTime?
   origem      String   @default("admin")  // admin|console|usuario
   status      String   @default("publicada") // pendente|publicada|recusada
   motivo      String?                     // por que foi recusada (a pessoa vê)
@@ -2006,6 +2064,49 @@ model PedidoEstudo {
   @@index([cursoId, status])
   @@index([autorId, criadoEm])
   @@map("pedidos_estudo")
+}
+
+// P3 · uma TENTATIVA de prova de um módulo de curso-trilha, corrigida no SERVIDOR (lib/quest). Só isto conta como
+// prova de conhecimento (o skill_progress do curso é afirmado pelo cliente — só pra tela). Máx. 5 por módulo/24 h.
+model QuestProva {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  cursoId   String
+  noId      String
+  acertos   Int
+  total     Int
+  aprovado  Boolean
+  createdAt DateTime @default(now())
+
+  @@index([userId, cursoId, noId, createdAt])
+  @@index([userId, cursoId, aprovado])
+  @@map("quest_provas")
+}
+
+// P4 · o EXAME do Examiner antes de publicar com selo: 4 perguntas sobre o PRÓPRIO texto, uma por vez, no chat do
+// Examiner (canalId). Cada resposta ganha nota 0–2 de uma rubrica (LLM); aprova com ≥ 6/8. Máx. 3 por trabalho/24 h.
+model ExameAutor {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  workId      String   @db.ObjectId
+  pedidoId    String?  @db.ObjectId
+  cursoId     String
+  canalId     String   @db.ObjectId
+  status      String   @default("em_andamento") // preparando | em_andamento | aprovado | reprovado | cancelado | expirado
+  textoHash   String   @default("")              // sha256 do texto EXAMINADO: publica só se ainda for o mesmo
+  resumo      String   @default("")              // o resumo e o nicho do modal (vão pra pesquisa ao publicar)
+  nicho       String   @default("")
+  perguntas   String[]
+  respostas   String[] @default([])
+  notas       Int[]    @default([])
+  comentarios String[] @default([])
+  modelo      String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, workId, createdAt])
+  @@index([canalId, status])
+  @@map("exames_autor")
 }
 
 model DesafioDaNave {

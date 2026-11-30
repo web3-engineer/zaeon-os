@@ -27,6 +27,8 @@ export default function SalaCurso({ cursoId, titulo, onFechar }: { cursoId: stri
   const [erro, setErro] = useState(false);
   // Árvore Neuronal: a flag de runtime vem do servidor (ARVORE_NEURONAL, ligada por padrão); off = árvore antiga
   const [neuronal, setNeuronal] = useState(false);
+  // P3 · curso-TRILHA (meta.quest): sem gabarito no cliente — só a tela neuronal sabe corrigir no servidor
+  const [quest, setQuest] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -39,6 +41,7 @@ export default function SalaCurso({ cursoId, titulo, onFechar }: { cursoId: stri
         if (!r.ok || !j?.meta) { setErro(true); return; }
         const c = j.meta as MetaCurso;
         setNeuronal(j.arvoreNeuronal === true);
+        setQuest(j.meta?.quest === true);
         setCurso(c);                        // base curada já ensina (não espera o motor)
         setLicoes(c.licoesPorNo ?? {});     // lições reais (estudo/prova/sandbox) por nó
         // Camadas: a base curada (c.arvore) manda. O motor (graphify/understand), quando a box responde,
@@ -73,8 +76,8 @@ export default function SalaCurso({ cursoId, titulo, onFechar }: { cursoId: stri
 
   return (
     <div className="relative h-full">
-      {neuronal
-        ? <CursoArvoreNeuronal curso={curso} cursoId={cursoId} licoes={licoes} titulo={titulo || curso.arvore.raiz.titulo} onFechar={onFechar} />
+      {neuronal || quest
+        ? <CursoArvoreNeuronal curso={curso} cursoId={cursoId} licoes={licoes} titulo={titulo || curso.arvore.raiz.titulo} onFechar={onFechar} quest={quest} />
         : <CursoArvoreView curso={curso} licoes={licoes} titulo={titulo || curso.arvore.raiz.titulo} onFechar={onFechar} />}
     </div>
   );

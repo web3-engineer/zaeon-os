@@ -114,6 +114,8 @@ export type EsqueletoRepo = {
   licenca?: Licenca;
   /** o conceito/arquétipo que o aluno aprende (ex.: "lista de tarefas"). */
   conceito?: string;
+  /** P3 · curso-TRILHA: sem repo (`repo: ""`), provas corrigidas no servidor (lib/quest), gabarito nunca vai ao cliente. */
+  quest?: boolean;
 };
 
 /** O curso inteiro que a Forja produz a partir de um repositório. */

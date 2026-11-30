@@ -7,9 +7,15 @@ import type { CartaoPedido as Cartao } from "@/lib/pedidos/pedidos";
 import { linkDoPedido } from "@/lib/pedidos/bloco";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA, VIDRO_CHIP } from "@/lib/canal/vidro";
 
-export default function CartaoPedido({ c, onApoiar, apoiando = false, destaque = false }: {
+const ddmm = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" }) : "");
+
+export default function CartaoPedido({ c, onApoiar, apoiando = false, destaque = false, onAssumir, assumido }: {
   c: Cartao;
   onApoiar?: () => void;
+  /** P4: "Assumir" (só quem concluiu a trilha do pedido) */
+  onAssumir?: () => void;
+  /** P4: o pedido já foi assumido — por mim ou por outra pessoa */
+  assumido?: { porMim: boolean; responsavel?: string; ate?: string | null };
   apoiando?: boolean;
   /** veio do link (?pedido=<slug>) */
   destaque?: boolean;
@@ -28,8 +34,16 @@ export default function CartaoPedido({ c, onApoiar, apoiando = false, destaque =
         <span className={TXT_MUDO}>Trilha que habilita: </span>
         {c.quest ? <span className="font-semibold text-blue-700 dark:text-cyan-300">{c.quest}</span> : <span className={TXT_MUDO}>aguardando trilha</span>}
       </div>
+      {assumido && (
+        <p className="mt-2 text-[12px] font-semibold text-amber-300">
+          {assumido.porMim ? `Você assumiu — publique com selo até ${ddmm(assumido.ate)}` : `Assumido por ${assumido.responsavel ?? "alguém"} até ${ddmm(assumido.ate)}`}
+        </p>
+      )}
       <div className="mt-3 flex items-center gap-2">
-        {onApoiar && (
+        {onAssumir && !assumido && (
+          <button type="button" onClick={onAssumir} className="min-h-[40px] rounded-full bg-emerald-300 px-4 text-[13px] font-bold text-[#02121f]">Assumir</button>
+        )}
+        {onApoiar && !assumido && (
           <button type="button" onClick={onApoiar} disabled={apoiando}
             className={`min-h-[40px] rounded-full px-4 text-[13px] font-semibold disabled:opacity-60 ${VIDRO_CHIP} ${TXT}`}>
             {apoiando ? "Apoiando ✓" : "Apoiar +1"}
