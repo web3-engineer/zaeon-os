@@ -877,7 +877,7 @@
 :global(.dark) .cardumesLeves .cardume { color: #72d8ff; }
 @keyframes revelar-mar {
   0%, 14.4577% { opacity: 1; }
-  22.8916%, 90% { opacity: 0; }
+  22.8916%, 96% { opacity: 0; }
   100% { opacity: 1; }
 }
 
@@ -906,3 +906,20 @@
     .cardumesLeves .cardume { animation: none; transform: translate(22%, 0); }
   .cardumesLeves .cardume:nth-child(2 of .cardume) { animation: none; transform: translate(75%, 0) scaleX(-1); }
 }
+
+/* O DNA se dissipa enquanto o portal entra; o zoom conduz suavemente aos átomos. */
+.mapaAtomico { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.buracoNegro { animation: viagem-buraco-negro 83s ease-in-out infinite; }
+@keyframes revelar-cosmos {
+  0%, 72.5% { opacity: 0; }
+  77%, 81.5% { opacity: 1; }
+  85%, 100% { opacity: 0; }
+}
+@keyframes viagem-buraco-negro {
+  0%, 73% { left: 78%; opacity: 0; transform: translate(-50%, -50%) scale(.7); }
+  76% { left: 65%; opacity: .75; transform: translate(-50%, -50%) scale(.9); }
+  79% { left: 50%; opacity: 1; transform: translate(-50%, -50%) scale(1.45); }
+  82% { left: 50%; opacity: 1; transform: translate(-50%, -50%) scale(2.5); }
+  85%, 100% { left: 50%; opacity: 0; transform: translate(-50%, -50%) scale(3.1); }
+}
+@media (prefers-reduced-motion: reduce) { .buracoNegro { animation: none; } }

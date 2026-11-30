@@ -42,6 +42,11 @@ export default function CiclosAquario() {
         {nos.map(([x, y], i) => <g key={`${x}-${y}`} className={styles.noNeural} style={{ animationDelay: `${-(i % 7) * .7}s` }}><circle cx={x} cy={y} r="1.2" className={styles.haloNeural} /><circle cx={x} cy={y} r=".35" /></g>)}
       </svg>
       </div>
+      <div className={styles.camadaAtomica}>
+        <div className={styles.mapaAtomico}>
+          {Array.from({ length: 36 }, (_, i) => <i key={i} />)}
+        </div>
+      </div>
     </div>
   );
 }
