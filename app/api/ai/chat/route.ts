@@ -126,6 +126,9 @@ function formatAgentContext(c: any): string {
 
 export async function POST(req: Request) {
     try {
+        const { resolveUserId } = await import("@/lib/agent/transcript");
+        const authenticatedUserId = await resolveUserId().catch(() => null);
+        if (!authenticatedUserId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         const rl = await guard(req, "ai-chat", "ai-heavy");
         if (!rl.ok) return rl.response;
         // 🔥 NOVO: Recebendo userData + history + agentContext do frontend

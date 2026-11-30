@@ -188,12 +188,12 @@ export default function HeroPage() {
             <button type="submit" disabled={!mensagem.trim() || status === "loading"} aria-label={t("landing.hero_principal.chat")}>↑</button>
           </form>
         )}
-        {!showChatbox && (
+        {!showChatbox && status !== "loading" && (
           <LiquidGlassButton className="mt-5" tom="destaque" tamanho="md" seta={false}
             onClick={() => {
-              if (logado) router.push(GAME_ROTA);
-              else { setDestinoLogin("jogo"); setShowChatbox(true); }
-            }}>Cowork</LiquidGlassButton>
+              if (logado) router.push(CHAT_ROTA);
+              else { setDestinoLogin("lab"); setShowChatbox(true); }
+            }}>{logado ? "Entrar" : "Criar conta"}</LiquidGlassButton>
         )}
 
         {/* Badges de confiança (padrão ChipFlow) */}

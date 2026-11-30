@@ -53,10 +53,11 @@ describe("POST /api/ai/chat — Fase 3", () => {
     expect(m.create).not.toHaveBeenCalled();
     expect(m.runInline.mock.calls[0][0]).toBeNull(); // turnId null = nada persiste
   });
-  it("sem sessão: anônimo segue inline (a flag não quebra quem não loga)", async () => {
+  it("sem sessão: bloqueia o chat antes de executar o modelo", async () => {
     m.userId = null;
     const r = await post(corpo());
-    expect(await ler(r)).toContain("resposta inline");
+    expect(r.status).toBe(401);
+    expect(m.runInline).not.toHaveBeenCalled();
     expect(m.create).not.toHaveBeenCalled();
   });
   it("fila indisponível: marca o turno criado e atende inline", async () => {
