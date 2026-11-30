@@ -4,11 +4,19 @@
  * Tudo sem travar o chat: se o servidor falhar, a conversa segue com a cópia do navegador.
  */
 import { appendTranscript, hydrateTranscript, type TranscriptWire } from "@/lib/agent/transcriptClient";
+import { blocoDaMensagem } from "@/lib/chat/bloco";
 import { armazemDaConta, chaveDaConta, contaDaSessao } from "@/lib/chat/contaNoNavegador";
 import { ESCOPO_COWORK, ESCOPO_PESQUISA, carregarMensagens, chaveDaThread, criarThread, listarThreads, salvarThreads, type Armazem, type Escopo, type Thread } from "@/lib/chat/threads";
 
+export { blocoDaMensagem };
 export type SalaConversa = "estudos" | "pesquisa";
-export type ConversaServidor = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number };
+export type ConversaServidor = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number; estudoId?: string; estudoTitulo?: string };
+
+/** o estudo da conversa segundo o servidor (ele manda; sem estudo lá = sem estudo aqui) */
+function comEstudoDo<T extends Thread>(t: T, c: ConversaServidor): T {
+  const { estudoId: _id, estudoTitulo: _titulo, ...resto } = t;
+  return (c.estudoId && c.estudoTitulo ? { ...resto, estudoId: c.estudoId, estudoTitulo: c.estudoTitulo } : resto) as T;
+}
 
 /** O que a conversa guarda além das mensagens: vai junto na gravação, porque é ela que cria a conversa no servidor. */
 const dadosDa = (t?: Thread) => (t ? { titulo: t.titulo, parentId: t.parentId, contexto: t.contexto } : undefined);
@@ -53,12 +61,6 @@ export function gravarArtefato(sala: SalaConversa, thread: Thread | undefined, b
 }
 
 /** O bloco de diagrama/aula guardado na mensagem, ou nada. */
-export function blocoDaMensagem(w: TranscriptWire): { studioKind: string; artifactId: string; title?: string } | null {
-  const b = (w.meta as { bloco?: { studioKind?: unknown; artifactId?: unknown; title?: unknown } } | undefined)?.bloco;
-  if (!b || typeof b.studioKind !== "string" || typeof b.artifactId !== "string") return null;
-  return { studioKind: b.studioKind, artifactId: b.artifactId, title: typeof b.title === "string" ? b.title : undefined };
-}
-
 export function renomearNoServidor(sala: SalaConversa, thread: Thread | undefined): void {
   if (!thread) return;
   void fetch("/api/ai/conversas", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ surface: sala, scopeId: thread.id, ...dadosDa(thread) }) }).catch(() => {});
@@ -98,12 +100,13 @@ export function juntarConversas(locais: readonly Thread[], servidor: readonly Co
   const porId = new Map(servidor.map((c) => [c.id, c]));
   const juntas = locais.filter((t) => !fora.has(t.id)).map((t) => {
     const c = porId.get(t.id);
-    return c && c.tocadaEm > t.tocadaEm ? { ...t, titulo: c.titulo, tocadaEm: c.tocadaEm } : t;
+    if (!c) return t;
+    return comEstudoDo(c.tocadaEm > t.tocadaEm ? { ...t, titulo: c.titulo, tocadaEm: c.tocadaEm } : t, c);
   });
   const jaTem = new Set(juntas.map((t) => t.id));
   for (const c of servidor) {
     if (jaTem.has(c.id) || fora.has(c.id)) continue;
-    juntas.push({ id: c.id, titulo: c.titulo, criadaEm: c.criadaEm, tocadaEm: c.tocadaEm, ...(c.parentId ? { parentId: c.parentId } : {}), ...(c.contexto ? { contexto: c.contexto } : {}) });
+    juntas.push(comEstudoDo({ id: c.id, titulo: c.titulo, criadaEm: c.criadaEm, tocadaEm: c.tocadaEm, ...(c.parentId ? { parentId: c.parentId } : {}), ...(c.contexto ? { contexto: c.contexto } : {}) }, c));
   }
   // #728: a conversa vinda de outro aparelho ia para o FIM da lista. A lista segue a regra de quem cria aqui: a mais nova
   // em cima (as sub-conversas continuam sob a mãe — a árvore da barra lateral as junta, na mesma ordem)

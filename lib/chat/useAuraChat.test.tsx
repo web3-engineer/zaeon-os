@@ -83,4 +83,43 @@ describe("useAuraChat", () => {
     act(() => result.current.limpar());
     expect(localStorage.getItem(chaveL0("estudos", "A"))).toBe("[]");
   });
+  it("L0 vazio + hidratar: a conversa começada fora (outro aparelho, o chat principal) aparece e vai no histórico", async () => {
+    const hidratar = vi.fn(async () => [
+      { id: "s1", role: "user" as const, text: "cria um estudo de crânio", at: 1 },
+      { id: "s2", role: "assistant" as const, text: "Criei o estudo.", at: 2 },
+    ]);
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(respostaStream([S]) as any);
+    const { result } = renderHook(() => useAuraChat({ scopeId: "t1", hidratar }));
+    await waitFor(() => expect(result.current.mensagens.map((x) => x.text)).toEqual(["cria um estudo de crânio", "Criei o estudo."]));
+    expect(hidratar).toHaveBeenCalledTimes(1);
+    await act(async () => { await result.current.enviar("e o occipital?"); });
+    const hist = JSON.parse((f.mock.calls[0][1] as any).body).history;
+    expect(hist.map((h: any) => h.parts[0].text)).toEqual(["cria um estudo de crânio", "Criei o estudo."]);
+  });
+  it("com L0 cheio, não hidrata; hidratação que chega depois de um envio não apaga nada", async () => {
+    localStorage.setItem(chaveL0("estudos", "t2"), JSON.stringify([{ id: "u", role: "user", text: "já tenho", at: 1 }]));
+    const hidratar = vi.fn(async () => [{ id: "x", role: "user" as const, text: "do servidor", at: 1 }]);
+    const { result } = renderHook(() => useAuraChat({ scopeId: "t2", hidratar }));
+    await waitFor(() => expect(result.current.mensagens).toHaveLength(1));
+    expect(hidratar).not.toHaveBeenCalled();
+    let solta!: (v: any) => void;
+    const tarde = vi.fn(() => new Promise<any>((r) => { solta = r; }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(respostaStream([S]) as any);
+    const h2 = renderHook(() => useAuraChat({ scopeId: "t3", hidratar: tarde }));
+    await act(async () => { await h2.result.current.enviar("primeira"); });
+    await act(async () => { solta([{ id: "x", role: "user", text: "velha", at: 1 }]); });
+    expect(h2.result.current.mensagens.map((x) => x.text)).toEqual(["primeira", "Luz é onda e partícula"]);
+  });
+  it("mensagensDoTranscript: o L1 do servidor vira mensagens do chat (sem as marcas de artefato)", async () => {
+    const { mensagensDoTranscript } = await import("@/lib/chat/useAuraChat");
+    expect(mensagensDoTranscript([
+      { id: "1", role: "user", text: "oi", at: "2026-11-29T12:00:00.000Z" },
+      { id: "2", role: "assistant", text: "olá", at: "2026-11-29T12:00:01.000Z" },
+      { id: "3", role: "assistant", text: "Mapa", meta: { bloco: { studioKind: "diagram", artifactId: "a1", title: "Mapa" } }, at: "2026-11-29T12:00:02.000Z" },
+      { id: "4", role: "assistant", text: "  ", at: "2026-11-29T12:00:03.000Z" },
+    ])).toEqual([
+      { id: "1", role: "user", text: "oi", at: Date.parse("2026-11-29T12:00:00.000Z") },
+      { id: "2", role: "assistant", text: "olá", at: Date.parse("2026-11-29T12:00:01.000Z") },
+    ]);
+  });
 });

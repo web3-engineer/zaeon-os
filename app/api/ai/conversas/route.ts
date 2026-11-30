@@ -1,6 +1,8 @@
 /**
  * /api/ai/conversas — a lista de conversas do chat, da conta logada (#663). Antes ela só existia no navegador.
  *   GET    ?surface=estudos                     → as conversas que têm mensagens
+ *   GET    ?surface=estudos&estudoId=&noId=     → só as minhas conversas presas àquele estudo (e lição)
+ *          (com a flag ESTUDO_ARTEFATO cada conversa presa a um estudo em que tenho papel traz `estudoId` e `estudoTitulo`)
  *   POST   { surface, scopeId, titulo?, parentId?, contexto?, mensagens } → sobe uma conversa antiga do navegador; enviar de novo não repete
  *   PUT    { surface, scopeId, titulo?, parentId?, contexto? } → guarda o título e o elo da sub-conversa
  *   DELETE ?surface=&scopeId=                   → apaga a conversa, as sub-conversas e as mensagens
@@ -9,20 +11,42 @@
 import { NextResponse } from "next/server";
 import { apagarConversa, cortarMensagens, guardarConversa, importarConversa, listarConversas, resolveUserId, type Surface, type TurnMsg } from "@/lib/agent/transcript";
 import { sanitizeScopeId } from "@/lib/cartolina/scope";
+import { estudoArtefatoOn } from "@/lib/estudo/flag";
+import { titulosDosEstudos, type TitulosDb } from "@/lib/estudo/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const salaValida = (v: unknown): v is Surface => v === "estudos" || v === "pesquisa";
+
+type Lista = Awaited<ReturnType<typeof listarConversas>>;
+/** o estudo de cada conversa (o nome, em lote). Flag desligada = a lista de sempre, sem falar de estudo. */
+async function comEstudos(userId: string, conversas: Lista) {
+  if (!estudoArtefatoOn()) return conversas.map(({ estudoId: _fora, noId: _no, ...c }) => c);
+  const ids = conversas.flatMap((c) => (c.estudoId ? [c.estudoId] : []));
+  const db = (await import("@/src/lib/prisma")).prisma as unknown as TitulosDb;
+  const titulos = ids.length ? await titulosDosEstudos(db, userId, ids) : new Map<string, string>();
+  return conversas.map(({ estudoId, ...c }) => {
+    const titulo = estudoId ? titulos.get(estudoId) : undefined;
+    return titulo !== undefined ? { ...c, estudoId, estudoTitulo: titulo } : c;
+  });
+}
 const texto = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
 
 export async function GET(req: Request) {
   const userId = await resolveUserId();
   if (!userId) return new NextResponse("Unauthorized", { status: 401 });
-  const surface = new URL(req.url).searchParams.get("surface");
+  const qs = new URL(req.url).searchParams;
+  const surface = qs.get("surface");
   if (!salaValida(surface)) return NextResponse.json({ error: "surface inválida" }, { status: 400 });
+  // estudo como artefato: ?estudoId=<ObjectId>[&noId=<id do nó>] = só as minhas conversas daquele estudo/lição
+  const estudoId = qs.get("estudoId"), noId = qs.get("noId");
+  if ((estudoId !== null && !/^[a-f0-9]{24}$/i.test(estudoId)) || (noId !== null && (estudoId === null || !/^[\w-]{1,64}$/.test(noId)))) {
+    return NextResponse.json({ error: "filtro inválido" }, { status: 400 });
+  }
   try {
-    return NextResponse.json({ conversas: await listarConversas(userId, surface) });
+    const conversas = await listarConversas(userId, surface, estudoId ? { estudoId, ...(noId ? { noId } : {}) } : undefined);
+    return NextResponse.json({ conversas: await comEstudos(userId, conversas) });
   } catch {
     return NextResponse.json({ error: "falha ao listar" }, { status: 500 });
   }

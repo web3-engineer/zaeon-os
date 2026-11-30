@@ -86,7 +86,8 @@ export async function getRecent(
 }
 
 export type DadosConversa = { titulo?: string; parentId?: string; contexto?: string };
-export type ConversaLista = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number };
+/** `estudoId`: o estudo (como artefato) a que a conversa está presa — a rota só repassa com a flag ESTUDO_ARTEFATO */
+export type ConversaLista = { id: string; titulo: string; parentId?: string; contexto?: string; criadaEm: number; tocadaEm: number; estudoId?: string; noId?: string };
 
 /** #663: guarda o título e o elo da sub-conversa. Só escreve o que veio, para não apagar o resto. */
 export async function guardarConversa(userId: string, surface: Surface, scopeId: string, d: DadosConversa): Promise<string> {
@@ -100,18 +101,23 @@ export async function guardarConversa(userId: string, surface: Surface, scopeId:
  * #663: as conversas da conta. Só as com título e mensagens: as outras são marcas do mapa (gatekeeper), que nascem
  * sem mensagens, e as gravações antigas por estudo em foco, que nunca tiveram título e não são conversas da lista.
  */
-export async function listarConversas(userId: string, surface: Surface): Promise<ConversaLista[]> {
+export async function listarConversas(userId: string, surface: Surface, doEstudo?: { estudoId: string; noId?: string }): Promise<ConversaLista[]> {
+  // estudo como artefato: só as conversas desta conta presas ao estudo (e à lição, se veio)
+  const estudo = doEstudo ? { estudoId: doEstudo.estudoId, ...(doEstudo.noId ? { noId: doEstudo.noId } : {}) } : {};
   const rows = await prisma.conversation.findMany({
-    where: { userId, surface, scopeId: { not: null }, title: { not: null }, messages: { some: {} } },
+    where: { userId, surface, scopeId: { not: null }, title: { not: null }, messages: { some: {} }, ...estudo },
     orderBy: { updatedAt: "desc" },
     take: 200,
-    select: { scopeId: true, title: true, parentScopeId: true, contextoHerdado: true, createdAt: true, updatedAt: true },
+    select: { scopeId: true, title: true, parentScopeId: true, contextoHerdado: true, estudoId: true, noId: true, createdAt: true, updatedAt: true },
   });
   return rows.map((r) => ({
     id: r.scopeId!, titulo: r.title!,
     ...(r.parentScopeId ? { parentId: r.parentScopeId } : {}),
     ...(r.contextoHerdado ? { contexto: r.contextoHerdado } : {}),
     criadaEm: r.createdAt.getTime(), tocadaEm: r.updatedAt.getTime(),
+    ...(r.estudoId ? { estudoId: r.estudoId } : {}),
+    // só na lista de UM estudo: a lição de cada conversa (a sala acha as que ficaram sem lugar)
+    ...(doEstudo && r.noId ? { noId: r.noId } : {}),
   }));
 }
 

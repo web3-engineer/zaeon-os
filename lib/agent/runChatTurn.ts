@@ -492,6 +492,17 @@ export async function runChatTurn(
         if (videoDoc) out.answer = { ...out.answer, videoDoc };
       }
     }
+    // ESTUDO COMO ARTEFATO: "cria um estudo de X" / "põe isso em <lição>" — AGUARDADO (o cartão "Abrir o estudo" vai NESTA resposta).
+    if (userId && out.mode === "structured") {
+      const estudo = await (async () => {
+        if (!(await import("@/lib/estudo/flag")).estudoArtefatoOn()) return null;
+        const it = await import("@/lib/estudo/intencao");
+        if (!it.pedeCriarEstudo(prompt) && !it.pedeMoverPara(prompt)) return null;
+        const cs = await import("@/lib/estudo/chat-server");
+        return cs.estudoDoChat({ userId, scopeId: typeof ac.cartolinaScopeId === "string" ? ac.cartolinaScopeId : null, prompt }, await cs.depsDeProducao(userId));
+      })().catch(() => null);
+      if (estudo) out.answer = { ...out.answer, estudo };
+    }
     // BLUEPRINT REA (engenharia reversa): "faz a engenharia reversa de X" / "como X funciona por dentro" cria o
     // blueprint da conversa — um MÓDULO próprio no chat (estilo REA: achados por proveniência + reconstrução).
     // AGUARDADO só o `iniciarRea` (cria o id, pra o card ir NESTA resposta); a composição corre em 2º plano.
@@ -544,6 +555,13 @@ export async function runChatTurn(
         .then((g) => g.gatekeeperDoTurno({ userId, scopeId, prompt, history: params.history, answer }))
         .catch(() => null)
         .then(async (sinal) => {
+          // estudo como artefato: a conversa de um estudo salva na lição dela e não gera blueprint solto
+          const { estudoArtefatoOn } = await import("@/lib/estudo/flag");
+          if (estudoArtefatoOn()) {
+            const [{ salvarDoTurno }, { prismaDb }] = await Promise.all([import("@/lib/estudo/salvar"), import("@/lib/estudo/server")]);
+            const r = await salvarDoTurno((await prismaDb()) as Parameters<typeof salvarDoTurno>[0], { userId, scopeId, prompt, answer: tcc ? { ...answer, tcc } : answer }).catch(() => null);
+            if (r?.temEstudo) return;
+          }
           const [{ blueprintOn }, { textoDaResposta }] = await Promise.all([import("@/lib/blueprint/tipos"), import("@/lib/blueprint/patch")]);
           if (!blueprintOn()) return;
           const { blueprintDoTurno } = await import("@/lib/blueprint/server");

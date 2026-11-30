@@ -1,0 +1,97 @@
+"use client";
+/**
+ * A PRÉVIA da sala (/zz-estudo): o estudo de mentira (lib/estudo/exemplo) com a mesma sala, sem banco nem login.
+ * useEstudoLocal faz o papel do useEstudo (tudo em memória, a pessoa é dona); ConversaPrevia é o chat de mentira
+ * (respostaDeMentira) que "gera" um arquivo na lição escolhida.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
+import { respostaDeMentira } from "@/lib/estudo/exemplo";
+import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
+import type { ArquivoSala, FonteEstudo } from "./useEstudo";
+import { C, ICONE, MONO } from "./estilo";
+
+export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquivo: (a: Arquivo) => void } {
+  const [arvore, setArvore] = useState<NoEstudo[]>(inicial.arvore);
+  const [arquivos, setArquivos] = useState<ArquivoSala[]>(inicial.arquivos);
+  return {
+    estudo: { id: inicial.id, titulo: inicial.titulo, rev: inicial.rev, status: inicial.status, arvore },
+    arquivos, papel: "dono", eu: null, carregando: false, erro: null, aviso: null, limparAviso: () => {},
+    salvarArvore: useCallback(async (f) => { setArvore((a) => { try { return f(a); } catch { return a; } }); return true; }, []),
+    moverArquivo: useCallback(async (id, noId) => { setArquivos((as) => as.map((a) => (a.id === id ? { ...a, noId } : a))); return true; }, []),
+    renomearArquivo: useCallback(async (id, nome) => { setArquivos((as) => as.map((a) => (a.id === id ? { ...a, nome } : a))); return true; }, []),
+    apagarArquivo: useCallback(async (id) => { setArquivos((as) => as.filter((a) => a.id !== id)); return true; }, []),
+    recarregar: async () => {},
+    adicionarArquivo: useCallback((a: Arquivo) => setArquivos((as) => [...as, a]), []),
+  };
+}
+
+export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
+  licao: string | null; arvore: NoEstudo[]; arquivos: ArquivoSala[];
+  /** a conversa "gerou" um arquivo: a sala guarda, abre e carimba "salvo" */
+  onArquivo: (a: Arquivo) => void;
+  /** clicar no cartão do arquivo na conversa */
+  abrir: (id: string) => void;
+}) {
+  const [msgs, setMsgs] = useState<{ de: "voce" | "aura"; texto: string; arquivo?: string }[]>([
+    { de: "aura", texto: "Estamos na lição Crânio. O que eu gerar aqui fica guardado nela." },
+  ]);
+  const [texto, setTexto] = useState("");
+  const [pensando, setPensando] = useState(false);
+  const fimChat = useRef<HTMLDivElement>(null);
+  const caminhoLicao = licao ? caminhoDo(arvore, licao) : [];
+  useEffect(() => { fimChat.current?.scrollIntoView?.({ block: "end" }); }, [msgs, pensando]);
+
+  const enviar = () => {
+    const pedido = texto.trim();
+    if (!pedido || pensando || !licao) return;
+    setTexto("");
+    setMsgs((m) => [...m, { de: "voce", texto: pedido }]);
+    setPensando(true);
+    setTimeout(() => {
+      const r = respostaDeMentira(pedido, licao, Date.now());
+      onArquivo(r.arquivo);
+      setMsgs((m) => [...m, { de: "aura", texto: r.texto, arquivo: r.arquivo.id }]);
+      setPensando(false);
+    }, 900);
+  };
+
+  return (
+    <>
+      <p className="border-b px-4 pb-3 pt-1 text-[12px] leading-snug" style={{ color: C.suave, borderColor: C.linha }}>
+        Salvando em <span style={{ color: C.ambar }}>{caminhoLicao.map((n) => n.titulo).join(" › ")}</span>
+      </p>
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
+        {msgs.map((m, i) => (
+          <div key={i} className={m.de === "voce" ? "ml-8" : "mr-4"}>
+            <div className="rounded-[4px] px-3 py-2 text-[13.5px] leading-relaxed" style={{ background: m.de === "voce" ? "rgba(127,224,255,.1)" : "transparent", border: m.de === "aura" ? `1px solid ${C.linha}` : undefined }}>
+              {m.texto}
+              {m.arquivo && (() => {
+                const a = arquivos.find((x) => x.id === m.arquivo); if (!a) return null; const Ic = ICONE[a.tipo];
+                return (
+                  <button type="button" onClick={() => abrir(a.id)} className="z-foco mt-2 flex w-full items-center gap-2 rounded-[3px] border px-2 py-1.5 text-left text-[12.5px]" style={{ borderColor: C.fio }}>
+                    <Ic className="h-3.5 w-3.5" style={{ color: C.ambar }} /><span style={{ fontFamily: MONO }}>{a.nome}</span>
+                    <span className="ml-auto" style={{ color: C.apagado }}>{caminhoDo(arvore, a.noId).at(-1)?.titulo}</span>
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+        ))}
+        {pensando && <div className="mr-4 flex gap-1 px-3 py-2" aria-label="A Aura está escrevendo">{[0, 1, 2].map((i) => <i key={i} className="z-ponto h-1.5 w-1.5 rounded-full" style={{ background: C.traco, animationDelay: `${i * 0.15}s` }} />)}</div>}
+        <div ref={fimChat} />
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="border-t p-3" style={{ borderColor: C.linha }}>
+        <div className="flex items-end gap-2 rounded-[4px] border px-2.5 py-2" style={{ borderColor: C.fio }}>
+          <textarea
+            value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
+            placeholder="Ex.: faz um diagrama das suturas"
+            className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
+          />
+          <button type="submit" disabled={!texto.trim() || pensando} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}><Send className="h-4 w-4" /></button>
+        </div>
+      </form>
+    </>
+  );
+}

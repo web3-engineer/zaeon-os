@@ -10,6 +10,8 @@
  *        → { conversationId }
  */
 import { NextResponse } from "next/server";
+import { blocoDaMensagem } from "@/lib/chat/bloco";
+import { estudoArtefatoOn } from "@/lib/estudo/flag";
 import {
   resolveUserId, ensureConversation, guardarConversa, appendMessages, getRecent, isSurface, type TurnMsg,
 } from "@/lib/agent/transcript";
@@ -62,6 +64,17 @@ export async function POST(req: Request) {
       });
     }
     await appendMessages(conversationId, messages);
+    // estudo como artefato: o artefato do Studio gerado na conversa vai pra lição dela (best-effort, nunca muda a resposta)
+    if (estudoArtefatoOn() && typeof body.scopeId === "string") {
+      try {
+        const [{ anexarArtefato }, { prismaDb }] = await Promise.all([import("@/lib/estudo/salvar"), import("@/lib/estudo/server")]);
+        const db = (await prismaDb()) as Parameters<typeof anexarArtefato>[0];
+        for (const m of messages) {
+          const b = blocoDaMensagem(m);
+          if (b) await anexarArtefato(db, { userId, surface: body.surface, scopeId: body.scopeId, bloco: b }).catch(() => null);
+        }
+      } catch { /* best-effort */ }
+    }
     return NextResponse.json({ conversationId });
   } catch {
     // best-effort: nunca derruba o fluxo do chat por causa da persistência.

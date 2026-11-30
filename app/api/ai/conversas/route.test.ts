@@ -5,12 +5,14 @@ const m = vi.hoisted(() => ({
   userId: "u1" as string | null,
   conv: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
   msg: { deleteMany: vi.fn(), findMany: vi.fn(), createMany: vi.fn() },
+  est: { findMany: vi.fn() },
+  mem: { findMany: vi.fn() },
 }));
 vi.mock("next-auth", () => ({ getServerSession: async () => (m.userId ? { user: { email: "a@b.c" } } : null) }));
 vi.mock("@/src/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: {
   user: { findUnique: async () => (m.userId ? { id: m.userId } : null) },
-  conversation: m.conv, chatMessage: m.msg,
+  conversation: m.conv, chatMessage: m.msg, estudo: m.est, estudoMembro: m.mem,
 } }));
 import { DELETE, GET, POST, PUT } from "./route";
 
@@ -18,7 +20,8 @@ const del = (qs: string) => DELETE(new Request(`http://x/api/ai/conversas?${qs}`
 const put = (b: unknown) => PUT(new Request("http://x", { method: "PUT", body: JSON.stringify(b) }));
 beforeEach(() => {
   m.userId = "u1";
-  for (const f of [...Object.values(m.conv), ...Object.values(m.msg)]) f.mockReset();
+  for (const f of [...Object.values(m.conv), ...Object.values(m.msg), ...Object.values(m.est), ...Object.values(m.mem)]) f.mockReset();
+  delete process.env.ESTUDO_ARTEFATO;
 });
 
 describe("POST: subir uma conversa antiga", () => {
@@ -88,6 +91,46 @@ describe("/api/ai/conversas", () => {
     expect((await r.json()).conversas).toEqual([{ id: "t1", titulo: "java", parentId: "m", contexto: "fio", criadaEm: 1, tocadaEm: 2 }]);
     expect(m.conv.findMany.mock.calls[0]![0].where).toMatchObject({ userId: "u1", surface: "estudos", scopeId: { not: null }, title: { not: null }, messages: { some: {} } });
   });
+  it("estudo como artefato: ?estudoId=&noId= lista só as MINHAS conversas daquela lição", async () => {
+    const E = "a".repeat(24);
+    m.conv.findMany.mockResolvedValue([{ scopeId: "t9", title: "crânio", parentScopeId: null, contextoHerdado: null, createdAt: new Date(1), updatedAt: new Date(2) }]);
+    const r = await GET(new Request(`http://x?surface=estudos&estudoId=${E}&noId=l11`));
+    expect((await r.json()).conversas).toEqual([{ id: "t9", titulo: "crânio", criadaEm: 1, tocadaEm: 2 }]);
+    expect(m.conv.findMany.mock.calls[0]![0].where).toMatchObject({ userId: "u1", surface: "estudos", estudoId: E, noId: "l11", scopeId: { not: null } });
+    m.conv.findMany.mockClear();
+    await GET(new Request(`http://x?surface=estudos&estudoId=${E}`));
+    const w = m.conv.findMany.mock.calls[0]![0].where;
+    expect(w).toMatchObject({ userId: "u1", estudoId: E });
+    expect("noId" in w).toBe(false);
+  });
+  it("?estudoId= (sem noId), flag ligada: cada conversa diz a lição dela (noId), pra sala achar as que ficaram sem lugar", async () => {
+    process.env.ESTUDO_ARTEFATO = "1";
+    const E = "a".repeat(24);
+    m.conv.findMany.mockResolvedValue([
+      { scopeId: "t1", title: "a", parentScopeId: null, contextoHerdado: null, noId: "l1", createdAt: new Date(1), updatedAt: new Date(2) },
+      { scopeId: "t2", title: "b", parentScopeId: null, contextoHerdado: null, noId: null, createdAt: new Date(1), updatedAt: new Date(2) },
+    ]);
+    const r = await GET(new Request(`http://x?surface=estudos&estudoId=${E}`));
+    expect((await r.json()).conversas.map((c: any) => [c.id, c.noId])).toEqual([["t1", "l1"], ["t2", undefined]]);
+    expect(m.conv.findMany.mock.calls[0]![0].select).toMatchObject({ noId: true });
+  });
+  it("a lista de sempre (sem estudoId) não traz noId", async () => {
+    m.conv.findMany.mockResolvedValue([{ scopeId: "t1", title: "a", parentScopeId: null, contextoHerdado: null, noId: "l1", createdAt: new Date(1), updatedAt: new Date(2) }]);
+    const r = await GET(new Request("http://x?surface=estudos"));
+    expect("noId" in (await r.json()).conversas[0]).toBe(false);
+  });
+  it("sem os filtros, nada muda: a consulta não fala de estudo", async () => {
+    m.conv.findMany.mockResolvedValue([]);
+    await GET(new Request("http://x?surface=estudos"));
+    const w = m.conv.findMany.mock.calls[0]![0].where;
+    expect("estudoId" in w || "noId" in w).toBe(false);
+  });
+  it("estudoId que não é ObjectId, ou noId ruim = 400 sem tocar no banco", async () => {
+    for (const qs of ["estudoId=xyz", `estudoId=${"a".repeat(24)}&noId=com%20espa%C3%A7o`, `noId=l1`]) {
+      expect((await GET(new Request(`http://x?surface=estudos&${qs}`))).status).toBe(400);
+    }
+    expect(m.conv.findMany).not.toHaveBeenCalled();
+  });
   it("apagar leva a conversa, as sub-conversas e as mensagens, só da própria conta", async () => {
     m.conv.findMany.mockResolvedValue([{ id: "c1" }, { id: "c2" }]);
     expect((await del("surface=estudos&scopeId=t1")).status).toBe(200);
@@ -115,5 +158,44 @@ describe("/api/ai/conversas", () => {
     expect((await put({ surface: "estudos", scopeId: "t1", titulo: " java ", parentId: "m", contexto: "fio" })).status).toBe(200);
     expect(m.conv.update).toHaveBeenCalledWith({ where: { id: "c1" }, data: { title: "java", parentScopeId: "m", contextoHerdado: "fio" } });
     expect((await put({ surface: "estudos", scopeId: { $ne: "" } })).status).toBe(400);
+  });
+});
+
+describe("GET: a conversa diz de que estudo ela é (Virar estudo / etiqueta da sidebar)", () => {
+  const E1 = "1".repeat(24), E2 = "2".repeat(24), E3 = "3".repeat(24);
+  const linha = (scopeId: string, estudoId: string | null) => ({ scopeId, title: scopeId, parentScopeId: null, contextoHerdado: null, estudoId, createdAt: new Date(1), updatedAt: new Date(2) });
+  it("flag ligada: estudoId e estudoTitulo, com UMA leitura dos estudos e UMA das participações (sem N+1)", async () => {
+    process.env.ESTUDO_ARTEFATO = "1";
+    m.conv.findMany.mockResolvedValue([linha("t1", E1), linha("t2", E2), linha("t3", E1), linha("t4", null), linha("t5", E3)]);
+    m.est.findMany.mockResolvedValue([
+      { id: E1, titulo: "Anatomia", ownerId: "u1" },
+      { id: E2, titulo: "Cálculo", ownerId: "outra" },
+      { id: E3, titulo: "Segredo", ownerId: "outra" },
+    ]);
+    m.mem.findMany.mockResolvedValue([{ estudoId: E2, papel: "leitor" }]);
+    const r = await GET(new Request("http://x?surface=estudos"));
+    const cs = (await r.json()).conversas;
+    expect(cs.map((c: any) => [c.id, c.estudoId, c.estudoTitulo])).toEqual([
+      ["t1", E1, "Anatomia"], ["t2", E2, "Cálculo"], ["t3", E1, "Anatomia"], ["t4", undefined, undefined],
+      // o estudo de que a pessoa saiu (sem papel): nem o id nem o nome
+      ["t5", undefined, undefined],
+    ]);
+    expect(m.est.findMany).toHaveBeenCalledTimes(1);
+    expect(m.est.findMany.mock.calls[0]![0].where.id.in.sort()).toEqual([E1, E2, E3]);
+    expect(m.mem.findMany).toHaveBeenCalledTimes(1);
+    expect(m.mem.findMany.mock.calls[0]![0].where).toMatchObject({ userId: "u1" });
+  });
+  it("flag ligada, nenhuma conversa com estudo: nem consulta os estudos", async () => {
+    process.env.ESTUDO_ARTEFATO = "1";
+    m.conv.findMany.mockResolvedValue([linha("t4", null)]);
+    await GET(new Request("http://x?surface=estudos"));
+    expect(m.est.findMany).not.toHaveBeenCalled();
+  });
+  it("flag desligada: a lista é a de sempre (sem estudoId) e os estudos não são lidos", async () => {
+    m.conv.findMany.mockResolvedValue([linha("t1", E1)]);
+    const r = await GET(new Request("http://x?surface=estudos"));
+    expect((await r.json()).conversas).toEqual([{ id: "t1", titulo: "t1", criadaEm: 1, tocadaEm: 2 }]);
+    expect(m.est.findMany).not.toHaveBeenCalled();
+    expect(m.mem.findMany).not.toHaveBeenCalled();
   });
 });

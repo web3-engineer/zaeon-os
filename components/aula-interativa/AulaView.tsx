@@ -14,7 +14,11 @@ import type { Aula, Beat, TempoBeat } from "@/lib/aula-interativa/contrato";
 
 type Dados = { aula: Aula; tempos: Record<string, TempoBeat> };
 
-export default function AulaView({ artifactId, dados: inicial, grande = false }: { artifactId: string; dados?: Partial<Dados> | null; /** já é a página (aba de documento): sem botão de tela cheia */ grande?: boolean }) {
+export default function AulaView({ artifactId, dados: inicial, grande = false, audioUrl }: {
+  artifactId: string; dados?: Partial<Dados> | null; /** já é a página (aba de documento): sem botão de tela cheia */ grande?: boolean;
+  /** de onde vem o áudio de um beat (padrão: /api/studio/<id>/aula/<beat>, só do dono; a sala do estudo lê pela rota do estudo) */
+  audioUrl?: (beatId: string) => string;
+}) {
   const [dados, setDados] = useState<Dados | null>(inicial?.aula && inicial?.tempos ? (inicial as Dados) : null);
   const [erro, setErro] = useState(false);
   const [cheia, setCheia] = useState(false);
@@ -39,7 +43,7 @@ export default function AulaView({ artifactId, dados: inicial, grande = false }:
   if (erro) return <div className="text-[12px] text-slate-500 dark:text-white/50 px-1 py-3">Não consegui abrir a aula agora.</div>;
   if (!dados) return <div className="w-full aspect-video rounded-2xl bg-slate-200/60 dark:bg-white/[0.04] animate-pulse" aria-label="Carregando a aula" />;
 
-  const audioDe = (b: Beat) => (dados.tempos[b.id]?.audio ? `/api/studio/${artifactId}/aula/${encodeURIComponent(b.id)}` : null);
+  const audioDe = (b: Beat) => (dados.tempos[b.id]?.audio ? (audioUrl ? audioUrl(b.id) : `/api/studio/${artifactId}/aula/${encodeURIComponent(b.id)}`) : null);
   return (
     <>
       {!cheia && <AulaPlayer aula={dados.aula} tempos={dados.tempos} audioDe={audioDe} onTelaCheia={grande ? undefined : () => setCheia(true)} grande={grande} />}
