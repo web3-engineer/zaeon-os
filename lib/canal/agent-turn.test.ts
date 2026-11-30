@@ -503,3 +503,16 @@ describe("#635 · o que o agente do canal ouve", () => {
     expect(FORMULAS).toMatch(/Nunca coloque fórmula dentro de crases/);
   });
 });
+
+describe("P2 · pedidos de estudo no prompt do canal", () => {
+  it("com PEDIDOS_ESTUDO ligada, o bloco diz que o SISTEMA registra o pedido e o agente não escreve o cartão", async () => {
+    const { blocoCanal } = await import("./agent-turn");
+    const canal = { id: "c", ownerId: "o", titulo: "t", acesso: "privado", membros: [], agentes: ["aura"], dmAgente: "aura" };
+    const ag = { agentKey: "aura", nome: "Aura" } as any;
+    vi.stubEnv("PEDIDOS_ESTUDO", "0");
+    expect(blocoCanal(canal, ag, [ag], [])).not.toContain("PEDIDO DE ESTUDO");
+    vi.stubEnv("PEDIDOS_ESTUDO", "1");
+    expect(blocoCanal(canal, ag, [ag], [])).toMatch(/PEDIDO DE ESTUDO: .*o sistema registra/i);
+    vi.unstubAllEnvs();
+  });
+});

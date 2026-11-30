@@ -54,6 +54,12 @@ export const EXEMPLOS: Readonly<Record<IntentId, readonly string[]>> = {
     "quero ler o livro 1984", "acha o livro a origem das espécies", "me passa o livro de cálculo do stewart", "onde leio memórias póstumas de brás cubas?",
     "baixar livro o pequeno príncipe", "livro de anatomia do netter em pdf",
   ],
+  // P2 · pedido de estudo novo (só vale com PEDIDOS_ESTUDO ligada — o router troca por "conversa" quando desligada)
+  pedir_estudo: [
+    "quero pedir um estudo sobre solana", "faz um pedido de estudo de provas de conhecimento zero", "queria uma pesquisa sobre riscos em defi",
+    "pede um estudo novo sobre energia solar", "gostaria de um estudo sobre agricultura regenerativa", "registra um pedido de estudo de bioinformática",
+    "preciso de um estudo sobre a reforma tributária", "pedir estudo sobre machine learning para iniciantes", "quero um estudo sobre o modelo de contas da solana",
+  ],
 };
 
 export type VotoKnn = { intent: IntentId; confianca: number; margem: number; vizinhos: { intent: IntentId; sim: number }[] };

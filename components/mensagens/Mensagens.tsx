@@ -13,6 +13,7 @@ import type { ItemLista } from "@/lib/mensagens/lista";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
+import { consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
 import { TXT_2, TXT_MUDO, VIDRO_PAINEL, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
 
 const H = { "Content-Type": "application/json" };
@@ -26,7 +27,15 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const [busca, setBusca] = useState("");
   const [aberta, setAberta] = useState<(ItemLista & { id: string }) | null>(null);
   const [abrindo, setAbrindo] = useState<string | null>(null);
+  // de onde abrir: a prop OU o pedido de outra tela (P2: "Pedir um estudo" no Marketplace), consumido ao montar
+  const [pedido, setPedido] = useState<{ agentKey?: string; canalId?: string; texto?: string } | undefined>(inicial);
+  useEffect(() => {
+    if (inicial) return;
+    const p: AberturaPendente | null = consumirAberturaPendente();
+    if (p) setPedido(p);
+  }, [inicial]);
   const [textoInicial, setTextoInicial] = useState<string | undefined>(inicial?.texto);
+  useEffect(() => { if (pedido?.texto) setTextoInicial(pedido.texto); }, [pedido]);
   const [convidando, setConvidando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -44,14 +53,19 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     return () => clearInterval(t);
   }, [carregar]);
 
-  const abrir = useCallback(async (item: ItemLista) => {
+  // a escolha MAIS NOVA vence: uma abertura que ainda espera a rede (a automática, por ex.) não passa por cima
+  const escolha = useRef(0);
+  const abrir = useCallback(async (item: ItemLista, manterTexto = false) => {
+    const minha = ++escolha.current;
     setErro(null);
+    if (!manterTexto) setTextoInicial(undefined);   // o texto pré-escrito é só da conversa pedida, não das próximas
     if (item.id) { setAberta({ ...item, id: item.id }); return; }
     setAbrindo(item.chave);
     try {
       const r = await fetch("/api/mensagens/agente", { method: "POST", headers: H, body: JSON.stringify({ agentKey: item.chave }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.canalId) throw new Error(j?.error || `status ${r.status}`);
+      if (minha !== escolha.current) return;   // a pessoa já escolheu outra conversa
       setAberta({ ...item, id: j.canalId });
       void carregar();
     } catch (e) {
@@ -64,13 +78,13 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   // `inicial`: abre a conversa pedida assim que a lista chegar (uma vez)
   const [inicialFeito, setInicialFeito] = useState(false);
   useEffect(() => {
-    if (inicialFeito || !inicial || (!lista.agentes.length && !lista.conversas.length)) return;
-    const alvo = inicial.canalId
-      ? [...lista.agentes, ...lista.conversas].find((i) => i.id === inicial.canalId)
-      : lista.agentes.find((a) => a.chave === inicial.agentKey);
+    if (inicialFeito || !pedido || (!lista.agentes.length && !lista.conversas.length)) return;
+    const alvo = pedido.canalId
+      ? [...lista.agentes, ...lista.conversas].find((i) => i.id === pedido.canalId)
+      : lista.agentes.find((a) => a.chave === pedido.agentKey);
     setInicialFeito(true);
-    if (alvo) void abrir(alvo);
-  }, [inicial, inicialFeito, lista, abrir]);
+    if (alvo) void abrir(alvo, true);
+  }, [pedido, inicialFeito, lista, abrir]);
 
   const fecharNoCelular = useCallback(() => setAberta(null), []);
   useFecharNoVoltar(celular && !!aberta, fecharNoCelular);

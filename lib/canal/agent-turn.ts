@@ -18,6 +18,7 @@ import { EV_DIGITANDO, EV_MENSAGEM, publicarPusher, type MensagemWire, type Publ
 import { limparSaidaAgente } from "@/lib/canal/saida";
 import { estadoDeFase, PULSO_AGENTE_MS, type EstadoAgente } from "@/lib/canal/estadoAgente";
 import { proximoDaCadeia, podePassar } from "@/lib/canal/encadear";
+import { pedidosOn } from "@/lib/pedidos/flags";
 import { estaForaDaConversa } from "@/lib/canal/alvo";
 import { respostaCancelada } from "@/lib/canal/parar";
 import { agentesDasSalas } from "@/lib/canal/agentesSalas";
@@ -186,6 +187,8 @@ export function blocoCanal(
     "Formato: conversa de canal — responda em 1ª pessoa, como " + agente.nome + ", direto ao ponto, em poucos parágrafos curtos (sem cabeçalhos). Fale só do que te pediram; não repita a pergunta; não se apresente.",
     // #635: o Téo prometeu "vou criar o card no board" — os agentes só conversam aqui
     HONESTIDADE,
+    // P2: a exceção ao HONESTIDADE — pedido de estudo novo, quem registra é o sistema (lib/pedidos)
+    pedidosOn() ? "PEDIDO DE ESTUDO: quando a pessoa pede um estudo novo, o sistema registra o pedido e o cartão aparece abaixo da sua resposta — você não escreve o cartão e só confirma o que o sistema registrou (ou diz o motivo de não ter registrado)." : "",
     // #635: a fórmula saía crua — dentro de crases ela vira código
     FORMULAS,
   ].filter(Boolean).join("\n");

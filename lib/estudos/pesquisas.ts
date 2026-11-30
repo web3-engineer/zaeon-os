@@ -13,6 +13,7 @@
  * Aqui mora o que as rotas dividem: validar o corpo, montar a pesquisa a partir de um trabalho e virar o ItemVitrine
  * que a vitrine renderiza (sem o conteúdo das partes, que vem sob demanda quando a pasta abre).
  */
+import { QUESTS } from "@/lib/pedidos/quests";
 import type { ItemVitrine } from "./vitrine";
 import { skinDaVitrine, skinValida } from "./skinVitrine";
 import type { Raridade } from "./blueprint";
@@ -177,12 +178,18 @@ export function partesDoTrabalho(w: { title?: string | null; content?: string | 
 }
 
 /** a linha do banco como as rotas a leem */
+/** o nome da trilha do selo — da lista FIXA de trilhas (não depende da flag: um selo dado continua dizendo de onde veio) */
+export const nomeDaTrilha = (cursoId: string | null | undefined): string => QUESTS.find((q) => q.cursoId === cursoId)?.titulo ?? "trilha concluída";
+
 export type PesquisaRow = {
   skin?: string | null;
   slug: string; titulo: string; resumo: string; nicho: string; tags: string[]; raridade: string; autor: string;
   validadores: number; partes: unknown; status?: string;
   apoioAtivo?: boolean | null; metaSol?: number | null; arrecadadoSol?: number | null; apoiadores?: number | null;
   conta?: { id: string; name?: string | null; image?: string | null } | null;
+  /** P4 · publicada COM SELO (lib/publicacao) e a trilha que verificou o autor */
+  seloVerificado?: boolean | null;
+  cursoId?: string | null;
 };
 
 /** as partes do banco (Json) → a lista lida, descartando o que não tem forma de parte */
@@ -207,7 +214,7 @@ export function pesquisaParaUI(r: PesquisaRow): ItemVitrine {
     // a profundidade da pasta: quanto material ela carrega (cada parte conta, e texto longo conta mais)
     profundidade: Math.min(100, partes.length * 12 + Math.round(partes.reduce((s, p) => s + (p.conteudo?.length ?? 0), 0) / 2500)),
     preco: 0, fracoes: { total: 1, vendidas: 0 },
-    selos: { supervisionado: false, linksOk: true, codigoPrivado: false },
+    selos: { supervisionado: false, linksOk: true, codigoPrivado: false, ...(r.seloVerificado ? { autorVerificado: nomeDaTrilha(r.cursoId) } : {}) },
     entrega: partes.map((p) => `${NOME_PARTE[p.tipo]}: ${p.titulo}`),
     tags: r.tags,
     ...(r.conta ? { conta: { id: r.conta.id, nome, avatarUrl: r.conta.image ?? null } } : {}),

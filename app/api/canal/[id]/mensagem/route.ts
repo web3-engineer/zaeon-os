@@ -23,6 +23,11 @@ import { pedidoDeChore } from "@/lib/chore/triagem";
 import { saidasDaMensagem, textoDespedida, textoSaiu, textoVoltou, agentesDepois } from "@/lib/canal/dispensa";
 import { atualizarAgentes, type DbAtomico } from "@/lib/canal/atomico";
 import { respostaNoDmAgente } from "@/lib/mensagens/dmAgente";
+import { publicacaoOn } from "@/lib/publicacao/ligada";
+import { exameAberto, responderExame, type DbResponder } from "@/lib/publicacao/responder";
+import { falarComoAgente, type DbFala } from "@/lib/canal/falarComoAgente";
+import { genReal } from "@/lib/publicacao/exame";
+import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 
 export const MAX_TEXTO = 4000;
@@ -99,6 +104,17 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     createdAt: row.createdAt.toISOString(), autorNome: u.name || "Alguém", autorAvatar: u.image ?? null,
   };
   await publicarPusher(canal.id, EV_MENSAGEM, wire);
+
+  // P4: exame do Examiner aberto nesta conversa → a mensagem é a RESPOSTA da pergunta da vez (lib/publicacao/responder):
+  // vai pro corretor, não pro harness. Sem exame, o caminho normal do P1.
+  if (dmAgente === "examiner" && publicacaoOn()) {
+    const exame = await exameAberto(prisma as unknown as DbResponder, canal.id, u.id);
+    if (exame) {
+      const falar = (t: string) => falarComoAgente(prisma as unknown as DbFala, publicarPusher, { canalId: canal.id, agentKey: "examiner", nome: "Examiner", avatar: null, texto: t });
+      await responderExame(prisma as unknown as DbResponder, { exame, texto }, { gen: genReal, falar, aoAprovar: aoAprovarExame });
+      return NextResponse.json({ ok: true, mensagem: wire, turnos: [], agentesNoCanal }, { status: 201 });
+    }
+  }
 
   // #440/#443: chamada com @ depois de ter saído → "Zenita voltou para a conversa". ANTES da chore: o pedido de
   // tarefa ("@zenita resume <link>") retorna logo abaixo e ficava sem a linha.

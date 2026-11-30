@@ -121,3 +121,38 @@ describe("<Mensagens /> · tempo real e carga", () => {
     expect(listas() - antes).toBe(1);
   }, 8000);
 });
+
+describe("<Mensagens /> · abrir de outra tela (P2)", () => {
+  it("pedido pendente pra Aura: abre a conversa com o texto já escrito; trocar de conversa limpa o texto", async () => {
+    sessionStorage.setItem("zaeon.mensagens.abrir", JSON.stringify({ agentKey: "aura", texto: "Quero pedir um estudo sobre " }));
+    render(<Mensagens />);
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/mensagens/agente" && c.body?.agentKey === "aura")).toBe(true));
+    const campo = (await screen.findByPlaceholderText("Mensagem")) as HTMLTextAreaElement;
+    expect(campo.value).toBe("Quero pedir um estudo sobre ");
+    expect(sessionStorage.getItem("zaeon.mensagens.abrir")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Giulia/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_GI}`))).toBe(true));
+    expect(((await screen.findByPlaceholderText("Mensagem")) as HTMLTextAreaElement).value).toBe("");
+  });
+});
+
+describe("revisão #889 · a escolha da pessoa vence a abertura automática", () => {
+  it("abertura automática lenta + a pessoa toca em outra conversa → fica a que ela tocou", async () => {
+    let soltar!: () => void;
+    let pediuAgente = false;
+    const lenta = new Promise<void>((r) => { soltar = r; });
+    const base = (globalThis.fetch as any).getMockImplementation();
+    (globalThis.fetch as any).mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith("/api/mensagens/agente")) { pediuAgente = true; await lenta; }
+      return base(url, init);
+    });
+    sessionStorage.setItem("zaeon.mensagens.abrir", JSON.stringify({ agentKey: "aura", texto: "Quero pedir um estudo sobre " }));
+    render(<Mensagens />);
+    await waitFor(() => expect(pediuAgente).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: /Giulia/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_GI}`))).toBe(true));
+    soltar();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(chamadas.some((c) => c.url.startsWith(`/api/canal/${CANAL_EX}`))).toBe(false);
+  });
+});
