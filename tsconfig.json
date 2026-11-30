@@ -44,6 +44,8 @@
     ".next-ci/types/**/*.ts"
   ],
   "exclude": [
+    "tools",
+    "solana",
     "node_modules",
     "server/colyseus",
     ".next",

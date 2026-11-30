@@ -26,3 +26,18 @@ describe("as transações do cofre (sem SDK)", () => {
     expect(crypto.verify(null, bytes.subarray(65), crypto.createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(publicaDe(semente))]), format: "der", type: "spki" }), bytes.subarray(1, 65))).toBe(true);
   });
 });
+
+describe("buscarTransacao (getTransaction)", () => {
+  const comFetch = async (resp: unknown, fn: () => Promise<unknown>) => {
+    const antes = globalThis.fetch;
+    globalThis.fetch = (async () => ({ status: 200, json: async () => resp })) as unknown as typeof fetch;
+    try { return await fn(); } finally { globalThis.fetch = antes; }
+  };
+  it("não achou → null; achou → a transação; erro do RPC → lança", async () => {
+    const { buscarTransacao } = await import("./devnetTx");
+    expect(await comFetch({ jsonrpc: "2.0", id: 1, result: null }, () => buscarTransacao("http://rpc", "sig"))).toBeNull();
+    const tx = { meta: { err: null }, transaction: { message: { accountKeys: [], instructions: [] } } };
+    expect(await comFetch({ jsonrpc: "2.0", id: 1, result: tx }, () => buscarTransacao("http://rpc", "sig"))).toEqual(tx);
+    await expect(comFetch({ jsonrpc: "2.0", id: 1, error: { message: "boom" } }, () => buscarTransacao("http://rpc", "sig"))).rejects.toThrow(/boom/);
+  });
+});

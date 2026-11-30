@@ -6,7 +6,7 @@ describe("rules · pesos", () => {
     expect(AURA.node_learned).toBeLessThan(AURA.node_applied);
     expect(AURA.node_applied).toBeLessThan(AURA.node_validated);
     expect(AURA.node_validated).toBeLessThan(AURA.brain_completed);
-    expect(AURA).toEqual({ node_learned: 5, node_applied: 15, node_validated: 50, brain_completed: 200, quest_node: 15, quest_completed: 100 });
+    expect(AURA).toEqual({ node_learned: 5, node_applied: 15, node_validated: 50, brain_completed: 200, quest_node: 15, quest_completed: 100, study_published: 50 });
   });
   it("cap diário só nas fontes de baixo rigor", () => {
     expect(dentroDoCapDiario("node_learned", 19)).toBe(true);

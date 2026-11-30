@@ -91,6 +91,7 @@ const TYPE_LABEL: Record<CredentialType, string> = {
   course: "Aula concluída",
   "mentor-cert": "Certificação de mentor",
   academic: "Título acadêmico verificado",
+  "study-published": "Estudo publicado com selo",
 };
 
 function resolveDeps(d: Deps = {}) {

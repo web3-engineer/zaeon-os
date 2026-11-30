@@ -15,16 +15,40 @@ import { conteudoCuradoDoCurso } from "@/lib/forja/conteudoCurado";
 import { exigirQuest } from "@/lib/quest/flags";
 import { corrigirProva } from "@/lib/quest/prova";
 import { ERRO_LIMITE, aprovadosDe, registrarTentativa, type DbQuest } from "@/lib/quest/server";
+import { mercadoCompleto } from "@/lib/mercado/flags";
+import type { LicaoCurada } from "@/lib/forja/licaoCurada";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function trilha(cursoId: unknown) {
+type Trilha = { esq: { id: string; titulo: string }; licoesPorNo: Record<string, LicaoCurada> };
+
+function trilha(cursoId: unknown): Trilha | null {
   if (typeof cursoId !== "string" || cursoId.length > 200) return null;
   const esq = resolverEsqueleto(cursoId.trim());
   if (!esq?.quest) return null;
   const curado = conteudoCuradoDoCurso(esq);
   return curado ? { esq, licoesPorNo: curado.licoesPorNo } : null;
+}
+
+/** marketplace na devnet: o curso de AUTOR comprado ("autor:<id>") é corrigido do mesmo jeito; quem não comprou não faz */
+async function trilhaOuCursoComprado(cursoId: unknown, userId: string): Promise<Trilha | NextResponse | null> {
+  if (typeof cursoId === "string" && cursoId.startsWith("autor:")) {
+    if (!mercadoCompleto()) return null;
+    const { licoesDoCursoComprado } = await import("@/lib/mercado/provaAutor");
+    const r = await licoesDoCursoComprado(prisma as never, userId, cursoId);
+    if (r.ok) return { esq: { id: r.cursoId, titulo: r.titulo }, licoesPorNo: r.licoesPorNo };
+    if (r.code === "nao_comprado") return NextResponse.json({ error: "Compre o curso para fazer a prova.", code: r.code }, { status: 403 });
+    if (r.code === "autor") return NextResponse.json({ error: "O autor não faz a prova do próprio curso.", code: r.code }, { status: 403 });
+    return null;
+  }
+  const t = trilha(cursoId);
+  // catálogo pago (marketplace ligado): a trilha da Zaeon é comprada na devnet antes da prova
+  if (t && mercadoCompleto()) {
+    const { trilhaLiberada } = await import("@/lib/mercado/provaAutor");
+    if (!(await trilhaLiberada(prisma as never, userId, t.esq.id))) return NextResponse.json({ error: "Compre a trilha no Marketplace (devnet) para fazer a prova.", code: "nao_comprado" }, { status: 403 });
+  }
+  return t;
 }
 
 export async function POST(req: Request) {
@@ -34,7 +58,8 @@ export async function POST(req: Request) {
   const rl = await guard(req, "quest-prova", "ai-light");
   if (!rl.ok) return rl.response;
   const body = (await req.json().catch(() => ({}))) as { cursoId?: unknown; noId?: unknown; respostas?: unknown };
-  const t = trilha(body.cursoId);
+  const t = await trilhaOuCursoComprado(body.cursoId, userId);
+  if (t instanceof NextResponse) return t;
   const noId = typeof body.noId === "string" ? body.noId : "";
   const licao = t?.licoesPorNo[noId];
   if (!t || !licao) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -51,7 +76,8 @@ export async function GET(req: Request) {
   const off = exigirQuest(); if (off) return off;
   const userId = await studioUid();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const t = trilha(new URL(req.url).searchParams.get("cursoId"));
+  const t = await trilhaOuCursoComprado(new URL(req.url).searchParams.get("cursoId"), userId);
+  if (t instanceof NextResponse) return t;
   if (!t) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const nos = Object.keys(t.licoesPorNo);
   const feitos = await aprovadosDe(prisma as unknown as DbQuest, userId, t.esq.id);

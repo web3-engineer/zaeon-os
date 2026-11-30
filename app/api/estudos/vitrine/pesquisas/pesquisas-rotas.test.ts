@@ -157,3 +157,14 @@ describe("POST /api/admin/vitrine/pesquisas/exemplos — popular", () => {
     expect(m.pCreate).not.toHaveBeenCalled();
   });
 });
+
+describe("P4 · publicar sem selo não passa por cima de uma cópia COM selo", () => {
+  it("já existe cópia verificada deste trabalho → 409 ja_verificada, nada muda", async () => {
+    m.workFind.mockResolvedValue({ id: W, title: "T", content: TEXTO, workType: "artigo" });
+    m.pFindFirst.mockResolvedValue({ id: "p1", skin: null, seloVerificado: true });
+    const r = await post({ workId: W });
+    expect(r.status).toBe(409);
+    expect((await r.json()).erro).toBe("ja_verificada");
+    expect(m.pUpdate).not.toHaveBeenCalled();
+  });
+});

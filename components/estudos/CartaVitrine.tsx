@@ -113,6 +113,7 @@ export default function CartaVitrine({ it, onClick, badgeGratis = false, precoFr
                     <div className="vt-plate">
                         {!forjada && <div className="vt-type">{NOME_TIPO[it.tipo].toUpperCase()}{pasta ? ` · ${pasta.partes.length} ${pasta.partes.length === 1 ? "PARTE" : "PARTES"}` : ""}</div>}
                         <h3 className="vt-title">{it.titulo}</h3>
+                        {it.selos?.autorVerificado && <div className="vt-selo" style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".08em", color: "#6ee7b7" }} title={`Autor verificado · ${it.selos.autorVerificado}`}>✓ AUTOR VERIFICADO</div>}
                         <div className="vt-meter"><span className="vt-segs">{segmentos(it.profundidade).map((on, i) => <i key={i} className={on ? "on" : ""} />)}</span></div>
                         <div className="vt-pr">
                             <span className={`vt-price${precoFree ? " free" : ""}`}>{precoNode}</span>
