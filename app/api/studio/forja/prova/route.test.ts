@@ -1,7 +1,8 @@
 /** P3 · /api/studio/forja/prova: corrige no servidor, só a sessão decide quem é, sem gabarito na resposta. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const m = vi.hoisted(() => ({ uid: "a".repeat(24) as string | null, linhas: [] as any[] }));
+const m = vi.hoisted(() => ({ uid: "a".repeat(24) as string | null, linhas: [] as any[], autor: null as any }));
+vi.mock("@/lib/mercado/provaAutor", () => ({ licoesDoCursoComprado: async () => m.autor }));
 vi.mock("@/lib/studio/auth", () => ({ studioUid: async () => m.uid }));
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/aura/ledger", () => ({ grantAura: async () => ({ ok: true }) }));
@@ -65,5 +66,30 @@ describe("GET /api/studio/forja/prova", () => {
   it("os módulos aprovados, o total e se completou", async () => {
     await post({ cursoId: "solana-basico", noId: "mod:0", respostas: certas() });
     expect(await (await get("?cursoId=solana-basico")).json()).toEqual({ aprovados: ["mod:0"], total: 10, completo: false });
+  });
+});
+
+describe("curso de AUTOR comprado (marketplace na devnet)", () => {
+  const MOD = { estudo: "e", prova: [{ tipo: "escolha", enunciado: "?", opcoes: [{ texto: "a", correta: true }, { texto: "b", correta: false }, { texto: "c", correta: false }] }] };
+  const ligar = () => { vi.stubEnv("MARKETPLACE_DEVNET", "1"); vi.stubEnv("PUBLICAR_VERIFICADO", "1"); vi.stubEnv("MENSAGENS", "1"); };
+  it("comprado → corrigido no servidor e conta como trilha (autor:<id>)", async () => {
+    ligar();
+    m.autor = { ok: true, cursoId: "autor:x", titulo: "Contas", licoesPorNo: { "mod:0": MOD, "mod:1": MOD } };
+    const r = await post({ cursoId: "autor:x", noId: "mod:0", respostas: [{ i: 0, opcao: 0 }] });
+    expect(r.status).toBe(200);
+    expect((await r.json()).resultado.aprovado).toBe(true);
+    expect(m.linhas[0]).toMatchObject({ cursoId: "autor:x", noId: "mod:0" });
+  });
+  it("não comprado → 403; o autor → 403; não existe → 404; marketplace desligado → 404", async () => {
+    ligar();
+    m.autor = { ok: false, code: "nao_comprado" };
+    expect((await post({ cursoId: "autor:x", noId: "mod:0", respostas: [] })).status).toBe(403);
+    m.autor = { ok: false, code: "autor" };
+    expect((await post({ cursoId: "autor:x", noId: "mod:0", respostas: [] })).status).toBe(403);
+    m.autor = { ok: false, code: "nao_existe" };
+    expect((await post({ cursoId: "autor:x", noId: "mod:0", respostas: [] })).status).toBe(404);
+    vi.stubEnv("MARKETPLACE_DEVNET", "0");
+    m.autor = { ok: true, cursoId: "autor:x", titulo: "Contas", licoesPorNo: { "mod:0": MOD } };
+    expect((await post({ cursoId: "autor:x", noId: "mod:0", respostas: [] })).status).toBe(404);
   });
 });

@@ -179,7 +179,7 @@ export function partesDoTrabalho(w: { title?: string | null; content?: string | 
 
 /** a linha do banco como as rotas a leem */
 /** o nome da trilha do selo — da lista FIXA de trilhas (não depende da flag: um selo dado continua dizendo de onde veio) */
-const nomeDaTrilha = (cursoId: string | null | undefined): string => QUESTS.find((q) => q.cursoId === cursoId)?.titulo ?? "trilha concluída";
+export const nomeDaTrilha = (cursoId: string | null | undefined): string => QUESTS.find((q) => q.cursoId === cursoId)?.titulo ?? "trilha concluída";
 
 export type PesquisaRow = {
   skin?: string | null;

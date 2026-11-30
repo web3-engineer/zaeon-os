@@ -51,6 +51,10 @@ export type ItemVitrine = {
    * a conversão para SOL feita ao vivo na exibição (lib/solana/cotacao).
    */
   precoBRL?: number;
+  /** marketplace na devnet: o preço do curso de autor em US$ (5–20); o SOL sai da cotação na hora do checkout */
+  precoUsd?: number;
+  /** marketplace na devnet: o card é um curso de AUTOR (compra na devnet, abre o curso comprado) */
+  cursoAutor?: { slug: string };
   /**
    * a conta DONA do item. Todo item pago e todo curso pertencem ao fundador (DONO_VITRINE) — regra
    * do dono, verificada no portão das skills. `undefined` nos itens grátis e no catálogo simulado.

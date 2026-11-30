@@ -37,6 +37,8 @@ export const efeitosReais: EfeitosQuest = {
   aoConcluir: (userId, cursoId, titulo) => {
     void import("@/lib/solana/hooks").then(({ onCourseCompleted }) =>
       onCourseCompleted(userId, `quest:${cursoId}`, titulo, { source: "quest", cursoId })).catch(() => undefined);
+    // marketplace na devnet (P5 enxuto): o Examiner convida a publicar com selo e virar curso
+    void import("@/lib/mercado/convite").then(({ convidarAposTrilhaReal }) => convidarAposTrilhaReal(userId, cursoId)).catch(() => undefined);
   },
 };
 
