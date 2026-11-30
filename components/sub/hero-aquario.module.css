@@ -892,15 +892,15 @@
 .cardumesLeves .fluxoBolhas { opacity: .36; }
 @keyframes fluxo-cardume {
   0% { transform: translate(-240px, 0); }
-  30% { transform: translate(15%, -8px); }
-  65% { transform: translate(60%, 4px); }
-  100% { transform: translate(calc(100% + 180px), 0); }
+  30% { transform: translate(15%, -12px); }
+  65% { transform: translate(60%, -26px); }
+  100% { transform: translate(calc(100% + 180px), -40px); }
 }
 @keyframes fluxo-cardume-volta {
   0% { transform: translate(calc(100% + 240px), 0) scaleX(-1); }
-  30% { transform: translate(85%, 8px) scaleX(-1); }
-  65% { transform: translate(40%, -4px) scaleX(-1); }
-  100% { transform: translate(-180px, 0) scaleX(-1); }
+  30% { transform: translate(85%, 12px) scaleX(-1); }
+  65% { transform: translate(40%, 26px) scaleX(-1); }
+  100% { transform: translate(-180px, 40px) scaleX(-1); }
 }
 @media (prefers-reduced-motion: reduce) {
     .cardumesLeves .cardume { animation: none; transform: translate(22%, 0); }
