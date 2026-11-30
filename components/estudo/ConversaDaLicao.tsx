@@ -135,7 +135,9 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
     if (!alvo) return;
     if (ativa) {
       if (!(await ligar(ativa, alvo))) { setErro("Não consegui mudar onde a conversa salva."); return; }
-      manter.current = ativa;
+      // só quando a sala vai trocar de lição: religada à lição que já está na tela, nada recarrega pra consumir isso
+      // e a marca ficaria presa, segurando a conversa aberta na PRÓXIMA troca (salvando na lição de antes)
+      if (alvo !== noId) manter.current = ativa;
       const c = conversaAtiva;
       if (c) setNovas((ns) => [{ ...c, noId: alvo }, ...ns.filter((x) => x.id !== c.id)]);
       setDoEstudo((ds) => ds.map((x) => (x.id === ativa ? { ...x, noId: alvo } : x)));

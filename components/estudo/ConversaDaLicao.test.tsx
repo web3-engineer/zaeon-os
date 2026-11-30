@@ -217,6 +217,23 @@ describe("ConversaDaLicao", () => {
       expect(escolher).toHaveBeenCalledWith("l2");
       await waitFor(() => expect(within(screen.getByRole("group", { name: "Sem lugar" })).queryByRole("button", { name: /da apagada/ })).toBeNull());
     });
+    it("religar à lição que já está na tela: ao trocar de lição depois, a conversa sai da tela (não segue salvando na antiga)", async () => {
+      comOrfas();
+      const { rerender } = render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} onEscolherLicao={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: /da apagada/ }));
+      await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t9"));
+      fireEvent.change(screen.getByRole("combobox", { name: "Escolha onde salvar" }), { target: { value: "l1" } });
+      // religada à lição atual: continua aberta e destrava
+      await waitFor(() => expect((screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement).disabled).toBe(false));
+      expect(m.opcoes.at(-1)?.scopeId).toBe("t9");
+      const antes = m.opcoes.length;
+      rerender(<ConversaDaLicao estudoId="e1" noId="l2" papel="editor" arvore={ARVORE} onEscolherLicao={() => {}} />);
+      await waitFor(() => expect(screen.getByText("Sistema esquelético › Coluna")).toBeTruthy());
+      // na l2 abre a conversa da l2 (o mock devolve t1), nunca a t9 que salva na l1
+      await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
+      // (o 1º render da troca ainda é o de antes do efeito, como no teste "trocar de lição")
+      expect(m.opcoes.slice(antes + 1).some((o) => o.scopeId === "t9")).toBe(false);
+    });
     it("leitor não vê o grupo (nem lê a lista)", async () => {
       const chamadas = comOrfas();
       render(<ConversaDaLicao estudoId="e1" noId="l1" papel="leitor" arvore={ARVORE} />);
