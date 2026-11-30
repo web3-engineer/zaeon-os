@@ -69,10 +69,7 @@ export const ESTUDO_EXEMPLO: Estudo = {
   arvore: [
     {
       id: "m1", tipo: "modulo", titulo: "Sistema esquelético", filhos: [
-        { id: "l11", tipo: "licao", titulo: "Crânio", revisao: "ajustar", problemas: [
-          { arquivoId: "a1", texto: "O resumo diz que o esfenoide é par, mas ele é ímpar. Corrija a lista dos ossos ímpares." },
-          { arquivoId: "a2", texto: "O diagrama das suturas não mostra a sutura escamosa entre o parietal e o temporal." },
-        ], filhos: [{ id: "p11", tipo: "pasta", titulo: "imagens", filhos: [] }] },
+        { id: "l11", tipo: "licao", titulo: "Crânio", revisao: "professor", filhos: [{ id: "p11", tipo: "pasta", titulo: "imagens", filhos: [] }] },
         { id: "l12", tipo: "licao", titulo: "Coluna vertebral", revisao: "agentes", filhos: [] },
         { id: "l13", tipo: "licao", titulo: "Membros", revisao: "pendente", filhos: [] },
       ],

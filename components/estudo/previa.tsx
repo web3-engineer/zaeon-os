@@ -6,14 +6,34 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
-import { respostaDeMentira } from "@/lib/estudo/exemplo";
+import { ESTUDO_EXEMPLO, respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
 import type { ArquivoSala, CursoSala, FonteEstudo, RespostaRevisao } from "./useEstudo";
 import { C, ICONE, MONO } from "./estilo";
 
+/**
+ * O estado "ajustar" da prévia, posto POR CIMA do estudo de mentira (o ESTUDO_EXEMPLO fica só com o que a árvore
+ * guardada aceita: validarArvore tira "ajustar" e os problemas, que no servidor vêm das revisões).
+ */
+const AJUSTES_DA_PREVIA: Record<string, Pick<NoEstudo, "revisao" | "problemas">> = {
+  l11: {
+    revisao: "ajustar",
+    problemas: [
+      { arquivoId: "a1", texto: "O resumo diz que o esfenoide é par, mas ele é ímpar. Corrija a lista dos ossos ímpares." },
+      { arquivoId: "a2", texto: "O diagrama das suturas não mostra a sutura escamosa entre o parietal e o temporal." },
+    ],
+  },
+};
+
+/** aplica os ajustes de mentira (só no estudo da prévia, pelo id do nó) */
+export function comAjustesDaPrevia(arvore: NoEstudo[]): NoEstudo[] {
+  return arvore.map((n) => ({ ...n, ...(AJUSTES_DA_PREVIA[n.id] ?? {}), filhos: comAjustesDaPrevia(n.filhos) }));
+}
+
 export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquivo: (a: Arquivo) => void } {
-  const [arvore, setArvoreState] = useState<NoEstudo[]>(inicial.arvore);
-  const arvoreRef = useRef(inicial.arvore);
+  const [arvoreInicial] = useState(() => (inicial.id === ESTUDO_EXEMPLO.id ? comAjustesDaPrevia(inicial.arvore) : inicial.arvore));
+  const [arvore, setArvoreState] = useState<NoEstudo[]>(arvoreInicial);
+  const arvoreRef = useRef(arvoreInicial);
   const setArvore = useCallback((a: NoEstudo[] | ((x: NoEstudo[]) => NoEstudo[])) => {
     const n = typeof a === "function" ? a(arvoreRef.current) : a;
     arvoreRef.current = n; setArvoreState(n);
