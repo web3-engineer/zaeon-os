@@ -3,9 +3,11 @@
  * MenuNo — o menu de um nó da árvore do estudo (só quem edita vê): renomear, nova lição (no módulo) ou nova pasta
  * (na lição/pasta), subir/descer entre os irmãos, apagar. Apagar diz quantos arquivos vão para "Sem lugar" (apagar nó
  * nunca apaga arquivo).
- * MenuArquivo — o menu do arquivo aberto (só quem edita): renomear, apagar (só a linha do estudo; o documento do Studio
- * e o trabalho da pesquisa ficam onde estão).
- * MenuEstudo — o menu do estudo no topo da sala: renomear (dono ou editor), apagar (só o dono).
+ * MenuArquivo — o menu do arquivo aberto (só quem edita): renomear, MOVER PARA outra lição ou pasta (o jeito de mover
+ * sem arrastar: toque e teclado, #896 item 01) e apagar (só a linha do estudo; o documento do Studio e o trabalho da
+ * pesquisa ficam onde estão). Apagar não pergunta: a sala mostra "Desfazer" (#896 item 05).
+ * MenuEstudo — o menu do estudo no topo da sala: renomear (dono ou editor), apagar (só o dono; a confirmação diz quem
+ * perde o acesso, #896 item 12).
  * CampoNome — o campo curto de nome, usado aqui e no "Novo módulo" do pé da árvore.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -63,13 +65,17 @@ function useMenu<M extends string>() {
 }
 
 const itemMenu = (rotulo: string, onClick: () => void, perigo = false) => (
-  <button key={rotulo} type="button" role="menuitem" onClick={onClick} className="z-foco block w-full rounded-[3px] px-2.5 py-1.5 text-left text-[13px]" style={{ color: perigo ? C.coral : C.tinta }}>{rotulo}</button>
+  <button key={rotulo} type="button" role="menuitem" onClick={onClick} className="z-foco z-alvo block w-full rounded-[3px] px-2.5 py-1.5 text-left text-[13px]" style={{ color: perigo ? C.coral : C.tinta }}>{rotulo}</button>
 );
 
-function Confirmar({ rotulo, titulo, texto, onCancelar, onOk }: { rotulo: string; titulo: string; texto?: string; onCancelar: () => void; onOk: () => void }) {
+/** um destino do "Mover para…" (lição ou pasta), já com o rótulo de leitura ("1.2 Limites laterais") */
+export type Destino = { id: string; rotulo: string; nivel: number };
+
+function Confirmar({ rotulo, titulo, texto, alerta, onCancelar, onOk }: { rotulo: string; titulo: string; texto?: string; alerta?: string | null; onCancelar: () => void; onOk: () => void }) {
   return (
     <div role="alertdialog" aria-label={rotulo}>
       <p className="text-[13px] font-semibold">{titulo}</p>
+      {alerta && <p className="mt-1 text-[12.5px] leading-snug" style={{ color: C.coral }}>{alerta}</p>}
       {texto && <p className="mt-1 text-[12.5px] leading-snug" style={{ color: C.suave }}>{texto}</p>}
       <div className="mt-2.5 flex justify-end gap-1.5">
         <button type="button" onClick={onCancelar} className="z-foco rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Cancelar</button>
@@ -84,7 +90,7 @@ function Gatilho({ rotulo, aberto, onClick, children, caixa, largura = 230 }: { 
     <div ref={caixa} className="relative shrink-0">
       <button
         type="button" aria-label={rotulo} aria-haspopup="menu" aria-expanded={aberto} onClick={onClick}
-        className="z-foco z-menu grid h-6 w-6 place-items-center rounded-[3px]" style={{ color: C.apagado }}
+        className="z-foco z-menu z-icone grid h-6 w-6 place-items-center rounded-[3px]" style={{ color: C.apagado }}
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
@@ -98,22 +104,53 @@ function Gatilho({ rotulo, aberto, onClick, children, caixa, largura = 230 }: { 
 }
 
 /** o menu do arquivo aberto (só quem edita). `aponta` = o arquivo aponta pro Studio ou pra Pesquisa (só a linha sai). */
-export function MenuArquivo({ nome, aponta, onRenomear, onApagar }: {
-  nome: string; aponta?: "studio" | "research"; onRenomear: (nome: string) => void; onApagar: () => void;
+export function MenuArquivo({ nome, onRenomear, onApagar, destinos, atual, onMover }: {
+  nome: string; onRenomear: (nome: string) => void; onApagar: () => void;
+  /** as lições e pastas para onde o arquivo pode ir; sem destinos (ou sem onMover) o "Mover para…" não aparece */
+  destinos?: Destino[]; /** onde o arquivo está agora */ atual?: string; onMover?: (noId: string) => void;
 }) {
-  const { modo, setModo, caixa, fechar } = useMenu<"menu" | "renomear" | "apagar">();
-  const nota = aponta === "studio" ? "Ele sai do estudo. O documento do Studio não é apagado."
-    : aponta === "research" ? "Ele sai do estudo. O trabalho da pesquisa não é apagado." : "Não dá para desfazer.";
+  const { modo, setModo, caixa, fechar } = useMenu<"menu" | "renomear" | "mover">();
+  const podeMover = !!(onMover && destinos && destinos.some((d) => d.id !== atual));
   let painel: ReactNode = null;
-  if (modo === "menu") painel = <div role="menu" aria-label={`Ações de ${nome}`}>{itemMenu("Renomear", () => setModo("renomear"))}{itemMenu("Apagar", () => setModo("apagar"), true)}</div>;
-  else if (modo === "renomear") painel = <CampoNome rotulo="Novo nome do arquivo" inicial={nome} acao="Salvar" onCancelar={fechar} onOk={(t) => { fechar(); onRenomear(t); }} />;
-  else if (modo === "apagar") painel = <Confirmar rotulo={`Apagar o arquivo ${nome}`} titulo={`Apagar o arquivo “${nome}”?`} texto={nota} onCancelar={fechar} onOk={() => { fechar(); onApagar(); }} />;
-  return <Gatilho rotulo="Mais ações do arquivo" aberto={!!modo} onClick={() => setModo((m) => (m ? null : "menu"))} caixa={caixa} largura={250}>{painel}</Gatilho>;
+  if (modo === "menu") {
+    painel = (
+      <div role="menu" aria-label={`Ações de ${nome}`}>
+        {itemMenu("Renomear", () => setModo("renomear"))}
+        {podeMover && itemMenu("Mover para…", () => setModo("mover"))}
+        {itemMenu("Apagar", () => { fechar(); onApagar(); }, true)}
+      </div>
+    );
+  } else if (modo === "renomear") {
+    painel = <CampoNome rotulo="Novo nome do arquivo" inicial={nome} acao="Salvar" onCancelar={fechar} onOk={(t) => { fechar(); onRenomear(t); }} />;
+  } else if (modo === "mover" && destinos && onMover) {
+    painel = (
+      <div role="menu" aria-label={`Mover ${nome} para`} className="max-h-[60vh] overflow-y-auto">
+        <p className="px-2.5 pb-1 pt-0.5 text-[12px]" style={{ color: C.apagado }}>Escolha a lição ou a pasta</p>
+        {destinos.map((d) => (d.id === atual ? (
+          <p key={d.id} className="py-1.5 pr-2.5 text-[13px]" style={{ color: C.suave, paddingLeft: 10 + d.nivel * 12 }}>{d.rotulo} · <span style={{ color: C.ambar }}>aqui</span></p>
+        ) : (
+          <button key={d.id} type="button" role="menuitem" onClick={() => { fechar(); onMover(d.id); }} className="z-foco z-alvo block w-full rounded-[3px] py-1.5 pr-2.5 text-left text-[13px]" style={{ color: C.tinta, paddingLeft: 10 + d.nivel * 12 }}>{d.rotulo}</button>
+        )))}
+      </div>
+    );
+  }
+  return <Gatilho rotulo="Mais ações do arquivo" aberto={!!modo} onClick={() => setModo((m) => (m ? null : "menu"))} caixa={caixa} largura={modo === "mover" ? 280 : 250}>{painel}</Gatilho>;
 }
 
 /** o menu do estudo, no topo da sala: renomear (quem edita) e apagar (`onApagar` só para o dono) */
-export function MenuEstudo({ titulo, onRenomear, onApagar }: { titulo: string; onRenomear?: (titulo: string) => void; onApagar?: () => void }) {
+export function MenuEstudo({ titulo, onRenomear, onApagar, quemPerde }: {
+  titulo: string; onRenomear?: (titulo: string) => void; onApagar?: () => void;
+  /** lê quem perde o acesso se o estudo for apagado ("2 pessoas vão perder o acesso: Ana e Bruno."); null = ninguém */
+  quemPerde?: () => Promise<string | null>;
+}) {
   const { modo, setModo, caixa, fechar } = useMenu<"menu" | "renomear" | "apagar">();
+  const [alerta, setAlerta] = useState<string | null>(null);
+  useEffect(() => {
+    if (modo !== "apagar" || !quemPerde) { setAlerta(null); return; }
+    let vivo = true;
+    quemPerde().then((t) => { if (vivo) setAlerta(t); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [modo, quemPerde]);
   let painel: ReactNode = null;
   if (modo === "menu") {
     painel = (
@@ -125,7 +162,7 @@ export function MenuEstudo({ titulo, onRenomear, onApagar }: { titulo: string; o
   } else if (modo === "renomear" && onRenomear) {
     painel = <CampoNome rotulo="Nome do estudo" inicial={titulo} acao="Salvar" onCancelar={fechar} onOk={(t) => { fechar(); onRenomear(t); }} />;
   } else if (modo === "apagar" && onApagar) {
-    painel = <Confirmar rotulo={`Apagar o estudo ${titulo}`} titulo={`Apagar o estudo ${titulo}? Os arquivos do Studio e os trabalhos não são apagados.`} onCancelar={fechar} onOk={() => { fechar(); onApagar(); }} />;
+    painel = <Confirmar rotulo={`Apagar o estudo ${titulo}`} titulo={`Apagar o estudo “${titulo}”?`} alerta={alerta} texto="Os arquivos do Studio e os trabalhos não são apagados." onCancelar={fechar} onOk={() => { fechar(); onApagar(); }} />;
   }
   if (!onRenomear && !onApagar) return null;
   return <Gatilho rotulo="Mais ações do estudo" aberto={!!modo} onClick={() => setModo((m) => (m ? null : "menu"))} caixa={caixa} largura={280}>{painel}</Gatilho>;

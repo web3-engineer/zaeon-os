@@ -10,7 +10,7 @@ vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: { text: 
 vi.mock("./ConversaDaLicao", () => ({ default: ({ noId, papel }: { noId: string | null; papel: string }) => <div data-testid="conversa" data-no={noId ?? ""} data-papel={papel} /> }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 
-import SalaEstudo from "./SalaEstudo";
+import SalaEstudo, { DESFAZER_MS, avisoQuemPerde, destinosDaArvore, listaDeNomes } from "./SalaEstudo";
 import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
 import Visor from "./Visor";
 
@@ -177,20 +177,95 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
     expect(screen.getByRole("heading", { name: "suturas.md" })).toBeTruthy();
   });
 
-  it("apagar um arquivo do Studio pede confirmação, tira só a linha do estudo e fecha a aba", async () => {
-    const chamadas = servidor("editor", [arq("a1"), arq("a3", { nome: "mapa", tipo: "documento", conteudo: null, ref: { studio: "g1", kind: "guide" } })]);
+  it("apagar um arquivo do Studio: some na hora com Desfazer, e só a linha do estudo sai depois do prazo (#896)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const chamadas = servidor("editor", [arq("a1"), arq("a3", { nome: "mapa", tipo: "documento", conteudo: null, ref: { studio: "g1", kind: "guide" } })]);
+      await abrirSala();
+      fireEvent.click(screen.getByRole("button", { name: "mapa" }));
+      fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Apagar" }));
+      expect(screen.getByText("Arquivo “mapa” apagado")).toBeTruthy();
+      expect(screen.queryByRole("tab", { name: "mapa" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "mapa" })).toBeNull();
+      expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+      vi.advanceTimersByTime(DESFAZER_MS);
+      await waitFor(() => expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1/arquivos?arquivoId=a3"));
+      expect(chamadas.some((c) => c.url.startsWith("/api/studio"))).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("Desfazer devolve o arquivo e nada é apagado no servidor (#896)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const chamadas = servidor("editor");
+      await abrirSala();
+      fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+      fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Apagar" }));
+      expect(screen.queryByRole("button", { name: "a1.md" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+      expect(screen.getByRole("button", { name: "a1.md" })).toBeTruthy();
+      vi.advanceTimersByTime(DESFAZER_MS * 2);
+      expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("Mover para…: muda o arquivo de lição sem arrastar (#896)", async () => {
+    const chamadas = servidor("editor");
     await abrirSala();
-    fireEvent.click(screen.getByRole("button", { name: "mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
     fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Apagar" }));
-    expect(screen.getByText("Apagar o arquivo “mapa”?")).toBeTruthy();
-    expect(screen.getByText("Ele sai do estudo. O documento do Studio não é apagado.")).toBeTruthy();
-    expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
-    await waitFor(() => expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1/arquivos?arquivoId=a3"));
-    expect(chamadas.some((c) => c.url.startsWith("/api/studio"))).toBe(false);
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "mapa" })).toBeNull());
-    expect(screen.queryByText("mapa")).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mover para…" }));
+    expect(screen.getByText(/1.1 Crânio/).textContent).toContain("aqui");
+    fireEvent.click(screen.getByRole("menuitem", { name: "1.2 Coluna" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PATCH")?.corpo).toEqual({ arquivoId: "a1", noId: "l2" }));
+  });
+
+  it("setas trocam de aba e Delete fecha a aba (#896)", async () => {
+    servidor("editor");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+    fireEvent.click(screen.getByRole("button", { name: /a2.md/ }));
+    const aba2 = screen.getByRole("tab", { name: "a2.md" });
+    expect(aba2.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(aba2, { key: "ArrowLeft" });
+    expect(screen.getByRole("tab", { name: "a1.md" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "a1.md" }), { key: "Delete" });
+    expect(screen.queryByRole("tab", { name: "a1.md" })).toBeNull();
+  });
+
+  it("com a conversa fechada, o vazio oferece Abrir a conversa (#896)", async () => {
+    servidor("editor");
+    await abrirSala();
+    fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
+    expect(screen.queryByTestId("conversa")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a conversa" }));
+    expect(screen.getByTestId("conversa")).toBeTruthy();
+  });
+
+  it("o arquivo que OUTRA pessoa pôs aparece marcado e com aviso (#896)", async () => {
+    let arquivos = [arq("a1")];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      if ((init?.method ?? "GET") === "GET" && String(u) === "/api/estudo/e1") return ok({ estudo: { id: "e1", titulo: "Anatomia", rev: 3, status: "rascunho", arvore: ARVORE }, arquivos, papel: "editor", eu: "eu1" });
+      return ok({ ok: true });
+    });
+    await abrirSala();
+    arquivos = [arq("a1"), arq("a4", { autorId: "ana", autorNome: "Ana" })];
+    window.dispatchEvent(new Event("focus"));
+    expect(await screen.findByText("Ana adicionou “a4.md” em Crânio")).toBeTruthy();
+    const linha = screen.getByText("a4.md").closest("[data-arquivo]") as HTMLElement;
+    expect(within(linha).getByText("Ana · agora")).toBeTruthy();
+  });
+
+  it("título longo: 2 linhas, e tocar mostra inteiro (#896)", async () => {
+    servidor("editor");
+    await abrirSala();
+    const botao = screen.getByRole("button", { name: "Anatomia" });
+    expect(botao.className).toContain("line-clamp-2");
+    fireEvent.click(botao);
+    expect(botao.getAttribute("aria-expanded")).toBe("true");
+    expect(botao.className).not.toContain("line-clamp-2");
   });
 
   it("editor renomeia o estudo, mas não vê Apagar o estudo", async () => {
@@ -215,7 +290,8 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
     await screen.findByRole("heading", { name: "Anatomia" });
     fireEvent.click(screen.getByRole("button", { name: "Mais ações do estudo" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Apagar o estudo" }));
-    expect(screen.getByText("Apagar o estudo Anatomia? Os arquivos do Studio e os trabalhos não são apagados.")).toBeTruthy();
+    expect(screen.getByText("Apagar o estudo “Anatomia”?")).toBeTruthy();
+    expect(screen.getByText("Os arquivos do Studio e os trabalhos não são apagados.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Mais ações do estudo" }));
@@ -286,5 +362,23 @@ describe("Visor sem estudo (a prévia): o Abrir de antes", () => {
   it("código guardado sem cerca vira bloco com a linguagem", () => {
     render(<Visor a={{ ...base, tipo: "codigo", lang: "python", conteudo: "print(1)" }} arvore={ARVORE} />);
     expect(screen.getByTestId("md").textContent).toBe("```python\nprint(1)\n```");
+  });
+});
+
+describe("ajudas da sala (#896)", () => {
+  it("destinosDaArvore: lições numeradas e pastas embaixo, na ordem", () => {
+    const arvore: NoEstudo[] = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [
+      { id: "l1", tipo: "licao", titulo: "Crânio", filhos: [{ id: "p1", tipo: "pasta", titulo: "Figuras", filhos: [] }] },
+      { id: "l2", tipo: "licao", titulo: "Coluna", filhos: [] },
+    ] }];
+    expect(destinosDaArvore(arvore)).toEqual([
+      { id: "l1", rotulo: "1.1 Crânio", nivel: 0 }, { id: "p1", rotulo: "Figuras", nivel: 1 }, { id: "l2", rotulo: "1.2 Coluna", nivel: 0 },
+    ]);
+  });
+  it("quem perde o acesso: ninguém, uma pessoa, várias", () => {
+    expect(avisoQuemPerde([])).toBeNull();
+    expect(avisoQuemPerde(["Bia Souza"])).toBe("1 pessoa vai perder o acesso: Bia.");
+    expect(avisoQuemPerde(["Ana Lima", "Bruno", "Carla Dias"])).toBe("3 pessoas vão perder o acesso: Ana, Bruno e Carla.");
+    expect(listaDeNomes(["A", "B", "C", "D", "E"])).toBe("A, B, C e mais 2");
   });
 });

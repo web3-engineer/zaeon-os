@@ -260,7 +260,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
     <div className={naSidebar ? "pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
       {convites.length > 0 && (
         <section role="region" aria-label="Convites" className="mb-3 rounded-[4px] border p-2" style={{ borderColor: "rgba(255,211,107,.35)", background: "rgba(255,211,107,.06)" }}>
-          <h2 className="px-1 pb-1 text-[11.5px] font-semibold" style={{ color: C.ambar }}>Convites</h2>
+          <h2 className="px-1 pb-1 text-[12px] font-semibold" style={{ color: C.ambar }}>Convites</h2>
           {convites.map((c) => (
             <div key={c.id} className="px-1 py-1">
               <p className="text-[12.5px] leading-snug">
@@ -292,7 +292,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         <p className="px-2 py-2 text-[13px] leading-relaxed" style={{ color: suave }}>{VAZIO}</p>
       ) : grupos.map(({ grupo, nos }) => (
         <div key={grupo} className="mb-2">
-          <p className="px-2 pb-1 pt-1 text-[11.5px]" style={{ color: suave }}>{grupo}</p>
+          <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: suave }}>{grupo}</p>
           {nos.map((e) => {
             const sel = e.id === abertoId;
             return (
@@ -302,7 +302,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
                 style={{ color: sel ? C.ambar : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
               >
                 <span className="min-w-0 flex-1 truncate">{e.titulo}</span>
-                {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="shrink-0 text-[11px]" style={{ color: suave }}>de {e.donoNome}</span>}
+                {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="shrink-0 text-[12px]" style={{ color: suave }}>de {e.donoNome}</span>}
               </button>
             );
           })}
