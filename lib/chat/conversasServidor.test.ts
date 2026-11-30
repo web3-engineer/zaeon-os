@@ -26,6 +26,15 @@ describe("juntarConversas", () => {
     expect(juntarConversas([local("a", "velho", 1)], [srv("a", "novo", 9)], [])).toMatchObject([{ id: "a", titulo: "novo" }]);
     expect(juntarConversas([local("a", "meu", 9)], [srv("a", "antigo", 1)], [])).toMatchObject([{ id: "a", titulo: "meu" }]);
   });
+  it("o estudo da conversa vem do servidor (a etiqueta da sidebar), e some quando ela deixa de ser de um estudo", () => {
+    const j = juntarConversas([local("a", "A"), { ...local("c", "C"), estudoId: "e9", estudoTitulo: "Velho" }], [srv("a", "A", 1, { estudoId: "e1", estudoTitulo: "Anatomia" }), srv("b", "B", 1, { estudoId: "e2", estudoTitulo: "Cálculo" }), srv("c", "C", 1)], []);
+    expect(j.find((t) => t.id === "a")).toMatchObject({ estudoId: "e1", estudoTitulo: "Anatomia" });
+    expect(j.find((t) => t.id === "b")).toMatchObject({ estudoId: "e2", estudoTitulo: "Cálculo" });
+    const c = j.find((t) => t.id === "c")!;
+    expect("estudoId" in c || "estudoTitulo" in c).toBe(false);
+    // só no navegador (o servidor não falou dela): fica como estava
+    expect(juntarConversas([{ ...local("d", "D"), estudoId: "e3", estudoTitulo: "X" }], [], [])[0]).toMatchObject({ estudoTitulo: "X" });
+  });
   it("conversa com o apagar na fila não volta, nem do servidor nem do navegador", () => {
     expect(juntarConversas([local("a", "A")], [srv("a", "A"), srv("b", "B")], ["a", "b"])).toEqual([]);
   });

@@ -10,6 +10,7 @@ import { agenteDoChatSalvo } from "@/lib/agents/agenteEscolhido";
 import { pedirAura, interpretarFinal, visivel } from "@/lib/chat/auraClient";
 import { esperarTurno } from "@/lib/chat/turnoRetomavel";
 import { separarProgresso } from "@/lib/agent/progresso";
+import type { TranscriptWire } from "@/lib/agent/transcriptClient";
 
 export type MsgAura = {
   id: string;
@@ -34,6 +35,15 @@ function carregar(chave: string, a: Armazem): MsgAura[] {
 
 type Armazem = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** o L1 do servidor (GET /api/ai/transcript) → as mensagens do chat; as marcas de artefato (meta.bloco) ficam fora */
+export function mensagensDoTranscript(ws: readonly TranscriptWire[]): MsgAura[] {
+  return ws.flatMap((w) => {
+    if ((w.role !== "user" && w.role !== "assistant") || typeof w.text !== "string" || !w.text.trim()) return [];
+    if ((w.meta as { bloco?: unknown } | undefined)?.bloco) return [];
+    return [{ id: String(w.id), role: w.role, text: w.text, at: Date.parse(w.at) || 0 }];
+  });
+}
+
 export function useAuraChat(o: {
   /** #663: a área da conta logada. Sem ela, o navegador direto. */
   armazem?: Armazem;
@@ -41,6 +51,9 @@ export function useAuraChat(o: {
   surface?: "estudos" | "pesquisa";
   /** Ação do Studio pedida pela Aura (mapa mental, flashcards…): o mobile mostra o cartão de progresso. */
   onAcao?: (a: { kind: string; topic: string; msgId: string }) => void;
+  /** L0 vazio (a conversa começou em outro lugar: o chat principal, outro aparelho): de onde vem a conversa do servidor.
+   *  Só entra se a conversa ainda estiver vazia quando chegar (nada que a pessoa já mandou é apagado). */
+  hidratar?: () => Promise<MsgAura[]>;
 }) {
   const surface = o.surface ?? "estudos";
   const armazem = () => o.armazem ?? localStorage;
@@ -58,6 +71,8 @@ export function useAuraChat(o: {
   msgsRef.current = mensagens;
   const onAcaoRef = useRef(o.onAcao);
   onAcaoRef.current = o.onAcao;
+  const hidratarRef = useRef(o.hidratar);
+  hidratarRef.current = o.hidratar;
   const vivos = useRef<Set<string>>(new Set()); // turnos que ALGUÉM já está acompanhando
 
   const patch = useCallback((id: string, p: Partial<MsgAura>) =>
@@ -76,6 +91,13 @@ export function useAuraChat(o: {
     let vivo = true;
     const lista = carregar(chave, armazem());
     setEstado({ chave, msgs: lista });
+    const hidratar = hidratarRef.current;
+    if (!lista.length && hidratar) {
+      void hidratar().catch(() => [] as MsgAura[]).then((doServidor) => {
+        if (!vivo || !doServidor.length) return;
+        setEstado((e) => (e.chave === chave && e.msgs.length === 0 ? { chave, msgs: doServidor } : e));
+      });
+    }
     lista.forEach((m, i) => {
       if (!m.pendente || !m.turnId || vivos.current.has(m.turnId)) return;
       const turnId = m.turnId;

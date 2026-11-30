@@ -36,13 +36,17 @@ export const comZoom = (html: string) => (/<\/body>/i.test(html) ? html.replace(
 /** pede zoom no diagrama `artifactId` (+1 aproxima, −1 afasta) */
 export const zoomNoDiagrama = (artifactId: string, dir: 1 | -1) => window.dispatchEvent(new CustomEvent(EVT_ZOOM_DIAGRAMA, { detail: { artifactId, dir } }));
 
-export default function DiagramView({ artifactId, titulo, cheio = false }: { artifactId: string; titulo?: string; /** ocupa a aba inteira (documento) */ cheio?: boolean }) {
+export default function DiagramView({ artifactId, titulo, cheio = false, url: urlArquivo }: {
+  artifactId: string; titulo?: string; /** ocupa a aba inteira (documento) */ cheio?: boolean;
+  /** de onde vem o HTML (padrão: /api/studio/<id>/file, só do dono; a sala do estudo lê pela rota do estudo) */
+  url?: string;
+}) {
   const [alto, setAlto] = useState(false);
   const [html, setHtml] = useState<string | null>(null);
   const [erro, setErro] = useState(false);
   // #640: "Tentar de novo" sem fechar e abrir o documento
   const [tentativa, setTentativa] = useState(0);
-  const url = `/api/studio/${artifactId}/file`;
+  const url = urlArquivo ?? `/api/studio/${artifactId}/file`;
   const quadro = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const on = (e: Event) => {

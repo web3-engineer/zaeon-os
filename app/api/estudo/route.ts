@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { ErroArvore } from "@/lib/estudo/arvore";
+import { criarEstudo, listarEstudos, prismaDb } from "@/lib/estudo/server";
+import { entrarNoEstudo, falhaEstudo, invalido } from "@/lib/estudo/rota";
+import { virarEstudo, type VirarDb } from "@/lib/estudo/virar";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+  const a = await entrarNoEstudo(req, "lista"); if ("response" in a) return a.response;
+  const estudos = await listarEstudos(await prismaDb(), a.userId);
+  return NextResponse.json({ estudos });
+}
+
+export async function POST(req: Request) {
+  const a = await entrarNoEstudo(req, "criar"); if ("response" in a) return a.response;
+  const body = await req.json().catch(() => ({}));
+  // "Virar estudo": a conversa (scopeId) vira o estudo — título dela, árvore proposta, artefatos já gravados
+  if (body?.deConversa !== undefined) {
+    const scopeId = typeof body.deConversa === "string" ? body.deConversa.trim() : "";
+    if (!scopeId || scopeId.length > 200) return invalido();
+    const r = await virarEstudo((await prismaDb()) as VirarDb, { userId: a.userId, scopeId });
+    if (!r.ok) return falhaEstudo(r.motivo, r.motivo === "conflito" ? { estudoId: r.estudoId } : undefined);
+    return NextResponse.json({ ok: true, id: r.id, rev: r.rev });
+  }
+  const titulo = typeof body?.titulo === "string" ? body.titulo : "";
+  try {
+    const e = await criarEstudo(await prismaDb(), { ownerId: a.userId, titulo, arvore: body?.arvore ?? [] });
+    return NextResponse.json({ ok: true, id: e.id, rev: e.rev });
+  } catch (err) {
+    if (err instanceof ErroArvore) return invalido();
+    throw err;
+  }
+}

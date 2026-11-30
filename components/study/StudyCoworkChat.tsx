@@ -67,7 +67,7 @@ import DicaSubTema from "@/components/chat/DicaSubTema";
 import Desenhando from "@/components/chat/Desenhando";
 import CartaoArtefato from "@/components/chat/CartaoArtefato";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
-import { abrirDocumento, destinoDoDoc, EVT_ABRIR_DOC, KINDS_EM_ABA, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
+import { abrirDocumento, daSalaDoEstudo, destinoDoDoc, EVT_ABRIR_DOC, KINDS_EM_ABA, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
 import { assuntoDe, pedeAula } from "@/lib/agent/aprender";
 import { pedeCaderno } from "@/lib/jornadas/cadernoRitmo";
 import { EVT_ABRIR_CADERNO, consumirCadernoPendente } from "@/lib/jornadas/desbloqueio";
@@ -455,7 +455,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<DocArtefato>).detail;
-      if (!d || d.sala !== "estudos") return;
+      // origem sala-estudo: aberto NA sala do estudo (que monta este chat escondido) — não entra em conversa nenhuma
+      if (!d || d.sala !== "estudos" || daSalaDoEstudo(d)) return;
       // destinoDoDoc (lib/chat/documentos): auto-abertura (forja/caderno de um card) entra na aba ATIVA de agora
       // e foca — nunca num scopeId capturado cedo no mount, que a sincronização de conversas pode ter deixado
       // para trás (aba fantasma → board invisível). O resto segue a conversa de origem, sem roubar a tela.

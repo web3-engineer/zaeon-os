@@ -11,7 +11,7 @@ import WindowSwitcher from "./WindowSwitcher";
 import ResearchChat from "@/components/research/ResearchChat";
 import { useConversasSlot } from "@/components/chat/ConversasSlot";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
-import { EVT_ABRIR_DOC, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
+import { daSalaDoEstudo, EVT_ABRIR_DOC, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
 import DocumentDesktop from "./DocumentDesktop";
 import PdfViewer from "./PdfViewer";
 import type { SavedCitation } from "@/lib/useSavedCitations";
@@ -157,7 +157,7 @@ export default function ResearchShell({
     if (!abas) return;
     const on = (e: Event) => {
       const d = (e as CustomEvent<DocArtefato>).detail;
-      if (!d || d.sala !== "pesquisa") return;
+      if (!d || d.sala !== "pesquisa" || daSalaDoEstudo(d)) return;
       const id = `art-${d.artifactId}`;
       const r = ROTULO_DOC[d.studioKind] ?? { emoji: "⟁", nome: "Documento" };
       addWindow({ id, label: (d.titulo || r.nome).slice(0, 28), emoji: r.emoji, type: "artefato", artefato: { studioKind: d.studioKind, artifactId: d.artifactId, titulo: d.titulo, data: d.data } });

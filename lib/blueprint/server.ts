@@ -89,6 +89,14 @@ export async function blueprintDoUsuario(id: string, userId: string, db?: Bluepr
   return { id: row.id, scopeId: row.scopeId, doc: docDaLinha(row), rev: row.rev, papel, updatedAt: row.updatedAt, compartilhado };
 }
 
+/** o blueprint da MINHA conversa (a aba Blueprint da sala do estudo — components/estudo/SalaEstudos); sem = null */
+export async function blueprintDaConversa(userId: string, scopeId: string, db?: BlueprintDb): Promise<BlueprintView | null> {
+  if (!scopeId) return null;
+  const d = db ?? (await prismaDb());
+  const row = await d.cartolina.findFirst({ where: { ownerId: userId, surface: SURFACE_BLUEPRINT, scopeId }, orderBy: MAIS_ANTIGO });
+  return row ? blueprintDoUsuario(row.id, userId, d) : null;
+}
+
 /**
  * #681: exclui o blueprint, só o dono. O conteúdo, os comentários e o acesso de quem foi convidado saem; fica a marca
  * (sem conteúdo) que impede a conversa de recriá-lo. Escrita com o `rev`, como as outras: se alguém gravou no meio, tenta de novo.

@@ -9,15 +9,21 @@
  * - Sub-conversas (sub-temas do mesmo nicho): um nível, recolhíveis sob a mãe (`parentId`).
  * - Recolhe num trilho fino (lembrado por sala, no aparelho). Tela estreita nasce recolhida.
  *
+ * - Estudo como artefato (flag ESTUDO_ARTEFATO, só a Sala de Estudos): "Virar estudo" nas ações da conversa e, na que
+ *   já está presa a um estudo, a etiqueta com o nome dele. Flag desligada (ou ainda carregando) = nada disso.
+ *
  * Esquerda = CONVERSAS (o fio do diálogo). Documentos (TCC, pesquisa, PDFs) ficam no topo —
  * trocar de conversa aqui nunca troca o documento aberto lá.
  */
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronRight, CornerDownRight, GitBranchPlus, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, SquarePen, Trash2,
+  BookPlus, ChevronRight, CornerDownRight, GitBranchPlus, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, SquarePen, Trash2,
 } from "lucide-react";
 import { arvoreDeThreads, CHAVE_DO_GRUPO, GRUPOS_RECOLHIDOS, gruposDoDia, type GrupoDoDia, type Thread } from "@/lib/chat/threads";
+import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
+import { abrirEstudo } from "@/lib/chat/conversasNav";
+import { avisar } from "@/lib/ui/avisos";
 
 const chaveRecolhida = (sala: string) => `zaeon.chat.sidebar.${sala}.recolhida`;
 
@@ -65,6 +71,20 @@ export default function ConversasSidebar({
   };
 
   const { t: traduzir, i18n } = useTranslation();
+  // estudo como artefato: só com a flag CONFIRMADA (null = ainda carregando = nada muda)
+  const estudoOn = useEstudoFlag() === true;
+  const [virando, setVirando] = useState<string | null>(null);
+  /** "Virar estudo": a conversa vira um estudo (ou já era: 409 traz o dele) e a Sala de Estudos abre nele */
+  const virarEstudo = async (id: string) => {
+    if (virando) return;
+    setVirando(id);
+    const r = await fetch("/api/estudo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ deConversa: id }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => null) : null;
+    setVirando(null);
+    const estudoId = r?.ok ? d?.id : r?.status === 409 ? d?.estudoId : null;
+    if (typeof estudoId === "string" && estudoId) abrirEstudo(estudoId);
+    else avisar("Não consegui virar esta conversa em estudo agora. Tente de novo.", { tipo: "erro" });
+  };
   const nova = rotuloNova ?? traduzir(sala === "pesquisa" ? "labSidebar.newResearch" : "labSidebar.newChat");
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState<string | null>(null);
@@ -177,6 +197,9 @@ export default function ConversasSidebar({
           {ocupada === t.id && <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shrink-0" aria-label={traduzir("labSidebar.replyingShort")} />}
           {/* #837: no toque, o nome inteiro em até 2 linhas */}
           <span className={`flex-1 min-w-0 truncate [@media(hover:none)]:whitespace-normal [@media(hover:none)]:line-clamp-2 [@media(hover:none)]:break-words text-[13px] ${atual ? "font-semibold" : "font-medium"}`}>{t.titulo}</span>
+          {estudoOn && t.estudoTitulo && (
+            <span title={`Estudo: ${t.estudoTitulo}`} className="shrink-0 max-w-[45%] truncate rounded px-1.5 py-px text-[10.5px] font-semibold bg-amber-400/15 text-amber-700 dark:text-amber-200">{t.estudoTitulo}</span>
+          )}
         </button>
         {/* Ações no hover (e com foco de teclado); na ativa ficam sempre à mão.
             #733: escondidas, NÃO ocupam espaço (antes ficavam invisíveis, mas tomavam uns 70 px do nome) */}
@@ -192,6 +215,11 @@ export default function ConversasSidebar({
           {!filha && aoCriarSub && (
             <button type="button" onClick={(e) => { e.stopPropagation(); aoCriarSub(t.id); setAbertas((a) => ({ ...a, [t.id]: true })); }} className={BTN_MINI} aria-label={`${traduzir("labSidebar.newTopic")} · ${t.titulo}`} title={traduzir("labSidebar.newTopic")}>
               <GitBranchPlus size={12} />
+            </button>
+          )}
+          {estudoOn && sala === "estudos" && !t.estudoId && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); void virarEstudo(t.id); }} disabled={!!virando} className={`${BTN_MINI} disabled:opacity-40`} data-gaveta-fica aria-label={`Virar estudo · ${t.titulo}`} title="Virar estudo">
+              <BookPlus size={12} />
             </button>
           )}
           <button type="button" onClick={(e) => { e.stopPropagation(); setEditando(t.id); }} className={BTN_MINI} data-gaveta-fica aria-label={`${traduzir("labSidebar.rename")} · ${t.titulo}`} title={traduzir("labSidebar.rename")}>

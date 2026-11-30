@@ -15,6 +15,7 @@ import {
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import { unifiedResearchRoom } from "@/lib/research/unifiedRoom";
 import { blueprintUiOn } from "@/lib/blueprint/tipos";
+import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { reaBlueprintUiOn } from "@/lib/rea-blueprint/tipos";
 import { EVT_ESTUDOS_VISTA } from "@/lib/onboarding/tutorialLab";
 import { EVT_ESTUDOS_CHAT, EVT_PEDIDO_CONVERSA, EVT_ESTUDOS_IR, anunciarAbaEstudos, consumirAbaEstudos, type AbaEstudos } from "@/lib/chat/conversasNav";
@@ -139,6 +140,9 @@ const VitrineEstudos = dynamic(() => import("@/components/estudos/VitrineEstudos
 // BLUEPRINT PRÁTICO (lib/blueprint, flag NEXT_PUBLIC_BLUEPRINT_PRATICO): a "Sala de Estudos" vira o blueprint dos estudos
 // nascidos no chat; o board livre e o caderno antigo só abrem pelos links que já existem (?board=, ?space=)
 const SalaBlueprint = dynamic(() => import("@/components/blueprint/SalaBlueprint"), { ssr: false });
+// ESTUDO COMO ARTEFATO (flag de servidor ESTUDO_ARTEFATO, lida pela useEstudoFlag): a "Sala de Estudos" vira a lista dos
+// estudos + a sala do estudo; a Sala de hoje (acima) fica em "Estudos antigos", dentro dela
+const SalaEstudos = dynamic(() => import("@/components/estudo/SalaEstudos"), { ssr: false });
 const SalaRea = dynamic(() => import("@/components/rea/SalaRea"), { ssr: false });
 const SalaCurso = dynamic(() => import("@/components/study/SalaCurso"), { ssr: false });
 const MeusAlunosPanel = dynamic(() => import("@/app/workstation/student/MeusAlunosPanel"), { ssr: false });
@@ -234,6 +238,8 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
     const [boardDoLink, setBoardDoLink] = useState<{ id: string | null; convite: string | null }>({ id: null, convite: null });
     const [cadernoAberto, setCadernoAberto] = useState(false);
     const [pranchaAntiga, setPranchaAntiga] = useState(false);
+    // null = ainda não sei (a aba mostra só um "abrindo": a Sala nova nunca pisca com a flag desligada)
+    const estudoArtefato = useEstudoFlag();
     // o tutorial do tablet abre direto na pesquisa — a literatura é ABA PRÓPRIA agora (vitrine = Marketplace)
     useEffect(() => {
         const f = (e: Event) => { const v = (e as CustomEvent<"vitrine" | "pesquisar">).detail; if (v === "pesquisar") setActiveTab("literatura"); else if (v === "vitrine") setActiveTab("community"); };
@@ -314,6 +320,27 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
     }, [activeTab, allTabs]);
 
     const ActiveComponent = DYNAMIC_COMPONENTS[room]?.[activeTab];
+
+    // a Sala de Estudos de HOJE (blueprints, ou o board/caderno pelos links) — com ESTUDO_ARTEFATO ela vira "Estudos antigos"
+    const salaDeHoje = (
+        // a Sala de Estudos = os BLUEPRINTS. A prancha antiga e o caderno antigo saíram do menu (pedido do
+        // dono, 23/10) — só abrem pelos links que já existem (convite ?board=, estudo ?space=)
+        blueprintUiOn() && !pranchaAntiga ? (
+            <div className="relative h-full">
+                <SalaBlueprint />
+                <button type="button" onClick={() => { setBoardDoLink({ id: null, convite: null }); setCadernoAberto(false); setPranchaAntiga(true); }} className="absolute bottom-3 left-1/2 z-[95] -translate-x-1/2 rounded-full border border-sky-300/30 bg-[#05162a]/85 px-3 py-1 font-mono text-[10.5px] text-sky-100/80 backdrop-blur hover:text-white">Abrir board compartilhado</button>
+            </div>
+        ) : (
+        <div className="relative h-full">
+            {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos boardInicialId={boardDoLink.id} convite={boardDoLink.convite} />}
+            {blueprintUiOn() && (
+                <div className="absolute bottom-3 left-1/2 z-[95] flex -translate-x-1/2 gap-2">
+                    <button type="button" onClick={() => { setPranchaAntiga(false); setCadernoAberto(false); }} className="rounded-full border border-sky-300/30 bg-[#05162a]/85 px-3 py-1 font-mono text-[10.5px] tracking-wide text-sky-100/80 backdrop-blur hover:text-white">← blueprints</button>
+                </div>
+            )}
+        </div>
+        )
+    );
 
     return (
         <OmegaScholarProvider room={room}>
@@ -438,24 +465,14 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
                             <div className="relative h-full"><SalaCurso cursoId={cursoAtivo.cursoId} titulo={cursoAtivo.titulo} onFechar={() => setActiveTab("community")} /></div>
                         ) : activeTab === "rea" && reaBlueprintUiOn() ? (
                             <div className="relative h-full"><SalaRea /></div>
+                        ) : activeTab === "feed" && estudoArtefato === null ? (
+                            <div role="status" aria-label="Abrindo a Sala de Estudos" className="grid h-full place-items-center text-[13px] text-slate-400 dark:text-white/40">Abrindo…</div>
+                        ) : activeTab === "feed" && estudoArtefato && !pranchaAntiga ? (
+                            // estudo como artefato: a lista + a sala do estudo; a Sala de hoje mora em "Estudos antigos"
+                            // (os links ?board=/?space= continuam abrindo o board/caderno antigo direto: pranchaAntiga)
+                            <div className="relative h-full"><SalaEstudos antigos={salaDeHoje} /></div>
                         ) : activeTab === "feed" ? (
-                            // a Sala de Estudos = os BLUEPRINTS. A prancha antiga e o caderno antigo saíram do menu (pedido do
-                            // dono, 23/10) — só abrem pelos links que já existem (convite ?board=, estudo ?space=)
-                            blueprintUiOn() && !pranchaAntiga ? (
-                                <div className="relative h-full">
-                                    <SalaBlueprint />
-                                    <button type="button" onClick={() => { setBoardDoLink({ id: null, convite: null }); setCadernoAberto(false); setPranchaAntiga(true); }} className="absolute bottom-3 left-1/2 z-[95] -translate-x-1/2 rounded-full border border-sky-300/30 bg-[#05162a]/85 px-3 py-1 font-mono text-[10.5px] text-sky-100/80 backdrop-blur hover:text-white">Abrir board compartilhado</button>
-                                </div>
-                            ) : (
-                            <div className="relative h-full">
-                                {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos boardInicialId={boardDoLink.id} convite={boardDoLink.convite} />}
-                                {blueprintUiOn() && (
-                                    <div className="absolute bottom-3 left-1/2 z-[95] flex -translate-x-1/2 gap-2">
-                                        <button type="button" onClick={() => { setPranchaAntiga(false); setCadernoAberto(false); }} className="rounded-full border border-sky-300/30 bg-[#05162a]/85 px-3 py-1 font-mono text-[10.5px] tracking-wide text-sky-100/80 backdrop-blur hover:text-white">← blueprints</button>
-                                    </div>
-                                )}
-                            </div>
-                            )
+                            salaDeHoje
                         ) : activeTab === "meus-estudos" ? null : activeTab === "community" ? (
                             <div className="relative h-full"><VitrineEstudos /></div>
                         ) : activeTab === "literatura" ? (

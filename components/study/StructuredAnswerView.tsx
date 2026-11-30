@@ -23,6 +23,7 @@ import { ArrowUpRight, Quote, AlertTriangle, Paperclip, RotateCcw, Link2, Clipbo
 import type { StructuredAnswer, Source } from "@/lib/agent/contracts";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import CardVideoChat from "@/components/videodoc/CardVideoChat";
+import CardEstudoChat from "@/components/estudo/CardEstudoChat";
 import { videoDocUiOn } from "@/lib/videodoc/documentos";
 import { reaBlueprintUiOn } from "@/lib/rea-blueprint/tipos";
 import { MOTIVO_CHAT } from "@/lib/videodoc/pedido";
@@ -203,6 +204,9 @@ export default function StructuredAnswerView({
           {rest && answer.videoDoc && !answer.videoDoc.videoId && answer.videoDoc.motivo && videoDocUiOn() ? (
             <div className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/[0.07] px-3 py-2 text-[12.5px] text-amber-100/90">🎬 {MOTIVO_CHAT[answer.videoDoc.motivo] ?? "Não consegui preparar o vídeo agora."}</div>
           ) : null}
+
+          {/* o ESTUDO criado/movido pelo chat (lib/estudo/chat-server) */}
+          {rest && answer.estudo ? <CardEstudoChat estudo={answer.estudo} /> : null}
 
           {/* BLUEPRINT REA (engenharia reversa): um módulo próprio — abre como um paper, mas com o estilo do REA */}
           {rest && answer.reaBlueprint && reaBlueprintUiOn() ? (

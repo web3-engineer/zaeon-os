@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { BookOpen, FileText, HelpCircle, Link2, Minus, Plus, Sparkles } from "lucide-react";
+import { BookOpen, FileText, HelpCircle, Link2, Minus, Pencil, Plus, Sparkles } from "lucide-react";
 import { LARGURA, filhosDe, novoIdCard, posicaoDoFilho, profundidade, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
@@ -91,6 +91,11 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
     const r = raiz.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     setCam((c) => { const z = Math.max(0.25, Math.min(2.2, c.z * (e.deltaY > 0 ? 0.9 : 1.1))); return { z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }; });
   };
+  const zoomCentro = (fator: number) => {
+    const r = raiz.current?.getBoundingClientRect(); if (!r) return;
+    const mx = r.width / 2, my = r.height / 2;
+    setCam((c) => { const z = Math.max(0.25, Math.min(2.2, c.z * fator)); return { z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }; });
+  };
   const posDe = (c: CardEstudo) => (arrastando?.id === c.id ? { x: arrastando.x, y: arrastando.y } : { x: c.x, y: c.y });
 
   // ── criar / editar / apagar ──
@@ -165,7 +170,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           const pos = posDe(c), n = nivel.get(c.id) ?? 0, esp = c.tipo === "especulacao", ed = editando === c.id;
           const prof = c.tipo === "estudo" ? profundidade(cards, c.id) : null;
           return (
-            <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute" onPointerDown={(e) => { e.stopPropagation(); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={() => !leitor && setEditando(c.id)}
+            <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute" onPointerDown={(e) => { e.stopPropagation(); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
               style={{
                 left: pos.x, top: pos.y, width: c.w, zIndex: arrastando?.id === c.id ? 50 : 10 + n,
               }}>
@@ -176,9 +181,10 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                 padding: esp ? "12px 14px" : "14px 16px", fontSize: esp ? 12 : 13,
               }}>
                 {/* o carimbo (arrasta por aqui) */}
-                <div className={`mb-2.5 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] ${leitor ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ color: COR[c.tipo] }} onPointerDown={(e) => comecarCard(e, c)}>
+                <div className={`mb-2.5 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] ${leitor ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ color: COR[c.tipo] }} onPointerDown={(e) => { if (!ed) comecarCard(e, c); }}>
                   <span>{ROTULO[c.tipo]} · {PREFIXO[c.tipo]}-{String(i + 1).padStart(2, "0")}</span>
                   <span className="h-px flex-1" style={{ background: `${COR[c.tipo]}55` }} />
+                  {!leitor && !ed && <button type="button" aria-label="Editar card" title="Editar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => setEditando(c.id)}><Pencil size={13} aria-hidden="true" /></button>}
                   {!leitor && <button type="button" aria-label="Apagar" className="opacity-50 hover:opacity-100" onPointerDown={(e) => e.stopPropagation()} onClick={() => B.mudar([], [c.id])}>✕</button>}
                 </div>
                 {ed ? <Editor c={c} onSalvar={salvarTexto} /> : (
@@ -261,6 +267,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           ))}</div>
         </div>
       </div>
+      {B.erro && board && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erro}</div>}
       {B.erroSalvar && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erroSalvar}</div>}
       {conviteMsg && <div role="status" className="absolute left-3 top-24 z-[90] rounded-lg border border-sky-300/30 bg-[#061e34] px-3 py-2 text-xs text-sky-50">{conviteMsg}</div>}
       <style>{`.board-tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;border:1px solid rgba(125,211,252,.35);border-radius:9px;color:#dff7ff;background:rgba(12,55,81,.55);white-space:nowrap}.board-tool:hover{background:rgba(37,135,166,.24)}.board-tool:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.board-tool-primary{border-color:rgba(103,232,249,.8);background:rgba(9,104,133,.45)}`}</style>
@@ -273,9 +280,9 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
 
       {/* Zoom */}
       <div className="absolute bottom-3 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-1 rounded-full border border-sky-300/35 bg-[#03182d]/95 px-2 py-1 text-xs text-sky-100 shadow-lg" onPointerDown={(e) => e.stopPropagation()}>
-        <button type="button" aria-label="Diminuir zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => setCam((c) => ({ ...c, z: Math.max(0.25, c.z * 0.85) }))}><Minus size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Diminuir zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => zoomCentro(0.85)}><Minus size={15} aria-hidden="true" /></button>
         <span className="w-12 text-center tabular-nums">{Math.round(cam.z * 100)}%</span>
-        <button type="button" aria-label="Aumentar zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => setCam((c) => ({ ...c, z: Math.min(2.2, c.z * 1.15) }))}><Plus size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Aumentar zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => zoomCentro(1.15)}><Plus size={15} aria-hidden="true" /></button>
       </div>
       <div className="pointer-events-none absolute bottom-4 left-4 z-[90] hidden items-center gap-3 text-[10px] text-sky-200/60 lg:flex">
         <span className="flex items-center gap-1"><BookOpen size={12} /> Fontes</span><span>┅ Especulação</span><span className="flex items-center gap-1"><Sparkles size={12} /> Percursos gerados</span>
@@ -295,6 +302,7 @@ function Editor({ c, onSalvar }: { c: CardEstudo; onSalvar: (c: CardEstudo, titu
     <div onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) fim(); }}>
       <input autoFocus value={t} onChange={(e) => setT(e.target.value)} placeholder="título" maxLength={200} className="mb-1 w-full rounded-sm border bg-sky-950/40 px-1.5 py-1 font-mono text-[13px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
       <textarea value={b} onChange={(e) => setB(e.target.value)} placeholder="o que você sabe / quer descobrir…" rows={4} maxLength={6000} className="w-full resize-y rounded-sm border bg-sky-950/40 px-1.5 py-1 text-[12.5px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
+      <button type="button" onClick={fim} className="mt-2 rounded-md border border-cyan-300/50 px-2 py-1 text-xs text-cyan-100 hover:bg-cyan-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">Concluir edição</button>
     </div>
   );
 }

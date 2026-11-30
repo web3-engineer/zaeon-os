@@ -24,7 +24,20 @@ export type DocArtefato = {
   /** auto-abertura (desbloqueio de card: forja/caderno) — NÃO nasceu de uma conversa, então entra na aba ATIVA
    *  de agora e foca, ignorando o scopeId capturado cedo no mount (que pode ter virado uma aba fantasma pós-sync). */
   autoAbrir?: boolean;
+  /** "sala-estudo" = aberto NA sala do estudo (Visor, cartões da conversa da lição): só a sala atende; o chat escondido
+   *  e a Pesquisa ignoram (senão a conversa de outro assunto ganhava uma aba com foco a cada "Abrir") */
+  origem?: typeof ORIGEM_SALA_ESTUDO;
 };
+
+export const ORIGEM_SALA_ESTUDO = "sala-estudo" as const;
+export const daSalaDoEstudo = (d?: Pick<DocArtefato, "origem"> | null): boolean => d?.origem === ORIGEM_SALA_ESTUDO;
+
+/** o clique que está acontecendo agora foi DENTRO da sala do estudo (SalaEstudos marca na captura; vale só neste tique) */
+let cliqueNaSalaEstudo = false;
+export function marcarCliqueNaSalaEstudo(): void {
+  cliqueNaSalaEstudo = true;
+  setTimeout(() => { cliqueNaSalaEstudo = false; }, 0);
+}
 
 export const ROTULO_DOC: Record<string, { emoji: string; nome: string }> = {
   diagram: { emoji: "🧭", nome: "Diagrama" },
@@ -37,17 +50,20 @@ export const ROTULO_DOC: Record<string, { emoji: string; nome: string }> = {
 
 export function abrirDocumento(d: DocArtefato): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent<DocArtefato>(EVT_ABRIR_DOC, { detail: d }));
+  const detail = cliqueNaSalaEstudo && !d.origem ? { ...d, origem: ORIGEM_SALA_ESTUDO } : d;
+  window.dispatchEvent(new CustomEvent<DocArtefato>(EVT_ABRIR_DOC, { detail }));
 }
 
 /**
  * Em qual aba o documento entra, e se ele deve ser focado AGORA. PURA (testável sem o componente).
  *  - auto-abertura (card de forja/caderno): entra na aba ATIVA de agora e foca — ignora o scopeId capturado
  *    cedo no mount, que a sincronização de conversas pode ter deixado para trás (aba fantasma → board some).
+ *  - origem sala-estudo: nenhuma (é da sala do estudo).
  *  - caso normal: a conversa de origem (scopeId), e só foca se ela ainda é a que está na tela (não rouba a
  *    tela de uma conversa para a qual a pessoa trocou durante a geração).
  */
 export function destinoDoDoc(d: DocArtefato, abaAtiva: string | null): { aba: string | null; foca: boolean } {
+  if (daSalaDoEstudo(d)) return { aba: null, foca: false }; // aberto na sala do estudo: não é do chat
   const aba = d.autoAbrir ? abaAtiva : (d.scopeId ?? abaAtiva);
   const foca = !!d.focar && !!aba && (!!d.autoAbrir || aba === abaAtiva);
   return { aba, foca };
