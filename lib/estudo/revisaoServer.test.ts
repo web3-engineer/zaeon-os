@@ -114,6 +114,17 @@ describe("revisarEstudo", () => {
     expect(r.licoes.map((l: any) => l.noId)).toEqual(["l2"]);
   });
 
+  it("sem noId revisa no máximo 5 lições por pedido (as outras ficam pendentes)", async () => {
+    const licoes = Array.from({ length: 7 }, (_, i) => ({ id: `l${i + 1}`, tipo: "licao", titulo: `L${i + 1}`, filhos: [] }));
+    const { db } = fake({ estudo: { arvore: [{ id: "m1", tipo: "modulo", titulo: "M", filhos: licoes }] }, arquivos: licoes.map((l, i) => arq(`a${i + 1}`, l.id)) });
+    const g = gen(...Array.from({ length: 7 }, aprovada));
+    const r: any = await revisarEstudo(db, "e1", "dono", { academico: false }, { gen: g });
+    expect(g).toHaveBeenCalledTimes(5);
+    expect(r.licoes.filter((l: any) => l.revisao === "agentes")).toHaveLength(5);
+    expect(noMapa(r, "l6")).toEqual({ noId: "l6", revisao: "pendente" });
+    expect(r.limite).toBeUndefined();
+  });
+
   it("o 41º uso no dia para com limite", async () => {
     const { db, usos, estudo } = fake({ usos: 39 });
     const g = gen(aprovada(), aprovada());

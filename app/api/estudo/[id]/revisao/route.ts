@@ -5,7 +5,7 @@ import { entrarNoEstudoCurso, falhaEstudo, invalido, naoExiste } from "@/lib/est
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 300; // até 20 lições em série, 60 s por chamada ao modelo
+export const maxDuration = 300; // até 5 lições em série por pedido (MAX_LICOES_POR_PEDIDO), 60 s por chamada ao modelo
 
 const NO = /^[\w-]{1,64}$/;
 

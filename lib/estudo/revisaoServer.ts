@@ -14,6 +14,8 @@ import { papelNoEstudo, type ArquivoRow, type ConteudoDb, type EstudoRow } from 
 import type { NoEstudo } from "./tipos";
 
 export const LIMITE_USO_DIA = 40;
+/** sem noId, um pedido revisa no máximo isto (a sala pede uma lição por vez; o teto segura a rota no tempo dela) */
+export const MAX_LICOES_POR_PEDIDO = 5;
 const DIA_MS = 24 * 3_600_000;
 
 type RevisaoRow = { estudoId: string; noId: string; hash: string; veredito: string; problemas: unknown; prova: unknown };
@@ -142,15 +144,16 @@ export async function revisarEstudo(
 
   const estados = new Map(b.estados);
   const falhas = new Set<string>();
-  let limite = false;
+  let limite = false, chamadas = 0;
   for (const noId of alvo) {
     const atual = estados.get(noId);
     if (!atual) continue; // sem arquivo: nada a revisar (fica pendente)
     if (atual.revisao !== "pendente") continue; // já revisada com este conteúdo
-    if (limite) continue;
+    if (limite || chamadas >= MAX_LICOES_POR_PEDIDO) continue; // o resto fica pendente pro próximo pedido
     const f = achar(b.arvore, noId);
     if (!f) continue;
     if (!(await reservarUso(db, userId, agora))) { limite = true; continue; }
+    chamadas++;
     const arquivos = arquivosDaLicao(f.no, b.arquivos);
     const hash = hashDaLicao(f.no, b.arquivos, b.apontados); // o hash do momento da leitura
     const v = await revisarLicao({ estudo: r.estudo.titulo, caminho: f.caminho, arquivos, apontados: b.apontados }, deps.gen);
