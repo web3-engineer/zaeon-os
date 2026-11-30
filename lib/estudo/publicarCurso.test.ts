@@ -73,7 +73,14 @@ function fake(o: Opts = {}) {
       }),
     },
     cursoEstudoArquivo: {
-      create: vi.fn(async ({ data }: any) => { const r = { id: `f${++seq}`, ...data }; cArqs.push(r); log.push(`arq.create v${data.versao}`); return r; }),
+      // o índice único (cursoId, versao, ordem), como no Mongo
+      create: vi.fn(async ({ data }: any) => {
+        if (cArqs.some((r) => r.cursoId === data.cursoId && r.versao === data.versao && r.ordem === data.ordem)) {
+          log.push(`arq.create v${data.versao} P2002`);
+          throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+        }
+        const r = { id: `f${++seq}`, ...data }; cArqs.push(r); log.push(`arq.create v${data.versao}`); return r;
+      }),
       findFirst: async ({ where }: any) => [...cArqs].filter((r) => r.cursoId === where.cursoId).sort((a, b) => b.versao - a.versao)[0] ?? null,
       deleteMany: vi.fn(async ({ where }: any) => {
         const bate = (r: any) => (where.id?.in ? where.id.in.includes(r.id) : true)
@@ -279,26 +286,27 @@ const lidos = (f: ReturnType<typeof fake>) => f.cArqs.filter((a) => a.cursoId ==
 const destinoDe = (d: { gravar: { mock: { calls: unknown[][] } } }) => String(d.gravar.mock.calls[0][0]);
 
 describe("publicarCurso com tentativas ao mesmo tempo", () => {
-  it("duas publicações intercaladas: a que perde devolve mudou e só tira as linhas dela", async () => {
+  it("duas tentativas na mesma versão: a 2ª bate na ordem 0, devolve mudou e não deixa linha; a versão da 1ª fica inteira", async () => {
     const f = comImagem();
     await f.aprovar("l1", "l2");
     await publicarCurso(f.db, "e1", "dono", E, deps());
-    const gA = portao(), gB = portao();
+    const gA = portao();
     const dA = { ...deps(), gravar: vi.fn(async (_i: string, _e: string, _b: Buffer) => { await gA.p; }) };
-    const dB = { ...deps(), gravar: vi.fn(async (_i: string, _e: string, _b: Buffer) => { await gB.p; }) };
+    const dB = deps();
     const pA = publicarCurso(f.db, "e1", "dono", { ...E, titulo: "A" }, dA);
     const pB = publicarCurso(f.db, "e1", "dono", { ...E, titulo: "B" }, dB);
-    await ate(() => dA.gravar.mock.calls.length === 1 && dB.gravar.mock.calls.length === 1);
+    // B leu a mesma versão (2) que A e sai na 1ª linha, sem copiar binário nenhum, enquanto A ainda copia
+    expect(await pB).toEqual({ ok: false, motivo: "mudou" });
+    expect(f.log).toContain("arq.create v2 P2002");
+    expect(dB.gravar).not.toHaveBeenCalled();
+    expect(dB.ler).not.toHaveBeenCalled();
+    expect(f.cArqs.filter((a) => a.versao === 2).map((a) => a.ordem)).toEqual([0, 1]); // só as de A até aqui
     gA.abre();
     expect(await pA).toEqual({ ok: true, slug: "curso-de-f-sica-abcd", versao: 2 });
-    gB.abre();
-    expect(await pB).toEqual({ ok: false, motivo: "mudou" });
     expect(f.cursos[0]).toMatchObject({ versao: 2, titulo: "A", status: "publicado" });
-    // o leitor vê a cópia inteira da A (3 arquivos, a imagem é a que A copiou) e nada da B
     const v = lidos(f);
     expect(v.map((a) => a.ordem)).toEqual([0, 1, 2]);
     expect(destinoDe(dA)).toBe(`curso-${f.cursos[0].id}-${v[1].id}`);
-    expect(f.cArqs.some((a) => destinoDe(dB).endsWith(`-${a.id}`))).toBe(false);
     expect(f.cArqs).toHaveLength(3);
   });
 

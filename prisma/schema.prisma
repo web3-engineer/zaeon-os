@@ -2221,6 +2221,7 @@ model CursoEstudoArquivo {
   ordem    Int
 
   @@index([cursoId, versao])
+  @@unique([cursoId, versao, ordem]) // uma tentativa por versão: a 2ª na mesma versão leva P2002 na ordem 0
   @@map("cursos_estudo_arquivos")
 }
 

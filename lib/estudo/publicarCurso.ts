@@ -32,9 +32,10 @@ export type PublicarDb = Omit<RevisaoDb, "cursoEstudo"> & {
     deleteMany(a: { where: { id: string; versao: number; status: string } }): Promise<unknown>;
   };
   cursoEstudoArquivo: {
+    /** índice único (cursoId, versao, ordem): duas tentativas nunca enchem a mesma versão (a 2ª leva P2002 na ordem 0) */
     create(a: { data: Omit<CursoArquivoRow, "id"> }): Promise<{ id: string }>;
     findFirst(a: { where: { cursoId: string }; orderBy: { versao: "desc" } }): Promise<{ versao: number } | null>;
-    deleteMany(a: { where: { id: { in: string[] } } | { cursoId: string; versao: { lt: number } } | { cursoId: string; versao: number; id: { notIn: string[] } } }): Promise<unknown>;
+    deleteMany(a: { where: { id: { in: string[] } } | { cursoId: string; versao: { lt: number } } }): Promise<unknown>;
   };
 };
 
@@ -168,20 +169,29 @@ export async function publicarCurso(
   // a versão nova passa de tudo que já existe (inclusive a sobra de uma tentativa que caiu, que nunca é apagada aqui)
   const maior = novo ? 0 : (await db.cursoEstudoArquivo.findFirst({ where: { cursoId: c.id }, orderBy: { versao: "desc" } }))?.versao ?? 0;
   const versao = novo ? 1 : Math.max(c.versao, maior) + 1;
-  const meus: string[] = []; // só as linhas DESTA tentativa entram na limpeza (outra tentativa pode estar na mesma versão)
+  const meus: string[] = []; // só as linhas DESTA tentativa entram na limpeza
   const desfazer = async () => {
     if (meus.length) await db.cursoEstudoArquivo.deleteMany({ where: { id: { in: meus } } }).catch(() => undefined);
     // o curso novo só some se ainda é o esconderijo desta tentativa (ninguém publicou por cima)
     if (novo) await db.cursoEstudo.deleteMany({ where: { id: c.id, versao: 1, status: "retirado" } }).catch(() => undefined);
   };
 
-  // 5. fase 1: todos os arquivos da versão nova (com as cópias dos binários)
+  // 5. fase 1: todos os arquivos da versão nova (com as cópias dos binários), na ordem 0, 1, 2…
+  // A linha nasce antes da cópia do binário dela: ninguém lê a versão nova até a fase 2, e o índice único
+  // (cursoId, versao, ordem) garante que a versão é só desta tentativa (outra na mesma versão bate na ordem 0 e sai).
   let trocou = false;
   try {
     for (const [ordem, x] of copias.entries()) {
-      const row = await db.cursoEstudoArquivo.create({
-        data: { cursoId: c.id, versao, noId: x.a.noId, nome: x.a.nome, tipo: x.a.tipo, lang: x.a.lang, conteudo: x.conteudo, ref: x.ref, meta: x.meta, ordem },
-      });
+      let row: { id: string };
+      try {
+        row = await db.cursoEstudoArquivo.create({
+          data: { cursoId: c.id, versao, noId: x.a.noId, nome: x.a.nome, tipo: x.a.tipo, lang: x.a.lang, conteudo: x.conteudo, ref: x.ref, meta: x.meta, ordem },
+        });
+      } catch (err) {
+        if (!P2002(err)) throw err;
+        await desfazer(); // outra tentativa já está enchendo esta versão
+        return { ok: false, motivo: "mudou" };
+      }
       meus.push(row.id);
       if (!x.art) continue;
       const destino = `curso-${c.id}-${row.id}`;
@@ -207,9 +217,8 @@ export async function publicarCurso(
   }
   if (!trocou) { await desfazer(); return { ok: false, motivo: "mudou" }; }
 
-  // a versão anterior e as linhas de quem perdeu a corrida nesta versão já não são lidas por ninguém (falhar só deixa lixo)
+  // as versões anteriores (e a sobra de tentativas que caíram) já não são lidas por ninguém (falhar só deixa lixo)
   if (!novo) await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao: { lt: versao } } }).catch(() => undefined);
-  await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao, id: { notIn: meus } } }).catch(() => undefined);
 
   // 7. o estudo fica publicado (o curso já está no ar: falhar aqui não desfaz nada)
   await db.estudo.update({ where: { id: estudoId }, data: { status: "publicado" } })
