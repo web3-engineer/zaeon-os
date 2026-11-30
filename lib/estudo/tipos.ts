@@ -4,8 +4,11 @@
  */
 export type TipoNo = "modulo" | "licao" | "pasta";
 
-/** a revisão de uma lição: ninguém olhou ainda, os agentes aprovaram, ou um professor da área aprovou */
-export type Revisao = "pendente" | "agentes" | "professor";
+/** a revisão de uma lição: ninguém olhou ainda, os agentes aprovaram, os agentes pediram ajuste, ou um professor da área aprovou */
+export type Revisao = "pendente" | "agentes" | "ajustar" | "professor";
+
+/** um problema apontado pela revisão (opcionalmente preso a um arquivo da lição) */
+export type Problema = { arquivoId?: string; texto: string };
 
 export type NoEstudo = {
   id: string;
@@ -13,6 +16,8 @@ export type NoEstudo = {
   titulo: string;
   filhos: NoEstudo[];
   revisao?: Revisao;
+  /** problemas da última revisão (só quando revisao === "ajustar") */
+  problemas?: Problema[];
 };
 
 export type TipoArquivo = "texto" | "diagrama" | "aula" | "codigo" | "imagem" | "documento";
@@ -35,7 +40,7 @@ export type Arquivo = {
   conversaId?: string;
 };
 
-export type StatusEstudo = "rascunho" | "em_revisao" | "revisado" | "publicado";
+export type StatusEstudo = "rascunho" | "em_revisao" | "aguardando_professor" | "revisado" | "publicado";
 
 export type Estudo = {
   id: string;
@@ -65,7 +70,7 @@ export function idsAbaixo(n: NoEstudo): string[] {
 export function progressoRevisao(arvore: NoEstudo[]): { licoes: number; revisadas: number } {
   let licoes = 0, revisadas = 0;
   const andar = (ns: NoEstudo[]) => ns.forEach((n) => {
-    if (n.tipo === "licao") { licoes++; if (n.revisao && n.revisao !== "pendente") revisadas++; }
+    if (n.tipo === "licao") { licoes++; if (n.revisao && n.revisao !== "pendente" && n.revisao !== "ajustar") revisadas++; }
     andar(n.filhos);
   });
   andar(arvore);
