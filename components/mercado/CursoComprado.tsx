@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import type { QuestaoPublica } from "@/lib/quest/prova";
-import ProvaDaLicao from "./ProvaDaLicao";
+import ProvaDaLicao, { useEstadosDaProva } from "./ProvaDaLicao";
 import "./mercado.css";
 
 type Modulo = { id: string; titulo: string; estudo?: string; prova?: QuestaoPublica[] };
@@ -18,6 +18,8 @@ export default function CursoComprado({ slug, onFechar }: { slug: string; onFech
   const [aberto, setAberto] = useState<string | null>(null);
   const [completou, setCompletou] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // as respostas e a última correção de cada módulo ficam aqui: recolher o módulo não apaga
+  const [provaDe, mudaProva] = useEstadosDaProva();
 
   useEffect(() => {
     void fetch(`/api/mercado/cursos/${slug}`).then(async (r) => {
@@ -46,6 +48,7 @@ export default function CursoComprado({ slug, onFechar }: { slug: string; onFech
                       <ChatMarkdown text={m.estudo} />
                       <ProvaDaLicao
                         cursoId={curso.cursoId} noId={m.id} prova={m.prova ?? []}
+                        estado={provaDe(m.id)} onEstado={mudaProva(m.id)}
                         onCorrigida={(r) => { setAprovados(r.aprovados); if (r.completou) setCompletou(true); }}
                       />
                     </>

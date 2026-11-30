@@ -87,6 +87,26 @@ describe("<CursoDoEstudo />", () => {
     expect(screen.getByText(/Curso concluído/)).toBeTruthy();
   });
 
+  it("trocar de lição e voltar mantém as respostas não enviadas e a última correção de cada lição", async () => {
+    rotas[`GET /api/mercado/estudos/${SLUG}`] = { status: 200, body: COMPRADO };
+    rotas["POST /api/studio/forja/prova"] = { status: 200, body: { resultado: { acertos: 1, total: 2, aprovado: false, porQuestao: [{ i: 0, certa: true }, { i: 1, certa: false }] }, aprovados: ["l2"], completou: false } };
+    render(<CursoDoEstudo slug={SLUG} onFechar={() => {}} />);
+    await screen.findByText(/Quanto é 2\+2\?/);
+    // l1: responde a 1ª e envia (1/2); depois escreve a 2ª sem enviar
+    fireEvent.click(screen.getByLabelText("4"));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a prova" }));
+    expect(await screen.findByText(/1\/2/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Resposta 2"), { target: { value: "hélio" } });
+    // vai pra l2 (prova vazia lá) e volta
+    fireEvent.click(screen.getByRole("button", { name: /Lição 2/ }));
+    await waitFor(() => expect((screen.getByLabelText("Resposta 2") as HTMLInputElement).value).toBe(""));
+    expect(screen.queryByText(/1\/2/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Lição 1/ }));
+    await waitFor(() => expect((screen.getByLabelText("Resposta 2") as HTMLInputElement).value).toBe("hélio"));
+    expect((screen.getByLabelText("4") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/1\/2/)).toBeTruthy();
+  });
+
   it("o dono lê o curso, mas a prova é pra quem comprou", async () => {
     rotas[`GET /api/mercado/estudos/${SLUG}`] = { status: 200, body: { ...COMPRADO, acesso: "dono" } };
     render(<CursoDoEstudo slug={SLUG} onFechar={() => {}} />);

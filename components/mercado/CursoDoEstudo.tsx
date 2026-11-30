@@ -14,7 +14,7 @@ import { Selo } from "@/components/marketplace/Selos";
 import { caminhoDo, type NoEstudo } from "@/lib/estudo/tipos";
 import type { ArquivoLeitor, Previa } from "@/lib/mercado/cursoEstudo";
 import type { LicaoPublica } from "@/lib/quest/prova";
-import ProvaDaLicao from "./ProvaDaLicao";
+import ProvaDaLicao, { useEstadosDaProva } from "./ProvaDaLicao";
 import "./mercado.css";
 
 type Leitura = { "prévia": Previa; acesso: "dono" | "comprou" | "nao"; cursoId?: string; arquivos?: ArquivoLeitor[]; provas?: Record<string, LicaoPublica> };
@@ -36,6 +36,8 @@ export default function CursoDoEstudo({ slug, onFechar, onComprar }: { slug: str
   const [arquivoId, setArquivoId] = useState<string | null>(null);
   const [aprovados, setAprovados] = useState<string[]>([]);
   const [completou, setCompletou] = useState(false);
+  // as respostas e a última correção de cada lição ficam aqui: trocar de lição não apaga
+  const [provaDe, mudaProva] = useEstadosDaProva();
 
   useEffect(() => {
     let vivo = true;
@@ -157,6 +159,7 @@ export default function CursoDoEstudo({ slug, onFechar, onComprar }: { slug: str
                         ? <p className="mk-sub">Você é o autor: a prova é de quem comprou.</p>
                         : prova && cursoId
                           ? <ProvaDaLicao key={licao} cursoId={cursoId} noId={licao} prova={prova.prova} unidade="lição"
+                              estado={provaDe(licao)} onEstado={mudaProva(licao)}
                               onCorrigida={(r) => { setAprovados(r.aprovados); if (r.completou) setCompletou(true); }} />
                           : <p className="mk-sub">Esta lição não tem prova.</p>}
                     </div>
