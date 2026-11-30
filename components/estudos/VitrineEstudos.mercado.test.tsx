@@ -56,10 +56,11 @@ describe("vitrine · catálogo pago na devnet", () => {
     expect(ritual.className).toContain("forja");
     expect(within(ritual).getByText(/pago na devnet/)).toBeTruthy();
     expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ item: "ps5-rev", carteira: "zaeon" });
-    // o ritual corre (gira até a frente, prensa, Tron, desintegra) e a carta fica conectada
-    await waitFor(() => expect(screen.getByRole("dialog", { name: /Engenharia reversa do PS5 conectado/ })).toBeTruthy(), { timeout: 8000 });
+    // o ritual corre (gira até a frente, prensa, Tron, desintegra) e a carta fica conectada. É tempo de relógio de verdade
+    // (~4 s aqui); no CI carregado chega ao dobro, e o limite de 8 s estourava
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Engenharia reversa do PS5 conectado/ })).toBeTruthy(), { timeout: 15000 });
     expect(JSON.parse(localStorage.getItem("zaeon.vitrine.conectados") || "[]")).toContain("ps5-rev");
-  }, 12000);
+  }, 20000);
   it("um dos 7 grátis continua grátis (plug direto, sem checkout)", async () => {
     render(<VitrineEstudos />);
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/mercado/compras")).toBe(true));
@@ -77,8 +78,8 @@ describe("vitrine · catálogo pago na devnet", () => {
     const ritual = await waitFor(() => { const r = document.querySelector(".vt-claim"); if (!r) throw new Error("sem forja ainda"); return r as HTMLElement; });
     expect(within(ritual).getByText(/pago na devnet/)).toBeTruthy();
     expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ slug: "contas", carteira: "zaeon" });
-    await waitFor(() => expect(document.querySelector(".vt-claim")).toBeNull(), { timeout: 8000 });
+    await waitFor(() => expect(document.querySelector(".vt-claim")).toBeNull(), { timeout: 15000 });
     expect(screen.queryByRole("dialog", { name: /conectado/ })).toBeNull();   // não é o "depois do plug": é o curso
     await waitFor(() => expect(chamadas.filter((c) => c.url === "/api/mercado/cursos/contas").length).toBeGreaterThan(1));
-  }, 12000);
+  }, 20000);
 });
