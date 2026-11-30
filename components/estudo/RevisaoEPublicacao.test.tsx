@@ -86,6 +86,53 @@ describe("RevisaoEPublicacao", () => {
     expect(revisar).toHaveBeenCalledWith(false, "l1");
   });
 
+  describe("tudo já aprovado e o dono responde Sim (só grava o acadêmico)", () => {
+    const sim = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Revisar com os agentes" }));
+      fireEvent.click(screen.getByRole("radio", { name: "Sim" }));
+      fireEvent.click(screen.getByRole("button", { name: "Revisar agora" }));
+    };
+    it("falha do pedido: avisa e não mostra sucesso", async () => {
+      flag(true);
+      const revisar = vi.fn(async () => null);
+      render(<RevisaoEPublicacao fonte={fonte({ licoes: aprovadas(), revisar })} />);
+      await sim();
+      expect(await screen.findByText("Não consegui revisar agora. Tente de novo.")).toBeTruthy();
+      expect(revisar).toHaveBeenCalledWith(true, "l1");
+      expect(screen.queryByText(/aprovadas, 0 para ajustar/)).toBeNull();
+    });
+    it("limite: a frase do limite", async () => {
+      flag(true);
+      const revisar = vi.fn(async () => ({ licoes: [{ noId: "l1", revisao: "agentes" as const }], limite: true as const }));
+      render(<RevisaoEPublicacao fonte={fonte({ licoes: aprovadas(), revisar })} />);
+      await sim();
+      expect(await screen.findByText("Você chegou ao limite de revisões de hoje.")).toBeTruthy();
+    });
+    it("deu certo: o resumo de sempre", async () => {
+      flag(true);
+      const revisar = vi.fn(async () => ({ licoes: [{ noId: "l1", revisao: "agentes" as const }] }));
+      render(<RevisaoEPublicacao fonte={fonte({ licoes: aprovadas(), revisar })} />);
+      await sim();
+      expect(await screen.findByText("2 aprovadas, 0 para ajustar")).toBeTruthy();
+      expect(screen.queryByText("Não consegui revisar agora. Tente de novo.")).toBeNull();
+    });
+  });
+
+  it("lição revisada por professor conta como aprovada: não é pedida de novo e libera publicar", async () => {
+    flag(true);
+    const revisar = vi.fn(async () => ({ licoes: [{ noId: "l2", revisao: "agentes" as const }] }));
+    const licoes = [licao("l1", "Crânio", { revisao: "professor" }), licao("l2", "Coluna")];
+    const { rerender } = render(<RevisaoEPublicacao fonte={fonte({ licoes, revisar })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revisar com os agentes" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Não" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar agora" }));
+    expect(await screen.findByText("2 aprovadas, 0 para ajustar")).toBeTruthy();
+    expect(revisar).toHaveBeenCalledTimes(1);
+    expect(revisar).toHaveBeenCalledWith(false, "l2");
+    rerender(<RevisaoEPublicacao fonte={fonte({ licoes: [licao("l1", "Crânio", { revisao: "professor" }), licao("l2", "Coluna", { revisao: "agentes" })] })} />);
+    expect(screen.getByRole("button", { name: "Publicar como curso" })).toBeTruthy();
+  });
+
   it("acadêmico: o sim vem marcado e travado", async () => {
     flag(true);
     render(<RevisaoEPublicacao fonte={fonte({ academico: true })} />);

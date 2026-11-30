@@ -49,6 +49,8 @@ export function licoesComArquivo(arvore: NoEstudo[], arquivos: ArquivoSala[]): N
 }
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+/** aprovada pelos agentes ou por professor: não volta pra fila */
+const aprovada = (n: NoEstudo) => n.revisao === "agentes" || n.revisao === "professor";
 
 type Resumo = { aprovadas: number; ajustar: number; falhas: number; limite: boolean; caiu: boolean };
 type Aviso = { texto: string; cor?: string } | null;
@@ -73,7 +75,7 @@ function Painel({ fonte, ligado }: { fonte: FonteEstudo; ligado: boolean }) {
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
   const comArquivo = useMemo(() => licoesComArquivo(estudo?.arvore ?? [], arquivos), [estudo, arquivos]);
-  const pronto = comArquivo.length >= 2 && comArquivo.every((n) => n.revisao === "agentes");
+  const pronto = comArquivo.length >= 2 && comArquivo.every(aprovada);
 
   if (!ligado || !estudo || !revisar || !publicar || !retirar || !podeAdministrar(papel)) return null;
   const ocupado = progresso !== null || retirando;
@@ -81,10 +83,17 @@ function Painel({ fonte, ligado }: { fonte: FonteEstudo; ligado: boolean }) {
 
   const comecar = async (acad: boolean) => {
     setDialogo(null); setResumo(null); setAviso(null);
-    const fila = comArquivo.filter((n) => n.revisao !== "agentes");
+    const fila = comArquivo.filter((n) => !aprovada(n));
     const r: Resumo = { aprovadas: comArquivo.length - fila.length, ajustar: 0, falhas: 0, limite: false, caiu: false };
     // tudo já aprovado: um pedido só pra gravar o "acadêmico" (o servidor não chama o modelo em lição aprovada)
-    if (!fila.length && acad && !academico && comArquivo[0]) await revisar(true, comArquivo[0].id);
+    if (!fila.length && acad && !academico && comArquivo[0]) {
+      setProgresso({ titulo: comArquivo[0].titulo, i: 1, n: 1 });
+      const resp = await revisar(true, comArquivo[0].id);
+      if (!vivo.current) return;
+      setProgresso(null);
+      if (!resp) { setAviso({ texto: "Não consegui revisar agora. Tente de novo.", cor: C.coral }); return; }
+      if (resp.limite) r.limite = true;
+    }
     for (let i = 0; i < fila.length; i++) {
       const n = fila[i]!;
       setProgresso({ titulo: n.titulo, i: i + 1, n: fila.length });
