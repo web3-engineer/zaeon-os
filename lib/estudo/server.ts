@@ -41,6 +41,8 @@ export type EstudoDb = {
   user: { findMany(a: { where: { id: { in: string[] } }; select: { id: true; name: true } }): Promise<{ id: string; name: string | null }[]> };
   /** o curso publicado do estudo (peça 2): apagar o estudo só o retira, nunca apaga a cópia */
   cursoEstudo?: { updateMany(a: { where: { estudoId: string }; data: { status: "retirado" } }): Promise<unknown> };
+  /** as revisões dos agentes saem junto com o estudo (o curso publicado guarda a própria cópia da prova) */
+  estudoRevisao?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
 };
 export const prismaDb = async () => (await import("@/src/lib/prisma")).prisma as unknown as EstudoDb;
 
@@ -230,6 +232,7 @@ export async function apagarEstudo(db: EstudoDb, estudoId: string, userId: strin
   await db.cursoEstudo?.updateMany({ where: { estudoId }, data: { status: "retirado" } });
   await db.conversation.updateMany({ where: { estudoId }, data: { estudoId: null, noId: null } });
   await db.estudoArquivo.deleteMany({ where: { estudoId } });
+  await db.estudoRevisao?.deleteMany({ where: { estudoId } }); // nunca os arquivos/binários do curso
   await db.estudoMembro.deleteMany({ where: { estudoId } });
   await db.conviteEstudo.deleteMany({ where: { estudoId } });
   await db.estudo.delete({ where: { id: estudoId } });

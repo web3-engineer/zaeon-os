@@ -54,7 +54,11 @@ function fake(o: Opts = {}) {
         return lista.filter((a: any) => where.id.in.includes(a.id));
       },
     },
-    estudoRevisao: { findMany: async () => revisoes, upsert: async () => undefined },
+    estudoRevisao: {
+      findMany: async () => revisoes,
+      upsert: async () => undefined,
+      deleteMany: vi.fn(async ({ where }: any) => { for (let i = revisoes.length - 1; i >= 0; i--) if (revisoes[i].estudoId === where.estudoId) revisoes.splice(i, 1); }),
+    },
     estudoRevisaoUso: { count: async () => 0, create: async () => ({ id: "x" }), delete: async () => undefined },
     cursoEstudo: {
       // como o Prisma: devolve cópias (quem leu não vê a troca de versão de outra tentativa)
@@ -404,6 +408,18 @@ describe("apagarEstudo com curso", () => {
     expect(f.cArqs).toHaveLength(3);
     expect(del).not.toHaveBeenCalled();
     expect((f.db as any).cursoEstudo.delete).not.toHaveBeenCalled();
+  });
+
+  it("apagar o estudo apaga as revisões dele (sem órfãs) e mantém os arquivos e a prova do curso", async () => {
+    const f = fake();
+    await f.aprovar("l1", "l2");
+    await publicarCurso(f.db, "e1", "dono", E, deps());
+    f.revisoes.push({ estudoId: "outro", noId: "x", hash: "h", veredito: "aprovada", problemas: [], prova: [] });
+    expect(await apagarEstudo(f.db as unknown as EstudoDb, "e1", "dono")).toEqual({ ok: true });
+    expect((f.db as any).estudoRevisao.deleteMany).toHaveBeenCalledWith({ where: { estudoId: "e1" } });
+    expect(f.revisoes.map((r) => r.estudoId)).toEqual(["outro"]);
+    expect(f.cArqs).toHaveLength(3);
+    expect(Object.keys(f.cursos[0].provas).sort()).toEqual(["l1", "l2"]);
   });
 });
 
