@@ -8,13 +8,43 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
-import type { ArquivoSala, FonteEstudo } from "./useEstudo";
+import type { ArquivoSala, CursoSala, FonteEstudo, RespostaRevisao } from "./useEstudo";
 import { C, ICONE, MONO } from "./estilo";
 
 export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquivo: (a: Arquivo) => void } {
-  const [arvore, setArvore] = useState<NoEstudo[]>(inicial.arvore);
+  const [arvore, setArvoreState] = useState<NoEstudo[]>(inicial.arvore);
+  const arvoreRef = useRef(inicial.arvore);
+  const setArvore = useCallback((a: NoEstudo[] | ((x: NoEstudo[]) => NoEstudo[])) => {
+    const n = typeof a === "function" ? a(arvoreRef.current) : a;
+    arvoreRef.current = n; setArvoreState(n);
+  }, []);
   const [arquivos, setArquivos] = useState<ArquivoSala[]>(inicial.arquivos);
+  const [academico, setAcademico] = useState(false);
+  const [curso, setCurso] = useState<CursoSala | null>(null);
   return {
+    academico, curso,
+    // a revisão e a publicação de mentira: 1 s de espera, tudo em memória (nenhuma rota de verdade)
+    revisar: useCallback(async (acad: boolean, noId?: string): Promise<RespostaRevisao | null> => {
+      await new Promise((r) => setTimeout(r, 1000));
+      if (acad) setAcademico(true);
+      const feitos: RespostaRevisao["licoes"] = [];
+      const marcar = (ns: NoEstudo[]): NoEstudo[] => ns.map((n) => {
+        const filhos = marcar(n.filhos);
+        if (n.tipo !== "licao" || n.revisao === "agentes" || n.revisao === "professor" || (noId && n.id !== noId)) return { ...n, filhos };
+        feitos.push({ noId: n.id, revisao: "agentes" });
+        return { id: n.id, tipo: n.tipo, titulo: n.titulo, revisao: "agentes", filhos }; // os problemas ficam pra trás
+      });
+      const nova = marcar(arvoreRef.current);
+      arvoreRef.current = nova;
+      setArvore(nova);
+      return { licoes: feitos };
+    }, []),
+    publicar: useCallback(async () => {
+      await new Promise((r) => setTimeout(r, 1000));
+      setCurso({ slug: "anatomia-humana", versao: 1, status: "publicado" });
+      return { ok: true as const, slug: "anatomia-humana", versao: 1 };
+    }, []),
+    retirar: useCallback(async () => { await new Promise((r) => setTimeout(r, 1000)); setCurso(null); return true; }, []),
     estudo: { id: inicial.id, titulo: inicial.titulo, rev: inicial.rev, status: inicial.status, arvore },
     arquivos, papel: "dono", eu: null, carregando: false, erro: null, aviso: null, limparAviso: () => {},
     salvarArvore: useCallback(async (f) => { setArvore((a) => { try { return f(a); } catch { return a; } }); return true; }, []),

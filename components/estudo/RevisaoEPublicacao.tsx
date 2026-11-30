@@ -51,8 +51,16 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 type Resumo = { aprovadas: number; ajustar: number; falhas: number; limite: boolean; caiu: boolean };
 type Aviso = { texto: string; cor?: string } | null;
 
-export default function RevisaoEPublicacao({ fonte }: { fonte: FonteEstudo }) {
-  const ligado = useEstudoCursoFlag();
+/** `ligadoDireto`: a prévia (/zz-estudo) já sabe que está ligada e não pergunta nada à rede */
+export default function RevisaoEPublicacao({ fonte, ligadoDireto = false }: { fonte: FonteEstudo; ligadoDireto?: boolean }) {
+  return ligadoDireto ? <Painel fonte={fonte} ligado /> : <PainelComFlag fonte={fonte} />;
+}
+
+function PainelComFlag({ fonte }: { fonte: FonteEstudo }) {
+  return <Painel fonte={fonte} ligado={useEstudoCursoFlag() === true} />;
+}
+
+function Painel({ fonte, ligado }: { fonte: FonteEstudo; ligado: boolean }) {
   const { estudo, arquivos, papel, academico = false, curso = null, revisar, publicar, retirar } = fonte;
   const [dialogo, setDialogo] = useState<"revisar" | "publicar" | null>(null);
   const [progresso, setProgresso] = useState<{ titulo: string; i: number; n: number } | null>(null);
@@ -65,7 +73,7 @@ export default function RevisaoEPublicacao({ fonte }: { fonte: FonteEstudo }) {
   const comArquivo = useMemo(() => licoesComArquivo(estudo?.arvore ?? [], arquivos), [estudo, arquivos]);
   const pronto = comArquivo.length >= 2 && comArquivo.every((n) => n.revisao === "agentes");
 
-  if (ligado !== true || !estudo || !revisar || !publicar || !retirar || !podeAdministrar(papel)) return null;
+  if (!ligado || !estudo || !revisar || !publicar || !retirar || !podeAdministrar(papel)) return null;
   const ocupado = progresso !== null || retirando;
   const publicado = curso?.status === "publicado";
 

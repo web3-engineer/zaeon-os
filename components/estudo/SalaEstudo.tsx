@@ -85,7 +85,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
   const fonte = useEstudoLocal(estudo);
   return (
     <Sala
-      fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar}
+      fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar} previaCurso
       inicial={{ abertos: ["a1"], expandidos: ["m1", "l11", "p11", "m2"], licao: "l11" }}
       conversa={(c) => (
         <ConversaPrevia
@@ -99,7 +99,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
+function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -109,6 +109,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   compartilhavel?: boolean;
   /** ligada aos dados (o Visor lê o Studio/Pesquisa pela rota do estudo; a prévia não tem rota) */
   ligada?: boolean;
+  /** a prévia mostra a revisão e a publicação (simuladas em previa.tsx), sem perguntar à rede */
+  previaCurso?: boolean;
   onAbrirOutro?: (id: string) => void;
 }) {
   const { estudo, arquivos, papel } = fonte;
@@ -367,7 +369,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             onApagar={fonte.apagarEstudo && podeAdministrar(papel) ? () => { void fonte.apagarEstudo!().then((ok) => { if (ok) onEstudoApagado?.(); }); } : undefined}
           />
         )}
-        {ligada && <RevisaoEPublicacao fonte={fonte} />}
+        {(ligada || previaCurso) && <RevisaoEPublicacao fonte={fonte} ligadoDireto={!ligada} />}
         <div className="ml-auto flex items-center gap-2">
           {compartilhavel && podeAdministrar(papel) && (
             <button type="button" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
