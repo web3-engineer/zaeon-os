@@ -106,6 +106,25 @@ describe("vitrine · curso do estudo revisado pelos agentes", () => {
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/mercado/checkout")).toBe(true));
     expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ estudo: "fisica-x7k2", carteira: "zaeon" });
   });
+  it("comprado e retirado da vitrine: o card mínimo (compras.estudosRetirados) abre o leitor; sem compra não aparece", async () => {
+    const velho = { ...curso, id: "curso-estudo-velho-a1b2", titulo: "Química antiga", cursoEstudo: { slug: "velho-a1b2", retirado: true } };
+    rotas["GET /api/mercado/estudos/velho-a1b2"] = { status: 200, body: { "prévia": { ...PREVIA, slug: "velho-a1b2", titulo: "Química antiga" }, acesso: "comprou", cursoId: `estudo:${"c".repeat(24)}`, arquivos: [], provas: {} } };
+    rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: [], cursos: [], estudos: ["velho-a1b2"], estudosRetirados: [velho] } };
+    render(<VitrineEstudos />);
+    const carta = await waitFor(() => cartaDe("Química antiga"));
+    expect(within(carta).getByText("retirado da vitrine")).toBeTruthy();
+    expect(within(carta).getByRole("img", { name: "Revisado pelos agentes" })).toBeTruthy();
+    expect(within(carta).queryByRole("button", { name: /comprar/ })).toBeNull();
+    fireEvent.click(within(carta).getByRole("button", { name: /abrir curso/ }));
+    expect(await screen.findByRole("dialog", { name: "Química antiga" })).toBeTruthy();
+    expect(chamadas.some((c) => c.url === "/api/mercado/estudos/velho-a1b2")).toBe(true);
+  });
+  it("sem compra: nenhum card retirado na vitrine", async () => {
+    rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: [], cursos: [], estudos: [] } };
+    render(<VitrineEstudos />);
+    await waitFor(() => cartaDe("Física do átomo"));
+    expect(screen.queryByText("retirado da vitrine")).toBeNull();
+  });
   it("já comprado (compras.estudos) → ▶ abrir curso abre o leitor do curso", async () => {
     rotas["GET /api/mercado/compras"] = { status: 200, body: { itens: [], cursos: [], estudos: ["fisica-x7k2"] } };
     render(<VitrineEstudos />);

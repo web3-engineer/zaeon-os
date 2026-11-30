@@ -47,3 +47,16 @@ export function cursoEstudoParaUI(c: CursoEstudoCard, autorNome: string): ItemVi
     cursoEstudo: { slug: c.slug },
   };
 }
+
+/**
+ * O card MÍNIMO do curso de estudo que saiu da vitrine (retirado ou estudo apagado), só pra quem comprou: título, slug,
+ * o selo dos agentes e a marca "retirado". Abre o mesmo leitor (CursoDoEstudo), que continua servindo quem comprou.
+ */
+export function cursoEstudoRetiradoParaUI(c: CursoEstudoCard, autorNome: string): ItemVitrine {
+  return {
+    ...cursoEstudoParaUI(c, autorNome),
+    subtitulo: "Saiu da vitrine. Você comprou e continua lendo.",
+    tags: ["curso", "revisado por agentes", "retirado"],
+    cursoEstudo: { slug: c.slug, retirado: true },
+  };
+}

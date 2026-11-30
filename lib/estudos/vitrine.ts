@@ -56,7 +56,8 @@ export type ItemVitrine = {
   /** marketplace na devnet: o card é um curso de AUTOR (compra na devnet, abre o curso comprado) */
   cursoAutor?: { slug: string };
   /** o card é o curso de um ESTUDO revisado pelos agentes (compra na devnet com `estudo`, abre o leitor do curso) */
-  cursoEstudo?: { slug: string };
+  /** `retirado`: o dono tirou da vitrine (ou apagou o estudo); só quem comprou recebe este card (/api/mercado/compras) */
+  cursoEstudo?: { slug: string; retirado?: true };
   /**
    * a conta DONA do item. Todo item pago e todo curso pertencem ao fundador (DONO_VITRINE) — regra
    * do dono, verificada no portão das skills. `undefined` nos itens grátis e no catálogo simulado.

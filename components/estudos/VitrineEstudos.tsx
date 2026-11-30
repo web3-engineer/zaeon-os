@@ -131,12 +131,15 @@ export default function VitrineEstudos() {
 
     // marketplace na devnet: o que a pessoa COMPROU (confirmado na rede) — um item pago só conecta se for dela
     const [comprados, setComprados] = useState<{ itens: string[]; cursos: string[]; estudos: string[] }>({ itens: [], cursos: [], estudos: [] });
+    // os cursos de estudo comprados que saíram da vitrine (retirados / estudo apagado): só quem comprou recebe o card
+    const [estudosRetirados, setEstudosRetirados] = useState<ItemVitrine[]>([]);
     useEffect(() => {
         if (!mercado) return;
         let vivo = true;
         fetch("/api/mercado/compras", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
             // `estudos` = os cursos de estudo revisado comprados (só vem com ESTUDO_CURSO)
             if (vivo && d && Array.isArray(d.itens) && Array.isArray(d.cursos)) setComprados({ itens: d.itens, cursos: d.cursos, estudos: Array.isArray(d.estudos) ? d.estudos : [] });
+            if (vivo && Array.isArray(d?.estudosRetirados)) setEstudosRetirados((d.estudosRetirados as ItemVitrine[]).filter((it) => it?.cursoEstudo?.retirado === true));
         }).catch(() => undefined);
         return () => { vivo = false; };
     }, [mercado]);
@@ -233,7 +236,7 @@ export default function VitrineEstudos() {
     };
 
     // junta os cards do admin (banco) com o catálogo embutido, sem repetir id
-    const catalogo = useMemo(() => aplicarAjustes(mesclarCatalogo(itensDb), ajustes), [itensDb, ajustes]);
+    const catalogo = useMemo(() => aplicarAjustes(mesclarCatalogo([...itensDb, ...estudosRetirados]), ajustes), [itensDb, estudosRetirados, ajustes]);
     const itens = useMemo(() => filtrarVitrine(catalogo, filtro, busca), [catalogo, filtro, busca]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const itensConectados = useMemo(() => catalogo.filter(estaConectado), [catalogo, conectados, plugados, comprados, mercado]);
@@ -315,13 +318,14 @@ export default function VitrineEstudos() {
                             if (it.cursoEstudo) {
                                 // o curso de um estudo revisado pelos agentes: a carta abre a prévia; comprado, o leitor
                                 const slugEstudo = it.cursoEstudo.slug;
+                                const retirado = it.cursoEstudo.retirado === true; // só chega aqui pra quem comprou
                                 return (
                                     <CartaVitrine
                                         key={it.id}
                                         it={it}
                                         onClick={() => setCursoEstudoAberto(slugEstudo)}
-                                        precoNode={<span><SolanaMark size={12} title="SOL" /> US$ {it.precoUsd ?? "—"} · devnet</span>}
-                                        acaoNode={comprados.estudos.includes(slugEstudo)
+                                        precoNode={retirado ? <span>retirado da vitrine</span> : <span><SolanaMark size={12} title="SOL" /> US$ {it.precoUsd ?? "—"} · devnet</span>}
+                                        acaoNode={retirado || comprados.estudos.includes(slugEstudo)
                                             ? <button type="button" className="vt-abrir-pasta" onClick={(e) => { e.stopPropagation(); setCursoEstudoAberto(slugEstudo); }}>▶ abrir curso</button>
                                             : <button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>}
                                     />
