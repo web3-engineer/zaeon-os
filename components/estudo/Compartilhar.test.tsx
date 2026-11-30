@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import Compartilhar from "./Compartilhar";
+import Compartilhar, { REMOVER_MS } from "./Compartilhar";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
@@ -34,11 +34,48 @@ describe("Compartilhar", () => {
     expect(await screen.findByText("Convite enviado")).toBeTruthy();
   });
 
-  it("remove um membro", async () => {
+  it("remove um membro: sai da lista na hora e o DELETE vai depois do Desfazer (#896)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const chamadas = servidor();
+      render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Remover Bia Souza" }));
+      expect(screen.getByText("Bia Souza saiu do estudo")).toBeTruthy();
+      expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+      vi.advanceTimersByTime(REMOVER_MS);
+      await waitFor(() => expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1/pessoas?userId=p2"));
+      expect(screen.queryByText("Bia Souza saiu do estudo")).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("Desfazer devolve a pessoa e não remove ninguém (#896)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const chamadas = servidor();
+      render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Remover Bia Souza" }));
+      fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+      expect(screen.getByRole("button", { name: "Remover Bia Souza" })).toBeTruthy();
+      vi.advanceTimersByTime(REMOVER_MS * 2);
+      expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("fechar a janela com uma remoção esperando confirma a remoção (#896)", async () => {
+    const chamadas = servidor();
+    const { unmount } = render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remover Bia Souza" }));
+    unmount();
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1/pessoas?userId=p2"));
+  });
+
+  it("convite sem escolher o papel vai como leitor, e a pessoa aparece com as iniciais (#896)", async () => {
     const chamadas = servidor();
     render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Remover Bia Souza" }));
-    await waitFor(() => expect(chamadas.find((c) => c.metodo === "DELETE")?.url).toBe("/api/estudo/e1/pessoas?userId=p2"));
-    await waitFor(() => expect(screen.queryByText("Bia Souza")).toBeNull());
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar pessoa pelo nome" }), { target: { value: "ana" } });
+    expect(await screen.findByText("Ana Lima")).toBeTruthy();
+    expect(screen.getByText("AL")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Lima" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ userId: "p1", papel: "leitor" }));
   });
 });

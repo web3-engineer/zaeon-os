@@ -14,7 +14,7 @@ export default function CardEstudoChat({ estudo }: { estudo: NonNullable<Structu
     <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan-400/30 bg-[#0b2c4d]/90 px-3 py-2.5 text-sky-50">
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13.5px] font-semibold">{estudo.titulo}</div>
-        <div className="text-[11.5px] text-sky-200/80">{linha}</div>
+        <div className="text-[12px] text-sky-200/80">{linha}</div>
       </div>
       {estudo.estudoId ? (
         <button type="button" onClick={() => abrirEstudo(estudo.estudoId)}
