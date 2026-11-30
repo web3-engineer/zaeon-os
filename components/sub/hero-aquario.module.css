@@ -862,12 +862,13 @@
 .dnaOriginal::after { display: none; }
 .redeNeural { position: absolute; inset: 0; width: 100%; height: 100%; color: #168ba0; opacity: 0; animation: sinapses-cerebro 83s ease-in-out infinite; }
 :global(.dark) .redeNeural { color: #83edff; }
-.sinapses { stroke: currentColor; stroke-width: .12; opacity: .65; }
-.noNeural { fill: currentColor; transform-box: fill-box; transform-origin: center; animation: impulso-neural 4.8s ease-in-out infinite; }
+.sinapses { fill: none; stroke: currentColor; stroke-width: .12; opacity: .65; }
+.neuronio { fill: none; stroke: currentColor; stroke-width: .14; transform-box: fill-box; transform-origin: center; animation: impulso-neural 4.8s ease-in-out infinite; }
+.nucleoNeural, .haloNeural { fill: currentColor; stroke: none; }
 .haloNeural { opacity: .16; }
-@keyframes sinapses-cerebro { 0%, 60% { opacity: 0; } 62%, 64.5% { opacity: .7; } 67.5%, 100% { opacity: 0; } }
+@keyframes sinapses-cerebro { 0%, 64% { opacity: 0; } 65.5%, 67% { opacity: .85; } 69%, 100% { opacity: 0; } }
 @keyframes impulso-neural { 0%, 100% { opacity: .45; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.45); } }
-@media (prefers-reduced-motion: reduce) { .redeNeural, .noNeural { animation: none; } .redeNeural { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .redeNeural, .neuronio { animation: none; } .redeNeural { opacity: 0; } }
 
 /* Peixes leves sobre o tema, sem oceano, vegetação ou filtros de tela inteira. */
 .cardumesLeves, :global(.dark) .cardumesLeves { background: transparent; }
@@ -923,3 +924,14 @@
   85%, 100% { left: 50%; opacity: 0; transform: translate(-50%, -50%) scale(3.1); }
 }
 @media (prefers-reduced-motion: reduce) { .buracoNegro { animation: none; } }
+
+/* Depois do zoom, o cérebro cede lugar à rede de neurônios. */
+@keyframes aproximar-cerebro {
+  0%, 57.24% { opacity: 0; transform: translate(-50%, -105%) scale(.42); }
+  60.5% { opacity: .88; transform: translate(-50%, -56%) scale(.9); }
+  62% { opacity: 1; width: clamp(150px, 34vw, 385px); transform: translate(-50%, -50%) scale(1); }
+  64% { opacity: 1; width: max(170%, 200svh); transform: translate(-50%, -50%) scale(1); }
+  65%, 100% { opacity: 0; width: max(190%, 225svh); transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes mostrar-dna { 0%, 67.5%, 96.3853%, 100% { opacity: 0; } 68.5% { opacity: .36; } 69.5%, 84.9399% { opacity: 1; } 88.5539% { opacity: 0; } }

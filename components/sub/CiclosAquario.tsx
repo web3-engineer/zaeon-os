@@ -35,13 +35,23 @@ export default function CiclosAquario() {
         </div>
         <div className={styles.coracaoAnatomico} />
         <div className={styles.cerebroAnatomico} />
-      <svg className={styles.redeNeural} viewBox="0 0 100 100" preserveAspectRatio="none">
-        <g className={styles.sinapses}>
-          {conexoes.map(([a, b]) => <line key={`${a}-${b}`} x1={nos[a][0]} y1={nos[a][1]} x2={nos[b][0]} y2={nos[b][1]} />)}
-        </g>
-        {nos.map(([x, y], i) => <g key={`${x}-${y}`} className={styles.noNeural} style={{ animationDelay: `${-(i % 7) * .7}s` }}><circle cx={x} cy={y} r="1.2" className={styles.haloNeural} /><circle cx={x} cy={y} r=".35" /></g>)}
-      </svg>
       </div>
+      <svg className={styles.redeNeural} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+        <g className={styles.sinapses}>
+          {conexoes.map(([a, b], i) => {
+            const [x1, y1] = nos[a], [x2, y2] = nos[b];
+            const desvio = (i % 2 ? 1 : -1) * 3;
+            return <path key={`${a}-${b}`} d={`M${x1} ${y1} Q${(x1 + x2) / 2 + desvio} ${(y1 + y2) / 2 - desvio} ${x2} ${y2}`} />;
+          })}
+        </g>
+        {nos.map(([x, y], i) => <g key={`${x}-${y}`} transform={`translate(${x} ${y})`}>
+          <g className={styles.neuronio} style={{ animationDelay: `${-(i % 7) * .7}s` }}>
+            <path d="M0 -1.8 Q-.25 -1 .05 0 M1.6 -.8 Q.7 -.45 0 0 M1.3 1.2 Q.6 .55 0 0 M-1.5 1.15 Q-.55 .55 0 0 M-1.7 -.8 Q-.7 -.35 0 0" />
+            <circle className={styles.haloNeural} r="1.3" />
+            <circle className={styles.nucleoNeural} r=".4" />
+          </g>
+        </g>)}
+      </svg>
       <div className={styles.camadaAtomica}>
         <div className={styles.mapaAtomico}>
           {Array.from({ length: 36 }, (_, i) => <i key={i} />)}
