@@ -145,11 +145,21 @@ describe("prontoPraPublicar", () => {
 describe("ehAcademico", () => {
   it("TCC na pesquisa = true; trabalho comum = false", () => {
     const ap = (w: string | null) => new Map<string, Apontado>([["a", { research: { titulo: "t", secoes: [], workType: w } }]]);
-    expect(ehAcademico(ap("TCC"), [])).toBe(true);
-    expect(ehAcademico(ap("Dissertação"), [])).toBe(true);
-    expect(ehAcademico(ap("resumo"), [])).toBe(false);
-    expect(ehAcademico(ap(null), [])).toBe(false);
-    expect(ehAcademico(vazio, [arq("d", "l1", { tipo: "documento", ref: { research: "r1" } })])).toBe(true);
-    expect(ehAcademico(vazio, [arq("d", "l1", { tipo: "texto" })])).toBe(false);
+    expect(ehAcademico(ap("TCC"))).toBe(true);
+    expect(ehAcademico(ap("Dissertação"))).toBe(true);
+    expect(ehAcademico(ap("resumo"))).toBe(false);
+    expect(ehAcademico(ap(null))).toBe(false);
+    expect(ehAcademico(vazio)).toBe(false);
+  });
+  it("documento de pesquisa comum não é acadêmico: só o workType do trabalho apontado decide", () => {
+    // o salvar guarda TODO trabalho da pesquisa como documento + ref.research: isso sozinho não diz nada
+    const ap = (w: string | null | undefined) => new Map<string, Apontado>([["d", { research: { titulo: "t", secoes: [], workType: w } }]]);
+    expect(ehAcademico(ap("pesquisa"))).toBe(false);
+    expect(ehAcademico(ap(""))).toBe(false);
+    expect(ehAcademico(ap(undefined))).toBe(false);
+    expect(ehAcademico(vazio)).toBe(false); // trabalho que não deu pra ler (de outra pessoa, apagado)
+    expect(ehAcademico(ap("TCC"))).toBe(true);
+    expect(ehAcademico(ap(" Monografia "))).toBe(true);
+    expect(ehAcademico(ap("artigo"))).toBe(true);
   });
 });

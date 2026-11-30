@@ -23,8 +23,14 @@ function fake(o: { estudo?: Record<string, unknown>; arquivos?: any[]; membros?:
     estudo: { findUnique: async () => estudo, update: vi.fn(async ({ data }: any) => { Object.assign(estudo, data); }) },
     estudoMembro: { findUnique: async ({ where }: any) => (o.membros?.[where.estudoId_userId.userId] ? { papel: o.membros[where.estudoId_userId.userId] } : null) },
     estudoArquivo: { findMany: async () => o.arquivos ?? [arq("a1", "l1"), arq("a2", "l2")] },
-    studioArtifact: { findUnique: async ({ where }: any) => (o.artefatos ?? []).find((a) => a.id === where.id) ?? null },
-    researchWork: { findUnique: async ({ where }: any) => (o.trabalhos ?? []).find((a) => a.id === where.id) ?? null },
+    studioArtifact: {
+      findUnique: vi.fn(async ({ where }: any) => (o.artefatos ?? []).find((a) => a.id === where.id) ?? null),
+      findMany: vi.fn(async ({ where }: any) => (o.artefatos ?? []).filter((a) => where.id.in.includes(a.id))),
+    },
+    researchWork: {
+      findUnique: vi.fn(async ({ where }: any) => (o.trabalhos ?? []).find((a) => a.id === where.id) ?? null),
+      findMany: vi.fn(async ({ where }: any) => (o.trabalhos ?? []).filter((a) => where.id.in.includes(a.id))),
+    },
     estudoRevisao: {
       findMany: async () => revisoes,
       upsert: vi.fn(async ({ where, create, update }: any) => {
@@ -191,6 +197,53 @@ describe("apontados e estado", () => {
     expect(m.get("s1")?.studio?.title).toBe("Doc");
     expect(m.has("s2")).toBe(false);
     expect(m.has("s3")).toBe(false);
+  });
+
+  it("N arquivos: uma leitura por coleção (findMany por id), mantendo a regra do dono", async () => {
+    const { db } = fake({
+      artefatos: [
+        { id: "d1", ownerId: "dono", kind: "doc", title: "Doc 1", status: "ready", mime: null, storageRef: "r", meta: {} },
+        { id: "d2", ownerId: "dono", kind: "doc", title: "Doc 2", status: "ready", mime: null, storageRef: "r", meta: {} },
+        { id: "d3", ownerId: "outro", kind: "doc", title: "Doc 3", status: "ready", mime: null, storageRef: "r", meta: {} },
+      ],
+      trabalhos: [
+        { id: "r1", userId: "dono", title: "T1", secoes: [], workType: "TCC" },
+        { id: "r2", userId: "outro", title: "T2", secoes: [], workType: null },
+      ],
+    });
+    const m = await apontadosDoEstudo(db, [
+      arq("s1", "l1", { tipo: "documento", ref: { studio: "d1", kind: "doc" } }),
+      arq("s2", "l1", { tipo: "documento", ref: { studio: "d2", kind: "doc" } }),
+      arq("s3", "l1", { tipo: "documento", ref: { studio: "d3", kind: "doc" } }),
+      arq("s4", "l2", { tipo: "documento", ref: { studio: "d1", kind: "doc" }, autorId: "outro" }), // o ref de outro autor não lê o d1
+      arq("p1", "l1", { tipo: "documento", ref: { research: "r1" } }),
+      arq("p2", "l2", { tipo: "documento", ref: { research: "r2" } }),
+      arq("t1", "l2"),
+    ]);
+    const d = db as any;
+    expect(d.studioArtifact.findMany).toHaveBeenCalledTimes(1);
+    expect(d.researchWork.findMany).toHaveBeenCalledTimes(1);
+    expect(d.studioArtifact.findUnique).not.toHaveBeenCalled();
+    expect(d.researchWork.findUnique).not.toHaveBeenCalled();
+    expect(d.studioArtifact.findMany.mock.calls[0][0].where.id.in.sort()).toEqual(["d1", "d2", "d3"]);
+    expect([...m.keys()].sort()).toEqual(["p1", "s1", "s2"]);
+    expect(m.get("p1")?.research?.workType).toBe("TCC");
+    // sem arquivo apontando: nenhuma leitura
+    const { db: db2 } = fake();
+    await apontadosDoEstudo(db2, [arq("t1", "l1")]);
+    expect((db2 as any).studioArtifact.findMany).not.toHaveBeenCalled();
+    expect((db2 as any).researchWork.findMany).not.toHaveBeenCalled();
+  });
+
+  it("trabalho comum da pesquisa (workType vazio) não deixa o estudo acadêmico", async () => {
+    const a = fake({
+      arquivos: [arq("a1", "l1", { tipo: "documento", ref: { research: "r1" } }), arq("a2", "l2")],
+      trabalhos: [{ id: "r1", userId: "dono", title: "T", secoes: [{ id: "s", titulo: "x", corpo: "y" }], workType: "pesquisa" }],
+    });
+    await revisarEstudo(a.db, "e1", "dono", { academico: false }, { gen: gen(aprovada(), aprovada()) });
+    expect(a.estudo.academico).toBe(false);
+    expect(a.estudo.status).toBe("revisado");
+    expect((await estadoDoEstudo(a.db, "e1", "dono"))?.academico).toBe(false);
   });
 
   it("estadoDoEstudo: leitor vê; estranho = null; devolve curso", async () => {

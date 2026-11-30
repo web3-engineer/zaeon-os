@@ -10,7 +10,7 @@ import {
   arquivosDaLicao, derivarRevisoes, ehAcademico, hashDaLicao, prontoPraPublicar, revisarLicao,
   type Apontado, type EstadoLicao,
 } from "./revisao";
-import { papelNoEstudo, type ArquivoRow, type ConteudoDb, type EstudoRow } from "./server";
+import { papelNoEstudo, type ArquivoRow, type ArtefatoRow, type ConteudoDb, type EstudoRow } from "./server";
 import type { NoEstudo } from "./tipos";
 
 export const LIMITE_USO_DIA = 40;
@@ -23,9 +23,15 @@ type CursoRow = { slug: string; versao: number; status: string };
 type Obj = Record<string, unknown>;
 
 /** o db da revisão: o da leitura pelo estudo + revisões, uso, curso e o update do estudo (o trabalho da pesquisa traz o workType) */
-export type RevisaoDb = Omit<ConteudoDb, "estudo" | "researchWork"> & {
+type TrabalhoRevisao = { id: string; userId: string; title: string | null; secoes: unknown; workType?: string | null };
+export type RevisaoDb = Omit<ConteudoDb, "estudo" | "researchWork" | "studioArtifact"> & {
   estudo: ConteudoDb["estudo"] & { update(a: { where: { id: string }; data: { academico?: boolean; status?: string } }): Promise<unknown> };
-  researchWork: { findUnique(a: { where: { id: string } }): Promise<{ id: string; userId: string; title: string | null; secoes: unknown; workType?: string | null } | null> };
+  // o findMany lê os apontados de uma vez (o GET do estudo roda a cada 5 s na sala)
+  studioArtifact: ConteudoDb["studioArtifact"] & { findMany(a: { where: { id: { in: string[] } } }): Promise<ArtefatoRow[]> };
+  researchWork: {
+    findUnique(a: { where: { id: string } }): Promise<TrabalhoRevisao | null>;
+    findMany(a: { where: { id: { in: string[] } } }): Promise<TrabalhoRevisao[]>;
+  };
   estudoRevisao: {
     findMany(a: { where: { estudoId: string } }): Promise<RevisaoRow[]>;
     upsert(a: { where: { estudoId_noId: { estudoId: string; noId: string } }; create: RevisaoRow; update: Omit<RevisaoRow, "estudoId" | "noId"> }): Promise<unknown>;
@@ -53,16 +59,26 @@ const secoesDe = (x: unknown): { titulo: string; corpo: string }[] => (Array.isA
     ? [{ titulo: typeof o.titulo === "string" ? o.titulo : "", corpo: typeof o.corpo === "string" ? o.corpo : "" }] : [];
 });
 
-/** o que cada arquivo aponta, lido do Studio/pesquisa de QUEM salvou (ownerId/userId === autorId; senão fica sem apontado) */
+/**
+ * O que cada arquivo aponta, lido do Studio/pesquisa de QUEM salvou (ownerId/userId === autorId; senão fica sem
+ * apontado). Uma leitura por coleção (findMany por id), não uma por arquivo.
+ */
 export async function apontadosDoEstudo(db: RevisaoDb, arquivos: ArquivoRow[]): Promise<Map<string, Apontado>> {
+  const refs = arquivos.map((a) => ({ a, ref: (a.ref && typeof a.ref === "object" ? a.ref : {}) as Obj }));
+  const idsStudio = [...new Set(refs.flatMap(({ ref }) => (typeof ref.studio === "string" && ref.studio ? [ref.studio] : [])))];
+  const idsPesquisa = [...new Set(refs.flatMap(({ ref }) => (!(typeof ref.studio === "string" && ref.studio) && typeof ref.research === "string" && ref.research ? [ref.research] : [])))];
+  const [artes, trabalhos] = await Promise.all([
+    idsStudio.length ? db.studioArtifact.findMany({ where: { id: { in: idsStudio } } }).catch(() => []) : [],
+    idsPesquisa.length ? db.researchWork.findMany({ where: { id: { in: idsPesquisa } } }).catch(() => []) : [],
+  ]);
+  const arte = new Map(artes.map((x) => [x.id, x])), trabalho = new Map(trabalhos.map((x) => [x.id, x]));
   const out = new Map<string, Apontado>();
-  for (const a of arquivos) {
-    const ref = (a.ref && typeof a.ref === "object" ? a.ref : {}) as Obj;
+  for (const { a, ref } of refs) {
     if (typeof ref.studio === "string" && ref.studio) {
-      const art = await db.studioArtifact.findUnique({ where: { id: ref.studio } }).catch(() => null);
+      const art = arte.get(ref.studio);
       if (art && art.ownerId === a.autorId) out.set(a.id, { studio: { meta: art.meta, storageRef: art.storageRef, status: art.status, title: art.title, kind: art.kind } });
     } else if (typeof ref.research === "string" && ref.research) {
-      const w = await db.researchWork.findUnique({ where: { id: ref.research } }).catch(() => null);
+      const w = trabalho.get(ref.research);
       if (w && w.userId === a.autorId) out.set(a.id, { research: { titulo: w.title ?? "", secoes: secoesDe(w.secoes), workType: w.workType ?? null } });
     }
   }
@@ -92,7 +108,7 @@ export async function estadoDoEstudo(db: RevisaoDb, estudoId: string, userId: st
   const r = await papelNoEstudo(db, estudoId, userId);
   if (!r || !podeLer(r.papel)) return null;
   const b = await lerBase(db, r.estudo);
-  const academico = gravadoAcademico(r.estudo) || ehAcademico(b.apontados, b.arquivos);
+  const academico = gravadoAcademico(r.estudo) || ehAcademico(b.apontados);
   return { estados: b.estados, academico, pronto: prontoPraPublicar(b.estados, academico), curso: await cursoDe(db, estudoId) };
 }
 
@@ -131,7 +147,7 @@ export async function revisarEstudo(
   const b = await lerBase(db, r.estudo);
 
   // acadêmico pegajoso: o gravado, o que o dono marcou e o que o TCC/artigo força; nunca volta a false
-  const academico = gravadoAcademico(r.estudo) || e.academico === true || ehAcademico(b.apontados, b.arquivos);
+  const academico = gravadoAcademico(r.estudo) || e.academico === true || ehAcademico(b.apontados);
   if (academico && !gravadoAcademico(r.estudo)) await db.estudo.update({ where: { id: estudoId }, data: { academico: true } });
 
   const todas = [...b.estados.keys()];

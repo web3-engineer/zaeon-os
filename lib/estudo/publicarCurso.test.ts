@@ -46,11 +46,12 @@ function fake(o: Opts = {}) {
     estudoArquivo: { findMany: async () => arquivos, deleteMany: async () => { arquivos.splice(0); } },
     conversation: { updateMany: async () => undefined },
     conviteEstudo: { deleteMany: async () => undefined },
-    studioArtifact: { findUnique: async ({ where }: any) => (o.artefatos ?? []).find((a) => a.id === where.id) ?? null },
+    studioArtifact: { findMany: async ({ where }: any) => (o.artefatos ?? []).filter((a) => where.id.in.includes(a.id)) },
     researchWork: {
-      findUnique: async ({ where }: any) => {
+      // cada leitura dos apontados (estado, depois a cópia) é um findMany: o contador marca a leitura
+      findMany: async ({ where }: any) => {
         const lista = typeof o.trabalhos === "function" ? o.trabalhos(nTrab++) : o.trabalhos ?? [];
-        return lista.find((a: any) => a.id === where.id) ?? null;
+        return lista.filter((a: any) => where.id.in.includes(a.id));
       },
     },
     estudoRevisao: { findMany: async () => revisoes, upsert: async () => undefined },
@@ -172,7 +173,7 @@ describe("publicarCurso", () => {
     // editado antes de tudo: a lição já volta a pendente
     const g = fake({ arquivos, trabalhos: () => t0 });
     await g.aprovar("l1", "l2");
-    (g.db as any).researchWork.findUnique = async () => t1[0];
+    (g.db as any).researchWork.findMany = async () => t1;
     expect(await publicarCurso(g.db, "e1", "dono", E, deps())).toEqual({ ok: false, motivo: "pendentes" });
   });
 

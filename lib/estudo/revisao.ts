@@ -164,13 +164,14 @@ export function prontoPraPublicar(estados: Map<string, EstadoLicao>, academico: 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const ACADEMICOS = new Set(["tcc", "artigo", "monografia", "dissertacao"]);
 
-export function ehAcademico(apontados: Map<string, Apontado>, arquivos: ArquivoRow[]): boolean {
+/**
+ * Acadêmico = algum trabalho da pesquisa apontado é tcc | artigo | monografia | dissertação (pelo workType, sem
+ * acento, minúsculo). Ser documento da pesquisa sozinho não conta: o salvar guarda todo trabalho assim.
+ */
+export function ehAcademico(apontados: Map<string, Apontado>): boolean {
   for (const a of apontados.values()) {
     const w = a.research?.workType;
     if (w && ACADEMICOS.has(semAcento(w))) return true;
   }
-  return arquivos.some((a) => {
-    const ref = a.ref as { research?: unknown } | null;
-    return a.tipo === "documento" && !!ref?.research;
-  });
+  return false;
 }

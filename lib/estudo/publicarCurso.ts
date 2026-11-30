@@ -119,7 +119,7 @@ export async function publicarCurso(
   // a mesma leitura do apontado serve pro hash e pra cópia (guarda a linha do artefato pra ter o id e o mime)
   const leitor = {
     researchWork: db.researchWork,
-    studioArtifact: { findUnique: async (a: { where: { id: string } }) => { const x = await db.studioArtifact.findUnique(a); if (x) artes.set(x.id, x); return x; } },
+    studioArtifact: { findMany: async (a: { where: { id: { in: string[] } } }) => { const xs = await db.studioArtifact.findMany(a); for (const x of xs) artes.set(x.id, x); return xs; } },
   } as unknown as RevisaoDb;
   const apontados = await apontadosDoEstudo(leitor, arquivos);
   const revisoes = await db.estudoRevisao.findMany({ where: { estudoId } });
