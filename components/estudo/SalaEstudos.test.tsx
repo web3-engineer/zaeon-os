@@ -95,7 +95,7 @@ describe("SalaEstudos — a lista", () => {
     const chamadas = servidor({ convites: [{ id: "c1", estudoId: "e9", papel: "editor", titulo: "Histologia", deNome: "Bia" }, { id: "c2", estudoId: "e8", papel: "leitor", titulo: "Genética", deNome: "Caio" }] });
     render(<SalaEstudos />);
     const convites = await screen.findByRole("region", { name: "Convites" });
-    expect(within(convites).getByText(/Bia convidou você para "Histologia"/)).toBeTruthy();
+    expect(within(convites).getByText(/Bia convidou você para “Histologia”/)).toBeTruthy();
     fireEvent.click(within(convites).getByRole("button", { name: "Recusar o convite para Genética" }));
     await waitFor(() => expect(chamadas.find((c) => c.url === "/api/estudo/convites/c2")?.corpo).toEqual({ aceitar: false }));
     await waitFor(() => expect(within(convites).queryByText(/Genética/)).toBeNull());
@@ -250,7 +250,7 @@ describe("SalaEstudos — erros com um estudo aberto (a lista mora na sidebar)",
     const slot = await abrirComSidebar();
     fireEvent.click(within(slot).getByRole("button", { name: "Aceitar o convite para Histologia" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Não consegui responder o convite agora. Tente de novo.");
-    expect(within(slot).getByText(/Bia convidou você para "Histologia"/)).toBeTruthy();
+    expect(within(slot).getByText(/Bia convidou você para “Histologia”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fechar o aviso" }));
     expect(screen.queryByRole("alert")).toBeNull();
     slot.remove();

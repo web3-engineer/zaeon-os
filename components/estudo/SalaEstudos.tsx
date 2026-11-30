@@ -264,7 +264,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
           {convites.map((c) => (
             <div key={c.id} className="px-1 py-1">
               <p className="text-[12.5px] leading-snug">
-                {c.deNome || "Alguém"} convidou você para "{c.titulo || "um estudo"}"{" "}
+                {c.deNome || "Alguém"} convidou você para “{c.titulo || "um estudo"}”{" "}
                 <span style={{ color: suave }}>({c.papel === "leitor" ? "só leitura" : "editar"})</span>
               </p>
               <div className="mt-1 flex gap-1.5">
