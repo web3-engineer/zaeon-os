@@ -334,8 +334,10 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
         <div className="relative h-full">
             {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos boardInicialId={boardDoLink.id} convite={boardDoLink.convite} />}
             {blueprintUiOn() && (
-                <div className="absolute bottom-3 left-1/2 z-[95] flex -translate-x-1/2 gap-2">
-                    <button type="button" onClick={() => { setPranchaAntiga(false); setCadernoAberto(false); }} className="rounded-full border border-sky-300/30 bg-[#05162a]/85 px-3 py-1 font-mono text-[10.5px] tracking-wide text-sky-100/80 backdrop-blur hover:text-white">← blueprints</button>
+                // num CANTO (esquerdo no celular, direito no computador, onde a legenda do board fica à esquerda):
+                // no meio do rodapé ele ficava em cima do zoom do board e do texto dos cards (#896)
+                <div className="absolute bottom-3 left-3 z-[95] flex gap-2 lg:left-auto lg:right-3">
+                    <button type="button" onClick={() => { setPranchaAntiga(false); setCadernoAberto(false); }} className="min-h-[36px] rounded-full border border-sky-300/35 bg-[#05162a]/90 px-3.5 py-1.5 font-mono text-[12px] tracking-wide text-sky-100/90 backdrop-blur hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">← blueprints</button>
                 </div>
             )}
         </div>

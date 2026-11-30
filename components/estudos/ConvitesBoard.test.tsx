@@ -15,7 +15,7 @@ describe("convites do board", () => {
       return tentativas === 1 ? { ok: false } : { ok: true, json: async () => ({ convites: [] }) };
     }));
     render(<ConvitesBoard boardId="meu" dono={false} abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/ }));
+    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
     expect(await screen.findByText("Não foi possível carregar os convites.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("Nenhum convite pendente.")).toBeTruthy();
@@ -25,7 +25,7 @@ describe("convites do board", () => {
       ? { ok: true, json: async () => ({ convites: [] }) }
       : { ok: true, json: async () => ({ pessoas: [] }) }));
     render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/ }));
+    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Pessoa inexistente" } });
     expect(await screen.findByText("Nenhuma pessoa encontrada." )).toBeTruthy();
   });
@@ -34,7 +34,7 @@ describe("convites do board", () => {
       ? { ok: true, json: async () => ({ convites: [] }) }
       : { ok: false }));
     render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/ }));
+    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
     expect(await screen.findByText("Não foi possível buscar pessoas. Tente novamente." )).toBeTruthy();
   });
@@ -47,7 +47,7 @@ describe("convites do board", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/ }));
+    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
     fireEvent.change(screen.getByLabelText("Permissão"), { target: { value: "leitor" } });
     fireEvent.click(await screen.findByRole("button", { name: /Ana Silva/ }));
@@ -64,7 +64,7 @@ describe("convites do board", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     render(<ConvitesBoard boardId="meu" dono={false} abrir={abrir} />);
-    fireEvent.click(await screen.findByRole("button", { name: /pessoas/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /pessoas/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Aceitar" }));
     await waitFor(() => expect(abrir).toHaveBeenCalledWith("b"));
     expect(JSON.parse(fetcher.mock.calls[1]![1]!.body as string)).toEqual({ aceitar: true });
