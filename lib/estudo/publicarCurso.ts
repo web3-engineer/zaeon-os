@@ -1,0 +1,210 @@
+/**
+ * lib/estudo/publicarCurso — o dono publica o estudo revisado como CURSO: uma cópia CONGELADA das lições aprovadas e dos
+ * arquivos delas (db e storage injetados). Quem comprou nunca lê do dono: o texto, o trabalho da pesquisa (markdown) e o
+ * JSON do Studio vão pro `CursoEstudoArquivo`; o binário do Studio (e as narrações dos beats da aula) é copiado pra um id
+ * do curso. Versões em duas fases: grava todos os arquivos da versão nova e SÓ depois sobe a `versao` do curso (quem lê
+ * filtra pela versão do curso); erro no meio apaga só a versão nova e o curso fica como estava.
+ */
+import { podeAdministrar } from "@/lib/cartolina/access";
+import type { QuestaoCrua } from "@/lib/mercado/cursoAutor";
+import { validarArvore } from "./arvore";
+import { arquivosDaLicao, hashDaLicao, type Apontado } from "./revisao";
+import { apontadosDoEstudo, estadoDoEstudo, type RevisaoDb } from "./revisaoServer";
+import { papelNoEstudo, type ArquivoRow, type ArtefatoRow } from "./server";
+import type { NoEstudo } from "./tipos";
+
+export const PRECOS_CURSO = [5, 9, 14, 20] as const;
+export const LIMITE_PUBLICAR = { titulo: 120, resumo: 280, estudo: 6_000, slug: 60 } as const;
+const L = LIMITE_PUBLICAR;
+
+type CursoRow = { id: string; estudoId: string; autorId: string; slug: string; titulo: string; resumo: string; precoUsd: number; arvore: unknown; provas: unknown; versao: number; status: string };
+type CursoArquivoRow = { id: string; cursoId: string; versao: number; noId: string; nome: string; tipo: string; lang: string | null; conteudo: string; ref: unknown; meta: unknown; ordem: number };
+type FiltroVersao = number | { lt: number } | { gt: number };
+
+/** o db de publicar: o da revisão + escrita do curso e dos arquivos copiados */
+export type PublicarDb = Omit<RevisaoDb, "cursoEstudo"> & {
+  cursoEstudo: {
+    findUnique(a: { where: { estudoId: string } }): Promise<CursoRow | null>;
+    create(a: { data: Omit<CursoRow, "id"> }): Promise<CursoRow>;
+    update(a: { where: { id: string }; data: Partial<Omit<CursoRow, "id" | "estudoId" | "autorId" | "slug">> }): Promise<unknown>;
+    delete(a: { where: { id: string } }): Promise<unknown>;
+    updateMany(a: { where: { estudoId: string }; data: { status: "retirado" } }): Promise<unknown>;
+  };
+  cursoEstudoArquivo: {
+    create(a: { data: Omit<CursoArquivoRow, "id"> }): Promise<{ id: string }>;
+    deleteMany(a: { where: { cursoId: string; versao: FiltroVersao } }): Promise<unknown>;
+  };
+};
+
+export type DepsPublicar = {
+  ler: (id: string, ext: string) => Promise<Buffer>;
+  gravar: (id: string, ext: string, b: Buffer) => Promise<unknown>;
+  slug: (titulo: string) => string;
+};
+
+export type ResultadoPublicar =
+  | { ok: true; slug: string; versao: number }
+  | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalido" | "academico" | "pendentes" | "sem_licoes" | "mudou" };
+
+const ALFA = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+/** "Física Quântica!" → "fisica-quantica-x7k2" (título slugificado até 60 + 4 letras aleatórias) */
+export function slugDoCurso(titulo: string): string {
+  const base = String(titulo).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, L.slug).replace(/-+$/, "") || "curso";
+  const b = new Uint8Array(4);
+  globalThis.crypto.getRandomValues(b);
+  return `${base}-${Array.from(b, (x) => ALFA[x % 36]).join("")}`;
+}
+
+const arvoreDe = (x: unknown): NoEstudo[] => { try { return validarArvore(x); } catch { return []; } };
+/** o nó sem o estado da revisão do dono (revisao/problemas), com as pastas dentro */
+const limpo = (n: NoEstudo): NoEstudo => ({ id: n.id, tipo: n.tipo, titulo: n.titulo, filhos: n.filhos.map(limpo) });
+const markdownDa = (r: NonNullable<Apontado["research"]>) => r.secoes.map((s) => `## ${s.titulo}\n\n${s.corpo}`).join("\n\n");
+const TIPOS_TEXTO = new Set(["texto", "diagrama", "codigo", "aula"]);
+const BEAT = /^[\w-]{1,64}$/;
+
+type Copia = { a: ArquivoRow; conteudo: string; meta: Record<string, unknown> | null; ref: { kind: string } | null; art?: ArtefatoRow; pesquisa?: true };
+
+/** o que vai pra cópia de um arquivo (o apontado é o MESMO que entrou no hash) */
+function copiaDe(a: ArquivoRow, ap: Apontado | undefined, art: ArtefatoRow | undefined): Copia {
+  const ref = (a.ref && typeof a.ref === "object" ? a.ref : {}) as { kind?: unknown };
+  const kind = typeof ref.kind === "string" ? { kind: ref.kind } : null;
+  if (ap?.research) return { a, conteudo: markdownDa(ap.research), meta: null, ref: kind, pesquisa: true };
+  if (ap?.studio && art) {
+    const s = ap.studio;
+    return {
+      a, conteudo: a.conteudo ?? "", ref: { kind: s.kind }, art,
+      // `arquivo` é interno (a extensão e o Content-Type do binário copiado): a leitura do curso nunca devolve no JSON
+      meta: { tipo: "studio", kind: s.kind, titulo: s.title, status: s.status, temArquivo: !!s.storageRef, meta: s.meta ?? null, arquivo: { storageRef: s.storageRef, mime: art.mime } },
+    };
+  }
+  return { a, conteudo: a.conteudo ?? "", meta: null, ref: kind };
+}
+
+/** o texto da lição pra `provas[noId].estudo` (forma de LicaoCurada): os arquivos de texto + o markdown da pesquisa */
+function textoDaLicao(copias: Copia[]): string {
+  const partes = copias.filter((c) => c.pesquisa || TIPOS_TEXTO.has(c.a.tipo)).map((c) => c.conteudo.trim()).filter(Boolean);
+  return partes.join("\n\n").slice(0, L.estudo);
+}
+
+const P2002 = (e: unknown) => (e as { code?: string })?.code === "P2002";
+
+export async function publicarCurso(
+  db: PublicarDb, estudoId: string, userId: string, e: { titulo: string; resumo: string; precoUsd: number }, deps: DepsPublicar,
+): Promise<ResultadoPublicar> {
+  // 1. só o dono, com título/resumo/preço válidos
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { ok: false, motivo: "nao_existe" };
+  if (!podeAdministrar(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  const titulo = typeof e?.titulo === "string" ? e.titulo.trim() : "";
+  const resumo = typeof e?.resumo === "string" ? e.resumo.trim() : null;
+  if (!titulo || titulo.length > L.titulo || resumo === null || resumo.length > L.resumo) return { ok: false, motivo: "invalido" };
+  if (typeof e.precoUsd !== "number" || !(PRECOS_CURSO as readonly number[]).includes(e.precoUsd)) return { ok: false, motivo: "invalido" };
+
+  // 2. pronto pra publicar (todas aprovadas, ≥ 2, não acadêmico)
+  const s = await estadoDoEstudo(db, estudoId, userId);
+  if (!s) return { ok: false, motivo: "nao_existe" };
+  if (!s.pronto.ok) return { ok: false, motivo: s.pronto.motivo };
+
+  // 3. relê tudo e confere o hash de cada lição: o que vai ser copiado é exatamente o que foi aprovado
+  const estudo = await db.estudo.findUnique({ where: { id: estudoId } });
+  if (!estudo) return { ok: false, motivo: "nao_existe" };
+  const arvore = arvoreDe(estudo.arvore);
+  const arquivos = await db.estudoArquivo.findMany({ where: { estudoId }, orderBy: { createdAt: "asc" } });
+  const artes = new Map<string, ArtefatoRow>();
+  // a mesma leitura do apontado serve pro hash e pra cópia (guarda a linha do artefato pra ter o id e o mime)
+  const leitor = {
+    researchWork: db.researchWork,
+    studioArtifact: { findUnique: async (a: { where: { id: string } }) => { const x = await db.studioArtifact.findUnique(a); if (x) artes.set(x.id, x); return x; } },
+  } as unknown as RevisaoDb;
+  const apontados = await apontadosDoEstudo(leitor, arquivos);
+  const revisoes = await db.estudoRevisao.findMany({ where: { estudoId } });
+
+  const provas: Record<string, { estudo: string; prova: QuestaoCrua[] }> = {};
+  const copias: Copia[] = [];
+  const congelada: NoEstudo[] = [];
+  let mudou = false;
+  for (const m of arvore) {
+    const licoes: NoEstudo[] = [];
+    for (const l of m.filhos) {
+      if (l.tipo !== "licao") continue;
+      const doLicao = arquivosDaLicao(l, arquivos);
+      if (!doLicao.length) continue; // lição sem arquivo sai da cópia
+      const rev = revisoes.find((x) => x.noId === l.id);
+      if (!rev || rev.veredito !== "aprovada" || rev.hash !== hashDaLicao(l, arquivos, apontados) || !s.estados.has(l.id)) { mudou = true; continue; }
+      const cs = doLicao.map((a) => {
+        const ref = (a.ref && typeof a.ref === "object" ? a.ref : {}) as { studio?: unknown };
+        return copiaDe(a, apontados.get(a.id), typeof ref.studio === "string" ? artes.get(ref.studio) : undefined);
+      });
+      copias.push(...cs);
+      provas[l.id] = { estudo: textoDaLicao(cs), prova: Array.isArray(rev.prova) ? (rev.prova as QuestaoCrua[]) : [] };
+      licoes.push(limpo(l));
+    }
+    if (licoes.length) congelada.push({ id: m.id, tipo: m.tipo, titulo: m.titulo, filhos: licoes });
+  }
+  // lição nova/aprovada que sumiu entre as leituras também é mudança
+  if (mudou || Object.keys(provas).length !== s.estados.size) return { ok: false, motivo: "mudou" };
+
+  // 4. o curso: o existente, ou um novo ESCONDIDO (retirado) até os arquivos existirem
+  let curso = await db.cursoEstudo.findUnique({ where: { estudoId } });
+  let novo = false;
+  for (let tentativa = 0; !curso && tentativa < 3; tentativa++) {
+    try {
+      curso = await db.cursoEstudo.create({
+        data: { estudoId, autorId: userId, slug: deps.slug(titulo), titulo, resumo, precoUsd: e.precoUsd, arvore: congelada, provas, versao: 1, status: "retirado" },
+      });
+      novo = true;
+    } catch (err) {
+      if (!P2002(err)) throw err;
+      curso = await db.cursoEstudo.findUnique({ where: { estudoId } }); // outro clique criou; senão, slug repetido: tenta outro
+    }
+  }
+  if (!curso) throw new Error("publicarCurso: não consegui criar o curso");
+  const c = curso;
+  const versao = novo ? 1 : c.versao + 1;
+
+  // 5. fase 1: todos os arquivos da versão nova (com as cópias dos binários)
+  try {
+    if (!novo) await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao: { gt: c.versao } } }); // sobra de uma tentativa que caiu
+    for (const [ordem, x] of copias.entries()) {
+      const row = await db.cursoEstudoArquivo.create({
+        data: { cursoId: c.id, versao, noId: x.a.noId, nome: x.a.nome, tipo: x.a.tipo, lang: x.a.lang, conteudo: x.conteudo, ref: x.ref, meta: x.meta, ordem },
+      });
+      if (!x.art) continue;
+      const destino = `curso-${c.id}-${row.id}`;
+      if (x.art.storageRef) await deps.gravar(destino, x.art.storageRef, await deps.ler(x.art.id, x.art.storageRef));
+      if (x.art.kind === "aula") {
+        const tempos = (x.art.meta as { tempos?: Record<string, { audio?: unknown }> } | null)?.tempos ?? {};
+        for (const [beat, t] of Object.entries(tempos)) {
+          const ext = t?.audio;
+          if (!BEAT.test(beat) || (ext !== "mp3" && ext !== "wav")) continue;
+          await deps.gravar(`${destino}-${beat}`, ext, await deps.ler(`${x.art.id}-${beat}`, ext));
+        }
+      }
+    }
+    // 6. fase 2: o curso passa a apontar pra versão nova
+    await db.cursoEstudo.update({ where: { id: c.id }, data: { titulo, resumo, precoUsd: e.precoUsd, arvore: congelada, provas, versao, status: "publicado" } });
+  } catch (err) {
+    await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao } }).catch(() => undefined);
+    if (novo) await db.cursoEstudo.delete({ where: { id: c.id } }).catch(() => undefined);
+    throw err;
+  }
+  // as versões antigas já não são lidas por ninguém (falhar aqui só deixa lixo)
+  if (!novo) await db.cursoEstudoArquivo.deleteMany({ where: { cursoId: c.id, versao: { lt: versao } } }).catch(() => undefined);
+
+  // 7. o estudo fica publicado
+  await db.estudo.update({ where: { id: estudoId }, data: { status: "publicado" } });
+  return { ok: true, slug: c.slug, versao };
+}
+
+/** o dono tira o curso da vitrine (quem comprou continua lendo) */
+export async function retirarCurso(db: PublicarDb, estudoId: string, userId: string): Promise<{ ok: true } | { ok: false; motivo: "nao_existe" | "sem_permissao" }> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return { ok: false, motivo: "nao_existe" };
+  if (!podeAdministrar(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  const c = await db.cursoEstudo.findUnique({ where: { estudoId } });
+  if (!c) return { ok: false, motivo: "nao_existe" };
+  await db.cursoEstudo.update({ where: { id: c.id }, data: { status: "retirado" } });
+  return { ok: true };
+}
