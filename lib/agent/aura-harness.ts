@@ -41,6 +41,7 @@ import { graficosDoTurno } from "@/lib/agent/graficosDoTurno";
 import { blocoDeFontes, fontesCitadas, fontesDoTurno } from "@/lib/documento/fontes";
 import { normalizeStudioKind } from "@/lib/agent/tools";
 import type { StructuredAnswer, Source, IntentId, Issue } from "@/lib/agent/contracts";
+import { INTENTS } from "@/lib/agent/contracts";
 import { artefatoDeAprender, pedeAula, pedeEngenhariaReversa, DIRETRIZ_ENGENHARIA_REVERSA } from "@/lib/agent/aprender";
 import { DIRETRIZ_MATEMATICA, pedeGraficoDeDados } from "@/lib/agent/matematica";
 import { blocoDoCampoGrafico } from "@/lib/chat/graficoDados";
@@ -50,6 +51,8 @@ import { citaveis, corteEfetivo } from "@/lib/rag/turno";
 import { diretrizDeTamanho, pedeRespostaCurta, semDesenvolvimentoNaoPedido } from "@/lib/agent/tamanho";
 import { diretrizDeEscopo } from "@/lib/agents/escopo";
 import { diretrizLivros, markdownDosLivros, type LivroAchado } from "@/lib/livros/busca";
+import { anexarPedido, diretrizPedido } from "@/lib/pedidos/tool";
+import { temaDoPedido, type CartaoPedido } from "@/lib/pedidos/pedidos";
 import { anexarFontesBase, blocoDaBase } from "@/lib/rag/citar";
 import { fontesConferidas } from "@/lib/agent/fontesConferidas";
 import { blocoDosTrechos } from "@/lib/trechos/bloco";
@@ -204,6 +207,7 @@ export const VOLTAS_POR_INTENT: Readonly<Partial<Record<IntentId, number>>> = {
   conversa: 0,
   duvida_rapida: 0,
   buscar_livro: 1,
+  pedir_estudo: 0,
   explicar_conceito: 2,
   gerar_artefato: 2,
   pesquisar_fontes: 2,
@@ -616,6 +620,8 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
    *  promessa mede — "vou baixar o PDF" é verdade se `baixar_para_base` rodou, e mentira se não. */
   const executadas = new Set<string>();
   let livrosAchados: LivroAchado[] = [];  // book_search (buscar_livro): vai inteiro pro fim do nucleo
+  let pedidoFeito: CartaoPedido | null = null; // pedir_estudo (P2): o cartão vai pro fim do nucleo (do código)
+  let erroPedido: string | null = null;        // …ou o motivo de não ter registrado (limite, tema vago)
   const preamble = preambleBlock(opts); // systemContext + histórico (paridade com o legado)
   const bloco = [blocoDaBase(opts.baseConhecimento), blocoDosTrechos(opts.trechosEmPapel)].filter(Boolean).join("\n\n");
   const base = bloco ? `${bloco}\n\n` : ""; // depois do preâmbulo, antes do "Objetivo:" (reason e draft)
@@ -667,7 +673,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
 
   return {
     async classify(objective, c) {
-      const r = await classify(objective, c);
+      let r = await classify(objective, c);
+      // P2: pedir_estudo só num turno de CANAL (onde a ferramenta existe); fora dele, conversa normal
+      if (r.intent === "pedir_estudo" && !(c as ToolContext).canalId) r = { ...r, intent: "conversa", mode: INTENTS.conversa.mode };
       // `quick` PULA o plan() inteiro (trajectory.ts:244: draft direto). Com um link colado, o
       // caminho rápido jamais leria a página — "resume isso: <url>" tem 3 palavras e cairia em
       // `duvida_rapida`. Sobe um degrau SÓ quando a tool existe e há endereço público de verdade.
@@ -689,6 +697,13 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // quase sempre SOBRE ele. (A busca da intenção continua — "compara esse PDF com o estado da
       // arte" precisa das duas coisas, e cortar a busca aqui seria um palpite de qualidade.)
       const dosAnexos = passosDeAnexo(ctx);
+      // P2 · pedido de estudo: a ferramenta vai PELO CÓDIGO, com o tema tirado da frase (o modelo não precisa escolher)
+      if (st.intent === "pedir_estudo") {
+        const tema = temaDoPedido(st.objective);
+        // sem tema na frase ("faz um pedido de estudo") NÃO grava nada: o rascunho pergunta o que a pessoa quer estudar
+        if (!tema.titulo) { erroPedido = "A pessoa não disse o tema do estudo."; return []; }
+        return [{ tool: "pedir_estudo", args: tema }];
+      }
       if (st.intent === "gerar_artefato") {
         return [...dosAnexos, ...daWeb, { tool: "studio_generate", args: { kind: pickStudioKind(st.objective), topic: st.objective } }];
       }
@@ -752,6 +767,8 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       if (!res.ok) observations.push({ tool: name, code: res.code, error: res.error }); // A1
       if (res.ok) executadas.add(name);                                                // o recibo da ação
       if (res.ok && res.livros?.length) livrosAchados = res.livros;                   // a lista é do código, não do modelo
+      if (res.ok && res.pedido) pedidoFeito = res.pedido;                              // P2: idem o cartão do pedido
+      if (name === "pedir_estudo" && !res.ok) erroPedido = res.error ?? null;
       return res;
     },
 
@@ -877,6 +894,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         'singular, sem "o" nem "do corpo". Não liste se a resposta não falar de nenhuma, e nunca invente.',
         academic + a5,
         ...(st.intent === "buscar_livro" ? [diretrizLivros(livrosAchados)] : []),
+        ...(st.intent === "pedir_estudo" ? [diretrizPedido(pedidoFeito, erroPedido)] : []),
       ].filter(Boolean).join("\n");
       // D3 · 1:1 com o documento. Quando o turno VAI ESCREVER no trabalho (`criar_trabalho` é a
       // intenção cujo contrato exige `work`), as fontes do turno entram com a citação PRONTA — as
@@ -1053,11 +1071,11 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
           intent: st.intent,
         });
         if (gs.length) comBase.graficos = gs;
-        return anexarLivros(comBase, livrosAchados);
+        return anexarPedido(anexarLivros(comBase, livrosAchados), pedidoFeito);
       } catch (e: any) {
         // degradado: núcleo honesto via messageForError (nunca string à mão), laço segue.
         // …mas a lista de livros (se a busca achou) sai mesmo assim: é dado, não depende do modelo
-        return anexarLivros({ nucleo: messageForError(classifyError(String(e?.message ?? e))), rascunhoFalhou: true }, livrosAchados);
+        return anexarPedido(anexarLivros({ nucleo: messageForError(classifyError(String(e?.message ?? e))), rascunhoFalhou: true }, livrosAchados), pedidoFeito);
       }
     },
 

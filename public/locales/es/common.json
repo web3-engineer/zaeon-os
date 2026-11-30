@@ -14,6 +14,9 @@
     "languageTitle": "Idioma: {{name}} — haz clic para cambiar",
     "languageAria": "Idioma actual: {{name}}. Haz clic para cambiar."
   },
+  "mensagens": {
+    "unread": "{{count}} sin leer"
+  },
   "labSidebar": {
     "offline": "Sin conexión: tus conversaciones aparecen cuando vuelva internet.",
     "actions": "Acciones",
@@ -22,6 +25,7 @@
     "research": "Sala de Investigación",
     "projects": "Proyectos",
     "office": "Oficina",
+    "messages": "Mensajes",
     "profile": "Perfil",
     "layout": "Diseño",
     "focus": "Enfoque",
@@ -1075,6 +1079,7 @@
     "navigation": "Vistas del Marketplace",
     "explore": "Explorar",
     "connected": "Conectados",
+    "requests": "Solicitudes",
     "search": "Buscar en el Marketplace",
     "categories": "Categorías",
     "emptyConnected": "Ningún elemento conectado coincide con la búsqueda.",

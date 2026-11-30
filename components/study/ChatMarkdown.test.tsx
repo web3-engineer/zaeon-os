@@ -83,3 +83,17 @@ describe("ChatMarkdown — bloco de código (#634)", () => {
     expect(escrever).toHaveBeenCalledWith("let a = 1;");
   });
 });
+
+describe("ChatMarkdown — pedido de estudo (P2)", () => {
+  const C = { slug: "solana-basico", titulo: "Solana básico", descricao: "", nicho: "", status: "aberto", apoios: 1, autor: "Ana", quest: null };
+  it("bloco ```pedido-estudo vira o cartão do pedido", () => {
+    const { getByText, container } = render(<ChatMarkdown text={"Anotei.\n\n```pedido-estudo\n" + JSON.stringify(C) + "\n```"} />);
+    expect(getByText("Solana básico")).toBeTruthy();
+    expect(container.querySelector('a[href="/research-lab?tab=sala-de-estudos&aba=marketplace&pedido=solana-basico"]')).not.toBeNull();
+  });
+  it("bloco forjado (slug inválido) fica como código, sem cartão nem link", () => {
+    const { container } = render(<ChatMarkdown text={"```pedido-estudo\n" + JSON.stringify({ ...C, slug: "../x" }) + "\n```"} />);
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("../x");
+  });
+});

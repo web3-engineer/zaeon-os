@@ -22,6 +22,12 @@ import { dispararTurnos, depsReais } from "@/lib/canal/queue";
 import { pedidoDeChore } from "@/lib/chore/triagem";
 import { saidasDaMensagem, textoDespedida, textoSaiu, textoVoltou, agentesDepois } from "@/lib/canal/dispensa";
 import { atualizarAgentes, type DbAtomico } from "@/lib/canal/atomico";
+import { respostaNoDmAgente } from "@/lib/mensagens/dmAgente";
+import { publicacaoOn } from "@/lib/publicacao/ligada";
+import { exameAberto, responderExame, type DbResponder } from "@/lib/publicacao/responder";
+import { falarComoAgente, type DbFala } from "@/lib/canal/falarComoAgente";
+import { genReal } from "@/lib/publicacao/exame";
+import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 
 export const MAX_TEXTO = 4000;
@@ -79,9 +85,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   // #551: entre TODAS da conversa ("vocês duas podem ir"); despedida de quem nem estava é ignorada
   const naConversa = comPessoa ? [] : [...new Set([...(canal.agentes ?? []), ...(resolvido.implicito ? alvos : [])])]
     .filter((k) => disponiveis.includes(k) && !estaForaDaConversa(historico, k));
-  const { dispensadas, respondem, chamados } = saidasDaMensagem(texto, { alvos, naConversa, agentes, humanos, recencia });
+  const saidas = saidasDaMensagem(texto, { alvos, naConversa, agentes, humanos, recencia });
   // #440: chamada com @ depois de ter saído → entra a linha "Zenita voltou para a conversa"
-  const voltando = chamadas.filter((k) => respondem.includes(k) && estaForaDaConversa(historico, k));
+  const base = { ...saidas, voltando: chamadas.filter((k) => saidas.respondem.includes(k) && estaForaDaConversa(historico, k)) };
+  // Mensagens (P1): na conversa 1:1 com um agente, só ele responde — sem dispensa, sem @ de outro (lib/mensagens/dmAgente)
+  const dmAgente = canal.dmAgente ?? null;
+  const { dispensadas, respondem, chamados, voltando } = dmAgente ? respostaNoDmAgente(dmAgente, disponiveis) : base;
 
   const row = await prisma.canalMensagem.create({ data: { canalId: canal.id, autorTipo: "humano", autorId: u.id, texto, mencoes } });
   // agente convocado passa a "estar" no canal (aparece na barra pra todo mundo); #440: a dispensada SAI da barra
@@ -96,6 +105,17 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   };
   await publicarPusher(canal.id, EV_MENSAGEM, wire);
 
+  // P4: exame do Examiner aberto nesta conversa → a mensagem é a RESPOSTA da pergunta da vez (lib/publicacao/responder):
+  // vai pro corretor, não pro harness. Sem exame, o caminho normal do P1.
+  if (dmAgente === "examiner" && publicacaoOn()) {
+    const exame = await exameAberto(prisma as unknown as DbResponder, canal.id, u.id);
+    if (exame) {
+      const falar = (t: string) => falarComoAgente(prisma as unknown as DbFala, publicarPusher, { canalId: canal.id, agentKey: "examiner", nome: "Examiner", avatar: null, texto: t });
+      await responderExame(prisma as unknown as DbResponder, { exame, texto }, { gen: genReal, falar, aoAprovar: aoAprovarExame });
+      return NextResponse.json({ ok: true, mensagem: wire, turnos: [], agentesNoCanal }, { status: 201 });
+    }
+  }
+
   // #440/#443: chamada com @ depois de ter saído → "Zenita voltou para a conversa". ANTES da chore: o pedido de
   // tarefa ("@zenita resume <link>") retorna logo abaixo e ficava sem a linha.
   for (const k of voltando) {
@@ -108,7 +128,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   }
 
   // Chore em vez de turno: 1 por mensagem, do 1º agente mencionado, na thread desta mensagem.
-  const pedido = mencoes.length && choresLigadas() ? pedidoDeChore(texto) : null;
+  const pedido = mencoes.length && choresLigadas() && !dmAgente ? pedidoDeChore(texto) : null;
   if (pedido) {
     const { dispararChore } = await import("@/lib/queue/chores");
     const r = await criarDoPedido(prisma as any, { tipo: pedido.tipo, alvo: { url: pedido.url }, agentKey: mencoes[0], canalId: canal.id, parentId: row.id, requesterId: u.id });

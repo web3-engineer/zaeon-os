@@ -1,0 +1,36 @@
+[package]
+name = "zaeon_mercado"
+version = "0.1.0"
+description = "Marketplace da Zaeon: compra de curso (90% autor / 10% tesouro) e de item (100% tesouro), com recibo on-chain"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "zaeon_mercado"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+custom-heap = []
+custom-panic = []
+anchor-debug = []
+
+[dependencies]
+anchor-lang = "0.32.1"
+
+[dev-dependencies]
+litesvm = "0.9"
+sha2 = "0.10"
+solana-keypair = "3.1"
+solana-signer = "3.0"
+solana-transaction = "3.0"
+solana-message = "3.0"
+solana-instruction = "3.1"
+solana-address = { version = "2.7", features = ["curve25519", "decode"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

@@ -14,6 +14,8 @@ import { pedeImagem } from "@/lib/agent/pedeImagem";
 /** gráfico de função/geometria OU de dados (#749): sai no texto como ```grafico, nunca como imagem gerada */
 const pedeGraficoNoTexto = (s: string) => pedeGraficoMatematico(s) || pedeGraficoDeDados(s);
 import { pedeLivro } from "@/lib/livros/busca";
+import { pedeEstudo } from "@/lib/pedidos/pedidos";
+import { pedidosOn } from "@/lib/pedidos/flags";
 import { pedePecaJuridica } from "@/lib/documento/pecaJuridica";
 import {
   INTENTS,
@@ -133,6 +135,8 @@ export function classifyHeuristic(objective: string, ctx: CtxRoteador): RouterRe
   if (pedeAula(t)) return decide("gerar_artefato");
   // 0.4) achar um LIVRO (PDF/link/onde ler) — antes de "fontes": "me manda o pdf do livro X" não é bibliografia
   if (pedeLivro(objective)) return decide("buscar_livro");
+  // 0.45) P2 · PEDIDO DE ESTUDO novo ("quero pedir um estudo sobre X") — só com a ferramenta ligada
+  if (pedidosOn() && pedeEstudo(objective)) return decide("pedir_estudo");
   // 0.5) gráfico de FUNÇÃO / figura de geometria — sai no texto como ```grafico, NÃO como imagem gerada
   if (pedeGraficoNoTexto(objective)) return decide("explicar_conceito");
   // 0.6) #756 · pedido de IMAGEM/ilustração → artefato (o pickStudioKind escolhe "image")
@@ -182,11 +186,13 @@ function resultadoDe(cand: IntentId, text: string, ctx: CtxRoteador, kindDoModel
   // Pedido explícito de aula manda mais que o palpite (que às vezes lê "aula" como trabalho escrito).
   // Gráfico de função/geometria manda mais que o palpite (que lê "gráfico" como artefato de imagem).
   const nt = norm(text);
+  // P2: a intenção pedir_estudo só existe com a ferramenta ligada (o kNN/modelo podem votar nela de qualquer jeito)
+  if (cand === "pedir_estudo" && !pedidosOn()) cand = "conversa";
   // "agora outro sobre Y" com trabalho na conversa manda mais que o palpite (que lê como conversa).
   const outro = pedeOutroTrabalho(nt, ctx);
   // #873: pedido de peça jurídica pronta manda mais que o palpite (o modelo lia "faz uma petição" como explicação)
   const peca = pedePecaJuridica(text);
-  const intent: IntentId = pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
+  const intent: IntentId = pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
   const kind =
     intent === "criar_trabalho"
       ? peca ? "peca" : normalizeKind(typeof kindDoModelo === "string" ? kindDoModelo : undefined) ?? workKindFrom(nt) ?? (outro ? ctx.trabalhos?.kind : undefined) ?? "artigo"

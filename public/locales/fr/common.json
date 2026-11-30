@@ -14,6 +14,9 @@
     "languageTitle": "Langue : {{name}} — cliquez pour changer",
     "languageAria": "Langue actuelle : {{name}}. Cliquez pour changer."
   },
+  "mensagens": {
+    "unread": "{{count}} non lus"
+  },
   "labSidebar": {
     "offline": "Pas de connexion : vos conversations s'afficheront au retour d'internet.",
     "actions": "Actions",
@@ -22,6 +25,7 @@
     "research": "Salle de recherche",
     "projects": "Projets",
     "office": "Bureau",
+    "messages": "Messages",
     "profile": "Profil",
     "layout": "Disposition",
     "focus": "Focus",
@@ -1075,6 +1079,7 @@
     "navigation": "Vues du Marketplace",
     "explore": "Explorer",
     "connected": "Connectés",
+    "requests": "Demandes",
     "search": "Rechercher dans le Marketplace",
     "categories": "Catégories",
     "emptyConnected": "Aucun élément connecté ne correspond à la recherche.",

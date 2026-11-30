@@ -47,6 +47,7 @@ import { useNotificacoesSO } from "./useNotificacoesSO";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
+import { useMarcarLidaNoEscritorio } from "@/lib/mensagens/useMarcarLidaNoEscritorio";
 
 type Canal = { id: string; titulo: string; acesso: string; ownerId: string; membros: string[]; agentes: string[]; cartolinaId: string | null; souDono: boolean; dmCom?: string | null };
 type Convites = { recebidos: ConviteVista[]; enviados: ConviteVista[]; contatos: ConviteVista[]; historico: HistoricoSino[]; sino: EstadoSino };
@@ -327,6 +328,8 @@ export default function CoworkingCanal({ agenteInicial = null }: { agenteInicial
   const totalNaoLidas = useMemo(() => Object.values(naoLidas).reduce((a, b) => a + b, 0), [naoLidas]);
   useEffect(() => { badgeTitulo(totalNaoLidas); }, [totalNaoLidas, badgeTitulo]);
   useEffect(() => { if (visivel && ativoId) setNaoLidas((n) => (n[ativoId] ? { ...n, [ativoId]: 0 } : n)); }, [visivel, ativoId]);
+  // Mensagens (P1): o que foi lido aqui também conta como lido nas Mensagens (cursor de leitura; 404 = flag desligada)
+  useMarcarLidaNoEscritorio(ativoId, visivel, det?.mensagens.length ?? 0);
 
   // ─── realtime: um Pusher; assina TODOS os meus canais (não-lidas) + presença do ativo ───
   const pusherRef = useRef<PusherClient | null>(null);
@@ -944,7 +947,8 @@ const hora = (iso: string) => { try { return new Date(iso).toLocaleTimeString("p
 
 /** o texto do agente antes do markdown: negrito VAZIO ("****") some e o negrito-itálico (***x***) vira negrito — nada de
  *  asteriscos soltos na conversa */
-export const limparMarkdownDoAgente = (t: string) => t.replace(/\*{3}([^*\n]+?)\*{3}/g, "**$1**").replace(/\*{4,}/g, "");
+export { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
+import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
 
 /** Bolha: humano e agente com o MESMO vidro; identidade = avatar + nome. @mentions em destaque. */
 function Bolha({ m, minha, aliases }: { m: MensagemWire; minha: boolean; aliases: Map<string, string> }) {

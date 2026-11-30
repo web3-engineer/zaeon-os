@@ -8,6 +8,7 @@
  * liquidação on-chain ainda é "em breve" (MOEDA.ativa=false): nada cobra ninguém nem envia pra carteira externa.
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import SeloAutor from "./SeloAutor";
 import type { ItemVitrine } from "@/lib/estudos/vitrine";
 import { NOME_PARTE, VALORES_APOIO, pctApoio, solFmt, type Apoio, type Parte } from "@/lib/estudos/pesquisas";
 import { nichoDe, publicadorDe, validadoresDe } from "@/lib/estudos/detalhes";
@@ -76,6 +77,7 @@ export default function PesquisaAberta({ item, cor, onFechar }: { item: ItemVitr
                         <div className="vpa-quem">
                             <span className="vpa-foto">{pub.inicial}</span>
                             <span>{pub.nome}{pub.verificada && <span className="vpa-vf" title="conta verificada"> ◆</span>}</span>
+                            {item.selos.autorVerificado && <><span className="vpa-sep">·</span><SeloAutor trilha={item.selos.autorVerificado} slug={item.pasta?.slug} /></>}
                             {validadores != null && <><span className="vpa-sep">·</span><span>{validadores.toLocaleString("pt-BR")} validadores</span></>}
                             {!!item.tags.length && <><span className="vpa-sep">·</span><span className="vpa-tags">{item.tags.slice(0, 4).join(" · ")}</span></>}
                         </div>

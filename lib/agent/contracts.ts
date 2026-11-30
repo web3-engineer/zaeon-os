@@ -159,7 +159,7 @@ export type StructuredAnswer = {
 export type CriticLevel = "off" | "leve" | "full";
 export type IntentId =
   | "conversa" | "duvida_rapida" | "explicar_conceito" | "gerar_artefato"
-  | "criar_trabalho" | "pesquisar_fontes" | "revisar" | "buscar_livro";
+  | "criar_trabalho" | "pesquisar_fontes" | "revisar" | "buscar_livro" | "pedir_estudo";
 
 export type IntentSpec = {
   id: IntentId;
@@ -200,6 +200,8 @@ export const INTENTS: Record<IntentId, IntentSpec> = {
   pesquisar_fontes:  { id: "pesquisar_fontes",  mode: "elaborated", tools: ["literature_search", "web_search"],                                                         critic: "leve", required: ["nucleo", "sources"], reviseThreshold: 6, maxRevisions: 1 },
   // achar UM LIVRO e entregar o caminho legal até ele (lib/livros): 1 busca, sem crítico — a lista sai do código, não do modelo
   buscar_livro:      { id: "buscar_livro",      mode: "elaborated", tools: ["book_search"],                                                               critic: "off",  required: ["nucleo"] },
+  // P2 · pedido de estudo: o PLANO chama a ferramenta (pelo código, não pelo cardápio) — lib/pedidos
+  pedir_estudo:      { id: "pedir_estudo",      mode: "elaborated", tools: ["pedir_estudo"],                                                              critic: "off",  required: ["nucleo"] },
   revisar:           { id: "revisar",           mode: "research",   tools: ["memory_search"],                                                             critic: "full", required: ["nucleo", "evidencia"] },
 };
 

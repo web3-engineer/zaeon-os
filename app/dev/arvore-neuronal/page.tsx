@@ -38,6 +38,8 @@ export default function Page({ searchParams }: { searchParams: { curso?: string;
   }
   const esq = resolverEsqueleto((searchParams?.curso || "pomodoro").trim());
   if (!esq) return <div className="p-6 text-white">curso não encontrado</div>;
+  // P3: curso-TRILHA nunca na prévia — ela passaria o gabarito (correta/aceitas) pro navegador
+  if (esq.quest) notFound();
   const curso = montarCursoEsqueleto(esq);
   const curado = conteudoCuradoDoCurso(esq);
   if (curado) curso.arvore = curado.arvore;

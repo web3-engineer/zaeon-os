@@ -10,6 +10,8 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ItemVitrine } from "@/lib/estudos/vitrine";
+import SeloAutor from "./SeloAutor";
+import BotaoCursoDoEstudo from "@/components/mercado/BotaoCursoDoEstudo";
 import { COR_PARTE, NOME_PARTE, arquivoDaParte, tamanhoParte, type Parte } from "@/lib/estudos/pesquisas";
 import { nichoDe, publicadorDe, validadoresDe } from "@/lib/estudos/detalhes";
 import "./vitrine-pasta.css";
@@ -23,7 +25,7 @@ function baixar(nome: string, texto: string) {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function PastaPesquisa({ item, cor, onFechar }: { item: ItemVitrine; cor: string; onFechar: () => void }) {
+export default function PastaPesquisa({ item, cor, onFechar, mercado = false }: { item: ItemVitrine; cor: string; onFechar: () => void; /** marketplace na devnet ligado */ mercado?: boolean }) {
     const pasta = item.pasta!;
     const [aberta, setAberta] = useState(false);
     const [lendo, setLendo] = useState<number | null>(null);
@@ -82,6 +84,8 @@ export default function PastaPesquisa({ item, cor, onFechar }: { item: ItemVitri
                         {pub.avatarUrl ? <img src={pub.avatarUrl} alt="" /> : pub.inicial}
                     </span>
                     <span>{pub.nome}{pub.verificada && <span className="vp-vf" title="conta verificada"> ◆</span>}</span>
+                    {item.selos.autorVerificado && <><span className="vp-sep">·</span><SeloAutor trilha={item.selos.autorVerificado} slug={item.pasta?.slug} /></>}
+                    {mercado && item.selos.autorVerificado && item.pasta?.slug && <><span className="vp-sep">·</span><BotaoCursoDoEstudo pesquisaSlug={item.pasta.slug} ligado /></>}
                     <span className="vp-sep">·</span>
                     <span>{n} {n === 1 ? "parte" : "partes"}</span>
                     {validadores != null && <><span className="vp-sep">·</span><span>{validadores.toLocaleString("pt-BR")} validadores</span></>}

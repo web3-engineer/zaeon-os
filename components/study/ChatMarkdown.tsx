@@ -6,6 +6,8 @@ import GraficoFuncao from "@/components/chat/GraficoFuncao";
 import GraficoDados from "@/components/chat/GraficoDados";
 import { ehGraficoDeDados } from "@/lib/chat/graficoDados";
 import BlocoCodigo from "@/components/chat/BlocoCodigo";
+import CartaoPedido from "@/components/pedidos/CartaoPedido";
+import { cartaoDoBloco } from "@/lib/pedidos/bloco";
 import GeometriaDinamica from "@/components/chat/GeometriaDinamica";
 import PassosMatematica from "@/components/chat/PassosMatematica";
 import DiagramaMermaid from "@/components/chat/DiagramaMermaid";
@@ -88,6 +90,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
       {pedacos.map((b, i) =>
         b.tipo === "formula" ? <Formula key={i} latex={b.conteudo} display />
         : b.tipo === "grafico" ? (ehGraficoDeDados(b.conteudo) ? <GraficoDados key={i} json={b.conteudo} /> : <GraficoFuncao key={i} json={b.conteudo} />)
+        : b.tipo === "codigo" && cartaoDoBloco(b.lang ?? "", b.conteudo) ? <CartaoPedido key={i} c={cartaoDoBloco(b.lang ?? "", b.conteudo)!} />
         : b.tipo === "codigo" && figuraDoBloco(b.lang, b.conteudo) ? desenhar(figuraDoBloco(b.lang, b.conteudo)!, b.conteudo, i)
         : b.tipo === "codigo" ? <BlocoCodigo key={i} codigo={b.conteudo} lang={b.lang} />
         : <MarkdownDeLinhas key={i} text={b.conteudo.replace(/^\n|\n$/g, "")} />,

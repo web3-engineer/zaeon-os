@@ -2,6 +2,7 @@
 import { expect, it, vi } from "vitest";
 import { readdirSync } from "node:fs";
 import { CATALOGO_CURSOS } from "./cursosCatalogo";
+import { QUESTS_ESQUELETOS } from "./catalogoQuests";
 import { montarArquivo } from "./tutorialArquivo";
 import { arquivosDoProjeto } from "./projetoDoCurso";
 import { projetoCuradoDoCurso } from "./projetosCurados";
@@ -28,8 +29,9 @@ it("publica uma calculadora que carrega todos os arquivos e executa o fluxo do f
 });
 
 
+// P3: os cursos-TRILHA (lib/forja/catalogoQuests) provam com perguntas corrigidas no servidor — não têm projeto de código
 const cursos = [
-  ...Object.keys(CATALOGO_CURSOS),
+  ...Object.keys(CATALOGO_CURSOS).filter((id) => !QUESTS_ESQUELETOS.some((q) => q.id === id)),
   ...readdirSync(".claude/skills", { withFileTypes: true })
     .filter((pasta) => pasta.isDirectory() && readdirSync(`.claude/skills/${pasta.name}`).includes("curso.json"))
     .map((pasta) => pasta.name),

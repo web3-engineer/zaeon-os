@@ -7,6 +7,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
 import { prisma } from "@/src/lib/prisma";
 import { escritorioCowork } from "@/lib/canal/flags";
+import { mensagensOn } from "@/lib/mensagens/flags";
 import { rosterComMentores, mergeProfiles, publicView, type AgentView } from "@/lib/agents/roster";
 import type { MensagemWire } from "@/lib/canal/realtime";
 import { agentesDasSalas } from "@/lib/canal/agentesSalas";
@@ -26,9 +27,10 @@ export async function sessaoUsuario(): Promise<Usuario | null> {
   return u ? { ...u, email, sessionRole: (session?.user as { role?: string } | undefined)?.role ?? null } : null;
 }
 
-/** 404 quando a flag está desligada (merge não muda nada até ligar). */
+/** 404 quando a flag está desligada (merge não muda nada até ligar). As Mensagens usam os mesmos canais: qualquer
+ *  uma das duas flags abre as rotas /api/canal. */
 export function exigirFlag(): NextResponse | null {
-  return escritorioCowork() ? null : NextResponse.json({ error: "Not found" }, { status: 404 });
+  return escritorioCowork() || mensagensOn() ? null : NextResponse.json({ error: "Not found" }, { status: 404 });
 }
 
 /** Roster completo (seed + banco + profiles), com `ativo` aplicado. */

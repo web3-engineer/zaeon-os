@@ -44,6 +44,7 @@ const DIMS_BY_INTENT: Record<IntentId, ScholarDim[]> = {
   pesquisar_fontes: ["literatura", "dados_fontes", "citacoes"],
   revisar: ["problema", "metodologia", "analise", "escrita", "citacoes"],
   buscar_livro: [],
+  pedir_estudo: [],
 };
 
 // Intenções cuja resposta PRECISA de lastro em fonte (base do `sem_fonte`).

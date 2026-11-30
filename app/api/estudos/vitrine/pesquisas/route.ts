@@ -58,7 +58,9 @@ export async function POST(req: Request) {
     const titulo = String(work.title ?? "").trim().slice(0, LIMITES.titulo) || "Pesquisa sem título";
     const campos = { titulo, resumo: env.resumo, nicho: env.nicho, tags: env.tags, autor: me.name ?? "", partes, status: "pendente", motivo: null };
 
-    const jaExiste = await prisma.pesquisaVitrine.findFirst({ where: { workId: work.id, contaId: me.id }, select: { id: true, skin: true } });
+    const jaExiste = await prisma.pesquisaVitrine.findFirst({ where: { workId: work.id, contaId: me.id }, select: { id: true, skin: true, seloVerificado: true } });
+    // P4: a cópia COM SELO só muda passando pelo Examiner de novo — o caminho sem selo não passa por cima dela
+    if (jaExiste?.seloVerificado) return json({ erro: "ja_verificada" }, 409);
     if (jaExiste) {
         const pesquisa = await prisma.pesquisaVitrine.update({ where: { id: jaExiste.id }, data: { ...campos, skin: jaExiste.skin ?? skinDaVitrine({ tipo: "pesquisa", ...campos }) }, select: { id: true, slug: true, status: true } });
         return json({ pesquisa });
