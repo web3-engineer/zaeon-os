@@ -11,8 +11,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { BookOpen, FileText, HelpCircle, Link2, Minus, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
-import { LARGURA, filhosDe, novoIdCard, posicaoDoFilho, profundidade, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
+import { BookOpen, FileText, HelpCircle, Link2, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { LARGURA, filhosDe, lugarLivre, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
 import ConvitesBoard from "./ConvitesBoard";
@@ -36,10 +36,10 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const [cam, setCam] = useState({ x: 0, y: 0, z: 0.85 });
   const raiz = useRef<HTMLDivElement>(null);
   const centrou = useRef<string | null>(null);
-  useEffect(() => {   // ao abrir um board: enquadra os cards
-    if (!board || centrou.current === board.id || !raiz.current) return;
-    centrou.current = board.id;
-    const r = raiz.current.getBoundingClientRect(), cs = board.cards;
+  /** põe os cards na tela (ao abrir o board e no botão "Ver tudo", #901 item 03) */
+  const enquadrar = useCallback((cs: readonly CardEstudo[]) => {
+    if (!raiz.current) return;
+    const r = raiz.current.getBoundingClientRect();
     if (!cs.length) { setCam({ x: r.width / 2, y: 160, z: 0.85 }); return; }
     if (r.width < 768) {
       const principal = cs.find((c) => c.tipo === "estudo" && !c.pai) ?? cs[0]!;
@@ -50,13 +50,28 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
     const x0 = Math.min(...cs.map((c) => c.x)), x1 = Math.max(...cs.map((c) => c.x + c.w)), y0 = Math.min(...cs.map((c) => c.y));
     const z = Math.max(0.35, Math.min(1, (r.width - 140) / Math.max(1, x1 - x0)));
     setCam({ x: r.width / 2 - ((x0 + x1) / 2) * z, y: 130 - y0 * z, z });
-  }, [board]);
+  }, []);
+  useEffect(() => {   // ao abrir um board: enquadra os cards
+    if (!board || centrou.current === board.id || !raiz.current) return;
+    centrou.current = board.id;
+    enquadrar(board.cards);
+  }, [board, enquadrar]);
   const paraBoard = useCallback((cx: number, cy: number) => { const r = raiz.current!.getBoundingClientRect(); return { x: (cx - r.left - cam.x) / cam.z, y: (cy - r.top - cam.y) / cam.z }; }, [cam]);
 
   // as alturas medidas (pro leque das ramificações e pras linhas)
   const [alturas, setAlturas] = useState<Record<string, number>>({});
   const alturaDe = useCallback((c: CardEstudo) => alturas[c.id] ?? ALTURA_PADRAO, [alturas]);
   const medir = useCallback((id: string, el: HTMLDivElement | null) => { if (!el) return; const h = el.offsetHeight; setAlturas((a) => (Math.abs((a[id] ?? 0) - h) > 1 ? { ...a, [id]: h } : a)); }, []);
+  /** "Ver tudo" (#901 item 03): todos os cards cabem na tela, na largura e na altura, em qualquer tela */
+  const verTudo = () => {
+    const cs = board?.cards ?? [];
+    if (!raiz.current || !cs.length) { enquadrar(cs); return; }
+    const r = raiz.current.getBoundingClientRect(), topo = 76, base = 64;
+    const x0 = Math.min(...cs.map((c) => c.x)), x1 = Math.max(...cs.map((c) => c.x + c.w));
+    const y0 = Math.min(...cs.map((c) => c.y)), y1 = Math.max(...cs.map((c) => c.y + alturaDe(c)));
+    const z = Math.max(0.25, Math.min(1, (r.width - 48) / Math.max(1, x1 - x0), (r.height - topo - base) / Math.max(1, y1 - y0)));
+    setCam({ z, x: r.width / 2 - ((x0 + x1) / 2) * z, y: topo + (r.height - topo - base) / 2 - ((y0 + y1) / 2) * z });
+  };
 
   // o NÍVEL de cada card (0 = estudo/solto; cada ramificação, +1) — o "fundo" do 3D
   const nivel = useMemo(() => {
@@ -102,10 +117,13 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
 
   // ── criar / editar / apagar ──
   const [editando, setEditando] = useState<string | null>(null);
+  const [legendaAberta, setLegendaAberta] = useState(false);
   const novo = (tipo: TipoCard) => {
     if (!board || leitor || !raiz.current) return;
     const r = raiz.current.getBoundingClientRect(), p = paraBoard(r.left + r.width / 2, r.top + r.height / 2);
-    const c: CardEstudo = { id: novoIdCard(tipo), tipo, x: Math.round(p.x - LARGURA[tipo] / 2), y: Math.round(p.y - 60), w: LARGURA[tipo], titulo: tipo === "estudo" ? "Novo estudo" : undefined, corpo: "", autor: euId ?? undefined };
+    // no centro da tela, ou um pouco ao lado se já tem card ali (#901 item 02); com o número fixo do tipo (item 01)
+    const lugar = lugarLivre(board.cards, Math.round(p.x - LARGURA[tipo] / 2), Math.round(p.y - 60));
+    const c: CardEstudo = { id: novoIdCard(tipo), tipo, ...lugar, w: LARGURA[tipo], num: proximoNum(board.cards, tipo), titulo: tipo === "estudo" ? "Novo estudo" : undefined, corpo: "", autor: euId ?? undefined };
     B.mudar([c]); setEditando(c.id);
   };
   /** uma ramificação nova saindo de `pai` (à esquerda dele) — as especulações e as notas manuais; o percurso e a
@@ -113,15 +131,18 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const ramificar = (pai: CardEstudo, tipo: TipoCard) => {
     if (!board || leitor) return;
     const pos = posicaoDoFilho(pai, filhosDe(board.cards, pai.id), tipo, alturaDe);
-    const c: CardEstudo = { id: novoIdCard(tipo), tipo, ...pos, pai: pai.id, corpo: "", autor: euId ?? undefined };
+    const c: CardEstudo = { id: novoIdCard(tipo), tipo, ...pos, num: proximoNum(board.cards, tipo), pai: pai.id, corpo: "", autor: euId ?? undefined };
     B.mudar([c]); setEditando(c.id);
   };
-  const [erroCard, setErroCard] = useState<Record<string, string>>({});
+  // o erro do gerar FICA no card até a pessoa tentar de novo ou fechar (#901 item 04): sumir sozinho em 6 s fazia
+  // quem olhou para o lado nunca saber que falhou
+  const [erroCard, setErroCard] = useState<Record<string, { msg: string; acao: "percurso" | "resposta" }>>({});
   const [blueprint, setBlueprint] = useState<string | null>(null);
+  const fecharErro = (id: string) => setErroCard((e) => { const n = { ...e }; delete n[id]; return n; });
   const gerar = async (c: CardEstudo, acao: "percurso" | "resposta") => {
-    setErroCard((e) => { const n = { ...e }; delete n[c.id]; return n; });
+    fecharErro(c.id);
     const erro = await B.gerar(c.id, acao);
-    if (erro) { setErroCard((e) => ({ ...e, [c.id]: erro })); setTimeout(() => setErroCard((e) => { const n = { ...e }; delete n[c.id]; return n; }), 6000); }
+    if (erro) setErroCard((e) => ({ ...e, [c.id]: { msg: erro, acao } }));
   };
   const salvarTexto = (c: CardEstudo, titulo: string, corpo: string) => { setEditando(null); if ((c.titulo ?? "") !== titulo || (c.corpo ?? "") !== corpo) B.mudar([{ ...c, titulo: titulo.trim() || undefined, corpo: corpo.trim() || undefined }]); };
 
@@ -168,6 +189,18 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
+  // o número do carimbo sai de TODOS os cards (até o que está esperando o "Desfazer"): apagar não renumera (#901 item 01)
+  const numeros = numerosDosCards(board?.cards ?? []);
+  /** mover o card pelo teclado (#901 item 07, WCAG 2.5.7): setas andam 20 (com Shift, 100); Enter edita */
+  const teclaCard = (e: React.KeyboardEvent, c: CardEstudo) => {
+    if (leitor || e.target !== e.currentTarget) return;
+    if (e.key === "Enter") { e.preventDefault(); setEditando(c.id); return; }
+    const passo = e.shiftKey ? 100 : 20;
+    const d = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, -passo], ArrowDown: [0, passo] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    B.mudar([{ ...c, x: Math.round(c.x + d[0]!), y: Math.round(c.y + d[1]!) }]);
+  };
 
   return (
     <div ref={raiz} className="relative h-full w-full touch-none select-none overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}
@@ -199,11 +232,14 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           })}
         </svg>
 
-        {cards.map((c, i) => {
+        {cards.map((c) => {
           const pos = posDe(c), n = nivel.get(c.id) ?? 0, esp = c.tipo === "especulacao", ed = editando === c.id;
           const prof = c.tipo === "estudo" ? profundidade(cards, c.id) : null;
+          const codigo = `${PREFIXO[c.tipo]}-${String(numeros.get(c.id) ?? 0).padStart(2, "0")}`;
           return (
-            <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute" onPointerDown={(e) => { e.stopPropagation(); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
+            <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
+              data-card={c.id} role="group" aria-roledescription="card" tabIndex={leitor || ed ? undefined : 0} aria-label={`${ROTULO[c.tipo].toLowerCase()} ${codigo}${c.titulo ? `: ${c.titulo}` : ""}`}
+              aria-describedby={leitor || ed ? undefined : "board-dica-teclado"} onKeyDown={(e) => teclaCard(e, c)} onPointerDown={(e) => { e.stopPropagation(); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
               style={{
                 left: pos.x, top: pos.y, width: c.w, zIndex: arrastando?.id === c.id ? 50 : 10 + n,
               }}>
@@ -214,8 +250,8 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                 padding: esp ? "12px 14px" : "14px 16px", fontSize: esp ? 12 : 13,
               }}>
                 {/* o carimbo (arrasta por aqui) */}
-                <div className={`mb-2.5 flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] ${leitor ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ color: COR[c.tipo] }} onPointerDown={(e) => { if (!ed) comecarCard(e, c); }}>
-                  <span>{ROTULO[c.tipo]} · {PREFIXO[c.tipo]}-{String(i + 1).padStart(2, "0")}</span>
+                <div className={`mb-2.5 flex items-center gap-2 font-mono text-[12px] tracking-[0.1em] ${leitor ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ color: COR[c.tipo] }} onPointerDown={(e) => { if (!ed) comecarCard(e, c); }}>
+                  <span>{ROTULO[c.tipo]} · {codigo}</span>
                   <span className="h-px flex-1" style={{ background: `${COR[c.tipo]}55` }} />
                   {!leitor && !ed && <button type="button" aria-label="Editar card" title="Editar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => setEditando(c.id)}><Pencil size={13} aria-hidden="true" /></button>}
                   {!leitor && <button type="button" aria-label="Apagar card" title="Apagar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => apagar(c)}><Trash2 size={13} aria-hidden="true" /></button>}
@@ -223,11 +259,11 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                 {ed ? <Editor c={c} onSalvar={salvarTexto} /> : (
                   <>
                     {c.titulo && <div className={`font-semibold tracking-tight text-sky-50 ${c.tipo === "estudo" ? "text-[21px]" : "text-[15px]"}`}>{c.titulo}</div>}
-                    {c.corpo ? <p className="mt-2 whitespace-pre-wrap text-sky-50/80">{c.corpo}</p> : !c.titulo && <p className="italic text-sky-100/40">{leitor ? "…" : "duplo clique pra escrever"}</p>}
+                    {c.corpo ? <p className="mt-2 whitespace-pre-wrap text-sky-50/80">{c.corpo}</p> : !c.titulo && <p className="italic text-sky-100/[.62]">{leitor ? "…" : <><span className="so-mouse">duplo clique para escrever</span><span className="so-toque">toque no lápis para escrever</span></>}</p>}
                   </>
                 )}
                 {c.fontes?.length ? (
-                  <ul className="mt-2 space-y-1 border-t pt-2 text-[11px] text-emerald-100/85" style={{ borderColor: "rgba(125,255,176,.25)" }}>
+                  <ul className="mt-2 space-y-1 border-t pt-2 text-[12px] text-emerald-100/90" style={{ borderColor: "rgba(125,255,176,.25)" }}>
                     {c.fontes.map((f, k) => <li key={k}>✓ {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
                   </ul>
                 ) : null}
@@ -238,23 +274,30 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                   </p>
                 ) : (
                   <div className="mt-3 border-t pt-2" style={{ borderColor: "rgba(127,224,255,.25)" }}>
-                    <div className="flex items-center justify-between font-mono text-[11px] tracking-[0.16em] text-sky-200/85"><span>PROFUNDIDADE</span><span>{prof.nota}/100</span></div>
+                    <div className="flex items-center justify-between font-mono text-[12px] tracking-[0.12em] text-sky-200/85"><span>PROFUNDIDADE</span><span>{prof.nota}/100</span></div>
                     <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-950/60"><div className="h-full rounded-full" style={{ width: `${prof.nota}%`, background: "linear-gradient(90deg,#7fe0ff,#7dffb0)" }} /></div>
-                    <div className="mt-1 font-mono text-[11px] text-sky-200/80">{contagem(prof)}</div>
+                    <div className="mt-1 font-mono text-[12px] text-sky-200/85">{contagem(prof)}</div>
                   </div>
                 ))}
                 {/* as AÇÕES do harness (dentro do card): o percurso (no estudo), a resposta certeira (no estudo e em cada
                     passo) e as ramificações à mão */}
                 {B.gerando[c.id] && (
-                  <div className="mt-2 font-mono text-[10.5px] tracking-wide text-sky-200/80"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
+                  <div className="mt-2 font-mono text-[12px] tracking-wide text-sky-200/85"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
                 )}
-                {erroCard[c.id] && <div className="mt-2 font-mono text-[10.5px] text-amber-200/90">{erroCard[c.id]}</div>}
-                {!leitor && !ed && !B.gerando[c.id] && (c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "confirmacao") && (
+                {erroCard[c.id] && (
+                  <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg border border-amber-300/50 bg-[#211e1a] px-2.5 py-1.5 text-[13px] text-amber-50" onPointerDown={(e) => e.stopPropagation()}>
+                    <span className="min-w-0 flex-1">{erroCard[c.id]!.msg}</span>
+                    {!leitor && <button type="button" onClick={() => void gerar(c, erroCard[c.id]!.acao)} className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Tentar de novo</button>}
+                    <button type="button" aria-label="Fechar aviso" onClick={() => fecharErro(c.id)} className="shrink-0 rounded-md p-1 text-amber-100/80 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200"><X size={14} aria-hidden="true" /></button>
+                  </div>
+                )}
+                {!leitor && !ed && !B.gerando[c.id] && (c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "confirmacao" || c.tipo === "pergunta") && (
                   <div className="mt-2 flex flex-wrap gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
                     {/* UMA ação principal por card (âmbar cheio): no estudo, o percurso; no passo, a resposta certeira.
                         O resto é secundário e igual entre si; a cor de cada tipo fica nos cards que essas ações criam. */}
                     {c.tipo === "estudo" && <Botao principal titulo="O percursor traça o caminho do estudo (cada passo vira um card à esquerda)" onClick={() => gerar(c, "percurso")}>⟵ Gerar percurso</Botao>}
-                    {(c.tipo === "estudo" || c.tipo === "percurso") && <Botao principal={c.tipo === "percurso"} titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
+                    {/* a PERGUNTA também pede a resposta certeira (#901 item 10): a rota gerar já aceita "resposta" em qualquer card */}
+                    {(c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "pergunta") && <Botao principal={c.tipo !== "estudo"} titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
                     {c.tipo === "estudo" && <Botao titulo="A prancha técnica do estudo: produto final, o que é factível, validação e o item que ele vira" onClick={() => setBlueprint(c.id)}>▤ Blueprint</Botao>}
                     <Botao titulo="Uma ideia ainda não confirmada: fica num card menor" onClick={() => ramificar(c, "especulacao")}>+ Especulação</Botao>
                     <Botao titulo="Uma nota ligada a este card" onClick={() => ramificar(c, "nota")}>+ Nota</Botao>
@@ -269,7 +312,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
         {Object.entries(B.cursores).map(([id, k]) => (
           <div key={id} className="pointer-events-none absolute transition-[left,top] duration-100" style={{ left: k.x, top: k.y, zIndex: 80 }}>
             <svg width="18" height="18" viewBox="0 0 18 18"><path d="M1 1 L16 7 L9 9 L7 16 Z" fill={k.cor} stroke="#031020" strokeWidth="1" /></svg>
-            <span className="ml-3 rounded px-1.5 py-0.5 font-mono text-[10px] text-slate-950" style={{ background: k.cor }}>{k.nome}</span>
+            <span className="ml-3 rounded px-1.5 py-0.5 font-mono text-[12px] text-slate-950" style={{ background: k.cor }}>{k.nome}</span>
           </div>
         ))}
       </div>
@@ -298,7 +341,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
         </details>}
         <div className="ml-auto flex items-center gap-2">
           {leitor && <span className="text-amber-200">Só leitura</span>}
-          <span className="text-[11px] text-sky-200/75" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
+          <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
           {B.erroSalvar && <button type="button" className="rounded-md border border-amber-300/60 px-2 py-1 text-amber-100 hover:bg-amber-300/10" title={B.erroSalvar} onClick={() => void B.tentarSalvar()}>Tentar salvar</button>}
           <div className="flex -space-x-2" aria-label="Pessoas presentes">{B.presentes.map((p) => (
             <div key={p.id} title={p.nome} className="h-8 w-8 overflow-hidden rounded-full border-2 bg-sky-900 text-center text-xs leading-7 text-white" style={{ borderColor: p.cor }}>
@@ -316,7 +359,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Desfazer</button>
         </div>
       )}
-      <style>{`.board-tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;border:1px solid rgba(125,211,252,.35);border-radius:9px;color:#dff7ff;background:rgba(12,55,81,.55);white-space:nowrap}.board-tool:hover{background:rgba(37,135,166,.24)}.board-tool:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.board-tool-primary{border-color:rgba(103,232,249,.8);background:rgba(9,104,133,.45)}`}</style>
+      <style>{`.board-tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;border:1px solid rgba(125,211,252,.35);border-radius:9px;color:#dff7ff;background:rgba(12,55,81,.55);white-space:nowrap}.board-tool:hover{background:rgba(37,135,166,.24)}.board-tool:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.board-tool-primary{border-color:rgba(103,232,249,.8);background:rgba(9,104,133,.45)}.so-toque{display:none}@media (hover:none){.so-mouse{display:none}.so-toque{display:inline}}`}</style>
 
       {/* o BLUEPRINT do estudo (a prancha técnica) */}
       {blueprint && board && (
@@ -324,17 +367,24 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           onSalvar={(c) => B.mudar([c])} onChecar={() => B.checarSelos(blueprint)} onFechar={() => setBlueprint(null)} />
       )}
 
-      {/* Zoom */}
-      <div className="absolute bottom-3 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-1 rounded-full border border-sky-300/35 bg-[#03182d]/95 px-2 py-1 text-xs text-sky-100 shadow-lg" onPointerDown={(e) => e.stopPropagation()}>
+      {/* Zoom + "Ver tudo" (#901 item 03). No celular fica à direita (o "← blueprints" ocupa a esquerda) e leva o "?"
+          da legenda (item 11); no computador, no meio do rodapé */}
+      <div className="absolute bottom-3 right-3 z-[90] flex items-center gap-1 rounded-full border border-sky-300/35 bg-[#03182d]/95 px-2 py-1 text-[12px] text-sky-100 shadow-lg lg:right-auto lg:left-1/2 lg:-translate-x-1/2" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" aria-label="Diminuir zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => zoomCentro(0.85)}><Minus size={15} aria-hidden="true" /></button>
-        <span className="w-12 text-center tabular-nums">{Math.round(cam.z * 100)}%</span>
+        <span className="w-11 text-center tabular-nums">{Math.round(cam.z * 100)}%</span>
         <button type="button" aria-label="Aumentar zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => zoomCentro(1.15)}><Plus size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Ver tudo" title="Ver todos os cards" className="flex items-center gap-1.5 rounded-full border-l border-sky-300/25 p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:px-3" onClick={verTudo}><Maximize2 size={14} aria-hidden="true" /><span className="hidden lg:inline">Ver tudo</span></button>
+        <button type="button" aria-label="Legenda" aria-expanded={legendaAberta} aria-controls="board-legenda" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:hidden" onClick={() => setLegendaAberta((v) => !v)}><HelpCircle size={15} aria-hidden="true" /></button>
       </div>
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[90] hidden items-center gap-4 rounded-lg border border-sky-300/15 bg-[#03182d]/90 px-3 py-1.5 text-[12px] text-sky-100/85 lg:flex">
+      {/* a LEGENDA: sempre à vista no computador; no celular, abre pelo "?" (#901 item 11) */}
+      <div id="board-legenda" className={`absolute bottom-16 right-3 z-[90] flex-col items-start gap-2 rounded-lg border border-sky-300/15 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100/85 lg:pointer-events-none lg:bottom-3 lg:left-3 lg:right-auto lg:flex lg:flex-row lg:items-center lg:gap-4 lg:py-1.5 ${legendaAberta ? "flex" : "hidden"}`} onPointerDown={(e) => e.stopPropagation()}>
         <span className="flex items-center gap-1.5"><BookOpen size={13} aria-hidden="true" /> Fontes</span>
         <span style={{ color: COR.especulacao }}>┅ Especulação</span>
         <span className="flex items-center gap-1.5" style={{ color: COR.percurso }}><Sparkles size={13} aria-hidden="true" /> Percursos gerados</span>
+        <span className="flex items-center gap-1.5" style={{ color: COR.pergunta }}><HelpCircle size={13} aria-hidden="true" /> Pergunta</span>
       </div>
+      {/* a dica do teclado que o leitor de tela lê ao focar um card (#901 item 07) */}
+      <p id="board-dica-teclado" className="sr-only">Setas movem o card; com Shift, o passo é maior. Enter edita.</p>
     </div>
   );
 }

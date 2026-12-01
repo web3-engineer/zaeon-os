@@ -60,10 +60,10 @@ O carimbo dos cards ("ESTUDO · E-01") ficou como está: é parte da estética d
 | Teste | Resultado |
 |---|---|
 | Testes automáticos do board | ✅ 29/11: 12/12 no `BoardEstudos.visual.test.tsx` |
-| 13. Botão no canto e zoom visível | ⏳ |
+| 13. Botão no canto e zoom visível | ✅ 30/11, produção (computador): "← blueprints" à direita, zoom "− 100% +" inteiro |
 | 14. Apagar e Desfazer | ⏳ |
-| 15. Botão principal | ⏳ |
-| 16. Pessoas | ⏳ |
-| 17. Estudo vazio e com passos | ⏳ |
-| 18. Legenda | ⏳ |
+| 15. Botão principal | ✅ 30/11, produção: só "Gerar percurso" em âmbar cheio |
+| 16. Pessoas | ✅ 30/11, produção: ícone e formato iguais aos de "Nota" |
+| 17. Estudo vazio e com passos | ✅ 30/11, produção: dica "Comece por “Gerar percurso”…" no estudo vazio (com passos: ⏳) |
+| 18. Legenda | ✅ 30/11, produção (computador): legenda legível |
 | Leitor | ⏳ |

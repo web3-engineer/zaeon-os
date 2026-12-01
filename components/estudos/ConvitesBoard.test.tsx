@@ -43,23 +43,25 @@ describe("convites do board", () => {
       if (url === "/api/estudos/convites") return { ok: true, json: async () => ({ convites: [] }) };
       if (url.includes("/pessoas?q=")) return { ok: true, json: async () => ({ pessoas: [{ id: "alvo", name: "Ana Silva", course: "Biologia" }] }) };
       if (url.endsWith("/pessoas") && options?.method === "POST") return { ok: true };
+      if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: [] }) };
       throw new Error(`Unexpected request ${url}`);
     });
     vi.stubGlobal("fetch", fetcher);
     render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("Permissão"), { target: { value: "leitor" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Ana Silva/ }));
+    fireEvent.change(await screen.findByLabelText("Permissão de Ana Silva"), { target: { value: "editor" } });
+    fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Silva" }));
     await screen.findByText("Convite enviado para Ana Silva.");
     const chamada = fetcher.mock.calls.find(([url, op]) => url.endsWith("/pessoas") && op?.method === "POST")!;
-    expect(JSON.parse(chamada[1]!.body as string)).toEqual({ userId: "alvo", papel: "leitor" });
+    expect(JSON.parse(chamada[1]!.body as string)).toEqual({ userId: "alvo", papel: "editor" });
   });
   it("opens an accepted board for the invited person", async () => {
     const abrir = vi.fn();
     const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
       if (url === "/api/estudos/convites") return { ok: true, json: async () => ({ convites: [{ id: "i", boardId: "b", titulo: "Biologia", de: "Ana", papel: "editor" }] }) };
       if (url === "/api/estudos/convites/i" && options?.method === "POST") return { ok: true };
+      if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: [] }) };
       throw new Error(`Unexpected request ${url}`);
     });
     vi.stubGlobal("fetch", fetcher);
@@ -67,6 +69,7 @@ describe("convites do board", () => {
     fireEvent.click(await screen.findByRole("button", { name: /pessoas/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Aceitar" }));
     await waitFor(() => expect(abrir).toHaveBeenCalledWith("b"));
-    expect(JSON.parse(fetcher.mock.calls[1]![1]!.body as string)).toEqual({ aceitar: true });
+    const aceite = fetcher.mock.calls.find(([url, op]) => url === "/api/estudos/convites/i" && op?.method === "POST")!;
+    expect(JSON.parse(aceite[1]!.body as string)).toEqual({ aceitar: true });
   });
 });

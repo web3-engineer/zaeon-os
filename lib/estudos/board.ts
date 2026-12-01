@@ -31,6 +31,9 @@ export type CardEstudo = {
   fontes?: Fonte[];
   /** quem criou (userId) — pra mostrar a cor de quem colou */
   autor?: string;
+  /** o número do carimbo (N-02), contado por tipo e fixo: apagar outro card não muda (#901). Os antigos não têm:
+   *  `numerosDosCards` dá um número a eles sem repetir os gravados */
+  num?: number;
   /** (só no ESTUDO) o PRODUTO FINAL — o resultado que dá pra entregar/vender (o blueprint — lib/estudos/blueprint) */
   produto?: string;
   /** (só no ESTUDO) o link do código/entregável (pode ser PRIVADO: só quem valida abre) */
@@ -72,6 +75,7 @@ export function sanitizarCard(raw: unknown): CardEstudo | null {
   if (corpo) card.corpo = corpo;
   if (idOk(c.pai) && c.pai !== c.id) card.pai = c.pai;
   if (idOk(c.autor)) card.autor = c.autor;
+  const n = num(c.num, 1, 999); if (n !== undefined) card.num = Math.round(n);
   if (tipo === "estudo") {
     const produto = str(c.produto, 2000), repo = urlSegura(c.repo);
     if (produto) card.produto = produto;
@@ -150,6 +154,37 @@ export function profundidade(cards: readonly CardEstudo[], estudoId: string): { 
   const fontes = new Set(ramo.flatMap((c) => (c.fontes ?? []).map((f) => (f.url ?? f.titulo).toLowerCase()))).size;
   const bruto = confirmacoes * 12 + Math.min(fontes, 15) * 3 + Math.min(passos, 10) * 2 + Math.min(especulacoes, 10) * 0.5;
   return { nota: Math.round(Math.min(100, bruto)), confirmacoes, especulacoes, passos, fontes };
+}
+
+// ───────────── o NÚMERO do carimbo e o LUGAR do card novo (#901) ─────────────
+/** o número de cada card no seu tipo (E-01, N-02…): o gravado (`num`) vale; quem não tem (cards antigos e os que o
+ *  servidor gera) ganha, na ordem da lista, o menor número livre do tipo — sem repetir nenhum gravado */
+export function numerosDosCards(cards: readonly CardEstudo[]): Map<string, number> {
+  const out = new Map<string, number>(), usados = new Map<TipoCard, Set<number>>();
+  const doTipo = (t: TipoCard) => { let s = usados.get(t); if (!s) { s = new Set(); usados.set(t, s); } return s; };
+  for (const c of cards) if (c.num !== undefined && !doTipo(c.tipo).has(c.num)) { doTipo(c.tipo).add(c.num); out.set(c.id, c.num); }
+  for (const c of cards) {
+    if (out.has(c.id)) continue;
+    const s = doTipo(c.tipo); let n = 1; while (s.has(n)) n++;
+    s.add(n); out.set(c.id, n);
+  }
+  return out;
+}
+/** o número do próximo card do tipo: um a mais que o maior que já aparece (nunca reaproveita o de um apagado ainda visível) */
+export function proximoNum(cards: readonly CardEstudo[], tipo: TipoCard): number {
+  const ns = numerosDosCards(cards); let max = 0;
+  for (const c of cards) if (c.tipo === tipo) max = Math.max(max, ns.get(c.id) ?? 0);
+  return Math.min(999, max + 1);
+}
+/** quanto o card novo anda (pra baixo e pra direita) quando o lugar já tem outro card */
+export const PASSO_NOVO = 32;
+/** onde entra um card novo: no ponto pedido, ou descendo em diagonal até achar um lugar onde nenhum card começa perto
+ *  (assim dois "+ Nota" seguidos não ficam um exatamente em cima do outro) */
+export function lugarLivre(cards: readonly CardEstudo[], x: number, y: number): { x: number; y: number } {
+  const ocupado = (px: number, py: number) => cards.some((c) => Math.abs(c.x - px) < PASSO_NOVO / 2 + 4 && Math.abs(c.y - py) < PASSO_NOVO / 2 + 4);
+  let px = x, py = y;
+  for (let i = 0; i < 40 && ocupado(px, py); i++) { px += PASSO_NOVO; py += PASSO_NOVO; }
+  return { x: px, y: py };
 }
 
 /** um id novo de card */
