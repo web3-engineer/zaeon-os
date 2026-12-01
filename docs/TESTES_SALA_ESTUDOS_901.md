@@ -40,6 +40,8 @@ Os 11 itens do card #901, no board atual da Sala de Estudos (`components/estudos
 - `components/estudos/BoardEstudos.901.test.tsx` (10): número por tipo que não muda ao apagar; card novo com o próximo número; segundo card em outro lugar; "Ver tudo" põe os cards na tela; erro que fica depois de 10 s, "Tentar de novo" e "✕"; setas, Shift e Enter; leitor não move; os dois textos da dica; Pergunta com "Resposta certeira"; legenda com Pergunta e o botão do celular.
 - `components/estudos/ConvitesBoard.901.test.tsx` (7): lista com os papéis; quem não é dono também vê; falha da lista com "Tentar de novo"; clicar no nome não convida e o padrão é "Pode ver"; curso, código e iniciais; "Já está no board"; iniciais.
 - `components/estudos/ConvitesBoard.test.tsx`: atualizado para o botão "Convidar" da linha.
+- **Suíte completa no Windows (01/12, 9 min 20 s):** 962 arquivos, 933 passaram, 3 pulados. Os 26 que falham são os mesmos de sempre no Windows (compose, skills, links simbólicos, caminhos); nenhuma falha nova.
+- **`tsc`:** 0 erros. **Lint** nos arquivos mudados: 0 erros (1 aviso que já existia: o `<img>` dos avatares de quem está no board).
 
 ## Verificado na prévia
 
@@ -65,6 +67,7 @@ Abra **Laboratório → Sala de Estudos → Abrir board compartilhado**.
 | Teste | Resultado |
 |---|---|
 | Testes automáticos do #901 | ✅ 01/12: 26 novos (9 + 10 + 7) e os do board e do Pessoas que já existiam |
+| Suíte completa, `tsc` e lint | ✅ 01/12: nenhuma falha nova (só as 26 do Windows); `tsc` e lint sem erros |
 | 01. Número fixo | ⏳ |
 | 02. Card novo sem empilhar | ⏳ |
 | 03. Ver tudo | ⏳ |
