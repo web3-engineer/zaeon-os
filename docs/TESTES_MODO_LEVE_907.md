@@ -73,16 +73,18 @@ Implementado com o Antigravity e conferido no Claude Code. Na conferência, as t
 
 ## Resultado dos testes
 
+Medido na prévia (JS sem compressão, home, sem login): **Completo 3,70 MB; Leve 1,30 MB** (a pré-carga do cyberespaço, ~5,5 MB, só começa no hover do botão). zaeon.com.br hoje: 5,51 MB.
+
 | Teste | Resultado |
 |---|---|
 | `tsc` | ✅ 02/12: 0 erros |
 | `i18n-check` | ✅ 02/12: 7 idiomas, 860 chaves |
 | Testes da área | ✅ 02/12: 32 arquivos, 207 testes |
-| 1. Completo igual | ⏳ |
-| 2. Leve na hora, legível (claro e escuro) | ⏳ |
-| 3. Fica salvo | ⏳ |
-| 4. Home no Leve | ⏳ |
+| 1. Completo igual | ✅ 02/12, prévia (build de produção local): sem `data-modo-leve`, cena 3D e pré-carga como hoje |
+| 2. Leve na hora, legível (claro e escuro) | ✅ 02/12, prévia: blur some, cena 3D sai e carrossel para na hora; setas funcionam; tema claro legível. ⚠️ No escuro, o título da página aparecia de leve atrás do menu da engrenagem → corrigido (fundos opacos no Leve); reconferir |
+| 3. Fica salvo | ✅ 02/12, prévia: continua Leve ao recarregar |
+| 4. Home no Leve | ✅ 02/12, prévia: nada do cyberespaço/Three.js/sons baixa ao abrir; no hover do "Entrar online" a pré-carga começa e a barra enche |
 | 5. Laboratório no Leve | ⏳ |
 | 6. Automático com reduzir movimento | ⏳ |
-| 7. Automático em notebook comum | ⏳ |
-| 8. Voltar para Completo | ⏳ |
+| 7. Automático em notebook comum | ✅ 02/12, prévia: no Automático o modo leve não liga |
+| 8. Voltar para Completo | ✅ 02/12, prévia: blur e cena 3D voltam na hora |
