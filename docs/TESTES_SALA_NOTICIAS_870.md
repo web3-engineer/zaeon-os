@@ -77,11 +77,11 @@ O PR 2 (apresentação, cyberespaço, Sobre nós e barra de cima) vem depois.
 
 | Teste | Resultado |
 |---|---|
-| 1. Notícias sem borrão | ⏳ falta testar |
-| 2. Destaque e títulos | ⏳ falta testar |
-| 3. Página da Hedera | ⏳ falta testar |
-| 4. Blueprint montando | ⏳ falta testar |
-| 5. Blueprint encaixado no celular | ⏳ falta testar |
-| 6. Legenda e zoom | ⏳ falta testar |
-| 7. Texto de toque | ⏳ falta testar |
-| 8. Skins | ⏳ falta testar |
+| 1. Notícias sem borrão | ✅ 01/12, celular: "THE LOUNGE" inteiro, sem mancha branca |
+| 2. Destaque e títulos | ✅ 01/12, celular: foguete roxo no destaque da Hedera; títulos inteiros |
+| 3. Página da Hedera | ✅ 01/12, celular: topo com fundo colorido, sem imagem quebrada. ⚠️ À parte: o botão "Retornar ao Lounge" fica escondido embaixo da barra de cima (para outro card) |
+| 4. Blueprint montando | ⚠️ 02/12: o blueprint nasce e fica pronto (título de verdade ✅), mas o "Montando o seu blueprint…" quase nunca aparece: a sala relê a cada 20 s e a montagem leva menos que isso. Para um card novo |
+| 5. Blueprint encaixado no celular | ✅ 02/12, celular: a figura abre com as bordas dentro da tela. ⚠️ À parte: o "Abrir board compartilhado" fica por cima da barra de zoom (para um card novo) |
+| 6. Legenda e zoom | ✅ 02/12, computador: "Legenda" abre e fecha, com fundo; zoom com fundo. No celular, o botão fica em cima do zoom |
+| 7. Texto de toque | ✅ 02/12, celular: "toque numa peça pra destacar · toque de novo pra soltar" |
+| 8. Skins | ✅ 02/12, computador: na cartolina e na barbie, legenda e zoom com fundo e legíveis. ⚠️ À parte: o "Abrir board compartilhado" não acompanha a skin (para um card novo) |
