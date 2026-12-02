@@ -56,6 +56,6 @@ Depois do deploy:
 | Suíte completa | ✅ 01/12: nenhuma falha nova (só as 26 do Windows) |
 | `tsc` | ✅ 01/12: 0 erros |
 | `next build` | ✅ 01/12: passou com as variáveis da CI |
-| Chat em tempo real | ⏳ |
-| Cyberespaço | ⏳ |
-| Cursores no board | ⏳ |
+| Chat em tempo real | ✅ 02/12, produção: a Aura responde normal |
+| Cyberespaço | ✅ 02/12, produção: carrega e funciona normal |
+| Cursores no board | ✅ 02/12, produção: o cursor "GIULIA" aparece ao vivo na outra conta |
