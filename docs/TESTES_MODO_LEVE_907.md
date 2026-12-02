@@ -81,10 +81,10 @@ Medido na prévia (JS sem compressão, home, sem login): **Completo 3,70 MB; Lev
 | `i18n-check` | ✅ 02/12: 7 idiomas, 860 chaves |
 | Testes da área | ✅ 02/12: 32 arquivos, 207 testes |
 | 1. Completo igual | ✅ 02/12, prévia (build de produção local): sem `data-modo-leve`, cena 3D e pré-carga como hoje |
-| 2. Leve na hora, legível (claro e escuro) | ✅ 02/12, prévia: blur some, cena 3D sai e carrossel para na hora; setas funcionam; tema claro legível. ⚠️ No escuro, o título da página aparecia de leve atrás do menu da engrenagem → corrigido (fundos opacos no Leve); reconferir |
+| 2. Leve na hora, legível (claro e escuro) | ✅ 02/12, prévia: blur some, cena 3D sai e carrossel para na hora; setas funcionam; tema claro legível. ⚠️ No escuro, o título da página aparecia de leve atrás do menu da engrenagem → corrigido (fundos opacos no Leve) e reconferido ✅ 02/12 no build df8db658: menu 100% opaco em cima do título |
 | 3. Fica salvo | ✅ 02/12, prévia: continua Leve ao recarregar |
 | 4. Home no Leve | ✅ 02/12, prévia: nada do cyberespaço/Three.js/sons baixa ao abrir; no hover do "Entrar online" a pré-carga começa e a barra enche |
-| 5. Laboratório no Leve | ⏳ |
-| 6. Automático com reduzir movimento | ⏳ |
+| 5. Laboratório no Leve | ⏳ precisa de login: conferir em produção depois do merge |
+| 6. Automático com reduzir movimento | ✅ 02/12, prévia (df8db658): com Automático e "reduzir movimento" emulado, o modo leve ligou sozinho (sem blur, carrossel parado, 0 canvas 3D, nada do cyberespaço baixado) |
 | 7. Automático em notebook comum | ✅ 02/12, prévia: no Automático o modo leve não liga |
 | 8. Voltar para Completo | ✅ 02/12, prévia: blur e cena 3D voltam na hora |
