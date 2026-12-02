@@ -11,11 +11,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { BookOpen, FileText, HelpCircle, Link2, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, FileText, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { LARGURA, filhosDe, lugarLivre, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
 import ConvitesBoard from "./ConvitesBoard";
+import MenuLink from "./MenuLink";
+import SeletorBoards from "./SeletorBoards";
 
 const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
 const ROTULO: Record<TipoCard, string> = { estudo: "ESTUDO", percurso: "PERCURSO", confirmacao: "CONFIRMAÇÃO", especulacao: "ESPECULAÇÃO", nota: "NOTA", pergunta: "PERGUNTA" };
@@ -177,14 +179,6 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   useEffect(() => () => confirmarApagar(), [confirmarApagar]);
   const abrirBoard = (id: string | null) => { confirmarApagar(); centrou.current = null; B.abrir(id); };
 
-  // ── convite ──
-  const [conviteMsg, setConviteMsg] = useState<string | null>(null);
-  const convidar = async (papel: "editor" | "leitor") => {
-    const link = await B.convidar(papel);
-    if (!link) { setConviteMsg("Só o dono do board convida."); return; }
-    try { await navigator.clipboard.writeText(link); setConviteMsg(`Link de ${papel} copiado — vale 7 dias.`); } catch { setConviteMsg(link); }
-    setTimeout(() => setConviteMsg(null), 5000);
-  };
 
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
@@ -320,25 +314,16 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
       {/* Barra de ferramentas do quadro */}
       <div className="absolute inset-x-0 top-0 z-[90] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 shadow-[0_8px_24px_rgba(0,8,20,.2)] backdrop-blur-md sm:px-4" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
         <span className="hidden pr-2 text-base font-bold tracking-tight text-white sm:inline">Zaeon</span>
-        <label className="sr-only" htmlFor="board-seletor">Selecionar board</label>
-        <select id="board-seletor" className="max-w-[150px] rounded-lg border border-sky-300/25 bg-[#082a45] px-2 py-2 text-sky-50 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 sm:max-w-[200px]" value={board?.id ?? ""} onChange={(e) => abrirBoard(e.target.value === "meu" ? null : e.target.value)}>
-          {board && <option value={board.id}>{board.titulo}{board.papel !== "dono" ? " (convidado)" : ""}</option>}
-          {board?.papel !== "dono" && <option value="meu">Meus estudos</option>}
-          {B.compartilhados.filter((s) => s.id !== board?.id).map((s) => <option key={s.id} value={s.id}>{s.titulo} — de {s.donoNome}</option>)}
-        </select>
+        {/* o seletor de boards com o visual da Zaeon e "— de Fulano" (#901 itens 15 e 16) */}
+        {board && <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={abrirBoard} />}
         {!leitor && board && <div className="flex flex-wrap items-center gap-1.5" aria-label="Adicionar ao quadro">
           <button type="button" aria-label="Adicionar estudo" onClick={() => novo("estudo")} className="board-tool board-tool-primary"><Plus size={15} aria-hidden="true" /> Estudo</button>
           <button type="button" aria-label="Adicionar nota" onClick={() => novo("nota")} className="board-tool"><FileText size={14} aria-hidden="true" /> Nota</button>
           <button type="button" aria-label="Adicionar pergunta" onClick={() => novo("pergunta")} className="board-tool"><HelpCircle size={14} aria-hidden="true" /> Pergunta</button>
         </div>}
         {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} abrir={abrirBoard} />}
-        {board?.papel === "dono" && <details className="relative">
-          <summary className="board-tool cursor-pointer list-none"><Link2 size={14} aria-hidden="true" /> Link</summary>
-          <div className="absolute left-0 top-full mt-2 flex min-w-[150px] flex-col gap-1 rounded-xl border border-sky-300/30 bg-[#061e34] p-2 shadow-xl">
-            <button type="button" className="rounded-lg px-2 py-2 text-left hover:bg-sky-300/10" onClick={() => convidar("editor")}>Copiar link de edição</button>
-            <button type="button" className="rounded-lg px-2 py-2 text-left hover:bg-sky-300/10" onClick={() => convidar("leitor")}>Copiar link de leitura</button>
-          </div>
-        </details>}
+        {/* o "Link" que fecha ao clicar fora e não falha calado (#901 itens 12 e 14) */}
+        {board?.papel === "dono" && <MenuLink convidar={B.convidar} />}
         <div className="ml-auto flex items-center gap-2">
           {leitor && <span className="text-amber-200">Só leitura</span>}
           <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
@@ -352,7 +337,6 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
       </div>
       {B.erro && board && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erro}</div>}
       {B.erroSalvar && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erroSalvar}</div>}
-      {conviteMsg && <div role="status" className="absolute left-3 top-24 z-[90] rounded-lg border border-sky-300/30 bg-[#061e34] px-3 py-2 text-xs text-sky-50">{conviteMsg}</div>}
       {apagando && (
         <div role="status" className="absolute bottom-16 left-1/2 z-[96] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-4 rounded-lg border border-amber-300/70 bg-[#0d3156] px-4 py-2.5 text-[13px] text-sky-50 shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" onPointerDown={(e) => e.stopPropagation()}>
           <span className="truncate">Card “{apagando.nome}” apagado</span>

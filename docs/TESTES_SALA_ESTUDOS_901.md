@@ -1,6 +1,6 @@
 # Testes do #901 — board da Sala de Estudos mais claro
 
-Os 11 itens do card #901, no board atual da Sala de Estudos (`components/estudos/`, "Abrir board compartilhado"). Vale para todo mundo, **sem flag**.
+Os 16 itens do card #901 (01 a 11 da leitura do código; 12 a 16 dos testes em produção de 01/12), no board atual da Sala de Estudos (`components/estudos/`, "Abrir board compartilhado"). Vale para todo mundo, **sem flag**.
 
 ## O que muda
 
@@ -10,6 +10,10 @@ Os 11 itens do card #901, no board atual da Sala de Estudos (`components/estudos
 - **03. Ver tudo:** botão no controle de zoom. Todos os cards cabem na tela (largura e altura), em qualquer tela.
 - **04. Erro que fica:** a falha do "Gerar percurso" ou da "Resposta certeira" aparece numa caixa (13 px) que **não some sozinha**, com "Tentar de novo" (repete o mesmo pedido) e "✕" (fecha).
 
+- **12. Menu "Link" que fecha:** era um `<details>`, que só fechava clicando de novo em "Link". Agora fecha ao clicar fora (inclusive num card), com Esc e depois de copiar. (`MenuLink.tsx`, `fecharFora.ts`.)
+- **13. Passos gerados sem sobreposição:** a altura que o servidor estima para cada passo (`alturaEstimada`, `lib/estudos/harness.ts`) agora conta a fileira de botões (`ALTURA_ACOES`: 66 px no passo e na pergunta, 34 px na confirmação). Vale para os passos gerados daqui pra frente; os que já estão sobrepostos continuam onde estão.
+- **14. Copiar link:** ao clicar aparece "Gerando link…" na hora e os dois botões travam até terminar (antes, cada clique criava um link novo). Se o navegador recusar a cópia, o link aparece inteiro num campo selecionável com o botão "Copiar", e o aviso fica até fechar.
+
 ### Pessoas e convite
 - **05. Quem está no board:** "Pessoas" mostra a lista de quem está no board, com foto ou iniciais e o papel ("Dono", "Pode editar", "Pode ver"). Lê a rota `GET /api/estudos/board/:id/membros`, que já existia. Quem não é dono também vê a lista.
 - **06. Convite:**
@@ -18,6 +22,8 @@ Os 11 itens do card #901, no board atual da Sala de Estudos (`components/estudos
   - a permissão já vem em **"Pode ver"** (o dono troca para "Pode editar" na linha);
   - quem já está no board aparece como "Já está no board".
 
+- **15. De quem é o board:** quem abre o board de outra pessoa vê "Meus estudos — de Giulia" (o nome vem da lista de compartilhados ou de quem está no board), e o próprio board aparece como "Meus estudos (o meu)".
+
 ### Acessibilidade
 - **07. Mover pelo teclado:** cada card recebe foco com Tab. Com o card em foco, as setas movem 20 px (com Shift, 100 px) e Enter abre a edição. O leitor de tela lê "nota N-01: título" e a dica das teclas. Quem só lê não move. (WCAG 2.2, 2.5.7.)
 - **08. Letra mínima de 12 px:** carimbo, "o percursor está traçando…", fontes conferidas, profundidade, contagem, nome no cursor de quem está junto e "Salvo".
@@ -25,12 +31,13 @@ Os 11 itens do card #901, no board atual da Sala de Estudos (`components/estudos
 
 ### Funcionalidade
 - **10. Pergunta com Resposta certeira:** o card de Pergunta ganhou "Resposta certeira" (ação principal, em âmbar), "+ Especulação" e "+ Nota". A rota `gerar` já aceitava "resposta" em qualquer card.
+- **16. Seletor de boards com o visual da Zaeon:** o `<select>` nativo (lista branca e azul do Windows) virou uma lista própria no estilo do menu "Link": "Meu board" e "Compartilhados comigo", ✓ no aberto. Teclado: ↓ abre, ↑ ↓ andam, Enter escolhe, Esc fecha. (`SeletorBoards.tsx`.)
 - **11. Legenda:** ganhou a Pergunta (rosa). No celular, o controle de zoom fica à direita (o "← blueprints" ocupa a esquerda) e tem um botão "?" que abre e fecha a legenda.
 
 ## Para o Martinez
 
-- **Área:** Sala de Estudos, board atual (`components/estudos/BoardEstudos.tsx`, `ConvitesBoard.tsx`) e o modelo `lib/estudos/board.ts`.
-- **Nenhuma rota nova e nenhuma mudança no banco** (os cards são JSON). O único ponto de servidor: `sanitizarCard` passou a **aceitar o campo opcional `num`** (inteiro de 1 a 999). Sem ele, o campo seria descartado ao salvar.
+- **Área:** Sala de Estudos, board atual (`components/estudos/BoardEstudos.tsx`, `ConvitesBoard.tsx`, `MenuLink.tsx`, `SeletorBoards.tsx`) e `lib/estudos/board.ts` e `harness.ts`.
+- **Nenhuma rota nova e nenhuma mudança no banco** (os cards são JSON). Dois pontos de servidor: `sanitizarCard` passou a **aceitar o campo opcional `num`** (inteiro de 1 a 999; sem isso o campo seria descartado ao salvar) e `alturaEstimada` passou a contar a fileira de botões dos passos gerados (item 13).
 - **Limite conhecido do item 01:** duas pessoas criando um card do mesmo tipo no mesmo segundo podem gravar o mesmo `num`. Na tela isso não aparece repetido (`numerosDosCards` dá outro número ao segundo), mas esse segundo número pode mudar se o primeiro for apagado.
 - **Fora deste PR:** remover alguém do board precisa de uma rota nova (`removerMembro` já existe em `lib/cartolina/cowork-store.ts`, mas nenhuma rota do board de estudos usa).
 
@@ -40,6 +47,9 @@ Os 11 itens do card #901, no board atual da Sala de Estudos (`components/estudos
 - `components/estudos/BoardEstudos.901.test.tsx` (10): número por tipo que não muda ao apagar; card novo com o próximo número; segundo card em outro lugar; "Ver tudo" põe os cards na tela; erro que fica depois de 10 s, "Tentar de novo" e "✕"; setas, Shift e Enter; leitor não move; os dois textos da dica; Pergunta com "Resposta certeira"; legenda com Pergunta e o botão do celular.
 - `components/estudos/ConvitesBoard.901.test.tsx` (7): lista com os papéis; quem não é dono também vê; falha da lista com "Tentar de novo"; clicar no nome não convida e o padrão é "Pode ver"; curso, código e iniciais; "Já está no board"; iniciais.
 - `components/estudos/ConvitesBoard.test.tsx`: atualizado para o botão "Convidar" da linha.
+- `components/estudos/MenuLink.test.tsx` (5): fecha ao clicar fora (mesmo onde a propagação para) e com Esc; "Gerando link…" na hora, botões travados e um link só; copiado fecha o menu e o aviso some; cópia recusada mostra o campo inteiro com "Copiar"; sem link, avisa.
+- `components/estudos/SeletorBoards.test.tsx` (7): o dono vê o título; a convidada vê "— de Giulia"; a lista com "(o meu)"; grupos e ✓; escolher abre; "(o meu)" volta para o próprio board; teclado; clicar fora fecha.
+- `lib/estudos/harness.test.ts` (+1): a altura do passo conta os botões (o passo de 01/12 media ~185 px).
 - **Suíte completa no Windows (01/12, 9 min 20 s):** 962 arquivos, 933 passaram, 3 pulados. Os 26 que falham são os mesmos de sempre no Windows (compose, skills, links simbólicos, caminhos); nenhuma falha nova.
 - **`tsc`:** 0 erros. **Lint** nos arquivos mudados: 0 erros (1 aviso que já existia: o `<img>` dos avatares de quem está no board).
 
@@ -61,13 +71,18 @@ Abra **Laboratório → Sala de Estudos → Abrir board compartilhado**.
 8. **08 e 09:** os textos pequenos estão legíveis. No celular, um card vazio diz "toque no lápis para escrever".
 9. **10:** crie uma Pergunta com um tema e clique em **Resposta certeira**.
 10. **11:** no computador, a legenda mostra a Pergunta. No celular, o "?" ao lado do zoom abre a legenda.
+11. **12:** abra "Link" e clique fora, num card ou aperte Esc: o menu fecha.
+12. **13:** num estudo novo, clique em "Gerar percurso": os passos nascem um embaixo do outro, sem esconder os botões.
+13. **14:** "Link → Copiar link de leitura": aparece "Gerando link…" na hora e depois "copiado". Cole numa janela anônima.
+14. **15:** com a segunda conta, abra o link: o seletor mostra "Meus estudos — de Giulia".
+15. **16:** abra o seletor de boards: a lista tem o visual da Zaeon, com "Meu board" e "Compartilhados comigo".
 
 ## Resultado dos testes
 
 | Teste | Resultado |
 |---|---|
-| Testes automáticos do #901 | ✅ 01/12: 26 novos (9 + 10 + 7) e os do board e do Pessoas que já existiam |
-| Suíte completa, `tsc` e lint | ✅ 01/12: nenhuma falha nova (só as 26 do Windows); `tsc` e lint sem erros |
+| Testes automáticos do #901 | ✅ 01/12: 26 novos (9 + 10 + 7); 02/12: mais 13 (5 + 7 + 1) dos itens 12 a 16; os 14 arquivos de teste da Sala de Estudos: 83/83 |
+| Suíte completa, `tsc` e lint | ✅ 01/12 e 02/12 (com os itens 12 a 16, 964 arquivos): nenhuma falha nova (só as 26 do Windows); `tsc` e lint sem erros |
 | 01. Número fixo | ⏳ |
 | 02. Card novo sem empilhar | ⏳ |
 | 03. Ver tudo | ⏳ |
@@ -78,3 +93,8 @@ Abra **Laboratório → Sala de Estudos → Abrir board compartilhado**.
 | 08 e 09. Letras e dica | ⏳ |
 | 10. Pergunta | ⏳ |
 | 11. Legenda | ⏳ |
+| 12. Menu Link que fecha | ⏳ |
+| 13. Passos sem sobreposição | ⏳ |
+| 14. Copiar link | ⏳ |
+| 15. De quem é o board | ⏳ |
+| 16. Seletor com o visual da Zaeon | ⏳ |

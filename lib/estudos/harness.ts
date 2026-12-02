@@ -13,11 +13,16 @@ import { LARGURA, filhosDe, novoIdCard, posicaoDoFilho, type CardEstudo, type Fo
 /** quantos cards no máximo cada ação cria (o board não vira uma parede) */
 export const MAX_PASSOS = 8, MAX_CONFIRMACOES = 6, MAX_ESPECULACOES = 4;
 
-/** a altura estimada de um card (sem o DOM: o servidor posiciona) — pelo texto que ele carrega */
+/** a fileira de botões que o card mostra a quem edita (#901 item 13): no passo e na pergunta, "Resposta certeira",
+ *  "+ Especulação" e "+ Nota" quebram em 2 linhas; na confirmação, só as duas ramificações (1 linha). Sem isso, cada
+ *  passo gerado nascia em cima dos botões do anterior. (O estudo já conta os botões na base de 170.) */
+export const ALTURA_ACOES: Partial<Record<TipoCard, number>> = { percurso: 66, pergunta: 66, confirmacao: 34 };
+
+/** a altura estimada de um card (sem o DOM: o servidor posiciona) — pelo texto que ele carrega e pelos botões */
 export function alturaEstimada(c: Pick<CardEstudo, "tipo" | "titulo" | "corpo" | "fontes" | "w">): number {
   const porLinha = Math.max(20, Math.floor((c.w - 24) / 7.2)), linhas = (t?: string) => (t ? Math.ceil(t.length / porLinha) : 0);
   const base = c.tipo === "estudo" ? 170 : c.tipo === "especulacao" ? 46 : 58;
-  return base + linhas(c.titulo) * 18 + linhas(c.corpo) * 17 + (c.fontes?.length ?? 0) * 18;
+  return base + linhas(c.titulo) * 18 + linhas(c.corpo) * 17 + (c.fontes?.length ?? 0) * 18 + (ALTURA_ACOES[c.tipo] ?? 0);
 }
 
 /** o tema que se pergunta a partir de um card (o título e o texto, enxutos) */
