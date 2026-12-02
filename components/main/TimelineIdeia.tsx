@@ -6,7 +6,7 @@ import { CONSTRUCAO_SVG } from "@/lib/landing/construcaoIso";
 import pt from "@/public/locales/pt/common.json";
 import ConhecimentoShowcase from "./ConhecimentoShowcase";
 import CartaVitrine from "@/components/estudos/CartaVitrine";
-import type { ItemVitrine } from "@/lib/estudos/vitrine";
+import type { ItemVitrine } from "@/lib/estudos/vitrineTipos";
 import "./timeline-ideia.css";
 
 const CARTA_CHIP: ItemVitrine = {
