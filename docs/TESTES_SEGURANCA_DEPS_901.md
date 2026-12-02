@@ -24,7 +24,11 @@ Também subiram, porque fazem parte da correção: `engine.io-client` 6.6.4 → 
 - Afeta o projeto inteiro (chat em tempo real, cyberespaço, agente), não uma seção.
 - **Nada muda no banco nem nas rotas.**
 - A catraca agora diz que **14 advisories da baseline já não aparecem** e podem sair de `config/vetting/audit-baseline.json`. Ficou de fora para este PR mexer só no necessário.
-- O pacote à parte `server/colyseus` (imagem própria) tem o próprio lockfile e não foi mexido.
+- **Pacotes com lockfile próprio** (o `overrides` da raiz não chega neles; apontado na revisão do Sourcery):
+  - `server/colyseus` (imagem própria do Colyseus): `ws` 8.22.0 → 8.23.1, com `"ws": "^8.23.1"` no `overrides` dele.
+  - `backend`: `engine.io` 6.6.5 → 6.6.13, `socket.io-adapter` 2.5.6 → 2.5.9 e `ws` 8.18.3 → 8.23.1, com o mesmo `overrides`.
+  - `tools/cloak-checkout`: ferramenta, sem dependência de produção; não foi mexido.
+  - Nesses dois ainda aparecem advisories **antigas** (`body-parser`, `proxy-addr`, `qs`, `path-to-regexp`, `socket.io-parser`, `zod`), que a catraca da CI não confere (ela olha só a raiz). Ficam para outro PR.
 
 ## Testes automáticos
 
