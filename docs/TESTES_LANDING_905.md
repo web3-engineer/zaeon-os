@@ -38,6 +38,8 @@ Depois do deploy, no computador:
 
 ## Resultado dos testes
 
+Os testes de tela foram feitos na prévia local (build de produção) pelo Antigravity, a pedido da Giulia. Depois do deploy, vale repetir o 1 e o 2 (logado) em produção.
+
 | Teste | Resultado |
 |---|---|
 | `tsc` | ✅ 02/12: 0 erros |
@@ -45,9 +47,9 @@ Depois do deploy, no computador:
 | Área (`lib/estudos`, `components/estudos`, `components/main`) | ✅ 02/12: só as 6 falhas que já existiam no Windows |
 | `next build` (antes × depois) | ✅ 02/12: First Load JS de `/` 1 MB → 434 kB (apostilas) → 267 kB (Three.js) |
 | `lib/cyber` | ✅ 02/12: 98 arquivos, 814 testes |
-| 1. Menos JS na home (produção) | ⏳ |
-| 2. Vitrine igual | ⏳ |
-| 2b. Cyberespaço abre normal pela home (a pré-carga continua) | ⏳ |
-| 3. Setas no computador | ⏳ |
-| 4. Setas no celular | ⏳ |
-| 5. Reduzir movimento | ⏳ |
+| 1. Menos JS na home (produção) | ⏳ depois do deploy |
+| 2. Vitrine igual | ✅ 02/12, prévia (build de produção local, commit edde95d9): os 38 cards do carrossel da home iguais, 0 erros no console. ⏳ `/marketplace` logado, em produção |
+| 2b. Cyberespaço abre normal pela home (a pré-carga continua) | ✅ 02/12, prévia: a pré-carga chega a 100%, a cena 3D aparece e "Entrar online" abre o login |
+| 3. Setas no computador | ✅ 02/12, prévia (1280×800): no começo a ‹ fica apagada e não clica; no meio as duas ativas; no fim a › apagada |
+| 4. Setas no celular | ✅ 02/12, prévia (390×844, toque): ‹ apagada no começo, › apagada no fim |
+| 5. Reduzir movimento | ✅ 02/12, prévia: o carrossel fica parado; a › pula sem animação e as setas se apagam no começo e no fim |
