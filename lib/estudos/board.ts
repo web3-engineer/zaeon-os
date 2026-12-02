@@ -176,15 +176,29 @@ export function proximoNum(cards: readonly CardEstudo[], tipo: TipoCard): number
   for (const c of cards) if (c.tipo === tipo) max = Math.max(max, ns.get(c.id) ?? 0);
   return Math.min(999, max + 1);
 }
-/** quanto o card novo anda (pra baixo e pra direita) quando o lugar já tem outro card */
-export const PASSO_NOVO = 32;
-/** onde entra um card novo: no ponto pedido, ou descendo em diagonal até achar um lugar onde nenhum card começa perto
- *  (assim dois "+ Nota" seguidos não ficam um exatamente em cima do outro) */
-export function lugarLivre(cards: readonly CardEstudo[], x: number, y: number): { x: number; y: number } {
-  const ocupado = (px: number, py: number) => cards.some((c) => Math.abs(c.x - px) < PASSO_NOVO / 2 + 4 && Math.abs(c.y - py) < PASSO_NOVO / 2 + 4);
-  let px = x, py = y;
-  for (let i = 0; i < 40 && ocupado(px, py); i++) { px += PASSO_NOVO; py += PASSO_NOVO; }
-  return { x: px, y: py };
+/** a folga mínima entre o card novo e os outros, e o passo da procura por um lugar livre */
+export const FOLGA_NOVO = 24, PASSO_NOVO = 40;
+/** altura usada quando ainda não há medida do card */
+export const ALTURA_PADRAO_CARD = 150;
+type Retangulo = { x: number; y: number; w: number; h: number };
+const encostam = (a: Retangulo, b: Retangulo) => a.x < b.x + b.w + FOLGA_NOVO && b.x < a.x + a.w + FOLGA_NOVO && a.y < b.y + b.h + FOLGA_NOVO && b.y < a.y + a.h + FOLGA_NOVO;
+/** onde entra um card novo (#901 item 02): no ponto pedido ou, se o RETÂNGULO dele encostar em algum card, no lugar livre
+ *  mais perto dali (procura em anéis, de PASSO_NOVO em PASSO_NOVO). Assim o card novo fica perto de onde a pessoa está
+ *  olhando e nunca esconde outro. `alturaDe` dá a altura medida de cada card (sem medida, ALTURA_PADRAO_CARD). */
+export function lugarLivre(cards: readonly CardEstudo[], x: number, y: number, tam: { w: number; h?: number }, alturaDe: (c: CardEstudo) => number = () => ALTURA_PADRAO_CARD): { x: number; y: number } {
+  const rs = cards.map((c) => ({ x: c.x, y: c.y, w: c.w, h: alturaDe(c) }));
+  const h = tam.h ?? ALTURA_PADRAO_CARD;
+  const livre = (px: number, py: number) => !rs.some((r) => encostam({ x: px, y: py, w: tam.w, h }, r));
+  if (livre(x, y)) return { x, y };
+  let melhor: { x: number; y: number; d: number } | null = null;
+  for (let anel = 1; anel <= 30 && !melhor; anel++) {
+    for (let i = -anel; i <= anel; i++) for (let j = -anel; j <= anel; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== anel) continue;
+      const px = x + i * PASSO_NOVO, py = y + j * PASSO_NOVO, d = i * i + j * j;
+      if (livre(px, py) && (!melhor || d < melhor.d)) melhor = { x: px, y: py, d };
+    }
+  }
+  return melhor ? { x: melhor.x, y: melhor.y } : { x, y };
 }
 
 /** um id novo de card */

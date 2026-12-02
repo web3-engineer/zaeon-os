@@ -38,6 +38,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const [cam, setCam] = useState({ x: 0, y: 0, z: 0.85 });
   const raiz = useRef<HTMLDivElement>(null);
   const centrou = useRef<string | null>(null);
+  const barraRef = useRef<HTMLDivElement>(null);
   /** põe os cards na tela (ao abrir o board e no botão "Ver tudo", #901 item 03) */
   const enquadrar = useCallback((cs: readonly CardEstudo[]) => {
     if (!raiz.current) return;
@@ -68,10 +69,12 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const verTudo = () => {
     const cs = board?.cards ?? [];
     if (!raiz.current || !cs.length) { enquadrar(cs); return; }
-    const r = raiz.current.getBoundingClientRect(), topo = 76, base = 64;
+    // a barra de cima quebra em 2 linhas em tela estreita: mede a altura dela em vez de supor (revisão do #903)
+    const r = raiz.current.getBoundingClientRect(), topo = (barraRef.current?.offsetHeight ?? 60) + 16, base = 64;
     const x0 = Math.min(...cs.map((c) => c.x)), x1 = Math.max(...cs.map((c) => c.x + c.w));
     const y0 = Math.min(...cs.map((c) => c.y)), y1 = Math.max(...cs.map((c) => c.y + alturaDe(c)));
-    const z = Math.max(0.25, Math.min(1, (r.width - 48) / Math.max(1, x1 - x0), (r.height - topo - base) / Math.max(1, y1 - y0)));
+    // aqui o zoom pode ir abaixo dos 25% do − e da roda: o "Ver tudo" promete TODOS os cards na tela
+    const z = Math.max(0.05, Math.min(1, (r.width - 48) / Math.max(1, x1 - x0), (r.height - topo - base) / Math.max(1, y1 - y0)));
     setCam({ z, x: r.width / 2 - ((x0 + x1) / 2) * z, y: topo + (r.height - topo - base) / 2 - ((y0 + y1) / 2) * z });
   };
 
@@ -124,7 +127,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
     if (!board || leitor || !raiz.current) return;
     const r = raiz.current.getBoundingClientRect(), p = paraBoard(r.left + r.width / 2, r.top + r.height / 2);
     // no centro da tela, ou um pouco ao lado se já tem card ali (#901 item 02); com o número fixo do tipo (item 01)
-    const lugar = lugarLivre(board.cards, Math.round(p.x - LARGURA[tipo] / 2), Math.round(p.y - 60));
+    const lugar = lugarLivre(board.cards, Math.round(p.x - LARGURA[tipo] / 2), Math.round(p.y - 60), { w: LARGURA[tipo] }, alturaDe);
     const c: CardEstudo = { id: novoIdCard(tipo), tipo, ...lugar, w: LARGURA[tipo], num: proximoNum(board.cards, tipo), titulo: tipo === "estudo" ? "Novo estudo" : undefined, corpo: "", autor: euId ?? undefined };
     B.mudar([c]); setEditando(c.id);
   };
@@ -156,12 +159,18 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const timerApagar = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mudarRef = useRef(B.mudar); mudarRef.current = B.mudar;
   const boardIdRef = useRef(board?.id); boardIdRef.current = board?.id;
+  const cardsRef = useRef(board?.cards); cardsRef.current = board?.cards;
   /** apaga de vez o card que estava esperando (no board em que ele foi apagado) */
   const confirmarApagar = useCallback(() => {
     const p = apagandoRef.current; if (!p) return;
     if (timerApagar.current) { clearTimeout(timerApagar.current); timerApagar.current = null; }
     apagandoRef.current = null; setApagando(null);
-    if (boardIdRef.current === p.boardId) mudarRef.current([], [p.id]);
+    if (boardIdRef.current !== p.boardId) return;
+    // #901 item 01 (revisão do #903): os cards antigos não têm `num` e o número deles sai da posição na lista — apagar um
+    // mudaria o dos outros. Então, junto com o apagar, grava o número que os do MESMO tipo estão mostrando agora.
+    const cs = cardsRef.current ?? [], alvo = cs.find((c) => c.id === p.id), ns = numerosDosCards(cs);
+    const fixar = alvo ? cs.filter((c) => c.tipo === alvo.tipo && c.id !== p.id && c.num === undefined).map((c) => ({ ...c, num: ns.get(c.id)! })) : [];
+    mudarRef.current(fixar, [p.id]);
   }, []);
   const apagar = (c: CardEstudo) => {
     if (!board || leitor) return;
@@ -312,7 +321,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
       </div>
 
       {/* Barra de ferramentas do quadro */}
-      <div className="absolute inset-x-0 top-0 z-[90] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 shadow-[0_8px_24px_rgba(0,8,20,.2)] backdrop-blur-md sm:px-4" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      <div ref={barraRef} className="absolute inset-x-0 top-0 z-[90] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 shadow-[0_8px_24px_rgba(0,8,20,.2)] backdrop-blur-md sm:px-4" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
         <span className="hidden pr-2 text-base font-bold tracking-tight text-white sm:inline">Zaeon</span>
         {/* o seletor de boards com o visual da Zaeon e "— de Fulano" (#901 itens 15 e 16) */}
         {board && <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={abrirBoard} />}

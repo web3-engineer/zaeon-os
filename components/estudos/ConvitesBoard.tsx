@@ -5,13 +5,15 @@
  * Convidar (#901 item 06): cada pessoa achada tem foto ou iniciais, a permissão dela ("Pode ver" já vem marcado: o
  * menor poder que serve) e o botão "Convidar" — clicar no nome não convida mais, para não chamar a pessoa errada.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
 
 type Pessoa = { id: string; name: string | null; image: string | null; course: string | null };
 type Convite = { id: string; boardId: string; titulo: string; de: string; papel: string };
 type Membro = { userId: string; nome: string; imagem: string | null; papel: string };
 
+/** quanto tempo a lista de quem está no board pode demorar antes de virar "Tentar de novo" */
+export const PRAZO_MEMBROS_MS = 10_000;
 /** quem é convidado sem escolher só vê; o dono troca para "Pode editar" na própria linha */
 export const PERMISSAO_PADRAO = "leitor";
 const PAPEL: Record<string, string> = { dono: "Dono", editor: "Pode editar", leitor: "Pode ver" };
@@ -38,8 +40,11 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
   const [ocupado, setOcupado] = useState(false);
   const [erroConvites, setErroConvites] = useState(false);
   const [carregandoConvites, setCarregandoConvites] = useState(true);
-  const [membros, setMembros] = useState<Membro[] | null>(null);
+  // a lista é DO BOARD que pediu (revisão do #903): trocar de board com o painel aberto não pode mostrar a do anterior
+  const [lista, setLista] = useState<{ boardId: string; membros: Membro[] } | null>(null);
+  const membros = lista?.boardId === boardId ? lista.membros : null;
   const [erroMembros, setErroMembros] = useState(false);
+  const pedidoMembros = useRef(0);
   const carregar = useCallback(async () => {
     setCarregandoConvites(true);
     try {
@@ -56,14 +61,20 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
   }, [carregar]);
   // quem está no board: lido ao abrir o "Pessoas" (a rota já existia; a tela não usava)
   const lerMembros = useCallback(async () => {
+    const n = ++pedidoMembros.current;
     setErroMembros(false);
+    const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_MEMBROS_MS);
     try {
-      const r = await fetch(`/api/estudos/board/${boardId}/membros`, { cache: "no-store" });
+      const r = await fetch(`/api/estudos/board/${boardId}/membros`, { cache: "no-store", signal: ctrl.signal });
       if (!r.ok) throw new Error("membros indisponíveis");
-      const j = await r.json(); setMembros(Array.isArray(j?.membros) ? j.membros : []);
-    } catch { setErroMembros(true); }
+      const j = await r.json();
+      if (n === pedidoMembros.current) setLista({ boardId, membros: Array.isArray(j?.membros) ? j.membros : [] });
+    } catch { if (n === pedidoMembros.current) setErroMembros(true); }
+    finally { clearTimeout(prazo); }
   }, [boardId]);
-  useEffect(() => { if (aberto) void lerMembros(); else setMembros(null); }, [aberto, lerMembros]);
+  useEffect(() => { if (aberto) void lerMembros(); else { pedidoMembros.current++; setLista(null); } }, [aberto, lerMembros]);
+  // a permissão escolhida vale só pra este board: trocar de board volta tudo pra "Pode ver" (revisão do #903)
+  useEffect(() => { setPapelDe({}); }, [boardId]);
   useEffect(() => {
     if (!aberto || !dono || nome.trim().length < 2) { setPessoas([]); setBusca("ociosa"); return; }
     const ctrl = new AbortController();
@@ -112,7 +123,8 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
               <p className="truncate">{n}</p>
               <p className="truncate text-[12px] text-sky-200/75">{p.course ? `${p.course} · ` : ""}{p.id.slice(-6)}</p>
             </div>
-            {noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span> : <>
+            {membros === null ? <span className="shrink-0 text-[12px] text-sky-200/75">{erroMembros ? "—" : "Lendo…"}</span>
+              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span> : <>
               <select aria-label={`Permissão de ${n}`} value={papelDe[p.id] ?? PERMISSAO_PADRAO} onChange={(e) => setPapelDe((s) => ({ ...s, [p.id]: e.target.value }))} className="shrink-0 rounded bg-sky-950 p-1 text-[12px]"><option value="leitor">Pode ver</option><option value="editor">Pode editar</option></select>
               <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>
             </>}

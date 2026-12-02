@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PASSO_NOVO, aplicarOps, lugarLivre, numerosDosCards, proximoNum, sanitizarCard, type CardEstudo } from "./board";
+import { ALTURA_PADRAO_CARD, FOLGA_NOVO, aplicarOps, lugarLivre, numerosDosCards, proximoNum, sanitizarCard, type CardEstudo } from "./board";
+import { cardsDoPercurso } from "./harness";
 
 // #901 itens 01 e 02: o número fixo do carimbo e o lugar livre do card novo
 const card = (id: string, tipo: CardEstudo["tipo"], extra: Partial<CardEstudo> = {}): CardEstudo => ({ id, tipo, x: 0, y: 0, w: 260, ...extra });
@@ -43,11 +44,30 @@ describe("número do carimbo (#901 item 01)", () => {
 });
 
 describe("lugar do card novo (#901 item 02)", () => {
+  const sobrepoe = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   it("usa o ponto pedido quando está livre", () => {
-    expect(lugarLivre([card("a", "nota", { x: 500, y: 500 })], 100, 100)).toEqual({ x: 100, y: 100 });
+    expect(lugarLivre([card("a", "nota", { x: 900, y: 900 })], 100, 100, { w: 260 })).toEqual({ x: 100, y: 100 });
   });
-  it("desce em diagonal quando já tem card ali, e de novo se o próximo também estiver ocupado", () => {
-    const cs = [card("a", "nota", { x: 100, y: 100 }), card("b", "nota", { x: 100 + PASSO_NOVO, y: 100 + PASSO_NOVO })];
-    expect(lugarLivre(cs, 100, 100)).toEqual({ x: 100 + 2 * PASSO_NOVO, y: 100 + 2 * PASSO_NOVO });
+  it("com card no lugar, o retângulo do novo não encosta em NENHUM card (revisão do #903)", () => {
+    const cs = [card("a", "nota", { x: 100, y: 100 }), card("b", "nota", { x: 400, y: 100 }), card("c", "nota", { x: 100, y: 300 })];
+    const l = lugarLivre(cs, 100, 100, { w: 260 });
+    for (const c of cs) expect(sobrepoe({ ...l, w: 260 + FOLGA_NOVO, h: ALTURA_PADRAO_CARD + FOLGA_NOVO }, { x: c.x, y: c.y, w: c.w, h: ALTURA_PADRAO_CARD })).toBe(false);
+  });
+  it("usa a altura medida de cada card", () => {
+    const alto = card("a", "nota", { x: 100, y: 100 });
+    const l = lugarLivre([alto], 100, 100, { w: 260 }, () => 600);
+    expect(sobrepoe({ ...l, w: 260, h: ALTURA_PADRAO_CARD }, { x: 100, y: 100, w: 260, h: 600 })).toBe(false);
+  });
+  it("fica perto de onde a pessoa pediu (não manda o card pra longe)", () => {
+    const l = lugarLivre([card("a", "nota", { x: 100, y: 100 })], 100, 100, { w: 260 });
+    expect(Math.hypot(l.x - 100, l.y - 100)).toBeLessThan(400);
+  });
+});
+
+describe("número dos cards gerados (revisão do #903)", () => {
+  it("os passos do percurso saem com num, seguindo os que já existem", () => {
+    const estudo = card("e", "estudo", { x: 1000, y: 0, w: 380, titulo: "Estatística" });
+    const cs = cardsDoPercurso(estudo, [estudo, card("p0", "percurso", { num: 4 })], [{ label: "A" }, { label: "B" }]);
+    expect(cs.map((c) => c.num)).toEqual([5, 6]);
   });
 });

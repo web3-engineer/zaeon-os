@@ -53,6 +53,21 @@ Os 16 itens do card #901 (01 a 11 da leitura do código; 12 a 16 dos testes em p
 - **Suíte completa no Windows (01/12, 9 min 20 s):** 962 arquivos, 933 passaram, 3 pulados. Os 26 que falham são os mesmos de sempre no Windows (compose, skills, links simbólicos, caminhos); nenhuma falha nova.
 - **`tsc`:** 0 erros. **Lint** nos arquivos mudados: 0 erros (1 aviso que já existia: o `<img>` dos avatares de quem está no board).
 
+## Revisão do Sourcery no #903 (02/12)
+
+Corrigido:
+- **01:** apagar um card grava junto o número que os antigos do mesmo tipo (sem `num`) estão mostrando, e os cards que o servidor gera (passos, confirmações, especulações) já saem com `num`.
+- **02:** o card novo procura o lugar livre mais perto pelo **retângulo** dos cards (com a altura medida), não só pelo canto: não encosta em nenhum.
+- **03:** "Ver tudo" mede a altura real da barra de cima (que quebra em 2 linhas no celular) e pode ir abaixo de 25% de zoom quando precisa.
+- **05 e 06:** a lista de "Quem está no board" é do board aberto (uma resposta atrasada de outro board é ignorada), tem prazo de 10 s com "Tentar de novo", e o "Convidar" só aparece depois que ela chega. A permissão escolhida volta para "Pode ver" ao trocar de board.
+- **12 e 14:** Esc devolve o foco para o botão "Link". Se o pedido do link falhar (ou lançar erro), o menu fecha e aparece "Não consegui gerar o link agora. Tente de novo." (antes: "Só o dono do board convida.", que era falso para o dono, ou "Gerando link…" preso).
+- Testes mais fortes: o do card novo confere que os retângulos não se encostam; o da dica do card vazio confere a regra `@media (hover:none)` na página.
+
+Não mudou neste PR (precisa de servidor):
+- **Gerar duas vezes** (pedido repetido ou resposta perdida) pode criar ramificações repetidas: a rota `gerar` não é idempotente. Já era assim antes do #901.
+- **Duas pessoas criando o mesmo tipo no mesmo instante** podem gravar o mesmo `num`: só uma numeração no servidor resolve. A tela nunca mostra repetido.
+- **Board com mais de 100 pessoas:** a rota `/membros` devolve no máximo 100; quem passar disso aparece para convidar e o servidor responde "Essa pessoa já participa do board".
+
 ## Verificado na prévia
 
 - Não foi aberto no navegador. As telas de antes e depois estão nas imagens 01 a 11 do card #901.

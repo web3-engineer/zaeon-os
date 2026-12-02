@@ -41,7 +41,7 @@ export default function SeletorBoards({ board, compartilhados, presentes, onAbri
   const raiz = useRef<HTMLDivElement>(null), botao = useRef<HTMLButtonElement>(null), lista = useRef<HTMLDivElement>(null);
   const idLista = useId();
   const fechar = useCallback(() => setAberto(false), []);
-  useFecharFora(raiz, aberto, fechar);
+  useFecharFora(raiz, aberto, fechar, botao);
 
   const dono = nomeDoDono(board, compartilhados, presentes);
   const opcoes = opcoesDoSeletor(board, compartilhados, dono);

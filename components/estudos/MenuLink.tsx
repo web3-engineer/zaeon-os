@@ -27,9 +27,9 @@ const NOME: Record<Papel, string> = { editor: "edição", leitor: "leitura" };
 export default function MenuLink({ convidar }: { convidar: (papel: Papel) => Promise<string | null> }) {
   const [aberto, setAberto] = useState(false);
   const [estado, setEstado] = useState<Estado>(null);
-  const raiz = useRef<HTMLDivElement>(null);
+  const raiz = useRef<HTMLDivElement>(null), gatilho = useRef<HTMLButtonElement>(null);
   const fechar = useCallback(() => setAberto(false), []);
-  useFecharFora(raiz, aberto, fechar);
+  useFecharFora(raiz, aberto, fechar, gatilho);
   const gerando = estado?.tipo === "gerando";
 
   // o "copiado" some sozinho; o link manual e o erro ficam até a pessoa fechar
@@ -42,9 +42,11 @@ export default function MenuLink({ convidar }: { convidar: (papel: Papel) => Pro
   const copiar = async (papel: Papel) => {
     if (gerando) return;
     setEstado({ tipo: "gerando", papel });
-    const link = await convidar(papel);
-    if (!link) { setEstado({ tipo: "erro", msg: "Só o dono do board convida." }); return; }
+    // revisão do #903: o "Link" só aparece pro dono, então sem link é FALHA do pedido (rede ou servidor), não falta de
+    // permissão; e um erro lançado não pode deixar o "Gerando link…" preso. O menu fecha pra o aviso aparecer.
+    const link = await convidar(papel).catch(() => null);
     setAberto(false);
+    if (!link) { setEstado({ tipo: "erro", msg: "Não consegui gerar o link agora. Tente de novo." }); return; }
     try { await navigator.clipboard.writeText(link); setEstado({ tipo: "copiado", papel }); }
     catch { setEstado({ tipo: "manual", papel, link }); }
   };
@@ -54,7 +56,7 @@ export default function MenuLink({ convidar }: { convidar: (papel: Papel) => Pro
 
   return (
     <div ref={raiz} className="relative">
-      <button type="button" className="board-tool" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+      <button ref={gatilho} type="button" className="board-tool" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
         <Link2 size={14} aria-hidden="true" /> Link
       </button>
       {aberto && (

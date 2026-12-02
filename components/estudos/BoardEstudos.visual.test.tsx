@@ -105,7 +105,8 @@ describe("quadro de estudos", () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Apagar card" })[0]!);
       fireEvent.click(screen.getAllByRole("button", { name: "Apagar card" })[0]!);
       expect(mocks.mudar).toHaveBeenCalledTimes(1);
-      expect(mocks.mudar).toHaveBeenCalledWith([], ["nota-1"]);
+      // o card que sobra (antigo, sem num) ganha o número que já mostrava (#901, revisão do #903)
+      expect(mocks.mudar).toHaveBeenCalledWith([expect.objectContaining({ id: "nota-2", num: 2 })], ["nota-1"]);
     } finally { vi.useRealTimers(); }
   });
   it("sair da tela com um card esperando o Desfazer apaga de vez (#896)", () => {

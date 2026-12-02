@@ -66,10 +66,27 @@ describe("14. Copiar link", () => {
     expect(await screen.findByText("Link de leitura copiado — vale 7 dias.")).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith(LINK);
   });
-  it("sem link (quem não é dono): avisa em vez de ficar calado", async () => {
+  it("sem link (o pedido falhou): fecha o menu e avisa que pode tentar de novo", async () => {
     render(<MenuLink convidar={vi.fn(async () => null)} />);
     fireEvent.click(screen.getByRole("button", { name: /Link/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Copiar link de edição" }));
-    expect(await screen.findByText("Só o dono do board convida.")).toBeTruthy();
+    expect(await screen.findByText("Não consegui gerar o link agora. Tente de novo.")).toBeTruthy();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+  it("se o pedido lançar erro, não fica preso em Gerando link… (revisão do #903)", async () => {
+    render(<MenuLink convidar={vi.fn(async () => { throw new Error("rede"); })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Link/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copiar link de leitura" }));
+    expect(await screen.findByText("Não consegui gerar o link agora. Tente de novo.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Link/ }));
+    expect(screen.getByRole("menuitem", { name: "Copiar link de leitura" })).toBeTruthy();
+  });
+  it("Esc devolve o foco pro botão Link (revisão do #903)", () => {
+    render(<MenuLink convidar={vi.fn()} />);
+    const link = screen.getByRole("button", { name: /Link/ });
+    fireEvent.click(link);
+    screen.getByRole("menuitem", { name: "Copiar link de edição" }).focus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(link);
   });
 });

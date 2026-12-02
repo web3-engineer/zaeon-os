@@ -34,6 +34,19 @@ describe("01. número do card fixo", () => {
   });
 });
 
+describe("01. apagar não renumera os cards antigos (revisão do #903)", () => {
+  it("junto com o apagar, grava o número que os antigos do mesmo tipo mostram", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.cards = [nota("a"), nota("b"), nota("c")]; // antigos: sem num
+    render(<BoardEstudos />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Apagar card" })[0]!);
+    await act(async () => { vi.advanceTimersByTime(7000); });
+    const ultima = mocks.mudar.mock.calls[mocks.mudar.mock.calls.length - 1]!;
+    expect(ultima[1]).toEqual(["a"]);
+    expect(ultima[0]).toEqual([expect.objectContaining({ id: "b", num: 2 }), expect.objectContaining({ id: "c", num: 3 })]);
+  });
+});
+
 describe("02. card novo sem empilhar", () => {
   it("dois cliques em Nota não põem o segundo card em cima do primeiro", () => {
     mocks.cards = [];
@@ -44,7 +57,9 @@ describe("02. card novo sem empilhar", () => {
     rerender(<BoardEstudos />);
     fireEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
     const segundo = mocks.mudar.mock.calls[mocks.mudar.mock.calls.length - 1]![0][0];
-    expect([segundo.x, segundo.y]).not.toEqual([primeiro.x, primeiro.y]);
+    // os RETÂNGULOS não se encostam (revisão do #903: um deslocamento de 1 px passaria no teste antigo)
+    const sobrepoe = segundo.x < primeiro.x + primeiro.w && primeiro.x < segundo.x + segundo.w && segundo.y < primeiro.y + 150 && primeiro.y < segundo.y + 150;
+    expect(sobrepoe).toBe(false);
   });
 });
 
@@ -115,6 +130,10 @@ describe("09. dica do card vazio", () => {
     render(<BoardEstudos />);
     expect(screen.getByText("duplo clique para escrever").className).toContain("so-mouse");
     expect(screen.getByText("toque no lápis para escrever").className).toContain("so-toque");
+    // e a regra que troca um pelo outro está na página (o jsdom não avalia @media; revisão do #903)
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent ?? "").join("").split(/\s+/).join("");
+    expect(css).toContain(".so-toque{display:none}");
+    expect(css).toContain("@media(hover:none){.so-mouse{display:none}.so-toque{display:inline}}");
   });
 });
 
