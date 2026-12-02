@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import CartaVitrine from "@/components/estudos/CartaVitrine";
 import type { ItemVitrine } from "@/lib/estudos/vitrine";
 import { ROTA_MARKETPLACE } from "@/lib/ui/marketplaceRota";
+import { useModoLeve } from "@/lib/ui/useModoLeve";
 import "./timeline-ideia.css";
 
 const exemplos = [
@@ -54,6 +55,7 @@ const engenharias = new Set<string>(["civil", "mecanica", "eletrica", "solar", "
 export default function ConhecimentoShowcase({ principal }: { principal?: React.ReactNode }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const modoLeve = useModoLeve();
   const faixa = useRef<HTMLUListElement>(null);
   // #870: depois de uma seta, o passeio automático espera um pouco (senão leva os cards embora na hora)
   const pausaAte = useRef(0);
@@ -61,12 +63,12 @@ export default function ConhecimentoShowcase({ principal }: { principal?: React.
     const lista = faixa.current;
     if (!lista) return;
     pausaAte.current = performance.now() + 6000;
-    const menosAnimacao = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const menosAnimacao = modoLeve || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     lista.scrollBy({ left: direcao * Math.max(160, lista.clientWidth * 0.7), behavior: menosAnimacao ? "auto" : "smooth" });
   };
   useEffect(() => {
     const lista = faixa.current;
-    if (!lista || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!lista || modoLeve || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let quadro = 0;
     let anterior = 0;
     let decorrido = 0;
@@ -97,7 +99,7 @@ export default function ConhecimentoShowcase({ principal }: { principal?: React.
     };
     quadro = requestAnimationFrame(mover);
     return () => cancelAnimationFrame(quadro);
-  }, []);
+  }, [modoLeve]);
 
   const renderCarta = (exemplo: (typeof exemplos)[number], lado: "esquerda" | "direita") => {
           const it: ItemVitrine = {

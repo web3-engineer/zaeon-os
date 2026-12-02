@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "Performance",
+    "performanceGroup": "Site performance",
+    "performanceAuto": "Automatic",
+    "performanceLight": "Light",
+    "performanceFull": "Full",
+    "performanceAutoHint": "Automatic: light mode only with data saver, 2G, reduced motion, or software GPU.",
+    "performanceLightHint": "Light: no blur, decorative animations, or heavy 3D. Applies immediately.",
+    "performanceFullHint": "Full: all Zaeon visuals and animations enabled. Applies immediately.",
     "language": "Language",
     "rewatchTutorial": "Replay tutorial",
     "rewatchTutorialHint": "Aura shows the Study Room and Profile tutorials and tips again.",

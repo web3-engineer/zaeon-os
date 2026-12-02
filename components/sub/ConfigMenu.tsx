@@ -24,6 +24,7 @@ import { SKINS, SKINS_ID, SKIN_PADRAO, type SkinId } from "@/lib/skins/paletas";
 import { CHAVE_SKIN, EVT_SKIN, escolherSkin, lerSkinLocal } from "@/lib/skins/preferencia";
 import { temaOuLounge } from "@/lib/rooms/temas";
 import { EVENTO_GRAFICOS, PREF_GRAFICOS, PREF_MOSTRAR_FPS, PREF_NITIDEZ, PREF_SUAVIZAR, lerNitidez, lerPreferencia, lerSuavizar, type PreferenciaGraficos, type PreferenciaNitidez, type PreferenciaSuavizar } from "@/lib/cyber/dispositivo";
+import { EVT_MODO_LEVE, PREF_MODO_LEVE, lerPreferenciaModoLeveSalva, salvarPreferenciaModoLeve, type PreferenciaModoLeve } from "@/lib/ui/modoLeve";
 
 const item = "group relative flex items-center gap-3 w-full min-h-[48px] px-3 rounded-2xl text-left text-sm font-medium text-slate-800 dark:text-white border border-slate-200/80 dark:border-white/[0.06] bg-white/50 dark:bg-white/[0.03] hover:bg-white/80 dark:hover:bg-white/[0.08] hover:border-cyan-400/50 dark:hover:border-cyan-400/30 transition-colors";
 const rotulo = "text-[9px] uppercase font-bold tracking-tighter text-slate-500 dark:text-white/50";
@@ -56,6 +57,7 @@ export default function ConfigMenu() {
   const [convite, setConvite] = useState(false);
   const [tutorial, setTutorial] = useState(false);
   const [graficos, setGraficos] = useState<PreferenciaGraficos>("auto");
+  const [desempenho, setDesempenho] = useState<PreferenciaModoLeve>("auto");
   const [nitidez, setNitidez] = useState<PreferenciaNitidez>("auto"); const [suavizar, setSuavizar] = useState<PreferenciaSuavizar>("auto");
   const [mostrarFps, setMostrarFps] = useState(false);
   const [skin, setSkin] = useState<SkinId>(SKIN_PADRAO);
@@ -70,17 +72,23 @@ export default function ConfigMenu() {
     try { setConvite(localStorage.getItem("zaeon.inviteAccessed") === "1"); } catch { /* sem storage */ }
     setTutorial(tutorialLigado((k) => localStorage.getItem(k)));
     setSkin(lerSkinLocal());
+    setDesempenho(lerPreferenciaModoLeveSalva());
     try { setGraficos(lerPreferencia(localStorage.getItem(PREF_GRAFICOS))); setMostrarFps(localStorage.getItem(PREF_MOSTRAR_FPS) === "1"); setNitidez(lerNitidez(localStorage.getItem(PREF_NITIDEZ))); setSuavizar(lerSuavizar(localStorage.getItem(PREF_SUAVIZAR))); } catch { /* sem storage */ }
     const fora = (e: PointerEvent) => { if (!raiz.current?.contains(e.target as Node)) setAberto(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setAberto(false); botao.current?.focus(); } };
     // a skin pode mudar com o menu aberto (a conta respondeu, ou outra aba trocou): o rádio acompanha
     const aoMudarSkin = () => setSkin(lerSkinLocal());
-    const aoGuardarSkin = (e: StorageEvent) => { if (e.key === CHAVE_SKIN || e.key === null) setSkin(lerSkinLocal()); };
+    const aoMudarDesempenho = () => setDesempenho(lerPreferenciaModoLeveSalva());
+    const aoGuardarStorage = (e: StorageEvent) => {
+      if (e.key === CHAVE_SKIN || e.key === null) setSkin(lerSkinLocal());
+      if (e.key === PREF_MODO_LEVE || e.key === null) setDesempenho(lerPreferenciaModoLeveSalva());
+    };
     window.addEventListener(EVT_SKIN, aoMudarSkin);
-    window.addEventListener("storage", aoGuardarSkin);
+    window.addEventListener(EVT_MODO_LEVE, aoMudarDesempenho);
+    window.addEventListener("storage", aoGuardarStorage);
     document.addEventListener("pointerdown", fora);
     document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); window.removeEventListener(EVT_SKIN, aoMudarSkin); window.removeEventListener("storage", aoGuardarSkin); };
+    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); window.removeEventListener(EVT_SKIN, aoMudarSkin); window.removeEventListener(EVT_MODO_LEVE, aoMudarDesempenho); window.removeEventListener("storage", aoGuardarStorage); };
   }, [aberto]);
 
   const ir = (href: string) => { setAberto(false); router.push(href); };
@@ -98,6 +106,8 @@ export default function ConfigMenu() {
     try { localStorage.removeItem(CHAVE_PROGRESSO); } catch { /* sem storage */ }
   };
 
+  // DESEMPENHO (Modo Leve global): vale na hora, sem recarregar
+  const mudarDesempenho = (p: PreferenciaModoLeve) => { setDesempenho(p); salvarPreferenciaModoLeve(p); };
   // GRÁFICOS do cyberespaço (vale ao abrir o cyberespaço de novo): automático = pela placa de vídeo
   const mudarGraficos = (g: PreferenciaGraficos) => { setGraficos(g); try { if (g === "auto") localStorage.removeItem(PREF_GRAFICOS); else localStorage.setItem(PREF_GRAFICOS, g); } catch { /* sem storage */ } };
   // a CALIBRAGEM do serrilhado: a NITIDEZ vale na hora (o cyberespaço ouve o evento); suavizar bordas, ao abrir de novo
@@ -145,7 +155,7 @@ export default function ConfigMenu() {
         >
           <p className="px-2 pt-1 pb-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-slate-500 dark:text-white/45">{t("siteNav.settings")}</p>
 
-          {/* GERAL: idioma */}
+          {/* GERAL: idioma, desempenho */}
           <Gaveta id="geral" titulo={t("siteNav.general")} icone={<Globe size={16} className="text-cyan-600 dark:text-cyan-300 shrink-0" />} aberta={gaveta === "geral"} alternar={alternarGaveta}>
             <div className={`${item} cursor-default`}>
               <span className="flex flex-col flex-1">
@@ -153,6 +163,23 @@ export default function ConfigMenu() {
                 <span>{(i18n.language || "pt").toUpperCase()}</span>
               </span>
               <LanguageFlagToggle size={30} />
+            </div>
+            {/* DESEMPENHO (Modo Leve global): Automático · Leve · Completo — vale na hora */}
+            <div className={`${item} flex-col !items-stretch gap-2 py-2.5`}>
+              <span className="flex items-center gap-3">
+                <Gauge size={16} className="text-cyan-600 dark:text-cyan-300 shrink-0" />
+                <span className="flex flex-col flex-1 min-w-0">
+                  <span className={rotulo}>{t("siteNav.general")}</span>
+                  <span>{t("configMenu.performance")}</span>
+                  <span className="text-[11px] font-normal text-slate-500 dark:text-white/45 leading-snug">{t(desempenho === "auto" ? "configMenu.performanceAutoHint" : desempenho === "leve" ? "configMenu.performanceLightHint" : "configMenu.performanceFullHint")}</span>
+                </span>
+              </span>
+              <span role="radiogroup" aria-label={t("configMenu.performanceGroup")} className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/60 p-1 dark:bg-white/[0.06]">
+                {([["auto", "configMenu.performanceAuto"], ["leve", "configMenu.performanceLight"], ["cheio", "configMenu.performanceFull"]] as const).map(([v, chave]) => (
+                  <button key={v} type="button" role="radio" aria-checked={desempenho === v} onClick={() => mudarDesempenho(v)}
+                    className={`min-h-[34px] rounded-lg text-xs font-semibold transition-colors ${desempenho === v ? "bg-white text-slate-900 shadow dark:bg-cyan-500/25 dark:text-white" : "text-slate-600 hover:text-slate-900 dark:text-white/60 dark:hover:text-white"}`}>{t(chave)}</button>
+                ))}
+              </span>
             </div>
             {/* #613: REVER os tutoriais do laboratório (Sala de Estudos e Escritório) — antes só pelo console */}
             {logado && (

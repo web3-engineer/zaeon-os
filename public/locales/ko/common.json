@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "성능",
+    "performanceGroup": "사이트 성능",
+    "performanceAuto": "자동",
+    "performanceLight": "가볍게",
+    "performanceFull": "전체",
+    "performanceAutoHint": "자동: 데이터 절약, 2G, 동작 줄이기 또는 소프트웨어 GPU에서만 가벼운 모드를 켭니다.",
+    "performanceLightHint": "가볍게: 블러, 장식 애니메이션, 무거운 3D를 끕니다. 즉시 적용됩니다.",
+    "performanceFullHint": "전체: Zaeon의 모든 시각 효과와 애니메이션을 켭니다. 즉시 적용됩니다.",
     "language": "언어",
     "rewatchTutorial": "튜토리얼 다시 보기",
     "rewatchTutorialHint": "Aura가 스터디룸과 프로필의 튜토리얼과 팁을 다시 보여줍니다.",

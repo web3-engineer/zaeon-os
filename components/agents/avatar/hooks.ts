@@ -9,6 +9,7 @@ import { normalizarManifest, type AvatarManifest, type SinalAvatar } from "@/lib
 import { criarOrcamento } from "@/lib/avatars/vida";
 import { assinarPresenca, definirPresenca, lerPresenca, type Presenca } from "@/lib/avatars/presenca";
 import { getNivel, getTTSState, subscribe as assinarTTS, subscribeNivel } from "@/lib/voice/ttsController";
+import { useModoLeve } from "@/lib/ui/useModoLeve";
 
 // ─── manifestos ─────────────────────────────────────────────────────────────
 
@@ -62,6 +63,7 @@ const Q_LITE = "(max-width: 767px), (pointer: coarse)";
 
 /** `reduzido` = prefers-reduced-motion; `lite` = celular/toque/economia de dados. SSR → ambos false. */
 export function useAmbienteAvatar(): { reduzido: boolean; lite: boolean } {
+  const modoLeve = useModoLeve();
   const [amb, setAmb] = useState({ reduzido: false, lite: false });
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -74,7 +76,7 @@ export function useAmbienteAvatar(): { reduzido: boolean; lite: boolean } {
     l.addEventListener("change", sync);
     return () => { r.removeEventListener("change", sync); l.removeEventListener("change", sync); };
   }, []);
-  return amb;
+  return modoLeve ? { reduzido: true, lite: true } : amb;
 }
 
 // ─── orçamento de vida (singleton da página) ────────────────────────────────
