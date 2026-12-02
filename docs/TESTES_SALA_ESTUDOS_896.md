@@ -66,4 +66,4 @@ O carimbo dos cards ("ESTUDO · E-01") ficou como está: é parte da estética d
 | 16. Pessoas | ✅ 30/11, produção: ícone e formato iguais aos de "Nota" |
 | 17. Estudo vazio e com passos | ✅ 30/11 e 01/12, produção: dica "Comece por “Gerar percurso”…" no vazio; depois do percurso, "PROFUNDIDADE 14/100" e "7 passos" |
 | 18. Legenda | ✅ 30/11, produção (computador): legenda legível |
-| Leitor | ⏳ |
+| Leitor | ✅ 01/12, produção (segunda conta pelo link de leitura): "Só leitura"; sem + Estudo, Nota, Pergunta e Link; sem lápis, lixeira e ações nos cards |
