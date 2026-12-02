@@ -22,7 +22,7 @@
 import { VOO, chaoDoVoo, resolverVoo, type EstadoVoo, type Pilar } from "./voo";
 import { ALTURA_LOUNGE, CIDADE } from "./ceu";
 import { CHAO, naPraca } from "./praca";
-import { tronOn } from "./neon";
+import { tronOn } from "./neonFlag"; // #905: o neon.ts puxa o three inteiro para a home
 
 /** TRON: a altura de cruzeiro do lightcycle — colado ao chão (m). */
 const CRUZEIRO_TRON = 0.4;

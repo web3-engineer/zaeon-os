@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import CartaVitrine from "@/components/estudos/CartaVitrine";
-import type { ItemVitrine } from "@/lib/estudos/vitrine";
+import type { ItemVitrine } from "@/lib/estudos/vitrineTipos";
 import { ROTA_MARKETPLACE } from "@/lib/ui/marketplaceRota";
 import "./timeline-ideia.css";
 
@@ -55,8 +55,18 @@ export default function ConhecimentoShowcase({ principal }: { principal?: React.
   const { t } = useTranslation();
   const router = useRouter();
   const faixa = useRef<HTMLUListElement>(null);
+  const [noComeco, setNoComeco] = useState(false);
+  const [noFim, setNoFim] = useState(false);
   // #870: depois de uma seta, o passeio automático espera um pouco (senão leva os cards embora na hora)
   const pausaAte = useRef(0);
+  const atualizarSetas = useCallback(() => {
+    const lista = faixa.current;
+    if (!lista) return;
+    if (lista.scrollWidth === 0 && lista.clientWidth === 0) return;
+    const limite = lista.scrollWidth - lista.clientWidth;
+    setNoComeco(lista.scrollLeft <= 1);
+    setNoFim(limite <= 1 || lista.scrollLeft >= limite - 1);
+  }, []);
   const rolar = (direcao: 1 | -1) => {
     const lista = faixa.current;
     if (!lista) return;
@@ -64,6 +74,20 @@ export default function ConhecimentoShowcase({ principal }: { principal?: React.
     const menosAnimacao = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     lista.scrollBy({ left: direcao * Math.max(160, lista.clientWidth * 0.7), behavior: menosAnimacao ? "auto" : "smooth" });
   };
+  useEffect(() => {
+    const lista = faixa.current;
+    if (!lista) return;
+    atualizarSetas();
+    lista.addEventListener("scroll", atualizarSetas, { passive: true });
+    window.addEventListener("resize", atualizarSetas);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(atualizarSetas) : null;
+    ro?.observe(lista);
+    return () => {
+      lista.removeEventListener("scroll", atualizarSetas);
+      window.removeEventListener("resize", atualizarSetas);
+      ro?.disconnect();
+    };
+  }, [atualizarSetas]);
   useEffect(() => {
     const lista = faixa.current;
     if (!lista || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -127,8 +151,8 @@ export default function ConhecimentoShowcase({ principal }: { principal?: React.
   return (
     <section aria-label={t("landing.knowledge_cards.label")} className={principal ? "ci-carrossel" : "ci-carrossel ci-carrossel-autonomo"}>
       {/* #870: setas de 44 px — funcionam também com "menos animação" (aí o carrossel não anda sozinho) e no computador */}
-      <button type="button" className="ci-carrossel-seta ci-carrossel-seta-esq" aria-label={t("landing.knowledge_cards.prev")} onClick={() => rolar(-1)}>‹</button>
-      <button type="button" className="ci-carrossel-seta ci-carrossel-seta-dir" aria-label={t("landing.knowledge_cards.next")} onClick={() => rolar(1)}>›</button>
+      <button type="button" className="ci-carrossel-seta ci-carrossel-seta-esq" aria-label={t("landing.knowledge_cards.prev")} disabled={noComeco} aria-disabled={noComeco} onClick={() => rolar(-1)}>‹</button>
+      <button type="button" className="ci-carrossel-seta ci-carrossel-seta-dir" aria-label={t("landing.knowledge_cards.next")} disabled={noFim} aria-disabled={noFim} onClick={() => rolar(1)}>›</button>
       <ul ref={faixa} className="ci-carrossel-faixa">
         {exemplos.slice(0, meio).map((exemplo) => renderCarta(exemplo, "esquerda"))}
         {principal && <li className="ci-carrossel-principal">{principal}</li>}

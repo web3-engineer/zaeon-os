@@ -84,5 +84,4 @@ export function dePurplear(root: THREE.Object3D): void {
 
 /** as flags: TRON_SKIN (runtime, servidor) e NEXT_PUBLIC_TRON (build, bundle do cliente) gateiam as etapas 2–5. A
  *  bancada /zz-cyber/tron NÃO depende da flag (é dev). Off por padrão = mundo igual ao de hoje. */
-export const tronOn = (): boolean => process.env.TRON_SKIN === "1";
-export const tronUiOn = (): boolean => process.env.NEXT_PUBLIC_TRON === "1";
+export { tronOn, tronUiOn } from "./neonFlag";
