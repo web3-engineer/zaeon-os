@@ -40,6 +40,8 @@ Depois do deploy, no computador:
 
 Os testes de tela foram feitos na prévia local (build de produção) pelo Antigravity, a pedido da Giulia. Depois do deploy, vale repetir o 1 e o 2 (logado) em produção.
 
+**Atenção:** o Three.js continua sendo baixado, só que **depois** de a página abrir, pela pré-carga do cyberespaço (que é de propósito). Ele deixou de atrasar a abertura da home.
+
 | Teste | Resultado |
 |---|---|
 | `tsc` | ✅ 02/12: 0 erros |
@@ -47,7 +49,7 @@ Os testes de tela foram feitos na prévia local (build de produção) pelo Antig
 | Área (`lib/estudos`, `components/estudos`, `components/main`) | ✅ 02/12: só as 6 falhas que já existiam no Windows |
 | `next build` (antes × depois) | ✅ 02/12: First Load JS de `/` 1 MB → 434 kB (apostilas) → 267 kB (Three.js) |
 | `lib/cyber` | ✅ 02/12: 98 arquivos, 814 testes |
-| 1. Menos JS na home (produção) | ⏳ depois do deploy |
+| 1. Menos JS na home | ✅ 02/12, prévia × zaeon.com.br atual (JS sem compressão, cache vazio, sem login): JS da abertura 3,74 MB → 1,23 MB (−67%); somando a pré-carga do cyberespaço depois do `load`, 5,51 MB → 3,68 MB (−1,83 MB). O arquivo das apostilas (1,8 MB) sumiu; o Three.js (652 kB) saiu da abertura e só vem na pré-carga, depois que a página carregou. Reconfirmar em produção depois do deploy |
 | 2. Vitrine igual | ✅ 02/12, prévia (build de produção local, commit edde95d9): os 38 cards do carrossel da home iguais, 0 erros no console. ⏳ `/marketplace` logado, em produção |
 | 2b. Cyberespaço abre normal pela home (a pré-carga continua) | ✅ 02/12, prévia: a pré-carga chega a 100%, a cena 3D aparece e "Entrar online" abre o login |
 | 3. Setas no computador | ✅ 02/12, prévia (1280×800): no começo a ‹ fica apagada e não clica; no meio as duas ativas; no fim a › apagada |
