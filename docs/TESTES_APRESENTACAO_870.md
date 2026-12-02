@@ -67,8 +67,8 @@ Achados nos testes de 17 a 20/11 e nas auditorias de tela no celular (375 px). O
 
 | Teste | Resultado |
 |---|---|
-| 1. Barra de cima com fundo (escuro e claro) | ⏳ falta testar |
-| 2. Setas do carrossel | ⏳ falta testar |
-| 3. Setas com "reduzir movimento" | ⏳ falta testar |
-| 4. Texto do carregamento do cyberespaço | ⏳ falta testar |
-| 5. Letras do Sobre nós | ⏳ falta testar |
+| 1. Barra de cima com fundo (escuro e claro) | ✅ 01 e 02/12, celular: escura no tema escuro e clara no tema claro, sem borrão |
+| 2. Setas do carrossel | ✅ 02/12, celular: as setas andam o carrossel. ⚠️ À parte: no fim (e no começo) a seta continua aparecendo e não faz nada (para o card da landing) |
+| 3. Setas com "reduzir movimento" | ✅ 02/12, celular com "Remover animações" ligado: o carrossel fica parado e as setas funcionam |
+| 4. Texto do carregamento do cyberespaço | ✅ 02/12, computador: "Estacionando as motos voadoras (6/32) · 61%" em cima da barra, e a barra acompanha |
+| 5. Letras do Sobre nós | ✅ 02/12, celular: "Mais popular" legível. O "LVL 01" não existe mais (o Sobre nós foi refeito) |

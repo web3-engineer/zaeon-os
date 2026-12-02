@@ -8,16 +8,21 @@
  *    nenhum artigo nas bases, a resposta inteira fica como especulação (não é fonte acadêmica).
  * Aqui só o que vira card (e onde): o servidor chama os modelos (lib/estudos/harness-server).
  */
-import { LARGURA, filhosDe, novoIdCard, posicaoDoFilho, type CardEstudo, type Fonte, type TipoCard } from "./board";
+import { LARGURA, filhosDe, novoIdCard, posicaoDoFilho, proximoNum, type CardEstudo, type Fonte, type TipoCard } from "./board";
 
 /** quantos cards no máximo cada ação cria (o board não vira uma parede) */
 export const MAX_PASSOS = 8, MAX_CONFIRMACOES = 6, MAX_ESPECULACOES = 4;
 
-/** a altura estimada de um card (sem o DOM: o servidor posiciona) — pelo texto que ele carrega */
+/** a fileira de botões que o card mostra a quem edita (#901 item 13): no passo e na pergunta, "Resposta certeira",
+ *  "+ Especulação" e "+ Nota" quebram em 2 linhas; na confirmação, só as duas ramificações (1 linha). Sem isso, cada
+ *  passo gerado nascia em cima dos botões do anterior. (O estudo já conta os botões na base de 170.) */
+export const ALTURA_ACOES: Partial<Record<TipoCard, number>> = { percurso: 66, pergunta: 66, confirmacao: 34 };
+
+/** a altura estimada de um card (sem o DOM: o servidor posiciona) — pelo texto que ele carrega e pelos botões */
 export function alturaEstimada(c: Pick<CardEstudo, "tipo" | "titulo" | "corpo" | "fontes" | "w">): number {
   const porLinha = Math.max(20, Math.floor((c.w - 24) / 7.2)), linhas = (t?: string) => (t ? Math.ceil(t.length / porLinha) : 0);
   const base = c.tipo === "estudo" ? 170 : c.tipo === "especulacao" ? 46 : 58;
-  return base + linhas(c.titulo) * 18 + linhas(c.corpo) * 17 + (c.fontes?.length ?? 0) * 18;
+  return base + linhas(c.titulo) * 18 + linhas(c.corpo) * 17 + (c.fontes?.length ?? 0) * 18 + (ALTURA_ACOES[c.tipo] ?? 0);
 }
 
 /** o tema que se pergunta a partir de um card (o título e o texto, enxutos) */
@@ -30,7 +35,8 @@ function encaixar(pai: CardEstudo, cards: readonly CardEstudo[], novos: { tipo: 
   const irmaos = [...filhosDe(cards, pai.id)], out: CardEstudo[] = [];
   for (const n of novos) {
     const w = LARGURA[n.tipo], pos = posicaoDoFilho(pai, irmaos, n.tipo, (c) => alturaEstimada(c));
-    const card: CardEstudo = { id: novoIdCard(n.tipo), tipo: n.tipo, x: Math.round(pos.x), y: Math.round(pos.y), w, pai: pai.id, ...(n.titulo ? { titulo: n.titulo.slice(0, 200) } : {}), ...(n.corpo ? { corpo: n.corpo.slice(0, 6000) } : {}), ...(n.fontes?.length ? { fontes: n.fontes } : {}), ...(autor ? { autor } : {}) };
+    // o número fixo do carimbo (#901 item 01): os gerados também saem com o seu, contando os que já estão e os desta leva
+    const card: CardEstudo = { id: novoIdCard(n.tipo), tipo: n.tipo, x: Math.round(pos.x), y: Math.round(pos.y), w, num: proximoNum([...cards, ...out], n.tipo), pai: pai.id, ...(n.titulo ? { titulo: n.titulo.slice(0, 200) } : {}), ...(n.corpo ? { corpo: n.corpo.slice(0, 6000) } : {}), ...(n.fontes?.length ? { fontes: n.fontes } : {}), ...(autor ? { autor } : {}) };
     irmaos.push(card); out.push(card);
   }
   return out;

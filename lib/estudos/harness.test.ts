@@ -14,6 +14,13 @@ describe("o HARNESS: percurso e resposta certeira viram ramificações", () => {
     for (let i = 1; i < cs.length; i++) expect(cs[i]!.y).toBeGreaterThanOrEqual(cs[i - 1]!.y + alturaEstimada(cs[i - 1]!));
     expect(cardsDoPercurso(estudo, [estudo], [{ label: "  " }])).toEqual([]);
   });
+  it("#901 item 13: a altura do passo conta a fileira de botões, pra o passo seguinte não nascer em cima deles", () => {
+    // o "1. Mapear tópicos essenciais" de 01/12 media ~185 px com os botões (Resposta certeira, + Especulação, + Nota)
+    const passo = { tipo: "percurso" as const, w: 300, titulo: "1. Mapear tópicos essenciais", corpo: "Listar os sub-tópicos exigidos: definição, pipeline, técnicas, ferramentas, casos de uso e tendências." };
+    expect(alturaEstimada(passo)).toBeGreaterThanOrEqual(185);
+    expect(alturaEstimada({ ...passo, tipo: "pergunta" })).toBe(alturaEstimada(passo));
+    expect(alturaEstimada({ ...passo, tipo: "nota" })).toBe(alturaEstimada(passo) - 66);
+  });
   it("a RESPOSTA CERTEIRA: confirmações agrupadas por afirmação, com as fontes; derrubadas e lacunas viram especulações menores", () => {
     const artigos = [{ id: "a", title: "Paper A", year: 2020, doi: "10.1/a" }, { id: "b", title: "Paper B", url: "https://b.org/x" }];
     const r = cardsDaResposta(estudo, [estudo], {
