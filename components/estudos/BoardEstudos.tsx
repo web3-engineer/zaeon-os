@@ -288,10 +288,12 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                   <div className="mt-2 font-mono text-[12px] tracking-wide text-sky-200/85"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
                 )}
                 {erroCard[c.id] && (
-                  <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg border border-amber-300/50 bg-[#211e1a] px-2.5 py-1.5 text-[13px] text-amber-50" onPointerDown={(e) => e.stopPropagation()}>
-                    <span className="min-w-0 flex-1">{erroCard[c.id]!.msg}</span>
+                  <div role="alert" className="mt-2 rounded-lg border border-amber-300/50 bg-[#211e1a] px-2.5 py-1.5 text-[13px] text-amber-50" onPointerDown={(e) => e.stopPropagation()}>
+                    <p className="break-words">{erroCard[c.id]!.msg}</p>
+                    <div className="mt-1 flex items-center justify-end gap-1">
                     {!leitor && <button type="button" onClick={() => void gerar(c, erroCard[c.id]!.acao)} className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Tentar de novo</button>}
                     <button type="button" aria-label="Fechar aviso" onClick={() => fecharErro(c.id)} className="shrink-0 rounded-md p-1 text-amber-100/80 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200"><X size={14} aria-hidden="true" /></button>
+                    </div>
                   </div>
                 )}
                 {!leitor && !ed && !B.gerando[c.id] && (c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "confirmacao" || c.tipo === "pergunta") && (
