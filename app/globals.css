@@ -157,3 +157,60 @@ body {
   pointer-events: none;
 }
 .anatomia-dica[hidden] { display: none; }
+
+/* ── Modo Leve global (lib/ui/modoLeve.ts) ─────────────────────────────────────────────
+   Desliga backdrop-filter (muito caro em renderização por software/notebooks lentos),
+   reforça o fundo onde ficaria translúcido demais sem blur (claro e escuro) e pausa
+   animações decorativas contínuas. No modo completo nada disso aplica. */
+html[data-modo-leve="1"] [class*="backdrop-blur"],
+html[data-modo-leve="1"] .Welcome-box,
+html[data-modo-leve="1"] .ci-carrossel-seta {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Contraste seguro sem blur: painéis translúcidos ficam OPACOS (com 0.96 o texto de trás ainda aparecia no menu da engrenagem, tema escuro) */
+html[data-modo-leve="1"]:not(.dark) [class*="backdrop-blur"][class*="bg-white/"],
+html[data-modo-leve="1"]:not(.dark) [class*="backdrop-blur"][class*="bg-slate-50/"],
+html[data-modo-leve="1"]:not(.dark) [class*="backdrop-blur"][class*="bg-background/"] {
+  background-color: rgb(248 250 252);
+}
+html[data-modo-leve="1"]:not(.dark) [class*="backdrop-blur"][class*="bg-sky-50/"] {
+  background-color: rgb(240 249 255);
+}
+html.dark[data-modo-leve="1"] [class*="backdrop-blur"][class*="bg-black/"],
+html.dark[data-modo-leve="1"] [class*="backdrop-blur"][class*="bg-background/"],
+html.dark[data-modo-leve="1"] [class*="backdrop-blur"][class*="bg-slate-9"],
+html.dark[data-modo-leve="1"] [class*="backdrop-blur"][class*="bg-[#0"],
+html.dark[data-modo-leve="1"] [class*="backdrop-blur"][class*="bg-skpopover/"] {
+  background-color: rgb(10 14 26);
+}
+html.dark[data-modo-leve="1"] [class*="backdrop-blur"][class*="bg-white/"] {
+  background-color: rgb(15 23 42);
+}
+html[data-modo-leve="1"] .ci-carrossel-seta {
+  background: rgb(3 0 20 / 0.92);
+}
+
+/* Animações decorativas contínuas pausadas no Modo Leve */
+html[data-modo-leve="1"] .nome-agente-brilhando,
+html[data-modo-leve="1"] .zaeon-pensando i,
+html[data-modo-leve="1"] .cs-run,
+html[data-modo-leve="1"] .cs-luz,
+html[data-modo-leve="1"] .cs-luz2,
+html[data-modo-leve="1"] .cs-dot,
+html[data-modo-leve="1"] .zav-respira,
+html[data-modo-leve="1"] .zav-pensa,
+html[data-modo-leve="1"] .zav-treme,
+html[data-modo-leve="1"] .zav-ouve,
+html[data-modo-leve="1"] .zc-pulo,
+html[data-modo-leve="1"] .mq-ficha,
+html[data-modo-leve="1"] .pe-varre,
+html[data-modo-leve="1"] .barra-ia-viva,
+html[data-modo-leve="1"] .barra-agua,
+html[data-modo-leve="1"] .ia-neon,
+html[data-modo-leve="1"] [data-fundo-hero] *,
+html[data-modo-leve="1"] [class*="animate-pulse"],
+html[data-modo-leve="1"] [class*="animate-bounce"] {
+  animation: none !important;
+}

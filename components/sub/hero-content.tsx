@@ -9,10 +9,11 @@ import { useRouter } from "next/navigation";
 // Componentes Internos
 import MenuNavigation from "@/components/sub/MenuNavigation";
 import { precarregarCyber } from "@/lib/cyber/precarga";
+import { useModoLeve } from "@/lib/ui/useModoLeve";
 import styles from "./hero-aquario.module.css";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
-import MarCardumes from "./MarCardumes";
 import CiclosAquario from "./CiclosAquario";
+import MarCardumes from "./MarCardumes";
 
 /** o botão do cyberespaço (lá embaixo, em cima do módulo) pede o login daqui quando a pessoa está deslogada */
 export const EVENTO_ABRIR_LOGIN = "zaeon:abrir-login";
@@ -84,6 +85,7 @@ export default function HeroPage() {
   const { t } = useTranslation();
   const { status } = useSession();
   const router = useRouter();
+  const modoLeve = useModoLeve();
 
   const [palavra, setPalavra] = useState(0);
   useEffect(() => {
@@ -105,8 +107,8 @@ export default function HeroPage() {
   const logado = status === "authenticated";
   const beneficios = logado ? [] : ["mes", "cartao", "limites", "revisao"];
 
-  // a PRÉ-CARGA do cyberespaço começa na primeira tela (o botão com a barra fica em cima do módulo, lá embaixo)
-  useEffect(() => { precarregarCyber(); }, []);
+  // a PRÉ-CARGA do cyberespaço começa na primeira tela (no Modo Leve, só no hover/foco do botão do Cyberespaço)
+  useEffect(() => { if (!modoLeve) precarregarCyber(); }, [modoLeve]);
   useEffect(() => {
     // (o "Play game" da landing abre o login JÁ pro jogo: `detail.jogo`; sem ele, o login leva ao laboratório)
     const abrir = (e: Event) => { setDestinoLogin((e as CustomEvent<{ jogo?: boolean }>).detail?.jogo ? "jogo" : "lab"); setShowChatbox(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -134,9 +136,9 @@ export default function HeroPage() {
 
   return (
     <main className={`relative isolate flex min-h-[65svh] w-full flex-col items-center justify-center overflow-hidden px-5 pb-16 pt-24 text-center font-display md:min-h-svh ${styles.aquario}`}>
-      <div ref={fundo} className={styles.oceano} aria-hidden="true">
+      <div ref={fundo} data-fundo-hero="" className={styles.oceano} aria-hidden="true">
         <CiclosAquario />
-        <MarCardumes />
+        <MarCardumes leve />
       </div>
 
       <motion.div
@@ -188,12 +190,12 @@ export default function HeroPage() {
             <button type="submit" disabled={!mensagem.trim() || status === "loading"} aria-label={t("landing.hero_principal.chat")}>↑</button>
           </form>
         )}
-        {!showChatbox && (
+        {!showChatbox && status !== "loading" && (
           <LiquidGlassButton className="mt-5" tom="destaque" tamanho="md" seta={false}
             onClick={() => {
-              if (logado) router.push(GAME_ROTA);
-              else { setDestinoLogin("jogo"); setShowChatbox(true); }
-            }}>Cowork</LiquidGlassButton>
+              if (logado) router.push(CHAT_ROTA);
+              else { setDestinoLogin("lab"); setShowChatbox(true); }
+            }}>{logado ? "Entrar" : "Criar conta"}</LiquidGlassButton>
         )}
 
         {/* Badges de confiança (padrão ChipFlow) */}

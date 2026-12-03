@@ -72,6 +72,7 @@ import { assuntoDe, pedeAula } from "@/lib/agent/aprender";
 import { pedeCaderno } from "@/lib/jornadas/cadernoRitmo";
 import { EVT_ABRIR_CADERNO, consumirCadernoPendente } from "@/lib/jornadas/desbloqueio";
 import { EVT_ABRIR_ESTUDO, consumirEstudoPendente, type EstudoPendente } from "@/lib/estudos/desbloqueioEstudo";
+import { avisarPedidoEstudo } from "@/components/blueprint/useBlueprint";
 import ChatZoom, { useChatFontScale } from "@/components/chat/ChatZoom";
 import { zoomNoDiagrama } from "@/components/studio/DiagramView";
 import { AnimatePresence } from "framer-motion";
@@ -1214,6 +1215,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     aceitouRepetir.current = null; setRepetida(null);
     // o tour do laboratório (lib/onboarding/tourSala) anda quando a pessoa pede o 1º estudo
     window.dispatchEvent(new CustomEvent(EVT_PERGUNTA_CHAT, { detail: { prompt } }));
+    // #909 item 9: a Sala de Estudos mostra "Montando…" e relê rápido até o blueprint chegar
+    if (!(CHAT_UNICO && modoPesquisaRef.current)) avisarPedidoEstudo();
     setQuickThinking(isQuickPrompt(prompt));
 
     // O histórico levava só `m.text`, que numa resposta estruturada é o NÚCLEO — uma

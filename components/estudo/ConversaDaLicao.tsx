@@ -196,7 +196,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
         )}
         {escreve && semLugar.length > 0 && (
           <div role="group" aria-label="Sem lugar" className="mt-2">
-            <p className="text-[11.5px]" style={{ color: C.apagado }}>Sem lugar</p>
+            <p className="text-[12px]" style={{ color: C.apagado }}>Sem lugar</p>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {semLugar.slice(0, 6).map((c) => (
                 <button
@@ -205,7 +205,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
                   style={{ borderColor: c.id === ativa ? C.ambar : C.linha, color: c.id === ativa ? C.ambar : C.suave }}
                 >
                   <span className="truncate">{c.titulo}</span>
-                  <span className="shrink-0 text-[11px]" style={{ color: C.ambar }}>Escolha onde salvar</span>
+                  <span className="shrink-0 text-[12px]" style={{ color: C.ambar }}>Escolha onde salvar</span>
                 </button>
               ))}
             </div>

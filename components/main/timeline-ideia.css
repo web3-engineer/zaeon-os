@@ -247,7 +247,8 @@ html:not(.dark) .ci-line { background: #cbd5e1; }
   cursor: pointer;
   backdrop-filter: blur(6px);
 }
-.ci-carrossel-seta:hover { background: rgb(3 0 20 / .9); }
+.ci-carrossel-seta:hover:not(:disabled) { background: rgb(3 0 20 / .9); }
+.ci-carrossel-seta:disabled { opacity: .28; cursor: default; }
 .ci-carrossel-seta:focus-visible { outline: 2px solid #06b6d4; outline-offset: 2px; }
 .ci-carrossel-seta-esq { left: max(8px, env(safe-area-inset-left)); }
 .ci-carrossel-seta-dir { right: max(8px, env(safe-area-inset-right)); }

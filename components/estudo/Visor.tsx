@@ -19,7 +19,7 @@ import DiagramView from "@/components/studio/DiagramView";
 import AulaView from "@/components/aula-interativa/AulaView";
 import { abrirDocumento, KINDS_EM_ABA, ORIGEM_SALA_ESTUDO } from "@/lib/chat/documentos";
 import { blocoEmMarkdown } from "./blocoLegivel";
-import { MenuArquivo } from "./MenuNo";
+import { MenuArquivo, type Destino } from "./MenuNo";
 import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
 import { C, MONO, hora } from "./estilo";
@@ -49,10 +49,11 @@ type Comum = {
   onAbrirTcc?: (workId: string) => void;
 };
 
-export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edita, onRenomear, onApagar }: Comum & {
+export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edita, onRenomear, onApagar, destinos, onMover }: Comum & {
   a: ArquivoSala; arvore: NoEstudo[];
-  /** o menu do arquivo (renomear, apagar) — a sala só passa para quem edita */
+  /** o menu do arquivo (renomear, mover, apagar) — a sala só passa para quem edita */
   onRenomear?: (nome: string) => void; onApagar?: () => void;
+  destinos?: Destino[]; onMover?: (noId: string) => void;
 }) {
   const caminho = caminhoDo(arvore, a.noId);
   return (
@@ -61,7 +62,7 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edit
       <div className="mt-1 flex items-start gap-2">
         <h2 className="min-w-0 flex-1 break-words text-[24px] font-semibold tracking-[-0.01em]" style={{ fontFamily: MONO, fontWeight: 500 }}>{a.nome}</h2>
         {edita && onRenomear && onApagar && (
-          <div className="pt-1.5"><MenuArquivo nome={a.nome} aponta={a.ref?.studio ? "studio" : a.ref?.research ? "research" : undefined} onRenomear={onRenomear} onApagar={onApagar} /></div>
+          <div className="pt-1.5"><MenuArquivo nome={a.nome} onRenomear={onRenomear} onApagar={onApagar} destinos={destinos} atual={a.noId} onMover={onMover} /></div>
         )}
       </div>
       {/* no curso comprado o arquivo é a cópia congelada: quem salvou e quando não dizem nada */}

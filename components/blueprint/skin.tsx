@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type CSSPr
 
 export type Skin = "blueprint" | "cartolina" | "barbie";
 export const SKINS: { id: Skin; nome: string }[] = [{ id: "blueprint", nome: "blueprint" }, { id: "cartolina", nome: "cartolina" }, { id: "barbie", nome: "barbie" }];
+export const EVT_SKIN_SALA = "zaeon:sala-estudos:skin";
 const CHAVE = "zaeon:sala-estudos:skin", CHAVE_LETRA = "zaeon:sala-estudos:letra";
 
 export const PAPEL = { fundo: "#efe7d3", card: "rgba(250,244,230,.97)", tinta: "#3a2f1e", tintaSuave: "#6b5a3e", fita: "rgba(14,116,144,.22)" } as const;
@@ -75,11 +76,22 @@ export function inclinacao(semente: string): number {
   return ((Math.abs(h) % 140) - 70) / 100;   // −0,7° … +0,7°
 }
 
-/** a skin escolhida (lembrada no navegador) */
+/** a skin escolhida (lembrada no navegador e sincronizada entre a Sala e o botão "Abrir board compartilhado", #909 item 10) */
 export function useSkinEscolhida(): [Skin, (s: Skin) => void] {
   const [s, setS] = useState<Skin>("blueprint");
-  useEffect(() => { try { const v = localStorage.getItem(CHAVE); if (v === "cartolina" || v === "blueprint" || v === "barbie") setS(v); } catch { /* sem storage */ } }, []);
-  const trocar = useCallback((n: Skin) => { setS(n); try { localStorage.setItem(CHAVE, n); } catch { /* sem storage */ } }, []);
+  useEffect(() => {
+    const ler = () => { try { const v = localStorage.getItem(CHAVE); if (v === "cartolina" || v === "blueprint" || v === "barbie") setS(v); } catch { /* sem storage */ } };
+    ler();
+    const onEvt = (e: Event) => { const v = (e as CustomEvent<Skin>).detail; if (v === "cartolina" || v === "blueprint" || v === "barbie") setS(v); };
+    window.addEventListener(EVT_SKIN_SALA, onEvt);
+    window.addEventListener("storage", ler);
+    return () => { window.removeEventListener(EVT_SKIN_SALA, onEvt); window.removeEventListener("storage", ler); };
+  }, []);
+  const trocar = useCallback((n: Skin) => {
+    setS(n);
+    try { localStorage.setItem(CHAVE, n); } catch { /* sem storage */ }
+    try { window.dispatchEvent(new CustomEvent<Skin>(EVT_SKIN_SALA, { detail: n })); } catch { /* sem janela */ }
+  }, []);
   return [s, trocar];
 }
 
@@ -100,6 +112,13 @@ export function caixaDeAviso(skin: Skin, borda?: string): CSSProperties {
   if (skin === "cartolina") return { background: PAPEL.card, color: PAPEL.tinta, borderColor: borda ? corNaSkin(skin, borda) : "rgba(107,90,62,.45)", boxShadow: "0 10px 24px -14px rgba(58,47,30,.55)" };
   if (skin === "barbie") return { background: "rgba(255,255,255,.82)", color: ROSA.tinta, borderColor: borda ? corNaSkin(skin, borda) : ROSA.borda, backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", boxShadow: `0 12px 28px -14px ${ROSA.sombra}` };
   return { background: "rgba(5,22,42,.92)", color: "#f0f9ff", borderColor: borda ?? "rgba(127,224,255,.4)" };
+}
+
+/** #909 item 10: estilo do botão flutuante ("Abrir board compartilhado") acompanhando a skin da sala */
+export function estiloBotaoFlutuante(skin: Skin): CSSProperties {
+  if (skin === "cartolina") return { background: PAPEL.card, color: PAPEL.tinta, borderColor: "rgba(58,47,30,.28)", fontFamily: MAO };
+  if (skin === "barbie") return { background: "rgba(255,255,255,.88)", color: ROSA.tinta, borderColor: ROSA.borda, fontFamily: REDONDA, backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" };
+  return { background: "rgba(5,22,42,.88)", color: "rgba(224,242,254,.9)", borderColor: "rgba(125,211,252,.35)" };
 }
 
 /** os filtros do traço rabiscado (uma vez por prancha) */

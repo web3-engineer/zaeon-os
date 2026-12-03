@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "Desempenho",
+    "performanceGroup": "Desempenho do site",
+    "performanceAuto": "Automático",
+    "performanceLight": "Leve",
+    "performanceFull": "Completo",
+    "performanceAutoHint": "Automático: modo leve só com economia de dados, 2G, reduzir movimento ou sem placa 3D.",
+    "performanceLightHint": "Leve: sem blur, sem animações decorativas e sem 3D pesado. Vale na hora.",
+    "performanceFullHint": "Completo: todo o visual e animações da Zaeon ligados. Vale na hora.",
     "language": "Idioma",
     "rewatchTutorial": "Rever tutorial",
     "rewatchTutorialHint": "A Aura mostra de novo os tutoriais e as dicas da Sala de Estudos e do Perfil.",

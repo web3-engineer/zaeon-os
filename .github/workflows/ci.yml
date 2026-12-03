@@ -189,3 +189,8 @@ jobs:
 
       - name: Build
         run: npx next build
+        env:
+          # O mesmo limite do Typecheck, pelo mesmo motivo: com o #888 (+21 mil linhas) e o #895 juntos na main,
+          # o `next build` passou do heap padrão do Node (~2 GB) e morreu com "Ineffective mark-compacts near heap
+          # limit" (exit 134) — falha de memória, não de código (#896, 30/11).
+          NODE_OPTIONS: --max-old-space-size=4096

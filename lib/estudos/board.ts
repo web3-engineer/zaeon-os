@@ -31,6 +31,9 @@ export type CardEstudo = {
   fontes?: Fonte[];
   /** quem criou (userId) — pra mostrar a cor de quem colou */
   autor?: string;
+  /** o número do carimbo (N-02), contado por tipo e fixo: apagar outro card não muda (#901). Os antigos não têm:
+   *  `numerosDosCards` dá um número a eles sem repetir os gravados */
+  num?: number;
   /** (só no ESTUDO) o PRODUTO FINAL — o resultado que dá pra entregar/vender (o blueprint — lib/estudos/blueprint) */
   produto?: string;
   /** (só no ESTUDO) o link do código/entregável (pode ser PRIVADO: só quem valida abre) */
@@ -72,6 +75,7 @@ export function sanitizarCard(raw: unknown): CardEstudo | null {
   if (corpo) card.corpo = corpo;
   if (idOk(c.pai) && c.pai !== c.id) card.pai = c.pai;
   if (idOk(c.autor)) card.autor = c.autor;
+  const n = num(c.num, 1, 999); if (n !== undefined) card.num = Math.round(n);
   if (tipo === "estudo") {
     const produto = str(c.produto, 2000), repo = urlSegura(c.repo);
     if (produto) card.produto = produto;
@@ -150,6 +154,51 @@ export function profundidade(cards: readonly CardEstudo[], estudoId: string): { 
   const fontes = new Set(ramo.flatMap((c) => (c.fontes ?? []).map((f) => (f.url ?? f.titulo).toLowerCase()))).size;
   const bruto = confirmacoes * 12 + Math.min(fontes, 15) * 3 + Math.min(passos, 10) * 2 + Math.min(especulacoes, 10) * 0.5;
   return { nota: Math.round(Math.min(100, bruto)), confirmacoes, especulacoes, passos, fontes };
+}
+
+// ───────────── o NÚMERO do carimbo e o LUGAR do card novo (#901) ─────────────
+/** o número de cada card no seu tipo (E-01, N-02…): o gravado (`num`) vale; quem não tem (cards antigos e os que o
+ *  servidor gera) ganha, na ordem da lista, o menor número livre do tipo — sem repetir nenhum gravado */
+export function numerosDosCards(cards: readonly CardEstudo[]): Map<string, number> {
+  const out = new Map<string, number>(), usados = new Map<TipoCard, Set<number>>();
+  const doTipo = (t: TipoCard) => { let s = usados.get(t); if (!s) { s = new Set(); usados.set(t, s); } return s; };
+  for (const c of cards) if (c.num !== undefined && !doTipo(c.tipo).has(c.num)) { doTipo(c.tipo).add(c.num); out.set(c.id, c.num); }
+  for (const c of cards) {
+    if (out.has(c.id)) continue;
+    const s = doTipo(c.tipo); let n = 1; while (s.has(n)) n++;
+    s.add(n); out.set(c.id, n);
+  }
+  return out;
+}
+/** o número do próximo card do tipo: um a mais que o maior que já aparece (nunca reaproveita o de um apagado ainda visível) */
+export function proximoNum(cards: readonly CardEstudo[], tipo: TipoCard): number {
+  const ns = numerosDosCards(cards); let max = 0;
+  for (const c of cards) if (c.tipo === tipo) max = Math.max(max, ns.get(c.id) ?? 0);
+  return Math.min(999, max + 1);
+}
+/** a folga mínima entre o card novo e os outros, e o passo da procura por um lugar livre */
+export const FOLGA_NOVO = 24, PASSO_NOVO = 40;
+/** altura usada quando ainda não há medida do card */
+export const ALTURA_PADRAO_CARD = 150;
+type Retangulo = { x: number; y: number; w: number; h: number };
+const encostam = (a: Retangulo, b: Retangulo) => a.x < b.x + b.w + FOLGA_NOVO && b.x < a.x + a.w + FOLGA_NOVO && a.y < b.y + b.h + FOLGA_NOVO && b.y < a.y + a.h + FOLGA_NOVO;
+/** onde entra um card novo (#901 item 02): no ponto pedido ou, se o RETÂNGULO dele encostar em algum card, no lugar livre
+ *  mais perto dali (procura em anéis, de PASSO_NOVO em PASSO_NOVO). Assim o card novo fica perto de onde a pessoa está
+ *  olhando e nunca esconde outro. `alturaDe` dá a altura medida de cada card (sem medida, ALTURA_PADRAO_CARD). */
+export function lugarLivre(cards: readonly CardEstudo[], x: number, y: number, tam: { w: number; h?: number }, alturaDe: (c: CardEstudo) => number = () => ALTURA_PADRAO_CARD): { x: number; y: number } {
+  const rs = cards.map((c) => ({ x: c.x, y: c.y, w: c.w, h: alturaDe(c) }));
+  const h = tam.h ?? ALTURA_PADRAO_CARD;
+  const livre = (px: number, py: number) => !rs.some((r) => encostam({ x: px, y: py, w: tam.w, h }, r));
+  if (livre(x, y)) return { x, y };
+  let melhor: { x: number; y: number; d: number } | null = null;
+  for (let anel = 1; anel <= 30 && !melhor; anel++) {
+    for (let i = -anel; i <= anel; i++) for (let j = -anel; j <= anel; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== anel) continue;
+      const px = x + i * PASSO_NOVO, py = y + j * PASSO_NOVO, d = i * i + j * j;
+      if (livre(px, py) && (!melhor || d < melhor.d)) melhor = { x: px, y: py, d };
+    }
+  }
+  return melhor ? { x: melhor.x, y: melhor.y } : { x, y };
 }
 
 /** um id novo de card */

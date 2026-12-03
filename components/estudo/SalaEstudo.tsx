@@ -11,7 +11,7 @@
  *   <SalaEstudo estudo={…} />  → a prévia /zz-estudo, com o estudo de mentira (lib/estudo/exemplo), tudo em memória.
  * Linguagem visual = a do blueprint da Sala de Estudos (papel azul técnico, traço ciano).
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import {
@@ -23,7 +23,7 @@ import { caminhoDo, idsAbaixo, progressoRevisao, type Estudo, type NoEstudo, typ
 import { useEstudo, type ArquivoSala, type FonteEstudo } from "./useEstudo";
 import { useEstudoLocal, ConversaPrevia } from "./previa";
 import ConversaDaLicao from "./ConversaDaLicao";
-import MenuNo, { CampoNome, MenuEstudo } from "./MenuNo";
+import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
 import RevisaoEPublicacao from "./RevisaoEPublicacao";
@@ -37,6 +37,44 @@ function MarcaRevisao({ r }: { r?: Revisao }) {
     : r === "ajustar" ? ["Os agentes pediram ajustes", AlertTriangle, C.ambar]
     : ["Ainda sem revisão", CircleDashed, C.coral];
   return <span role="img" aria-label={rotulo} title={rotulo}><Ic className="h-3.5 w-3.5" style={{ color: cor }} aria-hidden /></span>;
+}
+
+/** quanto tempo o "Desfazer" de apagar arquivo fica na tela (o DELETE só sai depois) */
+export const DESFAZER_MS = 6000;
+/** quanto tempo o aviso "Ana adicionou…" e a marca "· agora" ficam na árvore */
+export const AVISO_OUTRO_MS = 8000;
+/** acima disso, a barra de progresso vira uma barra contínua (um tracinho por lição quebrava o topo) */
+export const MAX_TRACINHOS = 12;
+
+/** os lugares para onde um arquivo pode ir: lições ("1.2 Limites laterais") e pastas, na ordem da árvore */
+export function destinosDaArvore(arvore: NoEstudo[]): Destino[] {
+  const out: Destino[] = [];
+  const pastas = (nos: NoEstudo[], nivel: number) => {
+    for (const n of nos) { if (n.tipo === "pasta") { out.push({ id: n.id, rotulo: n.titulo, nivel }); pastas(n.filhos, nivel + 1); } }
+  };
+  arvore.forEach((m, i) => {
+    if (m.tipo !== "modulo") return;
+    m.filhos.forEach((l, j) => {
+      if (l.tipo !== "licao") return;
+      out.push({ id: l.id, rotulo: `${i + 1}.${j + 1} ${l.titulo}`, nivel: 0 });
+      pastas(l.filhos, 1);
+    });
+  });
+  return out;
+}
+
+/** "Ana", "Ana e Bruno", "Ana, Bruno e Carla", "Ana, Bruno, Carla e mais 2" */
+export function listaDeNomes(nomes: string[]): string {
+  const n = nomes.map((x) => x.trim().split(/\s+/)[0] || "alguém");
+  if (n.length <= 1) return n[0] ?? "";
+  if (n.length <= 3) return `${n.slice(0, -1).join(", ")} e ${n.at(-1)}`;
+  return `${n.slice(0, 3).join(", ")} e mais ${n.length - 3}`;
+}
+
+/** o aviso da confirmação de apagar o estudo: quem perde o acesso (null = ninguém além do dono) */
+export function avisoQuemPerde(nomes: string[]): string | null {
+  if (!nomes.length) return null;
+  return `${nomes.length} ${nomes.length === 1 ? "pessoa vai" : "pessoas vão"} perder o acesso: ${listaDeNomes(nomes)}.`;
 }
 
 export type OutroEstudo = { id: string; titulo: string; quando: string };
@@ -113,8 +151,32 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   previaCurso?: boolean;
   onAbrirOutro?: (id: string) => void;
 }) {
-  const { estudo, arquivos, papel } = fonte;
+  const { estudo, arquivos: todosArquivos, papel } = fonte;
   const arvore = useMemo(() => estudo?.arvore ?? [], [estudo]);
+
+  // apagar arquivo com "Desfazer" (#896 item 05): some da tela na hora; o DELETE só sai quando o aviso some,
+  // ou quando a sala fecha (outro estudo, outra aba do app). Desfazer não precisa recriar nada.
+  const [apagandoArq, setApagandoArq] = useState<{ id: string; nome: string } | null>(null);
+  const apagandoArqRef = useRef<{ id: string; nome: string } | null>(null);
+  const timerArq = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fonteRef = useRef(fonte); fonteRef.current = fonte;
+  const confirmarApagarArq = useCallback(() => {
+    const x = apagandoArqRef.current; if (!x) return;
+    if (timerArq.current) { clearTimeout(timerArq.current); timerArq.current = null; }
+    apagandoArqRef.current = null; setApagandoArq(null);
+    void fonteRef.current.apagarArquivo(x.id);
+  }, []);
+  const desfazerApagarArq = () => {
+    if (timerArq.current) { clearTimeout(timerArq.current); timerArq.current = null; }
+    apagandoArqRef.current = null; setApagandoArq(null);
+  };
+  useEffect(() => () => confirmarApagarArq(), [confirmarApagarArq]);
+  const arquivos = useMemo(() => (apagandoArq ? todosArquivos.filter((a) => a.id !== apagandoArq.id) : todosArquivos), [todosArquivos, apagandoArq]);
+
+  // o que OUTRA pessoa acabou de pôr no estudo (#896 item 07): marca "Ana · agora" na linha e o aviso no topo
+  const [doOutro, setDoOutro] = useState<{ ids: Set<string>; texto: string } | null>(null);
+  useEffect(() => { if (!doOutro) return; const t = setTimeout(() => setDoOutro(null), AVISO_OUTRO_MS); return () => clearTimeout(t); }, [doOutro]);
+  const [tituloInteiro, setTituloInteiro] = useState(false);
   const edita = podeEscrever(papel);
   const [abertos, setAbertos] = useState<string[]>(inicial?.abertos ?? []);
   const [ativo, setAtivo] = useState<string | null>(inicial?.abertos[0] ?? null);
@@ -143,11 +205,18 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   useEffect(() => {
     if (!estudo) return;
     const antes = conhecidos.current;
-    conhecidos.current = new Set(arquivos.map((a) => a.id));
+    conhecidos.current = new Set(todosArquivos.map((a) => a.id));
     if (!antes || inicial) return;
-    const novo = arquivos.filter((a) => !antes.has(a.id)).at(-1);
+    const novos = todosArquivos.filter((a) => !antes.has(a.id));
+    const novo = novos.at(-1);
     if (novo) { setRecem(novo.id); setExpandidos((s) => new Set([...s, ...caminhoDo(arvore, novo.noId).map((n) => n.id)])); }
-  }, [arquivos, estudo, arvore, inicial]);
+    const deOutros = novos.filter((a) => a.autorId && fonte.eu && a.autorId !== fonte.eu);
+    if (deOutros.length) {
+      const a = deOutros.at(-1)!, lugar = caminhoDo(arvore, a.noId).at(-1)?.titulo ?? "Sem lugar";
+      const texto = deOutros.length === 1 ? `${a.autorNome ?? "Outra pessoa"} adicionou “${a.nome}” em ${lugar}` : `${deOutros.length} arquivos novos de outras pessoas`;
+      setDoOutro({ ids: new Set(deOutros.map((x) => x.id)), texto });
+    }
+  }, [todosArquivos, estudo, arvore, inicial, fonte.eu]);
 
   const ids = useMemo(() => idsDosNos(arvore), [arvore]);
   const porNo = useMemo(() => {
@@ -195,6 +264,40 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     setRecem(id);
   };
 
+  const destinos = useMemo(() => destinosDaArvore(arvore), [arvore]);
+  const moverPara = (id: string, noId: string) => { void fonte.moverArquivo(id, noId); revelar(noId); setRecem(id); };
+  const apagarArquivo = (a: ArquivoSala) => {
+    confirmarApagarArq(); // um segundo apagar confirma o primeiro
+    const x = { id: a.id, nome: a.nome };
+    apagandoArqRef.current = x; setApagandoArq(x);
+    fechar(a.id);
+    timerArq.current = setTimeout(confirmarApagarArq, DESFAZER_MS);
+  };
+  /** só o dono pergunta: quem são os membros que perdem o acesso */
+  const quemPerde = useCallback(async () => {
+    if (!estudo) return null;
+    const r = await fetch(`/api/estudo/${encodeURIComponent(estudo.id)}/pessoas?membros=1`, { cache: "no-store" }).catch(() => null);
+    if (!r?.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    const nomes: string[] = Array.isArray(d?.membros) ? d.membros.map((m: { nome?: string }) => String(m?.nome ?? "")) : [];
+    return avisoQuemPerde(nomes);
+  }, [estudo]);
+  const teclaAba = (e: KeyboardEvent<HTMLButtonElement>, id: string) => {
+    const lista = abertos.filter((x) => arquivos.some((a) => a.id === x));
+    const i = lista.indexOf(id);
+    const focar = (j: number) => {
+      const abas = e.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+      setTimeout(() => abas?.[j]?.focus(), 0);
+    };
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const j = (i + (e.key === "ArrowRight" ? 1 : -1) + lista.length) % lista.length;
+      setAtivo(lista[j]!); onSairDoCentro?.(); focar(j);
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      fechar(id); focar(Math.max(0, Math.min(i, lista.length - 2)));
+    }
+  };
   const arquivosAbaixo = (n: NoEstudo) => { const s = new Set(idsAbaixo(n)); return arquivos.filter((a) => s.has(a.noId)).length; };
   const novoFilho = (n: NoEstudo, titulo: string) => {
     void fonte.salvarArvore((a) => adicionarNo(a, n.id, { tipo: n.tipo === "modulo" ? "licao" : "pasta", titulo }).arvore);
@@ -205,6 +308,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   function linhaArquivo(a: ArquivoSala) {
     const Ic = ICONE[a.tipo], sel = ativo === a.id;
     const deOutro = !!(a.autorId && fonte.eu && a.autorId !== fonte.eu && a.autorNome);
+    const chegou = !!doOutro?.ids.has(a.id);
     return (
       <div
         key={a.id} data-arquivo={a.id}
@@ -214,15 +318,16 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
       >
         <button
           type="button" onClick={() => abrir(a.id)}
-          className="z-foco flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-[5px] pl-2 pr-2 text-left"
-          style={{ background: sel ? "rgba(255,211,107,.12)" : undefined, color: sel ? C.tinta : C.suave }}
+          className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-[5px] pl-2 pr-2 text-left"
+          style={{ background: sel ? "rgba(255,211,107,.12)" : chegou ? "rgba(255,211,107,.08)" : undefined, outline: chegou ? `1px dashed ${C.ambar}` : undefined, color: sel ? C.tinta : C.suave }}
         >
           <Ic className="h-3.5 w-3.5 shrink-0" style={{ color: sel ? C.ambar : C.traco }} />
           <span className="truncate text-[12.5px]" style={{ fontFamily: MONO }}>{a.nome}</span>
-          {deOutro ? <span className="ml-auto shrink-0 text-[11px]" style={{ color: C.apagado }}>{a.autorNome}</span>
-            : a.origem === "voce" ? <span className="ml-auto shrink-0 text-[11px]" style={{ color: C.apagado }}>você</span> : null}
+          {chegou ? <span className="ml-auto shrink-0 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>{a.autorNome ?? "outra pessoa"} · agora</span>
+            : deOutro ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>{a.autorNome}</span>
+            : a.origem === "voce" ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>você</span> : null}
         </button>
-        {recem === a.id && <span className="z-carimbo pointer-events-none absolute right-1 rounded-[2px] border px-1.5 text-[10.5px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>salvo</span>}
+        {recem === a.id && <span className="z-carimbo pointer-events-none absolute right-1 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>salvo</span>}
       </div>
     );
   }
@@ -244,16 +349,16 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 className="z-linha flex items-center gap-1 rounded-[3px]"
                 style={{ outline: drop ? `1px dashed ${C.ambar}` : undefined, background: drop ? "rgba(255,211,107,.08)" : undefined }}
               >
-                <button type="button" aria-expanded={aberto} aria-label={aberto ? `Fechar ${n.titulo}` : `Abrir ${n.titulo}`} onClick={() => alternar(n.id)} className="z-foco grid h-6 w-5 shrink-0 place-items-center rounded-[3px]" style={{ color: C.apagado }}>
+                <button type="button" aria-expanded={aberto} aria-label={aberto ? `Fechar ${n.titulo}` : `Abrir ${n.titulo}`} onClick={() => alternar(n.id)} className="z-foco z-icone grid h-6 w-6 shrink-0 place-items-center rounded-[3px]" style={{ color: C.apagado }}>
                   {aberto ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                 </button>
                 <button
                   type="button" aria-label={n.titulo} onClick={() => { escolherLicao(n); if (!aberto) alternar(n.id); }}
-                  className="z-foco flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-1 pr-2 text-left"
+                  className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-1 pr-2 text-left"
                   style={{ color: n.tipo === "modulo" ? C.tinta : ehLicaoAtual ? C.ambar : C.suave }}
                 >
                   {n.tipo === "pasta" ? <Pasta className="h-3.5 w-3.5 shrink-0" style={{ color: C.traco }} />
-                    : <span className="w-7 shrink-0 tabular-nums text-[11.5px]" style={{ color: n.tipo === "modulo" ? C.traco : "inherit", opacity: n.tipo === "modulo" ? 1 : 0.75 }}>{numero}</span>}
+                    : <span className="w-7 shrink-0 tabular-nums text-[12px]" style={{ color: n.tipo === "modulo" ? C.traco : "inherit", opacity: n.tipo === "modulo" ? 1 : 0.75 }}>{numero}</span>}
                   <span className={`truncate ${n.tipo === "modulo" ? "text-[14px] font-semibold" : "text-[13px]"}`}>{n.titulo}</span>
                   {n.tipo === "licao" && <span className="ml-auto shrink-0"><MarcaRevisao r={n.revisao} /></span>}
                 </button>
@@ -297,11 +402,11 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
       {semLugar.length > 0 && (
         <section role="region" aria-label="Sem lugar" className="mt-4 border-t pt-3" style={{ borderColor: C.linha }}>
           <h3 className="flex items-center gap-1.5 px-1 text-[12.5px] font-semibold" style={{ color: C.suave }}><Inbox className="h-3.5 w-3.5" aria-hidden /> Sem lugar</h3>
-          <p className="px-1 pb-1 text-[11.5px] leading-snug" style={{ color: C.apagado }}>Arquivos de lições apagadas.{edita ? " Arraste para uma lição." : ""}</p>
+          <p className="px-1 pb-1 text-[12px] leading-snug" style={{ color: C.apagado }}>Arquivos de lições apagadas.{edita ? <> Abra o arquivo e use “Mover para…”<span className="z-so-mouse">, ou arraste para uma lição</span>.</> : ""}</p>
           <div className="z-fios ml-[11px] pl-[13px]">{semLugar.map((a) => linhaArquivo(a))}</div>
         </section>
       )}
-      {edita && <p className="mt-4 px-1 text-[11.5px] leading-relaxed" style={{ color: C.apagado }}>Arraste um arquivo para outra lição ou pasta para mudar o lugar dele.</p>}
+      {edita && <p className="z-so-mouse mt-4 px-1 text-[12px] leading-relaxed" style={{ color: C.apagado }}>Arraste um arquivo para outra lição ou pasta para mudar o lugar dele (ou abra o arquivo e use “Mover para…”).</p>}
     </nav>
   );
 
@@ -313,7 +418,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     <div className="pb-1 pl-2 pr-1" style={{ fontFamily: LETRA, color: C.tinta }}>
       {grupos.map((g) => (
         <div key={g} className="mb-2">
-          <p className="px-2 pb-1 pt-1 text-[11.5px]" style={{ color: "rgba(255,255,255,.4)" }}>{g}</p>
+          <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: "rgba(255,255,255,.4)" }}>{g}</p>
           {todos.filter((e) => e.quando === g).map((e) => {
             const aberto = e.id === estudo?.id;
             return (
@@ -346,7 +451,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   }
 
   return (
-    <div className="flex h-full flex-col" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
+    <div className="z-sala flex h-full flex-col" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
       {/* como HTML cru: em texto, o servidor escapa ">" e '"' e a hidratação reclama */}
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       {listaNaSidebar}
@@ -354,11 +459,22 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
       {/* topo */}
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 md:px-6" style={{ borderColor: C.linha }}>
         <button type="button" onClick={() => setArvoreMovel(true)} className="z-foco rounded-[3px] p-1 md:hidden" aria-label="Mostrar a árvore"><PanelLeft className="h-5 w-5" /></button>
-        <h1 className="text-[22px] font-semibold tracking-[-0.01em]">{estudo.titulo}</h1>
+        <h1 className="min-w-0 max-w-full text-[19px] font-semibold tracking-[-0.01em] md:text-[22px]">
+          {/* título longo: 2 linhas com "…"; tocar (ou clicar) mostra inteiro (#896 item 09) */}
+          <button type="button" onClick={() => setTituloInteiro((v) => !v)} aria-expanded={tituloInteiro} title={estudo.titulo}
+            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-2"}`}>{estudo.titulo}</button>
+        </h1>
         <div className="flex items-center gap-2.5" title={`${revisadas} de ${licoes} lições revisadas`}>
-          <div className="flex gap-[3px]" aria-hidden>
-            {Array.from({ length: licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < revisadas ? C.verde : "rgba(127,224,255,.16)" }} />)}
-          </div>
+          {licoes > MAX_TRACINHOS ? (
+            // muitas lições: barra contínua, que não empurra os botões (#896 item 08)
+            <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: "rgba(127,224,255,.16)" }}>
+              <span className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${licoes ? Math.round((revisadas / licoes) * 100) : 0}%`, background: C.verde }} />
+            </span>
+          ) : (
+            <div className="flex gap-[3px]" aria-hidden>
+              {Array.from({ length: licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < revisadas ? C.verde : "rgba(127,224,255,.16)" }} />)}
+            </div>
+          )}
           <span className="text-[12.5px]" style={{ color: C.suave }}>{revisadas} de {licoes} lições revisadas</span>
         </div>
         {papel === "leitor" && <span className="rounded-[3px] border px-2 py-0.5 text-[12px]" style={{ borderColor: C.linha, color: C.suave }}>Só leitura</span>}
@@ -367,6 +483,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             titulo={estudo.titulo}
             onRenomear={fonte.renomearEstudo ? (t) => { void fonte.renomearEstudo!(t).then((ok) => { if (ok) onEstudoMudou?.(); }); } : undefined}
             onApagar={fonte.apagarEstudo && podeAdministrar(papel) ? () => { void fonte.apagarEstudo!().then((ok) => { if (ok) onEstudoApagado?.(); }); } : undefined}
+            quemPerde={ligada && podeAdministrar(papel) ? quemPerde : undefined}
           />
         )}
         {(ligada || previaCurso) && <RevisaoEPublicacao fonte={fonte} ligadoDireto={!ligada} />}
@@ -388,6 +505,16 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
         </div>
       )}
 
+      {doOutro && (
+        <div role="status" className="border-b px-4 py-2 text-[13px] md:px-6" style={{ borderColor: C.linha, color: C.ambar }}>{doOutro.texto}</div>
+      )}
+      {apagandoArq && (
+        <div role="status" className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-4 rounded-[4px] border px-4 py-2.5 text-[13px] shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" style={{ borderColor: C.ambar, background: C.folha, color: C.tinta }}>
+          <span className="min-w-0 truncate">Arquivo “{apagandoArq.nome}” apagado</span>
+          <button type="button" onClick={desfazerApagarArq} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 font-semibold" style={{ color: C.ambar }}>Desfazer</button>
+        </div>
+      )}
+
       <div className="relative flex min-h-0 flex-1">
         {/* árvore */}
         {colunaArvore && <aside className="hidden w-[300px] shrink-0 border-r md:block" style={{ borderColor: C.linha }}>{painelArvore}</aside>}
@@ -406,10 +533,10 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 const Ic = ICONE[a.tipo], sel = id === ativo;
                 return (
                   <div key={id} className="flex shrink-0 items-center border-r" style={{ borderColor: C.linha, background: sel ? C.folha : undefined, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}>
-                    <button role="tab" aria-selected={sel && !centro} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} className="z-foco flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave, fontFamily: MONO }}>
+                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave, fontFamily: MONO }}>
                       <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{a.nome}
                     </button>
-                    <button type="button" aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco mr-1 rounded-[2px] p-1" style={{ color: C.apagado }}><X className="h-3 w-3" /></button>
+                    <button type="button" tabIndex={-1} aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco z-icone mr-1 grid h-6 w-6 place-items-center rounded-[2px]" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
                   </div>
                 );
               })}
@@ -436,13 +563,20 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
               <Visor
                 a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} estudoId={ligada ? estudo.id : undefined} edita={edita}
                 onRenomear={edita ? (nome) => void fonte.renomearArquivo(arquivoAtivo.id, nome) : undefined}
-                onApagar={edita ? () => { fechar(arquivoAtivo.id); void fonte.apagarArquivo(arquivoAtivo.id); } : undefined}
+                onApagar={edita ? () => apagarArquivo(arquivoAtivo) : undefined}
+                destinos={edita ? destinos : undefined}
+                onMover={edita ? (noId) => moverPara(arquivoAtivo.id, noId) : undefined}
               />
             ) : (
               <div className="grid h-full place-items-center p-8 text-center">
-                <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
-                  {edita ? "Escolha um arquivo na árvore, ou peça algo na conversa: o que ela gerar abre aqui e fica guardado na lição." : "Escolha um arquivo na árvore para abrir aqui."}
-                </p>
+                <div>
+                  <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
+                    {edita ? "Escolha um arquivo na árvore, ou peça algo na conversa: o que ela gerar abre aqui e fica guardado na lição." : "Escolha um arquivo na árvore para abrir aqui."}
+                  </p>
+                  {edita && !chatAberto && (
+                    <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo mt-4 rounded-[3px] px-4 py-2 text-[14px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Abrir a conversa</button>
+                  )}
+                </div>
               </div>
             )}
           </div>

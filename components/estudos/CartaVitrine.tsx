@@ -10,7 +10,7 @@
 import { useTranslation } from "react-i18next";
 import { type CSSProperties, type ReactNode } from "react";
 import { COR_RARIDADE, NOME_RARIDADE } from "@/lib/estudos/blueprint";
-import { NOME_TIPO, type ItemVitrine } from "@/lib/estudos/vitrine";
+import { NOME_TIPO, type ItemVitrine } from "@/lib/estudos/vitrineTipos";
 import { COR_PARTE, NOME_PARTE } from "@/lib/estudos/pesquisas";
 import { skinDaVitrine } from "@/lib/estudos/skinVitrine";
 import { Selo } from "@/components/marketplace/Selos";

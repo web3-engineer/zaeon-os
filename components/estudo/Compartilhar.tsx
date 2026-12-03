@@ -2,16 +2,30 @@
 /**
  * Compartilhar — só o dono: busca gente pelo nome (GET /api/estudo/[id]/pessoas?q=), convida como editor ou leitor
  * (POST, o convite chega pra pessoa aceitar), lista quem já está (GET ?membros=1) e remove (DELETE ?userId=).
+ * Remover tem "Desfazer" (#896, item 05): a pessoa sai da lista na hora e o DELETE só vai quando o aviso some
+ * (REMOVER_MS), ou ao fechar a janela. Convite com a foto da conta e "Leitor" como padrão (#896, item 10).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { C, LETRA } from "./estilo";
 
-type Pessoa = { id: string; name: string | null; course?: string | null };
+type Pessoa = { id: string; name: string | null; image?: string | null; course?: string | null };
 type Membro = { userId: string; nome: string; papel: string };
 type Estado = "enviando" | "enviado" | "ja_esta" | "falhou";
 
 const PAPEL: Record<string, string> = { editor: "Editor", leitor: "Leitor" };
+/** quanto tempo o "Desfazer" de remover fica na janela */
+export const REMOVER_MS = 6000;
+/** quem é convidado sem escolher vira leitor: o menor poder que já serve (o dono troca para editor) */
+export const PAPEL_PADRAO = "leitor";
+
+function Foto({ p }: { p: Pessoa }) {
+  const nome = (p.name ?? "").trim();
+  const iniciais = nome.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";
+  // eslint-disable-next-line @next/next/no-img-element
+  if (p.image) return <img src={p.image} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />;
+  return <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold" style={{ background: C.folha, border: `1px solid ${C.fio}`, color: C.traco }}>{iniciais}</span>;
+}
 
 export default function Compartilhar({ estudoId, onFechar }: { estudoId: string; onFechar: () => void }) {
   const base = `/api/estudo/${encodeURIComponent(estudoId)}/pessoas`;
@@ -54,7 +68,7 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
   }, [onFechar]);
 
   const convidar = async (p: Pessoa) => {
-    const papel = papelDe[p.id] ?? "editor";
+    const papel = papelDe[p.id] ?? PAPEL_PADRAO;
     setEstado((s) => ({ ...s, [p.id]: "enviando" }));
     try {
       const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: p.id, papel }) });
@@ -62,14 +76,35 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
     } catch { setEstado((s) => ({ ...s, [p.id]: "falhou" })); }
   };
 
-  const remover = async (m: Membro) => {
-    const antes = membros;
+  // ── remover com "Desfazer": sai da lista na hora; o DELETE espera o aviso sumir ──
+  const [saindo, setSaindo] = useState<Membro | null>(null);
+  const saindoRef = useRef<Membro | null>(null);
+  const timerSaida = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const confirmarSaida = useCallback(() => {
+    const m = saindoRef.current; if (!m) return;
+    if (timerSaida.current) { clearTimeout(timerSaida.current); timerSaida.current = null; }
+    saindoRef.current = null; setSaindo(null);
+    void (async () => {
+      try {
+        const r = await fetch(`${base}?userId=${encodeURIComponent(m.userId)}`, { method: "DELETE" });
+        if (!r.ok) throw new Error("falhou");
+      } catch { void lerMembros(); } // não saiu: a lista volta a mostrar a pessoa
+    })();
+  }, [base, lerMembros]);
+  const remover = (m: Membro) => {
+    confirmarSaida(); // uma segunda remoção confirma a primeira
+    saindoRef.current = m; setSaindo(m);
     setMembros((ms) => (ms ?? []).filter((x) => x.userId !== m.userId));
-    try {
-      const r = await fetch(`${base}?userId=${encodeURIComponent(m.userId)}`, { method: "DELETE" });
-      if (!r.ok) setMembros(antes);
-    } catch { setMembros(antes); }
+    timerSaida.current = setTimeout(confirmarSaida, REMOVER_MS);
   };
+  const desfazerSaida = () => {
+    const m = saindoRef.current; if (!m) return;
+    if (timerSaida.current) { clearTimeout(timerSaida.current); timerSaida.current = null; }
+    saindoRef.current = null; setSaindo(null);
+    setMembros((ms) => (ms && !ms.some((x) => x.userId === m.userId) ? [...ms, m] : ms));
+  };
+  // fechar a janela confirma a remoção que estava esperando
+  useEffect(() => () => confirmarSaida(), [confirmarSaida]);
 
   const ids = new Set((membros ?? []).map((m) => m.userId));
   return (
@@ -95,20 +130,21 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
               const nome = p.name || "Sem nome", e = estado[p.id];
               return (
                 <li key={p.id} className="flex items-center gap-2 rounded-[3px] px-1 py-1">
+                  <Foto p={p} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px]">{nome}</p>
-                    {p.course && <p className="truncate text-[11.5px]" style={{ color: C.apagado }}>{p.course}</p>}
+                    {p.course && <p className="truncate text-[12px]" style={{ color: C.apagado }}>{p.course}</p>}
                   </div>
                   {ids.has(p.id) || e === "ja_esta" ? <span className="text-[12px]" style={{ color: C.apagado }}>Já está no estudo</span>
                     : e === "enviado" ? <span className="text-[12px]" style={{ color: C.verde }}>Convite enviado</span>
                     : (
                       <>
                         <select
-                          aria-label={`Papel de ${nome}`} value={papelDe[p.id] ?? "editor"} onChange={(ev) => setPapelDe((s) => ({ ...s, [p.id]: ev.target.value }))}
+                          aria-label={`Papel de ${nome}`} value={papelDe[p.id] ?? PAPEL_PADRAO} onChange={(ev) => setPapelDe((s) => ({ ...s, [p.id]: ev.target.value }))}
                           className="rounded-[3px] border bg-transparent px-1.5 py-1 text-[12.5px]" style={{ borderColor: C.fio, color: C.tinta }}
                         >
-                          <option value="editor" style={{ color: "#000" }}>Editor</option>
                           <option value="leitor" style={{ color: "#000" }}>Leitor</option>
+                          <option value="editor" style={{ color: "#000" }}>Editor</option>
                         </select>
                         <button
                           type="button" onClick={() => void convidar(p)} disabled={e === "enviando"} aria-label={`Convidar ${nome}`}
@@ -137,12 +173,18 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
                   <li key={m.userId} className="flex items-center gap-2 px-1 py-1">
                     <span className="min-w-0 flex-1 truncate text-[13.5px]">{nome}</span>
                     <span className="text-[12px]" style={{ color: C.suave }}>{PAPEL[m.papel] ?? m.papel}</span>
-                    <button type="button" onClick={() => void remover(m)} aria-label={`Remover ${nome}`} className="z-foco rounded-[3px] px-2 py-1 text-[12px]" style={{ color: C.coral }}>Remover</button>
+                    <button type="button" onClick={() => remover(m)} aria-label={`Remover ${nome}`} className="z-foco rounded-[3px] px-2 py-1 text-[12px]" style={{ color: C.coral }}>Remover</button>
                   </li>
                 );
               })}
             </ul>
           )}
+        {saindo && (
+          <div role="status" className="mt-3 flex items-center gap-3 rounded-[4px] border px-3 py-2 text-[13px]" style={{ borderColor: C.ambar, background: C.folha }}>
+            <span className="min-w-0 flex-1 truncate">{saindo.nome || "A pessoa"} saiu do estudo</span>
+            <button type="button" onClick={desfazerSaida} className="z-foco shrink-0 rounded-[3px] px-2 py-1 font-semibold" style={{ color: C.ambar }}>Desfazer</button>
+          </div>
+        )}
       </div>
     </div>
   );

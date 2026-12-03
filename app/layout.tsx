@@ -17,6 +17,7 @@ import { RegistrarSW } from "@/components/pwa/RegistrarSW";
 import { CorDaBarra } from "@/components/pwa/CorDaBarra";
 import { AvisoVersaoNova } from "@/components/sistema/AvisoVersaoNova";
 import { Avisos } from "@/components/sistema/Avisos";
+import { SincronizarModoLeve } from "@/components/sistema/SincronizarModoLeve";
 
 import "../src/i18n";
 import "./globals.css";
@@ -142,16 +143,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 >
                     {/* #841: a barra de status segue o tema escolhido na Zaeon */}
                     <CorDaBarra />
-                    <AuthProvider>
-                        <Web3Provider>
-                            <Navbar />
-                            {children}
-                            {/* #850: avisos e "tem certeza?" com o visual do app (no lugar de alert/confirm/prompt) */}
-                            <Avisos />
+                    <SincronizarModoLeve>
+                        <AuthProvider>
+                            <Web3Provider>
+                                <Navbar />
+                                {children}
+                                {/* #850: avisos e "tem certeza?" com o visual do app (no lugar de alert/confirm/prompt) */}
+                                <Avisos />
 
 
-                        </Web3Provider>
-                    </AuthProvider>
+                            </Web3Provider>
+                        </AuthProvider>
+                    </SincronizarModoLeve>
                 </ThemeProvider>
             </body>
         </html>

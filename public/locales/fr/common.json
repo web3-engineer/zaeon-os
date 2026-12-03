@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "Performance",
+    "performanceGroup": "Performance du site",
+    "performanceAuto": "Automatique",
+    "performanceLight": "Léger",
+    "performanceFull": "Complet",
+    "performanceAutoHint": "Automatique : mode léger uniquement avec économie de données, 2G, mouvement réduit ou GPU logiciel.",
+    "performanceLightHint": "Léger : sans flou, animations décoratives ni 3D lourde. Appliqué immédiatement.",
+    "performanceFullHint": "Complet : tous les visuels et animations Zaeon activés. Appliqué immédiatement.",
     "language": "Langue",
     "rewatchTutorial": "Revoir le tutoriel",
     "rewatchTutorialHint": "Aura affiche à nouveau les tutoriels et astuces de la salle d'étude et du profil.",

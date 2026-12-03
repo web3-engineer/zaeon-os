@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "性能",
+    "performanceGroup": "网站性能",
+    "performanceAuto": "自动",
+    "performanceLight": "轻量",
+    "performanceFull": "完整",
+    "performanceAutoHint": "自动：仅在省流量、2G、减少动态或软件渲染 GPU 时开启轻量模式。",
+    "performanceLightHint": "轻量：关闭模糊、装饰动画与重型 3D。立即生效。",
+    "performanceFullHint": "完整：开启 Zaeon 全部视觉效果与动画。立即生效。",
     "language": "语言",
     "rewatchTutorial": "重新观看教程",
     "rewatchTutorialHint": "Aura 会再次展示自习室和个人资料的教程与提示。",

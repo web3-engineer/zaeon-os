@@ -17,7 +17,38 @@ export type BlueprintCliente = Omit<BlueprintView, "updatedAt"> & { updatedAt: s
 /** a leitura nova muda alguma coisa? (mesmo blueprint, mesmo `rev` e mesmo papel = nada pra redesenhar) */
 export const mudouBlueprint = (a: BlueprintCliente | null, b: BlueprintCliente) =>
   !a || a.id !== b.id || a.rev !== b.rev || a.updatedAt !== b.updatedAt || a.papel !== b.papel;
-const RELER_MS = 20_000;
+export const RELER_MS = 20_000;
+/** #909 item 9: quem ainda NÃO tem blueprint (o tutorial) e pediu um estudo: relê a cada 3 s por até 60 s até o 1º chegar.
+ *  Quem já tem blueprint segue no ritmo normal (20 s) — assim uma mensagem qualquer no chat não vira 20 pedidos. */
+export const RELER_RAPIDO_MS = 3_000;
+export const JANELA_MONTANDO_MS = 60_000;
+export const EVT_PEDIDO_ESTUDO = "zaeon:blueprint:montando";
+const CHAVE_MONTANDO = "zaeon:blueprint:montandoEm";
+let montandoMemoria = 0;
+
+function lerPedidoEstudo(agora = Date.now()): number | null {
+  let em = montandoMemoria;
+  try {
+    const v = sessionStorage.getItem(CHAVE_MONTANDO);
+    em = v ? Number(v) : 0;
+  } catch { /* sem storage: usa memoria */ }
+  if (Number.isFinite(em) && em > 0 && agora - em < JANELA_MONTANDO_MS) return em;
+  if (em > 0) limparPedidoEstudo();
+  return null;
+}
+
+export function limparPedidoEstudo(): void {
+  montandoMemoria = 0;
+  try { sessionStorage.removeItem(CHAVE_MONTANDO); } catch { /* sem storage */ }
+}
+
+/** #909 item 9: o chat avisa que saiu um pedido de estudo — a Sala mostra "Montando…" e relê rápido até chegar */
+export function avisarPedidoEstudo(agora = Date.now()): void {
+  montandoMemoria = agora;
+  try { sessionStorage.setItem(CHAVE_MONTANDO, String(agora)); } catch { /* sem storage */ }
+  try { window.dispatchEvent(new CustomEvent(EVT_PEDIDO_ESTUDO, { detail: { em: agora } })); } catch { /* sem janela */ }
+}
+
 /** #731: o tempo de desfazer a exclusão — o DELETE só sai depois disso (sair da página antes manda na hora) */
 export const DESFAZER_MS = 6_000;
 
@@ -55,6 +86,15 @@ export function useBlueprint(inicialId?: string | null) {
   const [recompondo, setRecompondo] = useState(false);
   // #681: a lista não carregou (antes isso aparecia como "nenhum blueprint ainda")
   const [erro, setErro] = useState(false);
+  // #909 item 9: pedido de estudo saiu no chat — mostra "Montando…" e relê a cada 3 s por até 60 s até chegar
+  const [montandoAte, setMontandoAte] = useState<number | null>(() => {
+    const em = lerPedidoEstudo();
+    return em ? em + JANELA_MONTANDO_MS : null;
+  });
+  const montando = montandoAte !== null;
+  const montandoAteRef = useRef<number | null>(montandoAte);
+  montandoAteRef.current = montandoAte;
+  const listaRef = useRef<ResumoBlueprint[] | null>(null);
   const idAtual = useRef<string | null>(inicialId ?? null);
   // #681: excluídos nesta visita — uma leitura da lista que saiu antes da exclusão não os traz de volta
   const excluidos = useRef(new Set<string>());
@@ -86,7 +126,10 @@ export function useBlueprint(inicialId?: string | null) {
     setErro(false);
     setTemMais(!!r.temMais);
     const vivos = r.blueprints.filter((b) => !excluidos.current.has(b.id));
+    listaRef.current = vivos;
     setLista(vivos);
+    // o 1º blueprint chegou (ou a pessoa já tinha um): acabou o "Montando…" e volta ao ritmo normal
+    if (montandoAteRef.current !== null && vivos.length) { limparPedidoEstudo(); setMontandoAte(null); }
     const alvo = idAtual.current && vivos.some((b) => b.id === idAtual.current) ? idAtual.current : vivos[0]?.id;
     // #731: o aberto não mudou no servidor (mesma data na lista): não pede de novo — antes eram 2 pedidos a cada 20 s
     const naTela = atualRef.current, doAlvo = vivos.find((b) => b.id === alvo);
@@ -98,11 +141,32 @@ export function useBlueprint(inicialId?: string | null) {
 
   useEffect(() => {
     void recarregar();
-    const t = setInterval(() => { if (document.visibilityState === "visible") void recarregar(); }, RELER_MS);
     const vis = () => { if (document.visibilityState === "visible") void recarregar(); };
+    const onPedido = (e: Event) => {
+      if (listaRef.current?.length) { limparPedidoEstudo(); return; } // já tem blueprint: nada de "Montando…"
+      const detalhe = (e as CustomEvent<{ em?: number }> | undefined)?.detail;
+      const em = typeof detalhe?.em === "number" ? detalhe.em : lerPedidoEstudo() ?? Date.now();
+      setMontandoAte(em + JANELA_MONTANDO_MS);
+    };
     document.addEventListener("visibilitychange", vis);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+    window.addEventListener(EVT_PEDIDO_ESTUDO, onPedido);
+    return () => {
+      document.removeEventListener("visibilitychange", vis);
+      window.removeEventListener(EVT_PEDIDO_ESTUDO, onPedido);
+    };
   }, [recarregar]);
+
+  useEffect(() => {
+    const intervalo = montando ? RELER_RAPIDO_MS : RELER_MS;
+    const t = setInterval(() => { if (document.visibilityState === "visible") void recarregar(); }, intervalo);
+    if (!montando || montandoAte === null) return () => { clearInterval(t); };
+    const restante = Math.max(0, montandoAte - Date.now());
+    const fim = setTimeout(() => {
+      limparPedidoEstudo();
+      setMontandoAte(null);
+    }, restante);
+    return () => { clearInterval(t); clearTimeout(fim); };
+  }, [montando, montandoAte, recarregar]);
 
   const patch = useCallback(async (corpo: unknown, otimista: (d: DocBlueprint) => DocBlueprint) => {
     // #631 (revisão): a prancha na tela é a que gerou a edição — com outro blueprint carregando, gravar no
@@ -225,5 +289,5 @@ export function useBlueprint(inicialId?: string | null) {
   // #631: clicou e a prancha ainda é a de antes (o servidor não respondeu)
   const carregando = !!selecionado && atual?.id !== selecionado && falhaAbrir !== selecionado;
   const limparFalhaExcluir = useCallback(() => setFalhaExcluir(null), []);
-  return { lista, atual, selecionado, carregando, falhaAbrir, erro, temMais, limite, verMais, abrir, recarregar, fixar, reorganizar, recompor, recompondo, enviarProva, excluir, desfazer, excluidoRecente, falhaExcluir, limparFalhaExcluir, renomear, setAtual };
+  return { lista, atual, selecionado, carregando, falhaAbrir, erro, montando, temMais, limite, verMais, abrir, recarregar, fixar, reorganizar, recompor, recompondo, enviarProva, excluir, desfazer, excluidoRecente, falhaExcluir, limparFalhaExcluir, renomear, setAtual };
 }

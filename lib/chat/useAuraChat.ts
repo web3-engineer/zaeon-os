@@ -11,6 +11,7 @@ import { pedirAura, interpretarFinal, visivel } from "@/lib/chat/auraClient";
 import { esperarTurno } from "@/lib/chat/turnoRetomavel";
 import { separarProgresso } from "@/lib/agent/progresso";
 import type { TranscriptWire } from "@/lib/agent/transcriptClient";
+import { avisarPedidoEstudo } from "@/components/blueprint/useBlueprint";
 
 export type MsgAura = {
   id: string;
@@ -126,6 +127,7 @@ export function useAuraChat(o: {
   const enviar = useCallback(async (texto: string) => {
     const prompt = texto.trim();
     if (!prompt || enviando) return;
+    if (surface === "estudos") avisarPedidoEstudo();
     const history = msgsRef.current
       .filter((m) => m.text && !m.erro)
       .slice(-20)

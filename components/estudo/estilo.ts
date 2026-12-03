@@ -8,7 +8,9 @@ import type { TipoArquivo } from "@/lib/estudo/tipos";
 
 export const C = {
   fundo: "#0a2540", folha: "#0d3156", fio: "rgba(127,224,255,.32)", traco: "#7fe0ff", tinta: "#e8f6ff", suave: "rgba(232,246,255,.62)",
-  apagado: "rgba(232,246,255,.38)", ambar: "#ffd36b", verde: "#7dffb0", coral: "#ff6b7a", linha: "rgba(127,224,255,.14)",
+  // `apagado` é TEXTO (dicas, autor, vazios): .55 dá 5,2:1 no fundo e 4,7:1 no papel (WCAG 1.4.3 pede 4,5:1).
+  // Com .38 eram 3,2:1 e 3,0:1 (#896, item 02). Os fios e linhas são `fio`/`linha`, que continuam finos.
+  apagado: "rgba(232,246,255,.55)", ambar: "#ffd36b", verde: "#7dffb0", coral: "#ff6b7a", linha: "rgba(127,224,255,.14)",
 } as const;
 export const LETRA = "var(--font-space), 'Space Grotesk', system-ui, sans-serif";
 export const MONO = "var(--font-code), 'JetBrains Mono', ui-monospace, monospace";
@@ -31,6 +33,15 @@ export const CSS = `
   .z-linha .z-menu { opacity: 0; }
   .z-linha:hover .z-menu, .z-linha:focus-within .z-menu, .z-menu[aria-expanded="true"] { opacity: 1; }
 }
+/* toque (celular, tablet): alvos de 40 px e letra de 13 px, sem mudar o desenho (#896, itens 03 e 04).
+   No mouse, a árvore segue compacta (os ícones têm no mínimo 24 px, WCAG 2.5.8). */
+@media (pointer: coarse) {
+  .z-alvo { min-height: 40px; }
+  .z-icone { min-width: 40px; min-height: 40px; }
+  .z-sala .text-\\[12px\\], .z-sala .text-\\[12\\.5px\\] { font-size: 13px; }
+}
+/* arrastar só existe com mouse: no toque, a dica de arrastar some (mover é pelo menu do arquivo) */
+@media (hover: none) { .z-so-mouse { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .z-carimbo { animation: z-carimbo 2.6s ease-out forwards; }
   @keyframes z-carimbo {

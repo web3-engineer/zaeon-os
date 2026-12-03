@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { EVT_ZAEON_ESCREVENDO, EVT_ZAEON_MICROFONE, gerandoAgora, nomeDaPersona, type DetalheMicrofone, type PersonaId } from "@/lib/research/zaeonEventos";
 import type { DaCena, ParaCena } from "./avatarMensagens";
 import { segurarPrecarga } from "@/lib/cyber/precarga";
+import { useModoLeve } from "@/lib/ui/useModoLeve";
 
 const CIANO = "#7fe8ff";
 /**
@@ -37,6 +38,7 @@ export default function ZaeonDocumentos({ persona, lendo = false, reagir = 0 }: 
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   const nome = nomeDaPersona(persona);
+  const modoLeve = useModoLeve();
   const [estado, setEstado] = useState<"carregando" | "pronto" | "erro" | "estatico">("carregando");
   const [escrevendo, setEscrevendo] = useState(false);
   const worker = useRef<Worker | null>(null);
@@ -49,6 +51,7 @@ export default function ZaeonDocumentos({ persona, lendo = false, reagir = 0 }: 
   const gerandoRef = useRef(false);
   if (typeof window !== "undefined" && !podeIniciar) gerandoRef.current = gerandoRef.current || gerandoAgora();   // (montou no meio de uma resposta)
   useEffect(() => {
+    if (modoLeve) { setEstado("estatico"); return; }
     if (podeIniciar) return;
     let cancelado = false, id = 0;
     const tentar = () => {
@@ -62,11 +65,13 @@ export default function ZaeonDocumentos({ persona, lendo = false, reagir = 0 }: 
     window.addEventListener(EVT_ZAEON_ESCREVENDO, fim);
     tentar();
     return () => { cancelado = true; window.removeEventListener(EVT_ZAEON_ESCREVENDO, fim); const cic = (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback; if (cic) cic(id); else clearTimeout(id); };
-  }, [podeIniciar]);
+  }, [podeIniciar, modoLeve]);
 
   // o WORKER: nasce com o canvas transferido (quando pode) e morre com o painel
   useEffect(() => {
-    const el = caixa.current; if (!el || !podeIniciar) return;
+    const el = caixa.current;
+    if (modoLeve) { setEstado("estatico"); return; }
+    if (!el || !podeIniciar) return;
     if (!temOffscreen()) { setEstado("estatico"); return; }
     // o canvas nasce AQUI (um por montagem: um canvas só se transfere uma vez)
     const cv = document.createElement("canvas"); cv.className = "absolute inset-0 block h-full w-full"; el.prepend(cv);
@@ -119,7 +124,7 @@ export default function ZaeonDocumentos({ persona, lendo = false, reagir = 0 }: 
       soltar?.(); soltar = null;
       w.postMessage({ tipo: "fim" } satisfies ParaCena); setTimeout(() => w.terminate(), 500); worker.current = null; cv.remove();
     };
-  }, [podeIniciar]);
+  }, [podeIniciar, modoLeve]);
 
   // QUEM está no painel (a troca: o worker solta o corpo anterior na hora)
   useEffect(() => { personaRef.current = persona; enviar({ tipo: "persona", persona }); }, [persona]);
@@ -134,13 +139,13 @@ export default function ZaeonDocumentos({ persona, lendo = false, reagir = 0 }: 
 
   return (
     <div ref={caixa} className="relative h-full min-h-[320px] w-full overflow-hidden" style={{ background: `radial-gradient(ellipse 80% 60% at 50% 45%, ${CIANO}14, transparent 70%)` }}>
-      {(estado === "estatico" || !podeIniciar) && (
+      {(estado === "estatico" || modoLeve || !podeIniciar) && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={`/avatars/${persona}/idle.webp`} alt={nome} className="absolute inset-x-0 bottom-0 mx-auto h-[88%] w-auto object-contain object-bottom" />
       )}
       <button type="button" aria-label={`Falar com a ${nome}`} title={nome} onClick={() => enviar({ tipo: "gesto" })} className="absolute inset-x-[18%] bottom-[20%] top-[2%] z-[1] cursor-pointer rounded-full" />
       {escrevendo && <p className="pointer-events-none absolute inset-x-0 bottom-3 z-[2] text-center text-[9px] font-black uppercase tracking-[0.2em] text-cyan-200/70">a {nome} está escrevendo…</p>}
-      {podeIniciar && (estado === "carregando" || estado === "erro") && <p className="pointer-events-none absolute inset-x-0 bottom-3 z-[2] text-center text-[9px] font-black uppercase tracking-[0.2em] text-white/35">{estado === "erro" ? `a ${nome} não carregou` : `a ${nome} está chegando…`}</p>}
+      {!modoLeve && podeIniciar && (estado === "carregando" || estado === "erro") && <p className="pointer-events-none absolute inset-x-0 bottom-3 z-[2] text-center text-[9px] font-black uppercase tracking-[0.2em] text-white/35">{estado === "erro" ? `a ${nome} não carregou` : `a ${nome} está chegando…`}</p>}
     </div>
   );
 }
