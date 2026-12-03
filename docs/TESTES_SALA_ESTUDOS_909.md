@@ -37,6 +37,12 @@ A correção (`lib/estudos/harness-server.ts`, `lib/estudos/harness.ts` e a rota
 - **`cardsDaResposta`** não quebra mais com campo faltando (título do artigo, `claim`, lacuna).
 - **Duas etapas novas no erro:** "montar os cards" e "salvar no board". Nenhum erro volta mais sem a etapa.
 
+**Menos resposta sem fonte conferida** (`acharArtigo` e `atribuirFontes`): cada citação precisa do código exato do artigo (ex.: `https://openalex.org/W123`). Se a IA errava o código (sem o prefixo, outra maiúscula, "1" ou o título no lugar), a citação era descartada mesmo existindo no artigo. Agora:
+- o artigo é achado pelo código mesmo fora do formato (sem prefixo, DOI, número na lista ou título);
+- se o trecho não está no artigo citado, ele é procurado nos outros artigos e, se estiver em algum, a citação vai para esse.
+
+A conferência continua rígida: o trecho tem de existir no texto do artigo. Citação inventada continua virando especulação.
+
 A ordem fica: 1) resposta com fontes, com o JSON limpo; 2) resposta sem fontes; 3) o erro, sempre com a etapa.
 
 ### Grupo 2: board (itens 4 a 8)
@@ -56,7 +62,7 @@ Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grup
 
 ## Testes automáticos
 
-- `lib/estudos/harness-server.test.ts` (9, depois 19 com a correção de 03/12: lacunas como objetos, evidência sem `claim`, `evidence` como texto, síntese vazia, consultas como texto, artigo sem título, `limparSintese`, `limparPlano` e as etapas novas):
+- `lib/estudos/harness-server.test.ts` (9, depois 23 com as correções de 03/12: código do artigo fora do formato, lacunas como objetos, evidência sem `claim`, `evidence` como texto, síntese vazia, consultas como texto, artigo sem título, `limparSintese`, `limparPlano` e as etapas novas):
   - caminho normal;
   - plano B quando a IA falha ao escrever e quando a conferência quebra;
   - artigo que não abre não derruba os outros;

@@ -17,8 +17,9 @@ vi.mock("@/lib/scholar/assemble", () => ({ assembleResults: m.assembleResults })
 vi.mock("@/lib/scholar/semFontes", () => ({ responderSemFontes: m.responderSemFontes }));
 vi.mock("@/lib/map/generateMap", () => ({ BACKBONE_SYSTEM: "", backboneFallback: () => [], classificarTopico: async () => ({}), promptBackbone: () => "" }));
 
-import { ErroEtapa, limparPlano, limparSintese, mensagemDeFalha, respostaCerteira } from "./harness-server";
+import { acharArtigo, atribuirFontes, ErroEtapa, limparPlano, limparSintese, mensagemDeFalha, respostaCerteira } from "./harness-server";
 import { cardsDaResposta } from "./harness";
+import { verifyQuote } from "@/lib/scholar/verify";
 
 const artigo = (id: string, comTexto = true) => ({ id, title: `regressão linear ${id}`, abstract: "", year: 2020, doi: null, url: null, ...(comTexto ? { retrievedText: { markdown: "texto" } } : {}) });
 
@@ -147,6 +148,38 @@ describe("limparSintese e limparPlano (#909)", () => {
   it("plano sem consultas usa o tema", () => {
     expect(limparPlano(null, "tema")).toEqual({ queries: ["tema"], domain: "" });
     expect(limparPlano({ queries: [" a ", "", "a", "b"], domain: "CS/ML" }, "tema")).toEqual({ queries: ["a", "b"], domain: "CS/ML" });
+  });
+});
+
+describe("menos resposta sem fonte: o código do artigo fora do formato (#909)", () => {
+  const texto = (t: string) => ({ kind: "abstract", paragraphs: [{ idx: 0, text: t }] });
+  const artigos = [
+    { id: "https://openalex.org/W111", title: "Linear regression in practice", doi: "10.1/AbC", retrievedText: texto("Linear regression models the relationship between a dependent variable and one or more predictors.") },
+    { id: "doi:10.2/zz", title: "Least squares estimation", retrievedText: texto("The least squares method minimizes the sum of squared residuals of the fitted line.") },
+  ];
+  it("acha o artigo pelo código sem prefixo, pelo DOI, pelo número na lista e pelo título", () => {
+    expect(acharArtigo("W111", artigos)?.id).toBe(artigos[0].id);
+    expect(acharArtigo("openalex:w111", artigos)?.id).toBe(artigos[0].id);
+    expect(acharArtigo("https://doi.org/10.1/abc", artigos)?.id).toBe(artigos[0].id);
+    expect(acharArtigo("10.2/ZZ", artigos)?.id).toBe(artigos[1].id);
+    expect(acharArtigo("paper 2", artigos)?.id).toBe(artigos[1].id);
+    expect(acharArtigo("1", artigos)?.id).toBe(artigos[0].id);
+    expect(acharArtigo("Least squares estimation", artigos)?.id).toBe(artigos[1].id);
+    expect(acharArtigo("W999", artigos)).toBeUndefined();
+  });
+  it("citação verdadeira com o código errado vai para o artigo certo; citação inventada continua derrubada", () => {
+    const [certa, trocada, inventada] = atribuirFontes([
+      { paperId: "W111", quote: "models the relationship between a dependent variable" },
+      { paperId: "W111", quote: "minimizes the sum of squared residuals" },
+      { paperId: "W111", quote: "regression always predicts the future perfectly" },
+    ], artigos, verifyQuote as never);
+    expect(certa.paperId).toBe(artigos[0].id);
+    expect(trocada.paperId).toBe(artigos[1].id);
+    expect(inventada.paperId).toBe(artigos[0].id);
+    expect(verifyQuote(inventada.quote, artigos[0].retrievedText as never).verified).toBe(false);
+  });
+  it("artigo sem parágrafos não quebra a conferência", () => {
+    expect(atribuirFontes([{ paperId: "x", quote: "qualquer trecho aqui" }], [{ id: "x", retrievedText: {} }], verifyQuote as never)[0].paperId).toBe("x");
   });
 });
 

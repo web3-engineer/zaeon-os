@@ -85,6 +85,41 @@ export function limparSintese(raw: unknown): SinteseLimpa {
   };
 }
 
+type ArtigoComTexto = { id: string; title?: unknown; doi?: unknown; retrievedText?: { paragraphs?: unknown } };
+type Verificar = (quote: string, rt: never) => { verified: boolean };
+/** o código do artigo sem prefixo nem maiúscula: "https://openalex.org/W1" = "W1", "doi:10.1/X" = "10.1/x" */
+const semPrefixo = (v: unknown) => texto(v).toLowerCase()
+  .replace(/^https?:\/\/(dx\.)?(doi\.org|openalex\.org|arxiv\.org\/abs)\//, "").replace(/^(doi|arxiv|openalex|pmid|pmc)\s*:\s*/, "").trim();
+
+/** o artigo a que a IA se refere: código exato, código sem prefixo, DOI, número na lista ("1", "paper 2") ou título */
+export function acharArtigo<P extends ArtigoComTexto>(ref: string, artigos: readonly P[]): P | undefined {
+  const exato = artigos.find((p) => p.id === ref); if (exato) return exato;
+  const r = semPrefixo(ref); if (!r) return undefined;
+  const porCodigo = artigos.find((p) => semPrefixo(p.id) === r || (texto(p.doi) && semPrefixo(p.doi) === r)); if (porCodigo) return porCodigo;
+  const n = /^\D{0,12}(\d{1,2})$/.exec(r)?.[1];
+  if (n !== undefined) { const i = Number(n); return artigos[i >= 1 && i <= artigos.length ? i - 1 : i === 0 ? 0 : -1]; }
+  return artigos.find((p) => { const t = semPrefixo(p.title); return t.length > 8 && (t === r || t.includes(r) || r.includes(t)); });
+}
+
+/**
+ * #909, menos resposta sem fonte: a CONFERÊNCIA continua rígida (o trecho tem de existir no texto do artigo), mas a
+ * IA errar o CÓDIGO do artigo não derruba mais uma citação verdadeira. 1) acha o artigo pelo código mesmo fora do
+ * formato; 2) se o trecho não está naquele artigo, procura nos outros — se está em algum, a citação é dele.
+ */
+export function atribuirFontes<E extends { paperId: string; quote: string }>(evidencias: readonly E[], artigos: readonly ArtigoComTexto[], verificar: Verificar): E[] {
+  const confere = (quote: string, p: ArtigoComTexto | undefined) => {
+    const rt = p?.retrievedText;
+    if (!rt || !Array.isArray(rt.paragraphs) || !rt.paragraphs.length) return false;
+    try { return verificar(quote, rt as never).verified; } catch { return false; }
+  };
+  return evidencias.map((e) => {
+    const citado = acharArtigo(e.paperId, artigos);
+    if (confere(e.quote, citado)) return { ...e, paperId: citado!.id };
+    const outro = artigos.find((p) => p !== citado && confere(e.quote, p));
+    return { ...e, paperId: (outro ?? citado)?.id ?? e.paperId };
+  });
+}
+
 /** o plano da busca → só consultas com texto; sem nenhuma, busca pelo próprio tema (#909) */
 export function limparPlano(plan: unknown, tema: string): { queries: string[]; domain: string } {
   const p = obj(plan);
@@ -138,7 +173,9 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
   // 1º a resposta COM fontes, com o JSON da IA limpo (limparSintese). PLANO B: se mesmo assim quebrar, ou se não
   // sobrar nada para mostrar, o aluno recebe a resposta sem fontes — nunca o erro nem um board sem resposta.
   try {
-    const raw = limparSintese(await synthesize(tema, comTexto));
+    const sintese = limparSintese(await synthesize(tema, comTexto));
+    const { verifyQuote } = await import("@/lib/scholar/verify");
+    const raw = { ...sintese, evidence: atribuirFontes(sintese.evidence, comTexto, verifyQuote as Verificar) };
     // a montagem das referências faz authors.join: artigo sem a lista de autores não pode derrubar a resposta
     const conferir = comTexto.map((p) => (Array.isArray(p.authors) ? p : { ...p, authors: [] }));
     const r = assembleResults(tema, conferir, raw as Parameters<typeof assembleResults>[2]);
