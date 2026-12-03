@@ -1,4 +1,4 @@
-# Testes — #909: Resposta certeira que não quebra + ajustes do board (02/12)
+# Testes — #909: Resposta certeira que não quebra + ajustes do board (02 e 03/12)
 
 ## O que muda
 
@@ -20,6 +20,21 @@ Sobrava a etapa **escrever a resposta** (`synthesize`), que não tinha plano B. 
   - nenhuma fala mais em "percursor".
 - **Caixa de erro** (`components/estudos/BoardEstudos.tsx`): a frase fica em cima, com a largura toda, e "Tentar de novo" e "✕" embaixo, à direita.
 
+### Grupo 2: board (itens 4 a 8)
+
+- **"Pessoas" dentro do board** (`components/estudos/ConvitesBoard.tsx`): a janela agora se alinha pela borda esquerda do botão e é empurrada para caber dentro do board (`deslocamentoDentroDoBoard`), com altura máxima até o fundo do board e rolagem (`alturaMaximaNoBoard`). Para o leitor, sem os botões de criar, ela não sai mais da tela.
+- **"Pessoas" na frente da legenda:** a barra de cima subiu para `z-[94]` e a janela para `z-[110]`, acima da legenda (`z-[90]`).
+- **Card em edição na frente** (`BoardEstudos.tsx`): o card arrastado fica em 60, o que está em edição em 55 e o que está em foco em 50, acima dos vizinhos.
+- **Passos gerados sem cobrir cards** (`lib/estudos/harness.ts`, `deslocarColunaLivre`): se a coluna nova cair em cima de um card que já existe, ela inteira vai para o lugar livre mais próximo, sempre à esquerda do card de origem. Vale para o percurso e para a Resposta certeira.
+- **Legenda:** agora abre e fecha pelo "?" também no computador (antes ficava sempre aberta no canto de baixo à esquerda) e aparece centralizada, acima do zoom. O "Ver tudo" deixa 76 px de margem embaixo.
+
+### Grupo 3: Sala de Estudos (itens 9 a 11)
+
+- **"Montando…"** (`components/blueprint/useBlueprint.ts` e `SalaBlueprint.tsx`): quando o chat da Sala de Estudos manda um pedido (`avisarPedidoEstudo`, em `StudyCoworkChat` e `useAuraChat`) e a pessoa **ainda não tem nenhum blueprint** (o caso do tutorial), a sala mostra "Montando…" em vez de "NENHUM BLUEPRINT AINDA". Ela relê a cada 3 s, por até 60 s, até o primeiro blueprint chegar. Quem já tem blueprint segue no ritmo normal (20 s); assim uma mensagem comum no chat não vira 20 pedidos ao servidor. Na conferência no Claude Code, isso foi restringido: a versão do Antigravity ligava o modo rápido em qualquer mensagem.
+- **"Abrir board compartilhado"** (`StudyRoomContent.tsx` e `skin.tsx`): acompanha a skin (cartolina: papel e tinta marrom; barbie: vidro branco e ameixa; blueprint: como antes) e troca na hora quando a skin muda (`EVT_SKIN_SALA`). No celular, sobe para a esquerda, acima do zoom (`max-md:bottom-[68px] max-md:left-3`), e não cobre o − e o +.
+
+Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grupo 1 foi feito no Claude Code.
+
 ## Testes automáticos
 
 - `lib/estudos/harness-server.test.ts` (9):
@@ -28,22 +43,45 @@ Sobrava a etapa **escrever a resposta** (`synthesize`), que não tinha plano B. 
   - artigo que não abre não derruba os outros;
   - etapa "buscar" e etapa "escrever" no erro;
   - as mensagens (sem "percursor").
+- `components/estudos/ConvitesBoard.909.test.tsx` (5): a janela fica dentro do board para o leitor, em tela média e no celular; altura máxima com rolagem.
+- `components/estudos/BoardEstudos.909.test.tsx` (4): barra acima da legenda; card em foco e em edição na frente; legenda recolhível no computador; margem do "Ver tudo".
+- `lib/estudos/harness.909.test.ts` (2): a coluna gerada desvia de uma Pergunta à esquerda e de uma coluna longa.
+- `components/blueprint/useBlueprint.909.test.tsx` (3): "Montando…" e releitura a cada 3 s até chegar; fim em 60 s; quem já tem blueprint não entra no modo rápido.
+- `app/workstation/student/StudyRoomContent.909.test.tsx` (2): o botão segue a skin, inclusive trocando na hora; no celular sai de cima do zoom.
 - `tsc`: 0 erros.
-- `components/estudos`, `app/api/estudos` e o teste novo: 18 arquivos, 130 testes ✅.
-- `lib/estudos` e `lib/scholar`: só as 6 falhas que já existiam no Windows (os `SKILL.md` com CRLF).
+- Área (`components/estudos`, `components/blueprint`, `lib/estudos/harness*` e `StudyRoomContent`): 26 arquivos, 155 testes ✅.
+- Suíte inteira (Windows): 67 falhas em 25 arquivos, **as mesmas do `main` sem a mudança** (conferido rodando esses 25 arquivos no `upstream/main`): CRLF, `EPERM` e scripts de Linux. Nenhuma é da Sala de Estudos.
 
 ## Como testar em produção
 
 1. **Resposta certeira:** num card de Pergunta ("O que é regressão linear?"), clique em **Resposta certeira**. Deve aparecer uma resposta. Se a IA não conseguir citar artigos, aparece um card "Sem fonte acadêmica indexada" com a resposta, em vez do erro.
 2. **Se der erro:** a mensagem diz a etapa e não fala em "percursor". Anote a etapa.
 3. **Caixa de erro:** a frase legível em linhas normais, com "Tentar de novo" e "✕" embaixo. Para forçar o erro, use F12 → Network → **Offline** e clique em Resposta certeira.
+4. **"Pessoas" para o leitor:** na 2ª conta (como "Pode ver"), abra "Pessoas": a janela aparece inteira, sem cortar à esquerda.
+5. **"Pessoas" na frente da legenda:** como dona, abra a legenda pelo "?", depois "Pessoas" e busque "ana". A janela fica na frente da legenda e rola dentro do board.
+6. **Card em edição:** com dois cards encostados, dê duplo clique no de baixo. Ele fica por cima, e "Concluir edição" aparece inteiro.
+7. **Passos gerados:** com uma Pergunta à esquerda de um Estudo, clique em "Gerar percurso" no Estudo. Os passos não nascem em cima da Pergunta.
+8. **Legenda:** no computador, a legenda começa fechada e abre e fecha pelo "?". Depois de "Ver tudo", nenhum card fica embaixo do zoom.
+9. **"Montando…":** numa conta **sem blueprint** (ou no tutorial), peça um estudo no chat. A Sala mostra "Montando…" e o blueprint aparece sozinho, sem recarregar.
+10. **Botão na skin:** troque a skin para cartolina e para barbie. "Abrir board compartilhado" muda junto, sem ficar azul-marinho.
+11. **Celular:** na Sala de Estudos com blueprint, o botão fica à esquerda, acima do zoom, e o − e o + clicam normalmente.
 
 ## Resultado dos testes
 
 | Teste | Resultado |
 |---|---|
 | `tsc` | ✅ 02/12: 0 erros |
-| Testes automáticos do grupo 1 | ✅ 02/12: 9 novos; área 18 arquivos, 130 testes |
+| Testes automáticos | ✅ 03/12: 25 novos (9 + 5 + 4 + 2 + 3 + 2); área 26 arquivos, 155 testes |
+| Suíte inteira | ✅ 03/12: só as 67 falhas do Windows que o `main` já tem |
+| Prévia (Antigravity) | ⚠️ 03/12: o `next build` passou, mas a prévia local não tem login (sem `.env.local` nem banco). Os itens foram conferidos no código compilado e nos testes; o teste na tela fica para produção |
 | 1. Resposta certeira responde | ⏳ |
 | 2. Erro com a etapa | ⏳ |
 | 3. Caixa de erro legível | ⏳ |
+| 4. "Pessoas" para o leitor | ⏳ |
+| 5. "Pessoas" na frente da legenda | ⏳ |
+| 6. Card em edição | ⏳ |
+| 7. Passos gerados | ⏳ |
+| 8. Legenda | ⏳ |
+| 9. "Montando…" | ⏳ |
+| 10. Botão na skin | ⏳ |
+| 11. Celular | ⏳ |
