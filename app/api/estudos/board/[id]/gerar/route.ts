@@ -11,7 +11,7 @@ import { NextResponse } from "next/server";
 import { podeEscrever } from "@/lib/cartolina/access";
 import { boardDoUsuario, patchBoardEstudos } from "@/lib/estudos/board-server";
 import { cardsDaResposta, cardsDoPercurso, temaDoCard } from "@/lib/estudos/harness";
-import { ErroEtapa, gerarPassos, mensagemDeFalha, respostaCerteira } from "@/lib/estudos/harness-server";
+import { ErroEtapa, etapa as emEtapa, gerarPassos, mensagemDeFalha, respostaCerteira } from "@/lib/estudos/harness-server";
 import { entrarNoBoard, falhaBoard } from "@/lib/estudos/rota";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -26,9 +26,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const tema = temaDoCard(card);
   if (tema.length < 3) return NextResponse.json({ error: "Escreva o tema no card antes." }, { status: 400 });
   try {
-    const novos = b.acao === "percurso" ? cardsDoPercurso(card, board.cards, await gerarPassos(tema), a.userId) : cardsDaResposta(card, board.cards, await respostaCerteira(tema), a.userId);
+    // #909: "montar" e "salvar" também têm nome — um erro depois da IA não volta mais sem a etapa
+    const novos = b.acao === "percurso"
+      ? cardsDoPercurso(card, board.cards, await gerarPassos(tema), a.userId)
+      : await (async () => { const resp = await respostaCerteira(tema); return emEtapa("montar", () => cardsDaResposta(card, board.cards, resp, a.userId)); })();
     if (!novos.length) return NextResponse.json({ board, criados: 0 });
-    const r = await patchBoardEstudos(params.id, a.userId, { upsert: novos });
+    const r = await emEtapa("salvar", () => patchBoardEstudos(params.id, a.userId, { upsert: novos }));
     return r.ok ? NextResponse.json({ board: r.board, criados: novos.length }) : falhaBoard(r.motivo);
   } catch (e) {
     const etapa = e instanceof ErroEtapa ? e.etapa : null;

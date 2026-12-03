@@ -9,8 +9,10 @@ import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
 import type { PassoPercurso, RespostaCerteira } from "@/lib/estudos/harness";
 
 /** a etapa da Resposta certeira que quebrou — só o NOME vai pro aluno; o motivo real fica no log do servidor */
-export type EtapaResposta = "planejar" | "buscar" | "escrever";
-export const NOME_ETAPA: Record<EtapaResposta, string> = { planejar: "planejar a busca", buscar: "buscar os artigos", escrever: "escrever a resposta" };
+export type EtapaResposta = "planejar" | "buscar" | "escrever" | "montar" | "salvar";
+export const NOME_ETAPA: Record<EtapaResposta, string> = {
+  planejar: "planejar a busca", buscar: "buscar os artigos", escrever: "escrever a resposta", montar: "montar os cards", salvar: "salvar no board",
+};
 
 export class ErroEtapa extends Error {
   constructor(readonly etapa: EtapaResposta, causa: unknown) {
@@ -25,9 +27,69 @@ export function mensagemDeFalha(acao: "percurso" | "resposta", etapa: EtapaRespo
   return etapa ? `A Resposta certeira não respondeu agora (etapa: ${NOME_ETAPA[etapa]}) — tente de novo.` : "A Resposta certeira não respondeu agora — tente de novo.";
 }
 
-/** roda uma etapa; se ela quebrar, o erro sobe com o nome dela */
-async function etapa<T>(nome: EtapaResposta, fn: () => Promise<T>): Promise<T> {
+/** roda uma etapa; se ela quebrar, o erro sobe com o nome dela (a rota usa pra "montar" e "salvar") */
+export async function etapa<T>(nome: EtapaResposta, fn: () => T | Promise<T>): Promise<T> {
   try { return await fn(); } catch (e) { throw e instanceof ErroEtapa ? e : new ErroEtapa(nome, e); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// #909: a IA nem sempre devolve o JSON no formato pedido. Com o Hugging Face como principal, chegam lacunas como
+// objetos ({question: "…"}), evidências sem "claim", "evidence" como texto, "queries" como texto… Antes, qualquer
+// um desses quebrava DEPOIS da síntese (fora do plano B) e virava 502. Aqui o que veio é LIMPO: o que tem texto
+// é aproveitado (a resposta COM fontes continua), o que não tem é descartado.
+// ---------------------------------------------------------------------------------------------------------------
+const texto = (v: unknown): string => (typeof v === "string" ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** o primeiro campo com texto entre os nomes que os modelos costumam usar */
+const primeiroTexto = (v: unknown, chaves: readonly string[]): string => {
+  if (typeof v === "string" || typeof v === "number") return texto(v);
+  const o = obj(v);
+  for (const k of chaves) { const t = texto(o[k]); if (t) return t; }
+  return "";
+};
+/** lista de verdade: array como veio; um item solto vira lista de um; o resto, vazio */
+const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+
+const CHAVES_CLAIM = ["claim", "afirmacao", "afirmação", "statement", "finding", "text"] as const;
+const CHAVES_QUOTE = ["quote", "citacao", "citação", "trecho", "excerpt", "evidence"] as const;
+const CHAVES_LACUNA = ["question", "pergunta", "rq", "title", "titulo", "título", "text", "texto", "description", "descricao", "descrição"] as const;
+
+export type SinteseLimpa = {
+  answer: string;
+  evidence: { paperId: string; claim: string; quote: string; confidence: "high" | "medium" | "low" }[];
+  insights: { summary: string; trends: string[]; contradictions: string[] };
+  gaps: { description: string; rqCards: string[] };
+};
+
+/** a síntese da IA → o formato que o resto do código espera, sem nada que quebre (#909) */
+export function limparSintese(raw: unknown): SinteseLimpa {
+  const r = obj(raw);
+  const evidence = lista(r.evidence).flatMap((e) => {
+    const o = obj(e);
+    const paperId = texto(o.paperId ?? o.paper_id ?? o.paper ?? o.id), claim = primeiroTexto(o, CHAVES_CLAIM), quote = primeiroTexto(o, CHAVES_QUOTE);
+    if (!paperId || !claim || !quote) return [];
+    const c = texto(o.confidence).toLowerCase();
+    return [{ paperId, claim, quote, confidence: (c === "high" || c === "low" ? c : "medium") as "high" | "medium" | "low" }];
+  });
+  // gaps pode vir objeto ({description, rqCards}), lista (as próprias lacunas) ou texto (só a descrição)
+  const g = r.gaps;
+  const brutas = Array.isArray(g) ? g : lista(obj(g).rqCards ?? obj(g).questions ?? obj(g).perguntas);
+  const rqCards = [...new Set(brutas.map((x) => primeiroTexto(x, CHAVES_LACUNA)).filter(Boolean))];
+  const ins = obj(r.insights);
+  const textos = (v: unknown) => lista(v).map((x) => primeiroTexto(x, CHAVES_LACUNA)).filter(Boolean);
+  return {
+    answer: primeiroTexto(r.answer, ["text", "texto", "summary"]),
+    evidence,
+    insights: { summary: texto(ins.summary), trends: textos(ins.trends), contradictions: textos(ins.contradictions) },
+    gaps: { description: typeof g === "string" ? g.trim() : texto(obj(g).description), rqCards },
+  };
+}
+
+/** o plano da busca → só consultas com texto; sem nenhuma, busca pelo próprio tema (#909) */
+export function limparPlano(plan: unknown, tema: string): { queries: string[]; domain: string } {
+  const p = obj(plan);
+  const queries = [...new Set(lista(p.queries).map(texto).filter(Boolean))].slice(0, 4);
+  return { queries: queries.length ? queries : [tema], domain: texto(p.domain) };
 }
 
 /** os passos do percurso pro tema (o mesmo percursor do Cérebro; se o modelo falhar, o caminho genérico do arquétipo) */
@@ -53,11 +115,13 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
   const [{ planQuery, synthesize }, { retrievePapers, MIN_RESULTS }, { resolveFullText }, { assembleResults }, { mapLimit }, { responderSemFontes }] = await Promise.all([
     import("@/lib/scholar/synthesize"), import("@/lib/scholar/retrieve"), import("@/lib/scholar/fulltext"), import("@/lib/scholar/assemble"), import("@/lib/scholar/http"), import("@/lib/scholar/semFontes"),
   ]);
-  const plan = await etapa("planejar", () => planQuery(tema)); // planQuery já tem plano B (segue com o próprio tema)
-  const achados = await etapa("buscar", () => retrievePapers(plan.queries.length ? plan.queries : [tema], { domain: plan.domain, minResults: MIN_RESULTS }));
+  // planQuery já tem plano B (segue com o próprio tema); limparPlano cobre o JSON fora do formato
+  const plan = limparPlano(await etapa("planejar", () => planQuery(tema)), tema);
+  const achados = await etapa("buscar", () => retrievePapers(plan.queries, { domain: plan.domain, minResults: MIN_RESULTS }));
   const termos = [...new Set((tema.toLowerCase().match(/[a-zà-ú0-9]{4,}/gi) || []))];
-  const relevantes = achados.papers.filter((p) => !termos.length || termos.some((t) => `${p.title ?? ""} ${p.abstract ?? ""}`.toLowerCase().includes(t)));
-  const top = (relevantes.length ? relevantes : achados.papers).slice(0, 4);
+  const papers = Array.isArray(achados?.papers) ? achados.papers.filter((p) => p && texto(p.id)) : [];
+  const relevantes = papers.filter((p) => !termos.length || termos.some((t) => `${p.title ?? ""} ${p.abstract ?? ""}`.toLowerCase().includes(t)));
+  const top = (relevantes.length ? relevantes : papers).slice(0, 4);
   // um artigo que não abre não derruba os outros: fica sem texto e sai da síntese
   const comTexto = (await mapLimit(top, 4, (p) => resolveFullText(p).catch((e) => {
     console.warn("[estudos] texto do artigo não abriu:", e instanceof Error ? e.message : e);
@@ -68,20 +132,24 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
     return { confirmadas: [], derrubadas: [], lacunas: [], artigos: [], semFontes: sf.answer };
   };
   if (!comTexto.length) return semFontes();
-  // PLANO B: se a IA não conseguir escrever a resposta com as citações, o aluno recebe a resposta sem fontes, não o erro
-  let raw: Awaited<ReturnType<typeof synthesize>>, r: ReturnType<typeof assembleResults>;
+  // 1º a resposta COM fontes, com o JSON da IA limpo (limparSintese). PLANO B: se mesmo assim quebrar, ou se não
+  // sobrar nada para mostrar, o aluno recebe a resposta sem fontes — nunca o erro nem um board sem resposta.
   try {
-    raw = await synthesize(tema, comTexto);
-    r = assembleResults(tema, comTexto, raw);
+    const raw = limparSintese(await synthesize(tema, comTexto));
+    // a montagem das referências faz authors.join: artigo sem a lista de autores não pode derrubar a resposta
+    const conferir = comTexto.map((p) => (Array.isArray(p.authors) ? p : { ...p, authors: [] }));
+    const r = assembleResults(tema, conferir, raw as Parameters<typeof assembleResults>[2]);
+    const verificadas = new Set(r.evidence.map((e) => `${e.paperId}|${e.quote}`));
+    const resposta: RespostaCerteira = {
+      confirmadas: r.evidence.filter((e) => e.verified).map((e) => ({ claim: e.claim, quote: e.quote, paperId: e.paperId })),
+      derrubadas: raw.evidence.filter((e) => !verificadas.has(`${e.paperId}|${e.quote}`)).map((e) => ({ claim: e.claim, quote: e.quote, paperId: e.paperId })),
+      lacunas: raw.gaps.rqCards.slice(0, 3),
+      artigos: comTexto.map((p) => ({ id: p.id, title: texto(p.title) || "Artigo sem título", year: p.year, doi: p.doi, url: p.url })),
+    };
+    if (resposta.confirmadas.length || resposta.derrubadas.length || resposta.lacunas.length) return resposta;
+    console.warn("[estudos] a síntese não trouxe nada para mostrar, indo sem fontes");
   } catch (e) {
     console.warn("[estudos] escrever a resposta falhou, indo sem fontes:", e instanceof Error ? e.message : e);
-    return semFontes();
   }
-  const verificadas = new Set(r.evidence.map((e) => `${e.paperId}|${e.quote}`));
-  return {
-    confirmadas: r.evidence.filter((e) => e.verified).map((e) => ({ claim: e.claim, quote: e.quote, paperId: e.paperId })),
-    derrubadas: (raw.evidence ?? []).filter((e) => !verificadas.has(`${e.paperId}|${e.quote}`)).map((e) => ({ claim: e.claim, quote: e.quote, paperId: e.paperId })),
-    lacunas: (raw.gaps?.rqCards ?? []).slice(0, 3),
-    artigos: comTexto.map((p) => ({ id: p.id, title: p.title, year: p.year, doi: p.doi, url: p.url })),
-  };
+  return semFontes();
 }

@@ -127,23 +127,26 @@ export type RespostaCerteira = {
   /** sem nenhum artigo nas bases: a resposta (web/modelo) — vira UMA especulação */
   semFontes?: string | null;
 };
+/** #909: texto seguro — o que veio da IA pode não ser string */
+const txt = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const urlDoArtigo = (a: Artigo) => a.url || (a.doi ? `https://doi.org/${a.doi}` : undefined);
 /** a resposta → CONFIRMAÇÕES (uma por afirmação, com as fontes que a confirmam) + ESPECULAÇÕES (as derrubadas e as lacunas) */
 export function cardsDaResposta(pai: CardEstudo, cards: readonly CardEstudo[], r: RespostaCerteira, autor?: string): CardEstudo[] {
-  const porId = new Map(r.artigos.map((a) => [a.id, a] as const));
+  const porId = new Map((r.artigos ?? []).map((a) => [a.id, a] as const));
   const porClaim = new Map<string, { claim: string; fontes: Fonte[] }>();
-  for (const e of r.confirmadas) {
-    const k = e.claim.trim().toLowerCase(); if (!k) continue;
+  for (const e of r.confirmadas ?? []) {
+    const claim = txt(e?.claim), k = claim.toLowerCase(); if (!k) continue;
     const a = porId.get(e.paperId); if (!a) continue;
-    const g = porClaim.get(k) ?? { claim: e.claim.trim(), fontes: [] };
-    if (!g.fontes.some((f) => f.titulo === a.title)) g.fontes.push({ titulo: a.title.slice(0, 300), ...(urlDoArtigo(a) ? { url: urlDoArtigo(a) } : {}), ...(a.year ? { ano: a.year } : {}), trecho: e.quote.slice(0, 600) });
+    const titulo = txt(a.title) || "Artigo sem título";
+    const g = porClaim.get(k) ?? { claim, fontes: [] };
+    if (!g.fontes.some((f) => f.titulo === titulo)) g.fontes.push({ titulo: titulo.slice(0, 300), ...(urlDoArtigo(a) ? { url: urlDoArtigo(a) } : {}), ...(a.year ? { ano: a.year } : {}), trecho: txt(e.quote).slice(0, 600) });
     porClaim.set(k, g);
   }
   const confirmadas = [...porClaim.values()].slice(0, MAX_CONFIRMACOES).map((g) => ({ tipo: "confirmacao" as const, titulo: g.claim.slice(0, 200), corpo: g.fontes[0]?.trecho ? `“${g.fontes[0].trecho}”` : undefined, fontes: g.fontes.map(({ trecho: _t, ...f }) => { void _t; return f; }) }));
   const jaConfirmado = new Set(porClaim.keys());
   const especulacoes: { tipo: "especulacao"; titulo?: string; corpo?: string }[] = [];
-  if (r.semFontes) especulacoes.push({ tipo: "especulacao", titulo: "Sem fonte acadêmica indexada", corpo: r.semFontes.slice(0, 1200) });
-  for (const e of r.derrubadas) { const k = e.claim.trim().toLowerCase(); if (k && !jaConfirmado.has(k) && !especulacoes.some((s) => s.titulo?.toLowerCase() === k)) especulacoes.push({ tipo: "especulacao", titulo: e.claim.trim().slice(0, 200), corpo: "A citação não foi encontrada no texto do artigo — fica como especulação." }); }
-  for (const l of r.lacunas) if (l.trim()) especulacoes.push({ tipo: "especulacao", titulo: "Lacuna aberta", corpo: l.trim().slice(0, 600) });
+  if (txt(r.semFontes)) especulacoes.push({ tipo: "especulacao", titulo: "Sem fonte acadêmica indexada", corpo: txt(r.semFontes).slice(0, 1200) });
+  for (const e of r.derrubadas ?? []) { const claim = txt(e?.claim), k = claim.toLowerCase(); if (k && !jaConfirmado.has(k) && !especulacoes.some((s) => s.titulo?.toLowerCase() === k)) especulacoes.push({ tipo: "especulacao", titulo: claim.slice(0, 200), corpo: "A citação não foi encontrada no texto do artigo — fica como especulação." }); }
+  for (const l of r.lacunas ?? []) if (txt(l)) especulacoes.push({ tipo: "especulacao", titulo: "Lacuna aberta", corpo: txt(l).slice(0, 600) });
   return encaixar(pai, cards, [...confirmadas, ...especulacoes.slice(0, MAX_ESPECULACOES)], autor);
 }

@@ -20,6 +20,24 @@ Sobrava a etapa **escrever a resposta** (`synthesize`), que não tinha plano B. 
   - nenhuma fala mais em "percursor".
 - **Caixa de erro** (`components/estudos/BoardEstudos.tsx`): a frase fica em cima, com a largura toda, e "Tentar de novo" e "✕" embaixo, à direita.
 
+### Correção depois do teste em produção (03/12)
+
+No primeiro teste em produção, a Resposta certeira ainda deu `502` em 20 s, mas com a mensagem nova **sem etapa**. Isso mostrou que o erro já não estava em planejar, buscar nem escrever: a IA escrevia a resposta, e o que quebrava era **ler o JSON que ela devolveu**, fora do plano B.
+
+Simulado no Claude Code, três formatos que um modelo do Hugging Face costuma devolver quebravam exatamente assim:
+- lacunas como objetos (`{question: "…"}`) → `l.trim is not a function` ao montar os cards;
+- evidência sem `claim` → `Cannot read properties of undefined (reading 'trim')`;
+- `evidence` como texto → `.filter is not a function`.
+
+A correção (`lib/estudos/harness-server.ts`, `lib/estudos/harness.ts` e a rota `gerar`):
+- **`limparSintese`:** antes de usar, o JSON da IA é limpo. Aceita os nomes que os modelos usam (`statement`, `citação`, `paper_id`, `question`, `pergunta`…), tira o texto de dentro dos objetos e descarta só o que não tem texto. Assim a resposta **com fontes** continua.
+- **`limparPlano`:** consultas da busca só com texto; sem nenhuma, busca pelo próprio tema.
+- **Nunca sem resposta:** se a síntese não trouxer nada para mostrar, ou se quebrar mesmo assim, vai a resposta sem fontes.
+- **`cardsDaResposta`** não quebra mais com campo faltando (título do artigo, `claim`, lacuna).
+- **Duas etapas novas no erro:** "montar os cards" e "salvar no board". Nenhum erro volta mais sem a etapa.
+
+A ordem fica: 1) resposta com fontes, com o JSON limpo; 2) resposta sem fontes; 3) o erro, sempre com a etapa.
+
 ### Grupo 2: board (itens 4 a 8)
 
 - **"Pessoas" dentro do board** (`components/estudos/ConvitesBoard.tsx`): a janela agora se alinha pela borda esquerda do botão e é empurrada para caber dentro do board (`deslocamentoDentroDoBoard`), com altura máxima até o fundo do board e rolagem (`alturaMaximaNoBoard`). Para o leitor, sem os botões de criar, ela não sai mais da tela.
@@ -37,7 +55,7 @@ Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grup
 
 ## Testes automáticos
 
-- `lib/estudos/harness-server.test.ts` (9):
+- `lib/estudos/harness-server.test.ts` (9, depois 19 com a correção de 03/12: lacunas como objetos, evidência sem `claim`, `evidence` como texto, síntese vazia, consultas como texto, artigo sem título, `limparSintese`, `limparPlano` e as etapas novas):
   - caminho normal;
   - plano B quando a IA falha ao escrever e quando a conferência quebra;
   - artigo que não abre não derruba os outros;
@@ -74,9 +92,9 @@ Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grup
 | Testes automáticos | ✅ 03/12: 25 novos (9 + 5 + 4 + 2 + 3 + 2); área 26 arquivos, 155 testes |
 | Suíte inteira | ✅ 03/12: só as 67 falhas do Windows que o `main` já tem |
 | Prévia (Antigravity) | ⚠️ 03/12: o `next build` passou, mas a prévia local não tem login (sem `.env.local` nem banco). Os itens foram conferidos no código compilado e nos testes; o teste na tela fica para produção |
-| 1. Resposta certeira responde | ⏳ |
-| 2. Erro com a etapa | ⏳ |
-| 3. Caixa de erro legível | ⏳ |
+| 1. Resposta certeira responde | ❌ 03/12, produção (computador): `502` em 20,5 s com "A Resposta certeira não respondeu agora — tente de novo." (sem etapa) → correção acima; testar de novo depois do deploy ⏳ |
+| 2. Erro com a etapa | ⚠️ 03/12, produção: não fala mais em "percursor" ✅, mas veio sem etapa (o erro era depois da IA) → etapas "montar" e "salvar" na correção; testar de novo ⏳ |
+| 3. Caixa de erro legível | ✅ 03/12, produção (computador): a frase inteira em cima, "Tentar de novo" e "✕" embaixo, à direita |
 | 4. "Pessoas" para o leitor | ⏳ |
 | 5. "Pessoas" na frente da legenda | ⏳ |
 | 6. Card em edição | ⏳ |
