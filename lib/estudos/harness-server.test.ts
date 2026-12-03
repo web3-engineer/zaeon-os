@@ -61,11 +61,17 @@ describe("respostaCerteira (#909)", () => {
     expect(r.artigos.map((a) => a.id)).toEqual(["b"]);
   });
 
-  it("se a busca de artigos quebra, o erro sai com a etapa 'buscar'", async () => {
+  it("se a busca de artigos quebra, vai a resposta sem fontes (não o erro)", async () => {
     m.retrievePapers.mockRejectedValue(new Error("fora do ar"));
+    expect((await respostaCerteira("O que é regressão linear?")).semFontes).toBe("resposta sem fontes");
+  });
+
+  it("se a busca E a resposta sem fontes quebram, o erro sai com a etapa 'escrever'", async () => {
+    m.retrievePapers.mockRejectedValue(new Error("fora do ar"));
+    m.responderSemFontes.mockRejectedValue(new Error("y"));
     const e = await respostaCerteira("O que é regressão linear?").catch((x) => x);
     expect(e).toBeInstanceOf(ErroEtapa);
-    expect(e.etapa).toBe("buscar");
+    expect(e.etapa).toBe("escrever");
   });
 
   it("se até a resposta sem fontes quebra, o erro sai com a etapa 'escrever'", async () => {

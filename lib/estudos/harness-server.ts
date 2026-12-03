@@ -117,7 +117,14 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
   ]);
   // planQuery já tem plano B (segue com o próprio tema); limparPlano cobre o JSON fora do formato
   const plan = limparPlano(await etapa("planejar", () => planQuery(tema)), tema);
-  const achados = await etapa("buscar", () => retrievePapers(plan.queries, { domain: plan.domain, minResults: MIN_RESULTS }));
+  const semFontes = async () => {
+    const sf = await etapa("escrever", () => responderSemFontes(tema));
+    return { confirmadas: [], derrubadas: [], lacunas: [], artigos: [], semFontes: sf.answer };
+  };
+  // as bases acadêmicas fora do ar não deixam o aluno sem resposta: vai a resposta sem fontes (web ou modelo)
+  let achados: Awaited<ReturnType<typeof retrievePapers>>;
+  try { achados = await etapa("buscar", () => retrievePapers(plan.queries, { domain: plan.domain, minResults: MIN_RESULTS })); }
+  catch (e) { console.warn("[estudos] a busca de artigos falhou, indo sem fontes:", e instanceof Error ? e.message : e); return semFontes(); }
   const termos = [...new Set((tema.toLowerCase().match(/[a-zà-ú0-9]{4,}/gi) || []))];
   const papers = Array.isArray(achados?.papers) ? achados.papers.filter((p) => p && texto(p.id)) : [];
   const relevantes = papers.filter((p) => !termos.length || termos.some((t) => `${p.title ?? ""} ${p.abstract ?? ""}`.toLowerCase().includes(t)));
@@ -127,10 +134,6 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
     console.warn("[estudos] texto do artigo não abriu:", e instanceof Error ? e.message : e);
     return p;
   }))).filter((p) => p.retrievedText);
-  const semFontes = async () => {
-    const sf = await etapa("escrever", () => responderSemFontes(tema));
-    return { confirmadas: [], derrubadas: [], lacunas: [], artigos: [], semFontes: sf.answer };
-  };
   if (!comTexto.length) return semFontes();
   // 1º a resposta COM fontes, com o JSON da IA limpo (limparSintese). PLANO B: se mesmo assim quebrar, ou se não
   // sobrar nada para mostrar, o aluno recebe a resposta sem fontes — nunca o erro nem um board sem resposta.

@@ -33,6 +33,7 @@ A correção (`lib/estudos/harness-server.ts`, `lib/estudos/harness.ts` e a rota
 - **`limparSintese`:** antes de usar, o JSON da IA é limpo. Aceita os nomes que os modelos usam (`statement`, `citação`, `paper_id`, `question`, `pergunta`…), tira o texto de dentro dos objetos e descarta só o que não tem texto. Assim a resposta **com fontes** continua.
 - **`limparPlano`:** consultas da busca só com texto; sem nenhuma, busca pelo próprio tema.
 - **Nunca sem resposta:** se a síntese não trouxer nada para mostrar, ou se quebrar mesmo assim, vai a resposta sem fontes.
+- **Busca fora do ar:** se as bases acadêmicas falharem, também vai a resposta sem fontes (web ou conhecimento do modelo), em vez do erro.
 - **`cardsDaResposta`** não quebra mais com campo faltando (título do artigo, `claim`, lacuna).
 - **Duas etapas novas no erro:** "montar os cards" e "salvar no board". Nenhum erro volta mais sem a etapa.
 
