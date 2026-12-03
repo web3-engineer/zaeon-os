@@ -29,6 +29,9 @@ export type CardEstudo = {
   pai?: string;
   /** as fontes que confirmam (só nas confirmações) */
   fontes?: Fonte[];
+  /** #909: os artigos LIDOS pela Resposta certeira quando nenhuma citação pôde ser conferida (só nas especulações).
+   *  Mostra de onde a resposta veio sem dizer que foi conferida: não conta como fonte nem entra no blueprint. */
+  lidos?: Fonte[];
   /** quem criou (userId) — pra mostrar a cor de quem colou */
   autor?: string;
   /** o número do carimbo (N-02), contado por tipo e fixo: apagar outro card não muda (#901). Os antigos não têm:
@@ -83,17 +86,26 @@ export function sanitizarCard(raw: unknown): CardEstudo | null {
     const l = (c.selos as Selos | undefined)?.links;
     if (l && typeof l === "object") { const ok = num(l.ok, 0, 100), total = num(l.total, 0, 100), em = num(l.em, 0, 9e15); if (ok !== undefined && total !== undefined && em !== undefined && ok <= total) card.selos = { links: { ok: Math.round(ok), total: Math.round(total), em: Math.round(em) } }; }
   }
+  if (tipo === "especulacao" && Array.isArray(c.lidos)) {
+    const ls = lerFontes(c.lidos).map(({ trecho: _t, ...f }) => { void _t; return f; });
+    if (ls.length) card.lidos = ls;
+  }
   if (tipo === "confirmacao" && Array.isArray(c.fontes)) {
-    const fs = c.fontes.map((f): Fonte | null => {
-      if (!f || typeof f !== "object") return null;
-      const o = f as Record<string, unknown>, t = str(o.titulo, 300); if (!t) return null;
-      const fonte: Fonte = { titulo: t }, url = urlSegura(o.url), trecho = str(o.trecho, 600), ano = num(o.ano, 1500, 2100);
-      if (url) fonte.url = url; if (trecho) fonte.trecho = trecho; if (ano !== undefined) fonte.ano = Math.round(ano);
-      return fonte;
-    }).filter((f): f is Fonte => f !== null).slice(0, MAX_FONTES);
+    const fs = lerFontes(c.fontes);
     if (fs.length) card.fontes = fs;
   }
   return card;
+}
+
+/** a lista de fontes vinda do cliente ou da IA → só as com título, link seguro e ano plausível */
+function lerFontes(lista: unknown[]): Fonte[] {
+  return lista.map((f): Fonte | null => {
+    if (!f || typeof f !== "object") return null;
+    const o = f as Record<string, unknown>, t = str(o.titulo, 300); if (!t) return null;
+    const fonte: Fonte = { titulo: t }, url = urlSegura(o.url), trecho = str(o.trecho, 600), ano = num(o.ano, 1500, 2100);
+    if (url) fonte.url = url; if (trecho) fonte.trecho = trecho; if (ano !== undefined) fonte.ano = Math.round(ano);
+    return fonte;
+  }).filter((f): f is Fonte => f !== null).slice(0, MAX_FONTES);
 }
 /** o Json do banco como cards — o corrompido some em vez de lançar (e o que for do formato antigo da cartolina, também) */
 export function lerCards(json: unknown): CardEstudo[] {

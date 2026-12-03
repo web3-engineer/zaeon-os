@@ -91,3 +91,15 @@ describe("#909 item 8 · legenda recolhível no computador e margem embaixo no V
     expect(y! + (1200 + 150) * z!).toBeLessThanOrEqual(700 - 70);
   });
 });
+
+describe("#909 · artigos lidos na Resposta certeira sem citação conferida", () => {
+  it("mostra os artigos com link, sem ✓ e separados das fontes conferidas", () => {
+    mocks.cards = [{ id: "s1", tipo: "especulacao", x: 100, y: 100, w: 230, titulo: "Citações não conferidas", corpo: "A regressão linear estima uma reta.", num: 1,
+      lidos: [{ titulo: "Linear regression in practice", url: "https://doi.org/10.1/x", ano: 2020 }] }];
+    render(<BoardEstudos />);
+    const bloco = document.querySelector("[data-lidos]") as HTMLElement;
+    expect(bloco.textContent).toContain("Artigos lidos (citações não conferidas)");
+    expect(bloco.textContent).not.toContain("✓");
+    expect(screen.getByRole("link", { name: "Linear regression in practice" }).getAttribute("href")).toBe("https://doi.org/10.1/x");
+  });
+});

@@ -272,6 +272,15 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                     {c.fontes.map((f, k) => <li key={k}>✓ {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
                   </ul>
                 ) : null}
+                {/* #909: os artigos LIDOS (sem ✓ e sem a cor da confirmação): de onde veio, sem dizer que foi conferido */}
+                {c.lidos?.length ? (
+                  <div data-lidos className="mt-2 border-t pt-2 text-[12px] text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>
+                    <p className="mb-1 font-semibold text-sky-100/90">Artigos lidos (citações não conferidas)</p>
+                    <ul className="space-y-1">
+                      {c.lidos.map((f, k) => <li key={k}>· {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
                 {prof && (estudoVazio(prof) ? (
                   // estudo ainda sem nada: em vez de uma fileira de zeros, o próximo passo
                   <p className="mt-3 border-t pt-2.5 text-[13px] leading-snug text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>
