@@ -2153,7 +2153,7 @@ model Estudo {
   arvore    Json
   rev       Int      @default(0)
   status    String   @default("rascunho") // rascunho | em_revisao | aguardando_professor | revisado | publicado
-  academico Boolean  @default(false) // pegajoso: uma vez marcado pela revisão, não desmarca (publicar dá 409)
+  academico Boolean? @default(false) // opcional: estudos criados antes da peça 2 não têm o campo (Mongo não preenche o default). pegajoso: uma vez marcado pela revisão, não desmarca (publicar dá 409)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
