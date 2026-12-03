@@ -197,6 +197,8 @@ import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
 import { useMensagensResumo, abaMensagensBarrada } from "@/lib/mensagens/useMensagensResumo";
 import { textoSelo } from "@/components/mensagens/ListaConversas";
+import SeloNotificacoes from "@/components/notificacoes/SeloNotificacoes";
+import { useNotificacoes } from "@/components/notificacoes/NotificacoesProvider";
 import PublicarPesquisa from "@/components/estudos/PublicarPesquisa";
 import { unifiedResearchRoom, resolveLabTab, isSubTab, projetosOn, type LabTab, type ResearchSubTab } from "@/lib/research/unifiedRoom";
 import { EVT_ANEXAR, pdfDaBiblioteca } from "@/components/chat/useAnexoChat";
@@ -785,6 +787,8 @@ export default function HomeworkPage({
   })();
   const [activeTab, setActiveTabRaw] = useState<LabTab>(initialNav.tab);
   const mensagensResumo = useMensagensResumo();
+  // #914: o número de notificações novas (amizades e convites) — selo no botão Perfil
+  const { contador: notificacoesNovas } = useNotificacoes();
   // ?tab=mensagens (link, aba lembrada) com a flag desligada → volta pra Sala de Estudos em vez de uma tela vazia
   useEffect(() => {
     if (abaMensagensBarrada(activeTab, mensagensResumo)) setActiveTabRaw("sala-de-estudos");
@@ -3008,7 +3012,8 @@ export default function HomeworkPage({
               <Rotulo v={sidebarAberta}>{t("siteNav.market")}</Rotulo>
             </button>
 
-            {/* Perfil */}
+            {/* Perfil — #914: o número azul abre a lista pequena; o botão abre o Perfil (lista completa) */}
+            <SeloNotificacoes onVerTodas={() => { setPerfilVisitado(null); setActiveTab("profile"); }}>
             <button
               data-tour="profile-tab"
               onClick={() => { setPerfilVisitado(null); setActiveTab("profile"); }}
@@ -3018,6 +3023,7 @@ export default function HomeworkPage({
               <UserCircleIcon className="w-5 h-5 shrink-0" />
               <Rotulo v={sidebarAberta}>{t("labSidebar.profile")}</Rotulo>
             </button>
+            </SeloNotificacoes>
           </div>
 
           {/* EXTRAS — layout, foco e voltar: colados no pé da sidebar (pedido do dono — mais espaço pras salas e conversas) */}
@@ -3076,7 +3082,7 @@ export default function HomeworkPage({
               mensagensResumo.ligado
                 ? { id: "mensagens", rotulo: t("labSidebar.messages"), icone: <span className="relative"><MessageCircle className="w-5 h-5" />{mensagensResumo.naoLidas > 0 && <span className="absolute -right-2.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-[14px] text-white dark:bg-cyan-400 dark:text-slate-900">{textoSelo(mensagensResumo.naoLidas)}</span>}</span>, ativo: !gaveta && activeTab === "mensagens", onClick: () => { setGaveta(false); setActiveTab("mensagens"); } }
                 : { id: "escritorio", rotulo: t("labSidebar.office"), icone: <Building2 className="w-5 h-5" />, ativo: !gaveta && activeTab === "escritorio", onClick: () => { setGaveta(false); setActiveTab("escritorio"); } },
-              { id: "perfil", rotulo: t("labSidebar.profile"), icone: <UserCircleIcon className="w-5 h-5" />, ativo: !gaveta && activeTab === "profile", onClick: () => { setGaveta(false); setPerfilVisitado(null); setActiveTab("profile"); } },
+              { id: "perfil", rotulo: t("labSidebar.profile"), icone: <span className="relative"><UserCircleIcon className="w-5 h-5" />{notificacoesNovas > 0 && <span data-testid="selo-perfil-celular" className="absolute -right-2.5 -top-1.5 rounded-full bg-blue-600 px-1 text-[9px] font-bold leading-[14px] text-white dark:bg-cyan-400 dark:text-slate-900">{textoSelo(notificacoesNovas)}</span>}</span>, ativo: !gaveta && activeTab === "profile", onClick: () => { setGaveta(false); setPerfilVisitado(null); setActiveTab("profile"); } },
             ].map((b) => (
               <button key={b.id} type="button" onClick={b.onClick} aria-current={b.ativo ? "page" : undefined}
                 aria-label={b.rotulo}
