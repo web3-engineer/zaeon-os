@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "Rendimiento",
+    "performanceGroup": "Rendimiento del sitio",
+    "performanceAuto": "Automático",
+    "performanceLight": "Ligero",
+    "performanceFull": "Completo",
+    "performanceAutoHint": "Automático: modo ligero solo con ahorro de datos, 2G, reducir movimiento o GPU por software.",
+    "performanceLightHint": "Ligero: sin desenfoque, animaciones decorativas ni 3D pesado. Aplica al instante.",
+    "performanceFullHint": "Completo: todos los efectos visuales y animaciones activados. Aplica al instante.",
     "language": "Idioma",
     "rewatchTutorial": "Ver el tutorial de nuevo",
     "rewatchTutorialHint": "Aura vuelve a mostrar los tutoriales y consejos de la Sala de Estudio y del Perfil.",

@@ -1004,6 +1004,14 @@
         }
     },
   "configMenu": {
+    "performance": "Leistung",
+    "performanceGroup": "Website-Leistung",
+    "performanceAuto": "Automatisch",
+    "performanceLight": "Leicht",
+    "performanceFull": "Voll",
+    "performanceAutoHint": "Automatisch: Leichtmodus nur bei Datensparmodus, 2G, reduzierter Bewegung oder Software-GPU.",
+    "performanceLightHint": "Leicht: ohne Weichzeichner, Deko-Animationen und schweres 3D. Gilt sofort.",
+    "performanceFullHint": "Voll: alle Zaeon-Effekte und Animationen aktiv. Gilt sofort.",
     "language": "Sprache",
     "rewatchTutorial": "Tutorial erneut ansehen",
     "rewatchTutorialHint": "Aura zeigt die Tutorials und Tipps zu Lernraum und Profil noch einmal.",

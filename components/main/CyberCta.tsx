@@ -13,13 +13,15 @@ import { useRouter } from "next/navigation";
 import { musica } from "@/lib/audio/musica";
 import { LOUNGE_ROTA } from "@/lib/ui/loungeHub";
 import { estadoPrecarga, ouvirPrecarga, precarregarCorposCyber, precarregarCyber, type EstadoPrecarga } from "@/lib/cyber/precarga";
+import { useModoLeve } from "@/lib/ui/useModoLeve";
 
 export function usePrecargaCyber(): EstadoPrecarga {
+  const modoLeve = useModoLeve();
   const [e, setE] = useState<EstadoPrecarga>(estadoPrecarga());
   useEffect(() => {
-    precarregarCyber();
+    if (!modoLeve) precarregarCyber();
     return ouvirPrecarga(setE);
-  }, []);
+  }, [modoLeve]);
   return e;
 }
 
@@ -30,8 +32,13 @@ export default function CyberCta({ logado, onLogin, className = "" }: { logado: 
   const pct = Math.round(e.progresso * 100);
   const pronto = e.pronto;
 
-  const entrar = () => {
+  const iniciarPrecarga = () => {
+    precarregarCyber();
     precarregarCorposCyber();
+  };
+
+  const entrar = () => {
+    iniciarPrecarga();
     if (!logado) { onLogin(); return; }
     musica().destravar();   // o clique é o gesto que libera o áudio (o cyberespaço já entra com som)
     router.push(LOUNGE_ROTA);
@@ -41,10 +48,11 @@ export default function CyberCta({ logado, onLogin, className = "" }: { logado: 
     <button
       type="button"
       onClick={entrar}
-      // #819: os corpos dos personagens (~60 MB) só baixam quando a pessoa mostra que vai jogar — não em toda visita
-      onPointerEnter={() => precarregarCorposCyber()}
-      onFocus={() => precarregarCorposCyber()}
-      onTouchStart={() => precarregarCorposCyber()}
+      // #819: os corpos dos personagens (~60 MB) só baixam quando a pessoa mostra que vai jogar — não em toda visita;
+      // no Modo Leve, a própria pré-carga do cyberespaço também só inicia no hover/foco/toque deste botão.
+      onPointerEnter={iniciarPrecarga}
+      onFocus={iniciarPrecarga}
+      onTouchStart={iniciarPrecarga}
       aria-label={t("landing.interface.jogar", { defaultValue: "" })}
       className={`group relative overflow-hidden flex flex-col items-stretch justify-center rounded-full border font-medium uppercase tracking-[0.18em] text-[11px] transition-all bg-transparent w-full sm:w-auto min-w-[250px]
         ${pronto
