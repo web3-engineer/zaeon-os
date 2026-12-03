@@ -5,7 +5,7 @@
  * Convidar (#901 item 06): cada pessoa achada tem foto ou iniciais, a permissão dela ("Pode ver" já vem marcado: o
  * menor poder que serve) e o botão "Convidar" — clicar no nome não convida mais, para não chamar a pessoa errada.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Users } from "lucide-react";
 
 type Pessoa = { id: string; name: string | null; image: string | null; course: string | null };
@@ -21,6 +21,26 @@ const PAPEL: Record<string, string> = { dono: "Dono", editor: "Pode editar", lei
 /** "Ana Maria Souza" → "AM"; sem nome → "?" */
 export function iniciais(nome: string | null | undefined): string {
   return (nome ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";
+}
+
+/** #909 item 4: deslocamento horizontal do painel a partir da borda esquerda do botão para ficar sempre dentro do board */
+export function deslocamentoDentroDoBoard(
+  botao: { left: number; width: number },
+  larguraPainel: number,
+  limite: { left: number; right: number },
+  margem = 8,
+): number {
+  const disponivel = Math.max(0, limite.right - limite.left - 2 * margem);
+  const w = Math.min(larguraPainel, disponivel);
+  const maxLeft = limite.right - margem - w;
+  const x = Math.max(limite.left + margem, Math.min(botao.left, maxLeft));
+  return Math.round(x - botao.left);
+}
+
+/** #909 item 5: altura máxima que cabe dentro do board abaixo do botão (com rolagem, sem passar do fundo) */
+export function alturaMaximaNoBoard(botaoBottom: number, limiteBottom: number, margem = 16): number | undefined {
+  const disponivel = Math.floor(limiteBottom - botaoBottom - margem);
+  return disponivel > 0 ? Math.max(160, disponivel) : undefined;
 }
 
 function Foto({ nome, imagem }: { nome: string | null; imagem: string | null }) {
@@ -45,6 +65,27 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
   const membros = lista?.boardId === boardId ? lista.membros : null;
   const [erroMembros, setErroMembros] = useState(false);
   const pedidoMembros = useRef(0);
+  const raizRef = useRef<HTMLDivElement>(null);
+  const painelRef = useRef<HTMLDivElement>(null);
+  const [estiloPainel, setEstiloPainel] = useState<{ left: number; maxWidth?: number; maxHeight?: number }>({ left: 0 });
+  useLayoutEffect(() => {
+    if (!aberto) { setEstiloPainel({ left: 0 }); return; }
+    const ajustar = () => {
+      const raiz = raizRef.current, painel = painelRef.current;
+      if (!raiz || !painel) return;
+      const rb = raiz.getBoundingClientRect();
+      const boardEl = raiz.closest("[data-board-raiz]");
+      const lim = boardEl ? boardEl.getBoundingClientRect() : { left: 0, right: window.innerWidth, bottom: window.innerHeight };
+      if (lim.right <= lim.left) return;
+      const maxWidth = Math.max(200, Math.floor(lim.right - lim.left - 16));
+      const left = deslocamentoDentroDoBoard(rb, Math.min(painel.offsetWidth || 384, maxWidth), lim);
+      const maxHeight = lim.bottom > 0 ? alturaMaximaNoBoard(rb.bottom + 8, lim.bottom) : undefined;
+      setEstiloPainel({ left, maxWidth, ...(maxHeight ? { maxHeight } : {}) });
+    };
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => window.removeEventListener("resize", ajustar);
+  }, [aberto, dono]);
   const carregar = useCallback(async () => {
     setCarregandoConvites(true);
     try {
@@ -107,9 +148,9 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
     } catch { setMensagem("Sem conexão. Tente novamente."); } finally { setOcupado(false); }
   };
   const noBoard = new Set((membros ?? []).map((m) => m.userId));
-  return <div className="relative" onPointerDown={(e) => e.stopPropagation()}>
+  return <div ref={raizRef} className="relative" onPointerDown={(e) => e.stopPropagation()}>
     <button type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto} className="board-tool"><Users size={14} aria-hidden="true" /> Pessoas{convites.length ? ` · ${convites.length}` : ""}</button>
-    {aberto && <div className="absolute right-0 top-full z-[100] mt-2 max-h-[70vh] w-96 max-w-[90vw] overflow-auto rounded-xl border border-sky-300/40 bg-[#071e35] p-3 text-[13px] text-sky-50 shadow-xl" onWheel={(e) => e.stopPropagation()}>
+    {aberto && <div ref={painelRef} data-painel-pessoas style={{ left: estiloPainel.left, ...(estiloPainel.maxWidth ? { maxWidth: estiloPainel.maxWidth } : {}), ...(estiloPainel.maxHeight ? { maxHeight: estiloPainel.maxHeight } : {}) }} className="absolute left-0 top-full z-[110] mt-2 max-h-[70vh] w-96 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-sky-300/40 bg-[#071e35] p-3 text-[13px] text-sky-50 shadow-xl" onWheel={(e) => e.stopPropagation()}>
       <div className="mb-2 flex justify-between"><strong>Compartilhar board</strong><button type="button" onClick={() => setAberto(false)} aria-label="Fechar">✕</button></div>
       {dono && <><label className="block">Nome da pessoa<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Buscar pelo nome" className="mt-1 w-full rounded border border-sky-300/30 bg-sky-950 px-2 py-1.5" /></label>
         {busca === "buscando" && <p role="status" className="mt-2 text-sky-200/70">Buscando pessoas…</p>}

@@ -24,6 +24,7 @@ import { OmegaScholarProvider } from "./omega/OmegaScholarContext";
 import OmegaScholarWorkspace from "./omega/OmegaScholarWorkspace";
 import StudyRoomSuggestionDock from "./omega/StudyRoomSuggestionDock";
 import { temaOuLounge, VISUAL_TEMA } from "@/lib/rooms/temas";
+import { estiloBotaoFlutuante, useSkinEscolhida } from "@/components/blueprint/skin";
 
 // ─── TAB DEFINITIONS ─────────────────────────────────────────────────────────
 // Submódulos da Sala de Estudos: só Estudos / Aulas (mesmo conjunto para todas as
@@ -238,6 +239,7 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
     const [boardDoLink, setBoardDoLink] = useState<{ id: string | null; convite: string | null }>({ id: null, convite: null });
     const [cadernoAberto, setCadernoAberto] = useState(false);
     const [pranchaAntiga, setPranchaAntiga] = useState(false);
+    const [skinSala] = useSkinEscolhida();
     // null = ainda não sei (a aba mostra só um "abrindo": a Sala nova nunca pisca com a flag desligada)
     const estudoArtefato = useEstudoFlag();
     // o tutorial do tablet abre direto na pesquisa — a literatura é ABA PRÓPRIA agora (vitrine = Marketplace)
@@ -328,7 +330,8 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
         blueprintUiOn() && !pranchaAntiga ? (
             <div className="relative h-full">
                 <SalaBlueprint />
-                <button type="button" onClick={() => { setBoardDoLink({ id: null, convite: null }); setCadernoAberto(false); setPranchaAntiga(true); }} className="absolute bottom-3 left-1/2 z-[95] -translate-x-1/2 rounded-full border border-sky-300/30 bg-[#05162a]/85 px-3 py-1 font-mono text-[10.5px] text-sky-100/80 backdrop-blur hover:text-white">Abrir board compartilhado</button>
+                {/* #909 itens 10 e 11: acompanha a skin da sala e no celular sobe para a esquerda (não cobre o −/+ do zoom) */}
+                <button type="button" onClick={() => { setBoardDoLink({ id: null, convite: null }); setCadernoAberto(false); setPranchaAntiga(true); }} style={estiloBotaoFlutuante(skinSala)} className="absolute bottom-3 left-1/2 z-[95] -translate-x-1/2 max-md:bottom-[68px] max-md:left-3 max-md:translate-x-0 rounded-full border px-3 py-1 font-mono text-[10.5px] shadow-md backdrop-blur transition hover:brightness-110">Abrir board compartilhado</button>
             </div>
         ) : (
         <div className="relative h-full">

@@ -11,7 +11,7 @@ import { NextResponse } from "next/server";
 import { podeEscrever } from "@/lib/cartolina/access";
 import { boardDoUsuario, patchBoardEstudos } from "@/lib/estudos/board-server";
 import { cardsDaResposta, cardsDoPercurso, temaDoCard } from "@/lib/estudos/harness";
-import { gerarPassos, respostaCerteira } from "@/lib/estudos/harness-server";
+import { ErroEtapa, gerarPassos, mensagemDeFalha, respostaCerteira } from "@/lib/estudos/harness-server";
 import { entrarNoBoard, falhaBoard } from "@/lib/estudos/rota";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -31,7 +31,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const r = await patchBoardEstudos(params.id, a.userId, { upsert: novos });
     return r.ok ? NextResponse.json({ board: r.board, criados: novos.length }) : falhaBoard(r.motivo);
   } catch (e) {
-    console.error("[estudos] harness falhou:", e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: "O percursor não respondeu agora — tente de novo." }, { status: 502 });
+    const etapa = e instanceof ErroEtapa ? e.etapa : null;
+    console.error(`[estudos] harness falhou (${b.acao}${etapa ? `, etapa ${etapa}` : ""}):`, e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: mensagemDeFalha(b.acao, etapa), etapa }, { status: 502 });
   }
 }
+

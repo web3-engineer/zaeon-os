@@ -287,6 +287,13 @@ export default function SalaBlueprint({ inicialId }: { inicialId?: string | null
               <div className="mt-3"><button type="button" onClick={() => void B.recarregar()} className="rounded-sm border px-3 py-1 text-sky-50 transition hover:bg-white/10" style={{ borderColor: "rgba(127,224,255,.45)" }}>tentar de novo</button></div>
             </div>
           </div>
+        ) : B.montando && !atual && !B.erro ? (
+          <div className="flex h-full items-center justify-center p-8" role="status">
+            <div className="max-w-md text-center font-mono text-[12.5px] leading-relaxed text-sky-100/75">
+              <div className="mb-2 text-[11px] tracking-[0.2em] text-sky-300">Montando…</div>
+              Seu blueprint está sendo montado a partir do pedido de estudo. Ele aparece aqui em instantes.
+            </div>
+          </div>
         ) : lista && !lista.length ? (
           <div className="flex h-full items-center justify-center p-8">
             <div className="max-w-md text-center font-mono text-[12.5px] leading-relaxed text-sky-100/75">
