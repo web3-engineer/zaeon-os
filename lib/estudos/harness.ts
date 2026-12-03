@@ -19,10 +19,10 @@ export const MAX_PASSOS = 8, MAX_CONFIRMACOES = 6, MAX_ESPECULACOES = 4;
 export const ALTURA_ACOES: Partial<Record<TipoCard, number>> = { percurso: 66, pergunta: 66, confirmacao: 34 };
 
 /** a altura estimada de um card (sem o DOM: o servidor posiciona) — pelo texto que ele carrega e pelos botões */
-export function alturaEstimada(c: Pick<CardEstudo, "tipo" | "titulo" | "corpo" | "fontes" | "w">): number {
+export function alturaEstimada(c: Pick<CardEstudo, "tipo" | "titulo" | "corpo" | "fontes" | "lidos" | "w">): number {
   const porLinha = Math.max(20, Math.floor((c.w - 24) / 7.2)), linhas = (t?: string) => (t ? Math.ceil(t.length / porLinha) : 0);
   const base = c.tipo === "estudo" ? 170 : c.tipo === "especulacao" ? 46 : 58;
-  return base + linhas(c.titulo) * 18 + linhas(c.corpo) * 17 + (c.fontes?.length ?? 0) * 18 + (ALTURA_ACOES[c.tipo] ?? 0);
+  return base + linhas(c.titulo) * 18 + linhas(c.corpo) * 17 + (c.fontes?.length ?? 0) * 18 + (c.lidos?.length ? 22 + c.lidos.length * 18 : 0) + (ALTURA_ACOES[c.tipo] ?? 0);
 }
 
 /** o tema que se pergunta a partir de um card (o título e o texto, enxutos) */
@@ -98,12 +98,12 @@ function deslocarColunaLivre(out: CardEstudo[], existentes: readonly CardEstudo[
 }
 
 /** encaixa os `novos` (já com tipo/texto) como FILHOS de `pai`, um embaixo do outro, à esquerda dele */
-function encaixar(pai: CardEstudo, cards: readonly CardEstudo[], novos: { tipo: TipoCard; titulo?: string; corpo?: string; fontes?: Fonte[] }[], autor?: string): CardEstudo[] {
+function encaixar(pai: CardEstudo, cards: readonly CardEstudo[], novos: { tipo: TipoCard; titulo?: string; corpo?: string; fontes?: Fonte[]; lidos?: Fonte[] }[], autor?: string): CardEstudo[] {
   const irmaos = [...filhosDe(cards, pai.id)], out: CardEstudo[] = [];
   for (const n of novos) {
     const w = LARGURA[n.tipo], pos = posicaoDoFilho(pai, irmaos, n.tipo, (c) => alturaEstimada(c));
     // o número fixo do carimbo (#901 item 01): os gerados também saem com o seu, contando os que já estão e os desta leva
-    const card: CardEstudo = { id: novoIdCard(n.tipo), tipo: n.tipo, x: Math.round(pos.x), y: Math.round(pos.y), w, num: proximoNum([...cards, ...out], n.tipo), pai: pai.id, ...(n.titulo ? { titulo: n.titulo.slice(0, 200) } : {}), ...(n.corpo ? { corpo: n.corpo.slice(0, 6000) } : {}), ...(n.fontes?.length ? { fontes: n.fontes } : {}), ...(autor ? { autor } : {}) };
+    const card: CardEstudo = { id: novoIdCard(n.tipo), tipo: n.tipo, x: Math.round(pos.x), y: Math.round(pos.y), w, num: proximoNum([...cards, ...out], n.tipo), pai: pai.id, ...(n.titulo ? { titulo: n.titulo.slice(0, 200) } : {}), ...(n.corpo ? { corpo: n.corpo.slice(0, 6000) } : {}), ...(n.fontes?.length ? { fontes: n.fontes } : {}), ...(n.lidos?.length ? { lidos: n.lidos } : {}), ...(autor ? { autor } : {}) };
     irmaos.push(card); out.push(card);
   }
   return deslocarColunaLivre(out, cards, pai);
@@ -126,6 +126,9 @@ export type RespostaCerteira = {
   artigos: Artigo[];
   /** sem nenhum artigo nas bases: a resposta (web/modelo) — vira UMA especulação */
   semFontes?: string | null;
+  /** #909: a IA escreveu a partir dos artigos, mas nenhuma citação pôde ser conferida — a resposta vai com os
+   *  artigos LIDOS (de onde veio), marcada como "citações não conferidas" */
+  leitura?: { texto: string; artigos: Artigo[] } | null;
 };
 /** #909: texto seguro — o que veio da IA pode não ser string */
 const txt = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -144,7 +147,12 @@ export function cardsDaResposta(pai: CardEstudo, cards: readonly CardEstudo[], r
   }
   const confirmadas = [...porClaim.values()].slice(0, MAX_CONFIRMACOES).map((g) => ({ tipo: "confirmacao" as const, titulo: g.claim.slice(0, 200), corpo: g.fontes[0]?.trecho ? `“${g.fontes[0].trecho}”` : undefined, fontes: g.fontes.map(({ trecho: _t, ...f }) => { void _t; return f; }) }));
   const jaConfirmado = new Set(porClaim.keys());
-  const especulacoes: { tipo: "especulacao"; titulo?: string; corpo?: string }[] = [];
+  const especulacoes: { tipo: "especulacao"; titulo?: string; corpo?: string; lidos?: Fonte[] }[] = [];
+  if (txt(r.leitura?.texto)) {
+    const lidos = (r.leitura!.artigos ?? []).filter((a) => txt(a?.title)).slice(0, 8)
+      .map((a): Fonte => ({ titulo: txt(a.title).slice(0, 300), ...(urlDoArtigo(a) ? { url: urlDoArtigo(a) } : {}), ...(a.year ? { ano: a.year } : {}) }));
+    especulacoes.push({ tipo: "especulacao", titulo: "Citações não conferidas", corpo: txt(r.leitura!.texto).slice(0, 1200), ...(lidos.length ? { lidos } : {}) });
+  }
   if (txt(r.semFontes)) especulacoes.push({ tipo: "especulacao", titulo: "Sem fonte acadêmica indexada", corpo: txt(r.semFontes).slice(0, 1200) });
   for (const e of r.derrubadas ?? []) { const claim = txt(e?.claim), k = claim.toLowerCase(); if (k && !jaConfirmado.has(k) && !especulacoes.some((s) => s.titulo?.toLowerCase() === k)) especulacoes.push({ tipo: "especulacao", titulo: claim.slice(0, 200), corpo: "A citação não foi encontrada no texto do artigo — fica como especulação." }); }
   for (const l of r.lacunas ?? []) if (txt(l)) especulacoes.push({ tipo: "especulacao", titulo: "Lacuna aberta", corpo: txt(l).slice(0, 600) });

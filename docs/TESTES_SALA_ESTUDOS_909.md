@@ -43,7 +43,10 @@ A correção (`lib/estudos/harness-server.ts`, `lib/estudos/harness.ts` e a rota
 
 A conferência continua rígida: o trecho tem de existir no texto do artigo. Citação inventada continua virando especulação.
 
-A ordem fica: 1) resposta com fontes, com o JSON limpo; 2) resposta sem fontes; 3) o erro, sempre com a etapa.
+**Artigos lidos quando nenhuma citação é conferida** (pedido da Giulia, 03/12): se a IA escreveu a partir dos artigos mas nenhum trecho pôde ser conferido, em vez de "Sem fonte acadêmica indexada" vai um card **"Citações não conferidas"** com a resposta e a lista **"Artigos lidos (citações não conferidas)"**, com link. O aluno vê de onde veio, e nenhuma fonte é inventada.
+- Os artigos lidos ficam num campo próprio do card (`lidos`, só em especulação), separado de `fontes`: aparecem sem o ✓ e sem a cor da confirmação, não contam como fonte na profundidade do estudo e não entram no blueprint.
+
+A ordem fica: 1) resposta com fontes conferidas, com o JSON limpo; 2) a resposta com os artigos lidos (citações não conferidas); 3) a resposta sem fontes (web ou modelo); 4) o erro, sempre com a etapa.
 
 ### Grupo 2: board (itens 4 a 8)
 
@@ -62,14 +65,14 @@ Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grup
 
 ## Testes automáticos
 
-- `lib/estudos/harness-server.test.ts` (9, depois 23 com as correções de 03/12: código do artigo fora do formato, lacunas como objetos, evidência sem `claim`, `evidence` como texto, síntese vazia, consultas como texto, artigo sem título, `limparSintese`, `limparPlano` e as etapas novas):
+- `lib/estudos/harness-server.test.ts` (9, depois 25 com as correções de 03/12: artigos lidos quando nenhuma citação é conferida, código do artigo fora do formato, lacunas como objetos, evidência sem `claim`, `evidence` como texto, síntese vazia, consultas como texto, artigo sem título, `limparSintese`, `limparPlano` e as etapas novas):
   - caminho normal;
   - plano B quando a IA falha ao escrever e quando a conferência quebra;
   - artigo que não abre não derruba os outros;
   - etapa "buscar" e etapa "escrever" no erro;
   - as mensagens (sem "percursor").
 - `components/estudos/ConvitesBoard.909.test.tsx` (5): a janela fica dentro do board para o leitor, em tela média e no celular; altura máxima com rolagem.
-- `components/estudos/BoardEstudos.909.test.tsx` (4): barra acima da legenda; card em foco e em edição na frente; legenda recolhível no computador; margem do "Ver tudo".
+- `components/estudos/BoardEstudos.909.test.tsx` (5, com os artigos lidos sem ✓ e com link): barra acima da legenda; card em foco e em edição na frente; legenda recolhível no computador; margem do "Ver tudo".
 - `lib/estudos/harness.909.test.ts` (2): a coluna gerada desvia de uma Pergunta à esquerda e de uma coluna longa.
 - `components/blueprint/useBlueprint.909.test.tsx` (3): "Montando…" e releitura a cada 3 s até chegar; fim em 60 s; quem já tem blueprint não entra no modo rápido.
 - `app/workstation/student/StudyRoomContent.909.test.tsx` (2): o botão segue a skin, inclusive trocando na hora; no celular sai de cima do zoom.
@@ -79,7 +82,7 @@ Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grup
 
 ## Como testar em produção
 
-1. **Resposta certeira:** num card de Pergunta ("O que é regressão linear?"), clique em **Resposta certeira**. Deve aparecer uma resposta. Se a IA não conseguir citar artigos, aparece um card "Sem fonte acadêmica indexada" com a resposta, em vez do erro.
+1. **Resposta certeira:** num card de Pergunta ("O que é regressão linear?"), clique em **Resposta certeira**. Deve aparecer uma resposta, nunca o erro. O melhor caso são cards **Confirmação** com ✓ e o artigo. Se nenhuma citação puder ser conferida, aparece **"Citações não conferidas"** com os **artigos lidos** (com link). Só sem artigo nenhum aparece "Sem fonte acadêmica indexada". Anote quantas Confirmações vieram.
 2. **Se der erro:** a mensagem diz a etapa e não fala em "percursor". Anote a etapa.
 3. **Caixa de erro:** a frase legível em linhas normais, com "Tentar de novo" e "✕" embaixo. Para forçar o erro, use F12 → Network → **Offline** e clique em Resposta certeira.
 4. **"Pessoas" para o leitor:** na 2ª conta (como "Pode ver"), abra "Pessoas": a janela aparece inteira, sem cortar à esquerda.

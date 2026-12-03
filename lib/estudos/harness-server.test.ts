@@ -114,9 +114,28 @@ describe("Resposta certeira com o JSON fora do formato (#909, 502 sem etapa)", (
     expect(cards[0].tipo).toBe("especulacao");
   });
 
-  it("síntese que não traz nada para mostrar também vai sem fontes (o board nunca fica sem resposta)", async () => {
-    m.synthesize.mockResolvedValue({ answer: "algo", evidence: [], gaps: { rqCards: [] } });
+  it("síntese sem texto e sem nada para mostrar vai sem fontes (o board nunca fica sem resposta)", async () => {
+    m.synthesize.mockResolvedValue({ answer: "", evidence: [], gaps: { rqCards: [] } });
     expect((await respostaCerteira("O que é regressão linear?")).semFontes).toBe("resposta sem fontes");
+  });
+
+  it("nenhuma citação conferida, mas com texto: vai a resposta com os ARTIGOS LIDOS, sem inventar fonte", async () => {
+    m.synthesize.mockResolvedValue({ answer: "A regressão linear estima uma reta.", evidence: [{ paperId: "a", claim: "Afirma", quote: "não está no texto" }], gaps: { rqCards: [] } });
+    const r = await respostaCerteira("O que é regressão linear?");
+    expect(r.semFontes).toBeUndefined();
+    expect(r.confirmadas).toEqual([]);
+    expect(r.leitura).toEqual({ texto: "A regressão linear estima uma reta.", artigos: r.artigos });
+    const cards = await ateOsCards();
+    const lida = cards.find((c) => c.titulo === "Citações não conferidas")!;
+    expect(lida.tipo).toBe("especulacao");
+    expect(lida.corpo).toBe("A regressão linear estima uma reta.");
+    expect(lida.lidos?.map((f) => f.titulo)).toEqual(["regressão linear a", "regressão linear b"]);
+    expect(lida.fontes).toBeUndefined();
+  });
+
+  it("com citação conferida não aparece o card de artigos lidos", async () => {
+    const cards = await ateOsCards();
+    expect(cards.some((c) => c.titulo === "Citações não conferidas")).toBe(false);
   });
 
   it("queries como texto: a busca usa a consulta, não quebra", async () => {

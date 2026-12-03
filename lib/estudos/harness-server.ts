@@ -186,7 +186,10 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
       lacunas: raw.gaps.rqCards.slice(0, 3),
       artigos: comTexto.map((p) => ({ id: p.id, title: texto(p.title) || "Artigo sem título", year: p.year, doi: p.doi, url: p.url })),
     };
-    if (resposta.confirmadas.length || resposta.derrubadas.length || resposta.lacunas.length) return resposta;
+    // nenhuma citação conferida, mas a IA escreveu a partir dos artigos: a resposta vai com os artigos LIDOS (de onde
+    // veio), marcada como não conferida — o aluno não fica perdido e nenhuma fonte é inventada
+    if (!resposta.confirmadas.length && raw.answer) resposta.leitura = { texto: raw.answer, artigos: resposta.artigos };
+    if (resposta.confirmadas.length || resposta.derrubadas.length || resposta.lacunas.length || resposta.leitura) return resposta;
     console.warn("[estudos] a síntese não trouxe nada para mostrar, indo sem fontes");
   } catch (e) {
     console.warn("[estudos] escrever a resposta falhou, indo sem fontes:", e instanceof Error ? e.message : e);
