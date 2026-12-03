@@ -22,6 +22,7 @@ import ModalSkin from "@/components/profile/ModalSkin";
 import { minhaArmadura } from "@/lib/cyber/cores";
 import DicasRapidas from "@/components/onboard/DicasRapidas";
 import { dicasDoPerfil } from "@/lib/onboarding/dicas";
+import NotificacoesPerfil from "@/components/notificacoes/NotificacoesPerfil";
 
 // three.js só no cliente (como o CosmicLounge)
 const VitrinePersonagem = dynamic(() => import("@/components/cyber/VitrinePersonagem"), { ssr: false, loading: () => <div className="w-full h-full" /> });
@@ -211,7 +212,8 @@ export default function EditableProfile({ visitante = null, onVoltar }: {
 
         {/* HERO: cápsula (esquerda) + árvore de habilidades (meio) + o personagem em pé (direita) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_260px] gap-8 items-start">
-          {/* ESQUERDA: cápsula + conectores */}
+          {/* ESQUERDA: cápsula + conectores; #914: embaixo, os convites e notificações (só no SEU perfil) */}
+          <div className="flex flex-col gap-4 min-w-0">
           <div className="flex items-start gap-2">
             <div className="relative w-[150px] h-[360px] rounded-[80px] border-[3px] border-cyan-400/40 dark:border-cyan-400/30 backdrop-blur-2xl flex items-center justify-center shrink-0 shadow-[0_0_50px_-10px_rgba(34,211,238,0.4)] bg-white/30 dark:bg-cyan-950/10">
               <RealisticDNA />
@@ -286,6 +288,9 @@ export default function EditableProfile({ visitante = null, onVoltar }: {
                 </div>
               </div>
             </div>
+          </div>
+
+            {!somenteLeitura && <NotificacoesPerfil />}
           </div>
 
           {/* DIREITA: árvore de habilidades */}
