@@ -98,18 +98,31 @@ Abra **Laboratório → Sala de Estudos → Abrir board compartilhado**.
 |---|---|
 | Testes automáticos do #901 | ✅ 01/12: 26 novos (9 + 10 + 7); 02/12: mais 13 (5 + 7 + 1) dos itens 12 a 16; os 14 arquivos de teste da Sala de Estudos: 83/83 |
 | Suíte completa, `tsc` e lint | ✅ 01/12 e 02/12 (com os itens 12 a 16, 964 arquivos): nenhuma falha nova (só as 26 do Windows); `tsc` e lint sem erros |
-| 01. Número fixo | ⏳ |
-| 02. Card novo sem empilhar | ⏳ |
-| 03. Ver tudo | ⏳ |
-| 04. Erro que fica | ⏳ |
-| 05. Quem está no board | ⏳ |
-| 06. Convite | ⏳ |
-| 07. Teclado | ⏳ |
-| 08 e 09. Letras e dica | ⏳ |
-| 10. Pergunta | ⏳ |
-| 11. Legenda | ⏳ |
-| 12. Menu Link que fecha | ⏳ |
-| 13. Passos sem sobreposição | ⏳ |
-| 14. Copiar link | ⏳ |
-| 15. De quem é o board | ⏳ |
-| 16. Seletor com o visual da Zaeon | ⏳ |
+| 01. Número fixo | ✅ 02/12, produção (computador): número por tipo (`E-01`, `P-01`, `N-01`, `N-02`); apagada a `N-01` e salvo, a outra nota continuou `N-02` |
+| 02. Card novo sem empilhar | ✅ 02/12, produção (computador): dois cliques em "Nota" criaram `N-03` e `N-04` em lugares separados, sem empilhar nem encostar na `N-02` |
+| 03. Ver tudo | ✅ 02/12, produção (computador): depois de arrastar para longe e dar zoom (132%), "Ver tudo" foi para 21% e mostrou todos os cards inteiros |
+| 04. Erro que fica | ✅ 02/12, produção (computador): offline, "Sem conexão." apareceu com "Tentar de novo" e "✕" e ficou mais de 1 min; online de novo, "Tentar de novo" repetiu o pedido e gerou os passos |
+| 05. Quem está no board | ✅ 02/12, produção (computador, 1ª e 2ª conta): "Quem está no board" com foto ou iniciais e papéis (Dono, Pode ver), para o dono e para quem não é dono (sem campo de convite para o leitor). ⚠️ Visual: para o leitor, a janela abre cortada na borda esquerda |
+| 06. Convite | ✅ 02/12, produção (computador): a busca mostra foto ou inicial, curso, código da conta, "Pode ver" como padrão e "Convidar" (clicar no nome não convida); quem já está aparece como "Já está no board" |
+| 07. Teclado | ✅ 02/12, produção (computador): Tab foca o card, as setas movem um pouco, Shift + seta dá um pulo grande e Enter abre a edição |
+| 08 e 09. Letras e dica | ✅ 02/12, produção (computador e celular iPhone SE): textos pequenos legíveis; card vazio com "duplo clique para escrever" no computador e "toque no lápis para escrever" no celular |
+| 10. Pergunta | ⚠️ 02/12, produção (computador): a parte do #901 passou: a Pergunta mostra "Resposta certeira" (âmbar), "+ Especulação" e "+ Nota", e o clique inicia a busca. ❌ Mas a resposta falhou 2 vezes no servidor ("O percursor não respondeu agora — tente de novo."): a rota `gerar` com "resposta" chama a literatura com o Gemini (`lib/scholar/gemini.ts`, Vertex). Não é mudança do #901; ver "Achados" abaixo |
+| 11. Legenda | ✅ 02/12, produção (computador e celular iPhone SE): a legenda mostra a Pergunta em rosa; no celular, o "?" ao lado do zoom abre a legenda com os 4 tipos |
+| 12. Menu Link que fecha | ✅ 02/12, produção (computador): o menu Link fecha ao clicar fora e com Esc |
+| 13. Passos sem sobreposição | ✅ 02/12, produção (computador): "Gerar percurso" criou 8 passos um embaixo do outro, sem esconder os botões. ⚠️ O primeiro passo nasceu em cima de uma Pergunta que já estava ali (ver "Achados") |
+| 14. Copiar link | ✅ 02/12, produção (computador): "Gerando link…" na hora, com os botões travados; o menu fechou e apareceu "Link de leitura copiado — vale 7 dias." |
+| 15. De quem é o board | ✅ 02/12, produção (computador, 2ª conta): o seletor mostrou "Meus estudos — de GIULIA", e o board da própria conta apareceu como "Meus estudos (o meu)" |
+| 16. Seletor com o visual da Zaeon | ✅ 02/12, produção (computador, 2ª conta): lista própria no estilo da Zaeon, com "Meu board", "Compartilhados comigo" e ✓ no board aberto; ↑, Enter e Esc funcionaram |
+| Leitor (2ª conta, só ver) | ✅ 02/12, produção (computador, 2ª conta como "Pode ver"): "Só leitura" no topo, sem botões de criar ou editar; não edita nem arrasta cards (arrastar move só o fundo), e o Tab pula os cards |
+
+Testes em produção feitos pela Giulia, guiada pelo Antigravity.
+
+### Achados (para cards futuros)
+
+1. **Resposta certeira falha no servidor:** depende do Gemini (Vertex) em `lib/scholar/gemini.ts`. Também, a mensagem fala em "percursor" mesmo na Resposta certeira (`app/api/estudos/board/[id]/gerar/route.ts`).
+2. **"Pessoas" cortada para o leitor:** sem os botões de criar, o "Pessoas" fica mais à esquerda e a janela sai da tela.
+3. **"Pessoas" atrás da legenda:** com muitos nomes na busca, o fim da janela passa por trás da legenda.
+4. **Erro da Pergunta estreito:** a mensagem quebra em 8 linhas ao lado de "Tentar de novo" e "✕".
+5. **Card em edição coberto:** um card vizinho fica por cima do card que está sendo editado.
+6. **Passos gerados em cima de cards antigos:** os passos não se sobrepõem entre si, mas o primeiro pode nascer em cima de um card que já estava ali.
+7. **Legenda em cima de cards** no canto de baixo à esquerda, no computador.
