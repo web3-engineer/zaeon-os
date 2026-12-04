@@ -39,6 +39,7 @@ import { EVT_ESTUDOS_CHAT } from "@/lib/chat/conversasNav";
 import PedidosVitrine, { usePedidosVitrine } from "@/components/pedidos/PedidosVitrine";
 import Checkout from "@/components/mercado/Checkout";
 import CursoComprado from "@/components/mercado/CursoComprado";
+import CursoDoEstudo from "@/components/mercado/CursoDoEstudo";
 import { compraDoItem } from "@/lib/mercado/vitrinePaga";
 import "./vitrine-card.css";
 import "./vitrine-claim.css";
@@ -129,12 +130,16 @@ export default function VitrineEstudos() {
     }, []);
 
     // marketplace na devnet: o que a pessoa COMPROU (confirmado na rede) — um item pago só conecta se for dela
-    const [comprados, setComprados] = useState<{ itens: string[]; cursos: string[] }>({ itens: [], cursos: [] });
+    const [comprados, setComprados] = useState<{ itens: string[]; cursos: string[]; estudos: string[] }>({ itens: [], cursos: [], estudos: [] });
+    // os cursos de estudo comprados que saíram da vitrine (retirados / estudo apagado): só quem comprou recebe o card
+    const [estudosRetirados, setEstudosRetirados] = useState<ItemVitrine[]>([]);
     useEffect(() => {
         if (!mercado) return;
         let vivo = true;
         fetch("/api/mercado/compras", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-            if (vivo && d && Array.isArray(d.itens) && Array.isArray(d.cursos)) setComprados({ itens: d.itens, cursos: d.cursos });
+            // `estudos` = os cursos de estudo revisado comprados (só vem com ESTUDO_CURSO)
+            if (vivo && d && Array.isArray(d.itens) && Array.isArray(d.cursos)) setComprados({ itens: d.itens, cursos: d.cursos, estudos: Array.isArray(d.estudos) ? d.estudos : [] });
+            if (vivo && Array.isArray(d?.estudosRetirados)) setEstudosRetirados((d.estudosRetirados as ItemVitrine[]).filter((it) => it?.cursoEstudo?.retirado === true));
         }).catch(() => undefined);
         return () => { vivo = false; };
     }, [mercado]);
@@ -156,6 +161,8 @@ export default function VitrineEstudos() {
     // marketplace na devnet: o checkout do curso de autor e o curso comprado
     const [checkout, setCheckout] = useState<ItemVitrine | null>(null);
     const [cursoAberto, setCursoAberto] = useState<string | null>(null);
+    // o curso de um ESTUDO revisado (prévia pra quem não comprou, o leitor pra quem comprou) — o slug
+    const [cursoEstudoAberto, setCursoEstudoAberto] = useState<string | null>(null);
     const spinRef = useRef<HTMLDivElement>(null);
     const forjandoRef = useRef(false);
     const timersRef = useRef<number[]>([]);
@@ -169,6 +176,7 @@ export default function VitrineEstudos() {
         timersRef.current.forEach(clearTimeout); timersRef.current = [];
         setCheckout(null);
         if (it.cursoAutor) setComprados((c) => ({ ...c, cursos: [...new Set([...c.cursos, it.cursoAutor!.slug])] }));
+        else if (it.cursoEstudo) setComprados((c) => ({ ...c, estudos: [...new Set([...c.estudos, it.cursoEstudo!.slug])] }));
         else setComprados((c) => ({ ...c, itens: [...new Set([...c.itens, it.id])] }));
         posForjaRef.current = pos ?? null;
         forjandoRef.current = true;
@@ -228,7 +236,7 @@ export default function VitrineEstudos() {
     };
 
     // junta os cards do admin (banco) com o catálogo embutido, sem repetir id
-    const catalogo = useMemo(() => aplicarAjustes(mesclarCatalogo(itensDb), ajustes), [itensDb, ajustes]);
+    const catalogo = useMemo(() => aplicarAjustes(mesclarCatalogo([...itensDb, ...estudosRetirados]), ajustes), [itensDb, estudosRetirados, ajustes]);
     const itens = useMemo(() => filtrarVitrine(catalogo, filtro, busca), [catalogo, filtro, busca]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const itensConectados = useMemo(() => catalogo.filter(estaConectado), [catalogo, conectados, plugados, comprados, mercado]);
@@ -304,6 +312,22 @@ export default function VitrineEstudos() {
                                                 {t("landing.vitrine.abrir_caderno", { defaultValue: "Abrir caderno" })}
                                             </Link>
                                         )}
+                                    />
+                                );
+                            }
+                            if (it.cursoEstudo) {
+                                // o curso de um estudo revisado pelos agentes: a carta abre a prévia; comprado, o leitor
+                                const slugEstudo = it.cursoEstudo.slug;
+                                const retirado = it.cursoEstudo.retirado === true; // só chega aqui pra quem comprou
+                                return (
+                                    <CartaVitrine
+                                        key={it.id}
+                                        it={it}
+                                        onClick={() => setCursoEstudoAberto(slugEstudo)}
+                                        precoNode={retirado ? <span>retirado da vitrine</span> : <span><SolanaMark size={12} title="SOL" /> US$ {it.precoUsd ?? "—"} · devnet</span>}
+                                        acaoNode={retirado || comprados.estudos.includes(slugEstudo)
+                                            ? <button type="button" className="vt-abrir-pasta" onClick={(e) => { e.stopPropagation(); setCursoEstudoAberto(slugEstudo); }}>▶ abrir curso</button>
+                                            : <button type="button" className="vt-plug" onClick={(e) => { e.stopPropagation(); setCheckout(it); }} aria-label={`comprar ${it.titulo}`}>comprar</button>}
                                     />
                                 );
                             }
@@ -421,7 +445,7 @@ export default function VitrineEstudos() {
                                 <div className="vt-dock-title">{it.titulo}</div>
                                 <div className="vt-dock-sub">{it.subtitulo}</div>
                             </div>
-                            <div className="vt-dock-price">{it.cursoAutor ? <><SolanaMark size={15} title="SOL" />US$ {it.precoUsd} · devnet</> : cIt.pago ? <><SolanaMark size={15} title="SOL" />US$ {cIt.precoUsd} · devnet</> : planoPro ? "no plano Pro" : it.preco > 0 ? <><SolanaMark size={15} title="SOL" />{precoTexto(it.preco)}</> : "Grátis"}</div>
+                            <div className="vt-dock-price">{it.cursoAutor || it.cursoEstudo ? <><SolanaMark size={15} title="SOL" />US$ {it.precoUsd} · devnet</> : cIt.pago ? <><SolanaMark size={15} title="SOL" />US$ {cIt.precoUsd} · devnet</> : planoPro ? "no plano Pro" : it.preco > 0 ? <><SolanaMark size={15} title="SOL" />{precoTexto(it.preco)}</> : "Grátis"}</div>
                             <div className="vt-dock-act">
                                 {recibo ? (
                                     <div className="vt-dock-done">✓ pago na devnet · <a href={recibo} target="_blank" rel="noreferrer">ver no explorer</a> · forjando…</div>
@@ -475,7 +499,18 @@ export default function VitrineEstudos() {
                     onFechar={() => setCheckout(null)}
                 />
             )}
-            {checkout && !checkout.cursoAutor && (
+            {checkout?.cursoEstudo && (
+                <Checkout
+                    key={checkout.id}
+                    estudo={checkout.cursoEstudo.slug}
+                    titulo={checkout.titulo}
+                    precoUsd={checkout.precoUsd ?? 0}
+                    onComprado={() => { setCursoEstudoAberto(checkout.cursoEstudo!.slug); setCheckout(null); }}
+                    onPago={({ explorer }) => { const slug = checkout.cursoEstudo!.slug; forjarAposCompra(checkout, explorer, () => setCursoEstudoAberto(slug)); }}
+                    onFechar={() => setCheckout(null)}
+                />
+            )}
+            {checkout && !checkout.cursoAutor && !checkout.cursoEstudo && (
                 <Checkout
                     key={checkout.id}
                     item={checkout.id}
@@ -487,6 +522,18 @@ export default function VitrineEstudos() {
                 />
             )}
             {cursoAberto && <CursoComprado key={cursoAberto} slug={cursoAberto} onFechar={() => setCursoAberto(null)} />}
+            {cursoEstudoAberto && (
+                <CursoDoEstudo
+                    key={cursoEstudoAberto}
+                    slug={cursoEstudoAberto}
+                    onFechar={() => setCursoEstudoAberto(null)}
+                    onComprar={() => {
+                        const it = catalogo.find((i) => i.cursoEstudo?.slug === cursoEstudoAberto);
+                        setCursoEstudoAberto(null);
+                        if (it) setCheckout(it);
+                    }}
+                />
+            )}
             {pastaAberta && (
                 <PastaPesquisa key={pastaAberta.id} item={pastaAberta} cor={COR_RARIDADE[pastaAberta.raridade]} mercado={mercado} onFechar={() => setPastaAberta(null)} />
             )}

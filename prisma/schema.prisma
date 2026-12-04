@@ -1764,6 +1764,7 @@ model Compra {
   id            String    @id @default(auto()) @map("_id") @db.ObjectId
   userId        String    @db.ObjectId
   cursoAutorId  String?   @db.ObjectId // o curso de AUTOR comprado (90% autor / 10% Zaeon)…
+  cursoEstudoId String?   @db.ObjectId // …ou o curso do ESTUDO revisado (CursoEstudo)
   itemId        String?   // …ou o item PAGO do catálogo (lib/mercado/catalogoPago: 100% pro tesouro)
   status        String    // pendente | confirmada | expirada
   carteira      String    // zaeon | externa | cloak
@@ -1783,6 +1784,7 @@ model Compra {
   criadoEm      DateTime  @default(now())
 
   @@index([userId, cursoAutorId, status])
+  @@index([userId, cursoEstudoId, status])
   @@index([userId, itemId, status])
   @@index([assinatura])
   @@map("compras")
@@ -2150,12 +2152,77 @@ model Estudo {
   titulo    String
   arvore    Json
   rev       Int      @default(0)
-  status    String   @default("rascunho") // rascunho | em_revisao | revisado | publicado
+  status    String   @default("rascunho") // rascunho | em_revisao | aguardando_professor | revisado | publicado
+  academico Boolean? @default(false) // opcional: estudos criados antes da peça 2 não têm o campo (Mongo não preenche o default). pegajoso: uma vez marcado pela revisão, não desmarca (publicar dá 409)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([ownerId, updatedAt])
   @@map("estudos")
+}
+
+// o veredito da revisão dos agentes por lição (um por lição; o hash diz em que versão dos arquivos ele vale)
+model EstudoRevisao {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId   String   @db.ObjectId
+  noId       String
+  hash       String
+  veredito   String   // aprovada | ajustar
+  problemas  Json
+  prova      Json
+  revisadoEm DateTime @default(now())
+
+  @@unique([estudoId, noId])
+  @@map("estudo_revisoes")
+}
+
+// uma linha por chamada ao modelo na revisão (limite de 40 por pessoa em 24 h)
+model EstudoRevisaoUso {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("estudo_revisao_usos")
+}
+
+// o estudo revisado publicado como curso pago (a versão atual; os arquivos copiados ficam em CursoEstudoArquivo)
+model CursoEstudo {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId      String   @unique @db.ObjectId
+  autorId       String   @db.ObjectId
+  slug          String   @unique
+  titulo        String
+  resumo        String   @default("")
+  precoUsd      Float
+  arvore        Json
+  provas        Json
+  versao        Int      @default(1)
+  status        String   @default("publicado") // publicado | retirado
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+
+  @@index([status])
+  @@map("cursos_estudo")
+}
+
+// os arquivos copiados de cada versão do curso (quem comprou continua lendo a versão anterior até a nova fechar)
+model CursoEstudoArquivo {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  cursoId  String  @db.ObjectId
+  versao   Int
+  noId     String
+  nome     String
+  tipo     String
+  lang     String?
+  conteudo String  @default("")
+  ref      Json?
+  meta     Json?
+  ordem    Int
+
+  @@index([cursoId, versao])
+  @@unique([cursoId, versao, ordem]) // uma tentativa por versão: a 2ª na mesma versão leva P2002 na ordem 0
+  @@map("cursos_estudo_arquivos")
 }
 
 model EstudoArquivo {

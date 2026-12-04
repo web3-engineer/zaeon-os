@@ -15,11 +15,12 @@ describe("convidarAposTrilha", () => {
     expect((falar.mock.calls[0] as any)[0]).toBe("k");
     expect((falar.mock.calls[0] as any)[1]).toMatch(/Solana Blockchain Basics.*Publicar com selo.*curso/s);
   });
-  it("marketplace desligado ou curso de autor → nada", async () => {
+  it("marketplace desligado, curso de autor ou curso do estudo → nada", async () => {
     const falar = vi.fn(async () => {}), abrirDm = vi.fn(async () => ({ canalId: "k", criado: false }));
     await convidarAposTrilha("u", "solana-basico", { falar, abrirDm });
     ligar();
     await convidarAposTrilha("u", "autor:abc", { falar, abrirDm });
+    await convidarAposTrilha("u", `estudo:${"c".repeat(24)}`, { falar, abrirDm });
     expect(falar).not.toHaveBeenCalled();
   });
 });

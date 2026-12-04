@@ -18,7 +18,8 @@ export const LIMITES_CURSO = { minModulos: 3, maxModulos: 6, minEstudo: 200, max
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const L = LIMITES_CURSO;
 
-function questao(q: unknown, onde: string): QuestaoCrua | string {
+/** valida UMA questão crua (exportada pra revisão do estudo reusar a mesma rubrica) */
+export function validarQuestao(q: unknown, onde: string): QuestaoCrua | string {
   const o = (q && typeof q === "object" ? q : {}) as { kind?: unknown; block?: Record<string, unknown> };
   const b = o.block ?? {};
   const text = str(b.text);
@@ -59,7 +60,7 @@ export function validarModulos(cru: unknown): { ok: true; modulos: ModuloCurso[]
     if (ps.length < L.minQuestoes || ps.length > L.maxQuestoes) return { ok: false, erro: `${onde}: a prova precisa de ${L.minQuestoes} a ${L.maxQuestoes} perguntas.` };
     const prova: QuestaoCrua[] = [];
     for (const [j, q] of ps.entries()) {
-      const r = questao(q, `${onde}, pergunta ${j + 1}`);
+      const r = validarQuestao(q, `${onde}, pergunta ${j + 1}`);
       if (typeof r === "string") return { ok: false, erro: r };
       prova.push(r);
     }

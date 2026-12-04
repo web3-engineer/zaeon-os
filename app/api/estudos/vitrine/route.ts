@@ -1,6 +1,7 @@
 /**
  * /api/estudos/vitrine (público) — os cards da vitrine cadastrados no admin (só ativo=true) e as PESQUISAS publicadas
- * (cards-pasta, lib/estudos/pesquisas), no formato ItemVitrine.
+ * (cards-pasta, lib/estudos/pesquisas), no formato ItemVitrine. Com o marketplace: os cursos de autor e (ESTUDO_CURSO)
+ * os cursos de estudo revisado pelos agentes.
  * A UI (components/estudos/VitrineEstudos) junta estes com o catálogo embutido (lib/estudos/vitrine). Sem banco → [].
  */
 export const runtime = "nodejs";
@@ -14,6 +15,7 @@ import { itensDasSkillsDoDisco } from "@/lib/estudos/vitrineSkills";
 import { pesquisaParaUI } from "@/lib/estudos/pesquisas";
 import { comContas } from "@/lib/estudos/pesquisasDb";
 import { mercadoCompleto } from "@/lib/mercado/flags";
+import { estudoCursoOn } from "@/lib/estudo/flag";
 
 /** a CURADORIA do dono (lib/estudos/curadoria): os ajustes por card — a tela aplica por cima de tudo, inclusive do
  *  catálogo embutido que só ela conhece. Falha aqui = vitrine sem curadoria, não vitrine fora do ar. */
@@ -49,6 +51,20 @@ async function cursosDeAutor() {
     }
 }
 
+/** estudo revisado vira curso · os cursos de ESTUDO publicados (só com ESTUDO_CURSO + estudo como artefato + marketplace) */
+async function cursosDeEstudo() {
+    if (!estudoCursoOn()) return [];
+    try {
+        const { cursoEstudoParaUI } = await import("@/lib/mercado/vitrine");
+        const linhas = await prisma.cursoEstudo.findMany({ where: { status: "publicado" }, orderBy: { criadoEm: "desc" }, take: 100 });
+        const autores = await prisma.user.findMany({ where: { id: { in: [...new Set(linhas.map((l) => l.autorId))] } }, select: { id: true, name: true } });
+        const nome = new Map(autores.map((a) => [a.id, a.name?.trim() || "Autor"]));
+        return linhas.map((l) => cursoEstudoParaUI(l, nome.get(l.autorId) ?? "Autor"));
+    } catch {
+        return [];
+    }
+}
+
 /** P3 · os cursos-trilha (lib/forja/catalogoQuests) só entram na vitrine com QUEST_PROVA ligada. */
 const trilhas = () => (questOn() ? QUESTS_ESQUELETOS.map(itemVitrineDaQuest) : []);
 
@@ -58,13 +74,14 @@ export async function GET() {
     // mostra as skills, e banco fora não some com elas.
     const skills = itensDasSkillsDoDisco();
     try {
-        const [rows, pesquisas, ajustes, cursos] = await Promise.all([
+        const [rows, pesquisas, ajustes, cursos, cursosEstudo] = await Promise.all([
             prisma.itemVitrine.findMany({ where: { ativo: true }, orderBy: [{ ordem: "asc" }, { criadoEm: "desc" }] }),
             pesquisasPublicadas(),
             ajustesDaCuradoria(),
             cursosDeAutor(),
+            cursosDeEstudo(),
         ]);
-        return NextResponse.json({ itens: [...skills, ...trilhas(), ...cursos, ...rows.map(paraUI), ...pesquisas], ajustes, mercado: mercadoCompleto() });
+        return NextResponse.json({ itens: [...skills, ...trilhas(), ...cursos, ...cursosEstudo, ...rows.map(paraUI), ...pesquisas], ajustes, mercado: mercadoCompleto() });
     } catch {
         return NextResponse.json({ itens: [...skills, ...trilhas()], ajustes: [], mercado: mercadoCompleto() });
     }

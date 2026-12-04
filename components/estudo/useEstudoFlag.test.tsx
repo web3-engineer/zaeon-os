@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useEstudoFlag, _zerarFlagEstudo } from "./useEstudoFlag";
+import { useEstudoFlag, useEstudoCursoFlag, _zerarFlagEstudo } from "./useEstudoFlag";
 
-function Mostra({ id }: { id: string }) {
-  const f = useEstudoFlag();
+function Mostra({ id, curso }: { id: string; curso?: boolean }) {
+  const a = useEstudoFlag(), c = useEstudoCursoFlag();
+  const f = curso ? c : a;
   return <span data-testid={id}>{f === null ? "carregando" : f ? "ligada" : "desligada"}</span>;
 }
 const ok = (b: unknown) => ({ ok: true, status: 200, json: async () => b }) as Response;
@@ -29,5 +30,15 @@ describe("useEstudoFlag", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("sem rede"));
     render(<Mostra id="a" />);
     await waitFor(() => expect(screen.getByTestId("a").textContent).toBe("desligada"));
+  });
+
+  it("curso: lido da MESMA resposta (curso: true); sem o campo = desligada", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ligado: true, curso: true }));
+    render(<><Mostra id="a" /><Mostra id="c" curso /></>);
+    await waitFor(() => expect(screen.getByTestId("c").textContent).toBe("ligada"));
+    expect(f).toHaveBeenCalledTimes(1);
+    cleanup(); _zerarFlagEstudo(); f.mockResolvedValue(ok({ ligado: true }));
+    render(<Mostra id="d" curso />);
+    await waitFor(() => expect(screen.getByTestId("d").textContent).toBe("desligada"));
   });
 });

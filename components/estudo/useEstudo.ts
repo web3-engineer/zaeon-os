@@ -7,17 +7,26 @@
  *   · mover/renomear/apagar arquivo: na hora na tela, pela rota de arquivos; falhou → relê.
  *   · renomearEstudo (PUT { titulo }, dono ou editor): na hora na tela; falhou → relê. apagarEstudo (DELETE, só o dono).
  * Uma leitura que começou antes de uma mudança local não sobrescreve a mudança (o servidor ainda não a tem).
+ * Peça 2 (ESTUDO_CURSO): a leitura traz `academico`, `curso` e, em cada lição, a revisão derivada (com os problemas
+ *   quando é "ajustar"); revisar (POST .../revisao, uma lição por vez) e publicar/retirar (.../publicar) releem depois.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Papel } from "@/lib/cartolina/access";
 import { validarArvore } from "@/lib/estudo/arvore";
-import type { Arquivo, NoEstudo, StatusEstudo, TipoArquivo } from "@/lib/estudo/tipos";
+import type { Arquivo, NoEstudo, Problema, StatusEstudo, TipoArquivo } from "@/lib/estudo/tipos";
 
 export const AVISO_CONFLITO = "Outra pessoa mudou a árvore; recarreguei.";
 const INTERVALO = 5000;
 
 export type ArquivoSala = Arquivo & { autorNome?: string };
 export type EstudoSala = { id: string; titulo: string; rev: number; status: StatusEstudo; arvore: NoEstudo[] };
+/** o curso publicado a partir do estudo (null = nunca publicado) */
+export type CursoSala = { slug: string; versao: number; status: string };
+/** a resposta de POST /api/estudo/[id]/revisao */
+export type RespostaRevisao = { licoes: { noId: string; revisao: "pendente" | "agentes" | "ajustar"; falhou?: true }[]; limite?: true };
+export type RespostaPublicar = { ok: true; slug: string; versao: number } | { ok: false; code: string; nome?: string };
+export type DadosPublicar = { titulo: string; resumo: string; precoUsd: number };
+
 /** o que a sala precisa de um estudo — o de verdade (useEstudo) ou o de mentira da prévia */
 export type FonteEstudo = {
   estudo: EstudoSala | null;
@@ -38,10 +47,48 @@ export type FonteEstudo = {
   /** apaga o estudo (só o dono; a prévia não tem) */
   apagarEstudo?: () => Promise<boolean>;
   recarregar: () => Promise<void>;
+  /** peça 2 (a prévia não tem): produção acadêmica? (pegajoso no servidor) e o curso publicado */
+  academico?: boolean;
+  curso?: CursoSala | null;
+  /** revisa com os agentes (só o dono); null = não deu (rede, limite de pedidos, sem permissão) */
+  revisar?: (academico: boolean, noId?: string) => Promise<RespostaRevisao | null>;
+  publicar?: (e: DadosPublicar) => Promise<RespostaPublicar>;
+  retirar?: () => Promise<boolean>;
 };
 
 const TIPOS: TipoArquivo[] = ["texto", "diagrama", "aula", "codigo", "imagem", "documento"];
 const arvoreSegura = (x: unknown): NoEstudo[] => { try { return validarArvore(x); } catch { return []; } };
+
+/** os problemas que o servidor mandou (só { arquivoId?, texto }, até 8) */
+function problemasSeguros(x: unknown): Problema[] {
+  return (Array.isArray(x) ? x : []).flatMap((p) => {
+    if (!p || typeof p !== "object" || typeof (p as Problema).texto !== "string") return [];
+    const o = p as Problema;
+    return [{ ...(typeof o.arquivoId === "string" ? { arquivoId: o.arquivoId } : {}), texto: o.texto }];
+  }).slice(0, 8);
+}
+
+/**
+ * a árvore validada + o "ajustar" (com os problemas) que a leitura do servidor traz em cada lição. validarArvore não
+ * aceita "ajustar" de propósito (a árvore gravada pelo cliente não carrega veredito); aqui só se lê.
+ */
+function arvoreDaLeitura(x: unknown): NoEstudo[] {
+  const ajustes = new Map<string, Problema[]>();
+  const colher = (ns: unknown) => (Array.isArray(ns) ? ns : []).forEach((n) => {
+    if (!n || typeof n !== "object") return;
+    const o = n as Record<string, unknown>;
+    if (o.tipo === "licao" && o.revisao === "ajustar" && typeof o.id === "string") ajustes.set(o.id, problemasSeguros(o.problemas));
+    colher(o.filhos);
+  });
+  colher(x);
+  const marcar = (ns: NoEstudo[]): NoEstudo[] => ns.map((n) => {
+    const filhos = marcar(n.filhos), ps = n.tipo === "licao" ? ajustes.get(n.id) : undefined;
+    return ps ? { ...n, filhos, revisao: "ajustar", problemas: ps } : { ...n, filhos };
+  });
+  return ajustes.size ? marcar(arvoreSegura(x)) : arvoreSegura(x);
+}
+const cursoSeguro = (c: any): CursoSala | null =>
+  c && typeof c === "object" && typeof c.slug === "string" ? { slug: c.slug, versao: Number(c.versao) || 0, status: String(c.status ?? "") } : null;
 
 /** a linha do servidor (EstudoArquivo + autorNome) → o arquivo da sala */
 export function arquivoDoServidor(r: Record<string, any>): ArquivoSala {
@@ -76,6 +123,8 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<FonteEstudo["erro"]>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [academico, setAcademico] = useState(false);
+  const [curso, setCurso] = useState<CursoSala | null>(null);
 
   const estudoRef = useRef<EstudoSala | null>(null);
   const arquivosRef = useRef<ArquivoSala[]>([]);
@@ -107,10 +156,12 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       const d = await corpo(r);
       if (!doAtual(id) || !d?.estudo) return;
       if (!forcar && (versao.current !== v || gravando.current > 0)) return;
-      setEstudo({ id: String(d.estudo.id), titulo: String(d.estudo.titulo ?? ""), rev: Number(d.estudo.rev) || 0, status: d.estudo.status ?? "rascunho", arvore: arvoreSegura(d.estudo.arvore) });
+      setEstudo({ id: String(d.estudo.id), titulo: String(d.estudo.titulo ?? ""), rev: Number(d.estudo.rev) || 0, status: d.estudo.status ?? "rascunho", arvore: arvoreDaLeitura(d.estudo.arvore) });
       setArquivos(Array.isArray(d.arquivos) ? d.arquivos.map(arquivoDoServidor) : []);
       setPapel(d.papel === "dono" || d.papel === "editor" || d.papel === "leitor" ? d.papel : null);
       setEu(typeof d.eu === "string" ? d.eu : null);
+      setAcademico(d.academico === true);
+      setCurso(cursoSeguro(d.curso));
       setErro(null);
     } catch {
       if (doAtual(id) && !estudoRef.current) setErro("falha");
@@ -128,7 +179,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       versao.current++;
       gravando.current = 0;
       fila.current = Promise.resolve();
-      setEstudo(null); setArquivos([]); setPapel(null); setEu(null); setErro(null); setAviso(null);
+      setEstudo(null); setArquivos([]); setPapel(null); setEu(null); setErro(null); setAviso(null); setAcademico(false); setCurso(null);
     }
     setCarregando(true);
     void ler(true);
@@ -233,8 +284,45 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // peça 2: revisar uma lição (ou o que couber) e publicar/retirar; depois relê (a árvore traz o veredito, o corpo o curso)
+  const revisar = useCallback(async (acad: boolean, noId?: string): Promise<RespostaRevisao | null> => {
+    const id = atual.current;
+    try {
+      const r = await fetch(`${url(id)}/revisao`, { method: "POST", headers: JSON_H, body: JSON.stringify(noId ? { academico: acad, noId } : { academico: acad }) });
+      const d = await corpo(r);
+      if (doAtual(id)) await ler(); // sem forçar: não passa por cima de uma gravação da árvore no meio
+      if (!r.ok || !Array.isArray(d?.licoes)) return null;
+      return d.limite === true ? { licoes: d.licoes, limite: true } : { licoes: d.licoes };
+    } catch { return null; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ler]);
+
+  const publicar = useCallback(async (e: DadosPublicar): Promise<RespostaPublicar> => {
+    const id = atual.current;
+    try {
+      const r = await fetch(`${url(id)}/publicar`, { method: "POST", headers: JSON_H, body: JSON.stringify(e) });
+      const d = await corpo(r);
+      if (doAtual(id)) await ler();
+      if (r.ok && typeof d?.slug === "string") return { ok: true, slug: d.slug, versao: Number(d.versao) || 1 };
+      if (r.status === 409 && d?.code === "arquivo" && typeof d.nome === "string") return { ok: false, code: "arquivo", nome: d.nome };
+      if (r.status === 409 && typeof d?.code === "string") return { ok: false, code: d.code };
+      if (r.status === 500 && d?.code === "falha_copia") return { ok: false, code: "falha_copia" };
+      return { ok: false, code: r.status === 400 ? "invalido" : "falha" };
+    } catch { return { ok: false, code: "falha" }; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ler]);
+
+  const retirar = useCallback(async (): Promise<boolean> => {
+    const id = atual.current;
+    const r = await fetch(`${url(id)}/publicar`, { method: "DELETE" }).catch(() => null);
+    if (doAtual(id)) await ler();
+    return !!r?.ok;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ler]);
+
   return {
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),
     salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar,
+    academico, curso, revisar, publicar, retirar,
   };
 }

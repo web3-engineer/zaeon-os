@@ -4,7 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { entrarNoBoard } from "@/lib/estudos/rota";
-import { estudoArtefatoOn } from "./flag";
+import { estudoArtefatoOn, estudoCursoOn } from "./flag";
 
 const J = (error: string, status: number, extra?: object) => NextResponse.json({ error, ...extra }, { status });
 export const naoExiste = () => J("Not found", 404);
@@ -14,6 +14,12 @@ export const semPermissao = () => J("Sem permissão", 403);
 export async function entrarNoEstudo(req: Request, balde: string, limite: "ai-heavy" | "ai-light" = "ai-light"): Promise<{ userId: string } | { response: Response }> {
   if (!estudoArtefatoOn()) return { response: naoExiste() };
   return entrarNoBoard(req, `estudo-${balde}`, limite);
+}
+
+/** rotas do curso do estudo: igual à porta comum, mas 404 antes de tudo se ESTUDO_CURSO (ou o marketplace) estiver desligado */
+export async function entrarNoEstudoCurso(req: Request, balde: string, limite: "ai-heavy" | "ai-light" = "ai-light"): Promise<{ userId: string } | { response: Response }> {
+  if (!estudoCursoOn()) return { response: naoExiste() };
+  return entrarNoEstudo(req, balde, limite);
 }
 
 /** motivos do repositório → HTTP (sem_permissao só chega aqui quando a pessoa TEM papel; estranho é nao_existe) */
