@@ -82,7 +82,7 @@ Precisa da flag `ESTUDO_ARTEFATO` ligada. Com ela, abra um estudo na Sala de Est
 | 05. Desfazer (arquivo e pessoa) | ⚠️ 03/12, produção. **Arquivo ✅:** some na hora, sem pergunta, com "Arquivo “resumo-2.md” apagado · Desfazer"; Desfazer devolve e ele continua lá depois de 7 s; apagado de novo, depois de 9 s e recarregar, continua apagado. **Pessoa ⏳:** precisa de um membro que já aceitou |
 | 06. Abrir a conversa | ✅ 03/12, produção (computador e celular): ao fechar a conversa aparece "Abrir a conversa" no meio, e o botão reabre |
 | 07. Mudança de outra pessoa | ⏳ precisa de um arquivo e de duas contas no estudo |
-| 08. Progresso com muitas lições | ⏳ precisa de mais de 12 lições |
+| 08. Progresso com muitas lições | ✅ 03/12, produção: o estudo "biologia vegetal", criado pelo chat, tem 15 lições; o topo mostra uma barra contínua e "0 de 15 lições revisadas". Obs.: no celular a árvore começa fechada e o botão "Mostrar a árvore" é só um ícone, então ao abrir o estudo parece que nada aconteceu |
 | 09. Título longo | ✅ 03/12, produção: nome de 84 letras numa linha no computador; no celular, 2 linhas com "…", e o toque mostra o nome inteiro |
 | 10. Convite | ✅ 03/12, produção: a busca mostra a foto e o papel já vem "Leitor"; o convite sai com "Convite enviado" |
 | 11. Abas pelo teclado | ✅ 03/12, produção: com duas abas, ← foi para a da esquerda e → voltou; Delete fechou a aba, e o arquivo continuou na árvore |
