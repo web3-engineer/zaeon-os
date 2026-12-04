@@ -76,14 +76,14 @@ Precisa da flag `ESTUDO_ARTEFATO` ligada. Com ela, abra um estudo na Sala de Est
 | Teste | Resultado |
 |---|---|
 | Testes automáticos da sala | ✅ 30/11: 96/96 em `components/estudo/` |
-| 01. Mover para… | ⏳ precisa de um arquivo numa lição. 03/12, produção (375 px): no celular a dica de arrastar não aparece ✅ |
+| 01. Mover para… | ✅ 03/12, produção: "…" → Mover para… lista "1.1 Fase clara · aqui" e "1.2 Fase escura"; o arquivo foi para a Fase escura e continuou lá depois de recarregar. No celular (375 px), a dica de arrastar não aparece |
 | 02 e 04. Contraste e letras | ✅ 03/12, produção (375 px): a menor letra do estudo é 13 px ("0 de 0 lições revisadas", abas); nada miúdo |
 | 03. Toque no celular | ✅ 03/12, produção (375 px): setinha, linha do módulo e "…" com 40 px de altura. Obs.: "Mostrar a árvore" e "+ Novo módulo" ficam com 28 px |
-| 05. Desfazer (arquivo e pessoa) | ⏳ precisa de um arquivo e de um membro que já aceitou |
+| 05. Desfazer (arquivo e pessoa) | ⚠️ 03/12, produção. **Arquivo ✅:** some na hora, sem pergunta, com "Arquivo “resumo-2.md” apagado · Desfazer"; Desfazer devolve e ele continua lá depois de 7 s; apagado de novo, depois de 9 s e recarregar, continua apagado. **Pessoa ⏳:** precisa de um membro que já aceitou |
 | 06. Abrir a conversa | ✅ 03/12, produção (computador e celular): ao fechar a conversa aparece "Abrir a conversa" no meio, e o botão reabre |
 | 07. Mudança de outra pessoa | ⏳ precisa de um arquivo e de duas contas no estudo |
 | 08. Progresso com muitas lições | ⏳ precisa de mais de 12 lições |
 | 09. Título longo | ✅ 03/12, produção: nome de 84 letras numa linha no computador; no celular, 2 linhas com "…", e o toque mostra o nome inteiro |
 | 10. Convite | ✅ 03/12, produção: a busca mostra a foto e o papel já vem "Leitor"; o convite sai com "Convite enviado" |
-| 11. Abas pelo teclado | ⏳ precisa de dois arquivos abertos |
+| 11. Abas pelo teclado | ✅ 03/12, produção: com duas abas, ← foi para a da esquerda e → voltou; Delete fechou a aba, e o arquivo continuou na árvore |
 | 12. Apagar o estudo | ⚠️ 03/12, produção: "Apagar o estudo" pede confirmação com o nome e "os arquivos do Studio e os trabalhos não são apagados"; Cancelar mantém o estudo ✅. A lista de quem perde o acesso não apareceu porque a convidada ainda não tinha aceitado; testar de novo com um membro |
