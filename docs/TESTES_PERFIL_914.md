@@ -65,14 +65,21 @@
 
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
-| 1 | Com a 2ª conta, mande um pedido de amizade e um convite de board para a 1ª | — | |
-| 2 | Na 1ª, em qualquer página (home, Marketplace, Laboratório), espere até 1 min | O pop-up abre para o convite mais novo; no Laboratório, aponta para o botão Perfil | |
-| 3 | "Aceitar e abrir" no convite de board | Abre o board, já como membro | |
-| 4 | No pedido de amizade, "Ver depois" | O pop-up some e o número fica no botão Perfil | |
-| 5 | Recarregue a página | O pop-up do que já foi visto não abre de novo | |
-| 6 | Clique no número do botão Perfil | Abre a lista pequena ao lado, com Aceitar e Recusar | |
-| 7 | "Ver todas no Perfil" | Abre o Perfil, com a lista embaixo do card Nível | |
-| 8 | Na 2ª conta, veja o Perfil depois de a 1ª aceitar | O histórico mostra "… entrou no board …"; o número acende uma vez | |
-| 9 | "Limpar" | Some o histórico, e os pendentes ficam | |
-| 10 | "Ver perfil" de outra pessoa (Escritório) | Não mostra as notificações | |
-| 11 | Celular (iPhone SE) | O pop-up cabe na tela e o número aparece no ícone Perfil da barra de baixo | |
+| 1 | Com a 2ª conta, mande um pedido de amizade e um convite de board para a 1ª | — | ✅ 03/12: pedido de amizade ("Teste do #914") pelo perfil da 1ª, e convite "Pode ver" pela janela "Pessoas" do board da 2ª |
+| 2 | Na 1ª, em qualquer página (home, Marketplace, Laboratório), espere até 1 min | O pop-up abre para o convite mais novo; no Laboratório, aponta para o botão Perfil | ⚠️ 03/12, Laboratório: abriu sozinho, com o convite de board (o mais novo), na altura do botão Perfil. Com a barra lateral fechada, ele abre longe do ícone (ver "Achados") |
+| 3 | "Aceitar e abrir" no convite de board | Abre o board, já como membro | ✅ 03/12: abriu "Meus estudos — de …" com "Só leitura" |
+| 4 | No pedido de amizade, "Ver depois" | O pop-up some e o número fica no botão Perfil | ⚠️ 03/12: o pop-up some e o número 1 vai para o Perfil, mas só aparece com a barra lateral aberta (ver "Achados") |
+| 5 | Recarregue a página | O pop-up do que já foi visto não abre de novo | ✅ 03/12: não abriu de novo, e o número continua |
+| 6 | Clique no número do botão Perfil | Abre a lista pequena ao lado, com Aceitar e Recusar | ✅ 03/12 |
+| 7 | "Ver todas no Perfil" | Abre o Perfil, com a lista embaixo do card Nível | ✅ 03/12: "Convites e notificações" embaixo do Nível, com o pedido de amizade pendente |
+| 8 | Na 2ª conta, veja o Perfil depois de a 1ª aceitar | O histórico mostra "… entrou no board …"; o número acende uma vez | ✅ 03/12: "GIULIA entrou no board “Meus estudos”"; o número 1 acendeu, apagou ao abrir o Perfil e não voltou ao recarregar |
+| 9 | "Limpar" | Some o histórico, e os pendentes ficam | ✅ 03/12: ficou "Nenhuma notificação nova.". A 2ª conta não tinha pendentes, então "os pendentes ficam" ficou com os testes automáticos |
+| 10 | "Ver perfil" de outra pessoa (Escritório) | Não mostra as notificações | ✅ 03/12: o perfil da 2ª, aberto como espectador, não mostra a seção |
+| 11 | Celular (iPhone SE) | O pop-up cabe na tela e o número aparece no ícone Perfil da barra de baixo | ❌ 03/12: o número aparece no ícone Perfil ✅, mas o pop-up abre em `left: -25px`, cortado à esquerda (ver "Achados") |
+
+O convite de board aceito não aparece no histórico de quem foi convidado: é de propósito, porque o histórico do board é só de quem convidou (`lib/notificacoes/server.ts`).
+
+### Achados (para o próximo card do Perfil)
+
+1. **Pop-up cortado no celular:** `posicaoAoLado` (`PopupNotificacoes.tsx`) põe o pop-up ao lado do botão Perfil da barra lateral, que no celular fica escondida fora da tela. Correção: se a âncora não estiver na tela, usar o lugar padrão (em cima, à direita).
+2. **Número escondido com a barra lateral fechada (computador):** o número fica no fim da linha "Perfil" da barra aberta (perto de x=256), por baixo do board quando a barra fecha. Pelo mesmo motivo o pop-up abre longe do ícone. Correção: com a barra fechada, o número vai em cima do ícone.

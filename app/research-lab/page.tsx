@@ -3013,7 +3013,7 @@ export default function HomeworkPage({
             </button>
 
             {/* Perfil — #914: o número azul abre a lista pequena; o botão abre o Perfil (lista completa) */}
-            <SeloNotificacoes onVerTodas={() => { setPerfilVisitado(null); setActiveTab("profile"); }}>
+            <SeloNotificacoes barraAberta={sidebarAberta} onVerTodas={() => { setPerfilVisitado(null); setActiveTab("profile"); }}>
             <button
               data-tour="profile-tab"
               onClick={() => { setPerfilVisitado(null); setActiveTab("profile"); }}

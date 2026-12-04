@@ -108,7 +108,10 @@ export function NotificacoesProvider({ children }: { children: ReactNode }) {
     if (!d) return;
     if (d.tipo === "estudo") {
       abrirEstudo(d.estudoId);
-      if (pathname !== "/research-lab") router.push("/research-lab");
+      // abrirEstudo só avisa a Sala, que só existe com a aba dela aberta: no Perfil ninguém ouvia e a página ficava
+      // lá (achado no teste do #914). Troca a aba do Laboratório; a Sala lê o estudo pedido ao montar.
+      if (pathname !== "/research-lab") router.push("/research-lab?tab=sala-de-estudos");
+      else window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "sala-de-estudos" }));
       return;
     }
     // já no Laboratório: recarrega para a página ler o ?tab= / ?board= (ela só lê ao montar)

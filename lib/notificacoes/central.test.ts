@@ -28,6 +28,12 @@ describe("textoDaNotificacao", () => {
     expect(textoDaNotificacao({ origem: "board", direcao: "recebido", status: "pendente", nome: "Susan", titulo: "X", papel: "leitor" }))
       .toBe("Susan convidou você para o board “X” · pode ver");
   });
+  it("estudo recebido usa os nomes da sala (Leitor / Editor), não os do board", () => {
+    expect(textoDaNotificacao({ origem: "sala", direcao: "recebido", status: "pendente", nome: "Susan", titulo: "Bio", papel: "leitor" }))
+      .toBe("Susan convidou você para o estudo “Bio” · como leitor");
+    expect(textoDaNotificacao({ origem: "sala", direcao: "recebido", status: "pendente", nome: "Susan", titulo: "Bio", papel: "editor" }))
+      .toBe("Susan convidou você para o estudo “Bio” · como editor");
+  });
   it("respostas aos seus convites de board e de estudo", () => {
     expect(textoDaNotificacao({ origem: "board", direcao: "enviado", status: "aceito", nome: "João", titulo: "Cálculo I" })).toBe("João entrou no board “Cálculo I”");
     expect(textoDaNotificacao({ origem: "sala", direcao: "enviado", status: "recusado", nome: "Ana", titulo: "Bio" })).toBe("Ana recusou o convite para o estudo “Bio”");
