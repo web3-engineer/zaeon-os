@@ -67,7 +67,11 @@ export function normalizarStatus(s: unknown): StatusNotificacao {
   return "pendente";
 }
 
-const permissao = (papel?: string | null) => (papel === "editor" ? " · pode editar" : papel === "leitor" ? " · pode ver" : "");
+/** O papel com o nome que cada tela usa: o board diz "Pode ver / Pode editar"; a sala nova diz "Leitor / Editor". */
+const permissao = (origem: Origem, papel?: string | null) => {
+  if (origem === "sala") return papel === "editor" ? " · como editor" : papel === "leitor" ? " · como leitor" : "";
+  return papel === "editor" ? " · pode editar" : papel === "leitor" ? " · pode ver" : "";
+};
 
 /** A frase de cada notificação, do ponto de vista de quem está olhando. */
 export function textoDaNotificacao(n: { origem: Origem; direcao: Direcao; status: StatusNotificacao; nome: string; titulo?: string | null; papel?: string | null }): string {
@@ -82,7 +86,7 @@ export function textoDaNotificacao(n: { origem: Origem; direcao: Direcao; status
   const no = n.origem === "board" ? "no board" : "no estudo";
   const t = `“${(n.titulo || "").trim() || "sem título"}”`;
   if (recebi) {
-    if (n.status === "pendente") return `${nome} convidou você para ${oque} ${t}${permissao(n.papel)}`;
+    if (n.status === "pendente") return `${nome} convidou você para ${oque} ${t}${permissao(n.origem, n.papel)}`;
     return n.status === "aceito" ? `Você entrou ${no} ${t}` : `Você recusou o convite para ${oque} ${t}`;
   }
   if (n.status === "pendente") return `Convite para ${nome} entrar ${no} ${t}: pendente`;

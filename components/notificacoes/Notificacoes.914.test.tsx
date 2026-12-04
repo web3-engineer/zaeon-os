@@ -14,6 +14,7 @@ import { NotificacoesProvider } from "./NotificacoesProvider";
 import PopupNotificacoes, { posicaoAoLado } from "./PopupNotificacoes";
 import SeloNotificacoes from "./SeloNotificacoes";
 import NotificacoesPerfil from "./NotificacoesPerfil";
+import { abrirEstudo } from "@/lib/chat/conversasNav";
 
 const pessoa = { id: "s".repeat(24), nome: "Susan", avatar: null };
 const board = { chave: "board:b1", id: "b1", origem: "board", direcao: "recebido", status: "pendente", pessoa, texto: "Susan convidou você para o board “Sono” · pode editar", acao: true, em: Date.now(), respondidoEm: null, alvoId: "q1" };
@@ -131,5 +132,50 @@ describe("posicaoAoLado", () => {
     expect(posicaoAoLado({ top: 0, right: 0, width: 0, height: 0 }, 800)).toBeNull();
     expect(posicaoAoLado(null, 800)).toBeNull();
     expect(posicaoAoLado({ top: 790, right: 70, width: 44, height: 44 }, 800)!.top).toBe(620);
+  });
+  it("âncora fora da tela (barra escondida no celular) → canto de cima, nunca cortado", () => {
+    // o caso do teste em produção: a barra fica à esquerda da tela e o pop-up abria em left: -25px
+    expect(posicaoAoLado({ top: 400, left: -77, right: -39, width: 38, height: 38 }, 667, 375)).toBeNull();
+    expect(posicaoAoLado({ top: 400, left: 400, right: 438, width: 38, height: 38 }, 667, 375)).toBeNull();
+  });
+  it("sem espaço à direita da âncora → canto de cima", () => {
+    expect(posicaoAoLado({ top: 400, left: 20, right: 58, width: 38, height: 38 }, 667, 375)).toBeNull();
+    expect(posicaoAoLado({ top: 400, left: 20, right: 58, width: 38, height: 38 }, 768, 1366)).toEqual({ top: 385, left: 72, seta: true });
+  });
+});
+
+describe("Aceitar e abrir um estudo", () => {
+  const estudo = { ...board, chave: "sala:s1", id: "s1", origem: "sala", texto: "Susan convidou você para o estudo “Bio” · como leitor", alvoId: "e1" };
+  it("no Laboratório (ex.: no Perfil) troca a aba para a Sala de Estudos", async () => {
+    nav.path = "/research-lab";
+    itens = [estudo];
+    const abas: unknown[] = [];
+    const ouvir = (e: Event) => abas.push((e as CustomEvent).detail);
+    window.addEventListener("zaeon:set-tab", ouvir);
+    montar(<p />);
+    await screen.findByTestId("popup-notificacao");
+    fireEvent.click(screen.getByRole("button", { name: "Aceitar e abrir" }));
+    await waitFor(() => expect(abrirEstudo).toHaveBeenCalledWith("e1"));
+    expect(abas).toEqual(["sala-de-estudos"]);
+    expect(nav.push).not.toHaveBeenCalled();
+    window.removeEventListener("zaeon:set-tab", ouvir);
+  });
+  it("fora do Laboratório vai direto para a aba da Sala", async () => {
+    itens = [estudo];
+    montar(<p />);
+    await screen.findByTestId("popup-notificacao");
+    fireEvent.click(screen.getByRole("button", { name: "Aceitar e abrir" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/research-lab?tab=sala-de-estudos"));
+  });
+});
+
+describe("SeloNotificacoes com a barra fechada", () => {
+  it("a caixa do número tem a largura do ícone (38 px), não a da barra aberta", () => {
+    const { rerender } = render(
+      <NotificacoesProvider><SeloNotificacoes barraAberta={false} onVerTodas={() => {}}><button>Perfil</button></SeloNotificacoes></NotificacoesProvider>,
+    );
+    expect(screen.getByTestId("caixa-selo").className).toContain("w-[38px]");
+    rerender(<NotificacoesProvider><SeloNotificacoes barraAberta onVerTodas={() => {}}><button>Perfil</button></SeloNotificacoes></NotificacoesProvider>);
+    expect(screen.getByTestId("caixa-selo").className).not.toContain("w-[38px]");
   });
 });

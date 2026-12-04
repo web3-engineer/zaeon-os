@@ -22,7 +22,7 @@ vi.mock("@/lib/canal/flags", () => ({ escritorioCowork: () => st.escritorio }));
 vi.mock("@/lib/mensagens/flags", () => ({ mensagensOn: () => false }));
 vi.mock("@/lib/estudo/flag", () => ({ estudoArtefatoOn: () => st.sala }));
 
-import { carregarNotificacoes } from "./server";
+import { carregarNotificacoes, dataDoConvite } from "./server";
 
 const d = new Date("2026-12-03T09:00:00Z");
 beforeEach(() => {
@@ -71,5 +71,25 @@ describe("carregarNotificacoes", () => {
     const [b] = (await carregarNotificacoes(EU)).brutos;
     expect(b).toMatchObject({ direcao: "enviado", status: "aceito", respondidoEm: resp });
     expect(b.pessoa.nome).toBe("Susan");
+  });
+
+  it("convite mandado de novo mostra a data do reenvio, não a do primeiro (o upsert guarda o createdAt antigo)", async () => {
+    const ontem = new Date("2026-12-03T10:00:00Z"), agora = new Date("2026-12-04T11:18:00Z");
+    st.sala = true;
+    st.salas = [{ id: "s1", estudoId: "es1", deId: SUSAN, paraId: EU, papel: "editor", status: "pendente", createdAt: ontem, updatedAt: agora }];
+    st.estudos = [{ id: "es1", titulo: "Bio", ownerId: SUSAN }];
+    st.boards = [{ id: "b1", cartolinaId: "q1", deId: JOAO, paraId: EU, papel: "leitor", status: "pendente", createdAt: ontem, updatedAt: agora }];
+    st.quadros = [{ id: "q1", titulo: "Sono", ownerId: JOAO }];
+    const brutos = (await carregarNotificacoes(EU)).brutos;
+    expect(brutos.find((b) => b.origem === "sala")!.criadoEm).toEqual(agora);
+    expect(brutos.find((b) => b.origem === "board")!.criadoEm).toEqual(agora);
+  });
+});
+
+describe("dataDoConvite", () => {
+  it("pendente usa o updatedAt (reenvio); respondido mantém o createdAt", () => {
+    const c = new Date("2026-12-03T10:00:00Z"), u = new Date("2026-12-04T11:18:00Z");
+    expect(dataDoConvite({ status: "pendente", createdAt: c, updatedAt: u })).toBe(u);
+    expect(dataDoConvite({ status: "aceito", createdAt: c, updatedAt: u })).toBe(c);
   });
 });

@@ -17,6 +17,13 @@ type Linha = { id: string; deId: string; paraId: string; status: string; created
 
 const nada = <T,>(): T[] => [];
 
+/**
+ * Board e sala: convidar de novo a mesma pessoa REAPROVEITA o convite (upsert por quadro/estudo + pessoa), e o
+ * `createdAt` fica o do primeiro. O pendente mostra quando foi (re)enviado, o `updatedAt`; senão um convite de agora
+ * aparecia como "ontem" (achado no teste do #914).
+ */
+export const dataDoConvite = (r: { status: string; createdAt: Date; updatedAt: Date }): Date => (r.status === "pendente" ? r.updatedAt : r.createdAt);
+
 async function pessoas(ids: string[]): Promise<Map<string, PessoaSino>> {
   const uniq = [...new Set(ids.filter((v) => /^[a-f0-9]{24}$/i.test(v)))];
   if (!uniq.length) return new Map();
@@ -73,7 +80,7 @@ async function boards(eu: string): Promise<ConviteBruto[]> {
     if (!q || q.ownerId !== r.deId) return [];
     const recebi = r.paraId === eu;
     return [{
-      origem: "board" as const, id: r.id, status: r.status, criadoEm: r.createdAt, respondidoEm: r.status === "pendente" ? null : r.updatedAt,
+      origem: "board" as const, id: r.id, status: r.status, criadoEm: dataDoConvite(r), respondidoEm: r.status === "pendente" ? null : r.updatedAt,
       direcao: recebi ? "recebido" as const : "enviado" as const,
       pessoa: { id: recebi ? r.deId : r.paraId, nome: "", avatar: null },
       titulo: q.titulo, papel: r.papel, alvoId: q.id,
@@ -96,7 +103,7 @@ async function salas(eu: string): Promise<ConviteBruto[]> {
     if (!e || e.ownerId !== r.deId) return [];
     const recebi = r.paraId === eu;
     return [{
-      origem: "sala" as const, id: r.id, status: r.status, criadoEm: r.createdAt, respondidoEm: r.status === "pendente" ? null : r.updatedAt,
+      origem: "sala" as const, id: r.id, status: r.status, criadoEm: dataDoConvite(r), respondidoEm: r.status === "pendente" ? null : r.updatedAt,
       direcao: recebi ? "recebido" as const : "enviado" as const,
       pessoa: { id: recebi ? r.deId : r.paraId, nome: "", avatar: null },
       titulo: e.titulo, papel: r.papel, alvoId: e.id,
