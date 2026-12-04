@@ -12,7 +12,12 @@ import { useNotificacoes } from "./NotificacoesProvider";
 import ListaNotificacoes from "./ListaNotificacoes";
 import { posicaoAoLado } from "./PopupNotificacoes";
 
-export default function SeloNotificacoes({ children, onVerTodas }: { children: ReactNode; onVerTodas: () => void }) {
+/**
+ * `barraAberta`: com a barra lateral fechada, a caixa tem a largura do ícone (38 px, a mesma do `pill` da página).
+ * Sem isso a caixa fica com a largura da barra aberta (~256 px, escondida): o número ia para baixo do board e o
+ * pop-up abria longe do ícone (achado no teste do #914).
+ */
+export default function SeloNotificacoes({ children, onVerTodas, barraAberta = true }: { children: ReactNode; onVerTodas: () => void; barraAberta?: boolean }) {
   const { contador, registrarAncora, marcarVisto } = useNotificacoes();
   const [aberta, setAberta] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -26,7 +31,7 @@ export default function SeloNotificacoes({ children, onVerTodas }: { children: R
 
   useEffect(() => {
     if (!aberta) return;
-    const medir = () => setPos(posicaoAoLado(caixa.current?.getBoundingClientRect() ?? null, window.innerHeight));
+    const medir = () => setPos(posicaoAoLado(caixa.current?.getBoundingClientRect() ?? null, window.innerHeight, window.innerWidth));
     medir();
     const fora = (e: MouseEvent) => {
       const alvo = e.target as Node;
@@ -47,7 +52,7 @@ export default function SeloNotificacoes({ children, onVerTodas }: { children: R
   };
 
   return (
-    <div ref={caixa} className="relative">
+    <div ref={caixa} data-testid="caixa-selo" className={barraAberta ? "relative" : "relative w-[38px]"}>
       {children}
       {contador > 0 && (
         <button type="button" onClick={(e) => { e.stopPropagation(); alternar(); }} aria-expanded={aberta} aria-haspopup="dialog"

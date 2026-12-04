@@ -12,11 +12,26 @@ import { useNotificacoes } from "./NotificacoesProvider";
 
 type Posicao = { top: number; left: number; seta: boolean } | null;
 
-/** Onde o pop-up fica: ao lado da âncora visível, ou null (canto de cima). Exportada para teste. */
-export function posicaoAoLado(r: { top: number; right: number; width: number; height: number } | null, alturaTela: number): Posicao {
+/** Largura do pop-up e da lista pequena (o maior dos dois) e a folga até a borda da tela. */
+const LARGURA = 340;
+const FOLGA = 12;
+
+/**
+ * Onde o pop-up fica: ao lado da âncora visível, ou null (canto de cima). Exportada para teste.
+ * Âncora fora da tela (no celular a barra lateral fica escondida à esquerda) → null: nunca abre cortado.
+ * Sem espaço à direita da âncora → null também.
+ */
+export function posicaoAoLado(
+  r: { top: number; left?: number; right: number; width: number; height: number } | null,
+  alturaTela: number,
+  larguraTela: number = Number.POSITIVE_INFINITY,
+): Posicao {
   if (!r || r.width <= 0 || r.height <= 0) return null;
-  const top = Math.max(12, Math.min(r.top + r.height / 2 - 34, alturaTela - 180));
-  return { top, left: r.right + 14, seta: true };
+  if (r.right <= 0 || (r.left ?? r.right - r.width) >= larguraTela) return null;
+  const left = r.right + 14;
+  if (left + LARGURA + FOLGA > larguraTela) return null;
+  const top = Math.max(FOLGA, Math.min(r.top + r.height / 2 - 34, alturaTela - 180));
+  return { top, left, seta: true };
 }
 
 export default function PopupNotificacoes() {
@@ -25,7 +40,7 @@ export default function PopupNotificacoes() {
 
   useLayoutEffect(() => {
     if (!n) return;
-    const medir = () => setPos(posicaoAoLado(ancora?.isConnected ? ancora.getBoundingClientRect() : null, window.innerHeight));
+    const medir = () => setPos(posicaoAoLado(ancora?.isConnected ? ancora.getBoundingClientRect() : null, window.innerHeight, window.innerWidth));
     medir();
     window.addEventListener("resize", medir);
     window.addEventListener("scroll", medir, true);
