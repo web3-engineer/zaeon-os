@@ -102,14 +102,14 @@ Implementado com o Antigravity (grupos 2 e 3) e conferido no Claude Code; o grup
 | Testes automáticos | ✅ 03/12: 25 novos (9 + 5 + 4 + 2 + 3 + 2); área 26 arquivos, 155 testes |
 | Suíte inteira | ✅ 03/12: só as 67 falhas do Windows que o `main` já tem |
 | Prévia (Antigravity) | ⚠️ 03/12: o `next build` passou, mas a prévia local não tem login (sem `.env.local` nem banco). Os itens foram conferidos no código compilado e nos testes; o teste na tela fica para produção |
-| 1. Resposta certeira responde | ❌ 03/12, produção (computador): `502` em 20,5 s com "A Resposta certeira não respondeu agora — tente de novo." (sem etapa) → correção acima; testar de novo depois do deploy ⏳ |
-| 2. Erro com a etapa | ⚠️ 03/12, produção: não fala mais em "percursor" ✅, mas veio sem etapa (o erro era depois da IA) → etapas "montar" e "salvar" na correção; testar de novo ⏳ |
+| 1. Resposta certeira responde | ❌ 03/12, produção (computador): `502` em 20,5 s com "A Resposta certeira não respondeu agora — tente de novo." (sem etapa) → correção acima. ✅ 03/12, depois do deploy do #913: 3 cards de Confirmação (C-01 a C-03), cada um com o artigo no OpenAlex. Para melhorar depois: as fontes eram apostilas de curso, e o título dos cards descreve o texto em vez de responder |
+| 2. Erro com a etapa | ⚠️ 03/12, produção: não fala mais em "percursor" ✅, mas veio sem etapa (o erro era depois da IA) → etapas "montar" e "salvar" na correção. Depois do deploy a Resposta certeira não falhou mais, então o erro não dá para forçar em produção; coberto pelos testes automáticos ✅ |
 | 3. Caixa de erro legível | ✅ 03/12, produção (computador): a frase inteira em cima, "Tentar de novo" e "✕" embaixo, à direita |
-| 4. "Pessoas" para o leitor | ⏳ |
-| 5. "Pessoas" na frente da legenda | ⏳ |
-| 6. Card em edição | ⏳ |
-| 7. Passos gerados | ⏳ |
-| 8. Legenda | ⏳ |
-| 9. "Montando…" | ⏳ |
-| 10. Botão na skin | ⏳ |
-| 11. Celular | ⏳ |
+| 4. "Pessoas" para o leitor | ✅ 03/12, produção, 2ª conta como "Pode ver" ("Só leitura" na barra): a janela inteira no computador (352 a 736 px de 1366) e no celular (15 a 360 px de 375) |
+| 5. "Pessoas" na frente da legenda | ✅ 03/12, produção: a janela fica na frente da legenda |
+| 6. Card em edição | ✅ 03/12, produção: o card em edição fica por cima, e "Concluir edição" aparece inteiro. ⚠️ Achado: editar um card perto da parte de baixo rola a área do board 243 px, e a barra de cima some sem jeito de voltar (vai para o card do board compartilhado, item 5b) |
+| 7. Passos gerados | ✅ 03/12, produção: com a Pergunta à esquerda do Estudo, "Gerar percurso" criou 7 passos, nenhum em cima da Pergunta (cards de teste apagados depois) |
+| 8. Legenda | ✅ 03/12, produção: começa fechada e abre e fecha pelo "?"; depois de "Ver tudo", nenhum card fica embaixo do zoom. Obs.: num board de 34 cards o "Ver tudo" cai para 13% |
+| 9. "Montando…" | ✅ 03/12, produção, conta sem blueprint: "Montando…" na Sala uns 7 s depois de pedir no chat; o blueprint chegou em uns 10 s e abriu sozinho, sem recarregar |
+| 10. Botão na skin | ✅ 03/12, produção: cartolina (papel e tinta marrom) e barbie (vidro branco, texto rosa-escuro); voltou para blueprint depois |
+| 11. Celular | ✅ 03/12, produção (375 px): "Abrir board compartilhado" à esquerda, acima do zoom; o − e o + clicam (nada por cima deles). ⚠️ Achado: ao abrir "Pessoas", a área do board rola 51 px para o lado e corta a esquerda (mesmo defeito do item 6) |
