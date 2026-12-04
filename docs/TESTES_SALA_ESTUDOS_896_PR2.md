@@ -76,14 +76,14 @@ Precisa da flag `ESTUDO_ARTEFATO` ligada. Com ela, abra um estudo na Sala de Est
 | Teste | Resultado |
 |---|---|
 | Testes automáticos da sala | ✅ 30/11: 96/96 em `components/estudo/` |
-| 01. Mover para… | ⏳ |
-| 02 e 04. Contraste e letras | ⏳ |
-| 03. Toque no celular | ⏳ |
-| 05. Desfazer (arquivo e pessoa) | ⏳ |
-| 06. Abrir a conversa | ⏳ |
-| 07. Mudança de outra pessoa | ⏳ |
-| 08. Progresso com muitas lições | ⏳ |
-| 09. Título longo | ⏳ |
-| 10. Convite | ⏳ |
-| 11. Abas pelo teclado | ⏳ |
-| 12. Apagar o estudo | ⏳ |
+| 01. Mover para… | ⏳ precisa de um arquivo numa lição. 03/12, produção (375 px): no celular a dica de arrastar não aparece ✅ |
+| 02 e 04. Contraste e letras | ✅ 03/12, produção (375 px): a menor letra do estudo é 13 px ("0 de 0 lições revisadas", abas); nada miúdo |
+| 03. Toque no celular | ✅ 03/12, produção (375 px): setinha, linha do módulo e "…" com 40 px de altura. Obs.: "Mostrar a árvore" e "+ Novo módulo" ficam com 28 px |
+| 05. Desfazer (arquivo e pessoa) | ⏳ precisa de um arquivo e de um membro que já aceitou |
+| 06. Abrir a conversa | ✅ 03/12, produção (computador e celular): ao fechar a conversa aparece "Abrir a conversa" no meio, e o botão reabre |
+| 07. Mudança de outra pessoa | ⏳ precisa de um arquivo e de duas contas no estudo |
+| 08. Progresso com muitas lições | ⏳ precisa de mais de 12 lições |
+| 09. Título longo | ✅ 03/12, produção: nome de 84 letras numa linha no computador; no celular, 2 linhas com "…", e o toque mostra o nome inteiro |
+| 10. Convite | ✅ 03/12, produção: a busca mostra a foto e o papel já vem "Leitor"; o convite sai com "Convite enviado" |
+| 11. Abas pelo teclado | ⏳ precisa de dois arquivos abertos |
+| 12. Apagar o estudo | ⚠️ 03/12, produção: "Apagar o estudo" pede confirmação com o nome e "os arquivos do Studio e os trabalhos não são apagados"; Cancelar mantém o estudo ✅. A lista de quem perde o acesso não apareceu porque a convidada ainda não tinha aceitado; testar de novo com um membro |
