@@ -54,14 +54,18 @@ Precisa de duas contas e da flag `ESTUDO_ARTEFATO` (já ligada).
 
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
-| 1 | Com a 2ª conta, convide a 1ª para um estudo (Leitor) | — | |
-| 2 | Na 1ª, no computador, com a barra lateral **fechada**, espere até 1 min no Laboratório | O pop-up abre colado no ícone Perfil, com a setinha apontando para ele | |
-| 3 | "Ver depois" | O número aparece no ícone Perfil, com a barra fechada | |
-| 4 | Abra a barra lateral | O número fica no fim da linha "Perfil", como antes | |
-| 5 | O texto do convite | "… para o estudo “…” · como leitor" e a hora de agora (não "ontem"), mesmo se já houve convite antes | |
-| 6 | Vá ao Perfil e clique em "Aceitar e abrir" na lista | A página vai para a Sala de Estudos, com o estudo aberto | |
-| 7 | Celular (iPhone SE): mande outro convite | O pop-up abre inteiro no canto de cima, com os três botões visíveis | |
-| 8 | Convite de board | Continua "· pode ver / · pode editar" | |
+| 1 | Com a 2ª conta, convide a 1ª para um estudo (Leitor) | — | ✅ 04/12: a conta fake convidou a GIULIA para “biologia vegetal” |
+| 2 | Na 1ª, no computador, com a barra lateral **fechada**, espere até 1 min no Laboratório | O pop-up abre colado no ícone Perfil, com a setinha apontando para ele | ✅ 04/12. Achado: não acompanha a barra ao abrir e fechar (item 3 do card do Perfil) |
+| 3 | "Ver depois" | O número aparece no ícone Perfil, com a barra fechada | ✅ 04/12 |
+| 4 | Abra a barra lateral | O número fica no fim da linha "Perfil", como antes | ✅ 05/12 (e o ⇄ leva o número junto para a direita) |
+| 5 | O texto do convite | "… para o estudo “…” · como leitor" e a hora de agora (não "ontem"), mesmo se já houve convite antes | ✅ “como leitor”. Reenvio: ✅ 05/12, “há 12 h” (ver abaixo) |
+| 6 | Vá ao Perfil e clique em "Aceitar e abrir" na lista | A página vai para a Sala de Estudos, com o estudo aberto | ✅ 05/12: abriu “biologia vegetal” na Sala, “Só leitura”, e o número caiu de 2 para 1 |
+| 7 | Celular (iPhone SE): mande outro convite | O pop-up abre inteiro no canto de cima, com os três botões visíveis | ✅ 05/12, no Android da Giulia (convite de amizade pendente): pop-up inteiro no alto, Aceitar, Recusar e Ver depois visíveis, número 1 no Perfil da barra de baixo |
+| 8 | Convite de board | Continua "· pode ver / · pode editar" | Coberto pelo teste automático (`central.test.ts`). Em produção não deu: as duas contas já estão uma no board da outra desde o #909, e não há botão de remover pessoa do board |
+
+**Hora do reenvio (passo 5):** ✅ 05/12. Na madrugada de 05/12, a conta fake tirou a GIULIA da “biologia vegetal” (Remover do Compartilhar) e convidou de novo como Leitor. O convite é o mesmo de 04/12 (upsert). Às 12:51, o Perfil da GIULIA mostrou “há 12 h”, a hora do reenvio, e não “ontem”, a data do primeiro convite. Também coberto pelo teste automático (`server.test.ts`, `dataDoConvite`).
+
+**Visto no teste:** quem convida já recebe o aviso "GIULIA entrou no estudo …" quando o convite é aceito.
 
 ## Resultado dos testes
 
