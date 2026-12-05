@@ -2233,12 +2233,12 @@ model TesteSala {
   nodeId        String
   tipo          String // individual | coletivo
   participantes String[] // userIds (individual = 1)
-  status        String // aguardando | em_andamento | aprovado | reprovado | expirado | cancelado
+  status        String // aguardando | em_andamento | aprovado | reprovado (individual) | encerrado (coletivo) | expirado | cancelado
   prontos       String[]  @default([]) // coletivo: quem já disse "pronto"
   perguntas     Json // [{ texto, paraId }]
-  respostas     Json // string[]
-  notas         Json // number[] (0..2)
-  comentarios   Json // string[]
+  respostas     String[]  @default([])
+  notas         Int[]     @default([]) // 0..2 por resposta; gravação condicional (notas: { equals })
+  comentarios   String[]  @default([])
   resultado     Json? // coletivo: { [userId]: { soma, aprovado } }
   createdAt     DateTime  @default(now())
   encerradoEm   DateTime?
