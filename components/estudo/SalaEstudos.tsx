@@ -26,6 +26,7 @@ import { agruparPorDia } from "@/lib/chat/threads";
 import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
+import ListaColetivos from "@/components/coletivo/ListaColetivos";
 import { C, CSS, LETRA } from "./estilo";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string };
@@ -316,6 +317,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
           })}
         </div>
       ))}
+
+      <ListaColetivos naSidebar={naSidebar} cores={{ tinta, suave, destaque: naSidebar ? tinta : C.traco, erro: C.coral }} />
 
       {temAntigos && (
         <button type="button" onClick={onAntigos} className="z-foco mt-2 flex w-full items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-left text-[12.5px]" style={{ color: suave }}>
