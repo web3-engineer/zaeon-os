@@ -55,6 +55,10 @@ export function useAuraChat(o: {
   /** L0 vazio (a conversa começou em outro lugar: o chat principal, outro aparelho): de onde vem a conversa do servidor.
    *  Só entra se a conversa ainda estiver vazia quando chegar (nada que a pessoa já mandou é apagado). */
   hidratar?: () => Promise<MsgAura[]>;
+  /** estudo coletivo: o tema em foco na árvore (skillTopic/skillNodeId) etc. ESPALHADO sobre o padrão (não substitui o escopo) */
+  agentContext?: Record<string, unknown>;
+  /** estudo coletivo: o recado do cliente pro turno (os temas liberados; não adiantar o que está escondido) */
+  systemContext?: string;
 }) {
   const surface = o.surface ?? "estudos";
   const armazem = () => o.armazem ?? localStorage;
@@ -147,7 +151,8 @@ export function useAuraChat(o: {
         // os dois chamam a mesma função. Mesma chave, mesma leitura no envio.
         agente: agenteDoChatSalvo(),
         surface: surface === "pesquisa" ? "pesquisa" : undefined,
-        agentContext: { activeTab: surface === "pesquisa" ? "pesquisa" : "sala-de-estudos", cartolinaScopeId: o.scopeId, cartolinaMsgId: asstId },
+        agentContext: { ...(o.agentContext ?? {}), activeTab: surface === "pesquisa" ? "pesquisa" : "sala-de-estudos", cartolinaScopeId: o.scopeId, cartolinaMsgId: asstId },
+        ...(o.systemContext ? { systemContext: o.systemContext } : {}),
       }, {
         onTurnId: (t) => { vivos.current.add(t); turnoVivo = t; patch(asstId, { turnId: t, pendente: true }); },
         onFase: (rotulo) => patch(asstId, { fase: rotulo }),
@@ -159,7 +164,9 @@ export function useAuraChat(o: {
       if (turnoVivo) vivos.current.delete(turnoVivo);
       setEnviando(false);
     }
-  }, [enviando, surface, o.scopeId, patch, finalizar, setMensagens]);
+  // as opções do coletivo mudam com o tema em foco: o envio lê o valor ATUAL (o.agentContext/o.systemContext)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enviando, surface, o.scopeId, patch, finalizar, setMensagens, o.systemContext, JSON.stringify(o.agentContext ?? null)]);
 
   const limpar = useCallback(() => { setEstado({ chave, msgs: [] }); try { armazem().removeItem(chave); } catch { /* ignore */ } }, [chave]);
 
