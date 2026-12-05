@@ -12,6 +12,9 @@ vi.mock("./useBoardEstudos", () => ({ useBoardEstudos: () => ({ board: { id: "bo
 import BoardEstudos from "./BoardEstudos";
 afterEach(() => { cleanup(); mocks.mudar.mockClear(); mocks.gerar.mockReset(); mocks.cards = []; mocks.papel = "dono"; vi.useRealTimers(); vi.restoreAllMocks(); });
 
+/** #919 item 2: "+ Criar" abre a lista (Estudo, Nota, Pergunta) */
+const criarNoBoard = (nome: string) => { fireEvent.click(screen.getByRole("button", { name: "Criar" })); fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${nome}`) })); };
+
 const nota = (id: string, extra: Record<string, unknown> = {}) => ({ id, tipo: "nota", x: 100, y: 200, w: 260, titulo: `Nota ${id}`, ...extra });
 
 describe("01. número do card fixo", () => {
@@ -29,7 +32,7 @@ describe("01. número do card fixo", () => {
   it("o card novo já sai com o próximo número do tipo", () => {
     mocks.cards = [nota("a", { num: 3 })];
     render(<BoardEstudos />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
+    criarNoBoard("Nota");
     expect(mocks.mudar).toHaveBeenCalledWith([expect.objectContaining({ tipo: "nota", num: 4 })]);
   });
 });
@@ -51,11 +54,11 @@ describe("02. card novo sem empilhar", () => {
   it("dois cliques em Nota não põem o segundo card em cima do primeiro", () => {
     mocks.cards = [];
     const { rerender } = render(<BoardEstudos />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
+    criarNoBoard("Nota");
     const primeiro = mocks.mudar.mock.calls[0]![0][0];
     mocks.cards = [primeiro];
     rerender(<BoardEstudos />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
+    criarNoBoard("Nota");
     const segundo = mocks.mudar.mock.calls[mocks.mudar.mock.calls.length - 1]![0][0];
     // os RETÂNGULOS não se encostam (revisão do #903: um deslocamento de 1 px passaria no teste antigo)
     const sobrepoe = segundo.x < primeiro.x + primeiro.w && primeiro.x < segundo.x + segundo.w && segundo.y < primeiro.y + 150 && primeiro.y < segundo.y + 150;
@@ -144,6 +147,10 @@ describe("10. Pergunta com Resposta certeira", () => {
     render(<BoardEstudos />);
     const resposta = screen.getByRole("button", { name: /Resposta certeira/ });
     expect(resposta.hasAttribute("data-principal")).toBe(true);
+    // #919 item 4: as ramificações ficam no "⋯ Mais" do card selecionado
+    expect(screen.queryByRole("button", { name: /\+ Especulação/ })).toBeNull();
+    fireEvent.focus(document.querySelector("[data-card=\"q1\"]")!);
+    fireEvent.click(screen.getByRole("button", { name: /Mais/ }));
     expect(screen.getByRole("button", { name: /\+ Especulação/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /\+ Nota/ })).toBeTruthy();
     fireEvent.click(resposta);

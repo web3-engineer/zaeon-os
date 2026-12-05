@@ -11,10 +11,13 @@ vi.mock("./useBoardEstudos", () => ({ useBoardEstudos: () => ({ board: { id: "bo
 import BoardEstudos, { DESFAZER_MS } from "./BoardEstudos";
 afterEach(() => { cleanup(); mocks.mudar.mockClear(); mocks.cards = []; mocks.papel = "dono"; vi.unstubAllGlobals(); });
 
+/** #919 item 2: "+ Criar" abre a lista (Estudo, Nota, Pergunta) */
+const criarNoBoard = (nome: string) => { fireEvent.click(screen.getByRole("button", { name: "Criar" })); fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${nome}`) })); };
+
 describe("quadro de estudos", () => {
   it("permite criar uma nota pela barra do quadro", () => {
     render(<BoardEstudos />);
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar nota" }));
+    criarNoBoard("Nota");
     expect(mocks.mudar).toHaveBeenCalledWith([expect.objectContaining({ tipo: "nota" })]);
   });
   it("salva a nova posição ao soltar um card arrastado", () => {
@@ -26,7 +29,8 @@ describe("quadro de estudos", () => {
     fireEvent.pointerDown(cabecalho, { button: 0, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(quadro, { clientX: 155, clientY: 155 });
     fireEvent.pointerUp(quadro, { clientX: 155, clientY: 155 });
-    expect(mocks.mudar).toHaveBeenCalledWith([expect.objectContaining({ id: "nota-1", x: 200, y: 300 })]);
+    // #919 item 5: o board abre a 80% (era 55%), então 55 px de arrasto = 55 / 0,8 ≈ 69 no board
+    expect(mocks.mudar).toHaveBeenCalledWith([expect.objectContaining({ id: "nota-1", x: 169, y: 269 })]);
   });
   it("mantém os cards somente para leitura quando a pessoa é leitora", () => {
     mocks.papel = "leitor";
@@ -34,7 +38,7 @@ describe("quadro de estudos", () => {
     render(<BoardEstudos />);
     expect(screen.queryByRole("button", { name: "Editar card" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Apagar card" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Adicionar nota" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Criar" })).toBeNull();
     fireEvent.doubleClick(screen.getByText("Conteúdo"));
     expect(screen.queryByPlaceholderText("título")).toBeNull();
     expect(mocks.mudar).not.toHaveBeenCalled();
@@ -119,12 +123,12 @@ describe("quadro de estudos", () => {
       expect(mocks.mudar).toHaveBeenCalledWith([], ["nota-1"]);
     } finally { vi.useRealTimers(); }
   });
-  it("estudo vazio mostra o próximo passo em vez de zeros, e um único botão principal (#896)", () => {
+  it("estudo vazio mostra os passos do guia em vez de zeros, e um único botão principal (#896, #919 item 7)", () => {
     mocks.cards = [{ id: "estudo-1", tipo: "estudo", x: 100, y: 100, w: 360, titulo: "MBA" }];
     const { container } = render(<BoardEstudos />);
     expect(screen.queryByText("PROFUNDIDADE")).toBeNull();
     expect(screen.queryByText(/0 confirmações/)).toBeNull();
-    expect(screen.getByText(/Comece por “Gerar percurso”/)).toBeTruthy();
+    expect([...container.querySelectorAll("[data-passo]")].map((p) => [p.getAttribute("data-passo"), p.hasAttribute("data-feito")])).toEqual([["tema", true], ["percurso", false], ["resposta", false]]);
     const principais = container.querySelectorAll("[data-principal]");
     expect(principais).toHaveLength(1);
     expect(principais[0]!.textContent).toContain("Gerar percurso");

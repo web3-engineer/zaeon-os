@@ -216,10 +216,28 @@ export function lugarLivre(cards: readonly CardEstudo[], x: number, y: number, t
 /** um id novo de card */
 export const novoIdCard = (tipo: TipoCard) => `${tipo}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-/** o board de quem chega pela 1ª vez: um card de ESTUDO de exemplo, e uma nota explicando */
+/** o título que o card de estudo traz antes de a pessoa escrever o tema (o do board novo e o do "+ Criar") */
+export const TITULOS_PADRAO_ESTUDO: readonly string[] = ["Qual é o seu estudo?", "Novo estudo"];
+
+/** o board de quem chega pela 1ª vez (#919 item 7): UM card de estudo; os 3 passos do guia aparecem dentro dele
+ *  (passosDoGuia) e ganham ✓ conforme a pessoa faz. Antes eram 2 cards de texto longo. */
 export function boardInicial(autor: string): CardEstudo[] {
-  return [
-    { id: "estudo-inicial", tipo: "estudo", x: 640, y: 120, w: LARGURA.estudo, autor, titulo: "Qual é o seu estudo?", corpo: "Escreva aqui o tema ou o problema. Dentro deste card você gera o PERCURSO e a RESPOSTA CERTEIRA — cada uma vira uma ramificação à esquerda." },
-    { id: "nota-inicial", tipo: "nota", x: 640, y: 420, w: LARGURA.nota, autor, titulo: "Como funciona", corpo: "Confirmações (checadas na literatura) ficam em cards cheios; especulações, em cards menores e tracejados. Arraste, cole, convide alguém pro board." },
-  ];
+  return [{ id: "estudo-inicial", tipo: "estudo", x: 640, y: 120, w: LARGURA.estudo, autor, titulo: TITULOS_PADRAO_ESTUDO[0] }];
+}
+
+/** os títulos que a resposta certeira dá às especulações que ELA cria (lib/estudos/harness: cardsDaResposta) */
+const ESPECULACOES_DA_RESPOSTA = new Set(["Citações não conferidas", "Sem fonte acadêmica indexada", "Lacuna aberta"]);
+
+/** #919 item 7: os 3 passos do guia de um card de estudo — escreveu o tema, gerou o percurso, pediu a resposta certeira */
+export function passosDoGuia(cards: readonly CardEstudo[], estudoId: string): { tema: boolean; percurso: boolean; resposta: boolean; feitos: boolean } {
+  const estudo = cards.find((c) => c.id === estudoId);
+  const titulo = estudo?.titulo?.trim() ?? "";
+  const tema = !!titulo && !TITULOS_PADRAO_ESTUDO.includes(titulo);
+  const ramo: CardEstudo[] = []; const fila = [estudoId], vistos = new Set<string>();
+  while (fila.length) { const id = fila.shift()!; if (vistos.has(id)) continue; vistos.add(id); for (const f of filhosDe(cards, id)) { ramo.push(f); fila.push(f.id); } }
+  const percurso = ramo.some((c) => c.tipo === "percurso");
+  // uma especulação feita à mão não conta: só o que a resposta certeira cria (confirmação, ou especulação com os
+  // artigos lidos ou com um dos títulos dela)
+  const resposta = ramo.some((c) => c.tipo === "confirmacao" || (c.tipo === "especulacao" && (!!c.lidos?.length || ESPECULACOES_DA_RESPOSTA.has(c.titulo ?? ""))));
+  return { tema, percurso, resposta, feitos: tema && percurso && resposta };
 }
