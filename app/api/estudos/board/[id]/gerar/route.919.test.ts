@@ -56,6 +56,23 @@ describe("rota gerar em partes (#919 PR 2)", () => {
     expect(l).toHaveLength(5);
   });
 
+  it("a 1ª etapa chega ANTES de a Resposta certeira terminar (não fica tudo guardado para o fim)", async () => {
+    let terminar!: () => void;
+    m.respostaCerteira.mockImplementation(async (_t: string, avisar: (p: Progresso) => void) => {
+      avisar({ etapa: "planejar" });
+      await new Promise<void>((ok) => { terminar = ok; });
+      return RESPOSTA;
+    });
+    const r = await pedir("application/x-ndjson");
+    const leitor = r.body!.getReader();
+    const { value } = await leitor.read();
+    expect(JSON.parse(new TextDecoder().decode(value).trim())).toEqual({ tipo: "etapa", etapa: "planejar" });
+    terminar();
+    let resto = "";
+    for (;;) { const x = await leitor.read(); if (x.done) break; resto += new TextDecoder().decode(x.value); }
+    expect(resto).toContain('"tipo":"fim"');
+  });
+
   it("erro numa etapa: a última linha é o erro com o NOME da etapa (nunca o detalhe interno)", async () => {
     m.respostaCerteira.mockImplementation(async (_t: string, avisar: (p: Progresso) => void) => {
       avisar({ etapa: "planejar" });

@@ -46,9 +46,10 @@ describe("as etapas de verdade da Resposta certeira (itens 9 e 14)", () => {
     const vistas: string[] = [];
     m.planQuery.mockImplementation(async () => { vistas.push("planQuery rodou"); return { queries: ["x"] }; });
     m.retrievePapers.mockImplementation(async () => { vistas.push("busca rodou"); return { papers: [artigo("a")] }; });
+    m.resolveFullText.mockImplementation(async (p: unknown) => { vistas.push("artigo aberto"); return p; });
     m.synthesize.mockImplementation(async () => { vistas.push("síntese rodou"); return { answer: RESPOSTA, evidence: [{ paperId: "a", claim: "c", quote: "texto" }], gaps: { rqCards: [] } }; });
     await respostaCerteira("tema de teste", (p) => vistas.push(p.etapa));
-    expect(vistas).toEqual(["planejar", "planQuery rodou", "buscar", "busca rodou", "ler", "escrever", "síntese rodou"]);
+    expect(vistas).toEqual(["planejar", "planQuery rodou", "buscar", "busca rodou", "ler", "artigo aberto", "escrever", "síntese rodou"]);
   });
 
   it("busca fora do ar: pula o 'ler' e vai direto para escrever (sem fontes)", async () => {
