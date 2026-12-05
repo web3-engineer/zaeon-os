@@ -58,7 +58,7 @@ export default function SalaColetiva({ sala, api, vivo, conversaTurma, chat, onM
   const individualAberto = sala.tarefas.find((t) => t.tipo === "individual" && t.nodeId === foco?.id);
 
   return (
-    <div className="zc-claro zc-sala h-full min-h-0" style={{ background: P.papel, color: P.tinta, fontFamily: LETRA_P }}>
+    <div className="zc-claro zc-sala min-h-full lg:h-full lg:min-h-0" style={{ background: P.papel, color: P.tinta, fontFamily: LETRA_P }}>
       <style dangerouslySetInnerHTML={{ __html: CSS_COLETIVO }} />
 
       <nav aria-label="Temas" className="min-h-0 overflow-y-auto border-r p-3" style={{ borderColor: P.linha, background: P.mesa }}>

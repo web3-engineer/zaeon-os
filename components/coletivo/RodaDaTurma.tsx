@@ -26,9 +26,9 @@ function AudioRemoto({ stream }: { stream: MediaStream }) {
 
 function Balao({ texto }: { texto: string }) {
   return (
-    <div role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-max max-w-[220px] -translate-x-1/2 rounded-[14px] border px-2.5 py-1.5 text-[12.5px] leading-snug shadow-sm"
+    <div role="status" className="absolute bottom-full left-1/2 z-10 mb-2 w-max max-w-[164px] -translate-x-1/2 rounded-[14px] border px-2.5 py-1.5 text-[12.5px] leading-snug shadow-sm"
       style={{ background: P.papel, borderColor: P.linha, color: P.tinta }}>
-      {texto}
+      <span className="line-clamp-3">{texto}</span>
       <span aria-hidden className="absolute left-1/2 top-full -mt-px h-2 w-2 -translate-x-1/2 rotate-45 border-b border-r" style={{ background: P.papel, borderColor: P.linha }} />
     </div>
   );
@@ -36,7 +36,7 @@ function Balao({ texto }: { texto: string }) {
 
 function Rosto({ nome, avatar, aceso, balao, naVoz, mic, eu }: { nome: string; avatar: string | null; aceso: boolean; balao?: string; naVoz: boolean; mic: boolean; eu: boolean }) {
   return (
-    <li className="relative flex w-[72px] flex-none flex-col items-center pt-1" aria-label={`${nome}${eu ? " (você)" : ""}: ${aceso ? "na sala" : "fora da sala"}${naVoz ? ", no áudio" : ""}${mic ? ", microfone aberto" : ""}`}>
+    <li className={`relative flex ${balao ? "w-[172px]" : "w-[72px]"} flex-none flex-col items-center pt-1`} aria-label={`${nome}${eu ? " (você)" : ""}: ${aceso ? "na sala" : "fora da sala"}${naVoz ? ", no áudio" : ""}${mic ? ", microfone aberto" : ""}`}>
       {balao && <Balao texto={balao} />}
       <span className={`relative flex h-11 w-11 items-center justify-center rounded-full text-[14px] font-semibold ${mic ? "zc-falando" : ""}`}
         style={{ background: aceso ? "#e8eefc" : "#eeece7", color: aceso ? P.caneta : P.suave, opacity: aceso ? 1 : 0.55, boxShadow: mic ? `0 0 0 3px ${P.verde}` : undefined }}>
@@ -70,7 +70,7 @@ export default function RodaDaTurma({ turma, euId, vivo }: { turma: (PessoaDTO &
 
   return (
     <section aria-label="Roda da turma" className="flex-none border-b px-3 pb-2 pt-1" style={{ borderColor: P.linha, background: P.papel }}>
-      <ul className="flex items-end gap-1 overflow-x-auto pb-1 pt-14">
+      <ul className="flex items-end gap-1 overflow-x-auto pb-1 pt-20">
         {turma.map((p) => (
           <Rosto
             key={p.id} nome={p.nome} avatar={p.avatar} eu={p.id === euId}
