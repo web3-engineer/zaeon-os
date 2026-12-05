@@ -11,6 +11,8 @@ import ThemeToggle from "@/components/sub/ThemeToggle";
 import ConfigMenu from "@/components/sub/ConfigMenu";
 import { ehRotaImersiva } from "@/lib/ui/loungeHub";
 import { musica } from "@/lib/audio/musica";
+import { useNotificacoes } from "@/components/notificacoes/NotificacoesProvider";
+import { numeroNoLinkLab, textoDoSelo } from "@/lib/notificacoes/central";
 import "../../src/i18n";
 
 const TRACKS = [
@@ -151,6 +153,10 @@ export const Navbar = () => {
     { id: "marketplace", href: ROTA_MARKETPLACE, rotulo: t("siteNav.market") },
     { id: "news", href: "/news", rotulo: t("siteNav.news") },
   ];
+  // #917: fora do Laboratório o pop-up de notificação não abre (cobria o título da landing); fica um número no link
+  // LABORATÓRIO, e o pop-up abre colado no ícone Perfil quando a pessoa entra. No Laboratório o número já está no Perfil.
+  const { contador: notificacoes } = useNotificacoes();
+  const numeroNoLab = numeroNoLinkLab(notificacoes, pathname);
   const getLinkClassName = (item: ItemMenu) => {
     const active = ativo === item;
     return `transition-all uppercase tracking-[0.2em] text-[10px] font-black ${active ? "text-cyan-500 scale-110" : "text-foreground/50 hover:text-cyan-400"}`;
@@ -184,12 +190,16 @@ export const Navbar = () => {
 
           <nav aria-label={t("siteNav.site")} className="hidden lg:flex items-center gap-7">
             {itens.map(({ id, href, rotulo, aoClicar }) => (
-              <Link key={id} href={href} onClick={aoClicar} className={getLinkClassName(id)} aria-current={ativo === id ? "page" : undefined}>{rotulo}</Link>
+              <Link key={id} href={href} onClick={aoClicar} className={`${getLinkClassName(id)} ${id === "laboratorio" && numeroNoLab ? "relative" : ""}`} aria-current={ativo === id ? "page" : undefined}
+                aria-label={id === "laboratorio" && numeroNoLab ? `${rotulo} (${numeroNoLab} notificações novas)` : undefined}>
+                {rotulo}
+                {id === "laboratorio" && numeroNoLab > 0 && <NumeroNotificacoes n={numeroNoLab} className="absolute -right-4 -top-2.5" />}
+              </Link>
             ))}
           </nav>
 
           <div className="flex items-center gap-1.5">
-            <MenuLinks atual={ativo ? HREF_DO_ITEM[ativo] : null} itens={itens} />
+            <MenuLinks atual={ativo ? HREF_DO_ITEM[ativo] : null} itens={itens} numeroNoLab={numeroNoLab} />
             <ThemeToggle />
             {/* engrenagem: voz, idioma, convite, Modo CEO (founder), sair — as opções do menu principal */}
             <ConfigMenu />
@@ -199,8 +209,17 @@ export const Navbar = () => {
     </div>
   );
 };
+/** #917: o número de notificações novas no link LABORATÓRIO (o mesmo azul do selo do Perfil) */
+function NumeroNotificacoes({ n, className = "" }: { n: number; className?: string }) {
+  return (
+    <span aria-hidden data-testid="numero-lab" className={`min-w-[16px] h-[16px] px-1 grid place-items-center rounded-full bg-blue-600 text-[9px] font-bold leading-none tracking-normal text-white normal-case ${className}`}>
+      {textoDoSelo(n)}
+    </span>
+  );
+}
+
 /** #713: os links do topo no celular (abaixo de lg a barra não tem espaço pra eles) */
-function MenuLinks({ itens, atual }: { itens: { href: string; rotulo: string; aoClicar?: () => void }[]; atual: string | null }) {
+function MenuLinks({ itens, atual, numeroNoLab = 0 }: { itens: { href: string; rotulo: string; aoClicar?: () => void }[]; atual: string | null; numeroNoLab?: number }) {
   const [aberto, setAberto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
@@ -216,8 +235,9 @@ function MenuLinks({ itens, atual }: { itens: { href: string; rotulo: string; ao
   return (
     <div ref={raiz} className="relative lg:hidden">
       <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} aria-controls="menu-links-site" aria-label={t(aberto ? "siteNav.close" : "siteNav.open")}
-        className="w-11 h-11 rounded-full flex items-center justify-center text-[20px] leading-none text-slate-700 dark:text-white/85 hover:bg-slate-900/5 dark:hover:bg-white/10">
+        className="relative w-11 h-11 rounded-full flex items-center justify-center text-[20px] leading-none text-slate-700 dark:text-white/85 hover:bg-slate-900/5 dark:hover:bg-white/10">
         ☰
+        {numeroNoLab > 0 && !aberto && <NumeroNotificacoes n={numeroNoLab} className="absolute right-0.5 top-0.5" />}
       </button>
       {aberto && (
         <nav id="menu-links-site" aria-label={t("siteNav.site")}
@@ -226,6 +246,7 @@ function MenuLinks({ itens, atual }: { itens: { href: string; rotulo: string; ao
             <Link key={i.href} href={i.href} onClick={() => { i.aoClicar?.(); setAberto(false); }} aria-current={atual === i.href ? "page" : undefined}
               className="flex min-h-[44px] items-center px-4 text-[14px] font-semibold text-slate-700 dark:text-white/85 hover:bg-slate-900/5 dark:hover:bg-white/10 aria-[current=page]:text-cyan-600 dark:aria-[current=page]:text-cyan-300">
               {i.rotulo}
+              {i.href === "/research-lab" && numeroNoLab > 0 && <NumeroNotificacoes n={numeroNoLab} className="ml-2" />}
             </Link>
           ))}
         </nav>
