@@ -196,6 +196,7 @@ services:
       ESTUDO_GATEKEEPER: ${ESTUDO_GATEKEEPER:-0}
       AURA_ECONOMY: ${AURA_ECONOMY:-0}
       ESTUDO_ARTEFATO: ${ESTUDO_ARTEFATO:-0}
+      ESTUDO_COLETIVO: ${ESTUDO_COLETIVO:-0}
       CEREBRO_BG: "0"       # "1" SÓ com o worker de pé (profile worker): o job do cérebro vai pra fila "cerebro". 0 = gera inline no web.
       # Gateway de LLM (PR-G1): vazio = Vertex direto (byte a byte como hoje). "http://litellm:4000" só com
       # `--profile gateway` de pé. Só o turno do canal opta; pesquisa/estudos/mentores seguem no Vertex.
@@ -332,6 +333,7 @@ services:
       ESTUDO_GATEKEEPER: ${ESTUDO_GATEKEEPER:-0}
       AURA_ECONOMY: ${AURA_ECONOMY:-0}
       ESTUDO_ARTEFATO: ${ESTUDO_ARTEFATO:-0}
+      ESTUDO_COLETIVO: ${ESTUDO_COLETIVO:-0}
       GATEWAY_URL: ${GATEWAY_URL:-}
       NEXTAUTH_URL: ${APP_URL:-https://75-119-140-97.sslip.io}
       # Os de CONSUMIR vivem AQUI, onde consumir é o trabalho do container. `SCHOLAR_WORKER` não

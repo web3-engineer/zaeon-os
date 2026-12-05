@@ -11,6 +11,9 @@ describe("loungeHub", () => {
     expect(ehRotaImersiva("/anatomia/osso")).toBe(true);
     expect(ehRotaImersiva("/anatomias")).toBe(false);
     expect(ehRotaImersiva("/anatomia-3d")).toBe(false);
+    // a sala do estudo coletivo também (e "/coletivos" não)
+    expect(ehRotaImersiva("/coletivo/abc")).toBe(true);
+    expect(ehRotaImersiva("/coletivos")).toBe(false);
     expect(ehRotaImersiva("/")).toBe(false);
     expect(ehRotaImersiva(null)).toBe(false);
   });
