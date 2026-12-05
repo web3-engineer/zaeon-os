@@ -1,21 +1,39 @@
 "use client";
 /**
- * ConvitesBoard — o "Pessoas" do board: quem está no board (GET /membros, #901 item 05), a busca pelo nome para
- * convidar (só o dono) e os convites recebidos.
- * Convidar (#901 item 06): cada pessoa achada tem foto ou iniciais, a permissão dela ("Pode ver" já vem marcado: o
- * menor poder que serve) e o botão "Convidar" — clicar no nome não convida mais, para não chamar a pessoa errada.
+ * ConvitesBoard — o "Compartilhar" do board (#919 item 1; antes, "Pessoas" e "Link" separados): um botão só, como no
+ * Google Docs, com:
+ *  - Convidar pessoa (só o dono): a busca pelo nome, com foto ou iniciais, a permissão ("Pode ver" já vem marcado: o menor
+ *    poder que serve; dois botões, Pode ver | Pode editar, e não uma lista do navegador) e o botão "Convidar" — clicar no nome não convida, para não chamar a pessoa errada (#901 item 06);
+ *  - Copiar link de leitura (só o dono): o link vem do servidor e só DEPOIS é copiado; se o navegador recusar a cópia, o
+ *    link fica num campo selecionável com "Copiar" (#901 item 14, que era o MenuLink);
+ *  - Quem está no board (todos), e o dono tira alguém com "Remover" e "Desfazer" por REMOVER_MS (#919 item 5c, igual à
+ *    Sala: a pessoa sai da lista na hora e o DELETE só vai quando o aviso some, ou ao fechar a janela).
+ * #919 item 11: os convites RECEBIDOS saíram daqui — eles já aparecem no Perfil e no pop-up (#914, #917).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Users } from "lucide-react";
+import { Share2 } from "lucide-react";
 
 type Pessoa = { id: string; name: string | null; image: string | null; course: string | null };
-type Convite = { id: string; boardId: string; titulo: string; de: string; papel: string };
 type Membro = { userId: string; nome: string; imagem: string | null; papel: string };
 
 /** quanto tempo a lista de quem está no board pode demorar antes de virar "Tentar de novo" */
 export const PRAZO_MEMBROS_MS = 10_000;
 /** quem é convidado sem escolher só vê; o dono troca para "Pode editar" na própria linha */
 export const PERMISSAO_PADRAO = "leitor";
+/** quanto tempo o "Desfazer" de remover fica na janela (o mesmo da Sala) */
+export const REMOVER_MS = 6000;
+/** quanto tempo o "copiado" do link fica na tela */
+export const AVISO_LINK_MS = 5000;
+/** quanto tempo gerar o link ou tirar alguém pode demorar antes de virar erro (com "Tentar de novo") */
+export const PRAZO_PEDIDO_MS = 15_000;
+
+/** a promessa, ou null se passar do prazo */
+function comPrazo<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((ok) => {
+    const t = setTimeout(() => ok(null), ms);
+    p.then((v) => { clearTimeout(t); ok(v); }, () => { clearTimeout(t); ok(null); });
+  });
+}
 const PAPEL: Record<string, string> = { dono: "Dono", editor: "Pode editar", leitor: "Pode ver" };
 
 /** "Ana Maria Souza" → "AM"; sem nome → "?" */
@@ -49,22 +67,82 @@ function Foto({ nome, imagem }: { nome: string | null; imagem: string | null }) 
   return <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-sky-300/40 bg-sky-900 text-[12px] font-semibold text-cyan-200">{iniciais(nome)}</span>;
 }
 
-export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: string; dono: boolean; abrir: (id: string) => void }) {
+/** #919: a permissão em dois botões lado a lado (no lugar do <select>, cuja lista aberta é desenhada pelo navegador e
+ * fugia do design da Zaeon): um clique, as duas opções sempre à vista e igual em todo navegador. */
+function EscolhaDePapel({ nome, valor, onEscolher }: { nome: string; valor: string; onEscolher: (papel: string) => void }) {
+  return <div role="group" aria-label={`Permissão de ${nome}`} className="mt-1 inline-flex rounded-md border border-sky-300/30 bg-[#0d3156] p-0.5">
+    {(["leitor", "editor"] as const).map((papel) => {
+      const marcado = valor === papel;
+      return <button key={papel} type="button" aria-pressed={marcado} onClick={() => onEscolher(papel)}
+        className={`rounded px-2 py-0.5 text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${marcado ? "bg-[#1d5a86] font-semibold text-sky-50 ring-1 ring-cyan-300/70" : "text-sky-200/80 hover:bg-sky-300/10 hover:text-sky-50"}`}>
+        {PAPEL[papel]}
+      </button>;
+    })}
+  </div>;
+}
+
+type EstadoLink = { tipo: "gerando" } | { tipo: "copiado" } | { tipo: "manual"; link: string } | { tipo: "erro" } | null;
+
+/** "Copiar link de leitura" (o antigo menu Link, #901 itens 12 e 14), agora dentro do Compartilhar */
+function LinkDeLeitura({ gerar }: { gerar: () => Promise<string | null> }) {
+  const [estado, setEstado] = useState<EstadoLink>(null);
+  const gerando = estado?.tipo === "gerando";
+  useEffect(() => {
+    if (estado?.tipo !== "copiado") return;
+    const t = setTimeout(() => setEstado(null), AVISO_LINK_MS);
+    return () => clearTimeout(t);
+  }, [estado]);
+  const copiar = async () => {
+    if (gerando) return;
+    setEstado({ tipo: "gerando" });
+    // sem link é FALHA do pedido (rede ou servidor), e um erro lançado não pode deixar o "Gerando link…" preso
+    const link = await comPrazo(gerar(), PRAZO_PEDIDO_MS);
+    if (!link) { setEstado({ tipo: "erro" }); return; }
+    try { await navigator.clipboard.writeText(link); setEstado({ tipo: "copiado" }); }
+    catch { setEstado({ tipo: "manual", link }); }
+  };
+  const copiarDeNovo = async (link: string) => {
+    try { await navigator.clipboard.writeText(link); setEstado({ tipo: "copiado" }); } catch { /* fica o campo: dá pra selecionar e copiar à mão */ }
+  };
+  return (
+    <div className="mt-3 border-t border-sky-300/20 pt-2">
+      <button type="button" disabled={gerando} onClick={() => void copiar()} className="board-tool w-full justify-start disabled:cursor-wait disabled:opacity-60">
+        {gerando ? "Gerando link…" : "Copiar link de leitura"}
+      </button>
+      <div role="status" className="mt-1.5 select-text text-[12.5px]">
+        {estado?.tipo === "copiado" && <p className="text-sky-100">Link de leitura copiado — vale 7 dias.</p>}
+        {estado?.tipo === "erro" && <p className="text-amber-100">Não consegui gerar o link agora. Tente de novo.</p>}
+        {estado?.tipo === "manual" && (
+          <div>
+            <p>O navegador não deixou copiar. Copie o link de leitura (vale 7 dias):</p>
+            <div className="mt-1.5 flex gap-2">
+              <input readOnly value={estado.link} aria-label="Link de leitura" onFocus={(e) => e.currentTarget.select()}
+                className="min-w-0 flex-1 select-text rounded border border-sky-300/30 bg-sky-950 px-2 py-1.5 font-mono text-[12px] text-sky-50" />
+              <button type="button" onClick={() => void copiarDeNovo(estado.link)} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110">Copiar</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function ConvitesBoard({ boardId, dono, gerarLink }: { boardId: string; dono: boolean; gerarLink?: () => Promise<string | null> }) {
   const [aberto, setAberto] = useState(false);
   const [nome, setNome] = useState("");
   const [pessoas, setPessoas] = useState<Pessoa[]>([]);
   const [busca, setBusca] = useState<"ociosa" | "buscando" | "pronta" | "erro">("ociosa");
-  const [convites, setConvites] = useState<Convite[]>([]);
   const [papelDe, setPapelDe] = useState<Record<string, string>>({});
   const [mensagem, setMensagem] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [erroConvites, setErroConvites] = useState(false);
-  const [carregandoConvites, setCarregandoConvites] = useState(true);
   // a lista é DO BOARD que pediu (revisão do #903): trocar de board com o painel aberto não pode mostrar a do anterior
   const [lista, setLista] = useState<{ boardId: string; membros: Membro[] } | null>(null);
   const membros = lista?.boardId === boardId ? lista.membros : null;
   const [erroMembros, setErroMembros] = useState(false);
   const pedidoMembros = useRef(0);
+  /** quem está saindo (DELETE em voo) e quando a saída foi confirmada: uma lista lida ANTES disso não traz a pessoa de volta */
+  const saindoEmVoo = useRef(new Set<string>());
+  const saiuEm = useRef(new Map<string, number>());
   const raizRef = useRef<HTMLDivElement>(null);
   const painelRef = useRef<HTMLDivElement>(null);
   const [estiloPainel, setEstiloPainel] = useState<{ left: number; maxWidth?: number; maxHeight?: number }>({ left: 0 });
@@ -86,30 +164,18 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
     window.addEventListener("resize", ajustar);
     return () => window.removeEventListener("resize", ajustar);
   }, [aberto, dono]);
-  const carregar = useCallback(async () => {
-    setCarregandoConvites(true);
-    try {
-      const r = await fetch("/api/estudos/convites", { cache: "no-store" });
-      if (!r.ok) throw new Error("convites indisponíveis");
-      const j = await r.json(); setConvites(j.convites); setErroConvites(false);
-    } catch { setErroConvites(true); }
-    finally { setCarregandoConvites(false); }
-  }, []);
-  useEffect(() => {
-    void carregar();
-    const timer = setInterval(() => void carregar(), 30000);
-    return () => clearInterval(timer);
-  }, [carregar]);
-  // quem está no board: lido ao abrir o "Pessoas" (a rota já existia; a tela não usava)
+  // quem está no board: lido ao abrir o "Compartilhar"
   const lerMembros = useCallback(async () => {
     const n = ++pedidoMembros.current;
     setErroMembros(false);
-    const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_MEMBROS_MS);
+    const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_MEMBROS_MS), lidoEm = Date.now();
     try {
       const r = await fetch(`/api/estudos/board/${boardId}/membros`, { cache: "no-store", signal: ctrl.signal });
       if (!r.ok) throw new Error("membros indisponíveis");
       const j = await r.json();
-      if (n === pedidoMembros.current) setLista({ boardId, membros: Array.isArray(j?.membros) ? j.membros : [] });
+      const ms: Membro[] = Array.isArray(j?.membros) ? j.membros : [];
+      const fora = (m: Membro) => saindoEmVoo.current.has(m.userId) || (saiuEm.current.get(m.userId) ?? -1) >= lidoEm;
+      if (n === pedidoMembros.current) setLista({ boardId, membros: ms.filter((m) => !fora(m)) });
     } catch { if (n === pedidoMembros.current) setErroMembros(true); }
     finally { clearTimeout(prazo); }
   }, [boardId]);
@@ -138,21 +204,53 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
       if (r.ok) { setNome(""); setPessoas([]); }
     } catch { setMensagem("Sem conexão. Tente novamente."); } finally { setOcupado(false); }
   };
-  const responder = async (c: Convite, aceitar: boolean) => {
-    setOcupado(true); setMensagem("");
-    try {
-      const r = await fetch(`/api/estudos/convites/${c.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aceitar }) });
-      if (!r.ok) { setMensagem("Não foi possível responder ao convite."); return; }
-      setConvites((atual) => atual.filter((v) => v.id !== c.id));
-      if (aceitar) { setAberto(false); abrir(c.boardId); }
-    } catch { setMensagem("Sem conexão. Tente novamente."); } finally { setOcupado(false); }
+
+  // ── remover com "Desfazer" (#919 item 5c): sai da lista na hora; o DELETE espera o aviso sumir ──
+  const [saindo, setSaindo] = useState<(Membro & { boardId: string }) | null>(null);
+  const saindoRef = useRef(saindo);
+  const timerSaida = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const confirmarSaida = useCallback(() => {
+    const m = saindoRef.current; if (!m) return;
+    if (timerSaida.current) { clearTimeout(timerSaida.current); timerSaida.current = null; }
+    saindoRef.current = null; setSaindo(null);
+    saindoEmVoo.current.add(m.userId);
+    void (async () => {
+      const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_PEDIDO_MS);
+      try {
+        const r = await fetch(`/api/estudos/board/${m.boardId}/pessoas?userId=${encodeURIComponent(m.userId)}`, { method: "DELETE", signal: ctrl.signal });
+        if (!r.ok) throw new Error("falhou");
+        saiuEm.current.set(m.userId, Date.now());
+        setLista((l) => (l && l.boardId === m.boardId ? { ...l, membros: l.membros.filter((x) => x.userId !== m.userId) } : l));
+      } catch {
+        // não saiu: a lista volta a mostrar a pessoa, com o aviso
+        setMensagem(`Não consegui tirar ${m.nome || "a pessoa"} do board. Tente de novo.`);
+        setLista((l) => (l && l.boardId === m.boardId && !l.membros.some((x) => x.userId === m.userId) ? { ...l, membros: [...l.membros, m] } : l));
+      } finally { clearTimeout(prazo); saindoEmVoo.current.delete(m.userId); }
+    })();
+  }, []);
+  const remover = (m: Membro) => {
+    confirmarSaida(); // uma segunda remoção confirma a primeira
+    const s = { ...m, boardId };
+    saindoRef.current = s; setSaindo(s); setMensagem("");
+    setLista((l) => (l ? { ...l, membros: l.membros.filter((x) => x.userId !== m.userId) } : l));
+    timerSaida.current = setTimeout(confirmarSaida, REMOVER_MS);
   };
+  const desfazerSaida = () => {
+    const m = saindoRef.current; if (!m) return;
+    if (timerSaida.current) { clearTimeout(timerSaida.current); timerSaida.current = null; }
+    saindoRef.current = null; setSaindo(null);
+    setLista((l) => (l && l.boardId === m.boardId && !l.membros.some((x) => x.userId === m.userId) ? { ...l, membros: [...l.membros, { userId: m.userId, nome: m.nome, imagem: m.imagem, papel: m.papel }] } : l));
+  };
+  // fechar a janela, trocar de board ou sair confirmam a remoção que estava esperando
+  useEffect(() => { if (!aberto) confirmarSaida(); }, [aberto, confirmarSaida]);
+  useEffect(() => () => confirmarSaida(), [boardId, confirmarSaida]);
+
   const noBoard = new Set((membros ?? []).map((m) => m.userId));
   return <div ref={raizRef} className="relative" onPointerDown={(e) => e.stopPropagation()}>
-    <button type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto} className="board-tool"><Users size={14} aria-hidden="true" /> Pessoas{convites.length ? ` · ${convites.length}` : ""}</button>
+    <button type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto} className="board-tool"><Share2 size={14} aria-hidden="true" /> Compartilhar</button>
     {aberto && <div ref={painelRef} data-painel-pessoas style={{ left: estiloPainel.left, ...(estiloPainel.maxWidth ? { maxWidth: estiloPainel.maxWidth } : {}), ...(estiloPainel.maxHeight ? { maxHeight: estiloPainel.maxHeight } : {}) }} className="absolute left-0 top-full z-[110] mt-2 max-h-[70vh] w-96 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-sky-300/40 bg-[#071e35] p-3 text-[13px] text-sky-50 shadow-xl" onWheel={(e) => e.stopPropagation()}>
       <div className="mb-2 flex justify-between"><strong>Compartilhar board</strong><button type="button" onClick={() => setAberto(false)} aria-label="Fechar">✕</button></div>
-      {dono && <><label className="block">Nome da pessoa<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Buscar pelo nome" className="mt-1 w-full rounded border border-sky-300/30 bg-sky-950 px-2 py-1.5" /></label>
+      {dono && <><label className="block">Convidar pessoa<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Buscar pelo nome" className="mt-1 w-full rounded border border-sky-300/30 bg-sky-950 px-2 py-1.5" /></label>
         {busca === "buscando" && <p role="status" className="mt-2 text-sky-200/70">Buscando pessoas…</p>}
         {busca === "erro" && <p role="status" className="mt-2 text-amber-100">Não foi possível buscar pessoas. Tente novamente.</p>}
         {busca === "pronta" && pessoas.length === 0 && <p role="status" className="mt-2 text-sky-200/70">Nenhuma pessoa encontrada.</p>}
@@ -163,14 +261,14 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
             <div className="min-w-0 flex-1">
               <p className="truncate">{n}</p>
               <p className="truncate text-[12px] text-sky-200/75">{p.course ? `${p.course} · ` : ""}{p.id.slice(-6)}</p>
+              {membros !== null && !noBoard.has(p.id) && <EscolhaDePapel nome={n} valor={papelDe[p.id] ?? PERMISSAO_PADRAO} onEscolher={(papel) => setPapelDe((s) => ({ ...s, [p.id]: papel }))} />}
             </div>
             {membros === null ? <span className="shrink-0 text-[12px] text-sky-200/75">{erroMembros ? "—" : "Lendo…"}</span>
-              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span> : <>
-              <select aria-label={`Permissão de ${n}`} value={papelDe[p.id] ?? PERMISSAO_PADRAO} onChange={(e) => setPapelDe((s) => ({ ...s, [p.id]: e.target.value }))} className="shrink-0 rounded bg-sky-950 p-1 text-[12px]"><option value="leitor">Pode ver</option><option value="editor">Pode editar</option></select>
-              <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>
-            </>}
+              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span>
+              : <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>}
           </li>;
-        })}</ul></>}
+        })}</ul>
+        {gerarLink && <LinkDeLeitura gerar={gerarLink} />}</>}
       <div className={dono ? "mt-3 border-t border-sky-300/20 pt-2" : ""}><strong>Quem está no board</strong>
         {erroMembros ? <div role="alert" className="mt-1 text-amber-100"><p>Não foi possível ler quem está no board.</p><button type="button" onClick={() => void lerMembros()} className="mt-1 underline">Tentar de novo</button></div>
           : membros === null ? <p className="mt-1 text-sky-200/70">Lendo…</p>
@@ -178,9 +276,13 @@ export default function ConvitesBoard({ boardId, dono, abrir }: { boardId: strin
             <Foto nome={m.nome} imagem={m.imagem} />
             <span className="min-w-0 flex-1 truncate">{m.nome}</span>
             <span className="shrink-0 text-[12px] text-sky-200/75">{PAPEL[m.papel] ?? m.papel}</span>
+            {dono && m.papel !== "dono" && <button type="button" onClick={() => remover(m)} aria-label={`Remover ${m.nome || "pessoa"}`} className="shrink-0 rounded px-1.5 py-1 text-[12px] text-rose-200 hover:bg-rose-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">Remover</button>}
           </li>)}</ul>}
+        {saindo && <div role="status" className="mt-2 flex items-center gap-3 rounded-lg border border-amber-300/60 bg-[#0d3156] px-3 py-2">
+          <span className="min-w-0 flex-1 truncate">{saindo.nome || "A pessoa"} saiu do board</span>
+          <button type="button" onClick={desfazerSaida} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Desfazer</button>
+        </div>}
       </div>
-      <div className="mt-3 border-t border-sky-300/20 pt-2"><strong>Convites recebidos</strong>{carregandoConvites ? <p className="mt-1 text-sky-200/70">Carregando convites…</p> : erroConvites ? <div role="alert" className="mt-1 text-amber-100"><p>Não foi possível carregar os convites.</p><button type="button" onClick={() => void carregar()} className="mt-1 underline">Tentar novamente</button></div> : convites.length === 0 && <p className="mt-1 text-sky-200/70">Nenhum convite pendente.</p>}{convites.map((c) => <div key={c.id} className="mt-2 rounded border border-sky-300/20 p-2"><p>{c.de} convidou você para {c.titulo} ({c.papel === "editor" ? "editar" : "visualizar"}).</p><div className="mt-2 flex gap-2"><button disabled={ocupado} onClick={() => void responder(c, true)} className="rounded border border-sky-300/40 px-2 py-1">Aceitar</button><button disabled={ocupado} onClick={() => void responder(c, false)} className="rounded border border-sky-300/40 px-2 py-1">Recusar</button></div></div>)}</div>
       {mensagem && <p role="status" className="mt-2 text-sky-200">{mensagem}</p>}
     </div>}
   </div>;

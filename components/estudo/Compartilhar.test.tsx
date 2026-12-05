@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import Compartilhar, { REMOVER_MS } from "./Compartilhar";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -21,6 +21,26 @@ function servidor() {
 }
 
 describe("Compartilhar", () => {
+  it("#919: o papel é escolhido em dois botões, Leitor | Editor, com Leitor marcado e sem lista do navegador", async () => {
+    const chamadas = servidor();
+    render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar pessoa pelo nome" }), { target: { value: "ana" } });
+    const grupo = await screen.findByRole("group", { name: "Papel de Ana Lima" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const leitor = within(grupo).getByRole("button", { name: "Leitor" }), editor = within(grupo).getByRole("button", { name: "Editor" });
+    expect(leitor.getAttribute("aria-pressed")).toBe("true");
+    expect(editor.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(editor);
+    expect(editor.getAttribute("aria-pressed")).toBe("true");
+    expect(leitor.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(leitor);
+    fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Lima" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ userId: "p1", papel: "leitor" }));
+    // depois de enviado, os botões somem (fica "Convite enviado")
+    expect(await screen.findByText("Convite enviado")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Papel de Ana Lima" })).toBeNull();
+  });
+
   it("lista quem já está, busca pelo nome e convida como editor ou leitor", async () => {
     const chamadas = servidor();
     render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
@@ -28,9 +48,9 @@ describe("Compartilhar", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar pessoa pelo nome" }), { target: { value: "ana" } });
     expect(await screen.findByText("Ana Lima")).toBeTruthy();
     expect(chamadas.some((c) => c.url === "/api/estudo/e1/pessoas?q=ana")).toBe(true);
-    fireEvent.change(screen.getByRole("combobox", { name: "Papel de Ana Lima" }), { target: { value: "leitor" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Papel de Ana Lima" })).getByRole("button", { name: "Editor" }));
     fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Lima" }));
-    await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ userId: "p1", papel: "leitor" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ userId: "p1", papel: "editor" }));
     expect(await screen.findByText("Convite enviado")).toBeTruthy();
   });
 
