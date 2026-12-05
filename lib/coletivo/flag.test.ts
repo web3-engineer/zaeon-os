@@ -29,4 +29,11 @@ describe("coletivoOn", () => {
     canal.ligado = false;
     expect(coletivoOn()).toBe(false);
   });
+  it("com o env do processo, quem manda é o canal (build): runtime dizendo 1 com o canal desligado NÃO liga a sala", () => {
+    process.env.ESTUDO_COLETIVO = "1";
+    process.env.NEXT_PUBLIC_ESCRITORIO_COWORK = "1";
+    canal.ligado = false;
+    expect(coletivoOn()).toBe(false);
+    delete process.env.NEXT_PUBLIC_ESCRITORIO_COWORK;
+  });
 });
