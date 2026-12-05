@@ -39,6 +39,12 @@ O board tinha botões demais: 6 na barra de cima e até 5 dentro de cada card de
 8. **Board vazio:** o centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões (e a dica do duplo clique). Quem só vê lê "Este board ainda está vazio."
 10. **"← blueprints" vira "← Voltar ao blueprint"** (`StudyRoomContent.tsx`).
 
+### Grupo 4: escolher o papel sem lista do navegador
+
+13. **Dois botões no lugar da lista** (achado do teste do #917 em produção, 05/12):
+   - **Antes:** a permissão era um `<select>`. A lista aberta é desenhada pelo navegador, com as cores do sistema: no Compartilhar do estudo (`bg-transparent`), o "Leitor" quase sumia em fundo preto.
+   - **Agora:** dois botões lado a lado, embaixo do nome: **Leitor | Editor** no Compartilhar do estudo (`components/estudo/Compartilhar.tsx`) e **Pode ver | Pode editar** no do board. O menor poder já vem marcado. Depois de "Convite enviado", ou se a pessoa já está, os botões somem.
+
 ## Para o Martinez
 
 - **Rota nova (5c):** `DELETE /api/estudos/board/:id/pessoas?userId=` — só o dono tira alguém, o dono não se tira. Apaga só o `CartolinaMembro` daquele board. **Sem tabela nova, sem `prisma db push`.** Aviso, sem precisar esperar a revisão.
@@ -49,6 +55,7 @@ O board tinha botões demais: 6 na barra de cima e até 5 dentro de cada card de
 - `app/api/estudos/board/[id]/pessoas/route.test.ts` (novo): o dono tira; editor e leitor recebem 403; o dono não se tira; 404, id inválido e sem login.
 - `components/estudos/ConvitesBoard.919.test.tsx` (novo): botão Compartilhar (sem Pessoas e Link); link de leitura (Gerando link…, um pedido só, aviso que some, campo manual, erro); quem não é dono não vê link nem busca; Remover só para o dono e nunca no dono; o DELETE só vai depois do Desfazer; Desfazer devolve; fechar a janela confirma; recusa do servidor devolve a pessoa. A permissão em dois botões (Pode ver marcado, o clique troca o que vai no convite, sem lista; quem já está no board não tem os botões).
 - `components/estudos/BoardEstudos.919.test.tsx` (novo): a barra com + Criar e Compartilhar, sem Zaeon; o menu + Criar (as 3 linhas, cria, Esc, leitor sem); "⋯ Mais" só no card selecionado (clique, teclado, fundo tira); `camAoAbrir` (80% no computador e no celular); a área volta ao lugar se rolar; foco com `preventScroll`; `deslocarParaVer`; duplo clique no fundo (e não no card, nem para o leitor); `boardInicial` com 1 card; `passosDoGuia`; o guia com ✓ e sumindo; board vazio; "Voltar ao blueprint".
+- `components/estudo/Compartilhar.test.tsx`: Leitor | Editor em dois botões (Leitor marcado, o clique troca o papel enviado, sem lista; somem depois de enviado).
 - Ajustados: `ConvitesBoard.test.tsx` (os convites recebidos saíram), `ConvitesBoard.901/909.test.tsx` (o botão agora é "Compartilhar"), `BoardEstudos.901.test.tsx` e `BoardEstudos.visual.test.tsx` (+ Criar, ⋯ Mais, zoom de 80% e o guia). `MenuLink.test.tsx` saiu com o `MenuLink.tsx` (os casos foram para o `ConvitesBoard.919.test.tsx`).
 
 ## Verificado na prévia
@@ -73,6 +80,7 @@ Precisa de duas contas: a 1ª é dona de um board, a 2ª está nele.
 | 10 | Apague todos os cards de um board | O centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões | |
 | 11 | Celular (iPhone SE) | A barra cabe sem cortar o começo do nome do board | |
 | 12 | Sala de Estudos com um blueprint aberto | O botão do rodapé diz "← Voltar ao blueprint" | |
+| 13 | Sala de Estudos → abra um estudo → "Compartilhar" → busque a 2ª conta | Embaixo do nome, dois botões "Leitor | Editor", com Leitor marcado; nenhuma lista para abrir. Clique em Editor e convide: o convite chega como editor | |
 
 ## Resultado dos testes
 

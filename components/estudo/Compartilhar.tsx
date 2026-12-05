@@ -4,6 +4,8 @@
  * (POST, o convite chega pra pessoa aceitar), lista quem já está (GET ?membros=1) e remove (DELETE ?userId=).
  * Remover tem "Desfazer" (#896, item 05): a pessoa sai da lista na hora e o DELETE só vai quando o aviso some
  * (REMOVER_MS), ou ao fechar a janela. Convite com a foto da conta e "Leitor" como padrão (#896, item 10).
+ * #919: o papel é escolhido em dois botões, Leitor | Editor, e não numa lista do navegador (a lista aberta saía com as
+ * cores do sistema e o "Leitor" quase sumia no teste do #917).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -25,6 +27,26 @@ function Foto({ p }: { p: Pessoa }) {
   // eslint-disable-next-line @next/next/no-img-element
   if (p.image) return <img src={p.image} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />;
   return <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold" style={{ background: C.folha, border: `1px solid ${C.fio}`, color: C.traco }}>{iniciais}</span>;
+}
+
+/** Leitor | Editor lado a lado: um clique, as duas opções à vista e iguais em todo navegador */
+function EscolhaDePapel({ nome, valor, onEscolher }: { nome: string; valor: string; onEscolher: (papel: string) => void }) {
+  return (
+    <div role="group" aria-label={`Papel de ${nome}`} className="mt-1 inline-flex rounded-[4px] border p-0.5" style={{ borderColor: C.fio, background: C.folha }}>
+      {(["leitor", "editor"] as const).map((papel) => {
+        const marcado = valor === papel;
+        return (
+          <button
+            key={papel} type="button" aria-pressed={marcado} onClick={() => onEscolher(papel)}
+            className="z-foco rounded-[3px] px-2.5 py-0.5 text-[12.5px]"
+            style={marcado ? { background: "#1d5a86", color: C.tinta, fontWeight: 600, boxShadow: `inset 0 0 0 1px ${C.traco}` } : { color: C.suave }}
+          >
+            {PAPEL[papel]}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function Compartilhar({ estudoId, onFechar }: { estudoId: string; onFechar: () => void }) {
@@ -134,25 +156,19 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px]">{nome}</p>
                     {p.course && <p className="truncate text-[12px]" style={{ color: C.apagado }}>{p.course}</p>}
+                    {!(ids.has(p.id) || e === "ja_esta" || e === "enviado") && (
+                      <EscolhaDePapel nome={nome} valor={papelDe[p.id] ?? PAPEL_PADRAO} onEscolher={(papel) => setPapelDe((s) => ({ ...s, [p.id]: papel }))} />
+                    )}
                   </div>
                   {ids.has(p.id) || e === "ja_esta" ? <span className="text-[12px]" style={{ color: C.apagado }}>Já está no estudo</span>
                     : e === "enviado" ? <span className="text-[12px]" style={{ color: C.verde }}>Convite enviado</span>
                     : (
-                      <>
-                        <select
-                          aria-label={`Papel de ${nome}`} value={papelDe[p.id] ?? PAPEL_PADRAO} onChange={(ev) => setPapelDe((s) => ({ ...s, [p.id]: ev.target.value }))}
-                          className="rounded-[3px] border bg-transparent px-1.5 py-1 text-[12.5px]" style={{ borderColor: C.fio, color: C.tinta }}
-                        >
-                          <option value="leitor" style={{ color: "#000" }}>Leitor</option>
-                          <option value="editor" style={{ color: "#000" }}>Editor</option>
-                        </select>
                         <button
                           type="button" onClick={() => void convidar(p)} disabled={e === "enviando"} aria-label={`Convidar ${nome}`}
                           className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}
                         >
                           {e === "falhou" ? "Tentar de novo" : "Convidar"}
                         </button>
-                      </>
                     )}
                 </li>
               );
