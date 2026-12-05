@@ -40,11 +40,11 @@ describe("#909 item 4 · Pessoas sempre dentro do board", () => {
     mockFetch();
     const { container } = render(
       <div data-board-raiz>
-        <ConvitesBoard boardId="b1" dono={false} abrir={vi.fn()} />
+        <ConvitesBoard boardId="b1" dono={false} />
       </div>,
     );
     const board = container.querySelector("[data-board-raiz]") as HTMLElement;
-    const botao = screen.getByRole("button", { name: /pessoas/i });
+    const botao = screen.getByRole("button", { name: /compartilhar/i });
     const wrap = botao.parentElement as HTMLElement;
     vi.spyOn(board, "getBoundingClientRect").mockReturnValue({ left: 60, top: 0, right: 1260, bottom: 680, width: 1200, height: 680, x: 60, y: 0, toJSON: () => ({}) });
     vi.spyOn(wrap, "getBoundingClientRect").mockReturnValue({ left: 260, top: 12, right: 356, bottom: 48, width: 96, height: 36, x: 260, y: 12, toJSON: () => ({}) });
@@ -69,11 +69,11 @@ describe("#909 item 5 · Pessoas com altura máxima e rolagem na frente da legen
     mockFetch();
     const { container } = render(
       <div data-board-raiz>
-        <ConvitesBoard boardId="b1" dono abrir={vi.fn()} />
+        <ConvitesBoard boardId="b1" dono />
       </div>,
     );
     const board = container.querySelector("[data-board-raiz]") as HTMLElement;
-    const botao = screen.getByRole("button", { name: /pessoas/i });
+    const botao = screen.getByRole("button", { name: /compartilhar/i });
     const wrap = botao.parentElement as HTMLElement;
     vi.spyOn(board, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 1200, bottom: 540, width: 1200, height: 540, x: 0, y: 0, toJSON: () => ({}) });
     vi.spyOn(wrap, "getBoundingClientRect").mockReturnValue({ left: 420, top: 12, right: 516, bottom: 48, width: 96, height: 36, x: 420, y: 12, toJSON: () => ({}) });

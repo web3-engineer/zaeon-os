@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+/**
+ * #919: o "Compartilhar" do board — um botão só com Convidar, Copiar link de leitura (o antigo menu "Link", #901 item 14)
+ * e Quem está no board, com "Remover" e "Desfazer" para o dono (item 5c).
+ */
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import ConvitesBoard, { AVISO_LINK_MS, REMOVER_MS } from "./ConvitesBoard";
+
+const LINK = "https://zaeon.com.br/research-lab?board=b&convite=tok";
+const MEMBROS = [
+  { userId: "dono1", nome: "Giulia", imagem: null, papel: "dono" },
+  { userId: "u2", nome: "Susan", imagem: null, papel: "leitor" },
+];
+let chamadas: { url: string; init?: RequestInit }[] = [];
+let respostaDelete = { ok: true };
+beforeEach(() => {
+  chamadas = []; respostaDelete = { ok: true };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    chamadas.push({ url, init });
+    if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: MEMBROS }) };
+    if (init?.method === "DELETE") return respostaDelete;
+    return { ok: true, json: async () => ({}) };
+  }));
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+function clipboard(ok: boolean) {
+  const writeText = vi.fn(async () => { if (!ok) throw new Error("NotAllowedError"); });
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  return writeText;
+}
+const abrir = () => fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
+const deletes = () => chamadas.filter((c) => c.init?.method === "DELETE").map((c) => c.url);
+
+describe("#919 item 1: um botão Compartilhar", () => {
+  it("o botão se chama Compartilhar (não existem mais Pessoas nem Link)", () => {
+    render(<ConvitesBoard boardId="b" dono gerarLink={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /compartilhar/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^pessoas/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^link$/i })).toBeNull();
+  });
+
+  it("o dono copia o link de leitura: Gerando link… na hora, um pedido só, e o aviso some depois", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const escrever = clipboard(true);
+    let soltar!: (v: string) => void;
+    const gerar = vi.fn(() => new Promise<string | null>((r) => { soltar = r; }));
+    render(<ConvitesBoard boardId="b" dono gerarLink={gerar} />);
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link de leitura" }));
+    const botao = screen.getByRole("button", { name: "Gerando link…" }) as HTMLButtonElement;
+    expect(botao.disabled).toBe(true);
+    fireEvent.click(botao);
+    expect(gerar).toHaveBeenCalledTimes(1);
+    await act(async () => { soltar(LINK); });
+    expect(escrever).toHaveBeenCalledWith(LINK);
+    expect(await screen.findByText("Link de leitura copiado — vale 7 dias.")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(AVISO_LINK_MS + 10); });
+    expect(screen.queryByText("Link de leitura copiado — vale 7 dias.")).toBeNull();
+  });
+
+  it("se o navegador recusar a cópia, o link fica num campo inteiro com Copiar", async () => {
+    clipboard(false);
+    render(<ConvitesBoard boardId="b" dono gerarLink={vi.fn(async () => LINK)} />);
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link de leitura" }));
+    const campo = await screen.findByRole("textbox", { name: "Link de leitura" }) as HTMLInputElement;
+    expect(campo.value).toBe(LINK);
+    expect(screen.getByRole("button", { name: "Copiar" })).toBeTruthy();
+  });
+
+  it("sem link, ou com erro no pedido: avisa e não fica preso em Gerando link…", async () => {
+    render(<ConvitesBoard boardId="b" dono gerarLink={vi.fn(async () => { throw new Error("rede"); })} />);
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link de leitura" }));
+    expect(await screen.findByText("Não consegui gerar o link agora. Tente de novo.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copiar link de leitura" })).toBeTruthy();
+  });
+
+  it("quem não é dono não vê o link nem a busca, só quem está no board", async () => {
+    render(<ConvitesBoard boardId="b" dono={false} />);
+    abrir();
+    await screen.findByText("Susan");
+    expect(screen.queryByRole("button", { name: "Copiar link de leitura" })).toBeNull();
+    expect(screen.queryByPlaceholderText("Buscar pelo nome")).toBeNull();
+  });
+});
+
+describe("#919 item 5c: tirar uma pessoa do board", () => {
+  it("o dono vê Remover em cada pessoa, menos nele mesmo; quem não é dono não vê nenhum", async () => {
+    const { unmount } = render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    await screen.findByText("Susan");
+    expect(screen.getByRole("button", { name: "Remover Susan" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remover Giulia" })).toBeNull();
+    unmount();
+    render(<ConvitesBoard boardId="b" dono={false} />);
+    abrir();
+    await screen.findByText("Susan");
+    expect(screen.queryByRole("button", { name: /^Remover/ })).toBeNull();
+  });
+
+  it("Remover tira da lista na hora; o DELETE só vai quando o Desfazer some", async () => {
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    await screen.findByText("Susan");
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Remover Susan" }));
+    expect(screen.getByText("Susan saiu do board")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remover Susan" })).toBeNull();
+    expect(deletes()).toEqual([]);
+    await act(async () => { vi.advanceTimersByTime(REMOVER_MS + 10); });
+    expect(deletes()).toEqual(["/api/estudos/board/b/pessoas?userId=u2"]);
+  });
+
+  it("Desfazer devolve a pessoa e nada é apagado", async () => {
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    await screen.findByText("Susan");
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Remover Susan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.getByRole("button", { name: "Remover Susan" })).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(REMOVER_MS + 10); });
+    expect(deletes()).toEqual([]);
+  });
+
+  it("fechar a janela confirma a remoção; se o servidor recusar, avisa", async () => {
+    respostaDelete = { ok: false };
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    await screen.findByText("Susan");
+    fireEvent.click(screen.getByRole("button", { name: "Remover Susan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(deletes()).toEqual(["/api/estudos/board/b/pessoas?userId=u2"]));
+    abrir();
+    expect(await screen.findByText("Susan")).toBeTruthy();
+  });
+});

@@ -7,25 +7,24 @@ import ConvitesBoard from "./ConvitesBoard";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("convites do board", () => {
-  it("avisa se a caixa de convites falhar e permite tentar novamente", async () => {
-    let tentativas = 0;
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (url !== "/api/estudos/convites") throw new Error("Unexpected request");
-      tentativas++;
-      return tentativas === 1 ? { ok: false } : { ok: true, json: async () => ({ convites: [] }) };
-    }));
-    render(<ConvitesBoard boardId="meu" dono={false} abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
-    expect(await screen.findByText("Não foi possível carregar os convites.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-    expect(await screen.findByText("Nenhum convite pendente.")).toBeTruthy();
+  it("#919 item 11: os convites recebidos saem daqui (estão no Perfil) e a janela não busca convites", async () => {
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: [] }) };
+      throw new Error(`Unexpected request ${url}`);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<ConvitesBoard boardId="meu" dono={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
+    await screen.findByText("Quem está no board");
+    expect(screen.queryByText("Convites recebidos")).toBeNull();
+    expect(fetcher.mock.calls.some(([url]) => url === "/api/estudos/convites")).toBe(false);
   });
   it("informa quando a busca por nome não encontra ninguém", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estudos/convites"
       ? { ok: true, json: async () => ({ convites: [] }) }
       : { ok: true, json: async () => ({ pessoas: [] }) }));
-    render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="meu" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Pessoa inexistente" } });
     expect(await screen.findByText("Nenhuma pessoa encontrada." )).toBeTruthy();
   });
@@ -33,8 +32,8 @@ describe("convites do board", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/estudos/convites"
       ? { ok: true, json: async () => ({ convites: [] }) }
       : { ok: false }));
-    render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="meu" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
     expect(await screen.findByText("Não foi possível buscar pessoas. Tente novamente." )).toBeTruthy();
   });
@@ -47,29 +46,13 @@ describe("convites do board", () => {
       throw new Error(`Unexpected request ${url}`);
     });
     vi.stubGlobal("fetch", fetcher);
-    render(<ConvitesBoard boardId="meu" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="meu" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
     fireEvent.change(await screen.findByLabelText("Permissão de Ana Silva"), { target: { value: "editor" } });
     fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Silva" }));
     await screen.findByText("Convite enviado para Ana Silva.");
     const chamada = fetcher.mock.calls.find(([url, op]) => url.endsWith("/pessoas") && op?.method === "POST")!;
     expect(JSON.parse(chamada[1]!.body as string)).toEqual({ userId: "alvo", papel: "editor" });
-  });
-  it("opens an accepted board for the invited person", async () => {
-    const abrir = vi.fn();
-    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
-      if (url === "/api/estudos/convites") return { ok: true, json: async () => ({ convites: [{ id: "i", boardId: "b", titulo: "Biologia", de: "Ana", papel: "editor" }] }) };
-      if (url === "/api/estudos/convites/i" && options?.method === "POST") return { ok: true };
-      if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: [] }) };
-      throw new Error(`Unexpected request ${url}`);
-    });
-    vi.stubGlobal("fetch", fetcher);
-    render(<ConvitesBoard boardId="meu" dono={false} abrir={abrir} />);
-    fireEvent.click(await screen.findByRole("button", { name: /pessoas/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Aceitar" }));
-    await waitFor(() => expect(abrir).toHaveBeenCalledWith("b"));
-    const aceite = fetcher.mock.calls.find(([url, op]) => url === "/api/estudos/convites/i" && op?.method === "POST")!;
-    expect(JSON.parse(aceite[1]!.body as string)).toEqual({ aceitar: true });
   });
 });

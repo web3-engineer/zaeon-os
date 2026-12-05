@@ -33,8 +33,8 @@ function servidor(extra: (url: string, op?: RequestInit) => unknown = () => unde
 describe("05. quem está no board", () => {
   it("lista as pessoas com o papel de cada uma", async () => {
     servidor();
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     expect(await screen.findByText("Giulia Fernanda")).toBeTruthy();
     expect(screen.getByText("Dono")).toBeTruthy();
     expect(screen.getByText("Pode editar")).toBeTruthy();
@@ -42,16 +42,16 @@ describe("05. quem está no board", () => {
   });
   it("quem não é dono também vê a lista (sem a busca)", async () => {
     servidor();
-    render(<ConvitesBoard boardId="b" dono={false} abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     expect(await screen.findByText("Ana Souza")).toBeTruthy();
     expect(screen.queryByPlaceholderText("Buscar pelo nome")).toBeNull();
   });
   it("se a lista falhar, avisa e deixa tentar de novo", async () => {
     let vez = 0;
     servidor((url) => (url.endsWith("/membros") && vez++ === 0 ? { ok: false } : undefined));
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     expect(await screen.findByText("Não foi possível ler quem está no board.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText("Bruno Lima")).toBeTruthy();
@@ -61,8 +61,8 @@ describe("05. quem está no board", () => {
 describe("06. convite com foto, botão próprio e Pode ver", () => {
   it("clicar no nome não convida; o botão Convidar manda Pode ver (leitor) por padrão", async () => {
     const f = servidor();
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "marti" } });
     const botoes = await screen.findAllByRole("button", { name: "Convidar Don Martinez" });
     expect(botoes).toHaveLength(2);
@@ -76,16 +76,16 @@ describe("06. convite com foto, botão próprio e Pode ver", () => {
   });
   it("mostra o curso e o código para diferenciar pessoas com o mesmo nome, e as iniciais sem foto", async () => {
     servidor();
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "marti" } });
     expect(await screen.findByText("Ciência de Dados · a4c786")).toBeTruthy();
     expect(screen.getAllByText("DM").length).toBeGreaterThanOrEqual(2);
   });
   it("quem já está no board aparece como tal, sem botão de convidar", async () => {
     servidor();
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     await screen.findByText("Bruno Lima");
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "marti" } });
     expect(await screen.findByText("Já está no board")).toBeTruthy();
@@ -103,8 +103,8 @@ describe("revisão do #903", () => {
   it("não oferece convite antes da lista de quem está no board chegar", async () => {
     let soltar: () => void = () => {};
     servidor((url) => (url.endsWith("/membros") ? new Promise((r) => { soltar = () => r({ ok: true, json: async () => ({ membros }) }); }) : undefined));
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "marti" } });
     expect(await screen.findAllByText("Lendo…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Convidar Bruno Lima" })).toBeNull();
@@ -114,9 +114,9 @@ describe("revisão do #903", () => {
   it("a lista de um board antigo que chega atrasada não aparece no board novo", async () => {
     const pendentes: Record<string, (v: unknown) => void> = {};
     servidor((url) => { const id = url.endsWith("/membros") ? url.split("/")[4] : null; return id ? new Promise((r) => { pendentes[id] = r; }) : undefined; });
-    const { rerender } = render(<ConvitesBoard boardId="b1" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
-    rerender(<ConvitesBoard boardId="b2" dono abrir={vi.fn()} />);
+    const { rerender } = render(<ConvitesBoard boardId="b1" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
+    rerender(<ConvitesBoard boardId="b2" dono />);
     await act(async () => { pendentes.b1!({ ok: true, json: async () => ({ membros: [{ userId: "x", nome: "Do board antigo", imagem: null, papel: "editor" }] }) }); });
     expect(screen.queryByText("Do board antigo")).toBeNull();
     await act(async () => { pendentes.b2!({ ok: true, json: async () => ({ membros }) }); });
@@ -125,18 +125,18 @@ describe("revisão do #903", () => {
   it("se a lista não chegar no prazo, mostra o erro com Tentar de novo", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     servidor((url, op) => (url.endsWith("/membros") ? new Promise((_, rej) => { op?.signal?.addEventListener("abort", () => rej(new Error("abort"))); }) : undefined));
-    render(<ConvitesBoard boardId="b" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    render(<ConvitesBoard boardId="b" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     await act(async () => { vi.advanceTimersByTime(PRAZO_MEMBROS_MS + 100); });
     expect(await screen.findByText("Não foi possível ler quem está no board.")).toBeTruthy();
   });
   it("a permissão escolhida num board não vai junto pro outro", async () => {
     const f = servidor();
-    const { rerender } = render(<ConvitesBoard boardId="b1" dono abrir={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /pessoas/i }));
+    const { rerender } = render(<ConvitesBoard boardId="b1" dono />);
+    fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "marti" } });
     fireEvent.change((await screen.findAllByLabelText("Permissão de Don Martinez"))[0]!, { target: { value: "editor" } });
-    rerender(<ConvitesBoard boardId="b2" dono abrir={vi.fn()} />);
+    rerender(<ConvitesBoard boardId="b2" dono />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Convidar Don Martinez" }))[0]!);
     await screen.findByText("Convite enviado para Don Martinez.");
     const post = f.mock.calls.find(([, op]) => op?.method === "POST")!;
