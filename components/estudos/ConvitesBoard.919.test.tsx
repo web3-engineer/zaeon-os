@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ConvitesBoard, { AVISO_LINK_MS, REMOVER_MS } from "./ConvitesBoard";
 
 const LINK = "https://zaeon.com.br/research-lab?board=b&convite=tok";
@@ -137,5 +137,45 @@ describe("#919 item 5c: tirar uma pessoa do board", () => {
     await waitFor(() => expect(deletes()).toEqual(["/api/estudos/board/b/pessoas?userId=u2"]));
     abrir();
     expect(await screen.findByText("Susan")).toBeTruthy();
+  });
+});
+
+describe("#919: a permissão em dois botões (não é mais lista do navegador)", () => {
+  it("Pode ver | Pode editar à vista, Pode ver marcado, e o clique troca o que vai no convite", async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/pessoas?q=")) return { ok: true, json: async () => ({ pessoas: [{ id: "alvo", name: "Ana Silva", image: null, course: null }] }) };
+      if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: MEMBROS }) };
+      if (init?.method === "POST") return { ok: true, json: async () => ({}) };
+      return { ok: true, json: async () => ({}) };
+    });
+    vi.stubGlobal("fetch", f);
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
+    const grupo = await screen.findByRole("group", { name: "Permissão de Ana Silva" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const ver = within(grupo).getByRole("button", { name: "Pode ver" });
+    const editar = within(grupo).getByRole("button", { name: "Pode editar" });
+    expect(ver.getAttribute("aria-pressed")).toBe("true");
+    expect(editar.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(editar);
+    expect(editar.getAttribute("aria-pressed")).toBe("true");
+    expect(ver.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Silva" }));
+    await screen.findByText("Convite enviado para Ana Silva.");
+    const post = f.mock.calls.find(([, op]) => op?.method === "POST")!;
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ userId: "alvo", papel: "editor" });
+  });
+  it("quem já está no board não tem os botões de permissão", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/pessoas?q=")) return { ok: true, json: async () => ({ pessoas: [{ id: "u2", name: "Susan", image: null, course: null }] }) };
+      if (url.endsWith("/membros")) return { ok: true, json: async () => ({ membros: MEMBROS }) };
+      return { ok: true, json: async () => ({}) };
+    }));
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Sus" } });
+    expect(await screen.findByText("Já está no board")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Permissão de Susan" })).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
  * ConvitesBoard — o "Compartilhar" do board (#919 item 1; antes, "Pessoas" e "Link" separados): um botão só, como no
  * Google Docs, com:
  *  - Convidar pessoa (só o dono): a busca pelo nome, com foto ou iniciais, a permissão ("Pode ver" já vem marcado: o menor
- *    poder que serve) e o botão "Convidar" — clicar no nome não convida, para não chamar a pessoa errada (#901 item 06);
+ *    poder que serve; dois botões, Pode ver | Pode editar, e não uma lista do navegador) e o botão "Convidar" — clicar no nome não convida, para não chamar a pessoa errada (#901 item 06);
  *  - Copiar link de leitura (só o dono): o link vem do servidor e só DEPOIS é copiado; se o navegador recusar a cópia, o
  *    link fica num campo selecionável com "Copiar" (#901 item 14, que era o MenuLink);
  *  - Quem está no board (todos), e o dono tira alguém com "Remover" e "Desfazer" por REMOVER_MS (#919 item 5c, igual à
@@ -55,6 +55,20 @@ function Foto({ nome, imagem }: { nome: string | null; imagem: string | null }) 
   // eslint-disable-next-line @next/next/no-img-element
   if (imagem) return <img src={imagem} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />;
   return <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-sky-300/40 bg-sky-900 text-[12px] font-semibold text-cyan-200">{iniciais(nome)}</span>;
+}
+
+/** #919: a permissão em dois botões lado a lado (no lugar do <select>, cuja lista aberta é desenhada pelo navegador e
+ * fugia do design da Zaeon): um clique, as duas opções sempre à vista e igual em todo navegador. */
+function EscolhaDePapel({ nome, valor, onEscolher }: { nome: string; valor: string; onEscolher: (papel: string) => void }) {
+  return <div role="group" aria-label={`Permissão de ${nome}`} className="mt-1 inline-flex rounded-md border border-sky-300/30 bg-[#0d3156] p-0.5">
+    {(["leitor", "editor"] as const).map((papel) => {
+      const marcado = valor === papel;
+      return <button key={papel} type="button" aria-pressed={marcado} onClick={() => onEscolher(papel)}
+        className={`rounded px-2 py-0.5 text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${marcado ? "bg-[#1d5a86] font-semibold text-sky-50 ring-1 ring-cyan-300/70" : "text-sky-200/80 hover:bg-sky-300/10 hover:text-sky-50"}`}>
+        {PAPEL[papel]}
+      </button>;
+    })}
+  </div>;
 }
 
 type EstadoLink = { tipo: "gerando" } | { tipo: "copiado" } | { tipo: "manual"; link: string } | { tipo: "erro" } | null;
@@ -228,12 +242,11 @@ export default function ConvitesBoard({ boardId, dono, gerarLink }: { boardId: s
             <div className="min-w-0 flex-1">
               <p className="truncate">{n}</p>
               <p className="truncate text-[12px] text-sky-200/75">{p.course ? `${p.course} · ` : ""}{p.id.slice(-6)}</p>
+              {membros !== null && !noBoard.has(p.id) && <EscolhaDePapel nome={n} valor={papelDe[p.id] ?? PERMISSAO_PADRAO} onEscolher={(papel) => setPapelDe((s) => ({ ...s, [p.id]: papel }))} />}
             </div>
             {membros === null ? <span className="shrink-0 text-[12px] text-sky-200/75">{erroMembros ? "—" : "Lendo…"}</span>
-              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span> : <>
-              <select aria-label={`Permissão de ${n}`} value={papelDe[p.id] ?? PERMISSAO_PADRAO} onChange={(e) => setPapelDe((s) => ({ ...s, [p.id]: e.target.value }))} className="shrink-0 rounded bg-sky-950 p-1 text-[12px]"><option value="leitor">Pode ver</option><option value="editor">Pode editar</option></select>
-              <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>
-            </>}
+              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span>
+              : <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>}
           </li>;
         })}</ul>
         {gerarLink && <LinkDeLeitura gerar={gerarLink} />}</>}

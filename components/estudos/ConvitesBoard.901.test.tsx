@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #901 itens 05 e 06: quem está no board; convite com foto, botão próprio e "Pode ver" como padrão
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import React from "react";
 import { act } from "@testing-library/react";
 import ConvitesBoard, { PERMISSAO_PADRAO, PRAZO_MEMBROS_MS, iniciais } from "./ConvitesBoard";
@@ -135,7 +135,7 @@ describe("revisão do #903", () => {
     const { rerender } = render(<ConvitesBoard boardId="b1" dono />);
     fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "marti" } });
-    fireEvent.change((await screen.findAllByLabelText("Permissão de Don Martinez"))[0]!, { target: { value: "editor" } });
+    fireEvent.click(within((await screen.findAllByRole("group", { name: "Permissão de Don Martinez" }))[0]!).getByRole("button", { name: "Pode editar" }));
     rerender(<ConvitesBoard boardId="b2" dono />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Convidar Don Martinez" }))[0]!);
     await screen.findByText("Convite enviado para Don Martinez.");

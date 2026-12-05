@@ -8,7 +8,7 @@ O board tinha botões demais: 6 na barra de cima e até 5 dentro de cada card de
 
 1. **Um botão "Compartilhar"** (`ConvitesBoard.tsx`):
    - **Antes:** "Pessoas" (convidar) e "Link" (`MenuLink.tsx`) separados.
-   - **Agora:** um botão só, com "Convidar pessoa" (a busca de antes, com foto e "Pode ver / Pode editar"), "Copiar link de leitura" (só o dono; com "Gerando link…" e o campo para copiar à mão se o navegador recusar, como o `MenuLink`) e "Quem está no board". O `MenuLink.tsx` saiu.
+   - **Agora:** um botão só, com "Convidar pessoa" (a busca de antes, com foto e a permissão em **dois botões**, "Pode ver | Pode editar", no lugar da lista do navegador, que abria com as cores do Windows e fugia do design da Zaeon), "Copiar link de leitura" (só o dono; com "Gerando link…" e o campo para copiar à mão se o navegador recusar, como o `MenuLink`) e "Quem está no board". O `MenuLink.tsx` saiu.
    - O link **de edição** saiu da barra: convidar pela busca já dá "Pode editar" a quem precisa.
 2. **"+ Criar"** no lugar de "+ Estudo", "Nota" e "Pergunta": abre a lista, cada um com uma linha do que é (`OPCOES_CRIAR`). Fecha ao clicar fora e com Esc.
 3. **Sem o "Zaeon"** na barra do board (o topo do site já mostra).
@@ -47,7 +47,7 @@ O board tinha botões demais: 6 na barra de cima e até 5 dentro de cada card de
 ## Testes automáticos
 
 - `app/api/estudos/board/[id]/pessoas/route.test.ts` (novo): o dono tira; editor e leitor recebem 403; o dono não se tira; 404, id inválido e sem login.
-- `components/estudos/ConvitesBoard.919.test.tsx` (novo): botão Compartilhar (sem Pessoas e Link); link de leitura (Gerando link…, um pedido só, aviso que some, campo manual, erro); quem não é dono não vê link nem busca; Remover só para o dono e nunca no dono; o DELETE só vai depois do Desfazer; Desfazer devolve; fechar a janela confirma; recusa do servidor devolve a pessoa.
+- `components/estudos/ConvitesBoard.919.test.tsx` (novo): botão Compartilhar (sem Pessoas e Link); link de leitura (Gerando link…, um pedido só, aviso que some, campo manual, erro); quem não é dono não vê link nem busca; Remover só para o dono e nunca no dono; o DELETE só vai depois do Desfazer; Desfazer devolve; fechar a janela confirma; recusa do servidor devolve a pessoa. A permissão em dois botões (Pode ver marcado, o clique troca o que vai no convite, sem lista; quem já está no board não tem os botões).
 - `components/estudos/BoardEstudos.919.test.tsx` (novo): a barra com + Criar e Compartilhar, sem Zaeon; o menu + Criar (as 3 linhas, cria, Esc, leitor sem); "⋯ Mais" só no card selecionado (clique, teclado, fundo tira); `camAoAbrir` (80% no computador e no celular); a área volta ao lugar se rolar; foco com `preventScroll`; `deslocarParaVer`; duplo clique no fundo (e não no card, nem para o leitor); `boardInicial` com 1 card; `passosDoGuia`; o guia com ✓ e sumindo; board vazio; "Voltar ao blueprint".
 - Ajustados: `ConvitesBoard.test.tsx` (os convites recebidos saíram), `ConvitesBoard.901/909.test.tsx` (o botão agora é "Compartilhar"), `BoardEstudos.901.test.tsx` e `BoardEstudos.visual.test.tsx` (+ Criar, ⋯ Mais, zoom de 80% e o guia). `MenuLink.test.tsx` saiu com o `MenuLink.tsx` (os casos foram para o `ConvitesBoard.919.test.tsx`).
 
@@ -68,7 +68,7 @@ Precisa de duas contas: a 1ª é dona de um board, a 2ª está nele.
 | 5 | Edite um card perto do pé da tela | A barra de cima continua lá; o card sobe para a tela | |
 | 6 | "Compartilhar" → "Copiar link de leitura" | "Link de leitura copiado — vale 7 dias." Não há "Convites recebidos" na janela | |
 | 7 | "Compartilhar" → "Remover" na 2ª conta → "Desfazer" | A pessoa sai e volta; nada muda para ela | |
-| 8 | "Remover" de novo e espere 6 s | Na 2ª conta, o board some de "Compartilhados comigo" (ao recarregar). Convide de novo: o convite chega no Perfil | |
+| 8 | "Remover" de novo e espere 6 s | Na 2ª conta, o board some de "Compartilhados comigo" (ao recarregar). Convide de novo: a permissão aparece em dois botões, “Pode ver | Pode editar” (Pode ver marcado), sem lista para abrir; o convite chega no Perfil | |
 | 9 | Crie um board novo (ou use uma conta nova) | Um card de estudo com os 3 passos. Escreva o tema → ✓ no 1º; Gerar percurso → ✓ no 2º | |
 | 10 | Apague todos os cards de um board | O centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões | |
 | 11 | Celular (iPhone SE) | A barra cabe sem cortar o começo do nome do board | |

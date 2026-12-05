@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
 import ConvitesBoard from "./ConvitesBoard";
 
@@ -49,7 +49,7 @@ describe("convites do board", () => {
     render(<ConvitesBoard boardId="meu" dono />);
     fireEvent.click(screen.getByRole("button", { name: /compartilhar/i }));
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Ana" } });
-    fireEvent.change(await screen.findByLabelText("Permissão de Ana Silva"), { target: { value: "editor" } });
+    fireEvent.click(within(await screen.findByRole("group", { name: "Permissão de Ana Silva" })).getByRole("button", { name: "Pode editar" }));
     fireEvent.click(screen.getByRole("button", { name: "Convidar Ana Silva" }));
     await screen.findByText("Convite enviado para Ana Silva.");
     const chamada = fetcher.mock.calls.find(([url, op]) => url.endsWith("/pessoas") && op?.method === "POST")!;
