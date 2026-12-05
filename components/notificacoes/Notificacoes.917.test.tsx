@@ -146,19 +146,49 @@ describe("#917 grupo 2: o que tem dentro do pop-up", () => {
     expect(within(pop).getByTestId("fila-do-popup").querySelectorAll("li")).toHaveLength(3);
     fireEvent.click(within(pop).getByRole("button", { name: `Aceitar: ${board.texto}` }));
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/estudos/convites/b1" && c.init?.method === "POST")).toBe(true));
+    const doBoard = chamadas.find((c) => c.url === "/api/estudos/convites/b1")!;
+    expect(JSON.parse(String(doBoard.init!.body))).toEqual({ aceitar: true });
     expect(chamadas.some((c) => c.url === "/api/estudo/convites/s1")).toBe(false);
     expect(nav.push).not.toHaveBeenCalled(); // na lista, Aceitar não abre nada
   });
 
   it("Aceitar todos responde cada um, um de cada vez, sem abrir nada", async () => {
     itens = [estudo, board, amizade];
+    // a 1ª resposta fica presa: a 2ª só pode sair depois dela
+    let soltar!: () => void;
+    const presa = new Promise<void>((r) => { soltar = r; });
+    const original = fetch as unknown as (url: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const r = original(url, init);
+      if (url === "/api/estudo/convites/s1") await presa;
+      return r;
+    }));
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Aceitar todos" }));
-    await waitFor(() => {
-      const urls = chamadas.filter((c) => c.init?.method === "POST" || c.init?.method === "PATCH").map((c) => c.url);
-      expect(urls).toEqual(expect.arrayContaining(["/api/estudo/convites/s1", "/api/estudos/convites/b1", "/api/network/respond"]));
-    });
+    const respostas = () => chamadas.filter((c) => c.init?.method === "POST" && c.url !== "/api/onboard/vistos" || c.init?.method === "PATCH").map((c) => c.url);
+    await waitFor(() => expect(respostas()).toContain("/api/estudo/convites/s1"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(respostas()).toEqual(["/api/estudo/convites/s1"]);
+    // durante o lote, "Ver depois" fica desligado (senão os que faltam eram aceitos mesmo assim)
+    expect((screen.getByRole("button", { name: "Ver depois" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { soltar(); });
+    await waitFor(() => expect(respostas()).toEqual(["/api/estudo/convites/s1", "/api/estudos/convites/b1", "/api/network/respond"]));
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("se um aceite falha, o convite continua no pop-up, com o erro", async () => {
+    itens = [estudo, board];
+    const original = fetch as unknown as (url: string, init?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/estudos/convites/b1") { chamadas.push({ url, init }); return { ok: false, status: 500, json: async () => ({ error: "Board fora do ar" }) }; }
+      return original(url, init);
+    }));
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Aceitar todos" }));
+    await waitFor(() => expect(screen.getByTestId("erro-do-popup").textContent).toBe("Board fora do ar"));
+    const pop = screen.getByTestId("popup-notificacao");
+    expect(pop.textContent).toContain(board.texto);
+    expect(postsDeVistos().flatMap((p) => p.popups ?? [])).not.toContain("board:b1");
   });
 
   it("Ver depois (e Esc) vale para todos da lista", async () => {

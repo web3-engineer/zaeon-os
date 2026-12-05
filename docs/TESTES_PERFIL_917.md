@@ -55,7 +55,8 @@ O que o reteste do #914 em produção achou (04/12 e 05/12, com duas contas), em
   - segue o ícone quando a barra fecha (`ResizeObserver`): `left` de 290 para 72 px;
   - `numeroNoLinkLab`, e o menu usa a regra no link e no menu do celular;
   - a linha do papel, "Aceitar e abrir" em destaque, "Ver depois" como link;
-  - vários convites: lista com 3; Aceitar numa linha responde só ela; "Aceitar todos" chama as 3 rotas sem abrir nada; Esc vale para todos;
+  - vários convites: lista com 3; Aceitar numa linha responde só ela (com `{ aceitar: true }`); "Aceitar todos" chama as 3 rotas **uma depois da outra** (a 2ª só sai quando a 1ª responde), sem abrir nada, e "Ver depois" fica desligado durante o lote; Esc vale para todos;
+  - aceite que falha: o convite **fica no pop-up**, com o erro, e não conta como visto (achado da revisão do PR);
   - conta: o que a conta diz que já foi mostrado não abre; espera a conta antes de abrir; "Ver depois" grava só os pendentes; sem rota, decide pelo navegador.
 - `components/notificacoes/Notificacoes.914.test.tsx`: ajustado. Os testes ganham um ícone Perfil de mentira (`ancoraDeTeste.tsx`), porque o pop-up agora só abre colado nele.
 - `app/api/onboard/vistos/route.test.ts`: `GET` separa tutoriais e pop-ups; `POST { popups }` troca a lista e não mexe nos tutoriais; marcar tutorial não apaga pop-up; `DELETE` esquece só os tutoriais; limite de 60.

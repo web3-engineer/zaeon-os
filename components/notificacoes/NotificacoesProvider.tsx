@@ -152,15 +152,16 @@ export function NotificacoesProvider({ children }: { children: ReactNode }) {
 
   const responder = useCallback(async (n: Notificacao, aceitar: boolean, opcoes?: { abrir?: boolean }) => {
     setOcupado(n.chave); setErro(null);
-    guardarMostrada(n.chave);
     try {
       const p = pedidoDeResposta(n, aceitar);
       const r = await fetch(p.url, { method: p.method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(p.body) });
       if (!r.ok && r.status !== 409) {
+        // não marca como mostrada: o convite fica no pop-up, com o erro (senão sumia calado)
         const j = await r.json().catch(() => ({}));
         setErro(typeof j?.error === "string" ? j.error : "Não deu para responder agora. Tente de novo.");
         return false;
       }
+      guardarMostrada(n.chave);
       // tira da lista na hora (o servidor confirma no recarregar)
       setItens((atual) => atual.filter((i) => i.chave !== n.chave));
       void recarregar();

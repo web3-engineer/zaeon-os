@@ -42,7 +42,7 @@ export function posicaoAoLado(
 
 const BOTAO_PRINCIPAL = "min-h-[34px] px-3 rounded-lg text-[12px] font-bold bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900 disabled:opacity-40";
 const BOTAO_DISCRETO = "min-h-[34px] px-2.5 rounded-lg text-[12px] font-semibold text-slate-600 dark:text-white/70 hover:bg-slate-500/10 dark:hover:bg-white/10 disabled:opacity-40";
-const LINK = "min-h-[34px] px-1 ml-auto text-[12px] font-semibold text-slate-500 dark:text-white/55 underline underline-offset-2 hover:text-slate-700 dark:hover:text-white/80";
+const LINK = "min-h-[34px] px-1 ml-auto text-[12px] font-semibold text-slate-500 dark:text-white/55 underline underline-offset-2 hover:text-slate-700 dark:hover:text-white/80 disabled:opacity-40";
 
 function Papel({ n }: { n: Notificacao }) {
   const linha = explicacaoDoPapel(n);
@@ -50,7 +50,7 @@ function Papel({ n }: { n: Notificacao }) {
 }
 
 export default function PopupNotificacoes() {
-  const { filaDoPopup: fila, ocupado, responder, verDepois, aceitarTodas, ancora } = useNotificacoes();
+  const { filaDoPopup: fila, ocupado, erro, responder, verDepois, aceitarTodas, ancora } = useNotificacoes();
   const [pos, setPos] = useState<Posicao>(null);
   const [aceitando, setAceitando] = useState(false);
   const n = fila[0] ?? null;
@@ -63,10 +63,11 @@ export default function PopupNotificacoes() {
   const visivel = !!n && !!pos;
   useEffect(() => {
     if (!visivel) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") verDepois(fila); };
+    // durante o "Aceitar todos", Esc não vale: os que faltam seriam aceitos mesmo assim
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !aceitando) verDepois(fila); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [visivel, fila, verDepois]);
+  }, [visivel, fila, verDepois, aceitando]);
 
   if (!n || !pos) return null;
   const varias = fila.length > 1;
@@ -101,7 +102,7 @@ export default function PopupNotificacoes() {
           </ul>
           <div className="mt-2.5 flex items-center gap-1.5">
             <button type="button" onClick={() => void todas()} disabled={aceitando || !!ocupado} className={BOTAO_PRINCIPAL}>Aceitar todos</button>
-            <button type="button" onClick={() => verDepois(fila)} className={LINK}>Ver depois</button>
+            <button type="button" onClick={() => verDepois(fila)} disabled={aceitando} className={LINK}>Ver depois</button>
           </div>
         </>
       ) : (
@@ -121,6 +122,7 @@ export default function PopupNotificacoes() {
           </div>
         </>
       )}
+      {erro && <p role="alert" data-testid="erro-do-popup" className="mt-2 text-[11.5px] leading-snug text-red-600 dark:text-red-300">{erro}</p>}
     </div>
   );
 }
