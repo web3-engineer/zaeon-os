@@ -188,3 +188,39 @@ aproximam. O mais perto é o CollaClassroom (assistente pessoal + assistente do 
 ## O que fica para depois
 Busca de parceiros; mapa mental editável à mão; arrastar/redimensionar blocos; mentor humano aprovar tema
 (o `MapaValidacao` humano); credencial Solana por tema validado; virar curso (peça 2) a partir da sala.
+
+## Adendo (05/12): falar dentro do board — balões de fala e áudio
+
+Pedido do dono: "conversar, tanto por chat de voz quanto por mensagem, dentro do próprio board, como aparecendo em
+balãozinhos de fala" — como no board de estudos, onde um já vê o outro.
+
+### O que a pessoa vê
+- **A roda da turma**, uma faixa no alto do centro do board: o rosto (foto ou inicial) de cada participante, aceso se
+  está na sala agora (presença ao vivo), apagado se não. Ao lado, os agentes quando falam (Examiner, Aura).
+- **Balões de fala**: o que alguém escreve pra turma sobe num balão em cima do rosto dele por ~8 s (o último texto de
+  cada um). Um campo "Falar com a turma…" fica na própria roda (Enter manda).
+- **Áudio**: "Entrar no áudio" liga a voz da sala (microfone pedido uma vez, começa FECHADO); "Abrir o microfone" /
+  "Fechar o microfone" alterna. Quem está no áudio tem 🎧 no rosto; com o microfone aberto, um anel verde pulsando.
+  "Sair do áudio" desliga.
+
+### Como funciona (calls meus)
+- **Balão = mensagem do canal da turma.** O campo da roda manda pelo mesmo `POST /api/canal/[canalId]/mensagem` da
+  conversa da turma: a mensagem fica no histórico, vale como "pronto"/resposta do teste coletivo, e chega ao vivo pelo
+  canal `private-canal-<canalId>`. O balão é só outra forma de mostrar a mesma mensagem (nada duplicado no banco).
+- **Presença**: canal `presence-coletivo-<salaId>` (Pusher, auth em `/api/coletivo/[id]/pusher-auth`, só participante;
+  `user_info` leva só o nome). A mesma rota autoriza `private-canal-<canalId>` da sala e a caixa de voz da pessoa.
+- **Voz = a malha WebRTC do cyberespaço** (`components/cyber/Voz.ts`, perfect negotiation, ≤ 4 conexões por pessoa —
+  uma sala pequena). O áudio vai direto entre navegadores. Muda só o SIGNALING: em vez do Colyseus, o servidor repassa
+  (`POST /api/coletivo/[id]/sinal { to, data[] }` → evento `rtc` na caixa `private-coletivo-<salaId>-<userId>` de quem
+  recebe; o remetente vem da SESSÃO). Sem eventos de cliente do Pusher (não dependem de configuração no painel).
+  Os candidatos ICE vão em lotes (~120 ms) pra não estourar o limite de pedidos (bucket `lounge-pos`, 360/min).
+- **Quem está no áudio**: `POST /api/coletivo/[id]/voz { on, mic }` publica `voz` na presença; quem já está no áudio
+  responde uma vez (`eco`) pra quem acabou de entrar saber. ICE: `GET /api/coletivo/[id]/voz` → STUN público + TURN da
+  VPS quando `TURN_URLS`/`TURN_SECRET` existem (`lib/lounge3d/ice`, credencial temporária).
+- `Voz.ts` ganha só `preparar()` (pede o microfone antes de falar, pra as conexões abrirem já com a trilha muda);
+  nada do cyberespaço muda.
+- Tudo atrás da mesma flag `ESTUDO_COLETIVO`. Sem Pusher configurado: sem presença/áudio, e os balões vêm da releitura
+  (a conversa da turma segue funcionando por consulta).
+
+### Não-metas desta fatia
+Vídeo/câmera; cursores no quadro; gravação do áudio; transcrição da voz em balão.
