@@ -26,11 +26,11 @@ describe("#629 · /api/onboard/vistos", () => {
   });
   it("GET devolve só itens conhecidos (o banco pode ter lixo)", async () => {
     banco.toursVistos = ["sala", "xyz", "sala"];
-    expect(await (await GET()).json()).toEqual({ vistos: ["sala"] });
+    expect(await (await GET()).json()).toEqual({ vistos: ["sala"], popups: [] });
   });
   it("POST junta aos já vistos e recusa item desconhecido", async () => {
     banco.toursVistos = ["sala"];
-    expect(await (await post({ itens: ["escritorio", "hack"] })).json()).toEqual({ vistos: ["sala", "escritorio"] });
+    expect(await (await post({ itens: ["escritorio", "hack"] })).json()).toEqual({ vistos: ["sala", "escritorio"], popups: [] });
     expect(banco.update).toHaveBeenCalledWith({ where: { email: "a@b.c" }, data: { toursVistos: ["sala", "escritorio"] } });
     expect((await post({ itens: ["hack"] })).status).toBe(400);
   });
@@ -38,5 +38,34 @@ describe("#629 · /api/onboard/vistos", () => {
     banco.toursVistos = ["sala", "dica:perfil"];
     expect(await (await DELETE()).json()).toEqual({ vistos: [] });
     expect(banco.toursVistos).toEqual([]);
+  });
+
+  it("#917: GET separa tutoriais e pop-ups (popup:<chave>)", async () => {
+    banco.toursVistos = ["sala", "popup:board:b1", "popup:lixo", "popup:sala:s1"];
+    expect(await (await GET()).json()).toEqual({ vistos: ["sala"], popups: ["board:b1", "sala:s1"] });
+  });
+  it("#917: POST com popups troca a lista de pop-ups e não mexe nos tutoriais", async () => {
+    banco.toursVistos = ["sala", "popup:board:velho"];
+    expect(await (await post({ popups: ["board:b1", "amizade:a1", "hack"] })).json()).toEqual({ vistos: ["sala"], popups: ["board:b1", "amizade:a1"] });
+    expect(banco.toursVistos).toEqual(["sala", "popup:board:b1", "popup:amizade:a1"]);
+    // lista vazia também vale: nenhum pendente → nada guardado
+    expect((await post({ popups: [] })).status).toBe(200);
+    expect(banco.toursVistos).toEqual(["sala"]);
+  });
+  it("#917: marcar tutorial não apaga os pop-ups", async () => {
+    banco.toursVistos = ["popup:sala:s1"];
+    await post({ itens: ["escritorio"] });
+    expect(banco.toursVistos).toEqual(["escritorio", "popup:sala:s1"]);
+  });
+  it("#917: \"Rever tutorial\" esquece só os tutoriais; os pop-ups ficam", async () => {
+    banco.toursVistos = ["sala", "popup:board:b1"];
+    await DELETE();
+    expect(banco.toursVistos).toEqual(["popup:board:b1"]);
+  });
+  it("#917: no máximo MAX_POPUPS pop-ups (os mais novos)", async () => {
+    const muitos = Array.from({ length: 80 }, (_, i) => `board:b${i}`);
+    const j = await (await post({ popups: muitos })).json();
+    expect(j.popups).toHaveLength(60);
+    expect(j.popups.at(-1)).toBe("board:b79");
   });
 });
