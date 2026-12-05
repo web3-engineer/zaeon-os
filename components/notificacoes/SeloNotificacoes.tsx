@@ -5,12 +5,13 @@
  * abrindo o Perfil, onde fica a lista completa. O botão se registra como âncora do pop-up.
  * A lista pequena vai para o <body> (portal): a barra tem vidro (backdrop-filter), que prenderia o `fixed`.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { textoDoSelo } from "@/lib/notificacoes/central";
 import { useNotificacoes } from "./NotificacoesProvider";
 import ListaNotificacoes from "./ListaNotificacoes";
 import { posicaoAoLado } from "./PopupNotificacoes";
+import { useSeguirAncora } from "./seguirAncora";
 
 /**
  * `barraAberta`: com a barra lateral fechada, a caixa tem a largura do ícone (38 px, a mesma do `pill` da página).
@@ -29,19 +30,20 @@ export default function SeloNotificacoes({ children, onVerTodas, barraAberta = t
     return () => registrarAncora(null);
   }, [registrarAncora]);
 
+  // #917: segue o ícone quando a barra abre ou fecha (antes só no resize da janela)
+  const medir = useCallback(() => setPos(posicaoAoLado(caixa.current?.getBoundingClientRect() ?? null, window.innerHeight, window.innerWidth)), []);
+  useSeguirAncora(caixa.current, aberta, medir);
+
   useEffect(() => {
     if (!aberta) return;
-    const medir = () => setPos(posicaoAoLado(caixa.current?.getBoundingClientRect() ?? null, window.innerHeight, window.innerWidth));
-    medir();
     const fora = (e: MouseEvent) => {
       const alvo = e.target as Node;
       if (!painel.current?.contains(alvo) && !caixa.current?.contains(alvo)) setAberta(false);
     };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberta(false); };
-    window.addEventListener("resize", medir);
     document.addEventListener("mousedown", fora);
     window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("resize", medir); document.removeEventListener("mousedown", fora); window.removeEventListener("keydown", esc); };
+    return () => { document.removeEventListener("mousedown", fora); window.removeEventListener("keydown", esc); };
   }, [aberta]);
 
   const alternar = () => {
@@ -64,7 +66,7 @@ export default function SeloNotificacoes({ children, onVerTodas, barraAberta = t
       {aberta && typeof document !== "undefined" && createPortal(
         <div ref={painel} role="dialog" aria-label="Notificações" data-testid="lista-pequena"
           style={pos ? { top: pos.top, left: pos.left } : undefined}
-          className={`fixed z-[70] w-[340px] max-w-[calc(100vw-24px)] p-2 rounded-2xl border border-white/60 dark:border-white/[0.12] bg-white dark:bg-[#0b1020] shadow-[0_18px_50px_-20px_rgba(37,99,235,0.45)] dark:shadow-[0_18px_50px_-20px_rgba(0,0,0,0.8)] ${pos ? "" : "top-[76px] right-3"}`}>
+          className={`fixed z-[70] transition-[top,left] duration-200 ease-out motion-reduce:transition-none w-[340px] max-w-[calc(100vw-24px)] p-2 rounded-2xl border border-white/60 dark:border-white/[0.12] bg-white dark:bg-[#0b1020] shadow-[0_18px_50px_-20px_rgba(37,99,235,0.45)] dark:shadow-[0_18px_50px_-20px_rgba(0,0,0,0.8)] ${pos ? "" : "top-[76px] right-3"}`}>
           <ListaNotificacoes compacta rodape={
             <button type="button" onClick={() => { setAberta(false); onVerTodas(); }}
               className="mt-1 min-h-[36px] rounded-lg text-[12px] font-bold text-cyan-600 dark:text-cyan-300 hover:bg-slate-500/10 dark:hover:bg-white/10">

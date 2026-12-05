@@ -49,7 +49,12 @@ export type Notificacao = {
   /** quando foi respondido (ms) — o que conta como novidade para quem enviou */
   respondidoEm: number | null;
   alvoId: string | null;
+  /** board e sala: o papel do convite (#917: o pop-up explica o que ele permite) */
+  papel: Papel | null;
 };
+
+export type Papel = "leitor" | "editor";
+const papelValido = (p: unknown): Papel | null => (p === "leitor" || p === "editor" ? p : null);
 
 export const ROTULO_ORIGEM: Record<Origem, string> = { amizade: "Amizade", escritorio: "Escritório", board: "Board", sala: "Estudo" };
 
@@ -118,6 +123,7 @@ export function montarNotificacoes(brutos: readonly ConviteBruto[], limpoAte: nu
       em: respondidoEm ?? ms(b.criadoEm),
       respondidoEm,
       alvoId: b.alvoId ?? null,
+      papel: b.origem === "board" || b.origem === "sala" ? papelValido(b.papel) : null,
     });
   }
   const recente = (a: Notificacao, b: Notificacao) => (b.em ?? 0) - (a.em ?? 0);
@@ -139,6 +145,13 @@ export function contadorDeNotificacoes(itens: readonly Notificacao[], vistoEm: n
   if (vistoEm == null) return pendentes;
   return pendentes + itens.filter((n) => n.direcao === "enviado" && n.respondidoEm != null && n.respondidoEm > vistoEm).length;
 }
+
+/**
+ * #917: o número no link LABORATÓRIO do menu de cima. Fora do Laboratório o pop-up não abre (cobria o título da
+ * landing), então o número avisa; dentro dele o número já está no botão Perfil → 0.
+ */
+export const numeroNoLinkLab = (contador: number, pathname: string | null | undefined): number =>
+  contador > 0 && !(pathname ?? "").startsWith("/research-lab") ? contador : 0;
 
 /** O texto do selo: até 9, depois "9+". */
 export const textoDoSelo = (n: number): string => (n > 9 ? "9+" : String(Math.max(0, Math.floor(n))));
@@ -177,6 +190,25 @@ export function destinoDoAceite(n: Pick<Notificacao, "origem" | "alvoId">): { ti
   if (n.origem === "sala" && n.alvoId) return { tipo: "estudo", estudoId: n.alvoId };
   return null;
 }
+
+/**
+ * #917: uma linha que diz o que o papel permite, antes de aceitar. Os nomes são os de cada tela: a sala diz
+ * "Leitor / Editor" (Compartilhar), o board diz "Pode ver / Pode editar" (ConvitesBoard). Sem papel → null.
+ */
+export function explicacaoDoPapel(n: Pick<Notificacao, "origem" | "papel">): string | null {
+  if (n.origem === "sala") {
+    if (n.papel === "leitor") return "Leitor: pode ler o estudo, não edita.";
+    if (n.papel === "editor") return "Editor: mexe na árvore e conversa no estudo.";
+  }
+  if (n.origem === "board") {
+    if (n.papel === "leitor") return "Pode ver: vê o board, não edita.";
+    if (n.papel === "editor") return "Pode editar: cria e mexe nos cards do board.";
+  }
+  return null;
+}
+
+/** #917: o título do pop-up com vários pendentes ("3 convites novos"). */
+export const tituloDaFila = (n: number): string => (n === 1 ? "1 convite novo" : `${n} convites novos`);
 
 /** Rótulo do botão principal: "Aceitar e abrir" quando há o que abrir. */
 export const rotuloAceitar = (n: Pick<Notificacao, "origem" | "alvoId">): string => (destinoDoAceite(n) ? "Aceitar e abrir" : "Aceitar");

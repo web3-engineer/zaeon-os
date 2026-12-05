@@ -11,6 +11,7 @@ vi.mock("@/components/agents/AgentAvatar", () => ({ default: ({ nome }: { nome: 
 vi.mock("@/lib/chat/conversasNav", () => ({ abrirEstudo: vi.fn() }));
 
 import { NotificacoesProvider } from "./NotificacoesProvider";
+import { AncoraDeTeste } from "./ancoraDeTeste";
 import PopupNotificacoes, { posicaoAoLado } from "./PopupNotificacoes";
 import SeloNotificacoes from "./SeloNotificacoes";
 import NotificacoesPerfil from "./NotificacoesPerfil";
@@ -36,10 +37,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const montar = (ui: React.ReactNode) => render(<NotificacoesProvider>{ui}<PopupNotificacoes /></NotificacoesProvider>);
+const montar = (ui: React.ReactNode, ancora = true) => render(<NotificacoesProvider>{ui}{ancora && <AncoraDeTeste />}<PopupNotificacoes /></NotificacoesProvider>);
 
 describe("pop-up em qualquer página", () => {
-  it("abre com o convite mais novo e Aceitar e abrir chama a rota do board e abre o board", async () => {
+  it("abre com o convite e Aceitar e abrir chama a rota do board e abre o board", async () => {
+    itens = [board, historico];
     montar(<p>Marketplace</p>);
     const pop = await screen.findByTestId("popup-notificacao");
     expect(pop.textContent).toContain("Sono");
@@ -50,11 +52,9 @@ describe("pop-up em qualquer página", () => {
   });
 
   it("Ver depois não abre de novo a mesma notificação, nem depois de recarregar", async () => {
+    itens = [amizade];
     const { unmount } = montar(<p />);
     await screen.findByTestId("popup-notificacao");
-    fireEvent.click(screen.getByRole("button", { name: "Ver depois" }));
-    // a próxima pendente (amizade) aparece; Ver depois nela também
-    await waitFor(() => expect(screen.getByTestId("popup-notificacao").textContent).toContain("Rafael"));
     expect(screen.getByRole("button", { name: "Aceitar" })).toBeTruthy(); // amizade não tem o que abrir
     fireEvent.click(screen.getByRole("button", { name: "Ver depois" }));
     await waitFor(() => expect(screen.queryByTestId("popup-notificacao")).toBeNull());
@@ -66,10 +66,11 @@ describe("pop-up em qualquer página", () => {
   });
 
   it("Esc vale como Ver depois", async () => {
+    itens = [board];
     montar(<p />);
     await screen.findByTestId("popup-notificacao");
     fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.getByTestId("popup-notificacao").textContent).toContain("Rafael"));
+    await waitFor(() => expect(screen.queryByTestId("popup-notificacao")).toBeNull());
   });
 
   it("Recusar na amizade chama a rota de amizade", async () => {
@@ -160,10 +161,11 @@ describe("Aceitar e abrir um estudo", () => {
     expect(nav.push).not.toHaveBeenCalled();
     window.removeEventListener("zaeon:set-tab", ouvir);
   });
-  it("fora do Laboratório vai direto para a aba da Sala", async () => {
+  it("fora do Laboratório (lista do Perfil) vai direto para a aba da Sala", async () => {
     itens = [estudo];
-    montar(<p />);
-    await screen.findByTestId("popup-notificacao");
+    montar(<NotificacoesPerfil />, false);
+    await waitFor(() => expect(screen.getByTestId("lista-notificacoes").textContent).toContain("Bio"));
+    expect(screen.queryByTestId("popup-notificacao")).toBeNull(); // #917: fora do Laboratório, sem pop-up
     fireEvent.click(screen.getByRole("button", { name: "Aceitar e abrir" }));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/research-lab?tab=sala-de-estudos"));
   });
