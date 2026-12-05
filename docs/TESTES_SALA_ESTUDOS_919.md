@@ -79,19 +79,29 @@ Precisa de duas contas: a 1ª é dona de um board, a 2ª está nele.
 
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
-| 1 | Na 1ª conta, abra o board | A barra tem o seletor, "+ Criar" e "Compartilhar". Sem "Zaeon", "Pessoas" e "Link". O texto está legível (zoom de 80% ou mais) | |
-| 2 | "+ Criar" → Nota | A lista mostra Estudo, Nota e Pergunta, cada um com uma linha. A Nota aparece no centro, já em edição | |
-| 3 | Duplo clique num lugar vazio do board | Uma Nota aparece ali, já em edição | |
-| 4 | Olhe um card de Estudo; depois clique nele | Antes do clique, só o botão âmbar. Depois, aparece o "⋯ Mais" com Resposta certeira, Blueprint, + Especulação e + Nota | |
-| 5 | Edite um card perto do pé da tela | A barra de cima continua lá; o card sobe para a tela | |
-| 6 | "Compartilhar" → "Copiar link de leitura" | "Link de leitura copiado — vale 7 dias." Não há "Convites recebidos" na janela | |
-| 7 | "Compartilhar" → "Remover" na 2ª conta → "Desfazer" | A pessoa sai e volta; nada muda para ela | |
-| 8 | "Remover" de novo e espere 6 s | Na 2ª conta, o board some de "Compartilhados comigo" (ao recarregar). Convide de novo: a permissão aparece em dois botões, “Pode ver | Pode editar” (Pode ver marcado), sem lista para abrir; o convite chega no Perfil | |
-| 9 | Crie um board novo (ou use uma conta nova) | Um card de estudo com os 3 passos. Escreva o tema → ✓ no 1º; Gerar percurso → ✓ no 2º | |
-| 10 | Apague todos os cards de um board | O centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões | |
-| 11 | Celular (iPhone SE) | A barra cabe sem cortar o começo do nome do board | |
-| 12 | Sala de Estudos com um blueprint aberto | O botão do rodapé diz "← Voltar ao blueprint" | |
-| 13 | Sala de Estudos → abra um estudo → "Compartilhar" → busque a 2ª conta | Embaixo do nome, dois botões "Leitor | Editor", com Leitor marcado; nenhuma lista para abrir. Clique em Editor e convide: o convite chega como editor | |
+| 1 | Na 1ª conta, abra o board | A barra tem o seletor, "+ Criar" e "Compartilhar". Sem "Zaeon", "Pessoas" e "Link". O texto está legível (zoom de 80% ou mais) | ✅ 05/12: seletor, “+ Criar” e “Compartilhar”; sem Zaeon, Pessoas e Link; 100% no board da Susan e 80% no board compartilhado |
+| 2 | "+ Criar" → Nota | A lista mostra Estudo, Nota e Pergunta, cada um com uma linha. A Nota aparece no centro, já em edição | ✅ 05/12: Estudo, Nota e Pergunta, cada um com uma linha; a Nota abriu em edição, com o cursor no título |
+| 3 | Duplo clique num lugar vazio do board | Uma Nota aparece ali, já em edição | ✅ 05/12: a Nota apareceu no lugar do clique, já em edição |
+| 4 | Olhe um card de Estudo; depois clique nele | Antes do clique, só o botão âmbar. Depois, aparece o "⋯ Mais" com Resposta certeira, Blueprint, + Especulação e + Nota | ✅ 05/12: antes, só “Gerar percurso”; depois do clique, “⋯ Mais” com Resposta certeira, Blueprint, + Especulação e + Nota |
+| 5 | Edite um card perto do pé da tela | A barra de cima continua lá; o card sobe para a tela | ✅ 05/12: nota criada perto do pé; o board subiu e a barra de cima ficou |
+| 6 | "Compartilhar" → "Copiar link de leitura" | "Link de leitura copiado — vale 7 dias." Não há "Convites recebidos" na janela | ✅ 05/12: sem “Convites recebidos”. O navegador do Claude bloqueia a cópia, e apareceu o aviso com o link para copiar à mão (“vale 7 dias”) |
+| 7 | "Compartilhar" → "Remover" na 2ª conta → "Desfazer" | A pessoa sai e volta; nada muda para ela | ✅ 05/12 (lado do dono): “GIULIA saiu do board” → Desfazer → ela voltou e continuou lá depois de 7 s. Falta olhar o lado da 2ª conta |
+| 8 | "Remover" de novo e espere 6 s | Na 2ª conta, o board some de "Compartilhados comigo" (ao recarregar). Convide de novo: a permissão aparece em dois botões, “Pode ver | Pode editar” (Pode ver marcado), sem lista para abrir; o convite chega no Perfil | ⚠️ 05/12, parcial: a busca mostra “Pode ver | ✅ 05/12: removida de verdade (só a dona ficou no board). Reconvidada com “Pode ver | Pode editar” em dois botões, Pode ver marcado, nenhuma lista (0 `select`): “Convite enviado para GIULIA.” Na conta da Giulia, o pop-up abriu colado no ícone Perfil (“Pode ver: vê o board, não edita.”), seguiu a barra ao abrir e fechar, e o convite apareceu no Perfil. Não foi conferido se o board sumiu de “Compartilhados comigo” antes do convite |
+| 9 | Crie um board novo (ou use uma conta nova) | Um card de estudo com os 3 passos. Escreva o tema → ✓ no 1º; Gerar percurso → ✓ no 2º | ⚠️ 05/12, parcial: o board da Susan abre com o card de estudo dos 3 passos e a nota “Como funciona”. Escrever o tema e gerar o percurso não foi feito |
+| 10 | Apague todos os cards de um board | O centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões | ✅ 05/12: com os dois cards do board da Susan apagados, aparece “Comece criando um Estudo ou uma Pergunta”, com os botões Estudo e Pergunta e a dica do duplo clique |
+| 11 | Celular (iPhone SE) | A barra cabe sem cortar o começo do nome do board | ✅ 05/12 (375 × 667): a barra cabe, o nome corta só no fim (“Meus estudos — de G…”), e o “+ Criar” abre dentro do board. ❌ O “← Voltar ao blueprint” fica por cima do “−” e do número do zoom. Ver “Achados do teste em produção” |
+| 12 | Sala de Estudos com um blueprint aberto | O botão do rodapé diz "← Voltar ao blueprint" | ✅ 05/12: “← Voltar ao blueprint” no rodapé |
+| 13 | Sala de Estudos → abra um estudo → "Compartilhar" → busque a 2ª conta | Embaixo do nome, dois botões "Leitor | Editor", com Leitor marcado; nenhuma lista para abrir. Clique em Editor e convide: o convite chega como editor | ✅ 05/12: “Leitor | Editor” embaixo do nome, Leitor marcado, nenhuma lista; quem já está no estudo aparece como “Já está no estudo”, sem botões. O convite não foi enviado |
+
+## Achados do teste em produção (05/12)
+
+Feito no navegador do Claude, na conta da Susan (dona do próprio board e leitora do board da Giulia), sem enviar convites.
+
+- **Celular: o “← Voltar ao blueprint” cobre o zoom** (passo 11). Em 375 px o botão do rodapé fica por cima do “−” e do número do zoom. **Anotado.**
+- **Card de estudo aberto cobre a nota de baixo** (passo 4). Com o “⋯ Mais” aberto, o card cresce por cima do título da nota “Como funciona”. Pequeno. **Anotado.**
+- **Pop-up do convite com o ⇄ (Layout), fora do #919:** com a barra na direita, o pop-up some. É o mesmo defeito já anotado no teste do #917 (`docs/TESTES_PERFIL_917.md`): ele só abre à direita do ícone. **Confirmado de novo em 05/12, na conta da Giulia.**
+- **A janela “Compartilhar” do board não fecha com Esc nem com clique fora**, só no “×” (a do estudo fecha com Esc). Pequeno. **Anotado.**
+- **Busca do Compartilhar do estudo:** ao digitar, “Ninguém com esse nome ainda.” pisca antes de chegar o resultado. Pequeno. **Anotado.**
 
 ## Resultado dos testes
 
@@ -100,3 +110,74 @@ Precisa de duas contas: a 1ª é dona de um board, a 2ª está nele.
 | Testes do board, da janela Compartilhar e da rota de pessoas | ✅ 05/12 |
 | `tsc --noEmit` | ✅ 05/12: 0 erros |
 | Suíte completa (`npx vitest run`) | ✅ 05/12: 953 arquivos passam. 26 falham, o mesmo número das falhas conhecidas do Windows (fim de linha, symlinks, caminhos); as 4 de `lib/estudos` são da vitrine de skills (lê as skills do disco por symlink), nenhuma do board |
+
+---
+
+# PR 2: Resposta certeira com as etapas de verdade e artigos antes de apostilas (itens 9/14 e 13)
+
+O PR 1 (#920) já está em produção. Este PR fecha o card. Mexe na rota da Resposta certeira e na ordem das fontes: **o merge fica com o Martinez**.
+
+## O que muda
+
+### Grupo 5: o progresso de verdade (itens 9 e 14)
+
+1. **A rota responde em partes:**
+   - **Antes:** a rota `gerar` (`app/api/estudos/board/[id]/gerar/route.ts`) fazia planejar → buscar → ler → escrever num pedido só e só respondia no fim. O card ficava de 20 a 40 s com "buscando na literatura e conferindo cada citação…".
+   - **Agora:** quando o navegador pede `Accept: application/x-ndjson`, a rota manda uma linha por etapa, no momento em que ela começa: `{tipo:"etapa", etapa:"planejar"}`, `"buscar"`, `"ler"` (com quantos artigos) e `"escrever"`. A última linha é `{tipo:"fim", board, criados}` ou `{tipo:"erro", error, etapa}` (só o nome da etapa, como no #909).
+   - `respostaCerteira(tema, avisar)` (`lib/estudos/harness-server.ts`) avisa cada etapa **antes** de rodá-la. Não tem etapa "de mentira" por tempo: se a busca cai, o card pula de "buscando artigos" para "escrevendo a resposta".
+   - Sem esse `Accept` (quem ainda está com a página antiga aberta) e no "Gerar percurso", a resposta é a de antes, num JSON só.
+   - Cabeçalhos `Cache-Control: no-cache, no-transform` e `X-Accel-Buffering: no`, para o proxy não segurar as linhas.
+2. **O card mostra as etapas** (`BoardEstudos.tsx`): ✓ nas feitas e ▮ na atual, por exemplo "✓ planejando a busca / ✓ buscando artigos / ▮ lendo 4 artigos…". Antes da primeira linha chegar, aparece a frase de sempre.
+3. **No navegador** (`useBoardEstudos.ts`): `lerEmPartes` (`lib/estudos/progresso.ts`) junta as linhas que chegam cortadas. A mesma etapa repetida não aparece duas vezes. Se a conexão cair antes do fim: "A conexão caiu antes do fim — tente de novo.".
+
+### Grupo 6: artigos antes das apostilas e o título que responde (item 13)
+
+4. **Artigo antes de apostila:**
+   - **Visto no teste do #909:** as fontes eram apostilas de curso misturadas com artigos.
+   - **De onde vinham:** da mesma busca do Scholar (OpenAlex e as outras bases). A Resposta certeira lia os 4 primeiros achados, sem olhar o que eram.
+   - **Agora:** `artigosPrimeiro` ordena os achados antes de escolher os 4. Conta revista (+2), DOI (+2) e citações (+1); apostila, notas de aula, slides, material didático e *lecture notes* no título ou na revista valem −5. No empate, fica a ordem da busca. As fontes dentro de cada card seguem a mesma ordem.
+   - **A busca não muda:** nenhum provedor, chave ou cota foi tocado.
+5. **O título que responde:**
+   - **Antes:** o título da confirmação era a afirmação ("O oxigênio vem da água") e não respondia a pergunta.
+   - **Agora:** a 1ª confirmação ganha a resposta curta da IA no título (a 1ª frase da resposta, até 180 letras: "Sim, a fotossíntese produz oxigênio a partir da quebra da água."). O corpo diz com todas as letras o que o artigo comprova (“Conferido no artigo: o oxigênio vem da água”) e traz o trecho. Assim a resposta do título não parece toda conferida quando o artigo comprova só uma parte (revisão do #922). As outras confirmações ficam como antes.
+   - Só quando há citação conferida. Resposta com menos de 20 letras ("ok") não vira título.
+
+## Para o Martinez
+
+- **Rota `gerar` da Resposta certeira:** passa a responder em partes (`application/x-ndjson`) quando o navegador pede. Sem campo novo, sem tabela nova, sem `prisma db push`.
+- **Proxy:** se o nginx da VPS segurar a resposta mesmo com `X-Accel-Buffering: no`, as etapas chegam todas juntas no fim. Nada quebra: o card mostra a frase de sempre e os cards entram no fim, como hoje.
+- **Ordem das fontes:** só a escolha dos 4 artigos que a Resposta certeira lê. A busca e os provedores continuam iguais.
+
+## Testes automáticos (PR 2)
+
+- `lib/estudos/harness.919.test.ts`:
+  - as etapas na ordem (planejar → buscar → ler 2 → escrever), cada uma avisada **antes** de rodar;
+  - busca fora do ar pula o "ler";
+  - sem quem avise, funciona como antes;
+  - o peso de artigo (revista/DOI/citações; apostila, *lecture notes*; "slideshows" não conta como slides);
+  - a ordem com o artigo de revista primeiro e a apostila de fora quando há 4 melhores;
+  - as fontes do card na ordem dos artigos;
+  - a resposta curta (1ª frase, até 180 letras, "ok" não vale), só com citação conferida;
+  - o título da 1ª confirmação com a resposta e o corpo com a afirmação e o trecho; sem resposta curta, o card igual a antes;
+  - as linhas em partes: nomes das etapas, lixo vira nada, linha cortada entre dois pedaços.
+- `app/api/estudos/board/[id]/gerar/route.919.test.ts`: em partes, uma linha por etapa e o fim com o board; erro com o nome da etapa e sem o detalhe interno; salvar que falha; sem o `Accept`, o JSON de antes.
+- `components/estudos/useBoardEstudos.919.test.tsx`: cada etapa aparece quando chega e some no fim; etapa repetida não duplica; linha de erro volta para o card; conexão que cai avisa; servidor antigo continua funcionando; "Gerar percurso" não pede em partes.
+- `components/estudos/BoardEstudos.progresso.test.tsx`: ✓ nas feitas, ▮ e reticências na atual; antes da 1ª etapa, a frase de sempre; percurso com a sua frase.
+
+## Como testar em produção (PR 2)
+
+| # | Passo | Resultado esperado | Resultado |
+|---|---|---|---|
+| 14 | Num card de Estudo com um tema ("A fotossíntese produz oxigênio?"), clique em "⟵ Resposta certeira" e olhe o card | As etapas aparecem uma de cada vez: "planejando a busca", "buscando artigos", "lendo N artigos", "escrevendo a resposta". As feitas ganham ✓ | |
+| 15 | Espere terminar | Os cards de Confirmação entram como antes. O 1º tem no título a resposta ("Sim, …"); no corpo, "Conferido no artigo: …" e o trecho | |
+| 16 | Abra as fontes das confirmações | Artigos de revista vêm antes de apostila ou notas de aula | |
+| 17 | Se as etapas aparecerem todas de uma vez no fim | Anotar: é o proxy segurando a resposta (avisar o Martinez). O resultado final tem de estar certo mesmo assim | |
+
+## Resultado dos testes (PR 2)
+
+| Teste | Resultado |
+|---|---|
+| Testes novos da Resposta certeira, da rota, do navegador e do card | ✅ 05/12: 28 passam |
+| Testes do board, da rota e do harness (`components/estudos`, `lib/estudos`, `app/api/estudos`) | ✅ 05/12: 352 passam; as 6 falhas são as 4 conhecidas da vitrine de skills (symlink no Windows) |
+| `tsc --noEmit` | ✅ 05/12: 0 erros |
+| Suíte completa (`npx vitest run`) | ✅ 05/12: 971 arquivos passam. 26 falham, os mesmos 26 conhecidos do Windows (fim de linha, symlinks, caminhos), nenhum da área do PR |

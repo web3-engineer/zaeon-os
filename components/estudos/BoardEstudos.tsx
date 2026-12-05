@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { BookOpen, FileText, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { etapasDoCard } from "@/lib/estudos/progresso";
 import { LARGURA, filhosDe, lugarLivre, passosDoGuia, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
@@ -332,9 +333,22 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                 })()}
                 {/* as AÇÕES do harness (dentro do card): o percurso (no estudo), a resposta certeira (no estudo e em cada
                     passo) e as ramificações à mão */}
-                {B.gerando[c.id] && (
-                  <div className="mt-2 font-mono text-[12px] tracking-wide text-sky-200/85"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
-                )}
+                {B.gerando[c.id] && (() => {
+                  // #919 (itens 9 e 14): na Resposta certeira, as etapas que o servidor já avisou (✓ feitas, ▮ a atual)
+                  const etapas = B.gerando[c.id] === "resposta" ? etapasDoCard(B.progresso?.[c.id] ?? []) : [];
+                  if (!etapas.length) return (
+                    <div role="status" className="mt-2 font-mono text-[12px] tracking-wide text-sky-200/85"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
+                  );
+                  return (
+                    <ol role="status" aria-label="Progresso da Resposta certeira" className="mt-2 space-y-0.5 font-mono text-[12px] tracking-wide">
+                      {etapas.map((e) => (
+                        <li key={e.nome} className={e.feita ? "text-sky-200/60" : "text-sky-100"}>
+                          {e.feita ? <span aria-hidden className="text-emerald-300">✓</span> : <span aria-hidden className="inline-block animate-pulse">▮</span>} {e.nome}{e.feita ? "" : "…"}
+                        </li>
+                      ))}
+                    </ol>
+                  );
+                })()}
                 {erroCard[c.id] && (
                   <div role="alert" className="mt-2 rounded-lg border border-amber-300/50 bg-[#211e1a] px-2.5 py-1.5 text-[13px] text-amber-50" onPointerDown={(e) => e.stopPropagation()}>
                     <p className="break-words">{erroCard[c.id]!.msg}</p>

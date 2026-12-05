@@ -3,6 +3,10 @@
  * O HARNESS dentro do card (lib/estudos/harness): "percurso" chama o percursor (o Cérebro) e ramifica os passos;
  * "resposta" chama a RESPOSTA CERTEIRA (a literatura, com cada citação conferida no texto do artigo) e ramifica as
  * CONFIRMAÇÕES (com as fontes) e as ESPECULAÇÕES. Só dono/editor; os cards entram pra todo mundo no board.
+ *
+ * #919 (itens 9 e 14): a Resposta certeira leva de 20 a 40 s. Com `Accept: application/x-ndjson`, a rota responde
+ * EM PARTES: uma linha por etapa de verdade ({tipo:"etapa", etapa, artigos?}) e, no fim, {tipo:"fim", board, criados}
+ * ou {tipo:"erro", error, etapa}. Sem esse Accept (e no percurso), a resposta é a de antes, num JSON só.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +17,7 @@ import { boardDoUsuario, patchBoardEstudos } from "@/lib/estudos/board-server";
 import { cardsDaResposta, cardsDoPercurso, temaDoCard } from "@/lib/estudos/harness";
 import { ErroEtapa, etapa as emEtapa, gerarPassos, mensagemDeFalha, respostaCerteira } from "@/lib/estudos/harness-server";
 import { entrarNoBoard, falhaBoard } from "@/lib/estudos/rota";
+import { NDJSON, type LinhaGerar, type Progresso } from "@/lib/estudos/progresso";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoBoard(req, "estudos-board-gerar", "ai-heavy"); if ("response" in a) return a.response;
@@ -25,6 +30,34 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!card || (b.acao === "percurso" && card.tipo !== "estudo")) return falhaBoard("invalid");
   const tema = temaDoCard(card);
   if (tema.length < 3) return NextResponse.json({ error: "Escreva o tema no card antes." }, { status: 400 });
+  if (b.acao === "resposta" && (req.headers.get("accept") ?? "").includes(NDJSON)) {
+    const userId = a.userId, cardsAntes = board.cards;
+    const enc = new TextEncoder();
+    const corpo = new ReadableStream<Uint8Array>({
+      async start(ctrl) {
+        let aberto = true;
+        const mandar = (l: LinhaGerar) => { if (!aberto) return; try { ctrl.enqueue(enc.encode(`${JSON.stringify(l)}\n`)); } catch { aberto = false; } };
+        try {
+          const resp = await respostaCerteira(tema, (p: Progresso) => mandar({ tipo: "etapa", ...p }));
+          const novos = await emEtapa("montar", () => cardsDaResposta(card, cardsAntes, resp, userId));
+          if (!novos.length) mandar({ tipo: "fim", board, criados: 0 });
+          else {
+            const r = await emEtapa("salvar", () => patchBoardEstudos(params.id, userId, { upsert: novos }));
+            if (r.ok) mandar({ tipo: "fim", board: r.board, criados: novos.length });
+            else mandar({ tipo: "erro", error: mensagemDeFalha("resposta", "salvar"), etapa: "salvar" });
+          }
+        } catch (e) {
+          const etapa = e instanceof ErroEtapa ? e.etapa : null;
+          console.error(`[estudos] harness falhou (resposta, em partes${etapa ? `, etapa ${etapa}` : ""}):`, e instanceof Error ? e.message : e);
+          mandar({ tipo: "erro", error: mensagemDeFalha("resposta", etapa), etapa });
+        } finally {
+          if (aberto) { aberto = false; try { ctrl.close(); } catch { /* quem pediu já foi embora */ } }
+        }
+      },
+    });
+    // sem guardar em cache nem segurar no proxy (nginx): cada linha tem de chegar na hora
+    return new Response(corpo, { headers: { "Content-Type": `${NDJSON}; charset=utf-8`, "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" } });
+  }
   try {
     // #909: "montar" e "salvar" também têm nome — um erro depois da IA não volta mais sem a etapa
     const novos = b.acao === "percurso"

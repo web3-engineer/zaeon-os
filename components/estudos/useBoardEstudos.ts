@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type PusherClient from "pusher-js";
 import { mesclarRemoto, type CardEstudo } from "@/lib/estudos/board";
+import { NDJSON, lerEmPartes, type LinhaGerar, type Progresso } from "@/lib/estudos/progresso";
 
 export type BoardCliente = { id: string; titulo: string; cards: CardEstudo[]; rev: number; papel: "dono" | "editor" | "leitor"; donoId: string };
 export type Presente = { id: string; nome: string; imagem: string | null; cor: string };
@@ -191,19 +192,41 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
 
   /** o HARNESS dentro do card: gera o percurso ou a resposta certeira (o servidor cria os cards pra todo mundo) */
   const [gerando, setGerando] = useState<Record<string, "percurso" | "resposta">>({});
+  /** #919 (itens 9 e 14): as etapas da Resposta certeira que o servidor já avisou, por card */
+  const [progresso, setProgresso] = useState<Record<string, Progresso[]>>({});
   const gerar = useCallback(async (cardId: string, acao: "percurso" | "resposta"): Promise<string | null> => {
     const b = boardRef.current; if (!b) return null;
     if (emVoo.current) return "Aguarde o salvamento do board.";
     if ((fila.current.upsert.size || fila.current.remove.size) && !(await gravar())) return "Salve o board antes de gerar.";
     setGerando((g) => ({ ...g, [cardId]: acao }));
     try {
-      const r = await fetch(`/api/estudos/board/${b.id}/gerar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cardId, acao }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) return j?.error ?? "Não deu agora — tente de novo.";
-      setBoard((atual) => (atual && atual.id === j.board.id ? { ...j.board, cards: mesclarRemoto(atual.cards, j.board.cards, pendentes()) } : atual));
+      const r = await fetch(`/api/estudos/board/${b.id}/gerar`, { method: "POST", headers: { "Content-Type": "application/json", ...(acao === "resposta" ? { Accept: `${NDJSON}, application/json` } : {}) }, body: JSON.stringify({ cardId, acao }) });
+      let j: { board?: BoardCliente; criados?: number; error?: string } = {};
+      if (r.ok && r.body && (r.headers.get("content-type") ?? "").includes(NDJSON)) {
+        // em partes: cada etapa aparece no card na hora; a última linha é o fim ou o erro
+        let fim: LinhaGerar | null = null;
+        await lerEmPartes(r.body, (l) => {
+          if (l.tipo === "etapa") setProgresso((p) => {
+            const vistas = p[cardId] ?? [], ultima = vistas[vistas.length - 1];
+            const nova = { etapa: l.etapa, ...(l.artigos ? { artigos: l.artigos } : {}) };
+            return { ...p, [cardId]: ultima?.etapa === l.etapa ? [...vistas.slice(0, -1), nova] : [...vistas, nova] };
+          });
+          else fim = l;
+        });
+        const f = fim as LinhaGerar | null;
+        if (!f) return "A conexão caiu antes do fim — tente de novo.";
+        if (f.tipo === "erro") return f.error;
+        if (f.tipo === "fim") j = { board: f.board as BoardCliente, criados: f.criados };
+      } else j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.board) return j?.error ?? "Não deu agora — tente de novo.";
+      const novo = j.board;
+      setBoard((atual) => (atual && atual.id === novo.id ? { ...novo, cards: mesclarRemoto(atual.cards, novo.cards, pendentes()) } : atual));
       return j.criados ? null : "Nada novo pra ramificar.";
     } catch { return "Sem conexão."; }
-    finally { setGerando((g) => { const n = { ...g }; delete n[cardId]; return n; }); }
+    finally {
+      setGerando((g) => { const n = { ...g }; delete n[cardId]; return n; });
+      setProgresso((p) => { if (!(cardId in p)) return p; const n = { ...p }; delete n[cardId]; return n; });
+    }
   }, [gravar]);
 
   /** a CAMADA DE VALIDAÇÃO do blueprint: o servidor confere os links do estudo e grava o selo */
@@ -230,6 +253,6 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
     setAlvo({ id, convite: null });
   }, [gravar]);
 
-  return { board, compartilhados, erro, presentes, cursores, salvando, pendente, erroSalvar, tentarSalvar: gravar, gerando, mudar, renomear, moverCursor, convidar, gerar, checarSelos, abrir };
+  return { board, compartilhados, erro, presentes, cursores, salvando, pendente, erroSalvar, tentarSalvar: gravar, gerando, progresso, mudar, renomear, moverCursor, convidar, gerar, checarSelos, abrir };
 
 }
