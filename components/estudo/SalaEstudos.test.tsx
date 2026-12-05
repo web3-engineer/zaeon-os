@@ -99,9 +99,24 @@ describe("SalaEstudos — a lista", () => {
     fireEvent.click(within(convites).getByRole("button", { name: "Recusar o convite para Genética" }));
     await waitFor(() => expect(chamadas.find((c) => c.url === "/api/estudo/convites/c2")?.corpo).toEqual({ aceitar: false }));
     await waitFor(() => expect(within(convites).queryByText(/Genética/)).toBeNull());
-    fireEvent.click(within(convites).getByRole("button", { name: "Aceitar o convite para Histologia" }));
+    fireEvent.click(within(convites).getByRole("button", { name: "Aceitar e abrir o convite para Histologia" }));
     await waitFor(() => expect(chamadas.find((c) => c.url === "/api/estudo/convites/c1")?.corpo).toEqual({ aceitar: true }));
     expect((await screen.findByTestId("sala")).dataset.estudo).toBe("e9");
+  });
+
+  it("#917: o convite diz \"como leitor / como editor\" (igual ao Perfil) e mostra quando chegou", async () => {
+    const ha2h = new Date(Date.now() - 2 * 3600_000).toISOString();
+    servidor({ convites: [{ id: "c1", estudoId: "e9", papel: "editor", titulo: "Histologia", deNome: "Bia", em: ha2h }, { id: "c2", estudoId: "e8", papel: "leitor", titulo: "Genética", deNome: "Caio" }] });
+    render(<SalaEstudos />);
+    const convites = await screen.findByRole("region", { name: "Convites" });
+    expect(convites.textContent).toContain("· como editor");
+    expect(convites.textContent).toContain("· como leitor");
+    expect(convites.textContent).not.toContain("só leitura");
+    const hora = convites.querySelector("time");
+    expect(hora?.getAttribute("dateTime")).toBe(ha2h);
+    expect(hora?.textContent).toMatch(/2 h/);
+    // sem data (servidor antigo): não mostra hora nenhuma, e não quebra
+    expect(convites.querySelectorAll("time")).toHaveLength(1);
   });
 });
 
@@ -248,7 +263,7 @@ describe("SalaEstudos — erros com um estudo aberto (a lista mora na sidebar)",
   it("responder um convite que falhou: o aviso aparece, e o convite fica", async () => {
     servidor({ falhaPost: true, convites: [CONVITE] });
     const slot = await abrirComSidebar();
-    fireEvent.click(within(slot).getByRole("button", { name: "Aceitar o convite para Histologia" }));
+    fireEvent.click(within(slot).getByRole("button", { name: "Aceitar e abrir o convite para Histologia" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Não consegui responder o convite agora. Tente de novo.");
     expect(within(slot).getByText(/Bia convidou você para “Histologia”/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fechar o aviso" }));
