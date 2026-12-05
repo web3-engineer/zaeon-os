@@ -1294,6 +1294,7 @@ model Canal {
   cartolinaId String?  @db.ObjectId        // quadro compartilhado (PR da cartolina)
   dmCom       String?  @db.ObjectId        // conversa privada 1 a 1 (#396): o outro lado; só os dois leem
   dmAgente    String?                      // Mensagens (P1): conversa 1 a 1 do dono com ESTE agentKey (só ele responde)
+  salaColetivaId String? @db.ObjectId   // estudo coletivo: canal da turma de uma SalaColetiva (fica fora da lista do Escritório)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2203,4 +2204,74 @@ model ConviteEstudo {
   @@unique([estudoId, paraId])
   @@index([paraId, status])
   @@map("convites_estudo")
+}
+
+// ── ESTUDO COLETIVO (docs/superpowers/specs/2026-12-05-estudo-coletivo-design.md) ──
+// A sala: um tema da árvore de habilidades (SkillTree, por topicSlug) + a turma. O dono também estuda.
+// O domínio de cada pessoa é o SkillProgress de sempre; a trava de avançar é o TesteSala individual aprovado.
+model SalaColetiva {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId     String   @db.ObjectId
+  titulo      String
+  topico      String // o tema como a pessoa escreveu (rótulo)
+  topicSlug   String // a SkillTree (cacheada) que dá os temas
+  membros     String[] @default([]) // userIds (SEM o dono); entram pelo link de convite
+  canalId     String   @db.ObjectId // o Canal da turma (conversa coletiva + teste coletivo)
+  conviteSalt String? // assina os links de convite; trocar = revoga os links
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId, updatedAt])
+  @@index([membros])
+  @@map("salas_coletivas")
+}
+
+// Teste de um tema: individual (no board da pessoa) ou coletivo (no canal da sala, com quem dominou o mesmo tema)
+model TesteSala {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  salaId        String    @db.ObjectId
+  nodeId        String
+  tipo          String // individual | coletivo
+  participantes String[] // userIds (individual = 1)
+  status        String // aguardando | em_andamento | aprovado | reprovado | expirado | cancelado
+  prontos       String[]  @default([]) // coletivo: quem já disse "pronto"
+  perguntas     Json // [{ texto, paraId }]
+  respostas     Json // string[]
+  notas         Json // number[] (0..2)
+  comentarios   Json // string[]
+  resultado     Json? // coletivo: { [userId]: { soma, aprovado } }
+  createdAt     DateTime  @default(now())
+  encerradoEm   DateTime?
+
+  @@index([salaId, nodeId, tipo, status])
+  @@index([salaId, participantes])
+  @@map("testes_sala")
+}
+
+// O quadro do tema gerado pela IA: cache GLOBAL por tema (duas salas do mesmo tema dividem)
+model QuadroTema {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  topicSlug String
+  nodeId    String
+  blocos    Json
+  modelo    String
+  createdAt DateTime @default(now())
+
+  @@unique([topicSlug, nodeId])
+  @@map("quadros_tema")
+}
+
+// O que a turma acrescenta ao quadro do tema (nota escrita, trecho fixado da conversa): visível a todos da sala
+model BlocoSala {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  salaId    String   @db.ObjectId
+  nodeId    String
+  autorId   String   @db.ObjectId
+  tipo      String // nota | da-conversa
+  conteudo  String
+  largura   Int      @default(1) // 1..3 colunas da grade
+  createdAt DateTime @default(now())
+
+  @@index([salaId, nodeId])
+  @@map("blocos_sala")
 }
