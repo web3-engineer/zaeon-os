@@ -41,6 +41,8 @@ export type TesteSalaDTO = {
 export type PessoaDTO = { id: string; nome: string; avatar: string | null };
 export type SalaDTO = {
   id: string; titulo: string; topico: string; topicSlug: string; canalId: string; souDono: boolean;
+  /** quem está lendo (a roda da turma e a voz precisam saber quem sou eu) */
+  euId: string;
   eu: { temas: TemaNaSala[]; aFrente: number };
   turma: (PessoaDTO & { dono: boolean; temas: { id: string; status: TemaNaSala["status"] }[] })[];
   tarefas: TesteSalaDTO[];
@@ -167,6 +169,7 @@ export async function lerSala(db: DbColetivo, salaId: string, userId: string, de
   return {
     id: sala.id, titulo: sala.titulo, topico: sala.topico, topicSlug: sala.topicSlug, canalId: sala.canalId,
     souDono: sala.ownerId === userId,
+    euId: userId,
     eu: visiveis(meus),
     turma: ids.map((id, i) => ({
       id, nome: gente.get(id)?.nome || "Alguém", avatar: gente.get(id)?.avatar ?? null, dono: id === sala.ownerId,

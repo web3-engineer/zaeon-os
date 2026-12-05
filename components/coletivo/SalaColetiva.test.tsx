@@ -3,14 +3,14 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import SalaColetiva from "./SalaColetiva";
 import ListaColetivos from "./ListaColetivos";
-import { apiPrevia, SALA_EXEMPLO } from "./previa";
+import { apiPrevia, SALA_EXEMPLO, VIVO_PREVIA } from "./previa";
 import type { SalaDTO } from "@/lib/coletivo/server";
 
 vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: { text: string }) => <div>{text}</div> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const montar = (sala: SalaDTO = SALA_EXEMPLO, api = apiPrevia) =>
-  render(<SalaColetiva sala={sala} api={api} onMudou={() => undefined} conversaTurma={<p>turma</p>} chat={(f) => <p>chat de {f.title}</p>} />);
+  render(<SalaColetiva sala={sala} api={api} vivo={VIVO_PREVIA} onMudou={() => undefined} conversaTurma={<p>turma</p>} chat={(f) => <p>chat de {f.title}</p>} />);
 
 describe("SalaColetiva", () => {
   it("mostra só o começo: os temas abertos e quantos estão à frente", () => {

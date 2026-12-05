@@ -13,6 +13,7 @@ import { useSession } from "next-auth/react";
 import type { SalaDTO } from "@/lib/coletivo/server";
 import { apiReal } from "@/components/coletivo/api";
 import SalaColetiva from "@/components/coletivo/SalaColetiva";
+import { useSalaAoVivo } from "@/components/coletivo/useSalaAoVivo";
 import { P } from "@/components/coletivo/estilo";
 
 const Conversa = dynamic(() => import("@/components/mensagens/Conversa"), { ssr: false });
@@ -23,11 +24,13 @@ export default function PaginaColetivo() {
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
   const router = useRouter();
-  const { status } = useSession();
+  const { status, data: sessao } = useSession();
   const [estado, setEstado] = useState<Estado>("carregando");
   const [sala, setSala] = useState<SalaDTO | null>(null);
   const convite = sp.get("convite");
   const api = useMemo(() => apiReal(id), [id]);
+  // presença, balões e áudio (antes dos retornos: hook sempre chamado; sem sala ainda, ele espera)
+  const vivo = useSalaAoVivo({ salaId: id, canalId: sala?.canalId ?? "", euId: sala?.euId ?? "", euNome: sessao?.user?.name || "Você" });
 
   const ler = useCallback(async () => {
     const r = await fetch(`/api/coletivo/${id}`, { cache: "no-store" }).catch(() => null);
@@ -72,7 +75,7 @@ export default function PaginaColetivo() {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
         <SalaColetiva
-          sala={sala} api={api} onMudou={() => void ler()}
+          sala={sala} api={api} vivo={vivo} onMudou={() => void ler()}
           conversaTurma={
             <Conversa
               item={{ id: sala.canalId, tipo: "grupo", chave: sala.canalId, titulo: `Turma · ${sala.titulo}`, avatar: null, ultima: null, naoLidas: 0 }}

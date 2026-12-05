@@ -22,6 +22,9 @@ export const CSS_COLETIVO = `
 @media (max-width: 720px) { .zc-grade { grid-template-columns: minmax(0, 1fr); } .zc-l2, .zc-l3 { grid-column: span 1; } }
 .zc-sala { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; }
 @media (max-width: 1023px) { .zc-sala { grid-template-columns: minmax(0, 1fr); } }
+@keyframes zc-pulso { 0%, 100% { box-shadow: 0 0 0 3px ${P.verde}; } 50% { box-shadow: 0 0 0 6px rgba(31,138,76,.35); } }
+.zc-falando { animation: zc-pulso 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .zc-falando { animation: none; } }
 .zc-foco:focus-visible { outline: 2px solid ${P.caneta}; outline-offset: 2px; }
 /* a folha é SEMPRE clara: com o app no tema escuro, o markdown de sempre (dark:text-white) sumiria no papel */
 .zc-claro { color-scheme: light; }

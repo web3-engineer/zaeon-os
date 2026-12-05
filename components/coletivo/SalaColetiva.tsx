@@ -14,6 +14,8 @@ import type { ApiColetivo } from "./api";
 import ChatIndividual from "./ChatIndividual";
 import ColunaTurma from "./ColunaTurma";
 import QuadroTema from "./QuadroTema";
+import RodaDaTurma from "./RodaDaTurma";
+import type { SalaAoVivo } from "./useSalaAoVivo";
 import TesteIndividual from "./TesteIndividual";
 import { CSS_COLETIVO, LETRA_P, P, ROTULO_STATUS } from "./estilo";
 
@@ -24,9 +26,11 @@ export function focoInicial(temas: TemaNaSala[]): string | null {
   return (temas.find((t) => t.status === "liberado" || t.status === "pronto_pro_teste") ?? temas[temas.length - 1])?.id ?? null;
 }
 
-export default function SalaColetiva({ sala, api, conversaTurma, chat, onMudou }: {
+export default function SalaColetiva({ sala, api, vivo, conversaTurma, chat, onMudou }: {
   sala: SalaDTO;
   api: ApiColetivo;
+  /** presença, balões de fala e áudio (useSalaAoVivo; a prévia passa um de mentira) */
+  vivo: SalaAoVivo;
   conversaTurma: ReactNode;
   /** prévia: um chat de mentira no lugar do de verdade */
   chat?: (foco: TemaNaSala) => ReactNode;
@@ -86,6 +90,7 @@ export default function SalaColetiva({ sala, api, conversaTurma, chat, onMudou }
       </nav>
 
       <main className="flex min-h-[70vh] min-w-0 flex-col lg:min-h-0">
+        <RodaDaTurma turma={sala.turma} euId={sala.euId} vivo={vivo} />
         {foco ? (
           <>
             <header className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2" style={{ borderColor: P.linha }}>

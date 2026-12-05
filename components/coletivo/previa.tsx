@@ -6,10 +6,11 @@
 import type { SalaDTO } from "@/lib/coletivo/server";
 import type { Bloco } from "@/lib/coletivo/quadro";
 import type { ApiColetivo } from "./api";
+import type { SalaAoVivo } from "./useSalaAoVivo";
 import { P } from "./estilo";
 
 export const SALA_EXEMPLO: SalaDTO = {
-  id: "previa", titulo: "Cálculo 1", topico: "Cálculo 1", topicSlug: "calculo-1", canalId: "canal-previa", souDono: true,
+  id: "previa", titulo: "Cálculo 1", topico: "Cálculo 1", topicSlug: "calculo-1", canalId: "canal-previa", souDono: true, euId: "u1",
   eu: {
     temas: [
       { id: "n1", title: "Funções", summary: "o que é uma função e como ler um gráfico", level: 1, prereqs: [], mastery: 1, status: "validado" },
@@ -68,3 +69,23 @@ export function TurmaPrevia() {
     </div>
   );
 }
+
+/** a roda da turma na prévia: Giulia falando no áudio, um balão dela e um do Examiner */
+export const VIVO_PREVIA: SalaAoVivo = {
+  aoVivo: true,
+  online: new Set(["u1", "u2"]),
+  baloes: {
+    u2: { texto: "Gente, o limite de 1/x quando x→0 não existe, né? Pela esquerda vai pra −∞.", ate: Number.MAX_SAFE_INTEGER, nome: "Giulia" },
+    "agente:examiner": { texto: "Teste coletivo de Funções: escrevam pronto quando estiverem aqui.", ate: Number.MAX_SAFE_INTEGER, nome: "Examiner" },
+  },
+  voz: { naVoz: ["u2"], mic: ["u2"] },
+  euNaVoz: true,
+  meuMic: false,
+  entrandoNoAudio: false,
+  erroVoz: null,
+  audios: {},
+  async falar() { return true; },
+  async entrarAudio() { /* prévia */ },
+  sairAudio() { /* prévia */ },
+  async alternarMic() { /* prévia */ },
+};
