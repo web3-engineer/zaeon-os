@@ -28,6 +28,44 @@ describe("salvamento de posições", () => {
     expect(result.current.board).toBeNull();
     unmount();
   });
+  it("quem foi tirado do board sai dele na próxima leitura (revisão do #920)", async () => {
+    let polling: (() => void) | undefined;
+    const original = window.setInterval.bind(window);
+    const interval = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler, ms?: number) => {
+      if (ms === 5000) polling = handler as () => void;
+      return original(handler, ms);
+    }) as typeof window.setInterval);
+    let removido = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (removido && url.endsWith("/board-1")
+      ? { ok: false, status: 404 }
+      : { ok: true, json: async () => ({ board: initial(), compartilhados: [] }) })));
+    const { result, unmount } = renderHook(() => useBoardEstudos({ euId: "eu" }));
+    await waitFor(() => expect(result.current.board?.id).toBe("board-1"));
+    removido = true;
+    await act(async () => { polling!(); });
+    await waitFor(() => expect(result.current.board).toBeNull());
+    expect(result.current.erro).toMatch(/não tem mais acesso/);
+    unmount(); interval.mockRestore();
+  });
+  it("erro de rede na leitura não tira ninguém do board", async () => {
+    let polling: (() => void) | undefined;
+    const original = window.setInterval.bind(window);
+    const interval = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler, ms?: number) => {
+      if (ms === 5000) polling = handler as () => void;
+      return original(handler, ms);
+    }) as typeof window.setInterval);
+    let caiu = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (caiu && url.endsWith("/board-1")) throw new Error("rede");
+      return { ok: true, json: async () => ({ board: initial(), compartilhados: [] }) };
+    }));
+    const { result, unmount } = renderHook(() => useBoardEstudos({ euId: "eu" }));
+    await waitFor(() => expect(result.current.board?.id).toBe("board-1"));
+    caiu = true;
+    await act(async () => { polling!(); });
+    expect(result.current.board?.id).toBe("board-1");
+    unmount(); interval.mockRestore();
+  });
   it("ignora uma atualização atrasada do board que acabou de ser fechado", async () => {
     let polling: (() => void) | undefined;
     const original = window.setInterval.bind(window);

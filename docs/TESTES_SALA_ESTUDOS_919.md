@@ -45,6 +45,17 @@ O board tinha botões demais: 6 na barra de cima e até 5 dentro de cada card de
    - **Antes:** a permissão era um `<select>`. A lista aberta é desenhada pelo navegador, com as cores do sistema: no Compartilhar do estudo (`bg-transparent`), o "Leitor" quase sumia em fundo preto.
    - **Agora:** dois botões lado a lado, embaixo do nome: **Leitor | Editor** no Compartilhar do estudo (`components/estudo/Compartilhar.tsx`) e **Pode ver | Pode editar** no do board. O menor poder já vem marcado. Depois de "Convite enviado", ou se a pessoa já está, os botões somem.
 
+## Ajustes da revisão do PR (#920)
+
+- **Quem foi tirado do board sai dele:** antes, quem estava com o board aberto continuava vendo os cards até recarregar. Agora, na próxima leitura (tempo real ou a cada 30 s), o board fecha com "Você não tem mais acesso a este board" e o canal em tempo real é desligado (`useBoardEstudos.reler`, 403/404). Erro de rede não tira ninguém.
+- **A lista não traz de volta quem saiu:** uma leitura de "Quem está no board" feita enquanto o DELETE ainda estava em voo não mostra mais a pessoa.
+- **Pedidos que travam:** gerar o link e tirar alguém têm prazo de 15 s (`PRAZO_PEDIDO_MS`). Depois disso, o link vira erro (sem ficar preso em "Gerando link…") e a pessoa volta para a lista com o aviso.
+- **"⋯ Mais" não reabre sozinho** quando a seleção vai para outro card ou o board muda.
+- **"+ Criar" no celular:** a lista desliza para caber no board quando o botão fica à direita.
+- **Testes mais firmes:** o seletor de boards na barra; o board abre de verdade a 80%; a nota do duplo clique fica no ponto clicado e abre em edição.
+
+**Fica para depois (anotado):** quem saiu ainda pode voltar com um **link de leitura** antigo, se tiver um (o link vale 7 dias; para cortar, o dono precisaria gerar outro e invalidar os antigos — decisão de produto). E uma gravação de quem acabou de sair pode passar se já estava em voo no momento exato da remoção.
+
 ## Para o Martinez
 
 - **Rota nova (5c):** `DELETE /api/estudos/board/:id/pessoas?userId=` — só o dono tira alguém, o dono não se tira. Apaga só o `CartolinaMembro` daquele board. **Sem tabela nova, sem `prisma db push`.** Aviso, sem precisar esperar a revisão.

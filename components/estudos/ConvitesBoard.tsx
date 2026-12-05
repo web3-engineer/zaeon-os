@@ -24,6 +24,16 @@ export const PERMISSAO_PADRAO = "leitor";
 export const REMOVER_MS = 6000;
 /** quanto tempo o "copiado" do link fica na tela */
 export const AVISO_LINK_MS = 5000;
+/** quanto tempo gerar o link ou tirar alguém pode demorar antes de virar erro (com "Tentar de novo") */
+export const PRAZO_PEDIDO_MS = 15_000;
+
+/** a promessa, ou null se passar do prazo */
+function comPrazo<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((ok) => {
+    const t = setTimeout(() => ok(null), ms);
+    p.then((v) => { clearTimeout(t); ok(v); }, () => { clearTimeout(t); ok(null); });
+  });
+}
 const PAPEL: Record<string, string> = { dono: "Dono", editor: "Pode editar", leitor: "Pode ver" };
 
 /** "Ana Maria Souza" → "AM"; sem nome → "?" */
@@ -86,7 +96,7 @@ function LinkDeLeitura({ gerar }: { gerar: () => Promise<string | null> }) {
     if (gerando) return;
     setEstado({ tipo: "gerando" });
     // sem link é FALHA do pedido (rede ou servidor), e um erro lançado não pode deixar o "Gerando link…" preso
-    const link = await gerar().catch(() => null);
+    const link = await comPrazo(gerar(), PRAZO_PEDIDO_MS);
     if (!link) { setEstado({ tipo: "erro" }); return; }
     try { await navigator.clipboard.writeText(link); setEstado({ tipo: "copiado" }); }
     catch { setEstado({ tipo: "manual", link }); }
@@ -130,6 +140,9 @@ export default function ConvitesBoard({ boardId, dono, gerarLink }: { boardId: s
   const membros = lista?.boardId === boardId ? lista.membros : null;
   const [erroMembros, setErroMembros] = useState(false);
   const pedidoMembros = useRef(0);
+  /** quem está saindo (DELETE em voo) e quando a saída foi confirmada: uma lista lida ANTES disso não traz a pessoa de volta */
+  const saindoEmVoo = useRef(new Set<string>());
+  const saiuEm = useRef(new Map<string, number>());
   const raizRef = useRef<HTMLDivElement>(null);
   const painelRef = useRef<HTMLDivElement>(null);
   const [estiloPainel, setEstiloPainel] = useState<{ left: number; maxWidth?: number; maxHeight?: number }>({ left: 0 });
@@ -155,12 +168,14 @@ export default function ConvitesBoard({ boardId, dono, gerarLink }: { boardId: s
   const lerMembros = useCallback(async () => {
     const n = ++pedidoMembros.current;
     setErroMembros(false);
-    const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_MEMBROS_MS);
+    const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_MEMBROS_MS), lidoEm = Date.now();
     try {
       const r = await fetch(`/api/estudos/board/${boardId}/membros`, { cache: "no-store", signal: ctrl.signal });
       if (!r.ok) throw new Error("membros indisponíveis");
       const j = await r.json();
-      if (n === pedidoMembros.current) setLista({ boardId, membros: Array.isArray(j?.membros) ? j.membros : [] });
+      const ms: Membro[] = Array.isArray(j?.membros) ? j.membros : [];
+      const fora = (m: Membro) => saindoEmVoo.current.has(m.userId) || (saiuEm.current.get(m.userId) ?? -1) >= lidoEm;
+      if (n === pedidoMembros.current) setLista({ boardId, membros: ms.filter((m) => !fora(m)) });
     } catch { if (n === pedidoMembros.current) setErroMembros(true); }
     finally { clearTimeout(prazo); }
   }, [boardId]);
@@ -198,15 +213,19 @@ export default function ConvitesBoard({ boardId, dono, gerarLink }: { boardId: s
     const m = saindoRef.current; if (!m) return;
     if (timerSaida.current) { clearTimeout(timerSaida.current); timerSaida.current = null; }
     saindoRef.current = null; setSaindo(null);
+    saindoEmVoo.current.add(m.userId);
     void (async () => {
+      const ctrl = new AbortController(), prazo = setTimeout(() => ctrl.abort(), PRAZO_PEDIDO_MS);
       try {
-        const r = await fetch(`/api/estudos/board/${m.boardId}/pessoas?userId=${encodeURIComponent(m.userId)}`, { method: "DELETE" });
+        const r = await fetch(`/api/estudos/board/${m.boardId}/pessoas?userId=${encodeURIComponent(m.userId)}`, { method: "DELETE", signal: ctrl.signal });
         if (!r.ok) throw new Error("falhou");
+        saiuEm.current.set(m.userId, Date.now());
+        setLista((l) => (l && l.boardId === m.boardId ? { ...l, membros: l.membros.filter((x) => x.userId !== m.userId) } : l));
       } catch {
         // não saiu: a lista volta a mostrar a pessoa, com o aviso
         setMensagem(`Não consegui tirar ${m.nome || "a pessoa"} do board. Tente de novo.`);
         setLista((l) => (l && l.boardId === m.boardId && !l.membros.some((x) => x.userId === m.userId) ? { ...l, membros: [...l.membros, m] } : l));
-      }
+      } finally { clearTimeout(prazo); saindoEmVoo.current.delete(m.userId); }
     })();
   }, []);
   const remover = (m: Membro) => {

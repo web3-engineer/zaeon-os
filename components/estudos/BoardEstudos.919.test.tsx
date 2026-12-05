@@ -27,6 +27,7 @@ describe("#919 grupo 1: a barra de cima", () => {
     const { container } = render(<BoardEstudos />);
     expect(screen.getByRole("button", { name: "Criar" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Compartilhar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Board aberto:/ })).toBeTruthy(); // o seletor de boards
     for (const velho of ["Adicionar estudo", "Adicionar nota", "Adicionar pergunta", "Link"]) expect(screen.queryByRole("button", { name: velho })).toBeNull();
     expect([...container.querySelectorAll("span")].some((s) => s.textContent === "Zaeon")).toBe(false);
   });
@@ -75,6 +76,19 @@ describe("#919 item 4: botões do card só quando ele está selecionado", () => 
     expect(screen.queryByRole("button", { name: "⋯ Mais" })).toBeNull();
   });
 
+  it("o ⋯ Mais não reabre sozinho quando a seleção vai para outro card e volta (revisão do #920)", () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    mocks.cards = [estudo, { ...estudo, id: "e2", x: 1200, titulo: "Mitose", num: 2 }];
+    const { container } = render(<BoardEstudos />);
+    const e1 = container.querySelector("[data-card=\"e1\"]")!, e2 = container.querySelector("[data-card=\"e2\"]")!;
+    fireEvent.pointerDown(e1, { button: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "⋯ Mais" }));
+    expect(screen.getByRole("button", { name: "⋯ Mais" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.pointerDown(e2, { button: 0 });
+    fireEvent.pointerDown(e1, { button: 0 });
+    expect(screen.getByRole("button", { name: "⋯ Mais" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("pelo teclado: focar o card também seleciona", () => {
     mocks.cards = [estudo];
     const { container } = render(<BoardEstudos />);
@@ -93,6 +107,12 @@ describe("#919 item 5: abrir com letra legível", () => {
   it("no computador, se tudo cabe a 80% ou mais, mostra tudo", () => {
     const cam = camAoAbrir([estudo] as any, 1280);
     expect(cam.z).toBe(1);
+  });
+  it("o board aberto usa esse zoom de verdade (o número da barra de zoom)", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280, height: 800, left: 0, top: 0, right: 1280, bottom: 800, x: 0, y: 0, toJSON() {} } as DOMRect);
+    mocks.cards = [{ ...estudo, x: 1500 }, ...muitos] as any;
+    render(<BoardEstudos />);
+    expect(screen.getByText("80%")).toBeTruthy();
   });
   it("no celular, entre 80% e 85% (antes podia abrir a 55%)", () => {
     expect(camAoAbrir([estudo] as any, 320).z).toBe(0.8);
@@ -126,11 +146,26 @@ describe("#919 item 5b: a barra do board não some ao editar um card", () => {
 });
 
 describe("#919 item 6: duplo clique no fundo cria uma nota", () => {
+  it("a nota criada abre já em edição", () => {
+    mocks.cards = [estudo];
+    mocks.mudar.mockImplementation((cs: any[]) => { mocks.cards = [...mocks.cards, ...cs]; });
+    const { container, rerender } = render(<BoardEstudos />);
+    expect(screen.queryByPlaceholderText("título")).toBeNull();
+    fireEvent.doubleClick(container.firstElementChild!, { clientX: 300, clientY: 300 });
+    rerender(<BoardEstudos />);
+    expect(screen.getByPlaceholderText("título")).toBeTruthy();
+    mocks.mudar.mockImplementation(() => {});
+  });
   it("no fundo: cria uma Nota ali, já em edição", () => {
     mocks.cards = [estudo];
     const { container } = render(<BoardEstudos />);
     fireEvent.doubleClick(container.firstElementChild!, { clientX: 300, clientY: 300 });
-    expect(mocks.mudar).toHaveBeenCalledWith([expect.objectContaining({ tipo: "nota" })]);
+    fireEvent.doubleClick(container.firstElementChild!, { clientX: 500, clientY: 380 });
+    const [a, b] = mocks.mudar.mock.calls.map(([cs]) => cs[0]);
+    expect(a.tipo).toBe("nota");
+    // no ponto do clique: 200 px e 80 px de tela viram 200/zoom e 80/zoom no board (zoom de 80% ao abrir no jsdom)
+    expect(b.x - a.x).toBeCloseTo(200 / 0.8, 0);
+    expect(b.y - a.y).toBeCloseTo(80 / 0.8, 0);
   });
   it("num card não cria (lá o duplo clique edita); quem só vê não cria", () => {
     mocks.cards = [estudo];

@@ -40,6 +40,12 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
   const reler = useCallback(async (id?: string) => {
     const bid = id ?? boardRef.current?.id; if (!bid) return;
     const r = await fetch(`/api/estudos/board/${bid}`, { cache: "no-store" }).catch(() => null);
+    // #919 (revisão do #920): o dono tirou a pessoa do board (403/404). Sai do board na hora: sem os cards da cópia
+    // local, e sem o canal em tempo real (o efeito do canal depende de board.id). Erro de rede continua só tentando.
+    if (r && (r.status === 403 || r.status === 404) && boardRef.current?.id === bid) {
+      setBoard(null); setErro("Você não tem mais acesso a este board. Recarregue a página para voltar aos seus estudos.");
+      return;
+    }
     if (!r?.ok) return;
     const { board: b } = (await r.json()) as { board: BoardCliente };
     setBoard((atual) => {

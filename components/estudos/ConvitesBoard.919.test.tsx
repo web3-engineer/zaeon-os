@@ -6,7 +6,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import ConvitesBoard, { AVISO_LINK_MS, REMOVER_MS } from "./ConvitesBoard";
+import ConvitesBoard, { AVISO_LINK_MS, PRAZO_PEDIDO_MS, REMOVER_MS } from "./ConvitesBoard";
 
 const LINK = "https://zaeon.com.br/research-lab?board=b&convite=tok";
 const MEMBROS = [
@@ -177,5 +177,55 @@ describe("#919: a permissão em dois botões (não é mais lista do navegador)",
     fireEvent.change(screen.getByPlaceholderText("Buscar pelo nome"), { target: { value: "Sus" } });
     expect(await screen.findByText("Já está no board")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Permissão de Susan" })).toBeNull();
+  });
+});
+
+describe("revisão do #920: pedidos que travam e a lista depois de remover", () => {
+  it("o link que não chega vira erro depois do prazo (não fica preso em Gerando link…)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<ConvitesBoard boardId="b" dono gerarLink={() => new Promise<string | null>(() => {})} />);
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: /copiar link de leitura/i }));
+    expect(screen.getByText(/Gerando link/)).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(PRAZO_PEDIDO_MS + 10); });
+    expect(screen.queryByText(/Gerando link/)).toBeNull();
+  });
+  it("o DELETE que não responde volta a mostrar a pessoa, com o aviso", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith("/membros")) return Promise.resolve({ ok: true, json: async () => ({ membros: MEMBROS }) });
+      if (init?.method === "DELETE") return new Promise((_, nao) => init.signal?.addEventListener("abort", () => nao(new Error("abort"))));
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    }));
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    fireEvent.click(await screen.findByRole("button", { name: "Remover Susan" }));
+    await act(async () => { vi.advanceTimersByTime(REMOVER_MS + 10); });
+    await act(async () => { vi.advanceTimersByTime(PRAZO_PEDIDO_MS + 10); });
+    expect(await screen.findByText("Não consegui tirar Susan do board. Tente de novo.")).toBeTruthy();
+    expect(screen.getByText("Susan")).toBeTruthy();
+  });
+  it("uma lista lida antes do DELETE terminar não traz de volta quem saiu", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let soltarDelete!: () => void, soltarLista: ((v: unknown) => void) | null = null, leituras = 0;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith("/membros")) {
+        leituras++;
+        if (leituras === 1) return Promise.resolve({ ok: true, json: async () => ({ membros: MEMBROS }) });
+        return new Promise((ok) => { soltarLista = ok; }); // a 2ª leitura sai antes do DELETE terminar e chega depois
+      }
+      if (init?.method === "DELETE") return new Promise((ok) => { soltarDelete = () => ok({ ok: true }); });
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    }));
+    render(<ConvitesBoard boardId="b" dono />);
+    abrir();
+    fireEvent.click(await screen.findByRole("button", { name: "Remover Susan" }));
+    abrir(); // fechar a janela confirma a remoção (o DELETE sai)
+    abrir(); // e abrir de novo lê a lista enquanto o DELETE está em voo
+    await waitFor(() => expect(soltarLista).not.toBeNull());
+    await act(async () => { soltarDelete(); });
+    await act(async () => { soltarLista!({ ok: true, json: async () => ({ membros: MEMBROS }) }); });
+    expect(await screen.findByText("Giulia")).toBeTruthy();
+    expect(screen.queryByText("Susan")).toBeNull();
   });
 });

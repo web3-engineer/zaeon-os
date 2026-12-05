@@ -9,13 +9,13 @@
  * literatura, com cada citação conferida) — lib/estudos/harness.
  * Arrastar o fundo = mover; roda = zoom; duplo clique num card = editar.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { BookOpen, FileText, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { LARGURA, filhosDe, lugarLivre, passosDoGuia, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
-import ConvitesBoard from "./ConvitesBoard";
+import ConvitesBoard, { deslocamentoDentroDoBoard } from "./ConvitesBoard";
 import SeletorBoards from "./SeletorBoards";
 import { useFecharFora } from "./fecharFora";
 
@@ -117,6 +117,9 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const [focado, setFocado] = useState<string | null>(null);
   /** o card com o "⋯ Mais" aberto */
   const [maisDe, setMaisDe] = useState<string | null>(null);
+  // o "⋯ Mais" fecha quando a seleção vai para outro card ou o board muda (os boards novos repetem o id "estudo-inicial")
+  useEffect(() => { setMaisDe((m) => (m && m === focado ? m : null)); }, [focado]);
+  useEffect(() => { setFocado(null); setMaisDe(null); }, [board?.id]);
   const [legendaAberta, setLegendaAberta] = useState(false);
   /** um card novo no centro da tela, ou (#919 item 6) no ponto do duplo clique (`em`, coordenadas da tela) */
   const novo = (tipo: TipoCard, em?: { x: number; y: number }) => {
@@ -504,11 +507,26 @@ function MenuCriar({ onCriar }: { onCriar: (tipo: TipoCard) => void }) {
   const raiz = useRef<HTMLDivElement>(null), gatilho = useRef<HTMLButtonElement>(null);
   const fechar = useCallback(() => setAberto(false), []);
   useFecharFora(raiz, aberto, fechar, gatilho);
+  // no celular a barra quebra a linha e o "+ Criar" pode ficar à direita: a lista desliza para caber no board
+  const lista = useRef<HTMLDivElement>(null);
+  const [esquerda, setEsquerda] = useState(0);
+  useLayoutEffect(() => {
+    if (!aberto) { setEsquerda(0); return; }
+    const ajustar = () => {
+      const r = raiz.current, m = lista.current; if (!r || !m) return;
+      const lim = r.closest("[data-board-raiz]")?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth };
+      if (lim.right <= lim.left) return;
+      setEsquerda(deslocamentoDentroDoBoard(r.getBoundingClientRect(), m.offsetWidth || 290, lim));
+    };
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => window.removeEventListener("resize", ajustar);
+  }, [aberto]);
   return (
     <div ref={raiz} className="relative">
       <button ref={gatilho} type="button" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="board-tool board-tool-primary"><Plus size={15} aria-hidden="true" /> Criar</button>
       {aberto && (
-        <div role="menu" aria-label="Criar no board" className="absolute left-0 top-full z-[100] mt-2 flex w-[min(88vw,290px)] flex-col gap-0.5 rounded-xl border border-sky-300/30 bg-[#061e34] p-1.5 shadow-xl">
+        <div ref={lista} role="menu" aria-label="Criar no board" style={{ left: esquerda }} className="absolute left-0 top-full z-[100] mt-2 flex w-[min(88vw,290px)] flex-col gap-0.5 rounded-xl border border-sky-300/30 bg-[#061e34] p-1.5 shadow-xl">
           {OPCOES_CRIAR.map((o) => (
             <button key={o.tipo} type="button" role="menuitem" onClick={() => { setAberto(false); onCriar(o.tipo); }}
               className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
