@@ -139,7 +139,7 @@ O PR 1 (#920) já está em produção. Este PR fecha o card. Mexe na rota da Res
    - **A busca não muda:** nenhum provedor, chave ou cota foi tocado.
 5. **O título que responde:**
    - **Antes:** o título da confirmação era a afirmação ("O oxigênio vem da água") e não respondia a pergunta.
-   - **Agora:** a 1ª confirmação ganha a resposta curta da IA no título (a 1ª frase da resposta, até 180 letras: "Sim, a fotossíntese produz oxigênio a partir da quebra da água."). A afirmação conferida e o trecho do artigo descem para o corpo. As outras confirmações ficam como antes.
+   - **Agora:** a 1ª confirmação ganha a resposta curta da IA no título (a 1ª frase da resposta, até 180 letras: "Sim, a fotossíntese produz oxigênio a partir da quebra da água."). O corpo diz com todas as letras o que o artigo comprova (“Conferido no artigo: o oxigênio vem da água”) e traz o trecho. Assim a resposta do título não parece toda conferida quando o artigo comprova só uma parte (revisão do #922). As outras confirmações ficam como antes.
    - Só quando há citação conferida. Resposta com menos de 20 letras ("ok") não vira título.
 
 ## Para o Martinez
@@ -169,7 +169,7 @@ O PR 1 (#920) já está em produção. Este PR fecha o card. Mexe na rota da Res
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
 | 14 | Num card de Estudo com um tema ("A fotossíntese produz oxigênio?"), clique em "⟵ Resposta certeira" e olhe o card | As etapas aparecem uma de cada vez: "planejando a busca", "buscando artigos", "lendo N artigos", "escrevendo a resposta". As feitas ganham ✓ | |
-| 15 | Espere terminar | Os cards de Confirmação entram como antes. O 1º tem no título a resposta ("Sim, …"); a afirmação e o trecho ficam no corpo | |
+| 15 | Espere terminar | Os cards de Confirmação entram como antes. O 1º tem no título a resposta ("Sim, …"); no corpo, "Conferido no artigo: …" e o trecho | |
 | 16 | Abra as fontes das confirmações | Artigos de revista vêm antes de apostila ou notas de aula | |
 | 17 | Se as etapas aparecerem todas de uma vez no fim | Anotar: é o proxy segurando a resposta (avisar o Martinez). O resultado final tem de estar certo mesmo assim | |
 

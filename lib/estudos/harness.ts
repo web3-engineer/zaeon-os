@@ -158,7 +158,8 @@ export function cardsDaResposta(pai: CardEstudo, cards: readonly CardEstudo[], r
     return {
       tipo: "confirmacao" as const,
       titulo: (comResumo ? resumo : g.claim).slice(0, 200),
-      corpo: comResumo ? [g.claim, trecho].filter(Boolean).join("\n\n") : trecho,
+      // revisão do #922: o título é a resposta da IA; o corpo diz com todas as letras o que o artigo COMPROVA
+      corpo: comResumo ? [`Conferido no artigo: ${g.claim}`, trecho].filter(Boolean).join("\n\n") : trecho,
       fontes: g.fontes.map(({ trecho: _t, ...f }) => { void _t; return f; }),
     };
   });

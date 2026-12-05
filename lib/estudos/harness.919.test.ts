@@ -122,7 +122,7 @@ describe("o título que responde (item 13)", () => {
     expect((await respostaCerteira("A fotossíntese produz oxigênio?")).resumo).toBeUndefined();
   });
 
-  it("a 1ª confirmação ganha a resposta no título; a afirmação conferida e o trecho descem para o corpo", () => {
+  it("a 1ª confirmação ganha a resposta no título; o corpo diz o que o artigo comprova (“Conferido no artigo: …”) e traz o trecho", () => {
     const pai: CardEstudo = { id: "e1", tipo: "estudo", x: 0, y: 0, w: 260, titulo: "A fotossíntese produz oxigênio?" };
     const r: RespostaCerteira = {
       artigos: [{ id: "a", title: "Artigo A" }, { id: "b", title: "Artigo B" }],
@@ -131,7 +131,7 @@ describe("o título que responde (item 13)", () => {
     };
     const [c1, c2] = cardsDaResposta(pai, [pai], r);
     expect(c1.titulo).toBe("Sim, a fotossíntese produz oxigênio a partir da quebra da água.");
-    expect(c1.corpo).toBe("O oxigênio vem da água\n\n“a água é quebrada”");
+    expect(c1.corpo).toBe("Conferido no artigo: O oxigênio vem da água\n\n“a água é quebrada”");
     expect(c2.titulo).toBe("Acontece no cloroplasto");
     expect(c2.corpo).toBe("“no cloroplasto”");
   });
