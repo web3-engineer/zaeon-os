@@ -92,7 +92,17 @@ describe("convites do estudo", () => {
     const r = await conviteDoUsuario(alvo);
     expect(db.estudo.findMany).toHaveBeenCalledTimes(1);
     expect(db.user.findMany).toHaveBeenCalledTimes(1);
-    expect(r[0]).toEqual({ id: conviteId, estudoId, papel: "editor", titulo: "Cálculo", deNome: "Ana" });
+    expect(r[0]).toEqual({ id: conviteId, estudoId, papel: "editor", titulo: "Cálculo", deNome: "Ana", em: null });
     expect(r[1].titulo).toBe("");
+  });
+
+  it("#917: conviteDoUsuario traz a hora do reenvio (updatedAt), o mais novo primeiro", async () => {
+    const criado = new Date("2026-12-04T11:18:00Z"), reenviado = new Date("2026-12-05T03:50:00Z");
+    db.conviteEstudo.findMany.mockResolvedValue([{ ...pendente, createdAt: criado, updatedAt: reenviado }]);
+    db.estudo.findMany.mockResolvedValue([{ id: estudoId, titulo: "Bio" }]);
+    db.user.findMany.mockResolvedValue([]);
+    const r = await conviteDoUsuario(alvo);
+    expect(r[0].em).toBe(reenviado.toISOString());
+    expect(db.conviteEstudo.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { updatedAt: "desc" } }));
   });
 });

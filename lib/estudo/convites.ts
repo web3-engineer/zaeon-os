@@ -57,12 +57,19 @@ export async function removerMembro(estudoId: string, donoId: string, userId: st
   return { ok: true };
 }
 
-export type ConviteDoUsuario = { id: string; estudoId: string; papel: string; titulo: string; deNome: string };
+/** `em` (#917): quando o convite chegou — a hora do REENVIO, se houve (a mesma regra do Perfil: `dataDoConvite`). */
+export type ConviteDoUsuario = { id: string; estudoId: string; papel: string; titulo: string; deNome: string; em: string | null };
+
+/** pendente = a última vez que foi mandado (o convite é reaproveitado no reenvio); igual a dataDoConvite (notificações) */
+const quandoChegou = (c: { updatedAt?: Date | null; createdAt?: Date | null }): string | null => {
+  const d = c.updatedAt ?? c.createdAt;
+  return d instanceof Date && Number.isFinite(+d) ? d.toISOString() : null;
+};
 
 /** Convites pendentes do usuário, com título do estudo e nome de quem convidou (2 consultas em lote). */
 export async function conviteDoUsuario(userId: string): Promise<ConviteDoUsuario[]> {
   if (!oid(userId)) return [];
-  const convites = await prisma.conviteEstudo.findMany({ where: { paraId: userId, status: "pendente" }, orderBy: { createdAt: "desc" } });
+  const convites = await prisma.conviteEstudo.findMany({ where: { paraId: userId, status: "pendente" }, orderBy: { updatedAt: "desc" } });
   if (!convites.length) return [];
   const estudoIds = [...new Set(convites.map((c) => c.estudoId))];
   const deIds = [...new Set(convites.map((c) => c.deId))];
@@ -72,5 +79,5 @@ export async function conviteDoUsuario(userId: string): Promise<ConviteDoUsuario
   ]);
   const titulos = new Map(estudos.map((e) => [e.id, e.titulo]));
   const nomes = new Map(users.map((u) => [u.id, u.name ?? ""]));
-  return convites.map((c) => ({ id: c.id, estudoId: c.estudoId, papel: c.papel, titulo: titulos.get(c.estudoId) ?? "", deNome: nomes.get(c.deId) ?? "" }));
+  return convites.map((c) => ({ id: c.id, estudoId: c.estudoId, papel: c.papel, titulo: titulos.get(c.estudoId) ?? "", deNome: nomes.get(c.deId) ?? "", em: quandoChegou(c) }));
 }

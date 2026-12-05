@@ -58,3 +58,16 @@ describe("o board de MEUS ESTUDOS", () => {
     const b = boardInicial("u1"); expect(b.map((c) => sanitizarCard(c))).toEqual(b);
   });
 });
+
+describe("#909 · artigos lidos (lidos) só nas especulações", () => {
+  it("a especulação guarda os artigos lidos (sem trecho, com link seguro); os outros tipos não", () => {
+    const lidos = [{ titulo: "Artigo A", url: "https://doi.org/10.1/a", ano: 2020, trecho: "x" }, { titulo: "Artigo B", url: "javascript:alert(1)" }, { url: "sem título" }];
+    const esp = sanitizarCard({ id: "s1", tipo: "especulacao", x: 0, y: 0, w: 230, lidos });
+    expect(esp?.lidos).toEqual([{ titulo: "Artigo A", url: "https://doi.org/10.1/a", ano: 2020 }, { titulo: "Artigo B" }]);
+    expect(sanitizarCard({ id: "c1", tipo: "confirmacao", x: 0, y: 0, w: 320, lidos })?.lidos).toBeUndefined();
+    // não conta como fonte conferida na profundidade do estudo
+    const p = profundidade([{ id: "e", tipo: "estudo", x: 0, y: 0, w: 380 }, { ...esp!, pai: "e" }], "e");
+    expect(p.fontes).toBe(0);
+    expect(p.confirmacoes).toBe(0);
+  });
+});

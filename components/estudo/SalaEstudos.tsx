@@ -23,12 +23,18 @@ import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
 import { consumirEstudoPedido, EVT_ABRIR_ESTUDO_ARTEFATO } from "@/lib/chat/conversasNav";
 import { daSalaDoEstudo, EVT_ABRIR_DOC, marcarCliqueNaSalaEstudo, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
 import { agruparPorDia } from "@/lib/chat/threads";
+import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
+import ListaColetivos from "@/components/coletivo/ListaColetivos";
 import { C, CSS, LETRA } from "./estilo";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string };
-type Convite = { id: string; estudoId: string; papel: string; titulo: string; deNome: string };
+/** `em`: quando chegou (a hora do reenvio, se houve) — #917 */
+type Convite = { id: string; estudoId: string; papel: string; titulo: string; deNome: string; em?: string | null };
+
+/** #917: os mesmos nomes do Perfil e do pop-up ("como leitor / como editor"), não "(só leitura)" */
+export const papelDoConvite = (papel: string): string => (papel === "editor" ? "como editor" : "como leitor");
 type Aberto = { tipo: "estudo"; id: string } | { tipo: "antigos" } | null;
 type Vista = "arquivos" | "blueprint" | "doc";
 
@@ -265,10 +271,13 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
             <div key={c.id} className="px-1 py-1">
               <p className="text-[12.5px] leading-snug">
                 {c.deNome || "Alguém"} convidou você para “{c.titulo || "um estudo"}”{" "}
-                <span style={{ color: suave }}>({c.papel === "leitor" ? "só leitura" : "editar"})</span>
+                <span style={{ color: suave }}>· {papelDoConvite(c.papel)}</span>
               </p>
+              {c.em && Number.isFinite(Date.parse(c.em)) && (
+                <time dateTime={c.em} title={new Date(c.em).toLocaleString("pt-BR")} className="block text-[11px]" style={{ color: suave }}>{tempoRelativo(Date.parse(c.em), Date.now())}</time>
+              )}
               <div className="mt-1 flex gap-1.5">
-                <button type="button" onClick={() => onResponder(c, true)} aria-label={`Aceitar o convite para ${c.titulo}`} className="z-foco rounded-[3px] px-2 py-0.5 text-[12px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Aceitar</button>
+                <button type="button" onClick={() => onResponder(c, true)} aria-label={`Aceitar e abrir o convite para ${c.titulo}`} className="z-foco rounded-[3px] px-2 py-0.5 text-[12px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Aceitar e abrir</button>
                 <button type="button" onClick={() => onResponder(c, false)} aria-label={`Recusar o convite para ${c.titulo}`} className="z-foco rounded-[3px] border px-2 py-0.5 text-[12px]" style={{ borderColor: C.fio, color: suave }}>Recusar</button>
               </div>
             </div>
@@ -308,6 +317,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
           })}
         </div>
       ))}
+
+      <ListaColetivos naSidebar={naSidebar} cores={{ tinta, suave, destaque: naSidebar ? tinta : C.traco, erro: C.coral }} />
 
       {temAntigos && (
         <button type="button" onClick={onAntigos} className="z-foco mt-2 flex w-full items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-left text-[12.5px]" style={{ color: suave }}>

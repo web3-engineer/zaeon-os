@@ -17,6 +17,8 @@ import { RegistrarSW } from "@/components/pwa/RegistrarSW";
 import { CorDaBarra } from "@/components/pwa/CorDaBarra";
 import { AvisoVersaoNova } from "@/components/sistema/AvisoVersaoNova";
 import { Avisos } from "@/components/sistema/Avisos";
+import { NotificacoesProvider } from "@/components/notificacoes/NotificacoesProvider";
+import PopupNotificacoes from "@/components/notificacoes/PopupNotificacoes";
 import { SincronizarModoLeve } from "@/components/sistema/SincronizarModoLeve";
 
 import "../src/i18n";
@@ -146,10 +148,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                     <SincronizarModoLeve>
                         <AuthProvider>
                             <Web3Provider>
+                                {/* #914: notificações do Perfil (amizades e convites) no site inteiro — uma consulta só */}
+                                <NotificacoesProvider>
                                 <Navbar />
                                 {children}
                                 {/* #850: avisos e "tem certeza?" com o visual do app (no lugar de alert/confirm/prompt) */}
                                 <Avisos />
+                                <PopupNotificacoes />
+                                </NotificacoesProvider>
 
 
                             </Web3Provider>

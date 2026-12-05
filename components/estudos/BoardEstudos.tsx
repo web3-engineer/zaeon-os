@@ -9,15 +9,15 @@
  * literatura, com cada citação conferida) — lib/estudos/harness.
  * Arrastar o fundo = mover; roda = zoom; duplo clique num card = editar.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { BookOpen, FileText, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
-import { LARGURA, filhosDe, lugarLivre, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
+import { LARGURA, filhosDe, lugarLivre, passosDoGuia, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
-import ConvitesBoard from "./ConvitesBoard";
-import MenuLink from "./MenuLink";
+import ConvitesBoard, { deslocamentoDentroDoBoard } from "./ConvitesBoard";
 import SeletorBoards from "./SeletorBoards";
+import { useFecharFora } from "./fecharFora";
 
 const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
 const ROTULO: Record<TipoCard, string> = { estudo: "ESTUDO", percurso: "PERCURSO", confirmacao: "CONFIRMAÇÃO", especulacao: "ESPECULAÇÃO", nota: "NOTA", pergunta: "PERGUNTA" };
@@ -42,17 +42,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   /** põe os cards na tela (ao abrir o board e no botão "Ver tudo", #901 item 03) */
   const enquadrar = useCallback((cs: readonly CardEstudo[]) => {
     if (!raiz.current) return;
-    const r = raiz.current.getBoundingClientRect();
-    if (!cs.length) { setCam({ x: r.width / 2, y: 160, z: 0.85 }); return; }
-    if (r.width < 768) {
-      const principal = cs.find((c) => c.tipo === "estudo" && !c.pai) ?? cs[0]!;
-      const z = Math.min(0.85, Math.max(0.55, (r.width - 48) / principal.w));
-      setCam({ x: r.width / 2 - (principal.x + principal.w / 2) * z, y: 160 - principal.y * z, z });
-      return;
-    }
-    const x0 = Math.min(...cs.map((c) => c.x)), x1 = Math.max(...cs.map((c) => c.x + c.w)), y0 = Math.min(...cs.map((c) => c.y));
-    const z = Math.max(0.35, Math.min(1, (r.width - 140) / Math.max(1, x1 - x0)));
-    setCam({ x: r.width / 2 - ((x0 + x1) / 2) * z, y: 130 - y0 * z, z });
+    setCam(camAoAbrir(cs, raiz.current.getBoundingClientRect().width));
   }, []);
   useEffect(() => {   // ao abrir um board: enquadra os cards
     if (!board || centrou.current === board.id || !raiz.current) return;
@@ -91,7 +81,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const arrasto = useRef<{ tipo: "pan" | "card"; id?: string; x0: number; y0: number; ox: number; oy: number } | null>(null);
   const [arrastando, setArrastando] = useState<{ id: string; x: number; y: number } | null>(null);
   const arrastandoRef = useRef<{ id: string; x: number; y: number } | null>(null);
-  const onPointerDown = (e: React.PointerEvent) => { if (e.button !== 0) return; arrasto.current = { tipo: "pan", x0: e.clientX, y0: e.clientY, ox: cam.x, oy: cam.y }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); };
+  const onPointerDown = (e: React.PointerEvent) => { if (e.button !== 0) return; setFocado(null); arrasto.current = { tipo: "pan", x0: e.clientX, y0: e.clientY, ox: cam.x, oy: cam.y }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); };
   const comecarCard = (e: React.PointerEvent, c: CardEstudo) => {
     if (leitor || e.button !== 0) return; e.stopPropagation();
     arrastandoRef.current = null;
@@ -123,11 +113,18 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
 
   // ── criar / editar / apagar ──
   const [editando, setEditando] = useState<string | null>(null);
+  /** o card SELECIONADO (#919 item 4): clicado, tocado ou focado pelo teclado; clicar no fundo tira a seleção */
   const [focado, setFocado] = useState<string | null>(null);
+  /** o card com o "⋯ Mais" aberto */
+  const [maisDe, setMaisDe] = useState<string | null>(null);
+  // o "⋯ Mais" fecha quando a seleção vai para outro card ou o board muda (os boards novos repetem o id "estudo-inicial")
+  useEffect(() => { setMaisDe((m) => (m && m === focado ? m : null)); }, [focado]);
+  useEffect(() => { setFocado(null); setMaisDe(null); }, [board?.id]);
   const [legendaAberta, setLegendaAberta] = useState(false);
-  const novo = (tipo: TipoCard) => {
+  /** um card novo no centro da tela, ou (#919 item 6) no ponto do duplo clique (`em`, coordenadas da tela) */
+  const novo = (tipo: TipoCard, em?: { x: number; y: number }) => {
     if (!board || leitor || !raiz.current) return;
-    const r = raiz.current.getBoundingClientRect(), p = paraBoard(r.left + r.width / 2, r.top + r.height / 2);
+    const r = raiz.current.getBoundingClientRect(), p = em ? paraBoard(em.x, em.y) : paraBoard(r.left + r.width / 2, r.top + r.height / 2);
     // no centro da tela, ou um pouco ao lado se já tem card ali (#901 item 02); com o número fixo do tipo (item 01)
     const lugar = lugarLivre(board.cards, Math.round(p.x - LARGURA[tipo] / 2), Math.round(p.y - 60), { w: LARGURA[tipo] }, alturaDe);
     const c: CardEstudo = { id: novoIdCard(tipo), tipo, ...lugar, w: LARGURA[tipo], num: proximoNum(board.cards, tipo), titulo: tipo === "estudo" ? "Novo estudo" : undefined, corpo: "", autor: euId ?? undefined };
@@ -190,6 +187,31 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   useEffect(() => () => confirmarApagar(), [confirmarApagar]);
   const abrirBoard = (id: string | null) => { confirmarApagar(); centrou.current = null; B.abrir(id); };
 
+  // ── #919 item 6: duplo clique num lugar VAZIO cria uma Nota ali, já em edição (só quem pode editar) ──
+  const mundo = useRef<HTMLDivElement>(null);
+  const duploCliqueNoFundo = (e: React.MouseEvent) => {
+    // só o fundo: a área do board ou o "mundo" (cards, barra, zoom e janelas são outros elementos)
+    if (leitor || !board || (e.target !== raiz.current && e.target !== mundo.current)) return;
+    novo("nota", { x: e.clientX, y: e.clientY });
+  };
+
+  // ── #919 item 5b: a área do board nunca rola ──
+  // Ao focar um campo perto do pé da tela, o navegador rolava a área (que é overflow-hidden): a barra de cima sumia e
+  // não dava para voltar. Agora a área volta ao lugar na hora, e é a CÂMERA que traz o card em edição para a tela.
+  const naoRolar = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; }
+  };
+  useEffect(() => {
+    if (!editando || !raiz.current) return;
+    const quadro = requestAnimationFrame(() => {
+      const el = Array.from(raiz.current?.querySelectorAll<HTMLElement>("[data-card]") ?? []).find((x) => x.dataset.card === editando);
+      if (!el || !raiz.current) return;
+      setCam((c) => ({ ...c, y: c.y + deslocarParaVer(el.getBoundingClientRect(), raiz.current!.getBoundingClientRect(), barraRef.current?.offsetHeight ?? 60) }));
+    });
+    return () => cancelAnimationFrame(quadro);
+  }, [editando]);
+
 
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
@@ -209,7 +231,8 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
 
   return (
     <div ref={raiz} data-board-raiz className="relative h-full w-full touch-none select-none overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}>
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}
+      onDoubleClick={duploCliqueNoFundo} onScroll={naoRolar}>
       {/* a GRADE do blueprint (fina a cada 20, forte a cada 100 — acompanha o pan/zoom) */}
       <div className="pointer-events-none absolute inset-0" style={{
         backgroundImage: `linear-gradient(${LINHA_FRACA} 1px, transparent 1px), linear-gradient(90deg, ${LINHA_FRACA} 1px, transparent 1px), linear-gradient(rgba(65,160,200,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(65,160,200,.055) 1px, transparent 1px)`,
@@ -219,7 +242,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
       <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 60% 40%, transparent 40%, rgba(1,10,24,.34) 100%)" }} />
 
       {/* o MUNDO do board */}
-      <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
+      <div ref={mundo} className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
         {/* as LINHAS das ramificações (do lado esquerdo do pai ao direito do filho), com a cota técnica */}
         <svg className="pointer-events-none absolute overflow-visible" style={{ left: 0, top: 0, width: 1, height: 1 }}>
           {cards.filter((c) => c.pai && porId.has(c.pai)).map((c) => {
@@ -244,7 +267,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           return (
             <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
               data-card={c.id} role="group" aria-roledescription="card" tabIndex={leitor || ed ? undefined : 0} aria-label={`${ROTULO[c.tipo].toLowerCase()} ${codigo}${c.titulo ? `: ${c.titulo}` : ""}`}
-              aria-describedby={leitor || ed ? undefined : "board-dica-teclado"} onFocus={() => setFocado(c.id)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocado((f) => (f === c.id ? null : f)); }} onKeyDown={(e) => teclaCard(e, c)} onPointerDown={(e) => { e.stopPropagation(); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
+              aria-describedby={leitor || ed ? undefined : "board-dica-teclado"} onFocus={() => setFocado(c.id)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocado((f) => (f === c.id ? null : f)); }} onKeyDown={(e) => teclaCard(e, c)} onPointerDown={(e) => { e.stopPropagation(); setFocado(c.id); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
               style={{
                 left: pos.x, top: pos.y, width: c.w, zIndex: arrastando?.id === c.id ? 60 : ed ? 55 : focado === c.id ? 50 : 10 + n,
               }}>
@@ -272,18 +295,41 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                     {c.fontes.map((f, k) => <li key={k}>✓ {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
                   </ul>
                 ) : null}
-                {prof && (estudoVazio(prof) ? (
-                  // estudo ainda sem nada: em vez de uma fileira de zeros, o próximo passo
-                  <p className="mt-3 border-t pt-2.5 text-[13px] leading-snug text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>
-                    {leitor ? "Este estudo ainda não tem passos." : "Comece por “Gerar percurso”: cada passo do estudo vira um card à esquerda."}
-                  </p>
-                ) : (
-                  <div className="mt-3 border-t pt-2" style={{ borderColor: "rgba(127,224,255,.25)" }}>
-                    <div className="flex items-center justify-between font-mono text-[12px] tracking-[0.12em] text-sky-200/85"><span>PROFUNDIDADE</span><span>{prof.nota}/100</span></div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-950/60"><div className="h-full rounded-full" style={{ width: `${prof.nota}%`, background: "linear-gradient(90deg,#7fe0ff,#7dffb0)" }} /></div>
-                    <div className="mt-1 font-mono text-[12px] text-sky-200/85">{contagem(prof)}</div>
+                {/* #909: os artigos LIDOS (sem ✓ e sem a cor da confirmação): de onde veio, sem dizer que foi conferido */}
+                {c.lidos?.length ? (
+                  <div data-lidos className="mt-2 border-t pt-2 text-[12px] text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>
+                    <p className="mb-1 font-semibold text-sky-100/90">Artigos lidos (citações não conferidas)</p>
+                    <ul className="space-y-1">
+                      {c.lidos.map((f, k) => <li key={k}>· {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
+                    </ul>
                   </div>
-                ))}
+                ) : null}
+                {prof && (() => {
+                  // #919 item 7: os 3 passos do guia, com ✓, até a pessoa fazer os três (no lugar do "Comece por…")
+                  const guia = passosDoGuia(cards, c.id);
+                  const passos = [["tema", "Escreva o tema", guia.tema], ["percurso", "Gerar percurso", guia.percurso], ["resposta", "Resposta certeira", guia.resposta]] as const;
+                  return (<>
+                    {!leitor && !guia.feitos && (
+                      <ol data-guia className="mt-3 space-y-1 border-t pt-2.5 text-[13px] leading-snug text-sky-100/85" style={{ borderColor: "rgba(127,224,255,.25)" }}>
+                        {passos.map(([k, nome, feito], i) => (
+                          <li key={k} data-passo={k} data-feito={feito ? "" : undefined} className={feito ? "flex items-center gap-2 text-emerald-200/90" : "flex items-center gap-2"}>
+                            <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold" style={{ borderColor: feito ? "#7dffb0" : "rgba(127,224,255,.45)" }}>{feito ? "✓" : i + 1}</span>
+                            <span>{nome}{feito ? <span className="sr-only"> (feito)</span> : null}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    {estudoVazio(prof) ? (leitor && (
+                      <p className="mt-3 border-t pt-2.5 text-[13px] leading-snug text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>Este estudo ainda não tem passos.</p>
+                    )) : (
+                      <div className="mt-3 border-t pt-2" style={{ borderColor: "rgba(127,224,255,.25)" }}>
+                        <div className="flex items-center justify-between font-mono text-[12px] tracking-[0.12em] text-sky-200/85"><span>PROFUNDIDADE</span><span>{prof.nota}/100</span></div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-950/60"><div className="h-full rounded-full" style={{ width: `${prof.nota}%`, background: "linear-gradient(90deg,#7fe0ff,#7dffb0)" }} /></div>
+                        <div className="mt-1 font-mono text-[12px] text-sky-200/85">{contagem(prof)}</div>
+                      </div>
+                    )}
+                  </>);
+                })()}
                 {/* as AÇÕES do harness (dentro do card): o percurso (no estudo), a resposta certeira (no estudo e em cada
                     passo) e as ramificações à mão */}
                 {B.gerando[c.id] && (
@@ -298,18 +344,26 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                     </div>
                   </div>
                 )}
-                {!leitor && !ed && !B.gerando[c.id] && (c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "confirmacao" || c.tipo === "pergunta") && (
-                  <div className="mt-2 flex flex-wrap gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-                    {/* UMA ação principal por card (âmbar cheio): no estudo, o percurso; no passo, a resposta certeira.
-                        O resto é secundário e igual entre si; a cor de cada tipo fica nos cards que essas ações criam. */}
-                    {c.tipo === "estudo" && <Botao principal titulo="O percursor traça o caminho do estudo (cada passo vira um card à esquerda)" onClick={() => gerar(c, "percurso")}>⟵ Gerar percurso</Botao>}
-                    {/* a PERGUNTA também pede a resposta certeira (#901 item 10): a rota gerar já aceita "resposta" em qualquer card */}
-                    {(c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "pergunta") && <Botao principal={c.tipo !== "estudo"} titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
-                    {c.tipo === "estudo" && <Botao titulo="A prancha técnica do estudo: produto final, o que é factível, validação e o item que ele vira" onClick={() => setBlueprint(c.id)}>▤ Blueprint</Botao>}
-                    <Botao titulo="Uma ideia ainda não confirmada: fica num card menor" onClick={() => ramificar(c, "especulacao")}>+ Especulação</Botao>
-                    <Botao titulo="Uma nota ligada a este card" onClick={() => ramificar(c, "nota")}>+ Nota</Botao>
-                  </div>
-                )}
+                {!leitor && !ed && !B.gerando[c.id] && (c.tipo === "estudo" || c.tipo === "percurso" || c.tipo === "confirmacao" || c.tipo === "pergunta") && (() => {
+                  // #919 item 4: UMA ação principal por card (âmbar cheio) fica sempre à mostra: no estudo, o percurso; no
+                  // passo e na pergunta (#901 item 10), a resposta certeira. O resto aparece no "⋯ Mais" do card SELECIONADO
+                  // (clicado, tocado ou focado pelo teclado), como no Miro e no FigJam.
+                  const selecionado = focado === c.id, mais = selecionado && maisDe === c.id;
+                  const respostaPrincipal = c.tipo === "percurso" || c.tipo === "pergunta";
+                  return (
+                    <div className="mt-2 flex flex-wrap gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+                      {c.tipo === "estudo" && <Botao principal titulo="O percursor traça o caminho do estudo (cada passo vira um card à esquerda)" onClick={() => gerar(c, "percurso")}>⟵ Gerar percurso</Botao>}
+                      {respostaPrincipal && <Botao principal titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
+                      {selecionado && <Botao titulo="Mais ações deste card" expandido={mais} onClick={() => setMaisDe(mais ? null : c.id)}>⋯ Mais</Botao>}
+                      {mais && <div data-mais={c.id} className="flex w-full flex-wrap gap-1.5">
+                        {c.tipo === "estudo" && <Botao titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
+                        {c.tipo === "estudo" && <Botao titulo="A prancha técnica do estudo: produto final, o que é factível, validação e o item que ele vira" onClick={() => setBlueprint(c.id)}>▤ Blueprint</Botao>}
+                        <Botao titulo="Uma ideia ainda não confirmada: fica num card menor" onClick={() => ramificar(c, "especulacao")}>+ Especulação</Botao>
+                        <Botao titulo="Uma nota ligada a este card" onClick={() => ramificar(c, "nota")}>+ Nota</Botao>
+                      </div>}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           );
@@ -324,19 +378,30 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
         ))}
       </div>
 
+      {/* #919 item 8: board sem nenhum card — boas-vindas no centro, com os dois jeitos de começar */}
+      {board && !cards.length && !apagando && (
+        <div data-board-vazio className="pointer-events-none absolute inset-0 z-[20] grid place-items-center px-6">
+          <div className="pointer-events-auto max-w-[340px] rounded-xl border border-sky-300/30 bg-[#03182d]/90 px-5 py-4 text-center text-sky-50 shadow-xl" onPointerDown={(e) => e.stopPropagation()}>
+            {leitor ? <p className="text-[14px]">Este board ainda está vazio.</p> : <>
+              <p className="text-[15px] font-semibold">Comece criando um Estudo ou uma Pergunta</p>
+              <p className="mt-1 text-[12.5px] text-sky-200/80">Ou dê um duplo clique em qualquer lugar para criar uma nota.</p>
+              <div className="mt-3 flex justify-center gap-2">
+                <button type="button" onClick={() => novo("estudo")} className="board-tool board-tool-primary"><BookOpen size={14} aria-hidden="true" /> Estudo</button>
+                <button type="button" onClick={() => novo("pergunta")} className="board-tool"><HelpCircle size={14} aria-hidden="true" /> Pergunta</button>
+              </div>
+            </>}
+          </div>
+        </div>
+      )}
+
       {/* Barra de ferramentas do quadro (acima da legenda z-[90] para Pessoas/Link não passarem por trás, #909 item 5) */}
       <div ref={barraRef} className="absolute inset-x-0 top-0 z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 shadow-[0_8px_24px_rgba(0,8,20,.2)] backdrop-blur-md sm:px-4" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
-        <span className="hidden pr-2 text-base font-bold tracking-tight text-white sm:inline">Zaeon</span>
+        {/* #919: a barra cai de 6 botões para 3 — o seletor de boards, "+ Criar" e "Compartilhar". O "Zaeon" saiu (o topo
+            do site já mostra) e "Pessoas" + "Link" viraram o "Compartilhar" */}
         {/* o seletor de boards com o visual da Zaeon e "— de Fulano" (#901 itens 15 e 16) */}
         {board && <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={abrirBoard} />}
-        {!leitor && board && <div className="flex flex-wrap items-center gap-1.5" aria-label="Adicionar ao quadro">
-          <button type="button" aria-label="Adicionar estudo" onClick={() => novo("estudo")} className="board-tool board-tool-primary"><Plus size={15} aria-hidden="true" /> Estudo</button>
-          <button type="button" aria-label="Adicionar nota" onClick={() => novo("nota")} className="board-tool"><FileText size={14} aria-hidden="true" /> Nota</button>
-          <button type="button" aria-label="Adicionar pergunta" onClick={() => novo("pergunta")} className="board-tool"><HelpCircle size={14} aria-hidden="true" /> Pergunta</button>
-        </div>}
-        {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} abrir={abrirBoard} />}
-        {/* o "Link" que fecha ao clicar fora e não falha calado (#901 itens 12 e 14) */}
-        {board?.papel === "dono" && <MenuLink convidar={B.convidar} />}
+        {!leitor && board && <MenuCriar onCriar={novo} />}
+        {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />}
         <div className="ml-auto flex items-center gap-2">
           {leitor && <span className="text-amber-200">Só leitura</span>}
           <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
@@ -386,6 +451,37 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   );
 }
 
+/**
+ * #919 item 5b: quanto a câmera desce (+) ou sobe (−) para o card em edição ficar entre a barra de cima e a barra de
+ * zoom (76 px). 0 = já está visível. Se o card for maior que o espaço, mostra o começo dele.
+ */
+export function deslocarParaVer(card: { top: number; bottom: number }, area: { top: number; bottom: number }, barra: number, base = 76): number {
+  const topo = area.top + barra + 12, fundo = area.bottom - base;
+  if (card.top < topo) return topo - card.top;
+  if (card.bottom > fundo) return Math.max(fundo - card.bottom, topo - card.top);
+  return 0;
+}
+
+/** #919 item 5: o board nunca abre com a letra pequena demais (no teste, abriu em 59%) */
+export const ZOOM_MIN_AO_ABRIR = 0.8;
+
+/**
+ * Onde a câmera fica ao abrir um board (#901 item 03; #919 item 5). Exportada para teste.
+ * - Celular (< 768 px): o card principal centrado, entre 80% e 85%.
+ * - Computador: todos os cards, se couberem com 80% ou mais (até 100%); senão, o card principal a 80% — o "Ver tudo"
+ *   continua mostrando tudo, com o zoom que precisar.
+ */
+export function camAoAbrir(cs: readonly CardEstudo[], largura: number): { x: number; y: number; z: number } {
+  if (!cs.length) return { x: largura / 2, y: 160, z: 0.85 };
+  const principal = cs.find((c) => c.tipo === "estudo" && !c.pai) ?? cs[0]!;
+  const noPrincipal = (z: number, y: number) => ({ x: largura / 2 - (principal.x + principal.w / 2) * z, y: y - principal.y * z, z });
+  if (largura < 768) return noPrincipal(Math.min(0.85, Math.max(ZOOM_MIN_AO_ABRIR, (largura - 48) / principal.w)), 160);
+  const x0 = Math.min(...cs.map((c) => c.x)), x1 = Math.max(...cs.map((c) => c.x + c.w)), y0 = Math.min(...cs.map((c) => c.y));
+  const z = Math.min(1, (largura - 140) / Math.max(1, x1 - x0));
+  if (z < ZOOM_MIN_AO_ABRIR) return noPrincipal(ZOOM_MIN_AO_ABRIR, 130);
+  return { x: largura / 2 - ((x0 + x1) / 2) * z, y: 130 - y0 * z, z };
+}
+
 type Prof = ReturnType<typeof profundidade>;
 /** o estudo ainda não tem nada (nenhum passo, fonte, confirmação ou especulação) */
 export function estudoVazio(p: Prof): boolean {
@@ -397,9 +493,56 @@ export function contagem(p: Prof): string {
   return itens.filter(([n]) => n > 0).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`).join(" · ");
 }
 
-function Botao({ children, principal, onClick, titulo, desabilitado }: { children: React.ReactNode; principal?: boolean; onClick?: () => void; titulo?: string; desabilitado?: boolean }) {
+/** #919 item 2: o que o "+ Criar" oferece, com uma linha dizendo para que serve cada um */
+export const OPCOES_CRIAR: readonly { tipo: TipoCard; nome: string; linha: string }[] = [
+  { tipo: "estudo", nome: "Estudo", linha: "Um tema para estudar: gera o percurso e a resposta certeira." },
+  { tipo: "nota", nome: "Nota", linha: "Um lembrete ou uma ideia solta." },
+  { tipo: "pergunta", nome: "Pergunta", linha: "Uma dúvida que pede a resposta certeira." },
+];
+const ICONE_CRIAR: Record<string, React.ReactNode> = { estudo: <BookOpen size={15} aria-hidden="true" />, nota: <FileText size={15} aria-hidden="true" />, pergunta: <HelpCircle size={15} aria-hidden="true" /> };
+
+/** "+ Criar" (#919 item 2): um botão no lugar de "+ Estudo", "Nota" e "Pergunta"; fecha ao clicar fora e com Esc */
+function MenuCriar({ onCriar }: { onCriar: (tipo: TipoCard) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null), gatilho = useRef<HTMLButtonElement>(null);
+  const fechar = useCallback(() => setAberto(false), []);
+  useFecharFora(raiz, aberto, fechar, gatilho);
+  // no celular a barra quebra a linha e o "+ Criar" pode ficar à direita: a lista desliza para caber no board
+  const lista = useRef<HTMLDivElement>(null);
+  const [esquerda, setEsquerda] = useState(0);
+  useLayoutEffect(() => {
+    if (!aberto) { setEsquerda(0); return; }
+    const ajustar = () => {
+      const r = raiz.current, m = lista.current; if (!r || !m) return;
+      const lim = r.closest("[data-board-raiz]")?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth };
+      if (lim.right <= lim.left) return;
+      setEsquerda(deslocamentoDentroDoBoard(r.getBoundingClientRect(), m.offsetWidth || 290, lim));
+    };
+    ajustar();
+    window.addEventListener("resize", ajustar);
+    return () => window.removeEventListener("resize", ajustar);
+  }, [aberto]);
   return (
-    <button type="button" title={titulo} disabled={desabilitado} onClick={onClick} data-principal={principal ? "" : undefined}
+    <div ref={raiz} className="relative">
+      <button ref={gatilho} type="button" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="board-tool board-tool-primary"><Plus size={15} aria-hidden="true" /> Criar</button>
+      {aberto && (
+        <div ref={lista} role="menu" aria-label="Criar no board" style={{ left: esquerda }} className="absolute left-0 top-full z-[100] mt-2 flex w-[min(88vw,290px)] flex-col gap-0.5 rounded-xl border border-sky-300/30 bg-[#061e34] p-1.5 shadow-xl">
+          {OPCOES_CRIAR.map((o) => (
+            <button key={o.tipo} type="button" role="menuitem" onClick={() => { setAberto(false); onCriar(o.tipo); }}
+              className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+              <span className="mt-0.5 shrink-0" style={{ color: COR[o.tipo] }}>{ICONE_CRIAR[o.tipo]}</span>
+              <span className="min-w-0"><span className="block font-semibold text-sky-50">{o.nome}</span><span className="block text-[12px] leading-snug text-sky-200/80">{o.linha}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Botao({ children, principal, onClick, titulo, desabilitado, expandido }: { children: React.ReactNode; principal?: boolean; onClick?: () => void; titulo?: string; desabilitado?: boolean; expandido?: boolean }) {
+  return (
+    <button type="button" title={titulo} disabled={desabilitado} onClick={onClick} data-principal={principal ? "" : undefined} aria-expanded={expandido}
       className={`rounded-md border px-2.5 py-1 text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 ${principal ? "font-semibold hover:brightness-110" : "hover:bg-white/10"}`}
       style={principal ? { background: "#ffd36b", borderColor: "#ffd36b", color: AZUL } : { borderColor: "rgba(127,224,255,.35)", color: "rgba(232,246,255,.85)" }}>
       {children}
@@ -410,9 +553,12 @@ function Botao({ children, principal, onClick, titulo, desabilitado }: { childre
 function Editor({ c, onSalvar }: { c: CardEstudo; onSalvar: (c: CardEstudo, titulo: string, corpo: string) => void }) {
   const [t, setT] = useState(c.titulo ?? ""), [b, setB] = useState(c.corpo ?? "");
   const fim = () => onSalvar(c, t, b);
+  // #919 item 5b: foca sem o navegador rolar a área do board (o autoFocus rolava); a câmera é que traz o card
+  const titulo = useRef<HTMLInputElement>(null);
+  useEffect(() => { titulo.current?.focus({ preventScroll: true }); }, []);
   return (
     <div onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) fim(); }}>
-      <input autoFocus value={t} onChange={(e) => setT(e.target.value)} placeholder="título" maxLength={200} className="mb-1 w-full rounded-sm border bg-sky-950/40 px-1.5 py-1 font-mono text-[13px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
+      <input ref={titulo} value={t} onChange={(e) => setT(e.target.value)} placeholder="título" maxLength={200} className="mb-1 w-full rounded-sm border bg-sky-950/40 px-1.5 py-1 font-mono text-[13px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
       <textarea value={b} onChange={(e) => setB(e.target.value)} placeholder="o que você sabe / quer descobrir…" rows={4} maxLength={6000} className="w-full resize-y rounded-sm border bg-sky-950/40 px-1.5 py-1 text-[12.5px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
       <button type="button" onClick={fim} className="mt-2 rounded-md border border-cyan-300/50 px-2 py-1 text-xs text-cyan-100 hover:bg-cyan-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">Concluir edição</button>
     </div>

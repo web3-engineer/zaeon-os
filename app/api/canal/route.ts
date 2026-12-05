@@ -12,6 +12,8 @@ import { isAgentKey } from "@/lib/agents/roster";
 /** Mensagens (P1): as conversas 1:1 com agente (dmAgente) não são escritórios. No Mongo, `null` não pega o campo
  *  AUSENTE dos canais antigos — por isso os dois casos. Vai NA consulta (antes do `take`). */
 const SEM_DM_AGENTE = { OR: [{ dmAgente: null }, { dmAgente: { isSet: false } }] };
+// estudo coletivo: o canal da turma de uma sala mora na sala (lib/coletivo), não no Escritório
+const SEM_SALA = { OR: [{ salaColetivaId: null }, { salaColetivaId: { isSet: false } }] };
 
 export async function GET() {
   const off = exigirFlag(); if (off) return off;
@@ -26,7 +28,7 @@ export async function GET() {
   // só o que a pessoa LÊ (a mesma regra das outras rotas): a lista nunca oferece um canal que vai dar 403
   // Mensagens (P1): as conversas 1:1 com agente (dmAgente) moram nas Mensagens, não no Escritório. Filtro em JS:
   // no Mongo, `dmAgente: null` não pega o campo ausente dos canais antigos.
-  return NextResponse.json({ canais: canais.filter((c) => !c.dmAgente && podeLer(c, u.id)).map((c) => ({ ...c, souDono: c.ownerId === u.id })) });
+  return NextResponse.json({ canais: canais.filter((c) => !c.dmAgente && !c.salaColetivaId && podeLer(c, u.id)).map((c) => ({ ...c, souDono: c.ownerId === u.id })) });
 }
 
 export async function POST(req: Request) {
@@ -40,7 +42,7 @@ export async function POST(req: Request) {
   // canal meu já existe (efeito duplo do React/StrictMode, duas abas), devolve ele (200).
   if (body?.primeiro === true) {
     // uma conversa de agente das Mensagens não é "o primeiro escritório"
-    const meu = await prisma.canal.findFirst({ where: { AND: [{ ownerId: u.id }, SEM_DM_AGENTE] }, orderBy: { createdAt: "asc" } });
+    const meu = await prisma.canal.findFirst({ where: { AND: [{ ownerId: u.id }, SEM_DM_AGENTE, SEM_SALA] }, orderBy: { createdAt: "asc" } });
     if (meu) return NextResponse.json({ canal: { ...meu, souDono: true } });
   }
   const agentes: string[] = Array.isArray(body?.agentes) ? ([...new Set(body.agentes.filter(isAgentKey))] as string[]).slice(0, 12) : ["aura"];

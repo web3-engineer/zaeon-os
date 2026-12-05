@@ -29,6 +29,9 @@ export type CardEstudo = {
   pai?: string;
   /** as fontes que confirmam (só nas confirmações) */
   fontes?: Fonte[];
+  /** #909: os artigos LIDOS pela Resposta certeira quando nenhuma citação pôde ser conferida (só nas especulações).
+   *  Mostra de onde a resposta veio sem dizer que foi conferida: não conta como fonte nem entra no blueprint. */
+  lidos?: Fonte[];
   /** quem criou (userId) — pra mostrar a cor de quem colou */
   autor?: string;
   /** o número do carimbo (N-02), contado por tipo e fixo: apagar outro card não muda (#901). Os antigos não têm:
@@ -83,17 +86,26 @@ export function sanitizarCard(raw: unknown): CardEstudo | null {
     const l = (c.selos as Selos | undefined)?.links;
     if (l && typeof l === "object") { const ok = num(l.ok, 0, 100), total = num(l.total, 0, 100), em = num(l.em, 0, 9e15); if (ok !== undefined && total !== undefined && em !== undefined && ok <= total) card.selos = { links: { ok: Math.round(ok), total: Math.round(total), em: Math.round(em) } }; }
   }
+  if (tipo === "especulacao" && Array.isArray(c.lidos)) {
+    const ls = lerFontes(c.lidos).map(({ trecho: _t, ...f }) => { void _t; return f; });
+    if (ls.length) card.lidos = ls;
+  }
   if (tipo === "confirmacao" && Array.isArray(c.fontes)) {
-    const fs = c.fontes.map((f): Fonte | null => {
-      if (!f || typeof f !== "object") return null;
-      const o = f as Record<string, unknown>, t = str(o.titulo, 300); if (!t) return null;
-      const fonte: Fonte = { titulo: t }, url = urlSegura(o.url), trecho = str(o.trecho, 600), ano = num(o.ano, 1500, 2100);
-      if (url) fonte.url = url; if (trecho) fonte.trecho = trecho; if (ano !== undefined) fonte.ano = Math.round(ano);
-      return fonte;
-    }).filter((f): f is Fonte => f !== null).slice(0, MAX_FONTES);
+    const fs = lerFontes(c.fontes);
     if (fs.length) card.fontes = fs;
   }
   return card;
+}
+
+/** a lista de fontes vinda do cliente ou da IA → só as com título, link seguro e ano plausível */
+function lerFontes(lista: unknown[]): Fonte[] {
+  return lista.map((f): Fonte | null => {
+    if (!f || typeof f !== "object") return null;
+    const o = f as Record<string, unknown>, t = str(o.titulo, 300); if (!t) return null;
+    const fonte: Fonte = { titulo: t }, url = urlSegura(o.url), trecho = str(o.trecho, 600), ano = num(o.ano, 1500, 2100);
+    if (url) fonte.url = url; if (trecho) fonte.trecho = trecho; if (ano !== undefined) fonte.ano = Math.round(ano);
+    return fonte;
+  }).filter((f): f is Fonte => f !== null).slice(0, MAX_FONTES);
 }
 /** o Json do banco como cards — o corrompido some em vez de lançar (e o que for do formato antigo da cartolina, também) */
 export function lerCards(json: unknown): CardEstudo[] {
@@ -204,10 +216,28 @@ export function lugarLivre(cards: readonly CardEstudo[], x: number, y: number, t
 /** um id novo de card */
 export const novoIdCard = (tipo: TipoCard) => `${tipo}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-/** o board de quem chega pela 1ª vez: um card de ESTUDO de exemplo, e uma nota explicando */
+/** o título que o card de estudo traz antes de a pessoa escrever o tema (o do board novo e o do "+ Criar") */
+export const TITULOS_PADRAO_ESTUDO: readonly string[] = ["Qual é o seu estudo?", "Novo estudo"];
+
+/** o board de quem chega pela 1ª vez (#919 item 7): UM card de estudo; os 3 passos do guia aparecem dentro dele
+ *  (passosDoGuia) e ganham ✓ conforme a pessoa faz. Antes eram 2 cards de texto longo. */
 export function boardInicial(autor: string): CardEstudo[] {
-  return [
-    { id: "estudo-inicial", tipo: "estudo", x: 640, y: 120, w: LARGURA.estudo, autor, titulo: "Qual é o seu estudo?", corpo: "Escreva aqui o tema ou o problema. Dentro deste card você gera o PERCURSO e a RESPOSTA CERTEIRA — cada uma vira uma ramificação à esquerda." },
-    { id: "nota-inicial", tipo: "nota", x: 640, y: 420, w: LARGURA.nota, autor, titulo: "Como funciona", corpo: "Confirmações (checadas na literatura) ficam em cards cheios; especulações, em cards menores e tracejados. Arraste, cole, convide alguém pro board." },
-  ];
+  return [{ id: "estudo-inicial", tipo: "estudo", x: 640, y: 120, w: LARGURA.estudo, autor, titulo: TITULOS_PADRAO_ESTUDO[0] }];
+}
+
+/** os títulos que a resposta certeira dá às especulações que ELA cria (lib/estudos/harness: cardsDaResposta) */
+const ESPECULACOES_DA_RESPOSTA = new Set(["Citações não conferidas", "Sem fonte acadêmica indexada", "Lacuna aberta"]);
+
+/** #919 item 7: os 3 passos do guia de um card de estudo — escreveu o tema, gerou o percurso, pediu a resposta certeira */
+export function passosDoGuia(cards: readonly CardEstudo[], estudoId: string): { tema: boolean; percurso: boolean; resposta: boolean; feitos: boolean } {
+  const estudo = cards.find((c) => c.id === estudoId);
+  const titulo = estudo?.titulo?.trim() ?? "";
+  const tema = !!titulo && !TITULOS_PADRAO_ESTUDO.includes(titulo);
+  const ramo: CardEstudo[] = []; const fila = [estudoId], vistos = new Set<string>();
+  while (fila.length) { const id = fila.shift()!; if (vistos.has(id)) continue; vistos.add(id); for (const f of filhosDe(cards, id)) { ramo.push(f); fila.push(f.id); } }
+  const percurso = ramo.some((c) => c.tipo === "percurso");
+  // uma especulação feita à mão não conta: só o que a resposta certeira cria (confirmação, ou especulação com os
+  // artigos lidos ou com um dos títulos dela)
+  const resposta = ramo.some((c) => c.tipo === "confirmacao" || (c.tipo === "especulacao" && (!!c.lidos?.length || ESPECULACOES_DA_RESPOSTA.has(c.titulo ?? ""))));
+  return { tema, percurso, resposta, feitos: tema && percurso && resposta };
 }

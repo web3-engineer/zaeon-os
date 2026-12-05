@@ -29,6 +29,7 @@ import { falarComoAgente, type DbFala } from "@/lib/canal/falarComoAgente";
 import { genReal } from "@/lib/publicacao/exame";
 import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
+import { coletivoOn } from "@/lib/coletivo/flag";
 
 export const MAX_TEXTO = 4000;
 
@@ -104,6 +105,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     createdAt: row.createdAt.toISOString(), autorNome: u.name || "Alguém", autorAvatar: u.image ?? null,
   };
   await publicarPusher(canal.id, EV_MENSAGEM, wire);
+
+  // ESTUDO COLETIVO: canal da turma de uma sala com teste coletivo aberto → a mensagem pode ser o "pronto" ou a resposta
+  // da vez (lib/coletivo/coletivo). Atendida lá = nenhum agente roda turno (a IA não atropela o teste).
+  if (canal.salaColetivaId && coletivoOn()) {
+    const [{ mensagemNoCanalDaSala }, { dbColetivo, depsColetivoReais }] = await Promise.all([import("@/lib/coletivo/coletivo"), import("@/lib/coletivo/reais")]);
+    const r = await mensagemNoCanalDaSala(dbColetivo(), { canalId: canal.id, userId: u.id, texto }, depsColetivoReais(canal.id)).catch(() => ({ tratada: false }));
+    if (r.tratada) return NextResponse.json({ ok: true, mensagem: wire, turnos: [], agentesNoCanal }, { status: 201 });
+  }
 
   // P4: exame do Examiner aberto nesta conversa → a mensagem é a RESPOSTA da pergunta da vez (lib/publicacao/responder):
   // vai pro corretor, não pro harness. Sem exame, o caminho normal do P1.

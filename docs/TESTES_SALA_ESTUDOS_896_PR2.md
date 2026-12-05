@@ -76,14 +76,21 @@ Precisa da flag `ESTUDO_ARTEFATO` ligada. Com ela, abra um estudo na Sala de Est
 | Teste | Resultado |
 |---|---|
 | Testes automáticos da sala | ✅ 30/11: 96/96 em `components/estudo/` |
-| 01. Mover para… | ⏳ |
-| 02 e 04. Contraste e letras | ⏳ |
-| 03. Toque no celular | ⏳ |
-| 05. Desfazer (arquivo e pessoa) | ⏳ |
-| 06. Abrir a conversa | ⏳ |
-| 07. Mudança de outra pessoa | ⏳ |
-| 08. Progresso com muitas lições | ⏳ |
-| 09. Título longo | ⏳ |
-| 10. Convite | ⏳ |
-| 11. Abas pelo teclado | ⏳ |
-| 12. Apagar o estudo | ⏳ |
+| 01. Mover para… | ✅ 03/12, produção: "…" → Mover para… lista "1.1 Fase clara · aqui" e "1.2 Fase escura"; o arquivo foi para a Fase escura e continuou lá depois de recarregar. No celular (375 px), a dica de arrastar não aparece |
+| 02 e 04. Contraste e letras | ✅ 03/12, produção (375 px): a menor letra do estudo é 13 px ("0 de 0 lições revisadas", abas); nada miúdo |
+| 03. Toque no celular | ✅ 03/12, produção (375 px): setinha, linha do módulo e "…" com 40 px de altura. Obs.: "Mostrar a árvore" e "+ Novo módulo" ficam com 28 px |
+| 05. Desfazer (arquivo e pessoa) | ✅ 03/12 e 04/12, produção. **Arquivo ✅:** some na hora, sem pergunta, com "Arquivo “resumo-2.md” apagado · Desfazer"; Desfazer devolve e ele continua lá depois de 7 s; apagado de novo, depois de 9 s e recarregar, continua apagado. **Pessoa ✅ 04/12:** "Remover" tira da lista com "GIULIA saiu do estudo · Desfazer"; Desfazer devolve e ela continua depois de 8 s; removida de novo, depois de 9 s e recarregar, aparece "Só você, por enquanto" |
+| 06. Abrir a conversa | ✅ 03/12, produção (computador e celular): ao fechar a conversa aparece "Abrir a conversa" no meio, e o botão reabre |
+| 07. Mudança de outra pessoa | ✅ 04/12, produção, duas contas (dona e GIULIA como Editor): a GIULIA pediu um resumo na conversa e, na conta da dona, sem recarregar, apareceu "GIULIA adicionou “resumo-2.md” em Fase clara" e "GIULIA · agora" na linha do arquivo. Fora do aviso, o arquivo fica com o nome "GIULIA" ao lado |
+| 08. Progresso com muitas lições | ✅ 03/12, produção: o estudo "biologia vegetal", criado pelo chat, tem 15 lições; o topo mostra uma barra contínua e "0 de 15 lições revisadas". Obs.: no celular a árvore começa fechada e o botão "Mostrar a árvore" é só um ícone, então ao abrir o estudo parece que nada aconteceu |
+| 09. Título longo | ✅ 03/12, produção: nome de 84 letras numa linha no computador; no celular, 2 linhas com "…", e o toque mostra o nome inteiro |
+| 10. Convite | ✅ 03/12, produção: a busca mostra a foto e o papel já vem "Leitor"; o convite sai com "Convite enviado" |
+| 11. Abas pelo teclado | ✅ 03/12, produção: com duas abas, ← foi para a da esquerda e → voltou; Delete fechou a aba, e o arquivo continuou na árvore |
+| 12. Apagar o estudo | ✅ 04/12, produção, com a GIULIA como membro: a confirmação mostra "1 pessoa vai perder o acesso: GIULIA." em vermelho; Cancelar mantém o estudo. (03/12, sem membro, a frase não aparece, como esperado) |
+
+### Achados (04/12, para cards futuros)
+
+1. **Menu "…" do estudo cortado à esquerda** (tela de 1024 px): aparece "enomear o estudo" e "pagar o estudo", e a confirmação de apagar também sai cortada. O menu abre para a esquerda do botão e passa da borda do painel.
+2. **Pedido de resumo que não vira arquivo:** "Faz um resumo curto do fotossistema II" respondeu em balões e não salvou nada (a frase "faz um resumo" está em `GATILHOS`). O salvar lê só `nucleo` e `desenvolvimento` (`lib/estudo/salvar.ts`); quando a resposta vem nesse formato, não sobra texto. Os pedidos seguintes, com resposta em texto corrido, salvaram.
+3. **Papel não muda depois de entrar:** no Compartilhar o papel do membro é só texto; para passar de Leitor a Editor é preciso remover e convidar de novo.
+4. **Estudo criado pelo chat parece parado no celular:** a árvore começa fechada e "Mostrar a árvore" é só um ícone.

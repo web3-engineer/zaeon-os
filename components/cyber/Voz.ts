@@ -16,6 +16,8 @@ type Par = { pc: RTCPeerConnection; fazendoOferta: boolean; ignorandoOferta: boo
 export type VozHandle = {
   /** segurar (true) / soltar (false) o push-to-talk */
   segurar(on: boolean): Promise<void>;
+  /** pede o microfone já (fica MUDO): as conexões abrem com a trilha e falar depois é instantâneo. false = sem microfone */
+  preparar(): Promise<boolean>;
   /** quem está na sala agora (userIds, sem eu) — abre/fecha as conexões */
   pares(ids: string[]): void;
   dispose(): void;
@@ -107,6 +109,7 @@ export function criarVoz(o: {
         o.canal.fala(false);
       }
     },
+    async preparar() { return !!(await microfone()); },
     pares(ids) {
       const quero = new Set(ids.filter((i) => i !== o.euId));
       for (const id of [...pares.keys()]) if (!quero.has(id)) fecharPar(id);

@@ -72,3 +72,31 @@ export function limparVistosDaConta(): void {
 
 /** só p/ testes */
 export const __reiniciarVistos = () => { carga = null; lidos = false; };
+
+/**
+ * #917 · os POP-UPS de notificação já mostrados, no mesmo campo da conta (User.toursVistos), como "popup:<chave>".
+ * Antes ficavam só no navegador: quem via no computador via de novo no celular. Sem campo novo.
+ * A chave é a da notificação ("board:<id>", "sala:<id>"…). Limite de MAX_POPUPS: o cliente manda só as que ainda
+ * estão pendentes, então o campo não cresce para sempre.
+ */
+export const PREFIXO_POPUP = "popup:";
+export const MAX_POPUPS = 60;
+const CHAVE_POPUP = /^(amizade|escritorio|board|sala):[A-Za-z0-9_-]{1,64}$/;
+
+/** só chaves de notificação válidas (sem o prefixo), sem repetir, no máximo MAX_POPUPS */
+export function limparPopups(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const chaves = v
+    .filter((x): x is string => typeof x === "string")
+    .map((x) => (x.startsWith(PREFIXO_POPUP) ? x.slice(PREFIXO_POPUP.length) : x))
+    .filter((x) => CHAVE_POPUP.test(x));
+  return Array.from(new Set(chaves)).slice(-MAX_POPUPS);
+}
+
+/** o que vai para o banco: os tutoriais e os pop-ups juntos, cada um já limpo */
+export const juntarVistos = (tours: readonly ItemVisto[], popups: readonly string[]): string[] =>
+  [...tours, ...popups.map((k) => PREFIXO_POPUP + k)];
+
+/** os pop-ups guardados num valor do banco (que tem tutoriais e pop-ups misturados) */
+export const popupsDoBanco = (v: unknown): string[] =>
+  limparPopups(Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.startsWith(PREFIXO_POPUP)) : []);
