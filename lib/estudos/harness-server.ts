@@ -7,6 +7,7 @@
 import { BACKBONE_SYSTEM, backboneFallback, classificarTopico, promptBackbone } from "@/lib/map/generateMap";
 import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
 import type { PassoPercurso, RespostaCerteira } from "@/lib/estudos/harness";
+import type { Progresso } from "@/lib/estudos/progresso";
 
 /** a etapa da Resposta certeira que quebrou — só o NOME vai pro aluno; o motivo real fica no log do servidor */
 export type EtapaResposta = "planejar" | "buscar" | "escrever" | "montar" | "salvar";
@@ -174,24 +175,28 @@ export async function gerarPassos(tema: string): Promise<PassoPercurso[]> {
 }
 
 /** a resposta certeira pro tema: o que foi CONFIRMADO no texto dos artigos, o que a checagem derrubou e as lacunas */
-export async function respostaCerteira(tema: string): Promise<RespostaCerteira> {
+export async function respostaCerteira(tema: string, avisar: (p: Progresso) => void = () => {}): Promise<RespostaCerteira> {
   const [{ planQuery, synthesize }, { retrievePapers, MIN_RESULTS }, { resolveFullText }, { assembleResults }, { mapLimit }, { responderSemFontes }] = await Promise.all([
     import("@/lib/scholar/synthesize"), import("@/lib/scholar/retrieve"), import("@/lib/scholar/fulltext"), import("@/lib/scholar/assemble"), import("@/lib/scholar/http"), import("@/lib/scholar/semFontes"),
   ]);
+  avisar({ etapa: "planejar" });
   // planQuery já tem plano B (segue com o próprio tema); limparPlano cobre o JSON fora do formato
   const plan = limparPlano(await etapa("planejar", () => planQuery(tema)), tema);
   const semFontes = async () => {
+    avisar({ etapa: "escrever" });
     const sf = await etapa("escrever", () => responderSemFontes(tema));
     return { confirmadas: [], derrubadas: [], lacunas: [], artigos: [], semFontes: sf.answer };
   };
   // as bases acadêmicas fora do ar não deixam o aluno sem resposta: vai a resposta sem fontes (web ou modelo)
   let achados: Awaited<ReturnType<typeof retrievePapers>>;
+  avisar({ etapa: "buscar" });
   try { achados = await etapa("buscar", () => retrievePapers(plan.queries, { domain: plan.domain, minResults: MIN_RESULTS })); }
   catch (e) { console.warn("[estudos] a busca de artigos falhou, indo sem fontes:", e instanceof Error ? e.message : e); return semFontes(); }
   const termos = [...new Set((tema.toLowerCase().match(/[a-zà-ú0-9]{4,}/gi) || []))];
   const papers = Array.isArray(achados?.papers) ? achados.papers.filter((p) => p && texto(p.id)) : [];
   const relevantes = papers.filter((p) => !termos.length || termos.some((t) => `${p.title ?? ""} ${p.abstract ?? ""}`.toLowerCase().includes(t)));
   const top = artigosPrimeiro(relevantes.length ? relevantes : papers).slice(0, 4);
+  if (top.length) avisar({ etapa: "ler", artigos: top.length });
   // um artigo que não abre não derruba os outros: fica sem texto e sai da síntese
   const comTexto = (await mapLimit(top, 4, (p) => resolveFullText(p).catch((e) => {
     console.warn("[estudos] texto do artigo não abriu:", e instanceof Error ? e.message : e);
@@ -201,6 +206,7 @@ export async function respostaCerteira(tema: string): Promise<RespostaCerteira> 
   // 1º a resposta COM fontes, com o JSON da IA limpo (limparSintese). PLANO B: se mesmo assim quebrar, ou se não
   // sobrar nada para mostrar, o aluno recebe a resposta sem fontes — nunca o erro nem um board sem resposta.
   try {
+    avisar({ etapa: "escrever" });
     const sintese = limparSintese(await synthesize(tema, comTexto));
     const { verifyQuote } = await import("@/lib/scholar/verify");
     const raw = { ...sintese, evidence: atribuirFontes(sintese.evidence, comTexto, verifyQuote as Verificar) };
