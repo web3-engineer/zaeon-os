@@ -156,6 +156,17 @@ export function respostaCurta(answer: string): string {
   return frase.length <= 180 ? frase : `${frase.slice(0, 179).replace(/\s+\S*$/, "")}…`;
 }
 
+/** FÓRUM — "Perguntar à IA": responde a pergunta no contexto do tema (texto corrido, curto, em português) */
+export async function responderNoTema(contexto: string, pergunta: string): Promise<string> {
+  const { geminiJson } = await import("@/lib/scholar/gemini");
+  const r = await geminiJson<{ resposta?: unknown }>(
+    "Você é a tutora de um fórum de estudos. Responda em português do Brasil, direto e didático, em até 6 parágrafos curtos, sem inventar fontes. Responda JSON {\"resposta\": string}.",
+    `Tema e contexto do fórum:\n${contexto || "(sem contexto)"}\n\nPergunta: ${pergunta.slice(0, 1000)}`,
+    { temperature: 0.4, model: GEMINI_MODEL_FLASH, timeoutMs: 40_000 },
+  );
+  return typeof r?.resposta === "string" ? r.resposta : "";
+}
+
 /** os passos do percurso pro tema (o mesmo percursor do Cérebro; se o modelo falhar, o caminho genérico do arquétipo) */
 export async function gerarPassos(tema: string): Promise<PassoPercurso[]> {
   const c = await classificarTopico(tema);

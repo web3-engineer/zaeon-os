@@ -56,7 +56,7 @@ export const ATLAS_ROTA = "/anatomia";
  * "/lounge-cosmicos" entrariam na lista sem ser. O teste guarda exatamente esse caso.
  */
 // estudo coletivo: a sala (e a prévia) ocupa a tela toda — a roda da turma e os balões ficam no alto
-export const ROTAS_IMERSIVAS: readonly string[] = [LOUNGE_ROTA, ATLAS_ROTA, "/coletivo", "/zz-coletivo"];
+export const ROTAS_IMERSIVAS: readonly string[] = [LOUNGE_ROTA, ATLAS_ROTA, "/coletivo", "/zz-coletivo", "/zz-forum"];
 
 export const ehRotaImersiva = (path: string | null | undefined) =>
   !!path && ROTAS_IMERSIVAS.some((r) => path === r || path.startsWith(r + "/"));
