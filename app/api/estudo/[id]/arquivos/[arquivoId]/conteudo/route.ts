@@ -11,20 +11,10 @@ import { NextResponse } from "next/server";
 import { conteudoDoArquivo, prismaDb, type ConteudoDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, naoExiste } from "@/lib/estudo/rota";
 import { readStudioFile, sanitizeId } from "@/lib/studio/storage";
+import { CSP_HTML, binario } from "@/lib/estudo/csp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** o resto (imagem, áudio) é de OUTRA pessoa: aberto direto numa aba, nada nele roda (um SVG com script, por exemplo) */
-const CSP_BINARIO = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'";
-const CSP_HTML = "sandbox allow-scripts allow-downloads allow-popups; default-src 'none'; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-ancestors 'self'";
-
-function binario(buf: Buffer, tipo: string, extra: Record<string, string> = {}): Response {
-  return new Response(new Uint8Array(buf), {
-    status: 200,
-    headers: { "Content-Type": tipo, "Content-Length": String(buf.length), "Cache-Control": "private, max-age=3600", "Content-Security-Policy": CSP_BINARIO, "X-Content-Type-Options": "nosniff", ...extra },
-  });
-}
 
 export async function GET(req: Request, { params }: { params: { id: string; arquivoId: string } }) {
   const a = await entrarNoEstudo(req, "arquivo-ler"); if ("response" in a) return a.response;

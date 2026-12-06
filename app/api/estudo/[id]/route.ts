@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, renomearEstudo, salvarArvore, type LigarDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
+import { estudoCursoOn } from "@/lib/estudo/flag";
+import { estadoDoEstudo, type RevisaoDb } from "@/lib/estudo/revisaoServer";
+import { validarArvore } from "@/lib/estudo/arvore";
+import type { NoEstudo } from "@/lib/estudo/tipos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,8 +14,23 @@ const NO = /^[\w-]{1,64}$/;
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "ler"); if ("response" in a) return a.response;
-  const r = await lerEstudo(await prismaDb(), params.id, a.userId);
+  const db = await prismaDb();
+  const r = await lerEstudo(db, params.id, a.userId);
   if (!r) return naoExiste();
+  // peça 2: com ESTUDO_CURSO, cada lição leva a revisão derivada (hash do que está agora) e o corpo diz se é acadêmico e se há curso
+  if (estudoCursoOn()) {
+    const rv = await estadoDoEstudo(db as unknown as RevisaoDb, params.id, a.userId);
+    if (rv) {
+      let arvore: NoEstudo[] = [];
+      try { arvore = validarArvore(r.estudo.arvore); } catch { /* árvore inválida: segue vazia */ }
+      const marcar = (ns: NoEstudo[]): NoEstudo[] => ns.map((n) => {
+        const { revisao: _r, problemas: _p, ...resto } = n;
+        const filhos = marcar(n.filhos);
+        return n.tipo === "licao" ? { ...resto, filhos, ...(rv.estados.get(n.id) ?? { revisao: "pendente" as const }) } : { ...resto, filhos };
+      });
+      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, academico: rv.academico, curso: rv.curso });
+    }
+  }
   // eu = quem pede (da sessão): a sala mostra o nome do autor só nos arquivos dos outros
   return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId });
 }

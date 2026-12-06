@@ -76,3 +76,32 @@ describe("Visor pelo estudo (o membro abre o que outra pessoa gerou)", () => {
     expect(abrirDocumento).toHaveBeenCalledWith(expect.objectContaining({ sala: "estudos", studioKind: "caderno", artifactId: "c1", data: { paginas: [] }, origem: "sala-estudo" }));
   });
 });
+
+describe("Visor com fonte (o curso comprado: os arquivos vêm da rota do curso, não do estudo)", () => {
+  const FONTE = "/api/mercado/estudos/fisica-x7k2/arquivos";
+  it("Visor com fonte usa a URL dela (imagem, diagrama e aula com o áudio dos beats)", async () => {
+    render(<Visor fonte={FONTE} a={{ ...base, tipo: "imagem", ref: { studio: "v1", kind: "image" } }} arvore={ARVORE} eu="eu1" />);
+    expect(screen.getByRole("img", { name: "suturas" }).getAttribute("src")).toBe(`${FONTE}/v1?arquivo=1`);
+    cleanup();
+    render(<Visor fonte={FONTE} a={{ ...base, tipo: "diagrama", ref: { studio: "v1", kind: "diagram" } }} arvore={ARVORE} eu="eu1" />);
+    expect(screen.getByTestId("diagrama").dataset.url).toBe(`${FONTE}/v1?arquivo=1`);
+    cleanup();
+    const f = responde({ tipo: "studio", kind: "aula", titulo: "Aula", status: "done", temArquivo: false, meta: { aula: { titulo: "Crânio" }, tempos: {} } });
+    render(<Visor fonte={FONTE} a={{ ...base, tipo: "aula", ref: { studio: "v1", kind: "aula" } }} arvore={ARVORE} eu="eu1" />);
+    expect((await screen.findByTestId("aula")).dataset.audio).toBe(`${FONTE}/v1?beat=b1`);
+    expect(String(f.mock.calls[0][0])).toBe(`${FONTE}/v1`);
+  });
+  it("o texto copiado abre direto, sem pedir nada", () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    render(<Visor fonte={FONTE} a={{ ...base, tipo: "texto", conteudo: "O texto do curso." }} arvore={ARVORE} eu="eu1" />);
+    expect(screen.getByTestId("md").textContent).toBe("O texto do curso.");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("caderno do Studio no curso: sem o Abrir da sala (o leitor do curso não é a sala)", async () => {
+    responde({ tipo: "studio", kind: "caderno", titulo: "Caderno", status: "done", temArquivo: false, meta: { paginas: [] } });
+    render(<Visor fonte={FONTE} a={{ ...base, tipo: "documento", ref: { studio: "v1", kind: "caderno" } }} arvore={ARVORE} eu="eu1" />);
+    expect(await screen.findByText(/não tem prévia aqui/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abrir" })).toBeNull();
+  });
+});
+

@@ -207,4 +207,89 @@ describe("useEstudo", () => {
     expect(r).toBe(false);
     expect(result.current.estudo!.titulo).toBe("Anatomia");
   });
+
+  describe("revisar e publicar (peça 2)", () => {
+    /** fetch falso por rota: GET do estudo, POST/DELETE da revisão e da publicação */
+    function rotas(leitura: () => unknown, respostas: Record<string, Response[]>) {
+      const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+        const metodo = init?.method ?? "GET";
+        chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+        if (metodo === "GET" && String(u) === "/api/estudo/e1") return ok(leitura());
+        return respostas[`${metodo} ${u}`]?.shift() ?? ok({}, 500);
+      });
+      return chamadas;
+    }
+    const ajustar: NoEstudo = { ...licao("l1", "Crânio"), revisao: "ajustar", problemas: [{ arquivoId: "a1", texto: "faltou o osso X" }, { texto: "sem fonte" }] };
+
+    it("traz academico, curso e a lição ajustar com os problemas (sem o curso: false/null)", async () => {
+      rotas(() => ({ estudo: estudo(modulo([ajustar, { ...licao("l2"), revisao: "agentes" }]), 1), arquivos: [arq()], papel: "dono", eu: "eu1", academico: true, curso: { slug: "anatomia-x", versao: 2, status: "publicado" } }), {});
+      const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+      await waitFor(() => expect(result.current.carregando).toBe(false));
+      const [l1, l2] = result.current.estudo!.arvore[0].filhos;
+      expect(l1).toMatchObject({ revisao: "ajustar", problemas: [{ arquivoId: "a1", texto: "faltou o osso X" }, { texto: "sem fonte" }] });
+      expect(l2.revisao).toBe("agentes");
+      expect(result.current.academico).toBe(true);
+      expect(result.current.curso).toEqual({ slug: "anatomia-x", versao: 2, status: "publicado" });
+      cleanup(); vi.restoreAllMocks();
+      rotas(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "dono", eu: "eu1" }), {});
+      const b = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+      await waitFor(() => expect(b.result.current.carregando).toBe(false));
+      expect(b.result.current.academico).toBe(false);
+      expect(b.result.current.curso).toBeNull();
+    });
+
+    it("revisar: POST { academico, noId } e relê o estudo; falha = null", async () => {
+      const chamadas = rotas(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [arq()], papel: "dono", eu: "eu1", academico: false, curso: null }), {
+        "POST /api/estudo/e1/revisao": [ok({ licoes: [{ noId: "l1", revisao: "agentes" }], limite: true }), ok({ error: "x" }, 429)],
+      });
+      const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+      await waitFor(() => expect(result.current.carregando).toBe(false));
+      const antes = chamadas.filter((c) => c.metodo === "GET").length;
+      let r: unknown;
+      await act(async () => { r = await result.current.revisar!(true, "l1"); });
+      expect(r).toEqual({ licoes: [{ noId: "l1", revisao: "agentes" }], limite: true });
+      expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ academico: true, noId: "l1" });
+      expect(chamadas.filter((c) => c.metodo === "GET").length).toBe(antes + 1);
+      await act(async () => { r = await result.current.revisar!(false, "l1"); });
+      expect(r).toBeNull();
+    });
+
+    it("publicar: 201 → slug e versão (e relê); 409 → o código; retirar: DELETE", async () => {
+      const chamadas = rotas(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "dono", eu: "eu1", academico: false, curso: null }), {
+        "POST /api/estudo/e1/publicar": [ok({ slug: "anatomia-x", versao: 1 }, 201), ok({ code: "mudou" }, 409), ok({ error: "x" }, 400)],
+        "DELETE /api/estudo/e1/publicar": [ok({ ok: true })],
+      });
+      const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+      await waitFor(() => expect(result.current.carregando).toBe(false));
+      const e = { titulo: "Anatomia", resumo: "Ossos.", precoUsd: 14 };
+      let r: unknown;
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: true, slug: "anatomia-x", versao: 1 });
+      expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual(e);
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "mudou" });
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "invalido" });
+      await act(async () => { r = await result.current.retirar!(); });
+      expect(r).toBe(true);
+      expect(chamadas.some((c) => c.metodo === "DELETE" && c.url === "/api/estudo/e1/publicar")).toBe(true);
+    });
+
+    it("publicar: 409 arquivo traz o nome; 500 falha_copia traz o código", async () => {
+      rotas(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "dono", eu: "eu1", academico: false, curso: null }), {
+        "POST /api/estudo/e1/publicar": [ok({ code: "arquivo", nome: "figura.png" }, 409), ok({ code: "falha_copia" }, 500), ok({}, 500)],
+      });
+      const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+      await waitFor(() => expect(result.current.carregando).toBe(false));
+      const e = { titulo: "Anatomia", resumo: "Ossos.", precoUsd: 14 };
+      let r: unknown;
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "arquivo", nome: "figura.png" });
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "falha_copia" });
+      await act(async () => { r = await result.current.publicar!(e); });
+      expect(r).toEqual({ ok: false, code: "falha" });
+    });
+  });
 });

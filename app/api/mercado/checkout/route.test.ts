@@ -39,4 +39,22 @@ describe("POST /api/mercado/checkout", () => {
     expect(r.status).toBe(status);
     expect((await r.json()).code).toBe(code);
   });
+  describe("estudo", () => {
+    const ligarEstudo = () => { vi.stubEnv("ESTUDO_CURSO", "1"); vi.stubEnv("ESTUDO_ARTEFATO", "1"); };
+    it("{ estudo } com a flag ligada → 201 e vai como estudoSlug", async () => {
+      ligarEstudo();
+      m.r = { ok: true, compraId: "k", usd: 9, sol: 0.1, lamports: "1", expiraEm: "x" };
+      const r = await post({ estudo: "estudo-de-contas", carteira: "zaeon" });
+      expect(r.status).toBe(201);
+      expect(m.chamadas[0]).toMatchObject({ userId: "a".repeat(24), estudoSlug: "estudo-de-contas", carteira: "zaeon" });
+    });
+    it("flag do estudo desligada → 404; junto com slug/item → 400", async () => {
+      expect((await post({ estudo: "estudo-de-contas", carteira: "zaeon" })).status).toBe(404);
+      ligarEstudo();
+      expect((await post({ estudo: "a", slug: "b", carteira: "zaeon" })).status).toBe(400);
+      expect((await post({ estudo: "a", item: "b", carteira: "zaeon" })).status).toBe(400);
+      expect((await post({ slug: "a", item: "b", carteira: "zaeon" })).status).toBe(400);
+      expect((await post({ estudo: "A B", carteira: "zaeon" })).status).toBe(400);
+    });
+  });
 });
