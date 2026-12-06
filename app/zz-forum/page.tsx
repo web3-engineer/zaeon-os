@@ -51,7 +51,6 @@ export default function PreviaForum() {
   const fala = { aoVivo: true, falas: [], erroHistorico: false, recarregarHistorico: () => {}, baloes: { giu: { texto: "Olha o vídeo que fixei!", em: Date.now() } }, voz: { naVoz: ["giu"], mic: ["giu"] }, euNaVoz: false, meuMic: false, soOuvindo: false, entrandoNoAudio: false, erroVoz: null, audios: {}, falar: async () => true, entrarAudio: async () => {}, sairAudio: () => {}, alternarMic: async () => {} };
   return (
     <div className="h-[100dvh]">
-      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
       <ForumEstudos B={B as any} fala={fala as any} euId="eu" onVerBoard={() => alert("canvas")} onAbrirBoard={() => {}} />
     </div>
   );
