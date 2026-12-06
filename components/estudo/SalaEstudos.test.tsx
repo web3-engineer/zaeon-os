@@ -56,7 +56,7 @@ function servidor(o: { estudos?: unknown[]; convites?: unknown[]; blueprint?: un
 }
 
 beforeEach(() => { pedirTexto.mockReset(); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("SalaEstudos — a lista", () => {
   it("vazia: a frase do chat e o botão Novo estudo, que pede o nome e cria", async () => {
@@ -105,6 +105,9 @@ describe("SalaEstudos — a lista", () => {
   });
 
   it("#917: o convite diz \"como leitor / como editor\" (igual ao Perfil) e mostra quando chegou", async () => {
+    // relógio fixo ao meio-dia: perto da meia-noite "há 2 h" vira "ontem" e o teste falhava (CI das 00h22 UTC, #924)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
     const ha2h = new Date(Date.now() - 2 * 3600_000).toISOString();
     servidor({ convites: [{ id: "c1", estudoId: "e9", papel: "editor", titulo: "Histologia", deNome: "Bia", em: ha2h }, { id: "c2", estudoId: "e8", papel: "leitor", titulo: "Genética", deNome: "Caio" }] });
     render(<SalaEstudos />);
@@ -117,6 +120,7 @@ describe("SalaEstudos — a lista", () => {
     expect(hora?.textContent).toMatch(/2 h/);
     // sem data (servidor antigo): não mostra hora nenhuma, e não quebra
     expect(convites.querySelectorAll("time")).toHaveLength(1);
+    vi.useRealTimers();
   });
 });
 
