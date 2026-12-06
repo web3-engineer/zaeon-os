@@ -8,16 +8,20 @@
  * tracejados. O card de ESTUDO traz a PROFUNDIDADE, o "Gerar percurso" (o percursor) e a "Resposta certeira" (a
  * literatura, com cada citação conferida) — lib/estudos/harness.
  * Arrastar o fundo = mover; roda = zoom; duplo clique num card = editar.
+ * FALAR (05/12, pedido do dono): quem está no board conversa por mensagem — vira BALÃO no cursor e no rosto de quem
+ * falou, e fica no histórico — e por VOZ ao vivo (useFalaNoBoard + ConversaDoBoard, canto de baixo à esquerda).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { BookOpen, FileText, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, FileText, Headphones, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { etapasDoCard } from "@/lib/estudos/progresso";
 import { LARGURA, filhosDe, lugarLivre, passosDoGuia, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
 import BlueprintEstudo from "./BlueprintEstudo";
 import ConvitesBoard, { deslocamentoDentroDoBoard } from "./ConvitesBoard";
 import SeletorBoards from "./SeletorBoards";
+import { useFalaNoBoard } from "./useFalaNoBoard";
+import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
 import { useFecharFora } from "./fecharFora";
 
 const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
@@ -32,6 +36,9 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const { data: sessao } = useSession();
   const euId = (sessao?.user as { id?: string } | undefined)?.id ?? null;
   const B = useBoardEstudos({ boardId: boardInicialId, convite, euId });
+  // conversa (balões) e voz de quem está no board
+  const fala = useFalaNoBoard({ boardId: B.board?.id ?? null, euId, euNome: (sessao?.user?.name as string | undefined) ?? "Você" });
+  const naVoz = new Set(fala.voz.naVoz), micAberto = new Set(fala.voz.mic);
   const { board } = B;
   const leitor = board?.papel === "leitor";
 
@@ -386,6 +393,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
         {/* os CURSORES de quem está no board */}
         {Object.entries(B.cursores).map(([id, k]) => (
           <div key={id} className="pointer-events-none absolute transition-[left,top] duration-100" style={{ left: k.x, top: k.y, zIndex: 80 }}>
+            {fala.baloes[id] && <BalaoDeFala texto={fala.baloes[id].texto} />}
             <svg width="18" height="18" viewBox="0 0 18 18"><path d="M1 1 L16 7 L9 9 L7 16 Z" fill={k.cor} stroke="#031020" strokeWidth="1" /></svg>
             <span className="ml-3 rounded px-1.5 py-0.5 font-mono text-[12px] text-slate-950" style={{ background: k.cor }}>{k.nome}</span>
           </div>
@@ -420,11 +428,19 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           {leitor && <span className="text-amber-200">Só leitura</span>}
           <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
           {B.erroSalvar && <button type="button" className="rounded-md border border-amber-300/60 px-2 py-1 text-amber-100 hover:bg-amber-300/10" title={B.erroSalvar} onClick={() => void B.tentarSalvar()}>Tentar salvar</button>}
-          <div className="flex -space-x-2" aria-label="Pessoas presentes">{B.presentes.map((p) => (
-            <div key={p.id} title={p.nome} className="h-8 w-8 overflow-hidden rounded-full border-2 bg-sky-900 text-center text-xs leading-7 text-white" style={{ borderColor: p.cor }}>
-              {p.imagem ? <img src={p.imagem} alt={p.nome} className="h-full w-full object-cover" /> : p.nome.slice(0, 1).toUpperCase()}
-            </div>
-          ))}</div>
+          <div className="flex -space-x-2" aria-label="Pessoas presentes">{B.presentes.map((p) => {
+            const euMesmo = p.id === euId;
+            const noAudio = euMesmo ? fala.euNaVoz : naVoz.has(p.id), falando = euMesmo ? fala.meuMic : micAberto.has(p.id);
+            return (
+              <div key={p.id} className="relative" aria-label={`${p.nome}${noAudio ? ", no áudio" : ""}${falando ? ", microfone aberto" : ""}`}>
+                <div title={p.nome} className={`h-8 w-8 overflow-hidden rounded-full border-2 bg-sky-900 text-center text-xs leading-7 text-white ${falando ? "board-falando" : ""}`} style={{ borderColor: falando ? "#34d399" : p.cor }}>
+                  {p.imagem ? <img src={p.imagem} alt={p.nome} className="h-full w-full object-cover" /> : p.nome.slice(0, 1).toUpperCase()}
+                </div>
+                {noAudio && <Headphones aria-hidden size={14} className="absolute -right-1 -top-1 rounded-full bg-[#03182d] p-0.5 text-cyan-200" />}
+                {fala.baloes[p.id] && <BalaoDeFala texto={fala.baloes[p.id].texto} lado="baixo" />}
+              </div>
+            );
+          })}</div>
         </div>
       </div>
       {B.erro && board && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erro}</div>}
@@ -435,7 +451,8 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Desfazer</button>
         </div>
       )}
-      <style>{`.board-tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;border:1px solid rgba(125,211,252,.35);border-radius:9px;color:#dff7ff;background:rgba(12,55,81,.55);white-space:nowrap}.board-tool:hover{background:rgba(37,135,166,.24)}.board-tool:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.board-tool-primary{border-color:rgba(103,232,249,.8);background:rgba(9,104,133,.45)}.so-toque{display:none}@media (hover:none){.so-mouse{display:none}.so-toque{display:inline}}`}</style>
+      <style>{`.board-tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;border:1px solid rgba(125,211,252,.35);border-radius:9px;color:#dff7ff;background:rgba(12,55,81,.55);white-space:nowrap}.board-tool:hover{background:rgba(37,135,166,.24)}.board-tool:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.board-tool-primary{border-color:rgba(103,232,249,.8);background:rgba(9,104,133,.45)}.so-toque{display:none}@media (hover:none){.so-mouse{display:none}.so-toque{display:inline}}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
+      {board && <ConversaDoBoard fala={fala} euId={euId} />}
 
       {/* o BLUEPRINT do estudo (a prancha técnica) */}
       {blueprint && board && (

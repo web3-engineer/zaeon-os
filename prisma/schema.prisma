@@ -2275,3 +2275,16 @@ model BlocoSala {
   @@index([salaId, nodeId])
   @@map("blocos_sala")
 }
+
+// A CONVERSA do board compartilhado de estudos (Meus Estudos / BoardEstudos): o que cada um fala vira um balão no
+// cursor e no rosto de quem falou, pra todos que estão no board, e fica guardado pra quem chegar depois.
+model BoardMensagem {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  boardId   String   @db.ObjectId
+  autorId   String   @db.ObjectId
+  texto     String
+  createdAt DateTime @default(now())
+
+  @@index([boardId, createdAt])
+  @@map("board_mensagens")
+}
