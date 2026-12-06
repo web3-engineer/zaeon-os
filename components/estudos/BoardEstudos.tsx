@@ -10,6 +10,8 @@
  * Arrastar o fundo = mover; roda = zoom; duplo clique num card = editar.
  * FALAR (05/12, pedido do dono): quem está no board conversa por mensagem — vira BALÃO no cursor e no rosto de quem
  * falou, e fica no histórico — e por VOZ ao vivo (useFalaNoBoard + ConversaDoBoard, canto de baixo à esquerda).
+ * FÓRUM (06/12, FORUM_ESTUDOS): o board compartilhado abre como FEED de fórum sobre os mesmos cards (ForumEstudos);
+ * "Ver como board" mostra este canvas e "Ver como fórum" volta — docs/FORUM_ESTUDOS.md.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";

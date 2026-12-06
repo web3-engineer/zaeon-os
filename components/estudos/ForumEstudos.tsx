@@ -205,7 +205,8 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
       </div>
 
       {/* o FEED */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-40 pt-5">
+      {/* no computador, o feed começa depois da barra de falar (canto de baixo, à esquerda) para ela nunca cobrir um card */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-40 pt-5 lg:pl-[404px] 2xl:pl-3">
         <div className="mx-auto w-full max-w-[760px] space-y-6">
           {!leitor && (
             <section aria-label="Novo tema" className="rounded-xl border border-dashed border-cyan-300/40 bg-[#03182d]/70 p-3">
