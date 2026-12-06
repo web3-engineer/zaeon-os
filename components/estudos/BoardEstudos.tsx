@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { BookOpen, FileText, Headphones, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, FileText, MessagesSquare, Headphones, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { etapasDoCard } from "@/lib/estudos/progresso";
 import { LARGURA, filhosDe, lugarLivre, passosDoGuia, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
@@ -23,11 +23,10 @@ import SeletorBoards from "./SeletorBoards";
 import { useFalaNoBoard } from "./useFalaNoBoard";
 import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
 import { useFecharFora } from "./fecharFora";
+import { COR, PREFIXO, ROTULO } from "./estiloCards";
+import ForumEstudos from "./ForumEstudos";
 
 const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
-const ROTULO: Record<TipoCard, string> = { estudo: "ESTUDO", percurso: "PERCURSO", confirmacao: "CONFIRMAÇÃO", especulacao: "ESPECULAÇÃO", nota: "NOTA", pergunta: "PERGUNTA", video: "VÍDEO" };
-const COR: Record<TipoCard, string> = { estudo: "#7fe0ff", percurso: "#ffd36b", confirmacao: "#7dffb0", especulacao: "#c9b6ff", nota: "#e8f6ff", pergunta: "#ff9ec7", video: "#ff8a8a" };
-const PREFIXO: Record<TipoCard, string> = { estudo: "E", percurso: "P", confirmacao: "C", especulacao: "S", nota: "N", pergunta: "Q", video: "V" };
 const ALTURA_PADRAO = 150;
 /** quanto tempo o "Desfazer" fica na tela depois de apagar um card (só então o card sai do servidor) */
 export const DESFAZER_MS = 6000;
@@ -41,6 +40,13 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const naVoz = new Set(fala.voz.naVoz), micAberto = new Set(fala.voz.mic);
   const { board } = B;
   const leitor = board?.papel === "leitor";
+  // FÓRUM (FORUM_ESTUDOS, 06/12): o board compartilhado abre como feed; "Ver como board" volta ao canvas (por board)
+  const [visao, setVisao] = useState<"forum" | "board">("forum");
+  useEffect(() => {
+    if (!board?.id) return;
+    try { setVisao(localStorage.getItem(`forum-visao:${board.id}`) === "board" ? "board" : "forum"); } catch { setVisao("forum"); }
+  }, [board?.id]);
+  const mudarVisao = (v: "forum" | "board") => { setVisao(v); try { if (board) localStorage.setItem(`forum-visao:${board.id}`, v); } catch { /* sem localStorage */ } };
 
   // ── câmera (pan + zoom) ──
   const [cam, setCam] = useState({ x: 0, y: 0, z: 0.85 });
@@ -221,6 +227,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   }, [editando]);
 
 
+  if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} />;
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
@@ -297,6 +304,12 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                     {c.titulo && <div className={`font-semibold tracking-tight text-sky-50 ${c.tipo === "estudo" ? "text-[21px]" : "text-[15px]"}`}>{c.titulo}</div>}
                     {c.corpo ? <p className="mt-2 whitespace-pre-wrap text-sky-50/80">{c.corpo}</p> : !c.titulo && <p className="italic text-sky-100/[.62]">{leitor ? "…" : <><span className="so-mouse">duplo clique para escrever</span><span className="so-toque">toque no lápis para escrever</span></>}</p>}
                   </>
+                )}
+                {/* FÓRUM: o vídeo fixado no tema (abre no YouTube) */}
+                {c.video && (
+                  <a href={`https://www.youtube.com/watch?v=${c.video.id}`} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} className="mt-2 block overflow-hidden rounded-md border border-rose-200/25">
+                    <img src={`https://i.ytimg.com/vi/${c.video.id}/hqdefault.jpg`} alt={c.video.titulo} className="aspect-video w-full object-cover" />
+                  </a>
                 )}
                 {c.fontes?.length ? (
                   <ul className="mt-2 space-y-1 border-t pt-2 text-[12px] text-emerald-100/90" style={{ borderColor: "rgba(125,255,176,.25)" }}>
@@ -424,6 +437,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
         {board && <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={abrirBoard} />}
         {!leitor && board && <MenuCriar onCriar={novo} />}
         {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />}
+        {B.forum && board && <button type="button" onClick={() => { confirmarApagar(); mudarVisao("forum"); }} className="board-tool"><MessagesSquare size={14} aria-hidden="true" /> Ver como fórum</button>}
         <div className="ml-auto flex items-center gap-2">
           {leitor && <span className="text-amber-200">Só leitura</span>}
           <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
