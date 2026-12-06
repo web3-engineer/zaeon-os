@@ -60,14 +60,14 @@ describe("compose · o worker recebe o que o turno do chat lê", () => {
     for (const k of Object.keys(SO_NO_WEB)) expect(worker.has(k), k).toBe(false);
   });
 
-  it.each(["SEARXNG_URL", "REA_BLUEPRINT", "VIDEO_DOC", "BLUEPRINT_PRATICO", "MAP_HARNESS", "ESTUDO_GATEKEEPER", "AURA_ECONOMY", "ESTUDO_ARTEFATO", "ESTUDO_COLETIVO", "GATEWAY_URL"])(
+  it.each(["SEARXNG_URL", "REA_BLUEPRINT", "VIDEO_DOC", "BLUEPRINT_PRATICO", "MAP_HARNESS", "ESTUDO_GATEKEEPER", "AURA_ECONOMY", "ESTUDO_ARTEFATO", "ESTUDO_COLETIVO", "FORUM_ESTUDOS", "GATEWAY_URL"])(
     "%s: a MESMA expressão nos dois (default diferente seria o mesmo defeito, mais difícil de ver)", (k) => {
       expect(worker.get(k)).toBe(web.get(k));
     });
 
   it("as chaves espelhadas são lidas por código de servidor de verdade (lista não vira enfeite)", () => {
     const fonte = arquivosTs("lib").map((f) => readFileSync(f, "utf8")).join("\n");
-    for (const k of ["SEARXNG_URL", "REA_BLUEPRINT", "VIDEO_DOC", "BLUEPRINT_PRATICO", "MAP_HARNESS", "ESTUDO_GATEKEEPER", "AURA_ECONOMY", "ESTUDO_ARTEFATO", "ESTUDO_COLETIVO", "GATEWAY_URL"]) {
+    for (const k of ["SEARXNG_URL", "REA_BLUEPRINT", "VIDEO_DOC", "BLUEPRINT_PRATICO", "MAP_HARNESS", "ESTUDO_GATEKEEPER", "AURA_ECONOMY", "ESTUDO_ARTEFATO", "ESTUDO_COLETIVO", "FORUM_ESTUDOS", "GATEWAY_URL"]) {
       expect(new RegExp(`env\\.${k}\\b`).test(fonte), k).toBe(true);
     }
   });
