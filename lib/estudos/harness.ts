@@ -129,6 +129,9 @@ export type RespostaCerteira = {
   /** #909: a IA escreveu a partir dos artigos, mas nenhuma citação pôde ser conferida — a resposta vai com os
    *  artigos LIDOS (de onde veio), marcada como "citações não conferidas" */
   leitura?: { texto: string; artigos: Artigo[] } | null;
+  /** #919 (item 13): a resposta curta da IA (a 1ª frase). Vira o TÍTULO da 1ª confirmação, que antes era só a
+   *  afirmação e descrevia o texto em vez de responder; a afirmação conferida desce para o corpo, com o trecho */
+  resumo?: string | null;
 };
 /** #909: texto seguro — o que veio da IA pode não ser string */
 const txt = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -136,8 +139,11 @@ const urlDoArtigo = (a: Artigo) => a.url || (a.doi ? `https://doi.org/${a.doi}` 
 /** a resposta → CONFIRMAÇÕES (uma por afirmação, com as fontes que a confirmam) + ESPECULAÇÕES (as derrubadas e as lacunas) */
 export function cardsDaResposta(pai: CardEstudo, cards: readonly CardEstudo[], r: RespostaCerteira, autor?: string): CardEstudo[] {
   const porId = new Map((r.artigos ?? []).map((a) => [a.id, a] as const));
+  // #919 (item 13): os artigos já vêm com artigo publicado antes de apostila; as fontes de cada card seguem essa ordem
+  const ordem = new Map((r.artigos ?? []).map((a, i) => [a.id, i] as const));
+  const evidencias = [...(r.confirmadas ?? [])].sort((a, b) => (ordem.get(a?.paperId) ?? 99) - (ordem.get(b?.paperId) ?? 99));
   const porClaim = new Map<string, { claim: string; fontes: Fonte[] }>();
-  for (const e of r.confirmadas ?? []) {
+  for (const e of evidencias) {
     const claim = txt(e?.claim), k = claim.toLowerCase(); if (!k) continue;
     const a = porId.get(e.paperId); if (!a) continue;
     const titulo = txt(a.title) || "Artigo sem título";
@@ -145,7 +151,18 @@ export function cardsDaResposta(pai: CardEstudo, cards: readonly CardEstudo[], r
     if (!g.fontes.some((f) => f.titulo === titulo)) g.fontes.push({ titulo: titulo.slice(0, 300), ...(urlDoArtigo(a) ? { url: urlDoArtigo(a) } : {}), ...(a.year ? { ano: a.year } : {}), trecho: txt(e.quote).slice(0, 600) });
     porClaim.set(k, g);
   }
-  const confirmadas = [...porClaim.values()].slice(0, MAX_CONFIRMACOES).map((g) => ({ tipo: "confirmacao" as const, titulo: g.claim.slice(0, 200), corpo: g.fontes[0]?.trecho ? `“${g.fontes[0].trecho}”` : undefined, fontes: g.fontes.map(({ trecho: _t, ...f }) => { void _t; return f; }) }));
+  const resumo = txt(r.resumo);
+  const confirmadas = [...porClaim.values()].slice(0, MAX_CONFIRMACOES).map((g, i) => {
+    const trecho = g.fontes[0]?.trecho ? `“${g.fontes[0].trecho}”` : undefined;
+    const comResumo = i === 0 && resumo && resumo.toLowerCase() !== g.claim.toLowerCase();
+    return {
+      tipo: "confirmacao" as const,
+      titulo: (comResumo ? resumo : g.claim).slice(0, 200),
+      // revisão do #922: o título é a resposta da IA; o corpo diz com todas as letras o que o artigo COMPROVA
+      corpo: comResumo ? [`Conferido no artigo: ${g.claim}`, trecho].filter(Boolean).join("\n\n") : trecho,
+      fontes: g.fontes.map(({ trecho: _t, ...f }) => { void _t; return f; }),
+    };
+  });
   const jaConfirmado = new Set(porClaim.keys());
   const especulacoes: { tipo: "especulacao"; titulo?: string; corpo?: string; lidos?: Fonte[] }[] = [];
   if (txt(r.leitura?.texto)) {

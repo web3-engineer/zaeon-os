@@ -13,6 +13,6 @@ export async function entrarNoBoard(req: Request, balde: string, limite: "ai-hea
   return { userId };
 }
 export function falhaBoard(motivo: "not_found" | "forbidden" | "invalid" | "conflict" | "limite"): Response {
-  const m = { not_found: [404, "Not found"], forbidden: [403, "Sem permissão"], invalid: [400, "Inválido"], conflict: [409, "Conflito"], limite: [400, "Este board atingiu o limite de 300 cards. Remova um card para adicionar outro."] } as const;
+  const m = { not_found: [404, "Not found"], forbidden: [403, "Sem permissão"], invalid: [400, "Inválido"], conflict: [409, "Conflito"], limite: [400, "Este board atingiu o limite de 500 cards. Remova um card para adicionar outro."] } as const;
   return NextResponse.json({ error: m[motivo][1] }, { status: m[motivo][0] });
 }

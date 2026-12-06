@@ -14,8 +14,8 @@ import { educado } from "@/lib/cyber/voz";
 type Par = { pc: RTCPeerConnection; fazendoOferta: boolean; ignorandoOferta: boolean; educado: boolean; remotoStream: MediaStream | null };
 
 export type VozHandle = {
-  /** segurar (true) / soltar (false) o push-to-talk */
-  segurar(on: boolean): Promise<void>;
+  /** segurar (true) / soltar (false) o push-to-talk. true = o microfone ficou como pedido (false = sem permissão/sem mic) */
+  segurar(on: boolean): Promise<boolean>;
   /** pede o microfone já (fica MUDO): as conexões abrem com a trilha e falar depois é instantâneo. false = sem microfone */
   preparar(): Promise<boolean>;
   /** quem está na sala agora (userIds, sem eu) — abre/fecha as conexões */
@@ -97,17 +97,20 @@ export function criarVoz(o: {
 
   return {
     async segurar(on) {
-      if (!vivo || on === falando) return;
+      if (!vivo) return false;
+      if (on === falando) return true;
       falando = on;
       if (on) {
         const s = await microfone();
-        if (!s || !falando) return;   // soltou antes da permissão
+        if (!s) { falando = false; return false; }   // sem permissão/sem microfone: não fica "falando"
+        if (!falando) return false;                  // soltou antes da permissão
         for (const t of s.getAudioTracks()) t.enabled = true;
         o.canal.fala(true);
       } else {
         for (const t of local?.getAudioTracks() ?? []) t.enabled = false;
         o.canal.fala(false);
       }
+      return true;
     },
     async preparar() { return !!(await microfone()); },
     pares(ids) {

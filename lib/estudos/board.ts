@@ -15,8 +15,8 @@
  */
 export const SURFACE_ESTUDOS = "meus-estudos" as const;
 
-export type TipoCard = "estudo" | "percurso" | "confirmacao" | "especulacao" | "nota" | "pergunta";
-export const TIPOS_CARD: readonly TipoCard[] = ["estudo", "percurso", "confirmacao", "especulacao", "nota", "pergunta"];
+export type TipoCard = "estudo" | "percurso" | "confirmacao" | "especulacao" | "nota" | "pergunta" | "video";
+export const TIPOS_CARD: readonly TipoCard[] = ["estudo", "percurso", "confirmacao", "especulacao", "nota", "pergunta", "video"];
 /** os tipos do HARNESS (gerados dentro de um estudo) × os livres */
 export const TIPOS_RAMO: readonly TipoCard[] = ["percurso", "confirmacao", "especulacao"];
 
@@ -43,16 +43,23 @@ export type CardEstudo = {
   repo?: string;
   /** (só no ESTUDO) os SELOS de validação — gravados SÓ pelo servidor (o cliente não forja: `aplicarOps` mantém os do banco) */
   selos?: Selos;
+  /** quando foi criado (ms) — a ordem do FÓRUM (lib/estudos/forum). Os antigos não têm: contam pela posição na lista */
+  em?: number;
+  /** (só no VÍDEO) o vídeo do YouTube fixado no tema pelo modal de vídeo do fórum */
+  video?: VideoCard;
 };
+export type VideoCard = { id: string; titulo: string; canal?: string; duracao?: string };
+/** o id de um vídeo do YouTube (11 caracteres) */
+export const ID_YOUTUBE = /^[\w-]{11}$/;
 export type Selos = {
   /** a checagem dos links (as fontes e o repositório): quantos responderam e quando */
   links?: { ok: number; total: number; em: number };
 };
 
-export const MAX_CARDS_ESTUDO = 300;
+export const MAX_CARDS_ESTUDO = 500;
 const MAX_TEXTO = 6000, MAX_TITULO = 200, MAX_ID = 64, MAX_FONTES = 8, ID_RE = /^[\w:.-]+$/;
 /** a largura de cada tipo (as especulações são MENORES) */
-export const LARGURA: Record<TipoCard, number> = { estudo: 380, percurso: 300, confirmacao: 320, especulacao: 230, nota: 260, pergunta: 260 };
+export const LARGURA: Record<TipoCard, number> = { estudo: 380, percurso: 300, confirmacao: 320, especulacao: 230, nota: 260, pergunta: 260, video: 300 };
 
 const str = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() ? v.slice(0, max) : undefined);
 const num = (v: unknown, min: number, max: number): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined);
@@ -79,6 +86,13 @@ export function sanitizarCard(raw: unknown): CardEstudo | null {
   if (idOk(c.pai) && c.pai !== c.id) card.pai = c.pai;
   if (idOk(c.autor)) card.autor = c.autor;
   const n = num(c.num, 1, 999); if (n !== undefined) card.num = Math.round(n);
+  const em = num(c.em, 0, 9e15); if (em !== undefined) card.em = Math.round(em);
+  if (tipo === "video") {
+    const v = c.video as Record<string, unknown> | undefined;
+    if (!v || typeof v !== "object" || typeof v.id !== "string" || !ID_YOUTUBE.test(v.id)) return null;
+    const vt = str(v.titulo, MAX_TITULO) ?? "Vídeo", canal = str(v.canal, 120), duracao = str(v.duracao, 20);
+    card.video = { id: v.id, titulo: vt, ...(canal ? { canal } : {}), ...(duracao ? { duracao } : {}) };
+  }
   if (tipo === "estudo") {
     const produto = str(c.produto, 2000), repo = urlSegura(c.repo);
     if (produto) card.produto = produto;

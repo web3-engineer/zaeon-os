@@ -2342,3 +2342,36 @@ model BlocoSala {
   @@index([salaId, nodeId])
   @@map("blocos_sala")
 }
+
+// A CONVERSA do board compartilhado de estudos (Meus Estudos / BoardEstudos): o que cada um fala vira um balão no
+// cursor e no rosto de quem falou, pra todos que estão no board, e fica guardado pra quem chegar depois.
+model BoardMensagem {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  boardId   String   @db.ObjectId
+  autorId   String   @db.ObjectId
+  texto     String
+  createdAt DateTime @default(now())
+
+  @@index([boardId, createdAt])
+  @@map("board_mensagens")
+}
+
+// FÓRUM DE ESTUDOS (docs/superpowers/specs/2026-12-06-forum-estudos-design.md): os vídeos que o modal de vídeo sugeriu
+// a CADA pessoa num card do board compartilhado. Recusado (com o motivo) nunca volta pra ela e o motivo guia a próxima
+// busca; fixado vira um card de vídeo no tema (pra todos).
+model VideoSugerido {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  boardId   String   @db.ObjectId
+  cardId    String
+  userId    String   @db.ObjectId
+  videoId   String
+  titulo    String
+  canal     String?
+  duracao   String?
+  status    String   @default("sugerido") // sugerido | recusado | fixado
+  motivo    String?
+  createdAt DateTime @default(now())
+
+  @@index([boardId, cardId, userId, createdAt])
+  @@map("forum_videos")
+}

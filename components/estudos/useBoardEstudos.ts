@@ -10,17 +10,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type PusherClient from "pusher-js";
 import { mesclarRemoto, type CardEstudo } from "@/lib/estudos/board";
+import { NDJSON, lerEmPartes, type LinhaGerar, type Progresso } from "@/lib/estudos/progresso";
 
 export type BoardCliente = { id: string; titulo: string; cards: CardEstudo[]; rev: number; papel: "dono" | "editor" | "leitor"; donoId: string };
 export type Presente = { id: string; nome: string; imagem: string | null; cor: string };
 export type Cursor = { x: number; y: number; nome: string; cor: string; t: number };
 
 const EV_MUDOU = "board-mudou", EV_CURSOR = "client-cursor";
+/** os eventos do canal que o FÓRUM escuta (lib/estudos/forum-server) */
+const EVENTOS_DO_FORUM = ["comentario"] as const;
 
 export function useBoardEstudos(o: { boardId?: string | null; convite?: string | null; euId?: string | null }) {
   const [board, setBoard] = useState<BoardCliente | null>(null);
   const [compartilhados, setCompartilhados] = useState<{ id: string; titulo: string; donoNome: string }[]>([]);
   const [erro, setErro] = useState<string | null>(null);
+  /** o FÓRUM está ligado (FORUM_ESTUDOS, lido no servidor) — lib/estudos/forum */
+  const [forum, setForum] = useState(false);
+  /** quem quer ouvir os outros eventos do canal (o fórum: `comentario`) */
+  const ouvintes = useRef(new Map<string, Set<(d: any) => void>>());
   const [presentes, setPresentes] = useState<Presente[]>([]);
   const [cursores, setCursores] = useState<Record<string, Cursor>>({});
   const [salvando, setSalvando] = useState(false);
@@ -63,8 +70,9 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
         if (alvo.id && alvo.convite) await fetch(`/api/estudos/board/${alvo.id}/entrar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: alvo.convite }) }).catch(() => null);
         const meu = await fetch("/api/estudos/board", { cache: "no-store" });
         if (!meu.ok) throw new Error(meu.status === 401 ? "Entre na sua conta pra ver os seus estudos." : "Não deu pra abrir o board.");
-        const j = (await meu.json()) as { board: BoardCliente; compartilhados: { id: string; titulo: string; donoNome: string }[] };
+        const j = (await meu.json()) as { board: BoardCliente; compartilhados: { id: string; titulo: string; donoNome: string }[]; forum?: boolean };
         if (!vivo) return;
+        setForum(j.forum === true);
         setCompartilhados(j.compartilhados ?? []);
         if (alvo.id && alvo.id !== j.board.id) {
           const r = await fetch(`/api/estudos/board/${alvo.id}`, { cache: "no-store" });
@@ -162,6 +170,7 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
       ch.bind("pusher:subscription_succeeded", () => { lista(); consultar(30000); }); ch.bind("pusher:member_added", lista);
       ch.bind("pusher:member_removed", (m: any) => { lista(); setCursores((c) => { const n = { ...c }; delete n[String(m.id)]; return n; }); });
       ch.bind("pusher:subscription_error", semRealtime);
+      for (const ev of EVENTOS_DO_FORUM) ch.bind(ev, (d: unknown) => { for (const fn of ouvintes.current.get(ev) ?? []) fn(d); });
       ch.bind(EV_MUDOU, (d: { rev: number; por: string }) => { if (d?.por !== o.euId && (boardRef.current?.rev ?? 0) < d.rev) void reler(id); });
       ch.bind(EV_CURSOR, (d: { x: number; y: number }, meta: any) => {
         const uid = String(meta?.user_id ?? ""), m = uid ? ch.members?.get(uid) : null; if (!uid || uid === o.euId) return;
@@ -191,19 +200,41 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
 
   /** o HARNESS dentro do card: gera o percurso ou a resposta certeira (o servidor cria os cards pra todo mundo) */
   const [gerando, setGerando] = useState<Record<string, "percurso" | "resposta">>({});
+  /** #919 (itens 9 e 14): as etapas da Resposta certeira que o servidor já avisou, por card */
+  const [progresso, setProgresso] = useState<Record<string, Progresso[]>>({});
   const gerar = useCallback(async (cardId: string, acao: "percurso" | "resposta"): Promise<string | null> => {
     const b = boardRef.current; if (!b) return null;
     if (emVoo.current) return "Aguarde o salvamento do board.";
     if ((fila.current.upsert.size || fila.current.remove.size) && !(await gravar())) return "Salve o board antes de gerar.";
     setGerando((g) => ({ ...g, [cardId]: acao }));
     try {
-      const r = await fetch(`/api/estudos/board/${b.id}/gerar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cardId, acao }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) return j?.error ?? "Não deu agora — tente de novo.";
-      setBoard((atual) => (atual && atual.id === j.board.id ? { ...j.board, cards: mesclarRemoto(atual.cards, j.board.cards, pendentes()) } : atual));
+      const r = await fetch(`/api/estudos/board/${b.id}/gerar`, { method: "POST", headers: { "Content-Type": "application/json", ...(acao === "resposta" ? { Accept: `${NDJSON}, application/json` } : {}) }, body: JSON.stringify({ cardId, acao }) });
+      let j: { board?: BoardCliente; criados?: number; error?: string } = {};
+      if (r.ok && r.body && (r.headers.get("content-type") ?? "").includes(NDJSON)) {
+        // em partes: cada etapa aparece no card na hora; a última linha é o fim ou o erro
+        let fim: LinhaGerar | null = null;
+        await lerEmPartes(r.body, (l) => {
+          if (l.tipo === "etapa") setProgresso((p) => {
+            const vistas = p[cardId] ?? [], ultima = vistas[vistas.length - 1];
+            const nova = { etapa: l.etapa, ...(l.artigos ? { artigos: l.artigos } : {}) };
+            return { ...p, [cardId]: ultima?.etapa === l.etapa ? [...vistas.slice(0, -1), nova] : [...vistas, nova] };
+          });
+          else fim = l;
+        });
+        const f = fim as LinhaGerar | null;
+        if (!f) return "A conexão caiu antes do fim — tente de novo.";
+        if (f.tipo === "erro") return f.error;
+        if (f.tipo === "fim") j = { board: f.board as BoardCliente, criados: f.criados };
+      } else j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.board) return j?.error ?? "Não deu agora — tente de novo.";
+      const novo = j.board;
+      setBoard((atual) => (atual && atual.id === novo.id ? { ...novo, cards: mesclarRemoto(atual.cards, novo.cards, pendentes()) } : atual));
       return j.criados ? null : "Nada novo pra ramificar.";
     } catch { return "Sem conexão."; }
-    finally { setGerando((g) => { const n = { ...g }; delete n[cardId]; return n; }); }
+    finally {
+      setGerando((g) => { const n = { ...g }; delete n[cardId]; return n; });
+      setProgresso((p) => { if (!(cardId in p)) return p; const n = { ...p }; delete n[cardId]; return n; });
+    }
   }, [gravar]);
 
   /** a CAMADA DE VALIDAÇÃO do blueprint: o servidor confere os links do estudo e grava o selo */
@@ -221,6 +252,30 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
     } catch { return "Sem conexão."; }
   }, [gravar]);
 
+  /** escuta um evento do canal do board (o fórum: `comentario`); devolve o "parar de ouvir" */
+  const ouvir = useCallback((evento: (typeof EVENTOS_DO_FORUM)[number], fn: (d: any) => void) => {
+    let s = ouvintes.current.get(evento); if (!s) { s = new Set(); ouvintes.current.set(evento, s); }
+    s.add(fn);
+    return () => { ouvintes.current.get(evento)?.delete(fn); };
+  }, []);
+  /** um board que o servidor devolveu (fixar vídeo, perguntar à IA) entra juntando com o que eu ainda não salvei */
+  const receber = useCallback((nb: BoardCliente) => {
+    setBoard((atual) => (atual && atual.id === nb.id && atual.rev <= nb.rev ? { ...nb, cards: mesclarRemoto(atual.cards, nb.cards, pendentes()) } : atual));
+  }, []);
+  /** FÓRUM — "Perguntar à IA": a resposta vira um subcard de pergunta (null = deu certo; senão, a mensagem) */
+  const conversar = useCallback(async (cardId: string, pergunta: string): Promise<string | null> => {
+    const b = boardRef.current; if (!b) return null;
+    if (emVoo.current) return "Aguarde o salvamento do board.";
+    if ((fila.current.upsert.size || fila.current.remove.size) && !(await gravar())) return "Salve o board antes de perguntar.";
+    try {
+      const r = await fetch(`/api/estudos/board/${b.id}/gerar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cardId, acao: "conversa", pergunta }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.board) return j?.error ?? "Não deu agora — tente de novo.";
+      receber(j.board as BoardCliente);
+      return null;
+    } catch { return "Sem conexão."; }
+  }, [gravar, receber]);
+
   const abrir = useCallback(async (id: string | null) => {
     if (timer.current) clearTimeout(timer.current);
     if (!(await gravar())) {
@@ -230,6 +285,6 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
     setAlvo({ id, convite: null });
   }, [gravar]);
 
-  return { board, compartilhados, erro, presentes, cursores, salvando, pendente, erroSalvar, tentarSalvar: gravar, gerando, mudar, renomear, moverCursor, convidar, gerar, checarSelos, abrir };
+  return { board, compartilhados, erro, presentes, cursores, salvando, pendente, erroSalvar, tentarSalvar: gravar, gerando, progresso, mudar, renomear, moverCursor, convidar, gerar, checarSelos, abrir, forum, ouvir, receber, conversar };
 
 }
