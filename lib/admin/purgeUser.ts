@@ -57,6 +57,9 @@ export async function purgeUser(opts: { id?: string; email?: string }): Promise<
   try { await db.collection("accounts").deleteMany({ userId: oid }); } catch { /* ignore */ }
   try { await db.collection("sessions").deleteMany({ userId: oid }); } catch { /* ignore */ }
   try { await db.collection("invite_codes").deleteMany({ ownerId: oid }); } catch { /* ignore */ }
+  // a conversa do board compartilhado (BoardMensagem.autorId): só aqui — `autorId` na lista geral apagaria também os
+  // arquivos da pessoa nos estudos compartilhados dos OUTROS (EstudoArquivo.autorId)
+  try { await db.collection("board_mensagens").deleteMany({ $or: [{ autorId: oid }, { autorId: id }] }); } catch { /* ignore */ }
 
   // 3) por fim, o próprio usuário
   try { const r = await db.collection("users").deleteOne({ _id: oid }); removed += r.deletedCount || 0; } catch { /* ignore */ }

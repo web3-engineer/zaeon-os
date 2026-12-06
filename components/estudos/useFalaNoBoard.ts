@@ -7,6 +7,8 @@
  *   presence-estudos-<board>          → eventos "fala" e "voz" (o mesmo canal da presença e dos cursores)
  *   private-estudos-<board>-<eu>      → a minha caixa de voz (evento "rtc")
  * Sem Pusher: a conversa ainda manda e lê o histórico (sem balões dos outros ao vivo nem voz).
+ * Regras da voz (revisão do #924): só quem está no áudio negocia; quem não tem microfone entra pra OUVIR; até 5 pessoas
+ * no áudio (a malha é de ≤ 4 conexões por pessoa); sair do board no meio da entrada cancela a entrada.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EV_FALA, EV_RTC_BOARD, EV_VOZ_BOARD, caixaDoBoard, type FalaWire } from "@/lib/estudos/falaBoard";
@@ -15,14 +17,24 @@ import type { VozHandle } from "@/components/cyber/Voz";
 
 const H = { "Content-Type": "application/json" };
 const MAX_HISTORICO = 80;
+/** a malha de voz: cada um conecta com os outros — até 4 conexões, ou seja, 5 pessoas no áudio */
+export const MAX_NO_AUDIO = 5;
+/** sinal de quem ainda não apareceu como "no áudio" (o aviso pode chegar depois da oferta): espera um pouco */
+const ESPERA_SINAL_MS = 5_000;
+const VOZ_VAZIA: EstadoVoz = { naVoz: [], mic: [] };
 
 export type FalaNoBoard = {
   aoVivo: boolean;
   falas: FalaWire[];
+  /** o histórico não carregou (a conversa pode ter mensagens que não estão aparecendo) */
+  erroHistorico: boolean;
+  recarregarHistorico(): void;
   baloes: Baloes;
   voz: EstadoVoz;
   euNaVoz: boolean;
   meuMic: boolean;
+  /** entrou no áudio sem microfone: só ouve */
+  soOuvindo: boolean;
   entrandoNoAudio: boolean;
   erroVoz: string | null;
   audios: Record<string, MediaStream>;
@@ -32,25 +44,39 @@ export type FalaNoBoard = {
   alternarMic(): Promise<void>;
 };
 
+/** junta o histórico (do servidor) com o que já chegou ao vivo enquanto ele vinha — sem repetir, em ordem */
+export function juntarFalas(historico: FalaWire[], aoVivo: FalaWire[]): FalaWire[] {
+  const vistos = new Set(historico.map((f) => f.id));
+  return [...historico, ...aoVivo.filter((f) => !vistos.has(f.id))].sort((a, b) => a.em.localeCompare(b.em)).slice(-MAX_HISTORICO);
+}
+
 export function useFalaNoBoard(o: { boardId: string | null; euId: string | null; euNome: string }): FalaNoBoard {
   const [aoVivo, setAoVivo] = useState(false);
   const [falas, setFalas] = useState<FalaWire[]>([]);
+  const [erroHistorico, setErroHistorico] = useState(false);
+  const [tentativaHistorico, setTentativaHistorico] = useState(0);
   const [baloes, setBaloes] = useState<Baloes>({});
-  const [voz, setVoz] = useState<EstadoVoz>({ naVoz: [], mic: [] });
+  const [voz, setVoz] = useState<EstadoVoz>(VOZ_VAZIA);
   const [euNaVoz, setEuNaVoz] = useState(false);
   const [meuMic, setMeuMic] = useState(false);
+  const [soOuvindo, setSoOuvindo] = useState(false);
   const [entrandoNoAudio, setEntrando] = useState(false);
   const [erroVoz, setErroVoz] = useState<string | null>(null);
   const [audios, setAudios] = useState<Record<string, MediaStream>>({});
   const [online, setOnline] = useState<Set<string>>(new Set());
 
   const vozRef = useRef<VozHandle | null>(null);
+  /** sobe a cada troca de board/saída: uma entrada no áudio que ainda estava em curso vê que mudou e se desfaz */
+  const geracao = useRef(0);
+  /** saindo do áudio: o "microfone fechado" do dispose não pode publicar "estou no áudio" depois do "saí" */
+  const saindo = useRef(false);
   const ouvintesRtc = useRef(new Set<(from: string, data: unknown) => void>());
+  const esperando = useRef(new Map<string, { itens: unknown[]; ate: number }>());
   const euNaVozRef = useRef(false), meuMicRef = useRef(false), vozEstado = useRef(voz), onlineRef = useRef(online);
   euNaVozRef.current = euNaVoz; meuMicRef.current = meuMic; vozEstado.current = voz; onlineRef.current = online;
 
   const chegou = useCallback((f: FalaWire) => {
-    setFalas((fs) => (fs.some((x) => x.id === f.id) ? fs : [...fs, f].slice(-MAX_HISTORICO)));
+    setFalas((fs) => juntarFalas(fs, [f]));
     setBaloes((b) => comMensagem(b, { autorTipo: "humano", autorId: f.userId, autorNome: f.nome, texto: f.texto }, Date.now()));
   }, []);
 
@@ -59,9 +85,21 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
     return fetch(`/api/estudos/board/${o.boardId}/voz`, { method: "POST", headers: H, body: JSON.stringify({ on, mic, eco }) }).catch(() => undefined);
   }, [o.boardId]);
 
-  const atualizarPares = useCallback(() => {
-    vozRef.current?.pares(vozEstado.current.naVoz.filter((id) => onlineRef.current.has(id)));
+  /** entrega o sinal à malha (só quem está no áudio negocia comigo) */
+  const entregar = useCallback((from: string, itens: unknown[]) => {
+    for (const item of itens) for (const cb of ouvintesRtc.current) cb(from, item);
   }, []);
+
+  const atualizarPares = useCallback(() => {
+    const ids = vozEstado.current.naVoz.filter((id) => onlineRef.current.has(id)).slice(0, MAX_NO_AUDIO - 1);
+    vozRef.current?.pares(ids);
+    // quem acabou de aparecer como "no áudio" e já tinha mandado sinal: entrega o que estava esperando
+    const agora = Date.now();
+    for (const [from, e] of esperando.current) {
+      if (e.ate < agora) esperando.current.delete(from);
+      else if (vozEstado.current.naVoz.includes(from)) { esperando.current.delete(from); entregar(from, e.itens); }
+    }
+  }, [entregar]);
   useEffect(() => { atualizarPares(); }, [voz, online, atualizarPares]);
 
   // os balões somem sozinhos
@@ -70,17 +108,30 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
     return () => clearInterval(t);
   }, []);
 
-  // o histórico (quem chega vê o que já foi dito) — sem balão: balão é do que acontece agora
+  // trocou de board: tudo do board anterior sai (conversa, balões, quem estava no áudio)
+  useEffect(() => { setFalas([]); setBaloes({}); setVoz(VOZ_VAZIA); vozEstado.current = VOZ_VAZIA; setErroHistorico(false); }, [o.boardId]);
+
+  // o histórico (quem chega vê o que já foi dito) — sem balão: balão é do que acontece agora. Falhou: tenta mais 1×
   useEffect(() => {
     if (!o.boardId) return;
     let vivo = true;
-    setFalas([]); setBaloes({});
-    fetch(`/api/estudos/board/${o.boardId}/fala`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (vivo && Array.isArray(d?.falas)) setFalas(d.falas); })
-      .catch(() => undefined);
-    return () => { vivo = false; };
-  }, [o.boardId]);
+    let retentar: ReturnType<typeof setTimeout> | null = null;
+    const ler = (ultima: boolean) => fetch(`/api/estudos/board/${o.boardId}/fala`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => {
+        if (!vivo) return;
+        if (!Array.isArray(d?.falas)) throw new Error("formato");
+        setFalas((fs) => juntarFalas(d.falas as FalaWire[], fs));
+        setErroHistorico(false);
+      })
+      .catch(() => {
+        if (!vivo) return;
+        if (ultima) setErroHistorico(true); else retentar = setTimeout(() => void ler(true), 3_000);
+      });
+    void ler(false);
+    return () => { vivo = false; if (retentar) clearTimeout(retentar); };
+  }, [o.boardId, tentativaHistorico]);
+  const recarregarHistorico = useCallback(() => setTentativaHistorico((n) => n + 1), []);
 
   // ao vivo
   useEffect(() => {
@@ -96,7 +147,8 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
       const lerMembros = () => { const ids = new Set<string>(); pres.members?.each((m) => ids.add(String(m.id))); setOnline(ids); };
       pres.bind("pusher:subscription_succeeded", () => { setAoVivo(true); lerMembros(); });
       pres.bind("pusher:subscription_error", () => setAoVivo(false));
-      pres.bind("pusher:member_added", lerMembros);
+      // alguém chegou: quem está no áudio se anuncia de novo (o aviso "voz" não é reenviado pra quem chega depois)
+      pres.bind("pusher:member_added", () => { lerMembros(); if (euNaVozRef.current) void avisarVoz(true, meuMicRef.current, true); });
       pres.bind("pusher:member_removed", (m: { id: string }) => { lerMembros(); setVoz((s) => semPessoa(s, String(m.id))); });
       pres.bind(EV_FALA, (f: FalaWire) => chegou(f));
       pres.bind(EV_VOZ_BOARD, (ev: EventoVoz) => {
@@ -108,11 +160,16 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
       const caixa = p.subscribe(caixaDoBoard(o.boardId!, o.euId!));
       caixa.bind(EV_RTC_BOARD, (d: { from?: string; data?: unknown[] }) => {
         if (!d?.from || !Array.isArray(d.data)) return;
-        for (const item of d.data) for (const cb of ouvintesRtc.current) cb(d.from, item);
+        if (!euNaVozRef.current) return;   // não estou no áudio: ninguém negocia comigo
+        if (vozEstado.current.naVoz.includes(d.from)) { entregar(d.from, d.data); return; }
+        // ainda não vi o "entrou no áudio" dele (chega por outro canal): guarda um pouco
+        const e = esperando.current.get(d.from) ?? { itens: [], ate: Date.now() + ESPERA_SINAL_MS };
+        e.itens.push(...d.data);
+        esperando.current.set(d.from, e);
       });
     }).catch(() => setAoVivo(false));
     return () => { vivo = false; pusher?.disconnect(); setAoVivo(false); setOnline(new Set()); };
-  }, [o.boardId, o.euId, chegou, avisarVoz]);
+  }, [o.boardId, o.euId, chegou, avisarVoz, entregar]);
 
   const falar = useCallback(async (texto: string) => {
     const t = texto.trim();
@@ -126,57 +183,77 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
 
   const entrarAudio = useCallback(async () => {
     if (vozRef.current || entrandoNoAudio || !o.boardId || !o.euId) return;
+    const noAudio = vozEstado.current.naVoz.filter((id) => onlineRef.current.has(id)).length;
+    if (noAudio >= MAX_NO_AUDIO) { setErroVoz(`O áudio do board já tem ${MAX_NO_AUDIO} pessoas (o máximo). Use a conversa por mensagem.`); return; }
+    const minha = geracao.current;
+    const cancelou = () => geracao.current !== minha;
     setEntrando(true); setErroVoz(null);
     try {
       const r = await fetch(`/api/estudos/board/${o.boardId}/voz`, { cache: "no-store" }).catch(() => null);
-      const ice = r?.ok ? ((await r.json().catch(() => null))?.ice ?? []) : [];
+      if (cancelou()) return;
+      const dados = r?.ok ? await r.json().catch(() => null) : null;
+      if (!Array.isArray(dados?.ice)) { setErroVoz("Não consegui preparar o áudio agora. Tente de novo."); return; }
       const { criarVoz } = await import("@/components/cyber/Voz");
+      if (cancelou()) return;
       const lote = criarLote((to, itens) => {
         void fetch(`/api/estudos/board/${o.boardId}/sinal`, { method: "POST", headers: H, body: JSON.stringify({ to, data: itens }) }).catch(() => undefined);
       });
       const v = criarVoz({
         euId: o.euId,
         canal: {
-          ice,
+          ice: dados.ice,
           enviar: (to, data) => lote.por(to, data),
           assinar: (cb) => { ouvintesRtc.current.add(cb); return () => { ouvintesRtc.current.delete(cb); lote.parar(); }; },
-          fala: (on) => { void avisarVoz(true, on); },
+          fala: (on) => { if (!saindo.current) void avisarVoz(true, on); },
         },
         aoAudio: (userId, stream) => setAudios((a) => { const n = { ...a }; if (stream) n[userId] = stream; else delete n[userId]; return n; }),
         aoErro: setErroVoz,
       });
-      if (!(await v.preparar())) { v.dispose(); return; }
+      // sem microfone (negado/sem aparelho): entra pra OUVIR — quem tem microfone abre a conexão comigo
+      const comMicrofone = await v.preparar();
+      if (cancelou()) { saindo.current = true; v.dispose(); saindo.current = false; return; }
       vozRef.current = v;
+      saindo.current = false;
+      setSoOuvindo(!comMicrofone);
+      if (!comMicrofone) setErroVoz("Sem microfone: você está só ouvindo.");
       setEuNaVoz(true); euNaVozRef.current = true;
       await avisarVoz(true, false);
       atualizarPares();
     } finally {
-      setEntrando(false);
+      if (!cancelou()) setEntrando(false);
     }
   }, [o.boardId, o.euId, entrandoNoAudio, avisarVoz, atualizarPares]);
 
-  const sairAudio = useCallback(() => {
-    vozRef.current?.dispose();
+  const desligar = useCallback((boardId: string | null) => {
+    const v = vozRef.current;
     vozRef.current = null;
-    setEuNaVoz(false); setMeuMic(false); setAudios({});
-    void avisarVoz(false, false);
-  }, [avisarVoz]);
+    saindo.current = true;
+    v?.dispose();
+    esperando.current.clear();
+    setEuNaVoz(false); euNaVozRef.current = false; setMeuMic(false); setSoOuvindo(false); setAudios({}); setEntrando(false);
+    if (v && boardId) void fetch(`/api/estudos/board/${boardId}/voz`, { method: "POST", headers: H, body: JSON.stringify({ on: false, mic: false }), keepalive: true }).catch(() => undefined);
+  }, []);
+
+  const sairAudio = useCallback(() => { geracao.current++; desligar(o.boardId); }, [desligar, o.boardId]);
 
   const alternarMic = useCallback(async () => {
     const v = vozRef.current;
     if (!v) return;
     const abrir = !meuMicRef.current;
-    setMeuMic(abrir);
-    await v.segurar(abrir);
+    const ok = await v.segurar(abrir);
+    if (vozRef.current !== v) return;
+    if (ok) { setMeuMic(abrir); setSoOuvindo(false); if (abrir) setErroVoz(null); }
+    else if (abrir) { setMeuMic(false); setErroVoz("Microfone bloqueado ou indisponível — libere nas permissões do navegador."); }
   }, []);
 
-  // trocou de board ou saiu da tela: desliga a voz e avisa
-  useEffect(() => () => {
-    if (!vozRef.current) return;
-    vozRef.current.dispose(); vozRef.current = null;
-    setEuNaVoz(false); setMeuMic(false); setAudios({});
-    if (o.boardId) void fetch(`/api/estudos/board/${o.boardId}/voz`, { method: "POST", headers: H, body: JSON.stringify({ on: false, mic: false }), keepalive: true }).catch(() => undefined);
-  }, [o.boardId]);
+  // trocou de board ou saiu da tela: cancela uma entrada em curso, desliga a voz e avisa
+  useEffect(() => {
+    const boardId = o.boardId;
+    return () => { geracao.current++; desligar(boardId); };
+  }, [o.boardId, desligar]);
 
-  return { aoVivo, falas, baloes, voz, euNaVoz, meuMic, entrandoNoAudio, erroVoz, audios, falar, entrarAudio, sairAudio, alternarMic };
+  return {
+    aoVivo, falas, erroHistorico, recarregarHistorico, baloes, voz, euNaVoz, meuMic, soOuvindo, entrandoNoAudio, erroVoz, audios,
+    falar, entrarAudio, sairAudio, alternarMic,
+  };
 }

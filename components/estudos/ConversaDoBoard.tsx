@@ -62,6 +62,12 @@ export default function ConversaDoBoard({ fala, euId }: { fala: FalaNoBoard; euI
             <span className="px-1 text-[12px] font-semibold text-sky-200/90">Conversa do board</span>
             <button type="button" onClick={() => setAberta(false)} aria-label="Fechar a conversa" className="ml-auto rounded p-1 text-sky-200/80 hover:bg-sky-300/10"><X size={14} /></button>
           </div>
+          {fala.erroHistorico && (
+            <p role="alert" className="mb-1 px-1 text-[12px] text-amber-200">
+              Não consegui carregar as mensagens antigas.{" "}
+              <button type="button" onClick={fala.recarregarHistorico} className="font-semibold underline">Tentar de novo</button>
+            </p>
+          )}
           {fala.falas.length === 0 ? (
             <p className="px-1 py-2 text-[12.5px] text-sky-200/70">Ninguém falou ainda. O que você escrever aparece num balão pra quem estiver no board.</p>
           ) : (

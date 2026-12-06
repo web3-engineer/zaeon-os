@@ -30,10 +30,9 @@ export async function POST(req: Request, { params }: Ctx) {
   const texto = textoDaFala((await req.json().catch(() => ({})))?.texto);
   if (!texto) return falhaBoard("invalid");
   if (!(await boardDoUsuario(params.id, a.userId))) return falhaBoard("not_found");
-  const [row, u] = await Promise.all([
-    prisma.boardMensagem.create({ data: { boardId: params.id, autorId: a.userId, texto } }),
-    prisma.user.findUnique({ where: { id: a.userId }, select: { name: true } }),
-  ]);
+  const row = await prisma.boardMensagem.create({ data: { boardId: params.id, autorId: a.userId, texto } });
+  // gravou: daqui pra frente nada derruba a rota (o nome é só enfeite; sem ele, "Alguém" — e o aviso ao vivo sai igual)
+  const u = await prisma.user.findUnique({ where: { id: a.userId }, select: { name: true } }).catch(() => null);
   const fala: FalaWire = { id: row.id, userId: a.userId, nome: u?.name || "Alguém", texto, em: row.createdAt.toISOString() };
   await triggerSafe(canalBoard(params.id), EV_FALA, fala);
   return NextResponse.json({ ok: true, fala }, { status: 201 });

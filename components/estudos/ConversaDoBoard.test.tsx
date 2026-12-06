@@ -3,12 +3,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
-import { useFalaNoBoard, type FalaNoBoard } from "./useFalaNoBoard";
+import { juntarFalas, useFalaNoBoard, type FalaNoBoard } from "./useFalaNoBoard";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const base: FalaNoBoard = {
-  aoVivo: true, falas: [], baloes: {}, voz: { naVoz: [], mic: [] }, euNaVoz: false, meuMic: false, entrandoNoAudio: false, erroVoz: null, audios: {},
+  aoVivo: true, falas: [], erroHistorico: false, recarregarHistorico: vi.fn(), soOuvindo: false, baloes: {}, voz: { naVoz: [], mic: [] }, euNaVoz: false, meuMic: false, entrandoNoAudio: false, erroVoz: null, audios: {},
   falar: vi.fn(async () => true), entrarAudio: vi.fn(async () => undefined), sairAudio: vi.fn(), alternarMic: vi.fn(async () => undefined),
 };
 
@@ -48,6 +48,24 @@ describe("ConversaDoBoard", () => {
   it("o balão mostra o texto", () => {
     render(<BalaoDeFala texto="olha esse card" />);
     expect(screen.getByRole("status").textContent).toContain("olha esse card");
+  });
+});
+
+describe("juntarFalas", () => {
+  it("o histórico que chega depois não apaga o que já chegou ao vivo (sem repetir, em ordem)", () => {
+    const h = [{ id: "1", userId: "u2", nome: "G", texto: "a", em: "2026-12-05T10:00:00Z" }];
+    const vivo = [{ id: "2", userId: "u1", nome: "A", texto: "b", em: "2026-12-05T10:05:00Z" }, { id: "1", userId: "u2", nome: "G", texto: "a", em: "2026-12-05T10:00:00Z" }];
+    expect(juntarFalas(h, vivo).map((f) => f.id)).toEqual(["1", "2"]);
+  });
+});
+
+describe("ConversaDoBoard — histórico que falhou", () => {
+  it("avisa e oferece tentar de novo", () => {
+    const recarregarHistorico = vi.fn();
+    render(<ConversaDoBoard fala={{ ...base, erroHistorico: true, recarregarHistorico }} euId="u1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver a conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(recarregarHistorico).toHaveBeenCalled();
   });
 });
 
