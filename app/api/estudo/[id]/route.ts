@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, renomearEstudo, salvarArvore, type LigarDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
+import { feitasNoEstudo, lerMapa, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,10 +11,13 @@ const NO = /^[\w-]{1,64}$/;
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "ler"); if ("response" in a) return a.response;
-  const r = await lerEstudo(await prismaDb(), params.id, a.userId);
+  const db = await prismaDb();
+  const r = await lerEstudo(db, params.id, a.userId);
   if (!r) return naoExiste();
+  // #926: as lições que EU já fiz neste estudo
+  const feitas = feitasNoEstudo(await lerMapa(db as unknown as ProgressoDb, a.userId), params.id, r.estudo.arvore);
   // eu = quem pede (da sessão): a sala mostra o nome do autor só nos arquivos dos outros
-  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId });
+  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas });
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {

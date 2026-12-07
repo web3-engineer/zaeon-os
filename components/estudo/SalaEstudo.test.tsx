@@ -9,6 +9,8 @@ vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: { text: 
 // a conversa tem o seu próprio teste; aqui só importa onde ela salva e se ela aparece
 vi.mock("./ConversaDaLicao", () => ({ default: ({ noId, papel }: { noId: string | null; papel: string }) => <div data-testid="conversa" data-no={noId ?? ""} data-papel={papel} /> }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
+const pedirTexto = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ui/avisos", async (orig) => ({ ...(await orig<object>()), pedirTexto }));
 
 import SalaEstudo, { DESFAZER_MS, avisoQuemPerde, destinosDaArvore, listaDeNomes } from "./SalaEstudo";
 import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
@@ -41,19 +43,19 @@ const abrirSala = async () => {
   render(<SalaEstudo estudoId="e1" />);
   await screen.findByRole("heading", { name: "Anatomia" });
   // a 1ª leitura abre o módulo num efeito logo depois do título: espera a lição aparecer (aberta ou fechada)
-  await waitFor(() => expect(screen.queryByText("a1.md") ?? screen.queryByRole("button", { name: "Abrir Crânio" })).toBeTruthy());
+  await waitFor(() => expect(screen.queryByText("A1") ?? screen.queryByRole("button", { name: "Abrir Crânio" })).toBeTruthy());
   // abre a lição Crânio (mostra os arquivos dela)
-  if (!screen.queryByText("a1.md")) fireEvent.click(screen.getByRole("button", { name: "Abrir Crânio" }));
-  await screen.findByText("a1.md");
+  if (!screen.queryByText("A1")) fireEvent.click(screen.getByRole("button", { name: "Abrir Crânio" }));
+  await screen.findByText("A1");
 };
 
 describe("SalaEstudo ligada aos dados", () => {
   it("mostra o nome do autor só nos arquivos dos outros", async () => {
     servidor("editor");
     await abrirSala();
-    const linha2 = screen.getByText("a2.md").closest("[data-arquivo]") as HTMLElement;
+    const linha2 = screen.getByText("A2").closest("[data-arquivo]") as HTMLElement;
     expect(within(linha2).getByText("Ana")).toBeTruthy();
-    const linha1 = screen.getByText("a1.md").closest("[data-arquivo]") as HTMLElement;
+    const linha1 = screen.getByText("A1").closest("[data-arquivo]") as HTMLElement;
     expect(within(linha1).queryByText("Ana")).toBeNull();
   });
 
@@ -63,7 +65,7 @@ describe("SalaEstudo ligada aos dados", () => {
     expect(screen.queryAllByRole("button", { name: /^Mais ações/ })).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Novo módulo" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Compartilhar" })).toBeNull();
-    const linha = screen.getByText("a1.md").closest("[data-arquivo]") as HTMLElement;
+    const linha = screen.getByText("A1").closest("[data-arquivo]") as HTMLElement;
     expect(linha.getAttribute("draggable")).toBe("false");
     expect(screen.getByTestId("conversa").dataset.papel).toBe("leitor");
   });
@@ -71,7 +73,7 @@ describe("SalaEstudo ligada aos dados", () => {
   it("editor: arrastar um arquivo pra outra lição chama a rota de mover", async () => {
     const chamadas = servidor("editor");
     await abrirSala();
-    const linha = screen.getByText("a1.md").closest("[data-arquivo]") as HTMLElement;
+    const linha = screen.getByText("A1").closest("[data-arquivo]") as HTMLElement;
     expect(linha.getAttribute("draggable")).toBe("true");
     const dados: Record<string, string> = {};
     const dataTransfer = { setData: (k: string, v: string) => { dados[k] = v; }, getData: (k: string) => dados[k] ?? "", effectAllowed: "" };
@@ -91,8 +93,8 @@ describe("SalaEstudo ligada aos dados", () => {
     expect(screen.getByText("2 arquivos vão para Sem lugar.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
     const balde = await screen.findByRole("region", { name: "Sem lugar" });
-    expect(within(balde).getByText("a1.md")).toBeTruthy();
-    expect(within(balde).getByText("a2.md")).toBeTruthy();
+    expect(within(balde).getByText("A1")).toBeTruthy();
+    expect(within(balde).getByText("A2")).toBeTruthy();
     const put = chamadas.find((c) => c.metodo === "PUT")!;
     expect(put.corpo.rev).toBe(3);
     expect(put.corpo.arvore[0].filhos.map((n: NoEstudo) => n.id)).toEqual(["l2"]);
@@ -127,8 +129,8 @@ describe("SalaEstudo ligada aos dados", () => {
     servidor("editor");
     const { rerender } = render(<SalaEstudo estudoId="e1" />);
     await screen.findByRole("heading", { name: "Anatomia" });
-    fireEvent.click(await screen.findByRole("button", { name: "a1.md" }));
-    expect(screen.getByRole("tab", { name: "a1.md" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "A1" }));
+    expect(screen.getByRole("tab", { name: "A1" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Coluna" }));
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => ok({
       estudo: { id: "e2", titulo: "Física", rev: 1, status: "rascunho", arvore: [{ id: "n1", tipo: "modulo", titulo: "Ótica", filhos: [{ id: "n2", tipo: "licao", titulo: "Luz", filhos: [] }] }] },
@@ -160,7 +162,7 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
   it("leitor: sem menu do estudo nem do arquivo", async () => {
     servidor("leitor");
     await abrirSala();
-    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "A1" }));
     expect(screen.queryByRole("button", { name: "Mais ações do estudo" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mais ações do arquivo" })).toBeNull();
   });
@@ -168,13 +170,13 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
   it("renomear um arquivo pelo menu do arquivo aberto: PATCH com o nome novo", async () => {
     const chamadas = servidor("editor");
     await abrirSala();
-    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "A1" }));
     fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Renomear" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Novo nome do arquivo" }), { target: { value: "suturas.md" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(chamadas.find((c) => c.metodo === "PATCH")?.corpo).toEqual({ arquivoId: "a1", nome: "suturas.md" }));
-    expect(screen.getByRole("heading", { name: "suturas.md" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Suturas" })).toBeTruthy();
   });
 
   it("apagar um arquivo do Studio: some na hora com Desfazer, e só a linha do estudo sai depois do prazo (#896)", async () => {
@@ -200,12 +202,12 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
     try {
       const chamadas = servidor("editor");
       await abrirSala();
-      fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+      fireEvent.click(screen.getByRole("button", { name: "A1" }));
       fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
       fireEvent.click(screen.getByRole("menuitem", { name: "Apagar" }));
-      expect(screen.queryByRole("button", { name: "a1.md" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "A1" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
-      expect(screen.getByRole("button", { name: "a1.md" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "A1" })).toBeTruthy();
       vi.advanceTimersByTime(DESFAZER_MS * 2);
       expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
     } finally { vi.useRealTimers(); }
@@ -214,7 +216,7 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
   it("Mover para…: muda o arquivo de lição sem arrastar (#896)", async () => {
     const chamadas = servidor("editor");
     await abrirSala();
-    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "A1" }));
     fireEvent.click(screen.getByRole("button", { name: "Mais ações do arquivo" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mover para…" }));
     expect(screen.getByText(/1.1 Crânio/).textContent).toContain("aqui");
@@ -225,22 +227,23 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
   it("setas trocam de aba e Delete fecha a aba (#896)", async () => {
     servidor("editor");
     await abrirSala();
-    fireEvent.click(screen.getByRole("button", { name: "a1.md" }));
-    fireEvent.click(screen.getByRole("button", { name: /a2.md/ }));
-    const aba2 = screen.getByRole("tab", { name: "a2.md" });
+    fireEvent.click(screen.getByRole("button", { name: "A1" }));
+    fireEvent.click(screen.getByRole("button", { name: /A2/ }));
+    const aba2 = screen.getByRole("tab", { name: "A2" });
     expect(aba2.getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(aba2, { key: "ArrowLeft" });
-    expect(screen.getByRole("tab", { name: "a1.md" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.keyDown(screen.getByRole("tab", { name: "a1.md" }), { key: "Delete" });
-    expect(screen.queryByRole("tab", { name: "a1.md" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "A1" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "A1" }), { key: "Delete" });
+    expect(screen.queryByRole("tab", { name: "A1" })).toBeNull();
   });
 
-  it("com a conversa fechada, o vazio oferece Abrir a conversa (#896)", async () => {
+  it("com a conversa fechada, o vazio não repete o botão: a Conversa do topo abre (#926)", async () => {
     servidor("editor");
     await abrirSala();
     fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
     expect(screen.queryByTestId("conversa")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir a conversa" }));
+    expect(screen.queryByRole("button", { name: "Abrir a conversa" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
     expect(screen.getByTestId("conversa")).toBeTruthy();
   });
 
@@ -254,7 +257,7 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
     arquivos = [arq("a1"), arq("a4", { autorId: "ana", autorNome: "Ana" })];
     window.dispatchEvent(new Event("focus"));
     expect(await screen.findByText("Ana adicionou “a4.md” em Crânio")).toBeTruthy();
-    const linha = screen.getByText("a4.md").closest("[data-arquivo]") as HTMLElement;
+    const linha = screen.getByText("A4").closest("[data-arquivo]") as HTMLElement;
     expect(within(linha).getByText("Ana · agora")).toBeTruthy();
   });
 
@@ -324,7 +327,7 @@ describe("a prévia /zz-estudo continua com o estudo de mentira", () => {
     const f = vi.spyOn(globalThis, "fetch");
     render(<SalaEstudo estudo={ESTUDO_EXEMPLO} />);
     expect(screen.getByRole("heading", { name: ESTUDO_EXEMPLO.titulo })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "resumo.md" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Resumo" })).toBeTruthy();
     expect(screen.getByText(/Estamos na lição Crânio/)).toBeTruthy();
     expect(screen.queryByTestId("conversa")).toBeNull();
     expect(screen.queryByRole("button", { name: "Compartilhar" })).toBeNull();
@@ -380,5 +383,94 @@ describe("ajudas da sala (#896)", () => {
     expect(avisoQuemPerde(["Bia Souza"])).toBe("1 pessoa vai perder o acesso: Bia.");
     expect(avisoQuemPerde(["Ana Lima", "Bruno", "Carla Dias"])).toBe("3 pessoas vão perder o acesso: Ana, Bruno e Carla.");
     expect(listaDeNomes(["A", "B", "C", "D", "E"])).toBe("A, B, C e mais 2");
+  });
+});
+
+describe("#926 — o meu progresso na sala", () => {
+  function servidorProgresso(arvore: NoEstudo[], feitas: string[], papel = "editor") {
+    const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      const metodo = init?.method ?? "GET";
+      const corpo = init?.body ? JSON.parse(init.body) : undefined;
+      chamadas.push({ url: String(u), metodo, corpo });
+      if (metodo === "GET" && String(u) === "/api/estudo/e1") return ok({ estudo: { id: "e1", titulo: "Anatomia", rev: 3, status: "rascunho", arvore }, arquivos: [], papel, eu: "eu1", feitas });
+      if (metodo === "POST" && String(u) === "/api/estudo/e1/progresso") {
+        feitas = corpo.feito ? [...new Set([...feitas, corpo.licaoId])] : feitas.filter((x) => x !== corpo.licaoId);
+        return ok({ ok: true, feitas });
+      }
+      if (metodo === "PUT") return ok({ ok: true, rev: 4 });
+      return ok({ ok: true });
+    });
+    return chamadas;
+  }
+
+  it("o topo conta os passos feitos e a sala abre na 1ª lição que falta", async () => {
+    servidorProgresso(ARVORE, ["l1"]);
+    render(<SalaEstudo estudoId="e1" />);
+    expect(await screen.findByText("1 de 2 passos")).toBeTruthy();
+    expect(screen.queryByText(/lições revisadas/)).toBeNull();
+    // a barra do passo: a lição que falta (Coluna) aparece também fora da árvore
+    await waitFor(() => expect(screen.getAllByText("Coluna").length).toBeGreaterThan(1));
+    expect(screen.getByText("✓ feita · ▮ agora · ○ depois")).toBeTruthy();
+    expect(screen.getByText("(feita)")).toBeTruthy();
+    expect(screen.getByText("(agora)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Concluí este passo ✓" })).toBeTruthy();
+  });
+
+  it("Concluí este passo ✓ grava na conta e, sem mais lições, avisa que terminou", async () => {
+    const chamadas = servidorProgresso(ARVORE, ["l1"]);
+    render(<SalaEstudo estudoId="e1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Concluí este passo ✓" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ licaoId: "l2", feito: true }));
+    expect(await screen.findByText("Você terminou todas as lições deste estudo.")).toBeTruthy();
+    expect(screen.getByText("2 de 2 passos")).toBeTruthy();
+    expect(screen.getByText("✓ Feito")).toBeTruthy();
+    // e dá para desfazer
+    fireEvent.click(screen.getByRole("button", { name: "Desmarcar" }));
+    await waitFor(() => expect(chamadas.filter((c) => c.metodo === "POST").at(-1)?.corpo).toEqual({ licaoId: "l2", feito: false }));
+    expect(await screen.findByText("1 de 2 passos")).toBeTruthy();
+  });
+
+  it("concluir um passo com outro faltando leva para o próximo", async () => {
+    servidorProgresso(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Concluí este passo ✓" }));
+    expect(await screen.findByText("Boa! Próximo: 1.2 Coluna")).toBeTruthy();
+    // e a sala foi mesmo para a Coluna (não só o aviso)
+    await waitFor(() => expect(screen.getAllByText((_, el) => el?.tagName === "SPAN" && /^Passo 1\.2 · Coluna$/.test(el.textContent ?? "")).length).toBeGreaterThan(0));
+  });
+
+  it("se o servidor não guarda, volta atrás e avisa", async () => {
+    servidorProgresso(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" />);
+    const botao = await screen.findByRole("button", { name: "Concluí este passo ✓" });
+    vi.mocked(globalThis.fetch).mockImplementationOnce(async () => ok({ erro: "x" }, 500));
+    fireEvent.click(botao);
+    expect(await screen.findByText("Não consegui guardar o seu progresso agora. Tente de novo.")).toBeTruthy();
+    expect(screen.getByText("0 de 2 passos")).toBeTruthy();
+  });
+
+  it("estudo sem lição: um caminho só — criar a 1ª (e o módulo)", async () => {
+    const chamadas = servidorProgresso([], []);
+    pedirTexto.mockResolvedValueOnce("Introdução");
+    render(<SalaEstudo estudoId="e1" />);
+    expect(await screen.findByText("Crie a 1ª lição para começar")).toBeTruthy();
+    expect(screen.queryByText(/passos?$/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Criar a 1ª lição" }));
+    await waitFor(() => expect(chamadas.find((c) => c.metodo === "PUT")).toBeTruthy());
+    const arvore = chamadas.find((c) => c.metodo === "PUT")!.corpo.arvore as NoEstudo[];
+    expect(arvore[0]).toMatchObject({ tipo: "modulo", titulo: "Módulo 1" });
+    expect(arvore[0].filhos[0]).toMatchObject({ tipo: "licao", titulo: "Introdução" });
+  });
+
+  it("no celular a árvore abre pelo botão Lições", async () => {
+    servidorProgresso(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" />);
+    const botao = await screen.findByRole("button", { name: "Mostrar as lições" });
+    const antes = screen.queryAllByRole("complementary").length;
+    fireEvent.click(botao);
+    // abriu a gaveta: mais uma árvore na tela, com a lição da árvore
+    await waitFor(() => expect(screen.getAllByRole("complementary").length).toBe(antes + 1));
+    expect(within(screen.getAllByRole("complementary").at(-1)!).getByText(/Coluna/)).toBeTruthy();
   });
 });

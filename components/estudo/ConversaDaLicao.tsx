@@ -25,6 +25,7 @@ import { caminhoDo, type NoEstudo } from "@/lib/estudo/tipos";
 import { gerarArtefato } from "@/lib/studio/studioClient";
 import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO } from "./estilo";
+import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
 type ConversaDoEstudo = Conversa & { noId?: string };
@@ -51,6 +52,10 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
   const chaveIds = useMemo(() => [...idsArvore].sort().join(","), [idsArvore]);
   const orfao = !noId || !idsArvore.has(noId);
   const caminho = noId ? caminhoDo(arvore, noId) : [];
+  // #926: estudo sem nenhuma lição — não há onde salvar: a sala manda criar a 1ª (nada de "não existe mais")
+  const semLicoes = useMemo(() => licoesDe(arvore).length === 0, [arvore]);
+  // a lição (não a pasta) desta conversa: o exemplo da caixa fala dela
+  const exemplo = exemploDaConversa([...caminho].reverse().find((n) => n.tipo === "licao")?.titulo);
   const [conversas, setConversas] = useState<Conversa[] | null>(null);
   const [novas, setNovas] = useState<(Conversa & { noId: string })[]>([]);
   const [ativa, setAtiva] = useState<string | null>(null);
@@ -157,6 +162,8 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
           <p className="text-[12px] leading-snug" style={{ color: C.suave }}>
             {orfao ? "Sem lição escolhida" : <>Lição <span style={{ color: C.ambar }}>{caminho.map((n) => n.titulo).join(" › ")}</span></>}
           </p>
+        ) : semLicoes ? (
+          <p className="text-[12px] leading-snug" style={{ color: C.suave }}>Este estudo ainda não tem lição. Crie a 1ª para conversar: o que a conversa gerar fica guardado nela.</p>
         ) : travado ? (
           <label className="block text-[12px]" style={{ color: C.ambar }}>
             <span>Escolha onde salvar</span>
@@ -168,7 +175,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
               {licoesDe(arvore).map((l) => <option key={l.id} value={l.id} style={{ color: "#000" }}>{caminhoDo(arvore, l.id).map((n) => n.titulo).join(" › ")}</option>)}
             </select>
             <span className="mt-1 block" style={{ color: C.suave }}>
-              {orfao ? "A lição desta conversa não existe mais. Até você escolher, nada é salvo." : "Esta conversa está sem lição. Até você escolher, nada é salvo."}
+              {!noId ? "Escolha em qual lição salvar. Até você escolher, nada é salvo." : orfao ? "A lição desta conversa não existe mais. Até você escolher, nada é salvo." : "Esta conversa está sem lição. Até você escolher, nada é salvo."}
             </span>
           </label>
         ) : (
@@ -176,7 +183,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
             <span>Salvando em</span> <span style={{ color: C.ambar }}>{caminho.map((n) => n.titulo).join(" › ")}</span>
           </p>
         )}
-        {escreve && (
+        {escreve && !semLicoes && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {todas.slice(0, 6).map((c) => (
               <button
@@ -221,24 +228,24 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
       ) : conversaAtiva ? (
         <Chat
           key={conversaAtiva.id} conversa={conversaAtiva} travado={travado} primeira={pendente} onPrimeira={() => setPendente(null)}
-          aoSalvar={aoSalvar}
+          aoSalvar={aoSalvar} exemplo={exemplo}
         />
       ) : (
         <>
           <div className="grid flex-1 place-items-center p-6 text-center">
             <p className="max-w-[32ch] text-[13px] leading-relaxed" style={{ color: C.suave }}>
-              {conversas === null ? "Abrindo as conversas…" : "Peça algo: o que a conversa gerar fica guardado nesta lição."}
+              {semLicoes ? "Crie a 1ª lição na árvore e volte aqui." : conversas === null ? "Abrindo as conversas…" : "Peça algo: o que a conversa gerar fica guardado nesta lição."}
             </p>
           </div>
-          <Caixa travado={orfao || criando || conversas === null} enviando={criando} onEnviar={(t) => void enviarSemConversa(t)} />
+          <Caixa travado={orfao || criando || conversas === null} enviando={criando} exemplo={exemplo} onEnviar={(t) => void enviarSemConversa(t)} />
         </>
       )}
     </div>
   );
 }
 
-function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
-  conversa: Conversa; travado: boolean; primeira: string | null; onPrimeira: () => void; aoSalvar?: () => void;
+function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar, exemplo }: {
+  conversa: Conversa; travado: boolean; primeira: string | null; onPrimeira: () => void; aoSalvar?: () => void; exemplo: string;
 }) {
   const scopeId = conversa.id;
   const [gerando, setGerando] = useState<string | null>(null);
@@ -311,7 +318,7 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
 
   return (
     <>
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
         {mensagens.length === 0 && <p className="text-[13px] leading-relaxed" style={{ color: C.suave }}>Peça algo: o que a conversa gerar fica guardado nesta lição.</p>}
         {mensagens.map((m) => (
           <div key={m.id} className={m.role === "user" ? "ml-8" : "mr-2"}>
@@ -339,22 +346,22 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
         {aviso && <p className="text-[12.5px]" style={{ color: aviso.cor }}>{aviso.texto}</p>}
         <div ref={fim} />
       </div>
-      <Caixa travado={travado} enviando={enviando} onEnviar={(t) => void enviar(t)} />
+      <Caixa travado={travado} enviando={enviando} exemplo={exemplo} onEnviar={(t) => void enviar(t)} />
     </>
   );
 }
 
-function Caixa({ travado, enviando, onEnviar }: { travado: boolean; enviando: boolean; onEnviar: (t: string) => void }) {
+function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; enviando: boolean; exemplo: string; onEnviar: (t: string) => void }) {
   const [texto, setTexto] = useState("");
   const pode = !travado && !enviando && !!texto.trim();
   const mandar = () => { if (!pode) return; const t = texto.trim(); setTexto(""); onEnviar(t); };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); mandar(); }} className="border-t p-3" style={{ borderColor: C.linha }}>
+    <form onSubmit={(e) => { e.preventDefault(); mandar(); }} className="shrink-0 border-t p-3" style={{ borderColor: C.linha }}>
       <div className="flex items-end gap-2 rounded-[4px] border px-2.5 py-2" style={{ borderColor: C.fio, opacity: travado ? 0.55 : 1 }}>
         <textarea
           value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem" disabled={travado}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); mandar(); } }}
-          placeholder={travado ? "Escolha onde salvar primeiro" : "Ex.: faz um diagrama das suturas"}
+          placeholder={travado ? "Escolha onde salvar primeiro" : exemplo}
           className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
         />
         <button type="submit" disabled={!pode} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}><Send className="h-4 w-4" /></button>

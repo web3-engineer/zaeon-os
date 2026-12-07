@@ -20,7 +20,8 @@ import { blocoEmMarkdown } from "./blocoLegivel";
 import { MenuArquivo, type Destino } from "./MenuNo";
 import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
-import { C, MONO, hora } from "./estilo";
+import { C, hora } from "./estilo";
+import { nomeDeExibicao } from "@/lib/estudo/progressoAluno";
 
 /** linhas antigas sem ref.kind: o tipo do arquivo → o kind do Studio que abre ele (o inverso de tipoDoKind do salvar automático) */
 const KIND: Partial<Record<TipoArquivo, string>> = { diagrama: "diagram", aula: "aula", imagem: "image", documento: "guide" };
@@ -56,7 +57,7 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, edita, onRe
     <article className="mx-auto max-w-[760px] px-5 py-6 md:px-10 md:py-9">
       <p className="text-[12.5px]" style={{ color: C.suave }}>{caminho.length ? caminho.map((n) => n.titulo).join(" › ") : "Sem lugar"}</p>
       <div className="mt-1 flex items-start gap-2">
-        <h2 className="min-w-0 flex-1 break-words text-[24px] font-semibold tracking-[-0.01em]" style={{ fontFamily: MONO, fontWeight: 500 }}>{a.nome}</h2>
+        <h2 className="min-w-0 flex-1 break-words text-[24px] font-semibold tracking-[-0.01em]" title={a.nome} style={{ fontWeight: 500 }}>{nomeDeExibicao(a.nome)}</h2>
         {edita && onRenomear && onApagar && (
           <div className="pt-1.5"><MenuArquivo nome={a.nome} onRenomear={onRenomear} onApagar={onApagar} destinos={destinos} atual={a.noId} onMover={onMover} /></div>
         )}

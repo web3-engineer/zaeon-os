@@ -168,10 +168,12 @@ O PR 1 (#920) já está em produção. Este PR fecha o card. Mexe na rota da Res
 
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
-| 14 | Num card de Estudo com um tema ("A fotossíntese produz oxigênio?"), clique em "⟵ Resposta certeira" e olhe o card | As etapas aparecem uma de cada vez: "planejando a busca", "buscando artigos", "lendo N artigos", "escrevendo a resposta". As feitas ganham ✓ | |
-| 15 | Espere terminar | Os cards de Confirmação entram como antes. O 1º tem no título a resposta ("Sim, …"); no corpo, "Conferido no artigo: …" e o trecho | |
-| 16 | Abra as fontes das confirmações | Artigos de revista vêm antes de apostila ou notas de aula | |
-| 17 | Se as etapas aparecerem todas de uma vez no fim | Anotar: é o proxy segurando a resposta (avisar o Martinez). O resultado final tem de estar certo mesmo assim | |
+| 14 | Num card de Estudo com um tema ("A fotossíntese produz oxigênio?"), clique em "⟵ Resposta certeira" e olhe o card | As etapas aparecem uma de cada vez: "planejando a busca", "buscando artigos", "lendo N artigos", "escrevendo a resposta". As feitas ganham ✓ | ✅ 06/12: uma de cada vez — planejando (1,2 s), buscando (1,7 s), lendo 4 artigos (2,8 s), escrevendo (13,0 s); terminou em 14,3 s |
+| 15 | Espere terminar | Os cards de Confirmação entram como antes. O 1º tem no título a resposta ("Sim, …"); no corpo, "Conferido no artigo: …" e o trecho | ✅ 06/12: "Sim, a fotossíntese produz oxigênio."; corpo "Conferido no artigo: A fotossíntese produz oxigênio como subproduto da oxidação da água." + o trecho. 2 confirmações, 2 especulações |
+| 16 | Abra as fontes das confirmações | Artigos de revista vêm antes de apostila ou notas de aula | ✅ 06/12: a fonte é artigo de revista (Revista de Ciência Elementar, 2013, com DOI e 41 citações); nenhuma apostila |
+| 17 | Se as etapas aparecerem todas de uma vez no fim | Anotar: é o proxy segurando a resposta (avisar o Martinez). O resultado final tem de estar certo mesmo assim | ✅ 06/12: não aconteceu — as etapas chegaram separadas (passo 14) |
+
+Testado em 06/12 na conta de teste da Giulia, no navegador do Claude, em 1440×900, pelo "Ver como board" (o board compartilhado agora abre como fórum, #925 do Martinez).
 
 ## Resultado dos testes (PR 2)
 

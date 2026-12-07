@@ -3,7 +3,8 @@ const m = vi.hoisted(() => ({ userId: "u1" as string | null, s: {} as Record<str
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
-vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
+// #926: o GET da lista lê o progresso da pessoa (User.progressoEstudos)
+vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({ user: { findUnique: async (a: any) => (a?.where?.id === m.userId ? (m as any).usuario ?? null : null) } }), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
 vi.mock("@/lib/estudo/virar", () => ({ virarEstudo: (...a: any[]) => m.s.virarEstudo(...a) }));
 vi.mock("@/lib/estudo/convites", () => Object.fromEntries(["criarConviteEstudo","responderConviteEstudo","removerMembro","conviteDoUsuario"].map((k) => [k, (...a: any[]) => m.c[k](...a)])));
 beforeEach(() => { m.userId = "u1"; m.s = {}; m.c = {}; process.env.ESTUDO_ARTEFATO = "1"; });
@@ -26,9 +27,16 @@ describe("/api/estudo", () => {
     expect((await POST(req("POST", {}))).status).toBe(401);
   });
   it("GET lista { estudos } do userId da sessão", async () => {
-    m.s.listarEstudos = vi.fn(async () => [{ id: "e1" }]);
-    expect(await (await GET(req("GET"))).json()).toEqual({ estudos: [{ id: "e1" }] });
+    m.s.listarEstudos = vi.fn(async () => [{ id: "e1", licaoIds: [] }]);
+    expect(await (await GET(req("GET"))).json()).toEqual({ estudos: [{ id: "e1", progresso: { licoes: 0, feitas: 0 } }] });
     expect(m.s.listarEstudos.mock.calls[0][1]).toBe("u1");
+  });
+  it("GET: cada estudo vem com o MEU progresso, e os ids das lições não saem (#926)", async () => {
+    m.s.listarEstudos = vi.fn(async () => [{ id: "e1", licaoIds: ["l1", "l2"] }, { id: "e2", licaoIds: ["x"] }]);
+    (m as any).usuario = { progressoEstudos: { e1: { feitas: ["l1", "apagada"], em: 50 } } };
+    const d = await (await GET(req("GET"))).json();
+    (m as any).usuario = null;
+    expect(d.estudos).toEqual([{ id: "e1", progresso: { licoes: 2, feitas: 1, em: 50, passo: 2 } }, { id: "e2", progresso: { licoes: 1, feitas: 0, passo: 1 } }]);
   });
   it("POST cria com o dono da sessão (arvore opcional = [])", async () => {
     m.s.criarEstudo = vi.fn(async () => ({ id: "e9", rev: 0 }));
