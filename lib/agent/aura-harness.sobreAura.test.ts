@@ -27,6 +27,8 @@ describe("o roteador vê a frase inteira quando a mensagem é continuação", ()
     const deps = buildHarnessDeps(ctx, { genJson: gen(), history: HISTORICO });
     await deps.classify("e buscar na internet?", ctx);
     expect(classifyMock.mock.calls[0]![0]).toBe("voce consegue ler documentos e buscar na internet?");
+    // e a rota fica registrada pro ChatTurn.rota (a revisão noturna lê dali)
+    expect(deps.rotaDoTurno?.()).toEqual({ intent: "sobre_a_aura", mode: "quick", via: undefined, textoRoteado: "voce consegue ler documentos e buscar na internet?" });
   });
 
   it("mensagem que se sustenta sozinha vai como está", async () => {

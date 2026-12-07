@@ -37,6 +37,20 @@ export type RouterResult = {
   mode: Mode;
   academicMode: AcademicMode;
   kind?: WorkKind;
+  /** quem decidiu (gravado no ChatTurn.rota — a revisão noturna precisa saber onde o roteamento errou) */
+  via?: "knn" | "modelo" | "heuristica";
+};
+
+/**
+ * O que fica gravado de cada turno (ChatTurn.rota): a intenção, quem decidiu e o TEXTO que o roteador viu (quando a
+ * continuação foi colada na pergunta anterior). Nunca guarda o voto inteiro: só o necessário pra revisar o roteamento.
+ */
+export type RotaDoTurno = {
+  intent: IntentId;
+  mode: Mode;
+  via?: RouterResult["via"] | "cache";
+  /** só quando difere da mensagem (lib/agent/continuacao) */
+  textoRoteado?: string;
 };
 
 // ───────────────────────────── léxico da heurística (PT) ─────────────────────────────
@@ -169,11 +183,8 @@ export function classifyHeuristic(objective: string, ctx: CtxRoteador): RouterRe
 
 // ───────────────────────────── caminho principal (Gemini Flash) ─────────────────────────────
 
-const SYSTEM = [
-  "Você é o ROTEADOR de intenção da Aura (assistente de estudos e pesquisa acadêmica).",
-  "Classifique o pedido do usuário em UMA intenção. Responda SOMENTE JSON válido:",
-  '{"intent":"<intenção>","kind":"<estudo|pesquisa|artigo|tcc|relatorio|aula|peca|null>"}',
-  `intenções válidas: ${INTENT_IDS.join(" | ")}.`,
+/** o que é cada intenção, do jeito que o roteador por modelo lê (a revisão noturna usa o mesmo texto) */
+export const INTENCOES_DESCRITAS: readonly string[] = [
   "- conversa: saudação / small talk, sem tarefa.",
   "- sobre_a_aura: pergunta sobre o que a PRÓPRIA Aura consegue fazer ou como usá-la ('você consegue ler PDF?', 'você busca na internet?', 'o que você faz?') — NÃO é pedido de tarefa sobre um tema ('busca na internet sobre X' é tarefa).",
   "- duvida_rapida: pergunta objetiva e curta.",
@@ -183,6 +194,14 @@ const SYSTEM = [
   "- pesquisar_fontes: pedir fontes / referências / bibliografia / papers.",
   "- revisar: pedir revisão / crítica / correção de algo do usuário.",
   "- buscar_livro: pedir um LIVRO específico — achar, link, PDF, baixar, onde ler ('me manda o pdf do livro X').",
+];
+
+const SYSTEM = [
+  "Você é o ROTEADOR de intenção da Aura (assistente de estudos e pesquisa acadêmica).",
+  "Classifique o pedido do usuário em UMA intenção. Responda SOMENTE JSON válido:",
+  '{"intent":"<intenção>","kind":"<estudo|pesquisa|artigo|tcc|relatorio|aula|peca|null>"}',
+  `intenções válidas: ${INTENT_IDS.join(" | ")}.`,
+  ...INTENCOES_DESCRITAS,
   '"kind" só quando intent="criar_trabalho"; senão null.',
 ].join("\n");
 
@@ -233,12 +252,12 @@ async function votoKnn(text: string): Promise<{ modo: "sombra" | "on"; voto: imp
 export async function classify(objective: string, ctx: CtxRoteador): Promise<RouterResult> {
   const fallback = classifyHeuristic(objective, ctx);
   const text = (objective || "").trim();
-  if (!text) return fallback;
+  if (!text) return { ...fallback, via: "heuristica" };
   // O ROTEADOR POR SIMILARIDADE (lib/agent/roteadorKnn): confiante → decide SEM o modelo; "sombra" → só registra.
   const knn = await votoKnn(text).catch(() => null);
   if (knn?.modo === "on" && knn.decide) {
     console.info(`[roteador-knn] on decidiu knn=${knn.voto.intent} c=${knn.voto.confianca.toFixed(2)} m=${knn.voto.margem.toFixed(2)}`);
-    return resultadoDe(knn.voto.intent, text, ctx, undefined);
+    return { ...resultadoDe(knn.voto.intent, text, ctx, undefined), via: "knn" };
   }
   try {
     // import tardio: mantém o router (e o teste da heurística) SEM carregar o Vertex/rede.
@@ -260,8 +279,8 @@ export async function classify(objective: string, ctx: CtxRoteador): Promise<Rou
       // só a CONCORDÂNCIA e as intenções (nunca o texto da pergunta) — pra medir em prod (sombra) e a fatia que ainda vai pro modelo (on)
       console.info(`[roteador-knn] ${knn.modo} ${knn.voto.intent === r.intent ? "=" : "≠"} knn=${knn.voto.intent} modelo=${r.intent} decidiria=${knn.decide ? "sim" : "nao"} c=${knn.voto.confianca.toFixed(2)} m=${knn.voto.margem.toFixed(2)}`);
     }
-    return r;
+    return { ...r, via: isIntentId(cand) ? "modelo" : "heuristica" };
   } catch {
-    return fallback; // rede/credencial/timeout → heurística (nunca derruba o laço)
+    return { ...fallback, via: "heuristica" }; // rede/credencial/timeout → heurística (nunca derruba o laço)
   }
 }

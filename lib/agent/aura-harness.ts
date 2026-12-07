@@ -23,6 +23,7 @@ import { getTool, runToolByName, toolsDoTurno, type ToolContext, type ApproveFn 
 import { cardapioDeCapacidades, respostaHonesta } from "@/lib/agent/capacidades";
 import { DIRETIVA_CAPACIDADE } from "@/lib/agent/perguntaDeCapacidade";
 import { textoParaRotear } from "@/lib/agent/continuacao";
+import type { RotaDoTurno } from "@/lib/agent/router";
 import { temUrl, urlsDoTexto } from "@/lib/agent/urls";
 import { ehUrlDeArquivo } from "@/lib/agent/toolsWeb";
 import { ehUrlDeVideo } from "@/lib/agent/video";
@@ -586,6 +587,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
   const medido = { total: 0 }; // C5: tokens REAIS somados neste turno (HarnessDeps.usoMedido)
   const genJson = opts.genJson ?? envelopeGenJson(opts, medido);
   const runTool = opts.runToolImpl ?? runToolByName;
+  let rota: RotaDoTurno | null = null;   // preenchida pelo classify (ChatTurn.rota)
   const retryDelay = opts.retryDelayMs ?? 400;
   /**
    * F7 · QUAL MODELO EM QUAL FASE. Era `opts.modelo || (opts.deepThink && heavy ? PRO : FLASH)`, e
@@ -678,15 +680,19 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
     async classify(objective, c) {
       // 07/12 · o roteador vê a FRASE INTEIRA: "e buscar na internet?" depois de "você consegue ler documentos?" é
       // roteada como "você consegue ler documentos e buscar na internet?" (lib/agent/continuacao). Só o roteamento.
-      let r = await classify(textoParaRotear(objective, opts.history), c);
+      const roteado = textoParaRotear(objective, opts.history);
+      let r = await classify(roteado, c);
       // P2: pedir_estudo só num turno de CANAL (onde a ferramenta existe); fora dele, conversa normal
       if (r.intent === "pedir_estudo" && !(c as ToolContext).canalId) r = { ...r, intent: "conversa", mode: INTENTS.conversa.mode };
       // `quick` PULA o plan() inteiro (trajectory.ts:244: draft direto). Com um link colado, o
       // caminho rápido jamais leria a página — "resume isso: <url>" tem 3 palavras e cairia em
       // `duvida_rapida`. Sobe um degrau SÓ quando a tool existe e há endereço público de verdade.
-      if (r.mode === "quick" && temUrl(objective) && passosDeUrl(objective).length > 0) return { ...r, mode: "elaborated" };
+      if (r.mode === "quick" && temUrl(objective) && passosDeUrl(objective).length > 0) r = { ...r, mode: "elaborated" };
+      rota = { intent: r.intent, mode: r.mode, via: r.via, ...(roteado !== objective ? { textoRoteado: roteado } : {}) };
       return r;
     },
+
+    rotaDoTurno: () => rota,
 
     async plan(st) {
       // FORA DO ESCOPO NÃO SE COLETA. Buscar na web sobre GTA VI pra depois dizer "isso não é meu

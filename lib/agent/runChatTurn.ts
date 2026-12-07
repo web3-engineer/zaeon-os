@@ -593,7 +593,8 @@ export async function runChatTurn(
     if (doCache) narrar(serializarModelo("Aura · resposta guardada"));
     else if (orq?.servidoPor) narrar(serializarModelo(orq.servidoPor));
     else if (quem) narrar(serializarModelo(nomeDoModeloServido(quem.modelo, quem.alvo)));
-    if (turnId) await saveDone(turnId, out, narrado);
+    const rota = doCache ? { intent: doCache.intent, mode: "quick" as const, via: "cache" as const } : deps.rotaDoTurno?.() ?? null;
+    if (turnId) await saveDone(turnId, out, narrado, rota as any);
     return out;
   } catch (e: any) {
     // O erro CRU vai pro banco (diagnóstico); quem mostra ao aluno passa por messageForError.

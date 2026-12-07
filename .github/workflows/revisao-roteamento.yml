@@ -1,0 +1,70 @@
+name: Revisão noturna do roteamento
+
+# lib/agent/revisaoNoturna: amostra turnos de prod das últimas 24 h, propõe outra intenção onde o roteador pode ter
+# errado, roda as duas offline, um juiz cego compara nas duas ordens e, onde a outra venceu, sai um EXEMPLO
+# PARAFRASEADO pro kNN. Este workflow dispara, espera e — se houver proposta — abre um PR com o
+# lib/agent/roteadorKnn.aprendidos.json. Nada entra sem alguém aprovar o PR.
+# Precisa: vars.REVISAO_ROTEAMENTO=1 (o deploy grava no .env) e o secret REVISAO_CRON_SECRET ou OCTA_CRON_SECRET.
+on:
+  schedule:
+    - cron: "30 6 * * *"   # 03h30 de Brasília, antes das evals do Octa
+  workflow_dispatch:
+
+concurrency:
+  group: revisao-roteamento
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disparar e esperar a revisão
+        id: rodar
+        env:
+          SEGREDO: ${{ secrets.REVISAO_CRON_SECRET || secrets.OCTA_CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://zaeon.com.br' }}
+        run: |
+          if [ -z "$SEGREDO" ]; then echo "::warning::sem REVISAO_CRON_SECRET/OCTA_CRON_SECRET — nada a fazer."; exit 0; fi
+          URL="${APP_URL%/}/api/agent/revisao-roteamento"
+          code=$(curl -sS -o start.json -w '%{http_code}' --max-time 60 -X POST -H "Authorization: Bearer $SEGREDO" "$URL")
+          if [ "$code" = "404" ]; then echo "::notice::revisão desligada (REVISAO_ROTEAMENTO≠1)."; exit 0; fi
+          [ "$code" = "200" ] || { cat start.json; echo "::error::POST respondeu $code"; exit 1; }
+          id=$(jq -r .id start.json); echo "rodada $id"
+          for i in $(seq 1 65); do
+            sleep 60
+            curl -sS --max-time 30 -H "Authorization: Bearer $SEGREDO" "$URL?id=$id" -o estado.json || continue
+            st=$(jq -r .status estado.json); echo "[$i] $st"
+            case "$st" in pronta|erro|abandonada) break;; esac
+          done
+          echo "## Revisão do roteamento ($(jq -r .status estado.json))" >> "$GITHUB_STEP_SUMMARY"
+          jq '.resumo' estado.json | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$(jq -r .status estado.json)" = "pronta" ] || { echo "::warning::rodada terminou $(jq -r .status estado.json): $(jq -r .erro estado.json)"; exit 0; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Abrir PR com os exemplos propostos
+        if: steps.rodar.outputs.id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          data=$(date -u +%F)
+          n=$(node scripts/revisao-roteamento/aplicar-propostas.mjs estado.json lib/agent/roteadorKnn.aprendidos.json "$data")
+          if [ "$n" = "0" ]; then echo "nenhuma proposta nova — nada a abrir."; exit 0; fi
+          ramo="revisao-roteamento/$data"
+          git config user.name "revisao-roteamento[bot]"; git config user.email "revisao-roteamento@users.noreply.github.com"
+          git checkout -b "$ramo"
+          git add lib/agent/roteadorKnn.aprendidos.json
+          git commit -m "chore(roteador): $n exemplo(s) propostos pela revisão noturna de $data"
+          git push -u origin "$ramo"
+          {
+            echo "A revisão noturna do roteamento (lib/agent/revisaoNoturna) achou turnos em que **outra intenção respondeu melhor** — o mesmo turno rodou de novo com as duas intenções e um juiz cego escolheu a proposta nas duas ordens."
+            echo; echo "Cada linha nova em \`lib/agent/roteadorKnn.aprendidos.json\` é uma frase **parafraseada** (nunca o texto de quem perguntou). Confira se ela não identifica ninguém e se a intenção faz sentido; apague as que não quiser."
+            echo; echo "### Resumo da noite"; echo '```json'; jq '.resumo' estado.json; echo '```'
+            echo; echo "### Propostas"; jq -r '.propostas[] | "- `\(.intent)` · \(.exemplo) — _\(.cue)_ (confiança \(.confianca))"' estado.json
+            echo; echo "PR aberto por workflow: o CI não dispara sozinho em PRs do GITHUB_TOKEN — rode os checks à mão se precisar."
+          } > corpo.md
+          gh pr create --base main --head "$ramo" --title "Roteador: $n exemplo(s) da revisão noturna ($data)" --body-file corpo.md
