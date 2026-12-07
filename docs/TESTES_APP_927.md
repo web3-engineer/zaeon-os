@@ -1,0 +1,57 @@
+# Testes — #927: tela branca depois de um deploy
+
+Quem estava com a Zaeon aberta durante um deploy e abria uma tela nova via a tela branca "Application error: a client-side exception has occurred". No console aparecia `ChunkLoadError: Loading chunk 60908 failed`.
+
+## Por que o #756 não pegava
+
+- O #756 já tinha o `AvisoVersaoNova`, que recarrega a página quando falta um pedaço do site. Mas ele só ouve erros **soltos na janela** (`window.onerror` e promessas sem `catch`).
+- O `ChunkLoadError` do #927 acontece enquanto o React **desenha** a tela. O React segura esse erro na fronteira de erro e ele nunca chega à janela.
+- O app não tinha fronteira de erro própria (`app/error.tsx`). Por isso o Next mostrava a tela padrão dele, branca e em inglês.
+
+## O que muda
+
+1. **`app/error.tsx` (novo):** pega o erro de uma tela. A navbar continua.
+2. **`app/global-error.tsx` (novo):** pega o erro do próprio layout.
+3. **`components/sistema/TelaDeErro.tsx` (novo), usada pelos dois:**
+   - Pedaço que sumiu → recarrega **sozinha, uma vez**, e mostra "Atualizando a Zaeon…".
+   - Se o erro voltar em menos de 1 minuto → nada de laço: aparece "Saiu uma versão nova da Zaeon" com o botão **Atualizar**.
+   - Outro erro → "Algo deu errado nesta tela", com **Tentar de novo** e **Atualizar a página**.
+   - O estilo é inline e igual ao aviso "demorando" do service worker. Assim a tela continua bonita mesmo se o pedaço que sumiu for o CSS.
+4. **`lib/ui/versaoNova.ts`:** a regra "recarrega no máximo 1× por minuto" virou uma função (`recarregarSeForChunk`). O `AvisoVersaoNova` e a `TelaDeErro` usam a mesma regra e a mesma chave, então os dois juntos também não entram em laço.
+
+### E o service worker?
+
+- O `public/sw.js` **já busca a página nova primeiro** (network-first) e só usa a cópia guardada sem internet. Ele não entrega HTML velho.
+- O problema era a aba já aberta pedir pedaços da versão antiga. Isso se resolve recarregando a página, que é o que a correção faz.
+- Por isso o `sw.js` não mudou.
+
+## Para o Martinez (`@web3-engineer`)
+
+- Os dois arquivos novos ficam na raiz do `app/` e valem para o app inteiro. O `app/layout.tsx` **não** mudou.
+- Nada de cota, provedor, rota de API ou schema.
+- Do card, só para avisar: enquanto a página carrega, o menu mostra as chaves da tradução ("SITENAV.DOCS"…) antes dos nomes. Isso é da navbar e não mexi.
+
+## Testes automáticos
+
+- `lib/ui/versaoNova.test.ts`: recarrega e guarda a hora; o erro voltando em menos de 1 min não recarrega de novo; outro erro não recarrega; sem storage não quebra.
+- `components/sistema/TelaDeErro.test.tsx`:
+  - pedaço que sumiu → recarrega 1× e mostra "Atualizando";
+  - o erro voltou → "Saiu uma versão nova" + Atualizar;
+  - outro erro (pelo `app/error.tsx`) → aviso em português com Tentar de novo e Atualizar a página;
+  - nada do texto em inglês.
+- `components/sistema/AvisoVersaoNova.test.tsx` (#756) continua passando com a função nova.
+- `npx tsc --noEmit` limpo.
+
+## Como testar em produção
+
+1. Abra a Zaeon numa aba e deixe aberta, sem recarregar.
+2. Espere um deploy entrar (qualquer merge na `main`).
+3. Sem recarregar, abra uma tela que ainda não tinha aberto (por exemplo, Estudos antigos → Abrir board compartilhado, ou o fórum).
+4. **Esperado:** aparece rapidinho "Atualizando a Zaeon…" e a tela abre na versão nova. Nada de tela branca em inglês.
+5. No console pode aparecer o `ChunkLoadError` uma vez. É esperado: foi ele que disparou a recarga.
+
+> Este PR só pode ser testado de verdade no deploy **seguinte** ao dele: a correção precisa já estar na aba aberta quando entrar a versão nova.
+
+## Resultado dos testes
+
+_(preencher depois do deploy seguinte)_
