@@ -45,6 +45,18 @@ describe("#927 · TelaDeErro", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("outro erro fica registrado no console (para investigar); o de deploy não", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const e = Object.assign(new TypeError("x is undefined"), { digest: "abc123" });
+    render(<TelaDeErro error={e} />);
+    expect(log).toHaveBeenCalledWith("[TelaDeErro]", "abc123", e);
+    log.mockClear();
+    cleanup();
+    render(<TelaDeErro error={chunk()} />);
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it("nada de texto em inglês da tela branca", () => {
     const { container } = render(<TelaDeErro error={new Error("boom")} />);
     expect(container.textContent).not.toMatch(/Application error|client-side exception/i);

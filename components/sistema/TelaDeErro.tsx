@@ -33,7 +33,10 @@ export function TelaDeErro({ error, reset }: { error: unknown; reset?: () => voi
   useEffect(() => {
     let storage: Storage | null = null;
     try { storage = window.sessionStorage; } catch { /* sem storage */ }
-    setEstado(recarregarSeForChunk(error, { storage, recarregar: () => window.location.reload() }));
+    const r = recarregarSeForChunk(error, { storage, recarregar: () => window.location.reload() });
+    // erro que NÃO é de deploy: fica no console (com o digest do Next, quando vem do servidor) para dar para investigar
+    if (r === "nao_e_chunk") console.error("[TelaDeErro]", (error as { digest?: string } | null)?.digest ?? "", error);
+    setEstado(r);
   }, [error]);
 
   const atualizar = () => window.location.reload();

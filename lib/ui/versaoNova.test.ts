@@ -71,10 +71,25 @@ describe("#927 · recarregarSeForChunk (também nas telas de erro do app)", () =
     expect(n).toBe(0);
   });
 
-  it("sem storage (aba anônima travada): recarrega mesmo assim, sem quebrar", () => {
+  it("sem storage, ou ele falha ao ler/gravar: NÃO recarrega sozinha (sem memória viraria laço) e mostra o Atualizar", () => {
     let n = 0;
+    const r = () => { n++; };
     const quebrado = { getItem: () => { throw new Error("bloqueado"); }, setItem: () => { throw new Error("bloqueado"); } };
-    expect(recarregarSeForChunk(chunk, { storage: quebrado, recarregar: () => { n++; } })).toBe("recarregou");
+    const naoGrava = { getItem: () => null, setItem: () => {} };
+    const soLe = { getItem: () => null, setItem: () => { throw new Error("cheio"); } };
+    expect(recarregarSeForChunk(chunk, { storage: null, recarregar: r })).toBe("ja_recarregou");
+    expect(recarregarSeForChunk(chunk, { recarregar: r })).toBe("ja_recarregou");
+    expect(recarregarSeForChunk(chunk, { storage: quebrado, recarregar: r })).toBe("ja_recarregou");
+    expect(recarregarSeForChunk(chunk, { storage: naoGrava, recarregar: r })).toBe("ja_recarregou");
+    expect(recarregarSeForChunk(chunk, { storage: soLe, recarregar: r })).toBe("ja_recarregou");
+    expect(n).toBe(0);
+  });
+
+  it("hora guardada no futuro (relógio voltou) não trava a recarga", () => {
+    const storage = memoria(); let n = 0;
+    storage.setItem(CHAVE_RECARGA, String(1_000_000));
+    expect(recarregarSeForChunk(chunk, { agora: 5_000, storage, recarregar: () => { n++; } })).toBe("recarregou");
     expect(n).toBe(1);
+    expect(podeRecarregar(5_000, 1_000_000)).toBe(true);
   });
 });

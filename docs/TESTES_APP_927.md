@@ -46,6 +46,14 @@ Quem estava com a Zaeon aberta durante um deploy e abria uma tela nova via a tel
   - Os 25 que falham são os mesmos de antes deste PR, sempre no Windows: `lib/agent/*` (compose, rea-agent, navegador, skills), `agentic-skill/runner`, `agents/noether`, `chat/figuras` e `chat/geometria`, `estudos/vitrine*`, `desbloqueioEstudo` e `moduloDoItem`, `flags/*`, `forja`, `leitor`, `octa/*`, `pentest`, `studio/storage` e `whatsapp`.
   - Nenhum deles é de `app/error`, `app/global-error`, `TelaDeErro` ou `versaoNova`.
 
+## Ajustes da revisão (Sourcery no #929)
+
+- **Sem laço sem memória:** se o navegador não deixa ler ou gravar a hora da recarga (sessionStorage bloqueado ou cheio), a página **não** recarrega sozinha e mostra direto "Saiu uma versão nova" com Atualizar. Antes, um erro que voltasse depois da recarga viraria laço infinito.
+- **Relógio que voltou:** uma hora guardada no futuro não trava mais a recarga.
+- **Erro que não é de deploy** fica no console (`[TelaDeErro]`, com o `digest` do Next) para dar para investigar. Não existe canal de diagnóstico no app, e criar um seria rota nova, área do Martinez.
+- **Não mudou:** o Sourcery disse que a recarga perde edições do board ainda na fila. Mas, quando a tela de erro aparece, o board já saiu da tela e as edições já se perderam, com ou sem recarga.
+- Testes: +3 (sem storage, relógio no futuro, console). Suíte inteira de novo: 9.520 passam, as mesmas 25 falhas conhecidas do Windows e nenhuma nova.
+
 ## Como testar em produção
 
 1. Abra a Zaeon numa aba e deixe aberta, sem recarregar.
