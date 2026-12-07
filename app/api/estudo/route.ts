@@ -3,13 +3,19 @@ import { ErroArvore } from "@/lib/estudo/arvore";
 import { criarEstudo, listarEstudos, prismaDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido } from "@/lib/estudo/rota";
 import { virarEstudo, type VirarDb } from "@/lib/estudo/virar";
+import { resumoDoEstudo } from "@/lib/estudo/progressoAluno";
+import { lerMapa, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const a = await entrarNoEstudo(req, "lista"); if ("response" in a) return a.response;
-  const estudos = await listarEstudos(await prismaDb(), a.userId);
+  const db = await prismaDb();
+  const [lista, mapa] = await Promise.all([listarEstudos(db, a.userId), lerMapa(db as unknown as ProgressoDb, a.userId)]);
+  // #926: cada estudo com o progresso da pessoa ("2 de 4" e quando mexeu, para o "Continuar de onde parou");
+  // os ids das lições ficam aqui
+  const estudos = lista.map(({ licaoIds, ...e }) => ({ ...e, progresso: resumoDoEstudo(licaoIds, mapa[e.id]) }));
   return NextResponse.json({ estudos });
 }
 

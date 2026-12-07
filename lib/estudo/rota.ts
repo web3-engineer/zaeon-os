@@ -22,12 +22,22 @@ export async function entrarNoEstudoCurso(req: Request, balde: string, limite: "
   return entrarNoEstudo(req, balde, limite);
 }
 
+/** CSRF: um POST de navegador traz `Origin`; tem que ser o nosso host (o que o Caddy repassa em x-forwarded-host).
+ *  Igual ao de /api/estudos/pedidos/[slug]/apoiar. Sem Origin = não é navegador; o cookie SameSite barra o resto. */
+export function mesmaOrigem(req: Request): boolean {
+  const origem = req.headers.get("origin");
+  if (!origem) return true;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? new URL(req.url).host;
+  try { return new URL(origem).host === host; } catch { return false; }
+}
+
 /** motivos do repositório → HTTP (sem_permissao só chega aqui quando a pessoa TEM papel; estranho é nao_existe) */
 export function falhaEstudo(motivo: string, extra?: object): Response {
   switch (motivo) {
     case "nao_existe": case "not_found": return naoExiste();
     case "sem_permissao": case "forbidden": return semPermissao();
     case "conflito": case "conflict": return J("Conflito", 409, extra);
+    case "falha": return J("Falhou", 503);
     default: return invalido(); // invalida / no_invalido / invalid
   }
 }

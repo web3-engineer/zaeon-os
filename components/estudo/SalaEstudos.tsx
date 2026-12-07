@@ -28,8 +28,11 @@ import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
 import ListaColetivos from "@/components/coletivo/ListaColetivos";
 import { C, CSS, LETRA } from "./estilo";
+import { escolherContinuar, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
-type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string };
+type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string;
+  /** #926: o MEU progresso neste estudo (lições feitas de quantas) */
+  progresso?: ResumoProgresso };
 /** `em`: quando chegou (a hora do reenvio, se houve) — #917 */
 type Convite = { id: string; estudoId: string; papel: string; titulo: string; deNome: string; em?: string | null };
 
@@ -40,7 +43,7 @@ type Vista = "arquivos" | "blueprint" | "doc";
 
 const JSON_H = { "Content-Type": "application/json" };
 export const VAZIO = 'Nenhum estudo ainda. Peça no chat: "cria um estudo de …"';
-const SEM_BLUEPRINT = "Esta conversa ainda não tem blueprint.";
+const SEM_BLUEPRINT = "Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.";
 
 async function lerJson<T>(url: string): Promise<T | null> {
   const r = await fetch(url, { cache: "no-store" }).catch(() => null);
@@ -183,7 +186,7 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   );
   const centro = vista === "doc" && doc ? (
     <div className="h-full bg-white dark:bg-[#070b14]"><DocumentoArtefato key={doc.artifactId} doc={doc} /></div>
-  ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} /> : undefined;
+  ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} onVoltar={() => setVista("arquivos")} /> : undefined;
 
   return (
     <div className="flex h-full flex-col" onClickCapture={marcarClique}>
@@ -219,7 +222,7 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
 }
 
 /** a prancha do blueprint da conversa aberta na sala (só ver: editar é na Sala de hoje, em Estudos antigos) */
-function BlueprintDaConversa({ scopeId }: { scopeId: string | null }) {
+function BlueprintDaConversa({ scopeId, onVoltar }: { scopeId: string | null; onVoltar: () => void }) {
   const [lido, setLido] = useState<{ scopeId: string; bp: BlueprintCliente | null } | null>(null);
   useEffect(() => {
     if (!scopeId) return;
@@ -230,7 +233,11 @@ function BlueprintDaConversa({ scopeId }: { scopeId: string | null }) {
   }, [scopeId]);
   const vazio = (texto: string, status = false) => (
     <div className="grid h-full place-items-center p-8 text-center">
-      <p role={status ? "status" : undefined} className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave, fontFamily: LETRA }}>{texto}</p>
+      <div style={{ fontFamily: LETRA }}>
+        <p role={status ? "status" : undefined} className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>{texto}</p>
+        {/* #926: um caminho de volta, em vez de deixar a pessoa presa numa tela vazia */}
+        {!status && <button type="button" onClick={onVoltar} className="z-foco z-alvo mt-4 rounded-[3px] border px-3 py-1.5 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>Voltar aos arquivos</button>}
+      </div>
     </div>
   );
   if (!scopeId) return vazio(SEM_BLUEPRINT);
@@ -262,6 +269,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
   const tinta = naSidebar ? "rgba(255,255,255,.75)" : C.tinta;
   const suave = naSidebar ? "rgba(255,255,255,.45)" : C.suave;
   const grupos = estudos ? agruparPorDia(estudos, (e) => Date.parse(e.updatedAt)) : [];
+  // #926: "Continuar de onde parou" — só na lista grande, e só com um estudo começado e não terminado
+  const continuar = !naSidebar && estudos ? escolherContinuar(estudos) : null;
   return (
     <div className={naSidebar ? "pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
       {convites.length > 0 && (
@@ -285,7 +294,20 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </section>
       )}
 
-      <button type="button" onClick={onNovo} disabled={ocupado} className="z-foco mb-2 flex items-center gap-1.5 rounded-[3px] px-2 py-1.5 text-[13px] font-semibold disabled:opacity-40" style={{ color: naSidebar ? tinta : C.traco }}>
+      {continuar?.progresso && (
+        <section role="region" aria-label="Continuar de onde parou" className="mb-4 rounded-[6px] border p-4" style={{ borderColor: "rgba(255,211,107,.35)", background: "rgba(255,211,107,.06)" }}>
+          <p className="text-[12px] font-semibold" style={{ color: C.ambar }}>Continuar de onde parou</p>
+          <p className="mt-1 truncate text-[15px] font-semibold">{continuar.titulo}</p>
+          <div className="mt-2 flex items-center gap-2.5">
+            <Barra p={continuar.progresso} largura={120} />
+            <span className="text-[12.5px]" style={{ color: suave }}>Passo {continuar.progresso.passo ?? continuar.progresso.feitas + 1} de {continuar.progresso.licoes}</span>
+          </div>
+          <button type="button" onClick={() => onAbrir(continuar.id)} className="z-foco z-alvo mt-3 rounded-[3px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Continuar →</button>
+        </section>
+      )}
+
+      {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto */}
+      <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "mb-2 px-2 py-1.5" : "mb-3 px-3 py-1.5"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.fundo }}>
         <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
       </button>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}
@@ -307,18 +329,27 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
             return (
               <button
                 key={e.id} type="button" onClick={sel ? undefined : () => onAbrir(e.id)} aria-current={sel ? "true" : undefined}
-                className="z-foco flex w-full items-baseline gap-2 rounded-[10px] px-2 py-1.5 text-left text-[13px]"
+                className="z-foco flex w-full flex-col gap-1 rounded-[10px] px-2 py-1.5 text-left text-[13px]"
                 style={{ color: sel ? C.ambar : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
               >
-                <span className="min-w-0 flex-1 truncate">{e.titulo}</span>
-                {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="shrink-0 text-[12px]" style={{ color: suave }}>de {e.donoNome}</span>}
+                <span className="w-full truncate">{e.titulo}</span>
+                {/* #926: na lista grande, a 2ª linha diz onde a pessoa está (e de quem é o estudo) */}
+                {!naSidebar && (
+                  <span className="flex w-full min-w-0 items-center gap-2 text-[12px]" style={{ color: suave }}>
+                    {e.progresso && e.progresso.licoes > 0 && <Barra p={e.progresso} largura={56} />}
+                    <span className="shrink-0">{e.progresso ? rotuloProgresso(e.progresso) : ""}</span>
+                    {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="min-w-0 truncate">· com {e.donoNome}</span>}
+                  </span>
+                )}
+                {naSidebar && e.donoNome && e.ownerId && e.papel !== "dono" && <span className="truncate text-[12px]" style={{ color: suave }}>de {e.donoNome}</span>}
               </button>
             );
           })}
         </div>
       ))}
 
-      <ListaColetivos naSidebar={naSidebar} cores={{ tinta, suave, destaque: naSidebar ? tinta : C.traco, erro: C.coral }} />
+      {/* #926: os coletivos ficam discretos, para não competir com o "Novo estudo" */}
+      <ListaColetivos naSidebar={naSidebar} cores={{ tinta, suave, destaque: suave, erro: C.coral }} />
 
       {temAntigos && (
         <button type="button" onClick={onAntigos} className="z-foco mt-2 flex w-full items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-left text-[12.5px]" style={{ color: suave }}>
@@ -326,5 +357,15 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </button>
       )}
     </div>
+  );
+}
+
+/** a barrinha do progresso (verde = lições feitas) */
+function Barra({ p, largura }: { p: ResumoProgresso; largura: number }) {
+  const pct = p.licoes ? Math.min(100, Math.round((p.feitas / p.licoes) * 100)) : 0;
+  return (
+    <span aria-hidden className="relative inline-block h-[5px] shrink-0 rounded-[1px]" style={{ width: largura, background: "rgba(127,224,255,.16)" }}>
+      <span className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${pct}%`, background: C.verde }} />
+    </span>
   );
 }

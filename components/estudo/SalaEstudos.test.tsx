@@ -82,7 +82,7 @@ describe("SalaEstudos — a lista", () => {
     servidor();
     render(<SalaEstudos />);
     expect(await screen.findByRole("button", { name: /Cálculo I/ })).toBeTruthy();
-    expect(screen.getByText("de Ana")).toBeTruthy();
+    expect(screen.getByText(/com Ana/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Anatomia/ }));
     expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
     // e volta pra lista
@@ -212,7 +212,7 @@ describe("SalaEstudos — dentro do estudo", () => {
     const chamadas = servidor({ blueprint: { id: "bp1", scopeId: "conv1", doc: {}, rev: 1, papel: "dono", updatedAt: HOJE, compartilhado: 0 } });
     await abrir();
     fireEvent.click(screen.getByRole("tab", { name: "Blueprint" }));
-    expect(screen.getByText("Esta conversa ainda não tem blueprint.")).toBeTruthy();
+    expect(screen.getByText("Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
     expect((await screen.findByTestId("prancha")).textContent).toBe("bp1");
     expect(chamadas.some((c) => c.url === "/api/blueprint?scopeId=conv1")).toBe(true);
@@ -225,7 +225,10 @@ describe("SalaEstudos — dentro do estudo", () => {
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
     fireEvent.click(screen.getByRole("tab", { name: "Blueprint" }));
-    expect(await screen.findByText("Esta conversa ainda não tem blueprint.")).toBeTruthy();
+    expect(await screen.findByText("Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.")).toBeTruthy();
+    // #926: a tela vazia tem caminho de volta
+    fireEvent.click(screen.getByRole("button", { name: "Voltar aos arquivos" }));
+    expect(screen.getByTestId("centro").textContent).toBe("arquivos");
   });
 
   it("com a sidebar principal: a lista dos estudos vai pra ela, com os convites e Estudos antigos", async () => {
@@ -283,5 +286,38 @@ describe("SalaEstudos — erros com um estudo aberto (a lista mora na sidebar)",
     expect((await screen.findByRole("alert")).textContent).toContain("Não consegui criar o estudo agora. Tente de novo.");
     fireEvent.click(screen.getByRole("button", { name: /Anatomia/ }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("SalaEstudos — #926: Continuar de onde parou", () => {
+  const COM_PROGRESSO = [
+    { ...ESTUDOS[0], progresso: { licoes: 4, feitas: 1, em: 100 } },
+    { ...ESTUDOS[1], progresso: { licoes: 3, feitas: 3, em: 999 } },
+    { id: "e3", titulo: "Física", ownerId: "eu", papel: "dono", updatedAt: HOJE, progresso: { licoes: 0, feitas: 0 } },
+  ];
+
+  it("mostra o estudo começado e não terminado, com o passo, e Continuar abre ele", async () => {
+    servidor({ estudos: COM_PROGRESSO });
+    render(<SalaEstudos />);
+    const card = await screen.findByRole("region", { name: "Continuar de onde parou" });
+    expect(within(card).getByText("Anatomia")).toBeTruthy();
+    expect(within(card).getByText("Passo 2 de 4")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Continuar →" }));
+    expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
+  });
+
+  it("cada linha diz onde a pessoa está", async () => {
+    servidor({ estudos: COM_PROGRESSO });
+    render(<SalaEstudos />);
+    expect(await screen.findByText("1 de 4")).toBeTruthy();
+    expect(screen.getByText("concluído")).toBeTruthy();
+    expect(screen.getByText("sem lições ainda")).toBeTruthy();
+  });
+
+  it("sem nada começado, não há cartão de continuar", async () => {
+    servidor();
+    render(<SalaEstudos />);
+    await screen.findByRole("button", { name: /Anatomia/ });
+    expect(screen.queryByRole("region", { name: "Continuar de onde parou" })).toBeNull();
   });
 });
