@@ -40,6 +40,11 @@ export const CSS = `
   .z-icone { min-width: 40px; min-height: 40px; }
   .z-sala .text-\\[12px\\], .z-sala .text-\\[12\\.5px\\] { font-size: 13px; }
 }
+/* #930: barra de rolagem fina, na cor da Zaeon (no lugar da cinza do Windows) — dentro da sala e da lista */
+.z-sala, .z-sala *, .z-rolagem, .z-rolagem * { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.35) transparent; }
+.z-sala ::-webkit-scrollbar, .z-rolagem ::-webkit-scrollbar, .z-rolagem::-webkit-scrollbar { width: 8px; height: 8px; }
+.z-sala ::-webkit-scrollbar-thumb, .z-rolagem ::-webkit-scrollbar-thumb, .z-rolagem::-webkit-scrollbar-thumb { background: rgba(127,224,255,.3); border-radius: 4px; }
+.z-sala ::-webkit-scrollbar-track, .z-rolagem ::-webkit-scrollbar-track, .z-rolagem::-webkit-scrollbar-track { background: transparent; }
 /* arrastar só existe com mouse: no toque, a dica de arrastar some (mover é pelo menu do arquivo) */
 @media (hover: none) { .z-so-mouse { display: none; } }
 @media (prefers-reduced-motion: no-preference) {

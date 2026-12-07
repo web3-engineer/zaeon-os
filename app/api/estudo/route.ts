@@ -14,8 +14,8 @@ export async function GET(req: Request) {
   const db = await prismaDb();
   const [lista, mapa] = await Promise.all([listarEstudos(db, a.userId), lerMapa(db as unknown as ProgressoDb, a.userId)]);
   // #926: cada estudo com o progresso da pessoa ("2 de 4" e quando mexeu, para o "Continuar de onde parou");
-  // os ids das lições ficam aqui
-  const estudos = lista.map(({ licaoIds, ...e }) => ({ ...e, progresso: resumoDoEstudo(licaoIds, mapa[e.id]) }));
+  // os ids e os nomes das lições ficam aqui (#930: sai só o nome da lição de agora, no `passoNome`)
+  const estudos = lista.map(({ licaoIds, licaoTitulos, ...e }) => ({ ...e, progresso: resumoDoEstudo(licaoIds, mapa[e.id], licaoTitulos) }));
   return NextResponse.json({ estudos });
 }
 

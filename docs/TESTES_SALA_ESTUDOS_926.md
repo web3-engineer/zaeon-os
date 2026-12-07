@@ -109,4 +109,27 @@ Use a conta de teste. Faça os passos no computador e depois no celular (375).
 
 ## Resultado dos testes
 
-_(preencher depois do deploy)_
+Produção, 07/12, com a conta de teste, depois do deploy do #928 e do #912. Testei no computador (1366 × 768) e no celular (375 × 812).
+
+| # | Passo | Resultado |
+|---|---|---|
+| 1 | Lista: "+ Novo estudo" em âmbar e a 2ª linha de progresso ("não começou", "sem lições ainda · com GIULIA") | ✅ |
+| 2 | Estudo aberto: "0 de 2 passos", ▮ na 1ª lição e "Passo 1.1 · Fase clara" | ✅ |
+| 3 | "Concluí este passo ✓": ✓ na lição, "1 de 2" e vai para a 1.2 com "Boa! Próximo: 1.2 Fase escura" | ✅ |
+| 4 | Recarregar: o progresso continua (está na conta) | ✅ |
+| 5 | "Continuar de onde parou" com "Passo 2 de 2", e "Continuar →" abre na 1.2 | ✅ |
+| 6 | "Desmarcar" volta a "0 de 2" e ao ▮ (o servidor guardou 0, conferido no `/api/estudo`) | ✅ |
+| 7 | Estudo vazio: "Crie a 1ª lição para começar", sem "não existe mais"; "Criar a 1ª lição" cria o Módulo 1 e escolhe a lição | ⚠️ ver defeito A |
+| 8 | "resumo.md" aparece como "Resumo" na árvore, na aba e no título | ✅ |
+| 9 | Exemplo da caixa: "Ex.: faz um resumo de Fase clara" e depois "… de Fase escura" | ✅ |
+| 10 | Blueprint vazio: texto novo e "Voltar aos arquivos" | ✅ |
+| 11 | 1366 com a conversa cheia: a caixa de escrever continua visível | ✅ |
+| 12 | Celular: "Lições ▾" abre a gaveta; sem "Abrir a conversa" no meio | ✅ (cabeçalho: ver defeito B) |
+
+### Defeitos achados (anotados, ainda sem correção)
+
+- **A. A lição nova fica escondida.** Depois de "Criar a 1ª lição", o "Módulo 1" continua **fechado** na árvore. A lição "Introdução" só aparece na barra do passo e na conversa, e a pessoa precisa abrir o módulo para vê-la.
+- **B. Celular: o título some.** Na 1ª linha do cabeçalho ficaram "Lições", o título e a barra com "0 de 2 passos". O título encolheu para cerca de 57 px ("Bioi…"), e o menu "…" caiu para a 2ª linha. O combinado era: título e menu na 1ª linha, progresso e botões na 2ª.
+- **C. A lista mostra o número velho por um instante.** Ao voltar do estudo para a lista, aparecem por um momento os números antigos (o "Continuar" com "Passo 2 de 2" depois de desmarcar) antes de atualizar sozinha. O servidor já estava certo.
+
+Prints (locais, não vão para o repositório): `prints-teste-926/`.

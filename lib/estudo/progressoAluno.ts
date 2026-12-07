@@ -11,7 +11,9 @@ import type { NoEstudo } from "./tipos";
 export type ProgressoDeUm = { feitas: string[]; em: number };
 export type MapaProgresso = Record<string, ProgressoDeUm>;
 /** o que a lista e a sala mostram de um estudo */
-export type ResumoProgresso = { licoes: number; feitas: number; em?: number; passo?: number };
+export type ResumoProgresso = { licoes: number; feitas: number; em?: number; passo?: number;
+  /** #930: o nome da lição do `passo` ("Fase escura"), para o "Continuar" e o "Pronto para começar" da lista */
+  passoNome?: string };
 export type LicaoNumerada = { no: NoEstudo; numero: string };
 
 /** tetos: a conta não cresce sem fim (os estudos mexidos há mais tempo saem primeiro) */
@@ -72,11 +74,12 @@ export function progressoNaArvore(arvore: NoEstudo[], feitas: readonly string[])
 
 /** o resumo de um estudo da lista, a partir das lições dele (na ordem da árvore) e do mapa da pessoa.
  *  `passo` = o número da 1ª lição que falta (é onde a sala abre), não "feitas + 1": dá para fazer fora de ordem */
-export function resumoDoEstudo(licaoIds: readonly string[], p?: ProgressoDeUm): ResumoProgresso {
+export function resumoDoEstudo(licaoIds: readonly string[], p?: ProgressoDeUm, titulos?: readonly string[]): ResumoProgresso {
   const ids = new Set(licaoIds), f = new Set(p?.feitas ?? []);
   const feitas = [...f].filter((x) => ids.has(x)).length;
   const i = licaoIds.findIndex((x) => !f.has(x));
-  return { licoes: ids.size, feitas, ...(p?.em ? { em: p.em } : {}), ...(i >= 0 ? { passo: i + 1 } : {}) };
+  const nome = i >= 0 ? titulos?.[i]?.trim().slice(0, 80) : undefined;
+  return { licoes: ids.size, feitas, ...(p?.em ? { em: p.em } : {}), ...(i >= 0 ? { passo: i + 1 } : {}), ...(nome ? { passoNome: nome } : {}) };
 }
 
 /** a frase da lista: "sem lições ainda" · "não começou" · "2 de 4" · "concluído" */
@@ -96,6 +99,18 @@ export function escolherContinuar<T extends { id: string; progresso?: ResumoProg
     if (!melhor || (melhor.progresso!.em ?? 0) < p.em) melhor = e;
   }
   return melhor;
+}
+
+/** #930: "Pronto para começar" — sem nada começado, o estudo mais recente que já tem lições e nenhuma feita
+ *  (a lista chega do mais novo para o mais velho). Só vale quando não há "Continuar". */
+export function escolherComecar<T extends { id: string; progresso?: ResumoProgresso }>(estudos: readonly T[]): T | null {
+  return estudos.find((e) => !!e.progresso && e.progresso.licoes > 0 && e.progresso.feitas === 0) ?? null;
+}
+
+/** #930: a linha do topo da lista — "Biologia vegetal · Passo 2 de 4: Fase escura" */
+export function linhaDoPasso(p: ResumoProgresso): string {
+  const n = p.passo ?? Math.min(p.feitas + 1, p.licoes);
+  return `Passo ${n} de ${p.licoes}${p.passoNome ? `: ${p.passoNome}` : ""}`;
 }
 
 /** o nome do arquivo como a pessoa lê: "resumo.md" → "Resumo", "resumo-2.md" → "Resumo 2" (os outros, iguais) */

@@ -99,3 +99,20 @@ describe("Compartilhar", () => {
     await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ userId: "p1", papel: "leitor" }));
   });
 });
+
+describe("#930: a busca não pisca", () => {
+  it("enquanto a resposta não chega, diz Buscando…; Ninguém com esse nome só depois", async () => {
+    let soltar: (r: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) => {
+      if (String(u).endsWith("?membros=1")) return ok({ membros: [] });
+      return new Promise<Response>((r) => { soltar = r; });
+    });
+    render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar pessoa pelo nome" }), { target: { value: "zé" } });
+    expect(screen.getByText("Buscando…")).toBeTruthy();
+    expect(screen.queryByText("Ninguém com esse nome ainda.")).toBeNull();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("?q="), expect.anything()));
+    soltar(ok({ pessoas: [] }));
+    expect(await screen.findByText("Ninguém com esse nome ainda.")).toBeTruthy();
+  });
+});

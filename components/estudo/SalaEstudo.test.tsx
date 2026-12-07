@@ -43,10 +43,16 @@ const abrirSala = async () => {
   render(<SalaEstudo estudoId="e1" />);
   await screen.findByRole("heading", { name: "Anatomia" });
   // a 1ª leitura abre o módulo num efeito logo depois do título: espera a lição aparecer (aberta ou fechada)
-  await waitFor(() => expect(screen.queryByText("A1") ?? screen.queryByRole("button", { name: "Abrir Crânio" })).toBeTruthy());
+  await waitFor(() => expect(screen.queryAllByText("A1").length || screen.queryByRole("button", { name: "Abrir Crânio" })).toBeTruthy());
   // abre a lição Crânio (mostra os arquivos dela)
-  if (!screen.queryByText("A1")) fireEvent.click(screen.getByRole("button", { name: "Abrir Crânio" }));
-  await screen.findByText("A1");
+  if (!screen.queryAllByText("A1").length) fireEvent.click(screen.getByRole("button", { name: "Abrir Crânio" }));
+  await screen.findAllByText("A1");
+  // #930: a sala agora chega com o arquivo do passo já aberto e a conversa fechada. Estes testes (de antes) partem
+  // do jeito antigo — nenhuma aba e a conversa aberta —; o jeito novo tem os testes dele no fim do arquivo
+  for (const b of screen.queryAllByRole("button", { name: /^Fechar .+\.\w+$/ })) fireEvent.click(b);
+  const duvida = screen.queryByRole("button", { name: "Tirar dúvida" });
+  if (duvida) fireEvent.click(duvida);
+  await waitFor(() => expect(screen.getAllByText("A1")).toHaveLength(1));
 };
 
 describe("SalaEstudo ligada aos dados", () => {
@@ -139,6 +145,8 @@ describe("SalaEstudo ligada aos dados", () => {
     rerender(<SalaEstudo estudoId="e2" />);
     await screen.findByRole("heading", { name: "Física" });
     expect(screen.queryByRole("tab")).toBeNull();
+    // #930: a conversa começa fechada; o "Tirar dúvida" do passo abre ela, na lição do estudo novo
+    fireEvent.click(screen.getByRole("button", { name: "Tirar dúvida" }));
     expect(screen.getByTestId("conversa").dataset.no).toBe("n2");
   });
 
@@ -261,14 +269,14 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
     expect(within(linha).getByText("Ana · agora")).toBeTruthy();
   });
 
-  it("título longo: 2 linhas, e tocar mostra inteiro (#896)", async () => {
+  it("título longo: 1 linha com … (#930, o cabeçalho é uma linha só), e tocar mostra inteiro (#896)", async () => {
     servidor("editor");
     await abrirSala();
     const botao = screen.getByRole("button", { name: "Anatomia" });
-    expect(botao.className).toContain("line-clamp-2");
+    expect(botao.className).toContain("line-clamp-1");
     fireEvent.click(botao);
     expect(botao.getAttribute("aria-expanded")).toBe("true");
-    expect(botao.className).not.toContain("line-clamp-2");
+    expect(botao.className).not.toContain("line-clamp-1");
   });
 
   it("editor renomeia o estudo, mas não vê Apagar o estudo", async () => {
@@ -502,5 +510,76 @@ describe("#926 — o meu progresso na sala", () => {
     // abriu a gaveta: mais uma árvore na tela, com a lição da árvore
     await waitFor(() => expect(screen.getAllByRole("complementary").length).toBe(antes + 1));
     expect(within(screen.getAllByRole("complementary").at(-1)!).getByText(/Coluna/)).toBeTruthy();
+  });
+});
+
+describe("#930 — a sala igual ao desenho", () => {
+  function servidor930(arvore: NoEstudo[], feitas: string[], arquivos: object[] = []) {
+    const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      const metodo = init?.method ?? "GET";
+      const corpo = init?.body ? JSON.parse(init.body) : undefined;
+      chamadas.push({ url: String(u), metodo, corpo });
+      if (metodo === "GET" && String(u) === "/api/estudo/e1") return ok({ estudo: { id: "e1", titulo: "Anatomia", rev: 3, status: "rascunho", arvore }, arquivos, papel: "editor", eu: "eu1", feitas });
+      if (metodo === "POST" && String(u) === "/api/estudo/e1/progresso") { feitas = [...new Set([...feitas, corpo.licaoId])]; return ok({ ok: true, feitas }); }
+      if (metodo === "PUT") return ok({ ok: true, rev: 4 });
+      return ok({ ok: true });
+    });
+    return chamadas;
+  }
+  const naColuna = (id: string, o: object = {}) => arq(id, { noId: "l2", ...o });
+
+  it("a conversa começa fechada; o Tirar dúvida do passo abre ela", async () => {
+    servidor930(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" />);
+    const duvida = await screen.findByRole("button", { name: "Tirar dúvida" });
+    expect(screen.queryByTestId("conversa")).toBeNull();
+    fireEvent.click(duvida);
+    expect(screen.getByTestId("conversa")).toBeTruthy();
+    // aberta, o botão sai (um botão só para a conversa)
+    expect(screen.queryByRole("button", { name: "Tirar dúvida" })).toBeNull();
+  });
+
+  it("o arquivo do passo de agora já abre no meio (sem 'Escolha um arquivo')", async () => {
+    servidor930(ARVORE, ["l1"], [arq("a1"), naColuna("c2", { createdAt: "2026-11-29T13:00:00.000Z" }), naColuna("c1")]);
+    render(<SalaEstudo estudoId="e1" />);
+    // o passo de agora é a Coluna (l2): abre o arquivo mais antigo dela
+    expect((await screen.findByRole("tab", { name: "C1" })).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByText(/Escolha um arquivo na árvore/)).toBeNull();
+  });
+
+  it("concluir um passo abre o arquivo do próximo", async () => {
+    servidor930(ARVORE, [], [arq("a1"), naColuna("c1")]);
+    render(<SalaEstudo estudoId="e1" />);
+    expect((await screen.findByRole("tab", { name: "A1" })).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Concluí este passo ✓" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "C1" }).getAttribute("aria-selected")).toBe("true"));
+  });
+
+  it("defeito A: Criar a 1ª lição abre o Módulo 1 e deixa a lição nova à vista", async () => {
+    servidor930([], []);
+    pedirTexto.mockResolvedValueOnce("Introdução");
+    render(<SalaEstudo estudoId="e1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Criar a 1ª lição" }));
+    // o módulo nasce aberto ("Fechar Módulo 1") e a lição aparece na árvore, marcada como a de agora
+    expect(await screen.findByRole("button", { name: "Fechar Módulo 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Introdução" })).toBeTruthy();
+    expect(screen.getByText("(agora)")).toBeTruthy();
+  });
+
+  it("sem arquivo nenhum, a dica de arrastar não aparece", async () => {
+    servidor930(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" />);
+    await screen.findByRole("button", { name: "Tirar dúvida" });
+    expect(screen.queryByText(/Arraste um arquivo/)).toBeNull();
+  });
+
+  it("o Voltar e o Ver mapa de quem abriu a sala entram no cabeçalho dela (um cabeçalho só)", async () => {
+    servidor930(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" voltar={<button type="button">← Estudos</button>} vistas={<button type="button">Ver mapa</button>} />);
+    const topo = (await screen.findByRole("heading", { name: "Anatomia" })).closest("header")!;
+    expect(within(topo).getByRole("button", { name: "← Estudos" })).toBeTruthy();
+    expect(within(topo).getByRole("button", { name: "Ver mapa" })).toBeTruthy();
+    expect(within(topo).getByText("0 de 2 passos")).toBeTruthy();
   });
 });
