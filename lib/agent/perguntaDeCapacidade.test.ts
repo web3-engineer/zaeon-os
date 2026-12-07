@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { perguntaDeCapacidade } from "./perguntaDeCapacidade";
+import { perguntaDeCapacidade, pedidoConcreto } from "./perguntaDeCapacidade";
+import { EXEMPLOS } from "./roteadorKnn";
+import { INTENTS } from "./contracts";
 import { classifyHeuristic } from "./router";
 import { cabePapersPorAno, graficosDoTurno } from "./graficosDoTurno";
 
@@ -33,10 +35,23 @@ describe("pergunta sobre o que a Aura consegue fazer", () => {
   });
 });
 
-describe("roteador: pergunta de capacidade vira conversa (sem coleta, sem gráfico)", () => {
-  it("a heurística manda pra conversa", () => {
-    expect(classifyHeuristic("e buscar na internet?", {}).intent).toBe("conversa");
-    expect(classifyHeuristic("voce consegue ler documentos", {}).intent).toBe("conversa");
+describe("roteador: pergunta de capacidade vira sobre_a_aura (sem coleta, sem gráfico)", () => {
+  it("a heurística (rede de segurança) manda pra sobre_a_aura", () => {
+    expect(classifyHeuristic("e buscar na internet?", {}).intent).toBe("sobre_a_aura");
+    expect(classifyHeuristic("voce consegue ler documentos", {}).intent).toBe("sobre_a_aura");
+    // a frase que o roteador recebe agora, com a pergunta anterior (lib/agent/continuacao)
+    expect(classifyHeuristic("voce consegue ler documentos e buscar na internet?", {}).intent).toBe("sobre_a_aura");
+  });
+
+  it("a intenção não coleta nada e tem exemplos no kNN (o conserto que escala é DADO)", () => {
+    expect(INTENTS.sobre_a_aura.tools).toEqual([]);
+    expect(INTENTS.sobre_a_aura.mode).toBe("quick");
+    expect(EXEMPLOS.sobre_a_aura.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("tema ou objeto concreto desfaz um voto em sobre_a_aura", () => {
+    for (const p of ["pode abrir esse pdf?", "consegue buscar na internet sobre a crise hídrica?", "lê isso https://x.com/a"]) expect(pedidoConcreto(p), p).toBe(true);
+    for (const p of ["você consegue ler pdf?", "o que você consegue fazer?"]) expect(pedidoConcreto(p), p).toBe(false);
   });
 
   it("pedido de fontes continua pedido de fontes", () => {

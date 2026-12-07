@@ -17,7 +17,7 @@ import { pedeLivro } from "@/lib/livros/busca";
 import { pedeEstudo } from "@/lib/pedidos/pedidos";
 import { pedidosOn } from "@/lib/pedidos/flags";
 import { pedePecaJuridica } from "@/lib/documento/pecaJuridica";
-import { perguntaDeCapacidade } from "@/lib/agent/perguntaDeCapacidade";
+import { perguntaDeCapacidade, pedidoConcreto } from "@/lib/agent/perguntaDeCapacidade";
 import {
   INTENTS,
   INTENT_IDS,
@@ -132,9 +132,9 @@ export function classifyHeuristic(objective: string, ctx: CtxRoteador): RouterRe
     kind,
   });
 
-  // -1) 07/12 · pergunta sobre a PRÓPRIA Aura ("você consegue ler documentos?", "e buscar na internet?") é conversa:
-  //     sem coleta, sem gráfico — o rascunho responde pelo cardápio de capacidades (lib/agent/perguntaDeCapacidade)
-  if (perguntaDeCapacidade(objective)) return decide("conversa");
+  // -1) 07/12 · pergunta sobre a PRÓPRIA Aura ("você consegue ler documentos?", "e buscar na internet?"): sem coleta,
+  //     sem gráfico — o rascunho responde pelo cardápio de capacidades (lib/agent/perguntaDeCapacidade)
+  if (perguntaDeCapacidade(objective)) return decide("sobre_a_aura");
   // 0) AULA interativa (Papermorph) — "me dá uma aula sobre X": é artefato, não trabalho escrito
   if (pedeAula(t)) return decide("gerar_artefato");
   // 0.4) achar um LIVRO (PDF/link/onde ler) — antes de "fontes": "me manda o pdf do livro X" não é bibliografia
@@ -175,6 +175,7 @@ const SYSTEM = [
   '{"intent":"<intenção>","kind":"<estudo|pesquisa|artigo|tcc|relatorio|aula|peca|null>"}',
   `intenções válidas: ${INTENT_IDS.join(" | ")}.`,
   "- conversa: saudação / small talk, sem tarefa.",
+  "- sobre_a_aura: pergunta sobre o que a PRÓPRIA Aura consegue fazer ou como usá-la ('você consegue ler PDF?', 'você busca na internet?', 'o que você faz?') — NÃO é pedido de tarefa sobre um tema ('busca na internet sobre X' é tarefa).",
   "- duvida_rapida: pergunta objetiva e curta.",
   "- explicar_conceito: pedir explicação / entendimento de um tema — inclui 'quero aprender/entender X', 'como funciona X' e 'faz engenharia reversa de X'.",
   "- gerar_artefato: pedir artefato de estudo (mapa mental, diagrama, esquema, fluxograma, flashcards, resumo, timeline, podcast, vídeo, quiz, IMAGEM/ilustração/figura — 'faça uma imagem de X' é artefato, não explicação) — e também pedir uma AULA ('me dá uma aula sobre X', 'explica a fundo'),",
@@ -192,13 +193,17 @@ function resultadoDe(cand: IntentId, text: string, ctx: CtxRoteador, kindDoModel
   const nt = norm(text);
   // P2: a intenção pedir_estudo só existe com a ferramenta ligada (o kNN/modelo podem votar nela de qualquer jeito)
   if (cand === "pedir_estudo" && !pedidosOn()) cand = "conversa";
+  // `sobre_a_aura` com tema ou objeto concreto ("pode abrir esse pdf?", "busca na internet sobre X") é TAREFA: responder
+  // pelo cardápio faria a Aura dizer "sim" sem ler o arquivo. Volta pro que a heurística diria.
+  if (cand === "sobre_a_aura" && pedidoConcreto(text)) cand = classifyHeuristic(text, ctx).intent;
   // "agora outro sobre Y" com trabalho na conversa manda mais que o palpite (que lê como conversa).
   const outro = pedeOutroTrabalho(nt, ctx);
   // #873: pedido de peça jurídica pronta manda mais que o palpite (o modelo lia "faz uma petição" como explicação)
   const peca = pedePecaJuridica(text);
   // 07/12: pergunta sobre a Aura manda mais que o palpite — o kNN leu "e buscar na internet?" como pesquisar_fontes
-  // (vizinho "busca papers recentes…"), e o turno buscou 32 fontes sobre como funciona um buscador
-  const intent: IntentId = perguntaDeCapacidade(text) ? "conversa" : pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
+  // (vizinho "busca papers recentes…"), e o turno buscou 32 fontes sobre como funciona um buscador. Rede de segurança:
+  // o caminho principal agora é a classe `sobre_a_aura` no kNN + o roteamento com a pergunta anterior (continuacao).
+  const intent: IntentId = perguntaDeCapacidade(text) ? "sobre_a_aura" : pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
   const kind =
     intent === "criar_trabalho"
       ? peca ? "peca" : normalizeKind(typeof kindDoModelo === "string" ? kindDoModelo : undefined) ?? workKindFrom(nt) ?? (outro ? ctx.trabalhos?.kind : undefined) ?? "artigo"

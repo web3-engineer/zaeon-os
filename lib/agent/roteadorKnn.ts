@@ -15,6 +15,15 @@ export const EXEMPLOS: Readonly<Record<IntentId, readonly string[]>> = {
     "oi", "olá, tudo bem?", "bom dia aura", "boa noite", "obrigado!", "valeu pela ajuda", "kkkk", "tchau, até amanhã",
     "você é muito legal", "tô cansado hoje", "e aí, beleza?", "obrigada, ajudou muito",
   ],
+  // 07/12 · pergunta sobre o que a PRÓPRIA Aura faz. Sem esta classe o kNN mandava "e buscar na internet?" pro vizinho
+  // "busca papers recentes…" (pesquisar_fontes). A frase com tema ("busca na internet SOBRE X") continua sendo tarefa.
+  sobre_a_aura: [
+    "você consegue ler documentos?", "você busca na internet?", "você tem acesso à internet?", "consegue ler pdf?",
+    "você consegue ver imagens?", "dá pra mandar arquivo aqui?", "você abre links?", "o que você consegue fazer?",
+    "quais são as suas funções?", "você lembra das nossas conversas anteriores?", "você consegue gerar imagens?",
+    "você lê planilha do excel?", "dá pra assistir vídeo do youtube com você?", "você faz mapa mental?",
+    "você consegue ler documentos e buscar na internet?", "como eu uso você?",
+  ],
   duvida_rapida: [
     "qual a capital da austrália?", "quanto é 15% de 240?", "quem escreveu dom casmurro?", "em que ano foi a revolução francesa?",
     "qual o símbolo químico do ouro?", "quantos ossos tem o corpo humano?", "qual a fórmula da água?", "qual o plural de cidadão?",

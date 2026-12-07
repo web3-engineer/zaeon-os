@@ -61,7 +61,7 @@ const num = (v: string | undefined, padrao: number) => (Number(v) > 0 ? Number(v
 const TETO_PRAZO_MS = 12 * 60_000;
 
 const AMPLAS: ReadonlySet<IntentId> = new Set(["criar_trabalho", "pesquisar_fontes"]);
-const SEMPRE_AURA: ReadonlySet<IntentId> = new Set(["conversa", "duvida_rapida", "buscar_livro", "gerar_artefato"]);
+const SEMPRE_AURA: ReadonlySet<IntentId> = new Set(["conversa", "sobre_a_aura", "duvida_rapida", "buscar_livro", "gerar_artefato"]);
 
 function preferencia(env: Env, formato: Formato): string[] {
   const padrao = formato === "enxame" ? "kimi-enxame,enxame-misto" : "deepseek-v4-profundo,tongyi-deepresearch";

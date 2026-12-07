@@ -21,7 +21,8 @@ import { pensarDa, type NivelPensar } from "@/lib/llm/pensar";
 import { STUDIO_KINDS } from "@/lib/agent/tools";
 import { getTool, runToolByName, toolsDoTurno, type ToolContext, type ApproveFn } from "@/lib/agent/runtime";
 import { cardapioDeCapacidades, respostaHonesta } from "@/lib/agent/capacidades";
-import { perguntaDeCapacidade, DIRETIVA_CAPACIDADE } from "@/lib/agent/perguntaDeCapacidade";
+import { DIRETIVA_CAPACIDADE } from "@/lib/agent/perguntaDeCapacidade";
+import { textoParaRotear } from "@/lib/agent/continuacao";
 import { temUrl, urlsDoTexto } from "@/lib/agent/urls";
 import { ehUrlDeArquivo } from "@/lib/agent/toolsWeb";
 import { ehUrlDeVideo } from "@/lib/agent/video";
@@ -206,6 +207,7 @@ export const VOLTAS_ACAO_PADRAO = 2;
  */
 export const VOLTAS_POR_INTENT: Readonly<Partial<Record<IntentId, number>>> = {
   conversa: 0,
+  sobre_a_aura: 0,
   duvida_rapida: 0,
   buscar_livro: 1,
   pedir_estudo: 0,
@@ -674,7 +676,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
 
   return {
     async classify(objective, c) {
-      let r = await classify(objective, c);
+      // 07/12 · o roteador vê a FRASE INTEIRA: "e buscar na internet?" depois de "você consegue ler documentos?" é
+      // roteada como "você consegue ler documentos e buscar na internet?" (lib/agent/continuacao). Só o roteamento.
+      let r = await classify(textoParaRotear(objective, opts.history), c);
       // P2: pedir_estudo só num turno de CANAL (onde a ferramenta existe); fora dele, conversa normal
       if (r.intent === "pedir_estudo" && !(c as ToolContext).canalId) r = { ...r, intent: "conversa", mode: INTENTS.conversa.mode };
       // `quick` PULA o plan() inteiro (trajectory.ts:244: draft direto). Com um link colado, o
@@ -824,16 +828,21 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         // Studio… sugira em proximos_passos" — e ele obedecia: toda resposta terminava
         // num cardápio de features, o que deixa qualquer resposta genérica e quebra o fio
         // da conversa. Quem decide se um artefato nasce é o código, com o dado real na mão.
-        "NUNCA fale sobre você mesma, sobre a plataforma, sobre o Studio, sobre ferramentas, " +
-        "recursos, botões ou o que você 'pode gerar'. Nada de cardápio de funcionalidades. " +
-        "Nunca se declare incapaz de mostrar algo visual — apenas não comente o assunto: " +
-        "responda o TEMA, que a parte visual é resolvida fora do texto.",
+        // 07/12 · …MENOS quando a pergunta É sobre ela (`sobre_a_aura`): aí a regra vira o contrário. Com as duas no
+        // prompt o modelo obedecia a proibição e respondia "a base de documentos não contém…".
+        st.intent === "sobre_a_aura"
+          ? DIRETIVA_CAPACIDADE
+          : "NUNCA fale sobre você mesma, sobre a plataforma, sobre o Studio, sobre ferramentas, " +
+            "recursos, botões ou o que você 'pode gerar'. Nada de cardápio de funcionalidades. " +
+            "Nunca se declare incapaz de mostrar algo visual — apenas não comente o assunto: " +
+            "responda o TEMA, que a parte visual é resolvida fora do texto.",
         // O CARDÁPIO DE AÇÃO entra AQUI, logo depois da regra acima, porque as duas são sobre o
         // mesmo assunto e tiram em direções opostas: aquela cala sobre FEATURES (pra resposta não
         // virar cardápio do Studio), esta OBRIGA a honestidade sobre AÇÃO. Sem ela, o silêncio da
         // regra de cima é o que produz "vou baixar a CSV" — o modelo não tem outro jeito de dizer
         // que uma ação deveria acontecer. Derivado do registry, nunca escrito à mão.
-        ...(capacidadeHonestaLigada()
+        // (em `sobre_a_aura` o cardápio É a resposta: entra mesmo com HARNESS_CAPACIDADE desligada)
+        ...(capacidadeHonestaLigada() || st.intent === "sobre_a_aura"
           ? [(() => {
             const defs = toolsDoTurno(ctx);
             // F5: a descrição vai junto, senão uma tool de conector MCP apareceria pro aluno como
@@ -847,9 +856,6 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         // Sem skill no diretório devolve "" e o `.filter(Boolean)` abaixo o descarta.
         cardapioDeSkills(),
         DIRETRIZ_MATEMATICA,
-        // 07/12 · "e buscar na internet?" é pergunta sobre a Aura: a regra "nunca fale de você" (acima) e a base vazia
-        // davam "A base de documentos fornecida não contém…". Aqui a resposta É o cardápio — sim/não + como usar.
-        ...(perguntaDeCapacidade(st.objective) ? [DIRETIVA_CAPACIDADE] : []),
         // #764: o modelo às vezes pulava o desenho — no pedido de gráfico, o campo `grafico` é obrigatório
         ...(pedeGraficoDeDados(st.objective)
           ? ['O usuário PEDIU UM GRÁFICO: inclua OBRIGATORIAMENTE o campo grafico: {"titulo":"…","barras":[{"rotulo":"…","valor":0}],"unidade":"…","fonte":"…"} com os números da resposta (valores numéricos, "fonte" sempre). O desenho sai dele.']

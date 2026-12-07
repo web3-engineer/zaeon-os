@@ -37,6 +37,7 @@ export type ExaminerInput = {
 // ScholarEval é ADAPTATIVA: cada intenção pesa só as dimensões que fazem sentido (§8.4).
 const DIMS_BY_INTENT: Record<IntentId, ScholarDim[]> = {
   conversa: [],
+  sobre_a_aura: [],
   duvida_rapida: ["escrita"],
   explicar_conceito: ["problema", "literatura", "escrita"],
   gerar_artefato: ["problema", "escrita"],

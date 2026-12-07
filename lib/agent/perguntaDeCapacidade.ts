@@ -10,8 +10,13 @@
  *
  * A pergunta não era sobre um tema: era sobre a Aura. Nenhum caminho do harness tratava isso — o roteador não tinha a
  * classe, e o prompt do rascunho PROÍBE falar de si ("NUNCA fale sobre você mesma… ferramentas"), então mesmo bem
- * roteada a resposta não podia ser "sim, busco na internet". Esta função é a regra determinística que manda o turno
- * pra `conversa` (sem coleta, sem gráfico) e libera o rascunho a responder pelo cardápio de capacidades.
+ * roteada a resposta não podia ser "sim, busco na internet".
+ *
+ * O CONSERTO DE VERDADE não é esta regex: é a intenção `sobre_a_aura` (contracts) com exemplos no kNN (roteadorKnn —
+ * DADO, generaliza pra frases que ninguém escreveu) e o roteamento com a pergunta anterior quando a mensagem é uma
+ * continuação curta (lib/agent/continuacao). Esta função ficou como REDE DE SEGURANÇA determinística por cima do voto
+ * (e pro fallback sem rede), e `pedidoConcreto` desfaz um voto em `sobre_a_aura` quando há tema ou objeto concreto.
+ * Não cresça a regex caso a caso: frase nova que escapa vira EXEMPLO no kNN.
  *
  * O CRITÉRIO é VERBO DE CAPACIDADE + MEIO (internet, documento, PDF, link, imagem…), com um marcador de pergunta sobre
  * a Aura ("você consegue", "dá pra", ou a elipse "e <verbo> …?" que continua uma pergunta dessas). O MEIO é o que
@@ -37,6 +42,18 @@ const TEMA = /(^|\s)(sobre|acerca|a respeito|referente)(\s|$)/;
  * eu mandei?"). Mandar isso pra `conversa` faria a Aura responder "sim" sem ler o anexo — pior que o defeito original.
  */
 const CONCRETO = /(^|\s)(esse|essa|esses|essas|este|esta|estes|estas|isso|isto|aquele|aquela|meu|minha|meus|minhas|mandei|enviei|anexei|anexado|anexada|colei|acima|abaixo)(\s|$)/;
+
+/**
+ * A mensagem fala de um TEMA ou de um objeto concreto (anexo, link, "esse pdf") → é tarefa, nunca `sobre_a_aura`.
+ * O roteador usa isto pra desfazer um voto do kNN/modelo em `sobre_a_aura` que mandaria "pode abrir esse pdf?" pro
+ * cardápio em vez de ler o arquivo.
+ */
+export function pedidoConcreto(texto: string): boolean {
+  const t = norm(texto);
+  if (/https?:\/\//.test(t)) return true;
+  const limpo = t.replace(/[?!.,;:]/g, " ").split(" ").filter(Boolean).join(" ");
+  return TEMA.test(limpo) || CONCRETO.test(limpo);
+}
 
 /** Acima disso a mensagem é pedido com conteúdo, não pergunta sobre a Aura. */
 export const MAX_PALAVRAS_CAPACIDADE = 12;
