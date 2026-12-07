@@ -33,6 +33,12 @@ export function temasDoFeed(cards: readonly CardEstudo[]): CardEstudo[] {
   return cards.filter((c) => !c.pai || !ids.has(c.pai) || emLaco(cards, c)).sort(ordem(cards));
 }
 
+/** o card não tem nada para mostrar: sem título, texto, vídeo nem fontes (#926 PR 2: no fórum, um card assim sem
+ *  subcards não vira tema — aparecia "ESPECULAÇÃO (sem texto)" no topo do feed) */
+export function cardVazio(c: CardEstudo): boolean {
+  return !c.titulo?.trim() && !c.corpo?.trim() && !c.video && !c.fontes?.length;
+}
+
 /** o card está num laço de pais (a→b→a)? Um laço não tem tema: o primeiro dele na lista vira tema */
 function emLaco(cards: readonly CardEstudo[], c: CardEstudo): boolean {
   const porId = new Map(cards.map((k) => [k.id, k] as const)), vistos = new Set<string>([c.id]);

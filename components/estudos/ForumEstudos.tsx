@@ -8,9 +8,9 @@
  * A conversa por mensagem (balões) e a voz (ConversaDoBoard) continuam no canto.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Headphones, LayoutGrid, MessageCircle, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Headphones, LayoutGrid, MessageCircle, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { LARGURA, filhosDe, lugarLivre, novoIdCard, numerosDosCards, posicaoDoFilho, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
-import { arvoreDoTema, subarvore, temasDoFeed } from "@/lib/estudos/forum";
+import { arvoreDoTema, cardVazio, subarvore, temasDoFeed } from "@/lib/estudos/forum";
 import type { useBoardEstudos, BoardCliente } from "./useBoardEstudos";
 import type { FalaNoBoard } from "./useFalaNoBoard";
 import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
@@ -18,7 +18,8 @@ import ComentariosDoCard from "./ComentariosDoCard";
 import ModalVideo from "./ModalVideo";
 import ConvitesBoard from "./ConvitesBoard";
 import SeletorBoards from "./SeletorBoards";
-import { AZUL, COR, PREFIXO, ROTULO } from "./estiloCards";
+import { useFecharFora } from "./fecharFora";
+import { AZUL, COR, CSS_BARRA_BOARD, ROTULO } from "./estiloCards";
 
 /** quanto tempo o "Desfazer" fica na tela (o mesmo do canvas) */
 export const DESFAZER_FORUM_MS = 6000;
@@ -27,8 +28,10 @@ const ALTURA = () => 150;
 type Board = ReturnType<typeof useBoardEstudos>;
 type Acao = { cardId: string; tipo: "sub" | "ia" } | null;
 
-export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }: {
+export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, onVoltar }: {
   B: Board; fala: FalaNoBoard; euId: string | null; onVerBoard: () => void; onAbrirBoard: (id: string | null) => void;
+  /** #926 PR 2: o "← Blueprint" mora na barra de cima (antes era um botão solto que cobria o card) */
+  onVoltar?: () => void;
 }) {
   const board = B.board!;
   const leitor = board.papel === "leitor";
@@ -63,8 +66,8 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
 
   const escondidos = useMemo(() => new Set(apagando?.ids ?? []), [apagando]);
   const cards = useMemo(() => board.cards.filter((c) => !escondidos.has(c.id)), [board.cards, escondidos]);
-  const temas = useMemo(() => temasDoFeed(cards), [cards]);
-  const numeros = useMemo(() => numerosDosCards(board.cards), [board.cards]);
+  // #926 PR 2: um card vazio e sem subcards não vira tema (antes aparecia "(sem texto)" no topo do feed)
+  const temas = useMemo(() => temasDoFeed(cards).filter((t) => !cardVazio(t) || arvoreDoTema(cards, t.id).length > 0), [cards]);
 
   // ── o 💬 N de cada card ──
   const [contagem, setContagem] = useState<Record<string, number>>({});
@@ -92,6 +95,10 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
   // ── estado de cada card ──
   const [acao, setAcao] = useState<Acao>(null);
   const [menuDe, setMenuDe] = useState<string | null>(null);
+  // #926 PR 2: o menu do "+" fecha com Esc e clicando fora (antes só clicando no + de novo)
+  const menuRef = useRef<HTMLDivElement>(null), menuBotaoRef = useRef<HTMLButtonElement>(null);
+  const fecharMenu = useCallback(() => setMenuDe(null), []);
+  useFecharFora(menuRef, menuDe !== null, fecharMenu, menuBotaoRef);
   const [comentandoEm, setComentandoEm] = useState<Set<string>>(new Set());
   const [editando, setEditando] = useState<string | null>(null);
   const [video, setVideo] = useState<{ card: CardEstudo; inicial?: { id: string; titulo: string } } | null>(null);
@@ -113,16 +120,16 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
   // uma FUNÇÃO (não um componente): um componente declarado aqui dentro remontaria a cada render e perderia o que a
   // pessoa está digitando
   const desenharCard = (c: CardEstudo, nivel: number) => {
-    const codigo = `${PREFIXO[c.tipo]}-${String(numeros.get(c.id) ?? 1).padStart(2, "0")}`;
     const n = contagem[c.id] ?? 0, autor = nomeDe(c.autor);
     return (
-      <article data-forum-card={c.id} data-nivel={nivel} aria-label={`${ROTULO[c.tipo]} ${codigo}${c.titulo ? `: ${c.titulo}` : ""}`}
+      <article data-forum-card={c.id} data-nivel={nivel} aria-label={`${ROTULO[c.tipo]}${c.titulo ? `: ${c.titulo}` : ""}`}
         className={`relative rounded-xl border bg-[#03182d]/95 px-4 py-3 text-sky-50 shadow-[0_10px_30px_-18px_rgba(0,0,0,.8)] ${nivel === 0 ? "border-2" : ""}`}
         style={{ borderColor: `${COR[c.tipo]}${nivel === 0 ? "aa" : "66"}`, borderStyle: c.tipo === "especulacao" ? "dashed" : "solid" }}>
-        <div className="mb-1.5 flex items-center gap-2 font-mono text-[11.5px] tracking-[0.14em]" style={{ color: COR[c.tipo] }}>
-          <span>{ROTULO[c.tipo]} · {codigo}</span>
-          {autor && <span className="font-sans text-[11.5px] tracking-normal text-sky-200/60">por {autor}</span>}
-          <span className="h-px flex-1" style={{ background: `${COR[c.tipo]}44` }} />
+        {/* #926 PR 2: sem o código (E-02, P-17…) e numa linha só, também no celular: o nome longo encurta com "…" */}
+        <div className="mb-1.5 flex min-w-0 items-center gap-2 whitespace-nowrap font-mono text-[11.5px] tracking-[0.14em]" style={{ color: COR[c.tipo] }}>
+          <span className="shrink-0">{ROTULO[c.tipo]}</span>
+          {autor && <span className="min-w-0 truncate font-sans text-[11.5px] tracking-normal text-sky-200/60">por {autor}</span>}
+          <span className="h-px min-w-[12px] flex-1" style={{ background: `${COR[c.tipo]}44` }} />
           {!leitor && editando !== c.id && <button type="button" aria-label="Editar" title="Editar" onClick={() => setEditando(c.id)} className="rounded p-1 opacity-70 hover:opacity-100"><Pencil size={13} aria-hidden /></button>}
           {!leitor && <button type="button" aria-label={nivel === 0 ? "Apagar tema" : "Apagar"} title="Apagar" onClick={() => apagar(c)} className="rounded p-1 opacity-70 hover:opacity-100"><Trash2 size={13} aria-hidden /></button>}
         </div>
@@ -151,8 +158,8 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
 
         {/* as ações do card */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <div className="relative">
-            <button type="button" aria-label="Acrescentar" aria-expanded={menuDe === c.id} title="Acrescentar" onClick={() => setMenuDe(menuDe === c.id ? null : c.id)}
+          <div className="relative" ref={menuDe === c.id ? menuRef : undefined}>
+            <button type="button" ref={menuDe === c.id ? menuBotaoRef : undefined} aria-label="Acrescentar" aria-expanded={menuDe === c.id} title="Acrescentar" onClick={() => setMenuDe(menuDe === c.id ? null : c.id)}
               className="grid h-8 w-8 place-items-center rounded-full border border-cyan-300/60 text-cyan-100 hover:bg-cyan-300/10"><Plus size={16} aria-hidden /></button>
             {menuDe === c.id && (
               <div role="menu" className="absolute left-0 top-full z-[60] mt-1 w-56 overflow-hidden rounded-xl border border-sky-300/30 bg-[#03182d] text-[13px] shadow-2xl">
@@ -183,6 +190,7 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
     <div data-forum className="relative flex h-full w-full flex-col overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}>
       {/* a barra de cima: o seletor de boards, Compartilhar, "Ver como board", quem está aqui (com o balão de fala) */}
       <div className="z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 sm:px-4">
+        {onVoltar && <button type="button" onClick={() => { confirmar(); onVoltar(); }} aria-label="Voltar ao blueprint" className="board-tool"><ArrowLeft size={14} aria-hidden /> <span className="max-sm:hidden">Blueprint</span></button>}
         <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={(id) => { confirmar(); onAbrirBoard(id); }} />
         <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />
         <button type="button" onClick={() => { confirmar(); onVerBoard(); }} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] border border-sky-300/35 bg-[rgba(12,55,81,.55)] px-2.5 text-[#dff7ff] hover:bg-[rgba(37,135,166,.24)]"><LayoutGrid size={14} aria-hidden /> Ver como board</button>
@@ -205,9 +213,11 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
       </div>
 
       {/* o FEED */}
-      {/* no computador, o feed começa depois da barra de falar (canto de baixo, à esquerda) para ela nunca cobrir um card */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-40 pt-5 lg:pl-[404px] 2xl:pl-3">
-        <div className="mx-auto w-full max-w-[760px] space-y-6">
+      {/* #926 PR 2: o feed no MEIO da tela (antes começava depois da barra de falar e sobrava um vazio à esquerda).
+          A barra de falar ficou estreita (260 px) e só aparece aberta a partir de 1360 px; abaixo disso vira o
+          botão "Conversa", que não cobre os cards */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-28 pt-5">
+        <div className="mx-auto w-full max-w-[640px] space-y-6">
           {!leitor && (
             <section aria-label="Novo tema" className="rounded-xl border border-dashed border-cyan-300/40 bg-[#03182d]/70 p-3">
               <NovoTema onCriar={criarTema} />
@@ -242,9 +252,9 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard }
           <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10">Desfazer</button>
         </div>
       )}
-      <ConversaDoBoard fala={fala} euId={euId} />
+      <ConversaDoBoard fala={fala} euId={euId} lugar="forum" />
       {video && <ModalVideo boardId={board.id} card={video.card} inicial={video.inicial} podeFixar={!leitor} onFechar={() => setVideo(null)} onFixou={(nb) => B.receber(nb as unknown as BoardCliente)} />}
-      <style>{`@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
+      <style>{`${CSS_BARRA_BOARD}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
     </div>
   );
 }

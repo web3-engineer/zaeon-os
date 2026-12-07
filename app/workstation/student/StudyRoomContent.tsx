@@ -335,8 +335,10 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
             </div>
         ) : (
         <div className="relative h-full">
-            {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos boardInicialId={boardDoLink.id} convite={boardDoLink.convite} />}
-            {blueprintUiOn() && (
+            {/* #926 PR 2: no board e no fórum o "← Blueprint" fica na barra de cima deles (o botão solto cobria o zoom e
+                os cards); o botão solto continua só no caderno antigo */}
+            {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos boardInicialId={boardDoLink.id} convite={boardDoLink.convite} onVoltar={blueprintUiOn() ? () => { setPranchaAntiga(false); setCadernoAberto(false); } : undefined} />}
+            {blueprintUiOn() && cadernoAberto && (
                 // num CANTO (esquerdo no celular, direito no computador, onde a legenda do board fica à esquerda):
                 // no meio do rodapé ele ficava em cima do zoom do board e do texto dos cards (#896)
                 <div className="absolute bottom-3 left-3 z-[95] flex gap-2 lg:left-auto lg:right-3">
