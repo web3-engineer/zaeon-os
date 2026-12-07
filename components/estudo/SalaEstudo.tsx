@@ -99,6 +99,18 @@ export function avisoQuemPerde(nomes: string[]): string | null {
   return `${nomes.length} ${nomes.length === 1 ? "pessoa vai" : "pessoas vão"} perder o acesso: ${listaDeNomes(nomes)}.`;
 }
 
+/** #930: o 1º arquivo de uma lição (direto nela ou nas pastas dela, o mais antigo) — é o que abre no meio ao chegar no passo */
+export function primeiroArquivoDa(arvore: NoEstudo[], arquivos: readonly ArquivoSala[], licaoId: string | null): string | null {
+  if (!licaoId) return null;
+  const no = caminhoDo(arvore, licaoId).at(-1);
+  if (!no) return null;
+  const dentro = new Set(idsAbaixo(no));
+  const achados = arquivos.filter((a) => dentro.has(a.noId));
+  if (!achados.length) return null;
+  // primeiro os que estão direto na lição, depois os das pastas; em cada grupo, o mais antigo
+  return [...achados].sort((x, y) => Number(x.noId !== licaoId) - Number(y.noId !== licaoId) || x.criadoEm - y.criadoEm)[0].id;
+}
+
 export type OutroEstudo = { id: string; titulo: string; quando: string };
 type Comum = {
   /** os outros estudos da pessoa (a lista na sidebar principal) */
@@ -113,6 +125,10 @@ type Comum = {
   onEstudoApagado?: () => void;
   /** o nome do estudo mudou (a lista relê) */
   onEstudoMudou?: () => void;
+  /** #930: o "← Estudos" de quem abriu a sala, no começo do cabeçalho (um cabeçalho só, numa linha) */
+  voltar?: ReactNode;
+  /** #930: "Ver mapa" e o documento aberto, no fim do cabeçalho */
+  vistas?: ReactNode;
 };
 type Props =
   | (Comum & {
@@ -126,14 +142,14 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas }: Comum & {
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
   return (
     <Sala
       fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
-      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou}
+      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou} voltar={voltar} vistas={vistas}
       conversa={(c) => (
         <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
       )}
@@ -159,7 +175,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
+function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -206,7 +222,9 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   const [licao, setLicao] = useState<string | null>(inicial?.licao ?? null);
   const [recem, setRecem] = useState<string | null>(null);
   const [alvoDrop, setAlvoDrop] = useState<string | null>(null);
-  const [chatAberto, setChatAberto] = useState(true);
+  // #930: a conversa começa FECHADA (computador e celular) e abre pelo "Tirar dúvida" do passo (ou pelo botão Conversa).
+  // A prévia (/zz-estudo) mostra tudo aberto, como antes.
+  const [chatAberto, setChatAberto] = useState(!!inicial);
   const [arvoreMovel, setArvoreMovel] = useState(false);
   const [compartilhar, setCompartilhar] = useState(false);
   const [novoModulo, setNovoModulo] = useState(false);
@@ -221,6 +239,9 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     const l = progressoNaArvore(estudo.arvore, fonte.feitas ?? []).atual?.no.id ?? primeiraLicao(estudo.arvore);
     setLicao(l);
     setExpandidos(new Set([...estudo.arvore.map((n) => n.id), ...(l ? caminhoDo(estudo.arvore, l).map((n) => n.id) : [])]));
+    // #930: o arquivo do passo de agora já abre no meio (sem "Escolha um arquivo na árvore")
+    const arq = primeiroArquivoDa(estudo.arvore, todosArquivos, l);
+    if (arq) { setAbertos([arq]); setAtivo(arq); }
   // só na 1ª leitura (o estudo e o progresso chegam juntos, na mesma resposta)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estudo]);
@@ -263,7 +284,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   const licaoNo = licao ? caminhoDo(arvore, licao).at(-1) : undefined;
   const ajustes = licaoNo?.tipo === "licao" && licaoNo.revisao === "ajustar" ? licaoNo.problemas ?? [] : [];
 
-  // no celular a conversa cobre a tela: começa fechada
+  // no celular a conversa cobre a tela: começa fechada (a prévia também)
   useEffect(() => { if (window.matchMedia?.("(max-width: 767px)").matches) setChatAberto(false); }, []);
   useEffect(() => { if (!recem) return; const t = setTimeout(() => setRecem(null), 2600); return () => clearTimeout(t); }, [recem]);
 
@@ -289,22 +310,29 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     const i = ordem.findIndex((l) => l.no.id === id);
     const proxima = [...ordem.slice(i + 1), ...ordem.slice(0, Math.max(0, i))].find((l) => !feitasSet.has(l.no.id) && l.no.id !== id) ?? null;
     if (!(await fonte.marcarLicao(id, true))) return;
-    if (proxima) { escolherPorId(proxima.no.id); setBoa(`Boa! Próximo: ${proxima.numero} ${proxima.no.titulo}`); }
+    if (proxima) {
+      escolherPorId(proxima.no.id);
+      setBoa(`Boa! Próximo: ${proxima.numero} ${proxima.no.titulo}`);
+      // #930: e o arquivo do próximo passo já abre
+      const arq = primeiroArquivoDa(arvore, arquivos, proxima.no.id);
+      if (arq) abrir(arq);
+    }
     else setBoa("Você terminou todas as lições deste estudo.");
   };
   /** #926: estudo sem lição — cria a 1ª (e o módulo, se ainda não houver) e já escolhe ela */
   const criarPrimeiraLicao = async () => {
     const titulo = await pedirTexto({ titulo: "Nome da 1ª lição", dica: "Ex.: Introdução", botao: "Criar" });
     if (!titulo) return;
-    let nova: string | null = null;
+    let nova: string | null = null, mod: string | null = null;
     const ok = await fonte.salvarArvore((a) => {
       let r = a, modulo = a.find((n) => n.tipo === "modulo")?.id ?? null;
       if (!modulo) { const m = adicionarNo(r, null, { tipo: "modulo", titulo: "Módulo 1" }); r = m.arvore; modulo = m.id; }
       const l = adicionarNo(r, modulo, { tipo: "licao", titulo });
-      nova = l.id;
+      nova = l.id; mod = modulo;
       return l.arvore;
     });
-    if (ok && nova) escolherPorId(nova);
+    // #930 (defeito A): abre o módulo e a lição pelos ids — o `revelar` olha a árvore de ANTES e não acha a lição nova
+    if (ok && nova) { setLicao(nova); setExpandidos((s) => new Set([...s, ...(mod ? [mod] : []), nova!])); }
   };
 
   const soltar = (e: DragEvent, noId: string) => {
@@ -452,14 +480,18 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2 md:px-6" style={{ borderColor: C.linha }}>
       <span className="min-w-0 truncate text-[13px]" style={{ color: C.suave }}>Passo <span className="tabular-nums">{licaoAtual.numero}</span> · <span style={{ color: C.tinta }}>{licaoAtual.no.titulo}</span></span>
       {boa && <span role="status" className="text-[13px] font-semibold" style={{ color: C.verde }}>{boa}</span>}
-      <div className="ml-auto flex items-center gap-2">
+      {/* #930: no celular os dois botões ocupam a linha toda; "Tirar dúvida" abre a conversa (ela começa fechada) */}
+      <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
         {feita ? (
           <>
             <span className="text-[13px] font-semibold" style={{ color: C.verde }}>✓ Feito</span>
             <button type="button" onClick={() => void fonte.marcarLicao!(licaoAtual.no.id, false)} className="z-foco z-alvo rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Desmarcar</button>
           </>
         ) : (
-          <button type="button" onClick={() => void concluir(licaoAtual.no.id)} className="z-foco z-alvo rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Concluí este passo ✓</button>
+          <button type="button" onClick={() => void concluir(licaoAtual.no.id)} className="z-foco z-alvo flex-1 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold sm:flex-none" style={{ background: C.ambar, color: C.fundo }}>Concluí este passo ✓</button>
+        )}
+        {!chatAberto && (
+          <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo flex-1 rounded-[3px] border px-3 py-1.5 text-[13px] font-semibold sm:flex-none" style={{ borderColor: C.traco, color: C.traco }}>Tirar dúvida</button>
         )}
       </div>
     </div>
@@ -483,7 +515,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
           <div className="z-fios ml-[11px] pl-[13px]">{semLugar.map((a) => linhaArquivo(a))}</div>
         </section>
       )}
-      {edita && <p className="z-so-mouse mt-4 px-1 text-[12px] leading-relaxed" style={{ color: C.apagado }}>Arraste um arquivo para outra lição ou pasta para mudar o lugar dele (ou abra o arquivo e use “Mover para…”).</p>}
+      {/* #930: a dica de arrastar só quando há arquivo para arrastar */}
+      {edita && arquivos.length > 0 && <p className="z-so-mouse mt-4 px-1 text-[12px] leading-relaxed" style={{ color: C.apagado }}>Arraste um arquivo para outra lição ou pasta para mudar o lugar dele (ou abra o arquivo e use “Mover para…”).</p>}
     </nav>
   );
 
@@ -514,7 +547,9 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
 
   if (!estudo) {
     return (
-      <div className="grid h-full place-items-center p-8 text-center" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
+      // #930: o "← Estudos" também aqui (abrindo ou com erro), já que não há mais a barra de cima
+      <div className="relative grid h-full place-items-center p-8 text-center" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
+        {voltar && <div className="absolute left-3 top-2.5">{voltar}</div>}
         {fonte.carregando ? <p className="text-[14px]" style={{ color: C.suave }}>Abrindo o estudo…</p>
           : fonte.erro === "nao_existe" ? <p className="text-[14px]" style={{ color: C.suave }}>Este estudo não existe, ou você não tem acesso a ele.</p>
           : (
@@ -534,20 +569,23 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
       {listaNaSidebar}
 
       {/* topo */}
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 md:px-6" style={{ borderColor: C.linha }}>
+      {/* #930: um cabeçalho só. Computador: "← Estudos" · título · progresso · menu … "Ver mapa" · Compartilhar · Conversa,
+          numa linha. Celular: 1ª linha "← Estudos" · "Lições ▾" · menu · "Ver mapa"; 2ª linha o título e o progresso */}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2.5 md:gap-x-4 md:px-5" style={{ borderColor: C.linha }}>
+        {voltar}
         {/* #926: no celular a árvore abre por um botão com nome, não por um ícone solto */}
         <button type="button" onClick={() => setArvoreMovel(true)} className="z-foco z-alvo flex items-center gap-1 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden" style={{ borderColor: C.fio, color: C.tinta }} aria-label="Mostrar as lições">
           <PanelLeft className="h-4 w-4" aria-hidden /> Lições <ChevronDown className="h-3.5 w-3.5" aria-hidden />
         </button>
-        {/* #926: no celular o título divide a 1ª linha com "Lições" e o menu (1 linha com "…"); o resto cabe na 2ª */}
-        <h1 className="min-w-0 flex-1 text-[18px] font-semibold tracking-[-0.01em] md:max-w-full md:flex-none md:text-[22px]">
-          {/* título longo: 2 linhas com "…"; tocar (ou clicar) mostra inteiro (#896 item 09) */}
+        <div className="order-last flex w-full min-w-0 items-center gap-3 md:order-none md:w-auto md:flex-1">
+        <h1 className="min-w-0 flex-1 text-[17px] font-semibold tracking-[-0.01em] md:flex-initial md:text-[18px]">
+          {/* título longo: 1 linha com "…"; tocar (ou clicar) mostra inteiro (#896 item 09) */}
           <button type="button" onClick={() => setTituloInteiro((v) => !v)} aria-expanded={tituloInteiro} title={estudo.titulo}
-            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-1 md:line-clamp-2"}`}>{estudo.titulo}</button>
+            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-1"}`}>{estudo.titulo}</button>
         </h1>
         {/* #926: o MEU progresso (lições que marquei como feitas), não a revisão do conteúdo */}
         {prog.licoes > 0 && (
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             {prog.licoes > MAX_TRACINHOS ? (
               // muitas lições: barra contínua, que não empurra os botões (#896 item 08)
               <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: "rgba(127,224,255,.16)" }}>
@@ -561,6 +599,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             <span className="text-[12.5px]" style={{ color: C.suave }}>{prog.feitas} de {prog.licoes} {prog.licoes === 1 ? "passo" : "passos"}</span>
           </div>
         )}
+        </div>
         {papel === "leitor" && <span className="rounded-[3px] border px-2 py-0.5 text-[12px]" style={{ borderColor: C.linha, color: C.suave }}>Só leitura</span>}
         {edita && (
           <MenuEstudo
@@ -572,12 +611,14 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
         )}
         {(ligada || previaCurso) && <RevisaoEPublicacao fonte={fonte} ligadoDireto={!ligada} />}
         <div className="ml-auto flex items-center gap-2">
+          {vistas}
           {compartilhavel && podeAdministrar(papel) && (
             <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
               <Users className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Compartilhar</span>
             </button>
           )}
-          <button type="button" onClick={() => setChatAberto((v) => !v)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
+          {/* #930: no celular, com um passo escolhido, a conversa abre pelo "Tirar dúvida" do passo (um botão só) */}
+          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco ${barraDaLicao ? "hidden md:flex" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
             <MessageSquare className="h-4 w-4" /> Conversa
           </button>
         </div>

@@ -58,6 +58,8 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
   const [estado, setEstado] = useState<Record<string, Estado>>({});
   const [erroMembros, setErroMembros] = useState(false);
   const busca = useRef(0);
+  // #930: o termo cuja resposta já chegou — "Ninguém com esse nome" só depois dela (antes piscava enquanto buscava)
+  const [buscado, setBuscado] = useState("");
 
   const lerMembros = useCallback(async () => {
     try {
@@ -77,8 +79,8 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
       try {
         const r = await fetch(`${base}?q=${encodeURIComponent(termo)}`, { cache: "no-store" });
         const d = await r.json().catch(() => ({}));
-        if (n === busca.current) setPessoas(r.ok && Array.isArray(d.pessoas) ? d.pessoas : []);
-      } catch { if (n === busca.current) setPessoas([]); }
+        if (n === busca.current) { setPessoas(r.ok && Array.isArray(d.pessoas) ? d.pessoas : []); setBuscado(termo); }
+      } catch { if (n === busca.current) { setPessoas([]); setBuscado(termo); } }
     }, 250);
     return () => clearTimeout(t);
   }, [q, base]);
@@ -175,7 +177,9 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
             })}
           </ul>
         )}
-        {q.trim().length >= 2 && pessoas.length === 0 && <p className="mt-2 text-[12.5px]" style={{ color: C.apagado }}>Ninguém com esse nome ainda.</p>}
+        {q.trim().length >= 2 && pessoas.length === 0 && (buscado === q.trim()
+          ? <p className="mt-2 text-[12.5px]" style={{ color: C.apagado }}>Ninguém com esse nome ainda.</p>
+          : <p role="status" className="mt-2 text-[12.5px]" style={{ color: C.apagado }}>Buscando…</p>)}
 
         <h3 className="mt-5 text-[13px] font-semibold">Quem está no estudo</h3>
         {erroMembros ? <p className="mt-1 text-[12.5px]" style={{ color: C.coral }}>Não consegui ler a lista agora.</p>

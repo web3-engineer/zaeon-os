@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  MAX_ESTUDOS, escolherContinuar, exemploDaConversa, idsDasLicoes, licoesEmOrdem, limparMapa, marcar, nomeDeExibicao,
+  MAX_ESTUDOS, escolherComecar, escolherContinuar, exemploDaConversa, linhaDoPasso, idsDasLicoes, licoesEmOrdem, limparMapa, marcar, nomeDeExibicao,
   progressoNaArvore, resumoDoEstudo, rotuloProgresso,
 } from "./progressoAluno";
 import type { NoEstudo } from "./tipos";
@@ -76,5 +76,24 @@ describe("#926 — progresso do aluno (puro)", () => {
     expect(exemploDaConversa("Crânio")).toBe("Ex.: faz um resumo de Crânio");
     expect(exemploDaConversa(null)).toBe("Ex.: faz um resumo desta lição");
     expect(exemploDaConversa("x".repeat(60))).toMatch(/…$/);
+  });
+});
+
+describe("#930: o nome do passo e o Pronto para começar", () => {
+  it("resumoDoEstudo leva o nome da lição de agora quando recebe os nomes", () => {
+    expect(resumoDoEstudo(["l1", "l2"], { feitas: ["l1"], em: 5 }, ["Fase clara", "Fase escura"])).toEqual({ licoes: 2, feitas: 1, em: 5, passo: 2, passoNome: "Fase escura" });
+    expect(resumoDoEstudo(["l1"], { feitas: ["l1"], em: 5 }, ["Fase clara"]).passoNome).toBeUndefined();
+    expect(resumoDoEstudo(["l1"], undefined, ["  "]).passoNome).toBeUndefined();
+    expect(resumoDoEstudo(["l1"], undefined, ["x".repeat(200)]).passoNome).toHaveLength(80);
+  });
+  it("linhaDoPasso: com e sem o nome", () => {
+    expect(linhaDoPasso({ licoes: 4, feitas: 1, passo: 2, passoNome: "Fase escura" })).toBe("Passo 2 de 4: Fase escura");
+    expect(linhaDoPasso({ licoes: 4, feitas: 1, passo: 3 })).toBe("Passo 3 de 4");
+    expect(linhaDoPasso({ licoes: 4, feitas: 1 })).toBe("Passo 2 de 4");
+  });
+  it("escolherComecar: o 1º (mais recente) com lições e nada feito", () => {
+    const e = (id: string, licoes: number, feitas: number) => ({ id, progresso: { licoes, feitas } });
+    expect(escolherComecar([e("a", 0, 0), e("b", 2, 1), e("c", 3, 0), e("d", 2, 0)])?.id).toBe("c");
+    expect(escolherComecar([e("a", 0, 0), { id: "x" }])).toBeNull();
   });
 });

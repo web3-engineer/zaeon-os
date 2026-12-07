@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Archive, Plus, X } from "lucide-react";
+import { ArrowLeft, Archive, Plus, Users, X } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
 import { useBlueprintsSlot } from "@/components/blueprint/BlueprintsSlot";
@@ -26,9 +26,9 @@ import { agruparPorDia } from "@/lib/chat/threads";
 import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
-import ListaColetivos from "@/components/coletivo/ListaColetivos";
-import { C, CSS, LETRA } from "./estilo";
-import { escolherContinuar, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
+import ListaColetivos, { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
+import { C, CSS, LETRA, MONO } from "./estilo";
+import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string;
   /** #926: o MEU progresso neste estudo (lições feitas de quantas) */
@@ -60,6 +60,8 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   const [conversa, setConversa] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // #930: voltando de um estudo, a lista espera os números novos antes de mostrar o progresso (sem piscar o velho)
+  const [atualizando, setAtualizando] = useState(false);
   const slot = useBlueprintsSlot();
 
   const carregar = useCallback(async () => {
@@ -70,6 +72,7 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
     ]);
     if (Array.isArray(l?.estudos)) setEstudos(l!.estudos); else setErroLista(true);
     setConvites(Array.isArray(c?.convites) ? c!.convites : []);
+    setAtualizando(false);
   }, []);
 
   const abrir = useCallback((id: string) => {
@@ -133,13 +136,13 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
     if (aceitar) { abrir(c.estudoId); void carregar(); }
   };
 
-  const voltar = () => { setAberto(null); setDoc(null); setVista("arquivos"); void carregar(); };
+  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); void carregar(); };
 
   const lista = (naSidebar: boolean) => (
     <ListaEstudos
       naSidebar={naSidebar} estudos={estudos} erro={erroLista} convites={convites} abertoId={aberto?.tipo === "estudo" ? aberto.id : null}
       // na sidebar o aviso não aparece aqui: com um estudo aberto ele mora na barra da sala (que existe com ou sem sidebar)
-      ocupado={ocupado} aviso={naSidebar ? null : aviso} temAntigos={!!antigos}
+      ocupado={ocupado} aviso={naSidebar ? null : aviso} temAntigos={!!antigos} atualizando={atualizando}
       onAbrir={abrir} onNovo={() => void novoEstudo()} onAntigos={() => setAberto({ tipo: "antigos" })}
       onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
     />
@@ -147,9 +150,9 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
 
   if (!aberto) {
     return (
-      <div className="h-full overflow-y-auto" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
+      <div className="z-rolagem h-full overflow-y-auto" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <div className="mx-auto max-w-[560px] px-5 py-8">
+        <div className="mx-auto max-w-[680px] px-5 py-8">
           <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.01em]">Estudos</h1>
           {lista(false)}
         </div>
@@ -175,14 +178,31 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
     );
   }
 
-  const aba = (id: Vista, rotulo: ReactNode) => (
-    <button
-      role="tab" type="button" aria-selected={vista === id} onClick={() => setVista(id)}
-      className="z-foco max-w-[260px] truncate rounded-[3px] px-2.5 py-1 text-[13px]"
-      style={{ color: vista === id ? C.ambar : C.suave, boxShadow: vista === id ? `inset 0 -2px 0 ${C.ambar}` : undefined }}
-    >
-      {rotulo}
+  // #930: o "← Estudos", o "Ver mapa" e o documento aberto moram no cabeçalho da sala (um cabeçalho só, numa linha)
+  const voltarBotao = (
+    <button type="button" onClick={voltar} aria-label="Voltar aos estudos" className="z-foco z-alvo flex shrink-0 items-center gap-1 rounded-[3px] px-1.5 py-1 text-[13px]" style={{ color: C.suave, fontFamily: LETRA }}>
+      <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Estudos
     </button>
+  );
+  const mapa = vista === "blueprint";
+  const vistas = (
+    <span className="flex min-w-0 items-center gap-1" style={{ fontFamily: LETRA }}>
+      {doc && (
+        <span className="hidden min-w-0 items-center sm:flex">
+          <button type="button" aria-pressed={vista === "doc"} onClick={() => setVista("doc")} className="z-foco max-w-[220px] truncate rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "doc" ? C.ambar : C.suave }} title={doc.titulo}>
+            {`${ROTULO_DOC[doc.studioKind]?.nome ?? "Documento"}: ${doc.titulo}`}
+          </button>
+          <button type="button" aria-label="Fechar o documento" onClick={() => { setDoc(null); setVista("arquivos"); }} className="z-foco rounded-[3px] p-1" style={{ color: C.apagado }}>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </span>
+      )}
+      {/* no celular a 1ª linha é curta (375 px): "Mapa"; no computador, "Ver mapa" */}
+      <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambar : C.traco }}>
+        <span aria-hidden className="sm:hidden">{mapa ? "Fechar" : "Mapa"}</span>
+        <span aria-hidden className="hidden sm:inline">{mapa ? "Fechar o mapa" : "Ver mapa"}</span>
+      </button>
+    </span>
   );
   const centro = vista === "doc" && doc ? (
     <div className="h-full bg-white dark:bg-[#070b14]"><DocumentoArtefato key={doc.artifactId} doc={doc} /></div>
@@ -191,20 +211,6 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   return (
     <div className="flex h-full flex-col" onClickCapture={marcarClique}>
       {slot ? createPortal(lista(true), slot) : null}
-      {barra(
-        <div role="tablist" aria-label="Vista do estudo" className="flex min-w-0 items-center gap-1">
-          {aba("arquivos", "Arquivos")}
-          {aba("blueprint", "Blueprint")}
-          {doc && (
-            <span className="flex min-w-0 items-center">
-              {aba("doc", `${ROTULO_DOC[doc.studioKind]?.nome ?? "Documento"}: ${doc.titulo}`)}
-              <button type="button" aria-label="Fechar o documento" onClick={() => { setDoc(null); setVista("arquivos"); }} className="z-foco rounded-[3px] p-1" style={{ color: C.apagado }}>
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </span>
-          )}
-        </div>,
-      )}
       {aviso && (
         <div role="alert" className="flex flex-none items-center gap-3 border-b px-4 py-2 text-[13px]" style={{ borderColor: C.linha, background: "rgba(255,107,122,.1)", color: C.coral, fontFamily: LETRA }}>
           <span>{aviso}</span>
@@ -214,7 +220,7 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
       <div className="min-h-0 flex-1">
         <SalaEstudo
           estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
-          onEstudoApagado={voltar} onEstudoMudou={() => void carregar()}
+          onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas}
         />
       </div>
     </div>
@@ -250,7 +256,22 @@ function BlueprintDaConversa({ scopeId, onVoltar }: { scopeId: string | null; on
   );
 }
 
-function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, aviso, temAntigos, onAbrir, onNovo, onAntigos, onResponder, onRecarregar }: {
+/** #930: "Estudo em grupo" ao lado do "Novo estudo" (só com o estudo coletivo ligado): cria a sala do grupo */
+function EstudoEmGrupo() {
+  const on = useColetivoFlag();
+  const { nova, ocupado, aviso } = useNovoColetivo();
+  if (!on) return null;
+  return (
+    <>
+      <button type="button" onClick={() => void nova()} disabled={ocupado} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] px-1 py-1 text-[13px] disabled:opacity-40" style={{ color: C.traco }}>
+        <Users className="h-3.5 w-3.5" aria-hidden /> Estudo em grupo
+      </button>
+      {aviso && <p role="status" className="w-full text-[12.5px]" style={{ color: ocupado ? C.suave : C.coral }}>{aviso}</p>}
+    </>
+  );
+}
+
+function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, aviso, temAntigos, atualizando = false, onAbrir, onNovo, onAntigos, onResponder, onRecarregar }: {
   naSidebar: boolean;
   estudos: ResumoCliente[] | null;
   erro: boolean;
@@ -259,6 +280,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
   ocupado: boolean;
   aviso: string | null;
   temAntigos: boolean;
+  /** voltou de um estudo e a lista ainda não chegou de novo: o progresso espera */
+  atualizando?: boolean;
   onAbrir: (id: string) => void;
   onNovo: () => void;
   onAntigos: () => void;
@@ -269,8 +292,11 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
   const tinta = naSidebar ? "rgba(255,255,255,.75)" : C.tinta;
   const suave = naSidebar ? "rgba(255,255,255,.45)" : C.suave;
   const grupos = estudos ? agruparPorDia(estudos, (e) => Date.parse(e.updatedAt)) : [];
-  // #926: "Continuar de onde parou" — só na lista grande, e só com um estudo começado e não terminado
+  // #926: "Continuar de onde parou" — só na lista grande, e só com um estudo começado e não terminado.
+  // #930: sem nenhum, "Pronto para começar" com o estudo mais recente que já tem lições
   const continuar = !naSidebar && estudos ? escolherContinuar(estudos) : null;
+  const comecar = !naSidebar && estudos && !continuar ? escolherComecar(estudos) : null;
+  const topo = continuar ? { tipo: "continuar" as const, e: continuar } : comecar ? { tipo: "comecar" as const, e: comecar } : null;
   return (
     <div className={naSidebar ? "pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
       {convites.length > 0 && (
@@ -294,22 +320,37 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </section>
       )}
 
-      {continuar?.progresso && (
-        <section role="region" aria-label="Continuar de onde parou" className="mb-4 rounded-[6px] border p-4" style={{ borderColor: "rgba(255,211,107,.35)", background: "rgba(255,211,107,.06)" }}>
-          <p className="text-[12px] font-semibold" style={{ color: C.ambar }}>Continuar de onde parou</p>
-          <p className="mt-1 truncate text-[15px] font-semibold">{continuar.titulo}</p>
-          <div className="mt-2 flex items-center gap-2.5">
-            <Barra p={continuar.progresso} largura={120} />
-            <span className="text-[12.5px]" style={{ color: suave }}>Passo {continuar.progresso.passo ?? continuar.progresso.feitas + 1} de {continuar.progresso.licoes}</span>
+      {/* #926/#930: o topo diz o que fazer agora — "Continuar de onde parou" ou, sem nada começado, "Pronto para começar".
+          Voltando de um estudo, só aparece com os números novos (sem piscar o valor velho) */}
+      {!atualizando && topo?.e.progresso && (
+        <section
+          role="region" aria-label={topo.tipo === "continuar" ? "Continuar de onde parou" : "Pronto para começar"}
+          className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[6px] border px-4 py-3.5" style={{ borderColor: C.traco, background: C.folha }}
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] tracking-[.06em]" style={{ color: C.traco, fontFamily: MONO }}>{topo.tipo === "continuar" ? "CONTINUAR DE ONDE PAROU" : "PRONTO PARA COMEÇAR"}</p>
+            <p className="mt-1 truncate text-[15.5px] font-semibold" title={topo.e.titulo}>{topo.e.titulo} · {linhaDoPasso(topo.e.progresso)}</p>
+            {topo.tipo === "continuar" && <div className="mt-2"><Barra p={topo.e.progresso} largura={220} /></div>}
           </div>
-          <button type="button" onClick={() => onAbrir(continuar.id)} className="z-foco z-alvo mt-3 rounded-[3px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Continuar →</button>
+          <button type="button" onClick={() => onAbrir(topo.e.id)} className="z-foco z-alvo shrink-0 rounded-[3px] px-4 py-2 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
+            {topo.tipo === "continuar" ? "Continuar →" : "Começar agora →"}
+          </button>
         </section>
       )}
 
-      {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto */}
-      <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "mb-2 px-2 py-1.5" : "mb-3 px-3 py-1.5"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.fundo }}>
-        <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
-      </button>
+      {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto.
+          #930: "Estudo em grupo" e "Estudos antigos" na mesma linha, discretos */}
+      <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5"}`}>
+        <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.fundo }}>
+          <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
+        </button>
+        {!naSidebar && <EstudoEmGrupo />}
+        {!naSidebar && temAntigos && (
+          <button type="button" onClick={onAntigos} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] px-1 py-1 text-[13px]" style={{ color: suave }}>
+            <Archive className="h-3.5 w-3.5" aria-hidden /> Estudos antigos
+          </button>
+        )}
+      </div>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}
 
       {estudos === null ? (
@@ -321,6 +362,30 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         ) : <p role="status" className="px-2 py-2 text-[12.5px]" style={{ color: suave }}>Carregando os estudos…</p>
       ) : estudos.length === 0 ? (
         <p className="px-2 py-2 text-[13px] leading-relaxed" style={{ color: suave }}>{VAZIO}</p>
+      ) : !naSidebar ? (
+        // #930: a lista grande — "Seus estudos", um cartão por estudo com a barra e "com Ana" à direita
+        <section role="region" aria-label="Seus estudos">
+          <h2 className="mb-2 text-[11px] font-semibold tracking-[.06em]" style={{ color: suave }}>SEUS ESTUDOS</h2>
+          <ul className="flex flex-col gap-2">
+            {estudos.map((e) => (
+              <li key={e.id}>
+                <button type="button" onClick={() => onAbrir(e.id)} className="z-foco z-alvo flex w-full flex-col gap-1.5 rounded-[6px] border px-3.5 py-2.5 text-left" style={{ borderColor: C.fio }}>
+                  <span className="flex w-full min-w-0 items-baseline gap-3">
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold" title={e.titulo}>{e.titulo}</span>
+                    {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="max-w-[40%] shrink-0 truncate text-[12px]" style={{ color: suave }}>com {e.donoNome}</span>}
+                  </span>
+                  <span className="flex w-full min-w-0 items-center gap-2.5 text-[12px]" style={{ color: suave }}>
+                    {atualizando ? <span aria-hidden className="inline-block h-[5px] w-[140px] rounded-[1px]" style={{ background: "rgba(127,224,255,.1)" }} />
+                      : <>
+                        {e.progresso && e.progresso.licoes > 0 && <Barra p={e.progresso} largura={140} />}
+                        <span className="shrink-0">{e.progresso ? rotuloProgresso(e.progresso) : ""}</span>
+                      </>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : grupos.map(({ grupo, nos }) => (
         <div key={grupo} className="mb-2">
           <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: suave }}>{grupo}</p>
@@ -333,25 +398,18 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
                 style={{ color: sel ? C.ambar : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
               >
                 <span className="w-full truncate">{e.titulo}</span>
-                {/* #926: na lista grande, a 2ª linha diz onde a pessoa está (e de quem é o estudo) */}
-                {!naSidebar && (
-                  <span className="flex w-full min-w-0 items-center gap-2 text-[12px]" style={{ color: suave }}>
-                    {e.progresso && e.progresso.licoes > 0 && <Barra p={e.progresso} largura={56} />}
-                    <span className="shrink-0">{e.progresso ? rotuloProgresso(e.progresso) : ""}</span>
-                    {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="min-w-0 truncate">· com {e.donoNome}</span>}
-                  </span>
-                )}
-                {naSidebar && e.donoNome && e.ownerId && e.papel !== "dono" && <span className="truncate text-[12px]" style={{ color: suave }}>de {e.donoNome}</span>}
+                {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="truncate text-[12px]" style={{ color: suave }}>de {e.donoNome}</span>}
               </button>
             );
           })}
         </div>
       ))}
 
-      {/* #926: os coletivos ficam discretos, para não competir com o "Novo estudo" */}
-      <ListaColetivos naSidebar={naSidebar} cores={{ tinta, suave, destaque: suave, erro: C.coral }} />
+      {/* #926: os coletivos ficam discretos, para não competir com o "Novo estudo".
+          #930: na lista grande, o "Novo" é o "Estudo em grupo" lá em cima; aqui só as salas */}
+      <ListaColetivos naSidebar={naSidebar} semNovo={!naSidebar} cores={{ tinta, suave, destaque: suave, erro: C.coral }} />
 
-      {temAntigos && (
+      {naSidebar && temAntigos && (
         <button type="button" onClick={onAntigos} className="z-foco mt-2 flex w-full items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-left text-[12.5px]" style={{ color: suave }}>
           <Archive className="h-3.5 w-3.5" aria-hidden /> Estudos antigos
         </button>

@@ -38,6 +38,14 @@ describe("/api/estudo", () => {
     (m as any).usuario = null;
     expect(d.estudos).toEqual([{ id: "e1", progresso: { licoes: 2, feitas: 1, em: 50, passo: 2 } }, { id: "e2", progresso: { licoes: 1, feitas: 0, passo: 1 } }]);
   });
+  it("GET #930: sai só o nome da lição de agora (passoNome); os nomes das outras não saem", async () => {
+    m.s.listarEstudos = vi.fn(async () => [{ id: "e1", licaoIds: ["l1", "l2"], licaoTitulos: ["Fase clara", "Fase escura"] }]);
+    (m as any).usuario = { progressoEstudos: { e1: { feitas: ["l1"], em: 50 } } };
+    const d = await (await GET(req("GET"))).json();
+    (m as any).usuario = null;
+    expect(d.estudos).toEqual([{ id: "e1", progresso: { licoes: 2, feitas: 1, em: 50, passo: 2, passoNome: "Fase escura" } }]);
+    expect(JSON.stringify(d)).not.toContain("Fase clara");
+  });
   it("POST cria com o dono da sessão (arvore opcional = [])", async () => {
     m.s.criarEstudo = vi.fn(async () => ({ id: "e9", rev: 0 }));
     const r = await POST(req("POST", { titulo: "Java", ownerId: "hacker" }));
