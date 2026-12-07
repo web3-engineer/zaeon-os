@@ -396,7 +396,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
             const sel = e.id === abertoId;
             return (
               <button
-                key={e.id} type="button" onClick={sel ? undefined : () => onAbrir(e.id)} aria-current={sel ? "true" : undefined}
+                // #934: o estudo aberto também clica — de outra tela (Aura, Escritório), ele leva de volta à Sala
+                key={e.id} type="button" onClick={sel ? onEntrar : () => onAbrir(e.id)} aria-current={sel ? "true" : undefined}
                 className="z-foco flex w-full flex-col gap-1 rounded-[10px] px-2 py-1.5 text-left text-[13px]"
                 style={{ color: sel ? C.ambar : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
               >
@@ -427,10 +428,14 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
   const [aviso, setAviso] = useState<string | null>(null);
   const [abertoId, setAbertoId] = useState<string | null>(estudoAbertoAgora);
   const [vez, setVez] = useState(0);
+  /** a leitura mais nova: uma resposta velha que chega depois não pisa na nova */
+  const pedidoAtual = useRef(0);
 
   const carregar = useCallback(async () => {
+    const meu = ++pedidoAtual.current;
     setErro(false);
     const l = await lerLista();
+    if (meu !== pedidoAtual.current) return;
     if (l.estudos) setEstudos(l.estudos); else setErro(true);
     setConvites(l.convites);
   }, []);

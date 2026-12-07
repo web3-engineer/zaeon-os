@@ -28,8 +28,15 @@ describe("#934 · GET /api/estudos/board?lista=1", () => {
     const r = await pedir("/api/estudos/board?lista=1");
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ meu: { id: "b1", titulo: "Meus estudos" }, compartilhados: [{ id: "b2", titulo: "MBA em Data Science", donoNome: "Martinez" }] });
-    // leve: só id e título do meu, sem os cards
-    expect(db.cartolina.findFirst.mock.calls[0][0].select).toEqual({ id: true, titulo: true });
+    // leve: só id e título do meu, sem os cards — e só o MEU board de ESTUDOS
+    const q = db.cartolina.findFirst.mock.calls[0][0];
+    expect(q.select).toEqual({ id: true, titulo: true });
+    expect(q.where).toEqual({ ownerId: EU, surface: "meus-estudos" });
+    // os de convite: só onde EU sou membro, só os de estudos, no máximo 50
+    expect(db.cartolinaMembro.findMany.mock.calls[0][0].where).toEqual({ userId: EU });
+    const c = db.cartolina.findMany.mock.calls[0][0];
+    expect(c.where).toEqual({ id: { in: ["b2"] }, surface: "meus-estudos" });
+    expect(c.take).toBe(50);
   });
 
   it("quem ainda não tem board: meu = null, e NÃO cria um", async () => {

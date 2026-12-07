@@ -66,6 +66,7 @@ export const EVT_ABRIR_ESTUDO_ARTEFATO = "zaeon:estudo-artefato:abrir";
 let estudoPedido: string | null = null;
 export function abrirEstudo(estudoId: string): void {
   estudoPedido = estudoId;
+  boardPedido = null;   // #934: o pedido mais novo vence (um board pedido antes não abre depois)
   window.dispatchEvent(new CustomEvent(EVT_ABRIR_ESTUDO_ARTEFATO, { detail: { estudoId } }));
   irPraAbaEstudos("feed");
 }
@@ -85,6 +86,7 @@ export const EVT_ABRIR_BOARD = "zaeon:estudos-board:abrir";
 let boardPedido: { id: string | null } | null = null;
 export function abrirBoard(boardId: string | null): void {
   boardPedido = { id: boardId };
+  estudoPedido = null;   // o pedido mais novo vence (um estudo pedido antes não abre depois)
   window.dispatchEvent(new CustomEvent(EVT_ABRIR_BOARD, { detail: { boardId } }));
   irPraAbaEstudos("feed");
 }

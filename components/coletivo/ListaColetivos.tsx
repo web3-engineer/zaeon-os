@@ -11,8 +11,9 @@ import { pedirTexto } from "@/lib/ui/avisos";
 export type ResumoColetivo = { id: string; titulo: string; topico: string; souDono: boolean; pessoas: number };
 type Resumo = ResumoColetivo;
 
-/** #934: as minhas salas coletivas (null = carregando; [] com a flag desligada) — "Em grupo" da Sala de Estudos */
-export function useSalasColetivas(on: boolean | null): ResumoColetivo[] | null {
+/** #934: as minhas salas coletivas (null = carregando; [] com a flag desligada) — "Em grupo" da Sala de Estudos.
+ *  `chave`: mudar = ler de novo (a sidebar relê quando a seção abre) */
+export function useSalasColetivas(on: boolean | null, chave = 0): ResumoColetivo[] | null {
   const [salas, setSalas] = useState<ResumoColetivo[] | null>(null);
   useEffect(() => {
     if (on === null) return;
@@ -21,7 +22,7 @@ export function useSalasColetivas(on: boolean | null): ResumoColetivo[] | null {
     fetch("/api/coletivo", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       .then((d) => { if (vivo) setSalas(Array.isArray(d?.salas) ? d.salas : []); });
     return () => { vivo = false; };
-  }, [on]);
+  }, [on, chave]);
   return salas;
 }
 

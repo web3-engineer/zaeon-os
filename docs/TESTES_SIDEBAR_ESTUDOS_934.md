@@ -29,6 +29,8 @@ As imagens de referência estão no card #934.
 8. Os **links de convite** (`?board=`) continuam abrindo o board direto.
 
 ## Para o Martinez (`@web3-engineer`)
+- **`boardsCompartilhados`:** o limite de 50 agora vale para os boards de **estudos** (antes cortava as participações de qualquer superfície primeiro, e um board de estudos podia sumir).
+- **Fica com você (já era assim antes deste PR):** abrir um board de convite passa pelo `GET /api/estudos/board`, que cria o meu board se eu não tiver; e duas abas abrindo "Meu board" ao mesmo tempo podem criar dois. Corrigir pede mexer no `useBoardEstudos` e no schema (único por dono e superfície).
 - **Rota (leitura, sem cota):** `GET /api/estudos/board?lista=1` → `{ meu, compartilhados }`. Só id e título para a sidebar, e **não cria** o meu board (o `GET` sem `?lista=1` continua igual). A função nova é `listaDeBoards` em `lib/estudos/board-server.ts`.
 - **A barra do laboratório** (`app/research-lab/page.tsx`): com a flag `ESTUDO_ARTEFATO` ligada, embaixo de "Sala de Estudos" entra a `EstudosNaSidebar`. Sem a flag, continua o portal dos blueprints (`BlueprintsSlot`), como antes.
 - **Board e fórum** (#925): só a prop nova `rotuloVoltar` ("Estudos" ou "Blueprint") no botão "←".
@@ -37,12 +39,12 @@ As imagens de referência estão no card #934.
 - Sem schema, sem cota.
 
 ## Testes automáticos
-- `components/estudo/SalaEstudos.test.tsx` (31 testes):
+- `components/estudo/SalaEstudos.test.tsx` (35 testes):
   - **novos:** sem "Estudos antigos"; "Em grupo" com o meu board e os de convite (abrir pede o board certo); "Meu board" para quem não tem; a sala coletiva com a etiqueta;
-  - **`EstudosNaSidebar`:** carrega sozinha, sem a Sala montada; clicar num estudo entra na Sala; o board também entra; relê quando a seção abre; o estudo aberto fica marcado; os avisos de erro (novo estudo, convite).
+  - **`EstudosNaSidebar`:** carrega sozinha, sem a Sala montada; clicar num estudo entra na Sala; o board também entra; relê quando a seção abre; o estudo aberto fica marcado e, clicado de outra tela, leva de volta à Sala; se a lista de boards não vier, "Em grupo" continua com o "Meu board"; uma resposta velha não pisa na lista nova; o pedido mais novo vence (board × estudo); os avisos de erro (novo estudo, convite).
 - `app/workstation/student/StudyRoomContent.test.tsx` (7 testes): a Sala nova sem a de antes; o board pedido por "Em grupo" abre (também se foi pedido antes de a Sala montar) e o "← Estudos" volta; pedir um estudo sai do board; com a flag desligada, continua "← Blueprint".
 - `components/estudos/VoltarEstudos.934.test.tsx` (novo, 3 testes): "← Estudos" no fórum e no board; sem o rótulo, "← Blueprint".
-- `app/api/estudos/board/lista.934.test.ts` (novo, 3 testes): `?lista=1` devolve o meu e os de convite (só id e título); quem não tem board recebe `meu: null` e **nada é criado**; sem `?lista=1`, continua igual.
+- `app/api/estudos/board/lista.934.test.ts` (novo, 3 testes): `?lista=1` devolve o meu e os de convite (só id e título), e a consulta filtra pelo usuário e pelos boards de estudos (no máximo 50); quem não tem board recebe `meu: null` e **nada é criado**; sem `?lista=1`, continua igual.
 - `npx tsc --noEmit` limpo; `eslint` sem erro nos arquivos mexidos (só avisos que já existiam).
 - **Suíte inteira (`npx vitest run`, no Windows, 07/12):**
   - 996 arquivos passam, 31 falham e 3 são pulados. Em testes: 9.718 passam, 73 falham e 129 são pulados.

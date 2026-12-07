@@ -13,13 +13,14 @@ import { C, MONO } from "./estilo";
 type BoardResumo = { id: string; titulo: string; donoNome?: string };
 type ListaBoards = { meu: { id: string; titulo: string } | null; compartilhados: BoardResumo[] };
 
-/** os boards da sidebar (GET /api/estudos/board?lista=1 — não cria o meu). null = carregando ou sem resposta */
+/** os boards da sidebar (GET /api/estudos/board?lista=1 — não cria o meu). null = carregando. Se a leitura falhar,
+ *  fica só o "Meu board" (abre o meu, ou cria): o caminho até o board nunca some da tela */
 export function useBoardsDaSala(chave = 0): ListaBoards | null {
   const [l, setL] = useState<ListaBoards | null>(null);
   useEffect(() => {
     let vivo = true;
     fetch("/api/estudos/board?lista=1", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((d) => { if (vivo && d) setL({ meu: d.meu ?? null, compartilhados: Array.isArray(d.compartilhados) ? d.compartilhados : [] }); });
+      .then((d) => { if (vivo) setL(d ? { meu: d.meu ?? null, compartilhados: Array.isArray(d.compartilhados) ? d.compartilhados : [] } : { meu: null, compartilhados: [] }); });
     return () => { vivo = false; };
   }, [chave]);
   return l;
@@ -35,7 +36,7 @@ export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
   /** fora da Sala (a sidebar em outra tela): abrir um board também entra na Sala */
   onEntrar?: () => void;
 }) {
-  const salas = useSalasColetivas(useColetivoFlag());
+  const salas = useSalasColetivas(useColetivoFlag(), chave);
   const boards = useBoardsDaSala(chave);
   if (!boards && !salas?.length) return null;
 

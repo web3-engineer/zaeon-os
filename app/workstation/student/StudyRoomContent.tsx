@@ -142,7 +142,7 @@ const VitrineEstudos = dynamic(() => import("@/components/estudos/VitrineEstudos
 // nascidos no chat; o board livre e o caderno antigo só abrem pelos links que já existem (?board=, ?space=)
 const SalaBlueprint = dynamic(() => import("@/components/blueprint/SalaBlueprint"), { ssr: false });
 // ESTUDO COMO ARTEFATO (flag de servidor ESTUDO_ARTEFATO, lida pela useEstudoFlag): a "Sala de Estudos" vira a lista dos
-// estudos + a sala do estudo; a Sala de hoje (acima) fica em "Estudos antigos", dentro dela
+// estudos + a sala do estudo (#934: sem "Estudos antigos"; o board abre por "Em grupo" e pelos links)
 const SalaEstudos = dynamic(() => import("@/components/estudo/SalaEstudos"), { ssr: false });
 const SalaRea = dynamic(() => import("@/components/rea/SalaRea"), { ssr: false });
 const SalaCurso = dynamic(() => import("@/components/study/SalaCurso"), { ssr: false });

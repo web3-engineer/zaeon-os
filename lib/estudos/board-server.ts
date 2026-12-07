@@ -43,9 +43,11 @@ export async function meuBoard(userId: string): Promise<BoardEstudosView> {
 
 /** os boards de estudos em que sou MEMBRO (convidado) — pra trocar de board */
 export async function boardsCompartilhados(userId: string): Promise<{ id: string; titulo: string; donoNome: string }[]> {
-  const ms = await prisma.cartolinaMembro.findMany({ where: { userId }, select: { cartolinaId: true }, take: 50 });
+  // #934: o limite de 50 vale para os boards de ESTUDOS (antes cortava as participações de qualquer superfície primeiro,
+  // e um board de estudos podia sumir da lista)
+  const ms = await prisma.cartolinaMembro.findMany({ where: { userId }, select: { cartolinaId: true }, take: 500 });
   if (!ms.length) return [];
-  const rows = await prisma.cartolina.findMany({ where: { id: { in: ms.map((m) => m.cartolinaId) }, surface: SURFACE_ESTUDOS }, select: { id: true, titulo: true, ownerId: true } });
+  const rows = await prisma.cartolina.findMany({ where: { id: { in: ms.map((m) => m.cartolinaId) }, surface: SURFACE_ESTUDOS }, select: { id: true, titulo: true, ownerId: true }, orderBy: { updatedAt: "desc" }, take: 50 });
   const donos = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.ownerId) } }, select: { id: true, name: true } });
   const nome = new Map(donos.map((d) => [d.id, d.name ?? "Alguém"] as const));
   return rows.map((r) => ({ id: r.id, titulo: r.titulo, donoNome: nome.get(r.ownerId) ?? "Alguém" }));
