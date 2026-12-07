@@ -28,10 +28,12 @@ const ALTURA = () => 150;
 type Board = ReturnType<typeof useBoardEstudos>;
 type Acao = { cardId: string; tipo: "sub" | "ia" } | null;
 
-export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, onVoltar }: {
+export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, onVoltar, rotuloVoltar = "Blueprint" }: {
   B: Board; fala: FalaNoBoard; euId: string | null; onVerBoard: () => void; onAbrirBoard: (id: string | null) => void;
   /** #926 PR 2: o "← Blueprint" mora na barra de cima (antes era um botão solto que cobria o card) */
   onVoltar?: () => void;
+  /** #934: "Estudos" (a lista nova) ou "Blueprint" (a Sala de antes) */
+  rotuloVoltar?: "Estudos" | "Blueprint";
 }) {
   const board = B.board!;
   const leitor = board.papel === "leitor";
@@ -190,7 +192,7 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, 
     <div data-forum className="relative flex h-full w-full flex-col overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}>
       {/* a barra de cima: o seletor de boards, Compartilhar, "Ver como board", quem está aqui (com o balão de fala) */}
       <div className="z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 sm:px-4">
-        {onVoltar && <button type="button" onClick={() => { confirmar(); onVoltar(); }} aria-label="Voltar ao blueprint" className="board-tool"><ArrowLeft size={14} aria-hidden /> <span className="max-sm:hidden">Blueprint</span></button>}
+        {onVoltar && <button type="button" onClick={() => { confirmar(); onVoltar(); }} aria-label={rotuloVoltar === "Estudos" ? "Voltar aos estudos" : "Voltar ao blueprint"} className="board-tool"><ArrowLeft size={14} aria-hidden /> <span className="max-sm:hidden">{rotuloVoltar}</span></button>}
         <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={(id) => { confirmar(); onAbrirBoard(id); }} />
         <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />
         <button type="button" onClick={() => { confirmar(); onVerBoard(); }} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] border border-sky-300/35 bg-[rgba(12,55,81,.55)] px-2.5 text-[#dff7ff] hover:bg-[rgba(37,135,166,.24)]"><LayoutGrid size={14} aria-hidden /> Ver como board</button>

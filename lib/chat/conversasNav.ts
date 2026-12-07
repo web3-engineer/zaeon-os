@@ -77,6 +77,25 @@ export function consumirEstudoPedido(): string | null {
 }
 
 /**
+ * #934: um BOARD de estudos pela sidebar ("Em grupo"): avisa a Sala de Estudos qual board abrir e leva pra aba dos
+ * estudos. `null` = o meu board (o servidor cria na primeira vez). Como no `abrirEstudo`, a sala pode ainda não estar
+ * montada: o pedido fica guardado até ela ler (`consumirBoardPedido`).
+ */
+export const EVT_ABRIR_BOARD = "zaeon:estudos-board:abrir";
+let boardPedido: { id: string | null } | null = null;
+export function abrirBoard(boardId: string | null): void {
+  boardPedido = { id: boardId };
+  window.dispatchEvent(new CustomEvent(EVT_ABRIR_BOARD, { detail: { boardId } }));
+  irPraAbaEstudos("feed");
+}
+/** a sala atendeu (ou leu ao montar): o pedido (`{ id }`, com `id: null` = o meu board), e apaga */
+export function consumirBoardPedido(): { id: string | null } | null {
+  const p = boardPedido;
+  boardPedido = null;
+  return p;
+}
+
+/**
  * #845: no celular a faixa "Biblioteca" saiu da conversa (ficava entre a caixa e o teclado) e virou um item do Menu.
  * O pedido fica guardado até a conversa atender — ela pode ainda nem estar montada quando o Menu é tocado.
  */

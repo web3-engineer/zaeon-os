@@ -51,7 +51,16 @@ export async function boardsCompartilhados(userId: string): Promise<{ id: string
   return rows.map((r) => ({ id: r.id, titulo: r.titulo, donoNome: nome.get(r.ownerId) ?? "Alguém" }));
 }
 
-export type ResultadoPatch = { ok: true; board: BoardEstudosView } | { ok: false; motivo: "not_found" | "forbidden" | "conflict" | "limite" };
+/** #934: os boards da sidebar ("Em grupo"): o meu (SEM criar — quem não tem, cria ao abrir) e os de convite; só id e título */
+export async function listaDeBoards(userId: string): Promise<{ meu: { id: string; titulo: string } | null; compartilhados: { id: string; titulo: string; donoNome: string }[] }> {
+  const [row, compartilhados] = await Promise.all([
+    prisma.cartolina.findFirst({ where: { ownerId: userId, surface: SURFACE_ESTUDOS }, orderBy: { updatedAt: "desc" }, select: { id: true, titulo: true } }),
+    boardsCompartilhados(userId),
+  ]);
+  return { meu: row ? { id: row.id, titulo: row.titulo || "Meus estudos" } : null, compartilhados };
+}
+
+export type ResultadoPatch ={ ok: true; board: BoardEstudosView } | { ok: false; motivo: "not_found" | "forbidden" | "conflict" | "limite" };
 /** aplica as operações com controle otimista (relê e reaplica se outro colaborador gravou no meio) e avisa o canal */
 export async function patchBoardEstudos(id: string, userId: string, ops: OpsBoard & { titulo?: unknown }, o: { servidor?: boolean } = {}): Promise<ResultadoPatch> {
   for (let i = 0; i < 5; i++) {

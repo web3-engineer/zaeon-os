@@ -16,6 +16,7 @@ import { Mic, MicOff, Code2, Building2, Loader2, Library, MessageCircle } from "
 import { ConversasSlotContext } from "@/components/chat/ConversasSlot";
 import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
 import ConversasDaSala from "@/components/chat/ConversasDaSala";
+import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { useSidebarHover, focoDeTeclado } from "@/components/lab/useSidebarHover";
 import { useIsMobile, QUERY_CELULAR, QUERY_CELULAR_DEITADO } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
@@ -70,6 +71,8 @@ const ResearchesPage = dynamic(
 );
 // A IDE do Octa Code (agente de código) — client-only: Monaco + runner no navegador.
 const OctaIDE = dynamic(() => import("@/components/octa/OctaIDE"), { ssr: false });
+// #934: a lista dos estudos na sidebar, de qualquer tela (o mesmo pedaço da Sala de Estudos nova)
+const EstudosNaSidebar = dynamic(() => import("@/components/estudo/SalaEstudos").then((m) => m.EstudosNaSidebar), { ssr: false });
 // Sala Projetos (Zaeon Code) — IDE agêntica. Auto-protegida (eligible interno).
 const ProjectsContent = dynamic(
   () => import("@/app/research-lab/projects/ProjectsContent"),
@@ -948,6 +951,8 @@ export default function HomeworkPage({
   const [slotConversas, setSlotConversas] = useState<HTMLDivElement | null>(null);
   // Onde a Sala de Estudos desenha a lista dos estudos (portal) — components/blueprint/BlueprintsSlot.
   const [slotBlueprints, setSlotBlueprints] = useState<HTMLDivElement | null>(null);
+  // #934: com o estudo como artefato, a lista dos estudos fica na sidebar de qualquer tela (null = ainda não sei)
+  const estudoArtefato = useEstudoFlag();
   const [isChatLeft, setIsChatLeft] = useState(false);
   const router = useRouter();
   const [isFocusMode, setIsFocusMode] = useState(false);
@@ -2907,8 +2912,10 @@ export default function HomeworkPage({
                 : <div className={RAMO}><ConversasDaSala sala="estudos" onEntrar={() => setActiveTab("sala-de-estudos")} /></div>}
             </Ramo>
             </div>
-            {/* Sala de Estudos: os ESTUDOS (blueprints) moram embaixo dela, em gavetas por dia — como as conversas do chat.
-                O board ficou limpo; a Sala desenha a lista aqui por portal (components/blueprint/BlueprintsSlot). */}
+            {/* Sala de Estudos: os ESTUDOS moram embaixo dela, em gavetas por dia — como as conversas do chat.
+                #934: com o estudo como artefato, a lista aparece de QUALQUER tela (EstudosNaSidebar, que carrega sozinha),
+                com "Em grupo" (coletivos e boards) embaixo. Sem a flag, a Sala de antes desenha os blueprints aqui por
+                portal (components/blueprint/BlueprintsSlot), só com ela na tela. */}
             <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, setSalaEstudosAtiva)} className="flex flex-col gap-3">
             <button
               data-tour="tab-feed"
@@ -2920,8 +2927,10 @@ export default function HomeworkPage({
               {/* #845: no celular, o mesmo nome da barra de baixo ("Estudos") */}
               <Rotulo v={sidebarAberta}>{celular ? t("labSidebar.studies") : t("labSidebar.study")}</Rotulo>
             </button>
-            <Ramo aberto={(celular || salaEstudosAtiva) && sidebarAberta && activeTab === "sala-de-estudos" && abaEstudos === "feed"}>
-              <div ref={setSlotBlueprints} className={RAMO_ATIVO} />
+            <Ramo aberto={(celular || salaEstudosAtiva) && sidebarAberta && (estudoArtefato === true || (activeTab === "sala-de-estudos" && abaEstudos === "feed"))}>
+              {estudoArtefato
+                ? <div className={`${RAMO_ATIVO} overflow-y-auto custom-scrollbar`}><EstudosNaSidebar ativo={(celular || salaEstudosAtiva) && sidebarAberta} onEntrar={() => setActiveTab("sala-de-estudos")} /></div>
+                : <div ref={setSlotBlueprints} className={RAMO_ATIVO} />}
             </Ramo>
             </div>
             {/* #845: no celular a Biblioteca (documentos, citações, pasta) abre daqui — a faixa saiu da conversa */}
