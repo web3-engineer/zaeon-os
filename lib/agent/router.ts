@@ -17,6 +17,7 @@ import { pedeLivro } from "@/lib/livros/busca";
 import { pedeEstudo } from "@/lib/pedidos/pedidos";
 import { pedidosOn } from "@/lib/pedidos/flags";
 import { pedePecaJuridica } from "@/lib/documento/pecaJuridica";
+import { perguntaDeCapacidade } from "@/lib/agent/perguntaDeCapacidade";
 import {
   INTENTS,
   INTENT_IDS,
@@ -131,6 +132,9 @@ export function classifyHeuristic(objective: string, ctx: CtxRoteador): RouterRe
     kind,
   });
 
+  // -1) 07/12 · pergunta sobre a PRÓPRIA Aura ("você consegue ler documentos?", "e buscar na internet?") é conversa:
+  //     sem coleta, sem gráfico — o rascunho responde pelo cardápio de capacidades (lib/agent/perguntaDeCapacidade)
+  if (perguntaDeCapacidade(objective)) return decide("conversa");
   // 0) AULA interativa (Papermorph) — "me dá uma aula sobre X": é artefato, não trabalho escrito
   if (pedeAula(t)) return decide("gerar_artefato");
   // 0.4) achar um LIVRO (PDF/link/onde ler) — antes de "fontes": "me manda o pdf do livro X" não é bibliografia
@@ -192,7 +196,9 @@ function resultadoDe(cand: IntentId, text: string, ctx: CtxRoteador, kindDoModel
   const outro = pedeOutroTrabalho(nt, ctx);
   // #873: pedido de peça jurídica pronta manda mais que o palpite (o modelo lia "faz uma petição" como explicação)
   const peca = pedePecaJuridica(text);
-  const intent: IntentId = pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
+  // 07/12: pergunta sobre a Aura manda mais que o palpite — o kNN leu "e buscar na internet?" como pesquisar_fontes
+  // (vizinho "busca papers recentes…"), e o turno buscou 32 fontes sobre como funciona um buscador
+  const intent: IntentId = perguntaDeCapacidade(text) ? "conversa" : pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
   const kind =
     intent === "criar_trabalho"
       ? peca ? "peca" : normalizeKind(typeof kindDoModelo === "string" ? kindDoModelo : undefined) ?? workKindFrom(nt) ?? (outro ? ctx.trabalhos?.kind : undefined) ?? "artigo"

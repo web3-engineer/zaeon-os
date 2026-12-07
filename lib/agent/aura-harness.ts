@@ -21,6 +21,7 @@ import { pensarDa, type NivelPensar } from "@/lib/llm/pensar";
 import { STUDIO_KINDS } from "@/lib/agent/tools";
 import { getTool, runToolByName, toolsDoTurno, type ToolContext, type ApproveFn } from "@/lib/agent/runtime";
 import { cardapioDeCapacidades, respostaHonesta } from "@/lib/agent/capacidades";
+import { perguntaDeCapacidade, DIRETIVA_CAPACIDADE } from "@/lib/agent/perguntaDeCapacidade";
 import { temUrl, urlsDoTexto } from "@/lib/agent/urls";
 import { ehUrlDeArquivo } from "@/lib/agent/toolsWeb";
 import { ehUrlDeVideo } from "@/lib/agent/video";
@@ -846,6 +847,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         // Sem skill no diretório devolve "" e o `.filter(Boolean)` abaixo o descarta.
         cardapioDeSkills(),
         DIRETRIZ_MATEMATICA,
+        // 07/12 · "e buscar na internet?" é pergunta sobre a Aura: a regra "nunca fale de você" (acima) e a base vazia
+        // davam "A base de documentos fornecida não contém…". Aqui a resposta É o cardápio — sim/não + como usar.
+        ...(perguntaDeCapacidade(st.objective) ? [DIRETIVA_CAPACIDADE] : []),
         // #764: o modelo às vezes pulava o desenho — no pedido de gráfico, o campo `grafico` é obrigatório
         ...(pedeGraficoDeDados(st.objective)
           ? ['O usuário PEDIU UM GRÁFICO: inclua OBRIGATORIAMENTE o campo grafico: {"titulo":"…","barras":[{"rotulo":"…","valor":0}],"unidade":"…","fonte":"…"} com os números da resposta (valores numéricos, "fonte" sempre). O desenho sai dele.']
