@@ -7,9 +7,8 @@
  *    da Zaeon" com o botão Atualizar. Não recarrega sozinha nesse caso: a pessoa pode estar escrevendo.
  */
 import { useEffect, useRef, useState } from "react";
-import { ehErroDeChunk, podeRecarregar, versaoMudou } from "@/lib/ui/versaoNova";
+import { recarregarSeForChunk, versaoMudou } from "@/lib/ui/versaoNova";
 
-const CHAVE = "zaeon:recarga-por-versao";
 const A_CADA_MS = 10 * 60_000;
 
 async function commitDoAr(): Promise<string | null> {
@@ -30,13 +29,10 @@ export function AvisoVersaoNova() {
     let vivo = true;
 
     const recarregarSePuder = (e: unknown) => {
-      if (!ehErroDeChunk(e)) return;
-      let ultima: number | null = null;
-      try { const v = sessionStorage.getItem(CHAVE); ultima = v ? Number(v) : null; } catch { /* sem storage */ }
-      if (podeRecarregar(Date.now(), ultima)) {
-        try { sessionStorage.setItem(CHAVE, String(Date.now())); } catch { /* sem storage */ }
-        window.location.reload();
-      } else if (vivo) setNova(true);   // já recarregou há pouco: mostra a faixa em vez de entrar em laço
+      let storage: Storage | null = null;
+      try { storage = window.sessionStorage; } catch { /* sem storage */ }
+      const r = recarregarSeForChunk(e, { storage, recarregar: () => window.location.reload() });
+      if (r === "ja_recarregou" && vivo) setNova(true);   // já recarregou há pouco: mostra a faixa em vez de entrar em laço
     };
     const aoErro = (ev: ErrorEvent) => recarregarSePuder(ev.error ?? ev.message);
     const aoPromessa = (ev: PromiseRejectionEvent) => recarregarSePuder(ev.reason);

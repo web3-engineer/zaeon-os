@@ -1,6 +1,6 @@
 /** #756 · deploy novo com a aba aberta: recarregar quando falta pedaço do site, avisar quando o commit mudou. */
 import { describe, it, expect } from "vitest";
-import { ehErroDeChunk, podeRecarregar, versaoMudou, INTERVALO_RECARGA_MS } from "./versaoNova";
+import { ehErroDeChunk, podeRecarregar, versaoMudou, recarregarSeForChunk, CHAVE_RECARGA, INTERVALO_RECARGA_MS } from "./versaoNova";
 import { GET } from "@/app/api/versao/route";
 
 describe("#756 · erro de pedaço do site que sumiu", () => {
@@ -41,5 +41,40 @@ describe("#756 · versão do ar", () => {
     expect(await r.json()).toEqual({ commit: "549dcd05" });
     expect(r.headers.get("Cache-Control")).toBe("no-store");
     if (antes === undefined) delete process.env.GIT_SHA; else process.env.GIT_SHA = antes;
+  });
+});
+
+describe("#927 · recarregarSeForChunk (também nas telas de erro do app)", () => {
+  const chunk = Object.assign(new Error("Loading chunk 60908 failed."), { name: "ChunkLoadError" });
+  const memoria = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
+
+  it("pedaço que sumiu: recarrega e guarda a hora", () => {
+    const storage = memoria(); let n = 0;
+    expect(recarregarSeForChunk(chunk, { agora: 1_000, storage, recarregar: () => { n++; } })).toBe("recarregou");
+    expect(n).toBe(1);
+    expect(storage.getItem(CHAVE_RECARGA)).toBe("1000");
+  });
+
+  it("o erro voltou em menos de 1 min: não recarrega de novo (sem laço); depois de 1 min, recarrega", () => {
+    const storage = memoria(); let n = 0;
+    const r = () => { n++; };
+    recarregarSeForChunk(chunk, { agora: 1_000, storage, recarregar: r });
+    expect(recarregarSeForChunk(chunk, { agora: 1_000 + INTERVALO_RECARGA_MS - 1, storage, recarregar: r })).toBe("ja_recarregou");
+    expect(n).toBe(1);
+    expect(recarregarSeForChunk(chunk, { agora: 1_000 + INTERVALO_RECARGA_MS, storage, recarregar: r })).toBe("recarregou");
+    expect(n).toBe(2);
+  });
+
+  it("outro erro: não recarrega", () => {
+    let n = 0;
+    expect(recarregarSeForChunk(new TypeError("x is undefined"), { storage: memoria(), recarregar: () => { n++; } })).toBe("nao_e_chunk");
+    expect(n).toBe(0);
+  });
+
+  it("sem storage (aba anônima travada): recarrega mesmo assim, sem quebrar", () => {
+    let n = 0;
+    const quebrado = { getItem: () => { throw new Error("bloqueado"); }, setItem: () => { throw new Error("bloqueado"); } };
+    expect(recarregarSeForChunk(chunk, { storage: quebrado, recarregar: () => { n++; } })).toBe("recarregou");
+    expect(n).toBe(1);
   });
 });

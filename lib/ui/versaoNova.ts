@@ -24,6 +24,31 @@ export function podeRecarregar(agora: number, ultima: number | null): boolean {
   return ultima === null || !Number.isFinite(ultima) || agora - ultima >= INTERVALO_RECARGA_MS;
 }
 
+/** onde fica a hora da última recarga automática (por aba: sessionStorage) */
+export const CHAVE_RECARGA = "zaeon:recarga-por-versao";
+
+export type Recarga = "recarregou" | "ja_recarregou" | "nao_e_chunk";
+
+/**
+ * #927: o erro é de pedaço que sumiu? Recarrega a página (se não recarregou há menos de 1 min) e diz o que fez.
+ * Usado pelo AvisoVersaoNova (erro solto na janela) E pelas telas de erro do app (app/error, app/global-error):
+ * o erro que acontece DESENHANDO a tela o React segura na fronteira de erro e ele nunca chega à janela —
+ * era por isso que o #756 não pegava a tela branca do #927.
+ */
+export function recarregarSeForChunk(
+  e: unknown,
+  amb: { agora?: number; storage?: Pick<Storage, "getItem" | "setItem"> | null; recarregar: () => void },
+): Recarga {
+  if (!ehErroDeChunk(e)) return "nao_e_chunk";
+  const agora = amb.agora ?? Date.now();
+  let ultima: number | null = null;
+  try { const v = amb.storage?.getItem(CHAVE_RECARGA); ultima = v ? Number(v) : null; } catch { /* sem storage */ }
+  if (!podeRecarregar(agora, ultima)) return "ja_recarregou";
+  try { amb.storage?.setItem(CHAVE_RECARGA, String(agora)); } catch { /* sem storage */ }
+  amb.recarregar();
+  return "recarregou";
+}
+
 /** o commit do ar mudou desde que a aba abriu? "unknown"/vazio (dev, sem GIT_SHA) nunca avisa. */
 export function versaoMudou(daAba: string | null, doAr: string | null): boolean {
   const ok = (c: string | null): c is string => !!c && c !== "unknown";
