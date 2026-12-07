@@ -1,0 +1,109 @@
+/**
+ * lib/estudo/progressoAluno — #926: o PROGRESSO de cada pessoa num estudo (as lições que ela marcou como feitas).
+ * Não confundir com a REVISÃO da lição (lib/estudo/tipos: agentes/professor aprovaram o conteúdo): aquilo é a
+ * qualidade do material; isto é o quanto a pessoa já estudou. Fica NA CONTA (User.progressoEstudos), como o
+ * toursVistos do #917: vale em qualquer aparelho. Funções puras; o banco fica em progressoAlunoServer.
+ *
+ *   { [estudoId]: { feitas: [licaoId…], em: <quando mexeu por último, ms> } }
+ */
+import type { NoEstudo } from "./tipos";
+
+export type ProgressoDeUm = { feitas: string[]; em: number };
+export type MapaProgresso = Record<string, ProgressoDeUm>;
+/** o que a lista e a sala mostram de um estudo */
+export type ResumoProgresso = { licoes: number; feitas: number; em?: number };
+export type LicaoNumerada = { no: NoEstudo; numero: string };
+
+/** tetos: a conta não cresce sem fim (os estudos mexidos há mais tempo saem primeiro) */
+export const MAX_ESTUDOS = 200;
+export const MAX_LICOES = 500;
+const ID = /^[\w-]{1,64}$/;
+
+/** o que veio do banco (ou de qualquer lugar) → um mapa limpo; lixo vira nada */
+export function limparMapa(x: unknown): MapaProgresso {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return {};
+  const out: MapaProgresso = {};
+  for (const [id, v] of Object.entries(x as Record<string, unknown>)) {
+    if (!ID.test(id) || !v || typeof v !== "object") continue;
+    const p = v as { feitas?: unknown; em?: unknown };
+    const feitas = Array.isArray(p.feitas) ? [...new Set(p.feitas.filter((f): f is string => typeof f === "string" && ID.test(f)))].slice(0, MAX_LICOES) : [];
+    const em = typeof p.em === "number" && Number.isFinite(p.em) && p.em > 0 ? p.em : 0;
+    out[id] = { feitas, em };
+  }
+  return aparar(out);
+}
+
+/** passou do teto: ficam os mexidos por último */
+function aparar(m: MapaProgresso): MapaProgresso {
+  const ids = Object.keys(m);
+  if (ids.length <= MAX_ESTUDOS) return m;
+  const fica = new Set(ids.sort((a, b) => m[b].em - m[a].em).slice(0, MAX_ESTUDOS));
+  return Object.fromEntries(Object.entries(m).filter(([id]) => fica.has(id)));
+}
+
+/** marca (ou desmarca) uma lição como feita; `em` vira agora */
+export function marcar(m: MapaProgresso, estudoId: string, licaoId: string, feito: boolean, agora = Date.now()): MapaProgresso {
+  const antes = m[estudoId]?.feitas ?? [];
+  const feitas = feito ? [...new Set([...antes, licaoId])].slice(-MAX_LICOES) : antes.filter((f) => f !== licaoId);
+  return aparar({ ...m, [estudoId]: { feitas, em: agora } });
+}
+
+/** as lições do estudo na ordem da árvore, com o número de cada uma ("1.2", igual à árvore da sala) — lição só mora em módulo */
+export function licoesEmOrdem(arvore: NoEstudo[]): LicaoNumerada[] {
+  const out: LicaoNumerada[] = [];
+  arvore.forEach((m, i) => {
+    if (m.tipo !== "modulo") return;
+    m.filhos.forEach((l, j) => { if (l.tipo === "licao") out.push({ no: l, numero: `${i + 1}.${j + 1}` }); });
+  });
+  return out;
+}
+
+/** os ids das lições (para a lista: a árvore não sai do servidor) */
+export const idsDasLicoes = (arvore: NoEstudo[]): string[] => licoesEmOrdem(arvore).map((l) => l.no.id);
+
+/** quantas lições, quantas feitas (só as que ainda existem) e a ATUAL: a 1ª, na ordem, que ainda não foi feita */
+export function progressoNaArvore(arvore: NoEstudo[], feitas: readonly string[]): { licoes: number; feitas: number; atual: LicaoNumerada | null } {
+  const todas = licoesEmOrdem(arvore), f = new Set(feitas);
+  return { licoes: todas.length, feitas: todas.filter((l) => f.has(l.no.id)).length, atual: todas.find((l) => !f.has(l.no.id)) ?? null };
+}
+
+/** o resumo de um estudo da lista, a partir das lições dele e do mapa da pessoa */
+export function resumoDoEstudo(licaoIds: readonly string[], p?: ProgressoDeUm): ResumoProgresso {
+  const ids = new Set(licaoIds);
+  const feitas = (p?.feitas ?? []).filter((f) => ids.has(f)).length;
+  return { licoes: ids.size, feitas, ...(p?.em ? { em: p.em } : {}) };
+}
+
+/** a frase da lista: "sem lições ainda" · "não começou" · "2 de 4" · "concluído" */
+export function rotuloProgresso(r: ResumoProgresso): string {
+  if (!r.licoes) return "sem lições ainda";
+  if (!r.feitas) return "não começou";
+  if (r.feitas >= r.licoes) return "concluído";
+  return `${r.feitas} de ${r.licoes}`;
+}
+
+/** "Continuar de onde parou": o estudo começado e não terminado que a pessoa mexeu por último */
+export function escolherContinuar<T extends { id: string; progresso?: ResumoProgresso }>(estudos: readonly T[]): T | null {
+  let melhor: T | null = null;
+  for (const e of estudos) {
+    const p = e.progresso;
+    if (!p || !p.em || !p.licoes || p.feitas >= p.licoes) continue;
+    if (!melhor || (melhor.progresso!.em ?? 0) < p.em) melhor = e;
+  }
+  return melhor;
+}
+
+/** o nome do arquivo como a pessoa lê: "resumo.md" → "Resumo", "resumo-2.md" → "Resumo 2" (os outros, iguais) */
+export function nomeDeExibicao(nome: string): string {
+  const m = /^(.+?)(?:-(\d+))?\.md$/i.exec(nome.trim());
+  if (!m) return nome;
+  const base = m[1].replace(/[-_]+/g, " ").trim();
+  const bonito = base.charAt(0).toLocaleUpperCase("pt-BR") + base.slice(1);
+  return m[2] ? `${bonito} ${m[2]}` : bonito;
+}
+
+/** o exemplo da caixa da conversa, com o assunto da lição (antes era sempre "suturas") */
+export function exemploDaConversa(licao?: string | null): string {
+  const t = (licao ?? "").trim();
+  return t ? `Ex.: faz um resumo de ${t.length > 40 ? `${t.slice(0, 40)}…` : t}` : "Ex.: faz um resumo desta lição";
+}

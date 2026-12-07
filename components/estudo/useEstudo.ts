@@ -38,6 +38,10 @@ export type FonteEstudo = {
   /** apaga o estudo (só o dono; a prévia não tem) */
   apagarEstudo?: () => Promise<boolean>;
   recarregar: () => Promise<void>;
+  /** #926: as lições que EU já fiz neste estudo (o meu progresso, na conta) */
+  feitas?: string[];
+  /** #926: "Concluí este passo ✓" (feito=true) ou desmarcar */
+  marcarLicao?: (licaoId: string, feito: boolean) => Promise<boolean>;
 };
 
 const TIPOS: TipoArquivo[] = ["texto", "diagrama", "aula", "codigo", "imagem", "documento"];
@@ -76,6 +80,9 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<FonteEstudo["erro"]>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [feitas, setFeitasState] = useState<string[]>([]);
+  const feitasRef = useRef<string[]>([]);
+  const setFeitas = useCallback((v: string[]) => { feitasRef.current = v; if (vivo.current) setFeitasState(v); }, []);
 
   const estudoRef = useRef<EstudoSala | null>(null);
   const arquivosRef = useRef<ArquivoSala[]>([]);
@@ -84,6 +91,8 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   /** gravações da árvore em voo: a leitura periódica espera */
   const gravando = useRef(0);
   const fila = useRef<Promise<unknown>>(Promise.resolve());
+  /** marcação de lição em voo: a leitura periódica não desfaz o ✓ que acabou de aparecer */
+  const marcando = useRef(0);
   const vivo = useRef(true);
   /** o estudo em que o hook está AGORA: resposta (ou gravação) que começou noutro estudo não toca em nada */
   const atual = useRef(estudoId);
@@ -111,6 +120,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       setArquivos(Array.isArray(d.arquivos) ? d.arquivos.map(arquivoDoServidor) : []);
       setPapel(d.papel === "dono" || d.papel === "editor" || d.papel === "leitor" ? d.papel : null);
       setEu(typeof d.eu === "string" ? d.eu : null);
+      if (!marcando.current) setFeitas(Array.isArray(d.feitas) ? d.feitas.filter((x: unknown): x is string => typeof x === "string") : []);
       setErro(null);
     } catch {
       if (doAtual(id) && !estudoRef.current) setErro("falha");
@@ -128,7 +138,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       versao.current++;
       gravando.current = 0;
       fila.current = Promise.resolve();
-      setEstudo(null); setArquivos([]); setPapel(null); setEu(null); setErro(null); setAviso(null);
+      setEstudo(null); setArquivos([]); setPapel(null); setEu(null); setErro(null); setAviso(null); setFeitas([]);
     }
     setCarregando(true);
     void ler(true);
@@ -136,7 +146,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
     const foco = () => { void ler(); };
     window.addEventListener("focus", foco);
     return () => { vivo.current = false; if (t) clearInterval(t); window.removeEventListener("focus", foco); };
-  }, [estudoId, ler, intervalo, setEstudo, setArquivos]);
+  }, [estudoId, ler, intervalo, setEstudo, setArquivos, setFeitas]);
 
   /** relê já (sem passar por cima de uma mudança local que ainda está gravando) */
   const recarregar = useCallback(() => ler(), [ler]);
@@ -233,8 +243,29 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** #926: marca na hora (o ✓ aparece já) e grava na conta; falhou = volta como estava e avisa */
+  const marcarLicao = useCallback(async (licaoId: string, feito: boolean) => {
+    const id = atual.current;
+    const antes = feitasRef.current;
+    setFeitas(feito ? [...new Set([...antes, licaoId])] : antes.filter((x) => x !== licaoId));
+    marcando.current++;
+    try {
+      const r = await fetch(`${url(id)}/progresso`, { method: "POST", headers: JSON_H, body: JSON.stringify({ licaoId, feito }) });
+      if (!doAtual(id)) return false;
+      const d = r.ok ? await corpo(r) : null;
+      if (!doAtual(id)) return false;
+      if (!Array.isArray(d?.feitas)) { setFeitas(antes); setAviso("Não consegui guardar o seu progresso agora. Tente de novo."); return false; }
+      setFeitas(d.feitas.filter((x: unknown): x is string => typeof x === "string"));
+      return true;
+    } catch {
+      if (doAtual(id)) { setFeitas(antes); setAviso("Não consegui guardar o seu progresso agora. Tente de novo."); }
+      return false;
+    } finally { marcando.current = Math.max(0, marcando.current - 1); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setFeitas]);
+
   return {
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),
-    salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar,
+    salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar, feitas, marcarLicao,
   };
 }

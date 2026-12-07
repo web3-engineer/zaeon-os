@@ -208,3 +208,34 @@ describe("useEstudo", () => {
     expect(result.current.estudo!.titulo).toBe("Anatomia");
   });
 });
+
+describe("useEstudo — #926: o meu progresso", () => {
+  it("traz as feitas e marcar é otimista: grava em /progresso e fica com o que o servidor devolveu", async () => {
+    const s = servidor(() => ({ estudo: estudo(modulo([licao("l1"), licao("l2")]), 1), arquivos: [], papel: "leitor", eu: "eu1", feitas: ["l1", 3] }));
+    s.f.mockImplementation(async (u: any, init?: any) => {
+      const metodo = init?.method ?? "GET";
+      s.chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+      if (metodo === "POST") return ok({ ok: true, feitas: ["l1", "l2"] });
+      return ok({ estudo: estudo(modulo([licao("l1"), licao("l2")]), 1), arquivos: [], papel: "leitor", eu: "eu1", feitas: ["l1"] });
+    });
+    const { result } = renderHook(() => useEstudo("e1"));
+    await waitFor(() => expect(result.current.feitas).toEqual(["l1"]));
+    let r = false;
+    await act(async () => { r = await result.current.marcarLicao!("l2", true); });
+    expect(r).toBe(true);
+    expect(s.chamadas.find((c) => c.metodo === "POST")).toMatchObject({ url: "/api/estudo/e1/progresso", corpo: { licaoId: "l2", feito: true } });
+    expect(result.current.feitas).toEqual(["l1", "l2"]);
+  });
+
+  it("o servidor falhou: volta como estava e avisa", async () => {
+    const s = servidor(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "editor", eu: "eu1", feitas: [] }));
+    s.f.mockImplementation(async (_u: any, init?: any) => ((init?.method ?? "GET") === "POST" ? ok({ error: "x" }, 500) : ok({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "editor", eu: "eu1", feitas: [] })));
+    const { result } = renderHook(() => useEstudo("e1"));
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    let r = true;
+    await act(async () => { r = await result.current.marcarLicao!("l1", true); });
+    expect(r).toBe(false);
+    expect(result.current.feitas).toEqual([]);
+    expect(result.current.aviso).toBe("Não consegui guardar o seu progresso agora. Tente de novo.");
+  });
+});

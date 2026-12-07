@@ -5,6 +5,7 @@
 import { papelDe, podeAdministrar, podeEscrever, podeLer, type Papel } from "@/lib/cartolina/access";
 import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
 import type { NoEstudo, TipoArquivo } from "./tipos";
+import { idsDasLicoes } from "./progressoAluno";
 
 export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date };
 export type ArquivoRow = {
@@ -46,7 +47,8 @@ const TETO_LISTA = 100;
 const primeiroNome = (n?: string | null) => (n ?? "").trim().split(/\s+/)[0] || undefined;
 const arvoreDe = (e: Pick<EstudoRow, "arvore">): NoEstudo[] => { try { return validarArvore(e.arvore); } catch { return []; } };
 
-export type ResumoEstudo = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: Papel; updatedAt: Date };
+/** `licaoIds`: as lições do estudo, na ordem (#926: a rota cruza com o progresso da pessoa e não devolve os ids) */
+export type ResumoEstudo = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: Papel; updatedAt: Date; licaoIds: string[] };
 export type ArquivoComAutor = ArquivoRow & { autorNome?: string };
 
 export async function papelNoEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; papel: Papel } | null> {
@@ -100,7 +102,7 @@ export async function listarEstudos(db: EstudoDb, userId: string): Promise<Resum
   for (const e of estudos) {
     const papel = papelDe(e.ownerId, userId, papelPorId.get(e.id));
     if (!papel) continue;
-    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt });
+    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt, licaoIds: idsDasLicoes(arvoreDe(e)) });
   }
   return out.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime()).slice(0, TETO_LISTA);
 }

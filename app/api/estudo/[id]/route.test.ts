@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({ userId: "u1" as string | null, s: {} as Record<str
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
-vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo","ligarConversa","renomearEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
+vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({ user: { findUnique: async () => (m as any).usuario ?? null } }), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo","ligarConversa","renomearEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
 vi.mock("@/lib/estudo/convites", () => Object.fromEntries(["criarConviteEstudo","responderConviteEstudo","removerMembro","conviteDoUsuario"].map((k) => [k, (...a: any[]) => m.c[k](...a)])));
 beforeEach(() => { m.userId = "u1"; m.s = {}; m.c = {}; process.env.ESTUDO_ARTEFATO = "1"; });
 afterEach(() => { delete process.env.ESTUDO_ARTEFATO; });
@@ -28,7 +28,15 @@ describe("/api/estudo/[id]", () => {
     expect((await GET(req("GET"), ctx)).status).toBe(404);
     m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1" }, arquivos: [], papel: "leitor" }));
     // "eu" = o id da sessão: a sala mostra o nome do autor só nos arquivos dos OUTROS
-    expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1" });
+    expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1", feitas: [] });
+  });
+  it("GET: feitas = as lições que EU fiz neste estudo e que ainda existem (#926)", async () => {
+    const arvore = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore }, arquivos: [], papel: "leitor" }));
+    (m as any).usuario = { progressoEstudos: { e1: { feitas: ["l2", "apagada"], em: 1 }, e2: { feitas: ["l1"], em: 1 } } };
+    const d = await (await GET(req("GET"), ctx)).json();
+    (m as any).usuario = null;
+    expect(d.feitas).toEqual(["l2"]);
   });
   it("PUT: ok devolve rev; conflito = 409 com atual; leitor = 403; estranho = 404; invalida = 400", async () => {
     m.s.salvarArvore = vi.fn(async () => ({ ok: true, rev: 3 }));
