@@ -13,9 +13,9 @@
  * FÓRUM (06/12, FORUM_ESTUDOS): o board compartilhado abre como FEED de fórum sobre os mesmos cards (ForumEstudos);
  * "Ver como board" mostra este canvas e "Ver como fórum" volta — docs/FORUM_ESTUDOS.md.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { BookOpen, FileText, MessagesSquare, Headphones, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, BookOpen, FileText, MessagesSquare, Headphones, HelpCircle, Maximize2, Minus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { etapasDoCard } from "@/lib/estudos/progresso";
 import { LARGURA, filhosDe, lugarLivre, passosDoGuia, novoIdCard, numerosDosCards, posicaoDoFilho, profundidade, proximoNum, type CardEstudo, type TipoCard } from "@/lib/estudos/board";
 import { useBoardEstudos } from "./useBoardEstudos";
@@ -25,7 +25,7 @@ import SeletorBoards from "./SeletorBoards";
 import { useFalaNoBoard } from "./useFalaNoBoard";
 import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
 import { useFecharFora } from "./fecharFora";
-import { COR, PREFIXO, ROTULO } from "./estiloCards";
+import { COR, CSS_BARRA_BOARD, PREFIXO, ROTULO } from "./estiloCards";
 import ForumEstudos from "./ForumEstudos";
 
 const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
@@ -33,7 +33,11 @@ const ALTURA_PADRAO = 150;
 /** quanto tempo o "Desfazer" fica na tela depois de apagar um card (só então o card sai do servidor) */
 export const DESFAZER_MS = 6000;
 
-export default function BoardEstudos({ boardInicialId, convite }: { boardInicialId?: string | null; convite?: string | null }) {
+export default function BoardEstudos({ boardInicialId, convite, onVoltar }: {
+  boardInicialId?: string | null; convite?: string | null;
+  /** #926 PR 2: o "← Blueprint" na barra de cima (no board e no fórum), no lugar do botão solto que cobria o zoom e os cards */
+  onVoltar?: () => void;
+}) {
   const { data: sessao } = useSession();
   const euId = (sessao?.user as { id?: string } | undefined)?.id ?? null;
   const B = useBoardEstudos({ boardId: boardInicialId, convite, euId });
@@ -60,11 +64,29 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
     if (!raiz.current) return;
     setCam(camAoAbrir(cs, raiz.current.getBoundingClientRect().width));
   }, []);
+  /** a pessoa já mexeu na câmera (arrastou, deu zoom): daí em diante a tela não reenquadra sozinha */
+  const mexeu = useRef(false);
   useEffect(() => {   // ao abrir um board: enquadra os cards
     if (!board || centrou.current === board.id || !raiz.current) return;
-    centrou.current = board.id;
+    centrou.current = board.id; mexeu.current = false;
     enquadrar(board.cards);
   }, [board, enquadrar]);
+  // #926 PR 2: no celular o board abria com o card cortado na borda esquerda — a área ainda estava abrindo (estreita)
+  // quando a câmera foi calculada. Enquanto a pessoa não mexe, a câmera acompanha o tamanho final da área.
+  const cardsAgora = useRef(board?.cards); cardsAgora.current = board?.cards;
+  const larguraVista = useRef(0);
+  useEffect(() => {
+    const el = raiz.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      const w = el.getBoundingClientRect().width;
+      if (Math.abs(w - larguraVista.current) < 2) return;
+      larguraVista.current = w;
+      if (!mexeu.current && cardsAgora.current) enquadrar(cardsAgora.current);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enquadrar, board?.id]);
   const paraBoard = useCallback((cx: number, cy: number) => { const r = raiz.current!.getBoundingClientRect(); return { x: (cx - r.left - cam.x) / cam.z, y: (cy - r.top - cam.y) / cam.z }; }, [cam]);
 
   // as alturas medidas (pro leque das ramificações e pras linhas)
@@ -80,9 +102,18 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
     const r = raiz.current.getBoundingClientRect(), topo = (barraRef.current?.offsetHeight ?? 60) + 16, base = 76;
     const x0 = Math.min(...cs.map((c) => c.x)), x1 = Math.max(...cs.map((c) => c.x + c.w));
     const y0 = Math.min(...cs.map((c) => c.y)), y1 = Math.max(...cs.map((c) => c.y + alturaDe(c)));
-    // aqui o zoom pode ir abaixo dos 25% do − e da roda: o "Ver tudo" promete TODOS os cards na tela
-    const z = Math.max(0.05, Math.min(1, (r.width - 48) / Math.max(1, x1 - x0), (r.height - topo - base) / Math.max(1, y1 - y0)));
-    setCam({ z, x: r.width / 2 - ((x0 + x1) / 2) * z, y: topo + (r.height - topo - base) / 2 - ((y0 + y1) / 2) * z });
+    // #926 PR 2: o "Ver tudo" para em ZOOM_MIN_VER_TUDO (40%). Antes ia até 5% para caber tudo, e num board cheio os
+    // cards viravam riscos (11% no teste). Se não couber, mostra o começo do board (em cima, à esquerda) e o resto se
+    // vê arrastando.
+    const zCabe = Math.min(1, (r.width - 48) / Math.max(1, x1 - x0), (r.height - topo - base) / Math.max(1, y1 - y0));
+    const z = Math.max(ZOOM_MIN_VER_TUDO, zCabe);
+    const cabeX = (x1 - x0) * z <= r.width - 48, cabeY = (y1 - y0) * z <= r.height - topo - base;
+    mexeu.current = true;
+    setCam({
+      z,
+      x: cabeX ? r.width / 2 - ((x0 + x1) / 2) * z : 24 - x0 * z,
+      y: cabeY ? topo + (r.height - topo - base) / 2 - ((y0 + y1) / 2) * z : topo - y0 * z,
+    });
   };
 
   // o NÍVEL de cada card (0 = estudo/solto; cada ramificação, +1) — o "fundo" do 3D
@@ -97,7 +128,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   const arrasto = useRef<{ tipo: "pan" | "card"; id?: string; x0: number; y0: number; ox: number; oy: number } | null>(null);
   const [arrastando, setArrastando] = useState<{ id: string; x: number; y: number } | null>(null);
   const arrastandoRef = useRef<{ id: string; x: number; y: number } | null>(null);
-  const onPointerDown = (e: React.PointerEvent) => { if (e.button !== 0) return; setFocado(null); arrasto.current = { tipo: "pan", x0: e.clientX, y0: e.clientY, ox: cam.x, oy: cam.y }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); };
+  const onPointerDown = (e: React.PointerEvent) => { if (e.button !== 0) return; setFocado(null); mexeu.current = true; arrasto.current = { tipo: "pan", x0: e.clientX, y0: e.clientY, ox: cam.x, oy: cam.y }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); };
   const comecarCard = (e: React.PointerEvent, c: CardEstudo) => {
     if (leitor || e.button !== 0) return; e.stopPropagation();
     arrastandoRef.current = null;
@@ -117,10 +148,12 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
     arrastandoRef.current = null; setArrastando(null);
   };
   const onWheel = (e: React.WheelEvent) => {
+    mexeu.current = true;
     const r = raiz.current!.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     setCam((c) => { const z = Math.max(0.25, Math.min(2.2, c.z * (e.deltaY > 0 ? 0.9 : 1.1))); return { z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }; });
   };
   const zoomCentro = (fator: number) => {
+    mexeu.current = true;
     const r = raiz.current?.getBoundingClientRect(); if (!r) return;
     const mx = r.width / 2, my = r.height / 2;
     setCam((c) => { const z = Math.max(0.25, Math.min(2.2, c.z * fator)); return { z, x: mx - ((mx - c.x) / c.z) * z, y: my - ((my - c.y) / c.z) * z }; });
@@ -136,6 +169,11 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   // o "⋯ Mais" fecha quando a seleção vai para outro card ou o board muda (os boards novos repetem o id "estudo-inicial")
   useEffect(() => { setMaisDe((m) => (m && m === focado ? m : null)); }, [focado]);
   useEffect(() => { setFocado(null); setMaisDe(null); }, [board?.id]);
+  // #926 PR 2: o "⋯ Mais" abre POR CIMA (como o +) e fecha com Esc e clicando fora; antes ele crescia o card para baixo,
+  // por cima do card de baixo
+  const maisRef = useRef<HTMLDivElement>(null), maisBotaoRef = useRef<HTMLButtonElement>(null);
+  const fecharMais = useCallback(() => setMaisDe(null), []);
+  useFecharFora(maisRef, maisDe !== null, fecharMais, maisBotaoRef);
   const [legendaAberta, setLegendaAberta] = useState(false);
   /** um card novo no centro da tela, ou (#919 item 6) no ponto do duplo clique (`em`, coordenadas da tela) */
   const novo = (tipo: TipoCard, em?: { x: number; y: number }) => {
@@ -229,12 +267,15 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
   }, [editando]);
 
 
-  if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} />;
+  if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} onVoltar={onVoltar} />;
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
   // o número do carimbo sai de TODOS os cards (até o que está esperando o "Desfazer"): apagar não renumera (#901 item 01)
   const numeros = numerosDosCards(board?.cards ?? []);
+  // #926 PR 2: UM botão âmbar na tela, no tema ATIVO: o estudo (ou a pergunta solta) do card selecionado; sem seleção,
+  // o estudo principal. Antes cada passo tinha o seu "Resposta certeira" âmbar (27 na tela num board cheio).
+  const ativo = temaAtivo(cards, focado);
   /** mover o card pelo teclado (#901 item 07, WCAG 2.5.7): setas andam 20 (com Shift, 100); Enter edita */
   const teclaCard = (e: React.KeyboardEvent, c: CardEstudo) => {
     if (leitor || e.target !== e.currentTarget) return;
@@ -385,13 +426,13 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
                   // passo e na pergunta (#901 item 10), a resposta certeira. O resto aparece no "⋯ Mais" do card SELECIONADO
                   // (clicado, tocado ou focado pelo teclado), como no Miro e no FigJam.
                   const selecionado = focado === c.id, mais = selecionado && maisDe === c.id;
-                  const respostaPrincipal = c.tipo === "percurso" || c.tipo === "pergunta";
+                  const respostaPrincipal = c.tipo === "percurso" || c.tipo === "pergunta", ambar = ativo === c.id;
                   return (
-                    <div className="mt-2 flex flex-wrap gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
-                      {c.tipo === "estudo" && <Botao principal titulo="O percursor traça o caminho do estudo (cada passo vira um card à esquerda)" onClick={() => gerar(c, "percurso")}>⟵ Gerar percurso</Botao>}
-                      {respostaPrincipal && <Botao principal titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
-                      {selecionado && <Botao titulo="Mais ações deste card" expandido={mais} onClick={() => setMaisDe(mais ? null : c.id)}>⋯ Mais</Botao>}
-                      {mais && <div data-mais={c.id} className="flex w-full flex-wrap gap-1.5">
+                    <div ref={mais ? maisRef : undefined} className="relative mt-2 flex flex-wrap gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
+                      {c.tipo === "estudo" && <Botao principal={ambar} titulo="O percursor traça o caminho do estudo (cada passo vira um card à esquerda)" onClick={() => gerar(c, "percurso")}>⟵ Gerar percurso</Botao>}
+                      {respostaPrincipal && <Botao principal={ambar} titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
+                      {selecionado && <Botao ref={maisBotaoRef} titulo="Mais ações deste card" expandido={mais} onClick={() => setMaisDe(mais ? null : c.id)}>⋯ Mais</Botao>}
+                      {mais && <div data-mais={c.id} role="group" aria-label="Mais ações" className="absolute left-0 top-full z-[70] mt-1.5 flex w-max max-w-[260px] flex-col gap-1 rounded-xl border border-sky-300/35 bg-[#061e34] p-1.5 shadow-[0_14px_32px_rgba(0,8,20,.55)]">
                         {c.tipo === "estudo" && <Botao titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
                         {c.tipo === "estudo" && <Botao titulo="A prancha técnica do estudo: produto final, o que é factível, validação e o item que ele vira" onClick={() => setBlueprint(c.id)}>▤ Blueprint</Botao>}
                         <Botao titulo="Uma ideia ainda não confirmada: fica num card menor" onClick={() => ramificar(c, "especulacao")}>+ Especulação</Botao>
@@ -436,10 +477,11 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
         {/* #919: a barra cai de 6 botões para 3 — o seletor de boards, "+ Criar" e "Compartilhar". O "Zaeon" saiu (o topo
             do site já mostra) e "Pessoas" + "Link" viraram o "Compartilhar" */}
         {/* o seletor de boards com o visual da Zaeon e "— de Fulano" (#901 itens 15 e 16) */}
+        {onVoltar && <button type="button" onClick={() => { confirmarApagar(); onVoltar(); }} aria-label="Voltar ao blueprint" className="board-tool"><ArrowLeft size={14} aria-hidden="true" /> <span className="max-sm:hidden">Blueprint</span></button>}
         {board && <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={abrirBoard} />}
         {!leitor && board && <MenuCriar onCriar={novo} />}
         {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />}
-        {B.forum && board && <button type="button" onClick={() => { confirmarApagar(); mudarVisao("forum"); }} className="board-tool"><MessagesSquare size={14} aria-hidden="true" /> Ver como fórum</button>}
+        {B.forum && board && <button type="button" onClick={() => { confirmarApagar(); mudarVisao("forum"); }} className="board-tool"><MessagesSquare size={14} aria-hidden="true" /> <span className="sm:hidden">Fórum</span><span className="max-sm:hidden">Ver como fórum</span></button>}
         <div className="ml-auto flex items-center gap-2">
           {leitor && <span className="text-amber-200">Só leitura</span>}
           <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
@@ -467,7 +509,7 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Desfazer</button>
         </div>
       )}
-      <style>{`.board-tool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;border:1px solid rgba(125,211,252,.35);border-radius:9px;color:#dff7ff;background:rgba(12,55,81,.55);white-space:nowrap}.board-tool:hover{background:rgba(37,135,166,.24)}.board-tool:focus-visible{outline:2px solid #67e8f9;outline-offset:2px}.board-tool-primary{border-color:rgba(103,232,249,.8);background:rgba(9,104,133,.45)}.so-toque{display:none}@media (hover:none){.so-mouse{display:none}.so-toque{display:inline}}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
+      <style>{`${CSS_BARRA_BOARD}.so-toque{display:none}@media (hover:none){.so-mouse{display:none}.so-toque{display:inline}}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
       {board && <ConversaDoBoard fala={fala} euId={euId} />}
 
       {/* o BLUEPRINT do estudo (a prancha técnica) */}
@@ -476,17 +518,17 @@ export default function BoardEstudos({ boardInicialId, convite }: { boardInicial
           onSalvar={(c) => B.mudar([c])} onChecar={() => B.checarSelos(blueprint)} onFechar={() => setBlueprint(null)} />
       )}
 
-      {/* Zoom + "Ver tudo" (#901 item 03). No celular fica à direita (o "← blueprints" ocupa a esquerda) e leva o "?"
-          da legenda (item 11); no computador, no meio do rodapé */}
-      <div className="absolute bottom-3 right-3 z-[90] flex items-center gap-1 rounded-full border border-sky-300/35 bg-[#03182d]/95 px-2 py-1 text-[12px] text-sky-100 shadow-lg lg:right-auto lg:left-1/2 lg:-translate-x-1/2" onPointerDown={(e) => e.stopPropagation()}>
-        <button type="button" aria-label="Diminuir zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => zoomCentro(0.85)}><Minus size={15} aria-hidden="true" /></button>
-        <span className="w-11 text-center tabular-nums">{Math.round(cam.z * 100)}%</span>
-        <button type="button" aria-label="Aumentar zoom" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => zoomCentro(1.15)}><Plus size={15} aria-hidden="true" /></button>
-        <button type="button" aria-label="Ver tudo" title="Ver todos os cards" className="flex items-center gap-1.5 rounded-full border-l border-sky-300/25 p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:px-3" onClick={verTudo}><Maximize2 size={14} aria-hidden="true" /><span className="hidden lg:inline">Ver tudo</span></button>
-        <button type="button" aria-label="Legenda" title="Legenda" aria-expanded={legendaAberta} aria-controls="board-legenda" className="rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => setLegendaAberta((v) => !v)}><HelpCircle size={15} aria-hidden="true" /></button>
+      {/* Zoom + "Ver tudo" (#901 item 03), com o "?" da legenda (item 11). #926 PR 2: no celular fica EM PÉ no canto
+          direito (nada por cima; a conversa virou o botão "Conversa" à esquerda); no computador, no meio do rodapé */}
+      <div className="absolute bottom-3 right-3 z-[90] flex flex-col items-center gap-0.5 rounded-2xl border border-sky-300/35 bg-[#03182d]/95 px-1 py-1 text-[12px] text-sky-100 shadow-lg lg:right-auto lg:left-1/2 lg:-translate-x-1/2 lg:flex-row lg:gap-1 lg:rounded-full lg:px-2" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" aria-label="Aumentar zoom" className="order-1 rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:order-3" onClick={() => zoomCentro(1.15)}><Plus size={15} aria-hidden="true" /></button>
+        <span className="order-2 w-11 text-center tabular-nums">{Math.round(cam.z * 100)}%</span>
+        <button type="button" aria-label="Diminuir zoom" className="order-3 rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:order-1" onClick={() => zoomCentro(0.85)}><Minus size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Ver tudo" title="Ver todos os cards" className="order-4 flex items-center gap-1.5 rounded-full border-sky-300/25 p-2 lg:border-l hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:px-3" onClick={verTudo}><Maximize2 size={14} aria-hidden="true" /><span className="hidden lg:inline">Ver tudo</span></button>
+        <button type="button" aria-label="Legenda" title="Legenda" aria-expanded={legendaAberta} aria-controls="board-legenda" className="order-5 rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => setLegendaAberta((v) => !v)}><HelpCircle size={15} aria-hidden="true" /></button>
       </div>
       {/* a LEGENDA: recolhível pelo "?" no computador e no celular para não cobrir cards (#901 item 11, #909 item 8) */}
-      <div id="board-legenda" className={`absolute bottom-16 right-3 z-[90] flex-col items-start gap-2 rounded-lg border border-sky-300/15 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100/85 shadow-lg lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:flex-row lg:items-center lg:gap-4 lg:py-1.5 ${legendaAberta ? "flex" : "hidden"}`} onPointerDown={(e) => e.stopPropagation()}>
+      <div id="board-legenda" className={`absolute bottom-3 right-[60px] z-[90] lg:bottom-16 flex-col items-start gap-2 rounded-lg border border-sky-300/15 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100/85 shadow-lg lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:flex-row lg:items-center lg:gap-4 lg:py-1.5 ${legendaAberta ? "flex" : "hidden"}`} onPointerDown={(e) => e.stopPropagation()}>
         <span className="flex items-center gap-1.5"><BookOpen size={13} aria-hidden="true" /> Fontes</span>
         <span style={{ color: COR.especulacao }}>┅ Especulação</span>
         <span className="flex items-center gap-1.5" style={{ color: COR.percurso }}><Sparkles size={13} aria-hidden="true" /> Percursos gerados</span>
@@ -507,6 +549,23 @@ export function deslocarParaVer(card: { top: number; bottom: number }, area: { t
   if (card.top < topo) return topo - card.top;
   if (card.bottom > fundo) return Math.max(fundo - card.bottom, topo - card.top);
   return 0;
+}
+
+/** #926 PR 2: o "Ver tudo" não desce abaixo disto (em 11% ninguém lia nada) */
+export const ZOOM_MIN_VER_TUDO = 0.4;
+
+/**
+ * #926 PR 2: o tema ATIVO, o único com botão âmbar. É a raiz (o card sem pai) do card selecionado, se ela for um estudo
+ * ou uma pergunta; sem seleção, o estudo principal (o primeiro estudo sem pai), ou a primeira pergunta solta.
+ */
+export function temaAtivo(cs: readonly CardEstudo[], selecionado: string | null): string | null {
+  const porId = new Map(cs.map((c) => [c.id, c] as const));
+  const podeAmbar = (c?: CardEstudo) => !!c && (c.tipo === "estudo" || c.tipo === "pergunta");
+  let c = selecionado ? porId.get(selecionado) : undefined;
+  for (let i = 0; c?.pai && porId.has(c.pai) && i < 30; i++) c = porId.get(c.pai);
+  if (podeAmbar(c)) return c!.id;
+  const raizes = cs.filter((k) => !k.pai || !porId.has(k.pai));
+  return (raizes.find((k) => k.tipo === "estudo") ?? raizes.find((k) => k.tipo === "pergunta"))?.id ?? null;
 }
 
 /** #919 item 5: o board nunca abre com a letra pequena demais (no teste, abriu em 59%) */
@@ -587,15 +646,15 @@ function MenuCriar({ onCriar }: { onCriar: (tipo: TipoCard) => void }) {
   );
 }
 
-function Botao({ children, principal, onClick, titulo, desabilitado, expandido }: { children: React.ReactNode; principal?: boolean; onClick?: () => void; titulo?: string; desabilitado?: boolean; expandido?: boolean }) {
+const Botao = forwardRef<HTMLButtonElement, { children: React.ReactNode; principal?: boolean; onClick?: () => void; titulo?: string; desabilitado?: boolean; expandido?: boolean }>(function Botao({ children, principal, onClick, titulo, desabilitado, expandido }, ref) {
   return (
-    <button type="button" title={titulo} disabled={desabilitado} onClick={onClick} data-principal={principal ? "" : undefined} aria-expanded={expandido}
+    <button ref={ref} type="button" title={titulo} disabled={desabilitado} onClick={onClick} data-principal={principal ? "" : undefined} aria-expanded={expandido}
       className={`rounded-md border px-2.5 py-1 text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 ${principal ? "font-semibold hover:brightness-110" : "hover:bg-white/10"}`}
       style={principal ? { background: "#ffd36b", borderColor: "#ffd36b", color: AZUL } : { borderColor: "rgba(127,224,255,.35)", color: "rgba(232,246,255,.85)" }}>
       {children}
     </button>
   );
-}
+});
 
 function Editor({ c, onSalvar }: { c: CardEstudo; onSalvar: (c: CardEstudo, titulo: string, corpo: string) => void }) {
   const [t, setT] = useState(c.titulo ?? ""), [b, setB] = useState(c.corpo ?? "");
