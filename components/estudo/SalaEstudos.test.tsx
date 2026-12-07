@@ -11,8 +11,10 @@ vi.mock("@/lib/ui/avisos", () => ({ pedirTexto }));
 vi.mock("./SalaEstudo", async () => {
   const { abrirDocumento } = await import("@/lib/chat/documentos");
   return {
-    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void; onEstudoApagado?: () => void; onEstudoMudou?: () => void }) => (
+    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void; onEstudoApagado?: () => void; onEstudoMudou?: () => void; voltar?: ReactNode; vistas?: ReactNode }) => (
       <div data-testid="sala" data-estudo={p.estudoId}>
+        {/* #930: o "← Estudos" e o "Ver mapa" moram no cabeçalho da sala */}
+        {p.voltar}{p.vistas}
         <button type="button" onClick={() => abrirDocumento({ sala: "estudos", studioKind: "diagram", artifactId: "art1", titulo: "Mapa do crânio", focar: true })}>Abrir doc</button>
         <button type="button" onClick={() => p.onConversaAtiva?.("conv1")}>Escolher conversa</button>
         <button type="button" onClick={() => p.onSairDoCentro?.()}>Abrir arquivo</button>
@@ -166,7 +168,7 @@ describe("SalaEstudos — dentro do estudo", () => {
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Abrir doc" }));
     expect(within(screen.getByTestId("centro")).getByTestId("doc").textContent).toBe("Mapa do crânio");
-    expect(screen.getByRole("tab", { name: /Mapa do crânio/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: /Mapa do crânio/ }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Abrir arquivo" }));
     expect(screen.getByTestId("centro").textContent).toBe("arquivos");
   });
@@ -211,12 +213,12 @@ describe("SalaEstudos — dentro do estudo", () => {
   it("Blueprint sem conversa aberta: o aviso; com a conversa: a prancha do blueprint dela", async () => {
     const chamadas = servidor({ blueprint: { id: "bp1", scopeId: "conv1", doc: {}, rev: 1, papel: "dono", updatedAt: HOJE, compartilhado: 0 } });
     await abrir();
-    fireEvent.click(screen.getByRole("tab", { name: "Blueprint" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver mapa" }));
     expect(screen.getByText("Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
     expect((await screen.findByTestId("prancha")).textContent).toBe("bp1");
     expect(chamadas.some((c) => c.url === "/api/blueprint?scopeId=conv1")).toBe(true);
-    fireEvent.click(screen.getByRole("tab", { name: "Arquivos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fechar o mapa" }));
     expect(screen.getByTestId("centro").textContent).toBe("arquivos");
   });
 
@@ -224,7 +226,7 @@ describe("SalaEstudos — dentro do estudo", () => {
     servidor();
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Blueprint" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver mapa" }));
     expect(await screen.findByText("Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.")).toBeTruthy();
     // #926: a tela vazia tem caminho de volta
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos arquivos" }));
@@ -300,8 +302,8 @@ describe("SalaEstudos — #926: Continuar de onde parou", () => {
     servidor({ estudos: COM_PROGRESSO });
     render(<SalaEstudos />);
     const card = await screen.findByRole("region", { name: "Continuar de onde parou" });
-    expect(within(card).getByText("Anatomia")).toBeTruthy();
-    expect(within(card).getByText("Passo 2 de 4")).toBeTruthy();
+    // #930: numa linha, "Anatomia · Passo 2 de 4" (o nome da lição vem quando a rota manda o passoNome)
+    expect(within(card).getByText("Anatomia · Passo 2 de 4")).toBeTruthy();
     fireEvent.click(within(card).getByRole("button", { name: "Continuar →" }));
     expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
   });
@@ -319,5 +321,80 @@ describe("SalaEstudos — #926: Continuar de onde parou", () => {
     render(<SalaEstudos />);
     await screen.findByRole("button", { name: /Anatomia/ });
     expect(screen.queryByRole("region", { name: "Continuar de onde parou" })).toBeNull();
+  });
+});
+
+describe("SalaEstudos — #930: a lista igual ao desenho", () => {
+  const COMECO = [
+    { ...ESTUDOS[0], progresso: { licoes: 2, feitas: 0, passo: 1, passoNome: "Fase clara" } },
+    { ...ESTUDOS[1], progresso: { licoes: 0, feitas: 0 } },
+  ];
+
+  it("o Continuar diz o nome da lição, numa linha", async () => {
+    servidor({ estudos: [{ ...ESTUDOS[0], progresso: { licoes: 2, feitas: 1, em: 50, passo: 2, passoNome: "Fase escura" } }] });
+    render(<SalaEstudos />);
+    const card = await screen.findByRole("region", { name: "Continuar de onde parou" });
+    expect(within(card).getByText("Anatomia · Passo 2 de 2: Fase escura")).toBeTruthy();
+  });
+
+  it("sem nada começado: Pronto para começar, e Começar agora abre o estudo", async () => {
+    servidor({ estudos: COMECO });
+    render(<SalaEstudos />);
+    const card = await screen.findByRole("region", { name: "Pronto para começar" });
+    expect(within(card).getByText("Anatomia · Passo 1 de 2: Fase clara")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Continuar de onde parou" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Começar agora →" }));
+    expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
+  });
+
+  it("Seus estudos: um cartão por estudo, com o progresso e o dono à direita", async () => {
+    servidor({ estudos: COMECO });
+    render(<SalaEstudos />);
+    const lista = await screen.findByRole("region", { name: "Seus estudos" });
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(lista).getByText("não começou")).toBeTruthy();
+    expect(within(lista).getByText("com Ana")).toBeTruthy();
+    // sem a divisão por dia na lista grande
+    expect(within(lista).queryByText("Hoje")).toBeNull();
+  });
+
+  it("Estudos antigos e Estudo em grupo ficam na linha do Novo estudo", async () => {
+    servidor();
+    const f = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (u: any, i?: any) => (String(u) === "/api/coletivo/flag" ? ok({ ligado: true }) : String(u) === "/api/coletivo" ? ok({ salas: [] }) : f(u, i)));
+    render(<SalaEstudos antigos={<div />} />);
+    const novo = await screen.findByRole("button", { name: "Novo estudo" });
+    const linha = novo.parentElement!;
+    expect(within(linha).getByRole("button", { name: "Estudos antigos" })).toBeTruthy();
+    expect(await within(linha).findByRole("button", { name: "Estudo em grupo" })).toBeTruthy();
+    // e não se repetem lá embaixo
+    expect(screen.getAllByRole("button", { name: "Estudos antigos" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Novo estudo coletivo" })).toBeNull();
+  });
+
+  it("defeito C: voltando de um estudo, o progresso velho não pisca — espera os números novos", async () => {
+    let feitas = 1;
+    let soltar: () => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) => {
+      const url = String(u);
+      if (url === "/api/estudo") {
+        const corpo = { estudos: [{ ...ESTUDOS[0], progresso: { licoes: 2, feitas, em: 10, passo: feitas + 1 } }] };
+        if (feitas === 1) return ok(corpo);
+        return new Promise<Response>((r) => { soltar = () => r(ok(corpo)); });
+      }
+      if (url === "/api/estudo/convites") return ok({ convites: [] });
+      return ok({});
+    });
+    render(<SalaEstudos />);
+    expect(await screen.findByText("1 de 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar →" }));
+    feitas = 0; // na sala, a pessoa desmarcou a lição
+    fireEvent.click(screen.getByRole("button", { name: "Voltar aos estudos" }));
+    await screen.findByRole("region", { name: "Seus estudos" });
+    // a resposta nova ainda não chegou: nada do "1 de 2" nem do "Continuar" velhos
+    expect(screen.queryByText("1 de 2")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Continuar de onde parou" })).toBeNull();
+    act(() => soltar());
+    expect(await screen.findByText("não começou")).toBeTruthy();
   });
 });

@@ -28,7 +28,7 @@ export type ItemVitrine = {
   preco: number;
   /** as frações: quantas existem e quantas já foram vendidas (o vetor fracionado do conhecimento) */
   fracoes: { total: number; vendidas: number };
-  selos: { supervisionado: boolean; linksOk: boolean; codigoPrivado: boolean; /** P4: o título da trilha que verificou o autor (selo "✓ Autor verificado") */ autorVerificado?: string };
+  selos: { supervisionado: boolean; linksOk: boolean; codigoPrivado: boolean; /** P4: o título da trilha que verificou o autor (selo "✓ Autor verificado") */ autorVerificado?: string; /** curso de estudo revisado: as lições passaram pelos agentes (Selo "agentes") */ revisadoPorAgentes?: true };
   /** o que vem no blueprint (as entregas) */
   entrega: string[];
   /** um toque de ironia (o dono: "outras tipificações profundas — ou não — contêm ironia") */
@@ -43,6 +43,9 @@ export type ItemVitrine = {
   precoUsd?: number;
   /** marketplace na devnet: o card é um curso de AUTOR (compra na devnet, abre o curso comprado) */
   cursoAutor?: { slug: string };
+  /** o card é o curso de um ESTUDO revisado pelos agentes (compra na devnet com `estudo`, abre o leitor do curso)
+   *  `retirado`: o dono tirou da vitrine (ou apagou o estudo); só quem comprou recebe este card (/api/mercado/compras) */
+  cursoEstudo?: { slug: string; retirado?: true };
   /**
    * a conta DONA do item. Todo item pago e todo curso pertencem ao fundador (DONO_VITRINE) — regra
    * do dono, verificada no portão das skills. `undefined` nos itens grátis e no catálogo simulado.

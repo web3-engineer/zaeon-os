@@ -32,7 +32,20 @@ function AudioRemoto({ stream }: { stream: MediaStream }) {
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-export default function ConversaDoBoard({ fala, euId }: { fala: FalaNoBoard; euId: string | null }) {
+/**
+ * #926 PR 2: em tela estreita a conversa fica RECOLHIDA num botão "Conversa" (antes a barra ficava fixa por cima dos
+ * cards, quase 1/6 da tela do celular). Tocar abre a barra; o × recolhe de novo.
+ * - lugar "board" (canvas): recolhida abaixo de 1024 px (lg)
+ * - lugar "forum": recolhida abaixo de 1360 px, e aberta com 260 px de largura, para caber ao lado do feed
+ */
+const CLASSES = {
+  board: { botao: "lg:hidden", barra: "lg:flex", fechar: "lg:hidden", largura: "w-[min(92vw,380px)]" },
+  forum: { botao: "min-[1360px]:hidden", barra: "min-[1360px]:flex", fechar: "min-[1360px]:hidden", largura: "w-[min(92vw,380px)] min-[1360px]:w-[260px]" },
+} as const;
+
+export default function ConversaDoBoard({ fala, euId, lugar = "board" }: { fala: FalaNoBoard; euId: string | null; lugar?: "board" | "forum" }) {
+  const k = CLASSES[lugar];
+  const [expandida, setExpandida] = useState(false);
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -50,11 +63,18 @@ export default function ConversaDoBoard({ fala, euId }: { fala: FalaNoBoard; euI
   };
 
   const botao = "flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12.5px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300";
-  return (
+  const naoVaza = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onWheel: (e: React.WheelEvent) => e.stopPropagation(), onDoubleClick: (e: React.MouseEvent) => e.stopPropagation() };
+  return (<>
+    {!expandida && (
+      <button type="button" onClick={() => setExpandida(true)} {...naoVaza} aria-label={`Abrir a conversa do board${fala.falas.length ? ` (${fala.falas.length})` : ""}`}
+        className={`absolute bottom-3 left-3 z-[92] flex h-10 items-center gap-1.5 rounded-full border border-cyan-300/50 bg-[#03182d]/95 px-3.5 text-[12.5px] text-sky-50 shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${k.botao}`}>
+        <MessageCircle size={15} aria-hidden /> Conversa{fala.falas.length ? <span className="text-sky-200/70">{fala.falas.length}</span> : null}
+      </button>
+    )}
     <div
       aria-label="Conversa do board" role="region"
-      className="absolute bottom-3 left-3 z-[92] flex w-[min(92vw,380px)] flex-col gap-2 max-lg:bottom-[64px]"
-      onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+      className={`absolute bottom-3 left-3 z-[92] ${k.largura} flex-col gap-2 ${expandida ? "flex" : `hidden ${k.barra}`}`}
+      {...naoVaza}
     >
       {aberta && (
         <div className="max-h-[42vh] overflow-y-auto rounded-xl border border-sky-300/30 bg-[#03182d]/95 p-2 text-[13px] text-sky-50 shadow-xl">
@@ -86,6 +106,7 @@ export default function ConversaDoBoard({ fala, euId }: { fala: FalaNoBoard; euI
 
       <div className="flex flex-col gap-1.5 rounded-2xl border border-sky-300/35 bg-[#03182d]/95 p-1.5 text-sky-100 shadow-lg">
         <div className="flex items-center gap-1.5">
+        {expandida && <button type="button" onClick={() => setExpandida(false)} aria-label="Recolher a conversa" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sky-200/80 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${k.fechar}`}><X size={15} aria-hidden /></button>}
         <button type="button" onClick={() => setAberta((a) => !a)} aria-pressed={aberta} aria-label={aberta ? "Esconder a conversa" : "Ver a conversa"} className={`${botao} border-sky-300/35`}>
           <MessageCircle size={15} aria-hidden /> {fala.falas.length || ""}
         </button>
@@ -112,7 +133,8 @@ export default function ConversaDoBoard({ fala, euId }: { fala: FalaNoBoard; euI
         )}</div>}
       </div>
       {(erro || fala.erroVoz) && <p role="alert" className="rounded-lg bg-[#211e1a] px-3 py-1.5 text-[12px] text-amber-100">{erro ?? fala.erroVoz}</p>}
-      <div hidden>{Object.entries(fala.audios).map(([id, s]) => <AudioRemoto key={id} stream={s} />)}</div>
     </div>
-  );
+    {/* o áudio fica FORA da barra: recolher a conversa não pode calar quem está falando */}
+    <div hidden>{Object.entries(fala.audios).map(([id, s]) => <AudioRemoto key={id} stream={s} />)}</div>
+  </>);
 }

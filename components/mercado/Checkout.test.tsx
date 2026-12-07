@@ -116,3 +116,25 @@ describe("item do catálogo pago + a forja na hora certa", () => {
     expect(await screen.findByText(/já é seu/)).toBeTruthy();
   });
 });
+
+describe("curso do estudo revisado (estudo = slug)", () => {
+  it("checkout {estudo}, o texto dos 90% pro autor, paga e confirma", async () => {
+    rotas["GET /api/mercado/estudos/fisica-x7k2"] = { status: 200, body: { "prévia": { slug: "fisica-x7k2" }, acesso: "nao" } };
+    const onPago = vi.fn();
+    render(<Checkout estudo="fisica-x7k2" titulo="Física" precoUsd={9} onComprado={() => {}} onPago={onPago} onFechar={() => {}} />);
+    expect(await screen.findByText(/90% vai pro autor/)).toBeTruthy();
+    expect(screen.getByText(/Comprar curso/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Pagar com a carteira Zaeon/ }));
+    await waitFor(() => expect(onPago).toHaveBeenCalled());
+    expect(chamadas.find((c) => c.url === "/api/mercado/checkout")!.body).toEqual({ estudo: "fisica-x7k2", carteira: "zaeon" });
+    expect(chamadas.some((c) => c.url.startsWith("/api/mercado/cursos/"))).toBe(false);
+  });
+  it("já comprou (ou é o dono) → oferece abrir o curso, sem cobrar", async () => {
+    rotas["GET /api/mercado/estudos/fisica-x7k2"] = { status: 200, body: { "prévia": { slug: "fisica-x7k2" }, acesso: "comprou" } };
+    const comprado = vi.fn();
+    render(<Checkout estudo="fisica-x7k2" titulo="Física" precoUsd={9} onComprado={comprado} onFechar={() => {}} />);
+    expect(await screen.findByText("Este curso já é seu.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir curso" }));
+    expect(comprado).toHaveBeenCalled();
+  });
+});

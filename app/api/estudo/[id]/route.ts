@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, renomearEstudo, salvarArvore, type LigarDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
+import { estudoCursoOn } from "@/lib/estudo/flag";
+import { estadoDoEstudo, type RevisaoDb } from "@/lib/estudo/revisaoServer";
+import { validarArvore } from "@/lib/estudo/arvore";
+import type { NoEstudo } from "@/lib/estudo/tipos";
 import { feitasNoEstudo, lerMapa, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
 
 export const runtime = "nodejs";
@@ -16,6 +20,20 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   if (!r) return naoExiste();
   // #926: as lições que EU já fiz neste estudo
   const feitas = feitasNoEstudo(await lerMapa(db as unknown as ProgressoDb, a.userId), params.id, r.estudo.arvore);
+  // peça 2: com ESTUDO_CURSO, cada lição leva a revisão derivada (hash do que está agora) e o corpo diz se é acadêmico e se há curso
+  if (estudoCursoOn()) {
+    const rv = await estadoDoEstudo(db as unknown as RevisaoDb, params.id, a.userId);
+    if (rv) {
+      let arvore: NoEstudo[] = [];
+      try { arvore = validarArvore(r.estudo.arvore); } catch { /* árvore inválida: segue vazia */ }
+      const marcar = (ns: NoEstudo[]): NoEstudo[] => ns.map((n) => {
+        const { revisao: _r, problemas: _p, ...resto } = n;
+        const filhos = marcar(n.filhos);
+        return n.tipo === "licao" ? { ...resto, filhos, ...(rv.estados.get(n.id) ?? { revisao: "pendente" as const }) } : { ...resto, filhos };
+      });
+      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, academico: rv.academico, curso: rv.curso });
+    }
+  }
   // eu = quem pede (da sessão): a sala mostra o nome do autor só nos arquivos dos outros
   return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas });
 }

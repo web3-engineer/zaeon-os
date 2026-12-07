@@ -7,7 +7,7 @@ import type { ItemVitrine } from "@/lib/estudos/vitrine";
 import { precoUsdDoItem } from "./catalogoPago";
 
 export function compraDoItem(it: ItemVitrine, m: { ligado: boolean; itens: readonly string[] }): { pago: boolean; precoUsd: number; meu: boolean } {
-  if (!m.ligado || it.pasta || it.cursoAutor) return { pago: false, precoUsd: 0, meu: false };
+  if (!m.ligado || it.pasta || it.cursoAutor || it.cursoEstudo) return { pago: false, precoUsd: 0, meu: false };
   const precoUsd = precoUsdDoItem(it);
   return { pago: precoUsd > 0, precoUsd, meu: m.itens.includes(it.id) };
 }

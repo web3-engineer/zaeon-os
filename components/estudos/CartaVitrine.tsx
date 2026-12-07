@@ -13,6 +13,7 @@ import { COR_RARIDADE, NOME_RARIDADE } from "@/lib/estudos/blueprint";
 import { NOME_TIPO, type ItemVitrine } from "@/lib/estudos/vitrineTipos";
 import { COR_PARTE, NOME_PARTE } from "@/lib/estudos/pesquisas";
 import { skinDaVitrine } from "@/lib/estudos/skinVitrine";
+import { Selo } from "@/components/marketplace/Selos";
 import "./vitrine-card.css";
 import "./vitrine-skins.css";
 
@@ -114,6 +115,7 @@ export default function CartaVitrine({ it, onClick, badgeGratis = false, precoFr
                         {!forjada && <div className="vt-type">{NOME_TIPO[it.tipo].toUpperCase()}{pasta ? ` · ${pasta.partes.length} ${pasta.partes.length === 1 ? "PARTE" : "PARTES"}` : ""}</div>}
                         <h3 className="vt-title">{it.titulo}</h3>
                         {it.selos?.autorVerificado && <div className="vt-selo" style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".08em", color: "#6ee7b7" }} title={`Autor verificado · ${it.selos.autorVerificado}`}>✓ AUTOR VERIFICADO</div>}
+                        {it.selos?.revisadoPorAgentes && <div className="vt-selo" style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color: "#86efac" }}><Selo tipo="agentes" tamanho={18} /> Revisado pelos agentes</div>}
                         <div className="vt-meter"><span className="vt-segs">{segmentos(it.profundidade).map((on, i) => <i key={i} className={on ? "on" : ""} />)}</span></div>
                         <div className="vt-pr">
                             <span className={`vt-price${precoFree ? " free" : ""}`}>{precoNode}</span>

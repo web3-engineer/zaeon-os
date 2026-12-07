@@ -6,17 +6,67 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
-import { respostaDeMentira } from "@/lib/estudo/exemplo";
+import { ESTUDO_EXEMPLO, respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
-import type { ArquivoSala, FonteEstudo } from "./useEstudo";
+import type { ArquivoSala, CursoSala, FonteEstudo, RespostaRevisao } from "./useEstudo";
 import { C, ICONE, MONO } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 
+/**
+ * O estado "ajustar" da prévia, posto POR CIMA do estudo de mentira (o ESTUDO_EXEMPLO fica só com o que a árvore
+ * guardada aceita: validarArvore tira "ajustar" e os problemas, que no servidor vêm das revisões).
+ */
+const AJUSTES_DA_PREVIA: Record<string, Pick<NoEstudo, "revisao" | "problemas">> = {
+  l11: {
+    revisao: "ajustar",
+    problemas: [
+      { arquivoId: "a1", texto: "O resumo diz que o esfenoide é par, mas ele é ímpar. Corrija a lista dos ossos ímpares." },
+      { arquivoId: "a2", texto: "O diagrama das suturas não mostra a sutura escamosa entre o parietal e o temporal." },
+    ],
+  },
+};
+
+/** aplica os ajustes de mentira (só no estudo da prévia, pelo id do nó) */
+export function comAjustesDaPrevia(arvore: NoEstudo[]): NoEstudo[] {
+  return arvore.map((n) => ({ ...n, ...(AJUSTES_DA_PREVIA[n.id] ?? {}), filhos: comAjustesDaPrevia(n.filhos) }));
+}
+
 export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquivo: (a: Arquivo) => void } {
-  const [arvore, setArvore] = useState<NoEstudo[]>(inicial.arvore);
+  const [arvoreInicial] = useState(() => (inicial.id === ESTUDO_EXEMPLO.id ? comAjustesDaPrevia(inicial.arvore) : inicial.arvore));
+  const [arvore, setArvoreState] = useState<NoEstudo[]>(arvoreInicial);
+  const arvoreRef = useRef(arvoreInicial);
+  const setArvore = useCallback((a: NoEstudo[] | ((x: NoEstudo[]) => NoEstudo[])) => {
+    const n = typeof a === "function" ? a(arvoreRef.current) : a;
+    arvoreRef.current = n; setArvoreState(n);
+  }, []);
   const [arquivos, setArquivos] = useState<ArquivoSala[]>(inicial.arquivos);
+  const [academico, setAcademico] = useState(false);
+  const [curso, setCurso] = useState<CursoSala | null>(null);
   const [feitas, setFeitas] = useState<string[]>([]);
   return {
+    academico, curso,
+    // a revisão e a publicação de mentira: 1 s de espera, tudo em memória (nenhuma rota de verdade)
+    revisar: useCallback(async (acad: boolean, noId?: string): Promise<RespostaRevisao | null> => {
+      await new Promise((r) => setTimeout(r, 1000));
+      if (acad) setAcademico(true);
+      const feitos: RespostaRevisao["licoes"] = [];
+      const marcar = (ns: NoEstudo[]): NoEstudo[] => ns.map((n) => {
+        const filhos = marcar(n.filhos);
+        if (n.tipo !== "licao" || n.revisao === "agentes" || n.revisao === "professor" || (noId && n.id !== noId)) return { ...n, filhos };
+        feitos.push({ noId: n.id, revisao: "agentes" });
+        return { id: n.id, tipo: n.tipo, titulo: n.titulo, revisao: "agentes", filhos }; // os problemas ficam pra trás
+      });
+      const nova = marcar(arvoreRef.current);
+      arvoreRef.current = nova;
+      setArvore(nova);
+      return { licoes: feitos };
+    }, []),
+    publicar: useCallback(async () => {
+      await new Promise((r) => setTimeout(r, 1000));
+      setCurso({ slug: "anatomia-humana", versao: 1, status: "publicado" });
+      return { ok: true as const, slug: "anatomia-humana", versao: 1 };
+    }, []),
+    retirar: useCallback(async () => { await new Promise((r) => setTimeout(r, 1000)); setCurso(null); return true; }, []),
     // #926: o progresso da prévia fica só na memória
     feitas,
     marcarLicao: useCallback(async (licaoId: string, feito: boolean) => { setFeitas((f) => (feito ? [...new Set([...f, licaoId])] : f.filter((x) => x !== licaoId))); return true; }, []),

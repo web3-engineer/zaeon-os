@@ -4,9 +4,11 @@ vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
 vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({ user: { findUnique: async (a: any) => (a?.where?.id === m.userId ? (m as any).usuario ?? null : null) } }), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo","ligarConversa","renomearEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
+vi.mock("@/lib/estudo/revisaoServer", () => ({ estadoDoEstudo: (...a: any[]) => m.s.estadoDoEstudo(...a) }));
+vi.mock("@/lib/mercado/flags", () => ({ mercadoCompleto: () => true }));
 vi.mock("@/lib/estudo/convites", () => Object.fromEntries(["criarConviteEstudo","responderConviteEstudo","removerMembro","conviteDoUsuario"].map((k) => [k, (...a: any[]) => m.c[k](...a)])));
 beforeEach(() => { m.userId = "u1"; m.s = {}; m.c = {}; process.env.ESTUDO_ARTEFATO = "1"; });
-afterEach(() => { delete process.env.ESTUDO_ARTEFATO; });
+afterEach(() => { delete process.env.ESTUDO_ARTEFATO; delete process.env.ESTUDO_CURSO; });
 const req = (method: string, body?: unknown, qs = "") => new Request("http://x/api/estudo" + qs, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const ctx = { params: { id: "e1" } };
 
@@ -37,6 +39,31 @@ describe("/api/estudo/[id]", () => {
     const d = await (await GET(req("GET"), ctx)).json();
     (m as any).usuario = null;
     expect(d.feitas).toEqual(["l2"]);
+  });
+  describe("GET com ESTUDO_CURSO", () => {
+    const arvore = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "A", filhos: [] }, { id: "l2", tipo: "licao", titulo: "B", filhos: [] }] }];
+    beforeEach(() => {
+      m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore }, arquivos: [], papel: "dono" }));
+      m.s.estadoDoEstudo = vi.fn(async () => ({
+        estados: new Map([["l1", { revisao: "ajustar", problemas: [{ texto: "x" }] }]]), academico: true, pronto: { ok: false }, curso: { slug: "s", versao: 1, status: "publicado" },
+      }));
+    });
+    it("flag ligada: a árvore ganha revisao/problemas derivados, e o corpo academico e curso", async () => {
+      process.env.ESTUDO_CURSO = "1";
+      const j = await (await GET(req("GET"), ctx)).json();
+      const [l1, l2] = j.estudo.arvore[0].filhos;
+      expect(l1).toMatchObject({ id: "l1", revisao: "ajustar", problemas: [{ texto: "x" }] });
+      expect(l2.revisao).toBe("pendente");
+      expect(j.academico).toBe(true);
+      expect(j.curso).toEqual({ slug: "s", versao: 1, status: "publicado" });
+    });
+    it("flag desligada: sem revisao, academico nem curso", async () => {
+      const j = await (await GET(req("GET"), ctx)).json();
+      expect(j.estudo.arvore[0].filhos[0].revisao).toBeUndefined();
+      expect(j).not.toHaveProperty("academico");
+      expect(j).not.toHaveProperty("curso");
+      expect(m.s.estadoDoEstudo).not.toHaveBeenCalled();
+    });
   });
   it("PUT: ok devolve rev; conflito = 409 com atual; leitor = 403; estranho = 404; invalida = 400", async () => {
     m.s.salvarArvore = vi.fn(async () => ({ ok: true, rev: 3 }));

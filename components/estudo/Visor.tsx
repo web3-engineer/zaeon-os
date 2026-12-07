@@ -8,6 +8,8 @@
  * do TCC seguem só do dono). Imagem e diagrama pelo arquivo; aula no player (o áudio de cada beat também pelo estudo);
  * guia/FAQ/cartões em texto; caderno/forja/app → "Abrir" no centro da sala; trabalho da pesquisa → as seções, só para
  * ler (o autor, se edita, ainda abre o editor do trabalho). Sem estudoId (a prévia): o "Abrir" de antes.
+ * Com `fonte` (o curso comprado na vitrine): a base da URL do conteúdo é ela (`${fonte}/${arquivoId}`), no lugar da rota do
+ * estudo; o leitor do curso não é a sala, então o que só abre no centro da sala mostra a prévia em texto (ou o aviso).
  * Todo "Abrir" daqui sai com a origem "sala-estudo" (só a sala atende; o chat escondido ignora).
  */
 import { useEffect, useState } from "react";
@@ -40,13 +42,15 @@ function comCerca(a: ArquivoSala): string {
 type Comum = {
   /** o estudo da sala ligada aos dados; sem ele (a prévia) o Studio/Pesquisa abrem pelo "Abrir" de antes */
   estudoId?: string;
+  /** a base da URL do conteúdo (o curso comprado: /api/mercado/estudos/<slug>/arquivos) — com ela, não usa o estudoId */
+  fonte?: string;
   /** quem olha pode editar o estudo (leitor nunca vê controle de edição) */
   edita?: boolean;
   eu?: string | null;
   onAbrirTcc?: (workId: string) => void;
 };
 
-export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, edita, onRenomear, onApagar, destinos, onMover }: Comum & {
+export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edita, onRenomear, onApagar, destinos, onMover }: Comum & {
   a: ArquivoSala; arvore: NoEstudo[];
   /** o menu do arquivo (renomear, mover, apagar) — a sala só passa para quem edita */
   onRenomear?: (nome: string) => void; onApagar?: () => void;
@@ -62,10 +66,11 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, edita, onRe
           <div className="pt-1.5"><MenuArquivo nome={a.nome} onRenomear={onRenomear} onApagar={onApagar} destinos={destinos} atual={a.noId} onMover={onMover} /></div>
         )}
       </div>
-      <p className="mt-1 text-[12px]" style={{ color: C.apagado }}>{autoria(a, eu)}</p>
+      {/* no curso comprado o arquivo é a cópia congelada: quem salvou e quando não dizem nada */}
+      {!fonte && <p className="mt-1 text-[12px]" style={{ color: C.apagado }}>{autoria(a, eu)}</p>}
       <div className="mt-6 text-[15px] leading-[1.65]">
-        {estudoId && (a.ref?.studio || a.ref?.research)
-          ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
+        {(fonte || estudoId) && (a.ref?.studio || a.ref?.research)
+          ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
           : <Corpo a={a} onAbrirTcc={onAbrirTcc} />}
       </div>
     </article>
@@ -98,15 +103,19 @@ function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string
 
 type Lido =
   | { tipo: "studio"; kind: string; titulo: string; meta: any }
-  | { tipo: "research"; titulo: string; secoes: { id: string; titulo: string; corpo: string }[] };
+  | { tipo: "research"; titulo: string; secoes: { id: string; titulo: string; corpo: string }[] }
+  /** a rota de arquivos do curso com um arquivo de texto (o markdown copiado) */
+  | { tipo: "texto"; conteudo: string };
 
 const Aviso = ({ texto, status }: { texto: string; status?: boolean }) => (
   <p role={status ? "status" : undefined} className="text-[14px]" style={{ color: C.suave }}>{texto}</p>
 );
 
-/** o artefato do Studio / trabalho da pesquisa lido pela rota do estudo (vale pra qualquer membro) */
-function PeloEstudo({ a, estudoId, eu, edita, onAbrirTcc }: Comum & { a: ArquivoSala; estudoId: string }) {
-  const base = `/api/estudo/${encodeURIComponent(estudoId)}/arquivos/${encodeURIComponent(a.id)}/conteudo`;
+/** o artefato do Studio / trabalho da pesquisa lido pela rota do estudo (vale pra qualquer membro) ou pela `fonte` */
+function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc }: Comum & { a: ArquivoSala }) {
+  const base = fonte
+    ? `${fonte}/${encodeURIComponent(a.id)}`
+    : `/api/estudo/${encodeURIComponent(estudoId ?? "")}/arquivos/${encodeURIComponent(a.id)}/conteudo`;
   const studio = a.ref?.studio, kind = a.ref?.kind || (KIND[a.tipo] ?? "guide");
   // imagem e diagrama vêm direto do arquivo; o resto precisa do conteúdo (JSON)
   const peloArquivo = !!studio && (a.tipo === "imagem" || kind === "diagram");
@@ -117,7 +126,7 @@ function PeloEstudo({ a, estudoId, eu, edita, onAbrirTcc }: Comum & { a: Arquivo
     let vivo = true;
     fetch(base, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => { if (vivo) setLido(d?.tipo === "studio" || d?.tipo === "research" ? d : "erro"); })
+      .then((d) => { if (vivo) setLido(d?.tipo === "studio" || d?.tipo === "research" || (d?.tipo === "texto" && typeof d.conteudo === "string") ? d : "erro"); })
       .catch(() => { if (vivo) setLido("erro"); });
     return () => { vivo = false; };
   }, [base, peloArquivo]);
@@ -131,6 +140,7 @@ function PeloEstudo({ a, estudoId, eu, edita, onAbrirTcc }: Comum & { a: Arquivo
   }
   if (lido === null) return <Aviso texto="Abrindo o arquivo…" status />;
   if (lido === "erro") return <Aviso texto="Não consegui abrir este arquivo." />;
+  if (lido.tipo === "texto") return <ChatMarkdown text={lido.conteudo} />;
 
   if (lido.tipo === "research") {
     const research = a.ref?.research;
@@ -155,7 +165,7 @@ function PeloEstudo({ a, estudoId, eu, edita, onAbrirTcc }: Comum & { a: Arquivo
     if (!aula) return <Aviso texto="Não consegui abrir esta aula." />;
     return <AulaView artifactId={studio!} dados={{ aula, tempos: lido.meta?.tempos ?? {} }} audioUrl={(b) => `${base}?beat=${encodeURIComponent(b)}`} />;
   }
-  if (KINDS_EM_ABA.has(lido.kind)) {
+  if (!fonte && KINDS_EM_ABA.has(lido.kind)) {
     return (
       <Abrir
         texto="Este arquivo foi feito pelo Studio. Ele abre no centro da sala."

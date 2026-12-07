@@ -6,8 +6,8 @@
 import type { Usage, ClasseErroLlm } from "@/lib/llm/usage";
 import { custoDoAlvoUsd } from "@/lib/ai/preco";
 
-export type Surface = "estudos" | "pesquisa" | "canal" | "programa" | "aula" | "projetos" | "whatsapp" | "admin" | "chore" | "embedding" | "outro";
-const SURFACES: readonly Surface[] = ["estudos", "pesquisa", "canal", "programa", "aula", "projetos", "whatsapp", "admin", "chore", "embedding", "outro"];
+export type Surface = "estudos" | "pesquisa" | "canal" | "programa" | "aula" | "projetos" | "whatsapp" | "admin" | "chore" | "embedding" | "estudo-revisao" | "outro";
+const SURFACES: readonly Surface[] = ["estudos", "pesquisa", "canal", "programa", "aula", "projetos", "whatsapp", "admin", "chore", "embedding", "estudo-revisao", "outro"];
 /** Normaliza o `surface` solto do app ("sala-de-estudos", null…) para a união do ledger. */
 export function surfaceLedger(s: unknown): Surface {
   const v = String(s ?? "").toLowerCase();

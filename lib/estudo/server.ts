@@ -5,7 +5,7 @@
 import { papelDe, podeAdministrar, podeEscrever, podeLer, type Papel } from "@/lib/cartolina/access";
 import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
 import type { NoEstudo, TipoArquivo } from "./tipos";
-import { idsDasLicoes } from "./progressoAluno";
+import { licoesEmOrdem } from "./progressoAluno";
 
 export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date };
 export type ArquivoRow = {
@@ -40,6 +40,10 @@ export type EstudoDb = {
     deleteMany(a: { where: { estudoId: string } }): Promise<unknown>;
   };
   user: { findMany(a: { where: { id: { in: string[] } }; select: { id: true; name: true } }): Promise<{ id: string; name: string | null }[]> };
+  /** o curso publicado do estudo (peça 2): apagar o estudo só o retira, nunca apaga a cópia */
+  cursoEstudo?: { updateMany(a: { where: { estudoId: string }; data: { status: "retirado" } }): Promise<unknown> };
+  /** as revisões dos agentes saem junto com o estudo (o curso publicado guarda a própria cópia da prova) */
+  estudoRevisao?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
 };
 export const prismaDb = async () => (await import("@/src/lib/prisma")).prisma as unknown as EstudoDb;
 
@@ -48,7 +52,9 @@ const primeiroNome = (n?: string | null) => (n ?? "").trim().split(/\s+/)[0] || 
 const arvoreDe = (e: Pick<EstudoRow, "arvore">): NoEstudo[] => { try { return validarArvore(e.arvore); } catch { return []; } };
 
 /** `licaoIds`: as lições do estudo, na ordem (#926: a rota cruza com o progresso da pessoa e não devolve os ids) */
-export type ResumoEstudo = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: Papel; updatedAt: Date; licaoIds: string[] };
+export type ResumoEstudo = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: Papel; updatedAt: Date; licaoIds: string[];
+  /** #930: os nomes das lições, na mesma ordem (o "Continuar" diz em qual lição a pessoa está) */
+  licaoTitulos: string[] };
 export type ArquivoComAutor = ArquivoRow & { autorNome?: string };
 
 export async function papelNoEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; papel: Papel } | null> {
@@ -102,7 +108,8 @@ export async function listarEstudos(db: EstudoDb, userId: string): Promise<Resum
   for (const e of estudos) {
     const papel = papelDe(e.ownerId, userId, papelPorId.get(e.id));
     if (!papel) continue;
-    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt, licaoIds: idsDasLicoes(arvoreDe(e)) });
+    const licoes = licoesEmOrdem(arvoreDe(e));
+    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt, licaoIds: licoes.map((l) => l.no.id), licaoTitulos: licoes.map((l) => l.no.titulo) });
   }
   return out.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime()).slice(0, TETO_LISTA);
 }
@@ -219,13 +226,18 @@ export async function apagarArquivo(db: EstudoDb, estudoId: string, userId: stri
   return { ok: true };
 }
 
-/** só o dono apaga; leva arquivos, membros e convites, e solta as conversas presas ao estudo (elas continuam existindo) */
+/**
+ * só o dono apaga; leva arquivos, membros e convites, e solta as conversas presas ao estudo (elas continuam existindo).
+ * O curso publicado do estudo só vira `retirado` (sai da vitrine): a cópia é independente e quem comprou continua lendo.
+ */
 export async function apagarEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ ok: true } | { ok: false; motivo: "nao_existe" | "sem_permissao" }> {
   const r = await papelNoEstudo(db, estudoId, userId);
   if (!r) return { ok: false, motivo: "nao_existe" };
   if (!podeAdministrar(r.papel)) return { ok: false, motivo: "sem_permissao" };
+  await db.cursoEstudo?.updateMany({ where: { estudoId }, data: { status: "retirado" } });
   await db.conversation.updateMany({ where: { estudoId }, data: { estudoId: null, noId: null } });
   await db.estudoArquivo.deleteMany({ where: { estudoId } });
+  await db.estudoRevisao?.deleteMany({ where: { estudoId } }); // nunca os arquivos/binários do curso
   await db.estudoMembro.deleteMany({ where: { estudoId } });
   await db.conviteEstudo.deleteMany({ where: { estudoId } });
   await db.estudo.delete({ where: { id: estudoId } });
