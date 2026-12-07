@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** A aba "Sala de Estudos" (feed): flag ESTUDO_ARTEFATO desligada = a Sala de hoje (SalaBlueprint); ligada = a nova. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Suspense, lazy, type ComponentType } from "react";
 
 const flag = vi.hoisted(() => ({ v: false as boolean | null }));
@@ -20,12 +20,15 @@ vi.mock("./omega/OmegaScholarWorkspace", () => ({ default: () => null }));
 vi.mock("./omega/StudyRoomSuggestionDock", () => ({ default: () => null }));
 vi.mock("@/components/study/StudyCoworkChat", () => ({ default: () => <div data-testid="chat" /> }));
 vi.mock("@/components/blueprint/SalaBlueprint", () => ({ default: () => <div data-testid="sala-blueprint" /> }));
-vi.mock("@/components/estudo/SalaEstudos", () => ({ default: ({ antigos }: any) => <div data-testid="sala-estudos">{antigos}</div> }));
-vi.mock("@/components/estudos/BoardEstudos", () => ({ default: () => <div data-testid="board" /> }));
+vi.mock("@/components/estudo/SalaEstudos", () => ({ default: (p: any) => <div data-testid="sala-estudos" data-props={Object.keys(p).join(",")} /> }));
+vi.mock("@/components/estudos/BoardEstudos", () => ({ default: (p: any) => (
+  <div data-testid="board" data-id={p.boardInicialId ?? "meu"}><button type="button" onClick={p.onVoltar}>{`← ${p.rotuloVoltar}`}</button></div>
+) }));
 vi.mock("@/components/study/MeusEstudosFeed", () => ({ default: () => null }));
 vi.mock("@/components/estudos/VitrineEstudos", () => ({ default: () => null }));
 
 import StudyRoomContent from "./StudyRoomContent";
+import { abrirBoard, abrirEstudo, consumirEstudoPedido } from "@/lib/chat/conversasNav";
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_BLUEPRINT_PRATICO = "1";
@@ -43,13 +46,52 @@ describe("StudyRoomContent — a aba Sala de Estudos", () => {
     expect(screen.queryByTestId("sala-estudos")).toBeNull();
   });
 
-  it("flag ligada: a Sala nova, com a de hoje guardada pra Estudos antigos", async () => {
+  it("flag ligada: a Sala nova, sem a de hoje (#934: Estudos antigos saiu)", async () => {
     flag.v = true;
     render(<StudyRoomContent abasNaSidebar />);
     const nova = await screen.findByTestId("sala-estudos");
-    // o que ela recebe pra "Estudos antigos" é a sala de hoje, com o "Abrir board compartilhado"
-    expect(await within(nova).findByTestId("sala-blueprint")).toBeTruthy();
-    expect(within(nova).getByRole("button", { name: "Abrir board compartilhado" })).toBeTruthy();
+    expect(nova.dataset.props).toBe("");
+    expect(screen.queryByTestId("sala-blueprint")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abrir board compartilhado" })).toBeNull();
+  });
+
+  it("#934: o board pedido por Em grupo abre aqui, com o ← Estudos que volta à lista; outro board troca", async () => {
+    flag.v = true;
+    render(<StudyRoomContent abasNaSidebar />);
+    await screen.findByTestId("sala-estudos");
+    act(() => abrirBoard("b2"));
+    expect((await screen.findByTestId("board")).dataset.id).toBe("b2");
+    act(() => abrirBoard(null));
+    expect((await screen.findByTestId("board")).dataset.id).toBe("meu");
+    fireEvent.click(screen.getByRole("button", { name: "← Estudos" }));
+    expect(await screen.findByTestId("sala-estudos")).toBeTruthy();
+    expect(screen.queryByTestId("board")).toBeNull();
+  });
+
+  it("#934: o board pedido antes da Sala montar abre quando ela monta", async () => {
+    flag.v = true;
+    abrirBoard("b7");
+    render(<StudyRoomContent abasNaSidebar />);
+    expect((await screen.findByTestId("board")).dataset.id).toBe("b7");
+  });
+
+  it("#934: com o board aberto, pedir um estudo (sidebar, cartão do chat) sai do board pra Sala", async () => {
+    flag.v = true;
+    render(<StudyRoomContent abasNaSidebar />);
+    await screen.findByTestId("sala-estudos");
+    act(() => abrirBoard("b2"));
+    await screen.findByTestId("board");
+    act(() => abrirEstudo("e1"));
+    expect(await screen.findByTestId("sala-estudos")).toBeTruthy();
+    expect(screen.queryByTestId("board")).toBeNull();
+    consumirEstudoPedido();
+  });
+
+  it("flag desligada: o board continua voltando ao blueprint", async () => {
+    flag.v = false;
+    render(<StudyRoomContent abasNaSidebar />);
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir board compartilhado" }));
+    expect(await screen.findByRole("button", { name: "← Blueprint" })).toBeTruthy();
   });
 
   it("flag ainda carregando: nem a nova nem a de hoje (nada pisca), só o carregando", async () => {

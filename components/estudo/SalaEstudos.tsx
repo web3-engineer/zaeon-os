@@ -2,10 +2,11 @@
 /**
  * SalaEstudos — a "Sala de Estudos" do laboratório com o ESTUDO como artefato (flag ESTUDO_ARTEFATO; quem decide é
  * app/workstation/student/StudyRoomContent pela useEstudoFlag). Sem estudo aberto: a LISTA (os convites pendentes no
- * topo, "Novo estudo", os estudos por dia e "Estudos antigos"). Com um estudo: a SalaEstudo dele, e a lista vai para a
- * sidebar principal (BlueprintsSlot, por portal); em cima, as vistas "Arquivos" | "Blueprint" (a prancha do blueprint da
- * conversa aberta na sala) e o documento que o "Abrir" da sala pediu (diagrama, aula…), no centro da sala.
- * "Estudos antigos" = a Sala de hoje (o que vem em `antigos`: SalaBlueprint + "Abrir board compartilhado").
+ * topo, "Novo estudo", os estudos e "Em grupo"). Com um estudo: a SalaEstudo dele; em cima, as vistas "Arquivos" |
+ * "Blueprint" (a prancha do blueprint da conversa aberta na sala) e o documento que o "Abrir" da sala pediu (diagrama,
+ * aula…), no centro da sala.
+ * #934: a lista da SIDEBAR principal é a `EstudosNaSidebar` (abaixo), que carrega sozinha — aparece de qualquer tela,
+ * como as conversas. "Estudos antigos" saiu (pedido do Martinez): o board e o fórum abrem por "Em grupo" (EmGrupo).
  *
  * O cartão "Abrir o estudo" do chat chega por EVT_ABRIR_ESTUDO_ARTEFATO, ou pelo pedido guardado em
  * lib/chat/conversasNav (a sala só monta quando a aba abre — o evento sai antes).
@@ -14,19 +15,18 @@
  * e ignora essa origem (lib/chat/documentos).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { ArrowLeft, Archive, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, Plus, Users, X } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
-import { useBlueprintsSlot } from "@/components/blueprint/BlueprintsSlot";
 import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
-import { consumirEstudoPedido, EVT_ABRIR_ESTUDO_ARTEFATO } from "@/lib/chat/conversasNav";
+import { abrirEstudo, consumirEstudoPedido, EVT_ABRIR_ESTUDO_ARTEFATO } from "@/lib/chat/conversasNav";
 import { daSalaDoEstudo, EVT_ABRIR_DOC, marcarCliqueNaSalaEstudo, ROTULO_DOC, type DocArtefato } from "@/lib/chat/documentos";
 import { agruparPorDia } from "@/lib/chat/threads";
 import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
-import ListaColetivos, { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
+import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
+import EmGrupo from "./EmGrupo";
 import { C, CSS, LETRA, MONO } from "./estilo";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
@@ -38,7 +38,7 @@ type Convite = { id: string; estudoId: string; papel: string; titulo: string; de
 
 /** #917: os mesmos nomes do Perfil e do pop-up ("como leitor / como editor"), não "(só leitura)" */
 export const papelDoConvite = (papel: string): string => (papel === "editor" ? "como editor" : "como leitor");
-type Aberto = { tipo: "estudo"; id: string } | { tipo: "antigos" } | null;
+type Aberto = { tipo: "estudo"; id: string } | null;
 type Vista = "arquivos" | "blueprint" | "doc";
 
 const JSON_H = { "Content-Type": "application/json" };
@@ -50,7 +50,39 @@ async function lerJson<T>(url: string): Promise<T | null> {
   return r?.ok ? ((await r.json().catch(() => null)) as T | null) : null;
 }
 
-export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
+/** a lista e os convites (a Sala e a sidebar leem igual). `estudos: null` = não veio */
+async function lerLista(): Promise<{ estudos: ResumoCliente[] | null; convites: Convite[] }> {
+  const [l, c] = await Promise.all([
+    lerJson<{ estudos?: ResumoCliente[] }>("/api/estudo"),
+    lerJson<{ convites?: Convite[] }>("/api/estudo/convites"),
+  ]);
+  return { estudos: Array.isArray(l?.estudos) ? l!.estudos : null, convites: Array.isArray(c?.convites) ? c!.convites : [] };
+}
+
+/** "Novo estudo": pede o nome e cria. O id, `null` se a pessoa desistiu, ou `false` se não deu */
+async function criarEstudo(): Promise<string | null | false> {
+  const titulo = await pedirTexto({ titulo: "Nome do estudo", dica: "Ex.: Anatomia do crânio", botao: "Criar" });
+  if (!titulo) return null;
+  const r = await fetch("/api/estudo", { method: "POST", headers: JSON_H, body: JSON.stringify({ titulo }) }).catch(() => null);
+  const d = r?.ok ? await r.json().catch(() => null) : null;
+  return typeof d?.id === "string" ? d.id : false;
+}
+
+/** aceitar ou recusar um convite; true = deu certo */
+async function responderConvite(c: Convite, aceitar: boolean): Promise<boolean> {
+  const r = await fetch(`/api/estudo/convites/${encodeURIComponent(c.id)}`, { method: "POST", headers: JSON_H, body: JSON.stringify({ aceitar }) }).catch(() => null);
+  return !!r?.ok;
+}
+
+/** #934: a Sala avisa qual estudo está aberto (a sidebar marca ele em âmbar) */
+export const EVT_ESTUDO_ABERTO = "zaeon:estudo-artefato:aberto";
+let estudoAbertoAgora: string | null = null;
+function anunciarEstudoAberto(id: string | null): void {
+  estudoAbertoAgora = id;
+  window.dispatchEvent(new CustomEvent(EVT_ESTUDO_ABERTO, { detail: { id } }));
+}
+
+export default function SalaEstudos() {
   const [estudos, setEstudos] = useState<ResumoCliente[] | null>(null);
   const [erroLista, setErroLista] = useState(false);
   const [convites, setConvites] = useState<Convite[]>([]);
@@ -62,16 +94,12 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   const [ocupado, setOcupado] = useState(false);
   // #930: voltando de um estudo, a lista espera os números novos antes de mostrar o progresso (sem piscar o velho)
   const [atualizando, setAtualizando] = useState(false);
-  const slot = useBlueprintsSlot();
 
   const carregar = useCallback(async () => {
     setErroLista(false);
-    const [l, c] = await Promise.all([
-      lerJson<{ estudos?: ResumoCliente[] }>("/api/estudo"),
-      lerJson<{ convites?: Convite[] }>("/api/estudo/convites"),
-    ]);
-    if (Array.isArray(l?.estudos)) setEstudos(l!.estudos); else setErroLista(true);
-    setConvites(Array.isArray(c?.convites) ? c!.convites : []);
+    const l = await lerLista();
+    if (l.estudos) setEstudos(l.estudos); else setErroLista(true);
+    setConvites(l.convites);
     setAtualizando(false);
   }, []);
 
@@ -79,6 +107,11 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
     setAberto({ tipo: "estudo", id });
     setVista("arquivos"); setDoc(null); setConversa(null); setAviso(null);
   }, []);
+
+  // #934: a sidebar marca o estudo aberto (e desmarca quando a Sala sai da tela)
+  const abertoId = aberto?.id ?? null;
+  useEffect(() => { anunciarEstudoAberto(abertoId); }, [abertoId]);
+  useEffect(() => () => anunciarEstudoAberto(null), []);
 
   // ao montar: a lista e, se o cartão do chat pediu um estudo antes da aba abrir, ele
   useEffect(() => {
@@ -117,36 +150,23 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
 
   const novoEstudo = async () => {
     if (ocupado) return;
-    const titulo = await pedirTexto({ titulo: "Nome do estudo", dica: "Ex.: Anatomia do crânio", botao: "Criar" });
-    if (!titulo) return;
     setOcupado(true); setAviso(null);
-    const r = await fetch("/api/estudo", { method: "POST", headers: JSON_H, body: JSON.stringify({ titulo }) }).catch(() => null);
-    const d = r?.ok ? await r.json().catch(() => null) : null;
+    const id = await criarEstudo();
     setOcupado(false);
-    if (typeof d?.id !== "string") { setAviso("Não consegui criar o estudo agora. Tente de novo."); return; }
-    abrir(d.id);
+    if (id === null) return;
+    if (id === false) { setAviso("Não consegui criar o estudo agora. Tente de novo."); return; }
+    abrir(id);
     void carregar();
   };
 
   const responder = async (c: Convite, aceitar: boolean) => {
     setAviso(null);
-    const r = await fetch(`/api/estudo/convites/${encodeURIComponent(c.id)}`, { method: "POST", headers: JSON_H, body: JSON.stringify({ aceitar }) }).catch(() => null);
-    if (!r?.ok) { setAviso("Não consegui responder o convite agora. Tente de novo."); return; }
+    if (!(await responderConvite(c, aceitar))) { setAviso("Não consegui responder o convite agora. Tente de novo."); return; }
     setConvites((cs) => cs.filter((x) => x.id !== c.id));
     if (aceitar) { abrir(c.estudoId); void carregar(); }
   };
 
   const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); void carregar(); };
-
-  const lista = (naSidebar: boolean) => (
-    <ListaEstudos
-      naSidebar={naSidebar} estudos={estudos} erro={erroLista} convites={convites} abertoId={aberto?.tipo === "estudo" ? aberto.id : null}
-      // na sidebar o aviso não aparece aqui: com um estudo aberto ele mora na barra da sala (que existe com ou sem sidebar)
-      ocupado={ocupado} aviso={naSidebar ? null : aviso} temAntigos={!!antigos} atualizando={atualizando}
-      onAbrir={abrir} onNovo={() => void novoEstudo()} onAntigos={() => setAberto({ tipo: "antigos" })}
-      onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
-    />
-  );
 
   if (!aberto) {
     return (
@@ -154,26 +174,13 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
         <div className="mx-auto max-w-[680px] px-5 py-8">
           <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.01em]">Estudos</h1>
-          {lista(false)}
+          <ListaEstudos
+            naSidebar={false} estudos={estudos} erro={erroLista} convites={convites} abertoId={null}
+            ocupado={ocupado} aviso={aviso} atualizando={atualizando}
+            onAbrir={abrir} onNovo={() => void novoEstudo()}
+            onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
+          />
         </div>
-      </div>
-    );
-  }
-
-  const barra = (filhos?: ReactNode) => (
-    <div className="flex flex-none flex-wrap items-center gap-2 border-b px-3 py-1.5" style={{ background: C.fundo, borderColor: C.linha, color: C.tinta, fontFamily: LETRA }}>
-      <button type="button" onClick={voltar} aria-label="Voltar aos estudos" className="z-foco flex items-center gap-1 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: C.suave }}>
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Estudos
-      </button>
-      {filhos}
-    </div>
-  );
-
-  if (aberto.tipo === "antigos") {
-    return (
-      <div className="flex h-full flex-col">
-        {barra(<span className="text-[13px]" style={{ color: C.suave }}>Estudos antigos</span>)}
-        <div className="relative min-h-0 flex-1">{antigos}</div>
       </div>
     );
   }
@@ -210,7 +217,6 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
 
   return (
     <div className="flex h-full flex-col" onClickCapture={marcarClique}>
-      {slot ? createPortal(lista(true), slot) : null}
       {aviso && (
         <div role="alert" className="flex flex-none items-center gap-3 border-b px-4 py-2 text-[13px]" style={{ borderColor: C.linha, background: "rgba(255,107,122,.1)", color: C.coral, fontFamily: LETRA }}>
           <span>{aviso}</span>
@@ -227,7 +233,7 @@ export default function SalaEstudos({ antigos }: { antigos?: ReactNode } = {}) {
   );
 }
 
-/** a prancha do blueprint da conversa aberta na sala (só ver: editar é na Sala de hoje, em Estudos antigos) */
+/** a prancha do blueprint da conversa aberta na sala (só ver) */
 function BlueprintDaConversa({ scopeId, onVoltar }: { scopeId: string | null; onVoltar: () => void }) {
   const [lido, setLido] = useState<{ scopeId: string; bp: BlueprintCliente | null } | null>(null);
   useEffect(() => {
@@ -271,7 +277,7 @@ function EstudoEmGrupo() {
   );
 }
 
-function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, aviso, temAntigos, atualizando = false, onAbrir, onNovo, onAntigos, onResponder, onRecarregar }: {
+function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, aviso, atualizando = false, chaveGrupo = 0, onEntrar, onAbrir, onNovo, onResponder, onRecarregar }: {
   naSidebar: boolean;
   estudos: ResumoCliente[] | null;
   erro: boolean;
@@ -279,12 +285,14 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
   abertoId: string | null;
   ocupado: boolean;
   aviso: string | null;
-  temAntigos: boolean;
   /** voltou de um estudo e a lista ainda não chegou de novo: o progresso espera */
   atualizando?: boolean;
+  /** mudar = "Em grupo" lê de novo (a sidebar, quando abre) */
+  chaveGrupo?: number;
+  /** a sidebar fora da Sala: abrir um board também entra na Sala */
+  onEntrar?: () => void;
   onAbrir: (id: string) => void;
   onNovo: () => void;
-  onAntigos: () => void;
   onResponder: (c: Convite, aceitar: boolean) => void;
   onRecarregar: () => void;
 }) {
@@ -339,17 +347,12 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       )}
 
       {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto.
-          #930: "Estudo em grupo" e "Estudos antigos" na mesma linha, discretos */}
+          #930: "Estudo em grupo" na mesma linha, discreto. #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo") */}
       <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5"}`}>
         <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.fundo }}>
           <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
         </button>
         {!naSidebar && <EstudoEmGrupo />}
-        {!naSidebar && temAntigos && (
-          <button type="button" onClick={onAntigos} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] px-1 py-1 text-[13px]" style={{ color: suave }}>
-            <Archive className="h-3.5 w-3.5" aria-hidden /> Estudos antigos
-          </button>
-        )}
       </div>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}
 
@@ -393,7 +396,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
             const sel = e.id === abertoId;
             return (
               <button
-                key={e.id} type="button" onClick={sel ? undefined : () => onAbrir(e.id)} aria-current={sel ? "true" : undefined}
+                // #934: o estudo aberto também clica — de outra tela (Aura, Escritório), ele leva de volta à Sala
+                key={e.id} type="button" onClick={sel ? onEntrar : () => onAbrir(e.id)} aria-current={sel ? "true" : undefined}
                 className="z-foco flex w-full flex-col gap-1 rounded-[10px] px-2 py-1.5 text-left text-[13px]"
                 style={{ color: sel ? C.ambar : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
               >
@@ -405,16 +409,69 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </div>
       ))}
 
-      {/* #926: os coletivos ficam discretos, para não competir com o "Novo estudo".
-          #930: na lista grande, o "Novo" é o "Estudo em grupo" lá em cima; aqui só as salas */}
-      <ListaColetivos naSidebar={naSidebar} semNovo={!naSidebar} cores={{ tinta, suave, destaque: suave, erro: C.coral }} />
-
-      {naSidebar && temAntigos && (
-        <button type="button" onClick={onAntigos} className="z-foco mt-2 flex w-full items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-left text-[12.5px]" style={{ color: suave }}>
-          <Archive className="h-3.5 w-3.5" aria-hidden /> Estudos antigos
-        </button>
-      )}
+      {/* #934: "Em grupo" — as salas coletivas e os boards (o meu e os de convite); o board e o fórum abrem daqui */}
+      <EmGrupo naSidebar={naSidebar} cores={{ tinta, suave }} chave={chaveGrupo} onEntrar={onEntrar} />
     </div>
+  );
+}
+
+/**
+ * #934: a lista dos estudos na SIDEBAR principal, de qualquer tela (como as ConversasDaSala das conversas): carrega
+ * sozinha e relê toda vez que a seção abre. Clicar num estudo entra na Sala com ele (abrirEstudo); o estudo aberto na
+ * Sala fica marcado em âmbar (EVT_ESTUDO_ABERTO). Embaixo, "Em grupo" (os coletivos e os boards).
+ */
+export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar: () => void }) {
+  const [estudos, setEstudos] = useState<ResumoCliente[] | null>(null);
+  const [erro, setErro] = useState(false);
+  const [convites, setConvites] = useState<Convite[]>([]);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [abertoId, setAbertoId] = useState<string | null>(estudoAbertoAgora);
+  const [vez, setVez] = useState(0);
+  /** a leitura mais nova: uma resposta velha que chega depois não pisa na nova */
+  const pedidoAtual = useRef(0);
+
+  const carregar = useCallback(async () => {
+    const meu = ++pedidoAtual.current;
+    setErro(false);
+    const l = await lerLista();
+    if (meu !== pedidoAtual.current) return;
+    if (l.estudos) setEstudos(l.estudos); else setErro(true);
+    setConvites(l.convites);
+  }, []);
+  // ao montar e a cada vez que a seção abre (um estudo criado pelo chat, renomeado ou apagado aparece certo)
+  useEffect(() => { if (ativo) setVez((v) => v + 1); }, [ativo]);
+  useEffect(() => { void carregar(); }, [vez, carregar]);
+  useEffect(() => {
+    const on = (e: Event) => setAbertoId((e as CustomEvent<{ id: string | null }>).detail?.id ?? null);
+    window.addEventListener(EVT_ESTUDO_ABERTO, on);
+    return () => window.removeEventListener(EVT_ESTUDO_ABERTO, on);
+  }, []);
+
+  const abrir = (id: string) => { abrirEstudo(id); onEntrar(); };
+  const novo = async () => {
+    if (ocupado) return;
+    setOcupado(true); setAviso(null);
+    const id = await criarEstudo();
+    setOcupado(false);
+    if (id === null) return;
+    if (id === false) { setAviso("Não consegui criar o estudo agora. Tente de novo."); return; }
+    abrir(id);
+    void carregar();
+  };
+  const responder = async (c: Convite, aceitar: boolean) => {
+    setAviso(null);
+    if (!(await responderConvite(c, aceitar))) { setAviso("Não consegui responder o convite agora. Tente de novo."); return; }
+    setConvites((cs) => cs.filter((x) => x.id !== c.id));
+    if (aceitar) { abrir(c.estudoId); void carregar(); }
+  };
+
+  return (
+    <ListaEstudos
+      naSidebar estudos={estudos} erro={erro} convites={convites} abertoId={abertoId} ocupado={ocupado} aviso={aviso}
+      chaveGrupo={vez} onEntrar={onEntrar} onAbrir={abrir} onNovo={() => void novo()}
+      onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
+    />
   );
 }
 

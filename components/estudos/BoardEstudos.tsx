@@ -33,10 +33,12 @@ const ALTURA_PADRAO = 150;
 /** quanto tempo o "Desfazer" fica na tela depois de apagar um card (só então o card sai do servidor) */
 export const DESFAZER_MS = 6000;
 
-export default function BoardEstudos({ boardInicialId, convite, onVoltar }: {
+export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotuloVoltar = "Blueprint" }: {
   boardInicialId?: string | null; convite?: string | null;
   /** #926 PR 2: o "← Blueprint" na barra de cima (no board e no fórum), no lugar do botão solto que cobria o zoom e os cards */
   onVoltar?: () => void;
+  /** #934: para onde o "←" volta — "Estudos" (a lista nova) ou "Blueprint" (a Sala de antes) */
+  rotuloVoltar?: "Estudos" | "Blueprint";
 }) {
   const { data: sessao } = useSession();
   const euId = (sessao?.user as { id?: string } | undefined)?.id ?? null;
@@ -267,7 +269,7 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar }: {
   }, [editando]);
 
 
-  if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} onVoltar={onVoltar} />;
+  if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} onVoltar={onVoltar} rotuloVoltar={rotuloVoltar} />;
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
@@ -477,7 +479,7 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar }: {
         {/* #919: a barra cai de 6 botões para 3 — o seletor de boards, "+ Criar" e "Compartilhar". O "Zaeon" saiu (o topo
             do site já mostra) e "Pessoas" + "Link" viraram o "Compartilhar" */}
         {/* o seletor de boards com o visual da Zaeon e "— de Fulano" (#901 itens 15 e 16) */}
-        {onVoltar && <button type="button" onClick={() => { confirmarApagar(); onVoltar(); }} aria-label="Voltar ao blueprint" className="board-tool"><ArrowLeft size={14} aria-hidden="true" /> <span className="max-sm:hidden">Blueprint</span></button>}
+        {onVoltar && <button type="button" onClick={() => { confirmarApagar(); onVoltar(); }} aria-label={rotuloVoltar === "Estudos" ? "Voltar aos estudos" : "Voltar ao blueprint"} className="board-tool"><ArrowLeft size={14} aria-hidden="true" /> <span className="max-sm:hidden">{rotuloVoltar}</span></button>}
         {board && <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={abrirBoard} />}
         {!leitor && board && <MenuCriar onCriar={novo} />}
         {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />}

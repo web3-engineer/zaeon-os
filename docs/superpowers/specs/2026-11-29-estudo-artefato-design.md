@@ -87,8 +87,8 @@ Falha no salvar NÃO derruba o turno (como o blueprint hoje).
 - Celular: árvore por botão, conversa por cima (como a prévia).
 
 **Flag runtime `ESTUDO_ARTEFATO`** (servidor) e a leitura dela no cliente pela rota de config já usada pelas flags
-runtime. Desligada = a Sala de Estudos de hoje, intocada. Ligada = a sala nova; os blueprints antigos continuam
-abertos numa entrada "Estudos antigos" da sidebar.
+runtime. Desligada = a Sala de Estudos de hoje, intocada. Ligada = a sala nova. (#934: a entrada "Estudos antigos" saiu,
+a pedido do dono; os blueprints antigos não abrem mais por ela.)
 
 **Dados antigos:** sem migração automática. "Virar estudo" numa conversa antiga cria o estudo e importa os
 artefatos já gravados nela (os `meta.bloco` das mensagens) para a primeira lição.
@@ -124,7 +124,7 @@ modelos próprios:
   ARQUIVOS que elas geram são de todos. `EstudoArquivo` ganha `autorId`; a árvore mostra quem criou.
 - **Ao vivo:** a sala relê a árvore e os arquivos a cada 5 s enquanto está aberta (e na volta do foco); edição da
   árvore com `rev` (conflito → relê e reaplica). Cursores ao vivo ficam fora desta peça.
-- **Quadros compartilhados antigos:** continuam abertos (entrada "Estudos antigos"), inclusive os links de convite.
+- **Quadros compartilhados antigos:** continuam abertos pela seção "Em grupo" (na lista e na sidebar) e pelos links de convite (#934).
 - **Na sidebar:** os estudos dos outros em que você é membro aparecem na lista, com o nome do dono.
 
 ## Respostas à leitura do construtor

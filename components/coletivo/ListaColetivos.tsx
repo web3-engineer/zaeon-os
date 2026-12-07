@@ -8,7 +8,23 @@ import { useCallback, useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import { pedirTexto } from "@/lib/ui/avisos";
 
-type Resumo = { id: string; titulo: string; topico: string; souDono: boolean; pessoas: number };
+export type ResumoColetivo = { id: string; titulo: string; topico: string; souDono: boolean; pessoas: number };
+type Resumo = ResumoColetivo;
+
+/** #934: as minhas salas coletivas (null = carregando; [] com a flag desligada) — "Em grupo" da Sala de Estudos.
+ *  `chave`: mudar = ler de novo (a sidebar relê quando a seção abre) */
+export function useSalasColetivas(on: boolean | null, chave = 0): ResumoColetivo[] | null {
+  const [salas, setSalas] = useState<ResumoColetivo[] | null>(null);
+  useEffect(() => {
+    if (on === null) return;
+    if (!on) { setSalas([]); return; }
+    let vivo = true;
+    fetch("/api/coletivo", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((d) => { if (vivo) setSalas(Array.isArray(d?.salas) ? d.salas : []); });
+    return () => { vivo = false; };
+  }, [on, chave]);
+  return salas;
+}
 
 export function useColetivoFlag(): boolean | null {
   const [on, setOn] = useState<boolean | null>(null);

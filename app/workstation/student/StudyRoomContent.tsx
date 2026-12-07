@@ -18,7 +18,7 @@ import { blueprintUiOn } from "@/lib/blueprint/tipos";
 import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { reaBlueprintUiOn } from "@/lib/rea-blueprint/tipos";
 import { EVT_ESTUDOS_VISTA } from "@/lib/onboarding/tutorialLab";
-import { EVT_ESTUDOS_CHAT, EVT_PEDIDO_CONVERSA, EVT_ESTUDOS_IR, anunciarAbaEstudos, consumirAbaEstudos, type AbaEstudos } from "@/lib/chat/conversasNav";
+import { EVT_ESTUDOS_CHAT, EVT_PEDIDO_CONVERSA, EVT_ESTUDOS_IR, EVT_ABRIR_BOARD, EVT_ABRIR_ESTUDO_ARTEFATO, anunciarAbaEstudos, consumirAbaEstudos, consumirBoardPedido, type AbaEstudos } from "@/lib/chat/conversasNav";
 import { EVT_ABRIR_CURSO, type CursoAberto } from "@/lib/forja/abrirCurso";
 import { OmegaScholarProvider } from "./omega/OmegaScholarContext";
 import OmegaScholarWorkspace from "./omega/OmegaScholarWorkspace";
@@ -142,7 +142,7 @@ const VitrineEstudos = dynamic(() => import("@/components/estudos/VitrineEstudos
 // nascidos no chat; o board livre e o caderno antigo só abrem pelos links que já existem (?board=, ?space=)
 const SalaBlueprint = dynamic(() => import("@/components/blueprint/SalaBlueprint"), { ssr: false });
 // ESTUDO COMO ARTEFATO (flag de servidor ESTUDO_ARTEFATO, lida pela useEstudoFlag): a "Sala de Estudos" vira a lista dos
-// estudos + a sala do estudo; a Sala de hoje (acima) fica em "Estudos antigos", dentro dela
+// estudos + a sala do estudo (#934: sem "Estudos antigos"; o board abre por "Em grupo" e pelos links)
 const SalaEstudos = dynamic(() => import("@/components/estudo/SalaEstudos"), { ssr: false });
 const SalaRea = dynamic(() => import("@/components/rea/SalaRea"), { ssr: false });
 const SalaCurso = dynamic(() => import("@/components/study/SalaCurso"), { ssr: false });
@@ -256,6 +256,20 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
         } catch { /* ignore */ }
     }, []);
 
+    // #934: um board pedido pela sidebar ("Em grupo") abre aqui; um estudo pedido (sidebar, cartão do chat) sai do board
+    useEffect(() => {
+        const abrirO = (p: { id: string | null } | null) => {
+            if (!p) return;
+            setBoardDoLink({ id: p.id, convite: null }); setCadernoAberto(false); setPranchaAntiga(true); setActiveTab("feed");
+        };
+        abrirO(consumirBoardPedido());
+        const onBoard = () => abrirO(consumirBoardPedido());
+        const onEstudo = () => { setPranchaAntiga(false); setCadernoAberto(false); };
+        window.addEventListener(EVT_ABRIR_BOARD, onBoard);
+        window.addEventListener(EVT_ABRIR_ESTUDO_ARTEFATO, onEstudo);
+        return () => { window.removeEventListener(EVT_ABRIR_BOARD, onBoard); window.removeEventListener(EVT_ABRIR_ESTUDO_ARTEFATO, onEstudo); };
+    }, []);
+
     // Deep-link do menu inicial: ?space=<id> → abre direto em "Meus Estudos"
     // (o MeusEstudosFeed resolve qual estudo carregar pelo mesmo param). Sem isso,
     // clicar num estudo no menu caía na aba "Estudos" genérica, não no estudo.
@@ -323,7 +337,10 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
 
     const ActiveComponent = DYNAMIC_COMPONENTS[room]?.[activeTab];
 
-    // a Sala de Estudos de HOJE (blueprints, ou o board/caderno pelos links) — com ESTUDO_ARTEFATO ela vira "Estudos antigos"
+    // a Sala de Estudos de HOJE (blueprints, ou o board/caderno pelos links). Com ESTUDO_ARTEFATO só o board/caderno
+    // aparece daqui (#934: "Estudos antigos" saiu; o board abre por "Em grupo" e os links), e o "←" volta aos estudos
+    const voltarDaPrancha = estudoArtefato || blueprintUiOn() ? () => { setPranchaAntiga(false); setCadernoAberto(false); } : undefined;
+    const rotuloVoltar = estudoArtefato ? "Estudos" : "Blueprint";
     const salaDeHoje = (
         // a Sala de Estudos = os BLUEPRINTS. A prancha antiga e o caderno antigo saíram do menu (pedido do
         // dono, 23/10) — só abrem pelos links que já existem (convite ?board=, estudo ?space=)
@@ -337,12 +354,12 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
         <div className="relative h-full">
             {/* #926 PR 2: no board e no fórum o "← Blueprint" fica na barra de cima deles (o botão solto cobria o zoom e
                 os cards); o botão solto continua só no caderno antigo */}
-            {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos boardInicialId={boardDoLink.id} convite={boardDoLink.convite} onVoltar={blueprintUiOn() ? () => { setPranchaAntiga(false); setCadernoAberto(false); } : undefined} />}
-            {blueprintUiOn() && cadernoAberto && (
+            {cadernoAberto ? <MeusEstudosFeed /> : <BoardEstudos key={boardDoLink.id ?? "meu"} boardInicialId={boardDoLink.id} convite={boardDoLink.convite} onVoltar={voltarDaPrancha} rotuloVoltar={rotuloVoltar} />}
+            {voltarDaPrancha && cadernoAberto && (
                 // num CANTO (esquerdo no celular, direito no computador, onde a legenda do board fica à esquerda):
                 // no meio do rodapé ele ficava em cima do zoom do board e do texto dos cards (#896)
                 <div className="absolute bottom-3 left-3 z-[95] flex gap-2 lg:left-auto lg:right-3">
-                    <button type="button" onClick={() => { setPranchaAntiga(false); setCadernoAberto(false); }} className="min-h-[36px] rounded-full border border-sky-300/35 bg-[#05162a]/90 px-3.5 py-1.5 font-mono text-[12px] tracking-wide text-sky-100/90 backdrop-blur hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">← Voltar ao blueprint</button>
+                    <button type="button" onClick={voltarDaPrancha} className="min-h-[36px] rounded-full border border-sky-300/35 bg-[#05162a]/90 px-3.5 py-1.5 font-mono text-[12px] tracking-wide text-sky-100/90 backdrop-blur hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">{estudoArtefato ? "← Voltar aos estudos" : "← Voltar ao blueprint"}</button>
                 </div>
             )}
         </div>
@@ -475,9 +492,9 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
                         ) : activeTab === "feed" && estudoArtefato === null ? (
                             <div role="status" aria-label="Abrindo a Sala de Estudos" className="grid h-full place-items-center text-[13px] text-slate-400 dark:text-white/40">Abrindo…</div>
                         ) : activeTab === "feed" && estudoArtefato && !pranchaAntiga ? (
-                            // estudo como artefato: a lista + a sala do estudo; a Sala de hoje mora em "Estudos antigos"
-                            // (os links ?board=/?space= continuam abrindo o board/caderno antigo direto: pranchaAntiga)
-                            <div className="relative h-full"><SalaEstudos antigos={salaDeHoje} /></div>
+                            // estudo como artefato: a lista + a sala do estudo. #934: sem "Estudos antigos"; o board abre
+                            // por "Em grupo" (abrirBoard) e os links ?board=/?space= abrem o board/caderno direto: pranchaAntiga
+                            <div className="relative h-full"><SalaEstudos /></div>
                         ) : activeTab === "feed" ? (
                             salaDeHoje
                         ) : activeTab === "meus-estudos" ? null : activeTab === "community" ? (
