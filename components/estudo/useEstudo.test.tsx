@@ -212,19 +212,49 @@ describe("useEstudo", () => {
 describe("useEstudo — #926: o meu progresso", () => {
   it("traz as feitas e marcar é otimista: grava em /progresso e fica com o que o servidor devolveu", async () => {
     const s = servidor(() => ({ estudo: estudo(modulo([licao("l1"), licao("l2")]), 1), arquivos: [], papel: "leitor", eu: "eu1", feitas: ["l1", 3] }));
+    // o POST fica PRESO até soltarmos: o ✓ tem que aparecer antes da resposta (otimista de verdade)
+    let solta!: (r: Response) => void;
     s.f.mockImplementation(async (u: any, init?: any) => {
       const metodo = init?.method ?? "GET";
       s.chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
-      if (metodo === "POST") return ok({ ok: true, feitas: ["l1", "l2"] });
+      if (metodo === "POST") return new Promise<Response>((r) => { solta = r; });
       return ok({ estudo: estudo(modulo([licao("l1"), licao("l2")]), 1), arquivos: [], papel: "leitor", eu: "eu1", feitas: ["l1"] });
     });
     const { result } = renderHook(() => useEstudo("e1"));
     await waitFor(() => expect(result.current.feitas).toEqual(["l1"]));
-    let r = false;
-    await act(async () => { r = await result.current.marcarLicao!("l2", true); });
-    expect(r).toBe(true);
-    expect(s.chamadas.find((c) => c.metodo === "POST")).toMatchObject({ url: "/api/estudo/e1/progresso", corpo: { licaoId: "l2", feito: true } });
+    let p!: Promise<boolean>;
+    act(() => { p = result.current.marcarLicao!("l2", true); });
     expect(result.current.feitas).toEqual(["l1", "l2"]);
+    await waitFor(() => expect(s.chamadas.find((c) => c.metodo === "POST")).toMatchObject({ url: "/api/estudo/e1/progresso", corpo: { licaoId: "l2", feito: true } }));
+    // o servidor devolve a lista dele (aqui, com uma lição a mais): é ela que fica
+    solta(ok({ ok: true, feitas: ["l1", "l2", "l3"] }));
+    await act(async () => { expect(await p).toBe(true); });
+    expect(result.current.feitas).toEqual(["l1", "l2", "l3"]);
+  });
+
+  it("duas marcações seguidas: vão uma de cada vez e a falha da 1ª não apaga a 2ª", async () => {
+    const soltas: ((r: Response) => void)[] = [];
+    const s = servidor(() => ({ estudo: estudo(modulo([licao("l1"), licao("l2")]), 1), arquivos: [], papel: "dono", eu: "eu1", feitas: [] }));
+    s.f.mockImplementation(async (u: any, init?: any) => {
+      const metodo = init?.method ?? "GET";
+      s.chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+      if (metodo === "POST") return new Promise<Response>((r) => { soltas.push(r); });
+      return ok({ estudo: estudo(modulo([licao("l1"), licao("l2")]), 1), arquivos: [], papel: "dono", eu: "eu1", feitas: [] });
+    });
+    const { result } = renderHook(() => useEstudo("e1"));
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    let p1!: Promise<boolean>, p2!: Promise<boolean>;
+    act(() => { p1 = result.current.marcarLicao!("l1", true); });
+    act(() => { p2 = result.current.marcarLicao!("l2", true); });
+    expect(result.current.feitas).toEqual(["l1", "l2"]);
+    await waitFor(() => expect(soltas).toHaveLength(1)); // a 2ª espera a 1ª
+    soltas[0](ok({ error: "x" }, 500));
+    await act(async () => { expect(await p1).toBe(false); });
+    expect(result.current.feitas).toEqual(["l2"]); // desfez só a l1
+    await waitFor(() => expect(soltas).toHaveLength(2));
+    soltas[1](ok({ ok: true, feitas: ["l2"] }));
+    await act(async () => { expect(await p2).toBe(true); });
+    expect(result.current.feitas).toEqual(["l2"]);
   });
 
   it("o servidor falhou: volta como estava e avisa", async () => {

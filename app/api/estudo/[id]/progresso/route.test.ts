@@ -6,7 +6,7 @@ vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}) }));
 vi.mock("@/lib/estudo/progressoAlunoServer", () => ({ marcarLicao: (...a: any[]) => m.marcar(...a) }));
 beforeEach(() => { m.userId = "u1"; m.marcar = vi.fn(async () => ({ ok: true, feitas: ["l1"] })); process.env.ESTUDO_ARTEFATO = "1"; });
 afterEach(() => { delete process.env.ESTUDO_ARTEFATO; });
-const req = (body?: unknown) => new Request("http://x/api/estudo/e1/progresso", { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const req = (body?: unknown, headers?: Record<string, string>) => new Request("http://x/api/estudo/e1/progresso", { method: "POST", headers, body: body === undefined ? undefined : JSON.stringify(body) });
 const ctx = { params: { id: "e1" } };
 
 import { POST } from "./route";
@@ -25,10 +25,19 @@ describe("POST /api/estudo/[id]/progresso (#926)", () => {
     expect(m.marcar.mock.calls[0].slice(1)).toEqual(["e1", "u1", "l1", true]);
   });
   it("corpo estranho = 400, sem chamar o banco", async () => {
-    for (const b of [undefined, {}, { licaoId: "l1" }, { licaoId: "l1", feito: "sim" }, { licaoId: "a b", feito: true }, { licaoId: "x".repeat(65), feito: true }]) {
+    for (const b of [undefined, {}, { licaoId: "l1" }, { licaoId: "l1", feito: "sim" }, { licaoId: "", feito: true }, { licaoId: "x".repeat(201), feito: true }, { licaoId: 3, feito: true }]) {
       expect((await POST(req(b), ctx)).status).toBe(400);
     }
     expect(m.marcar).not.toHaveBeenCalled();
+  });
+  it("CSRF: POST vindo de outra origem = 403, sem chamar o banco; a nossa origem passa", async () => {
+    expect((await POST(req({ licaoId: "l1", feito: true }, { origin: "https://outro.zaeon.io" }), ctx)).status).toBe(403);
+    expect(m.marcar).not.toHaveBeenCalled();
+    expect((await POST(req({ licaoId: "l1", feito: true }, { origin: "http://x" }), ctx)).status).toBe(200);
+  });
+  it("a leitura do progresso falhou = 503 (nada gravado)", async () => {
+    m.marcar = vi.fn(async () => ({ ok: false, motivo: "falha" }));
+    expect((await POST(req({ licaoId: "l1", feito: true }), ctx)).status).toBe(503);
   });
   it("sem papel = 404; lição que não existe = 400", async () => {
     m.marcar = vi.fn(async () => ({ ok: false, motivo: "nao_existe" }));

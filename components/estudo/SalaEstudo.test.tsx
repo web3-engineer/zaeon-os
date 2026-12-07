@@ -436,6 +436,8 @@ describe("#926 — o meu progresso na sala", () => {
     render(<SalaEstudo estudoId="e1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Concluí este passo ✓" }));
     expect(await screen.findByText("Boa! Próximo: 1.2 Coluna")).toBeTruthy();
+    // e a sala foi mesmo para a Coluna (não só o aviso)
+    await waitFor(() => expect(screen.getAllByText((_, el) => el?.tagName === "SPAN" && /^Passo 1\.2 · Coluna$/.test(el.textContent ?? "")).length).toBeGreaterThan(0));
   });
 
   it("se o servidor não guarda, volta atrás e avisa", async () => {
@@ -464,6 +466,11 @@ describe("#926 — o meu progresso na sala", () => {
   it("no celular a árvore abre pelo botão Lições", async () => {
     servidorProgresso(ARVORE, []);
     render(<SalaEstudo estudoId="e1" />);
-    expect(await screen.findByRole("button", { name: "Mostrar as lições" })).toBeTruthy();
+    const botao = await screen.findByRole("button", { name: "Mostrar as lições" });
+    const antes = screen.queryAllByRole("complementary").length;
+    fireEvent.click(botao);
+    // abriu a gaveta: mais uma árvore na tela, com a lição da árvore
+    await waitFor(() => expect(screen.getAllByRole("complementary").length).toBe(antes + 1));
+    expect(within(screen.getAllByRole("complementary").at(-1)!).getByText(/Coluna/)).toBeTruthy();
   });
 });

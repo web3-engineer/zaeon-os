@@ -96,6 +96,17 @@ Use a conta de teste. Faça os passos no computador e depois no celular (375).
 11. No 1366 com a conversa aberta e muitas mensagens, a caixa de escrever continua visível.
 12. **Celular:** aparece "Lições ▾", o cabeçalho tem até 2 linhas e não há "Abrir a conversa" no meio.
 
+## Ajustes da revisão (Sourcery no #928)
+
+- **CSRF:** `POST /progresso` vindo de outra origem = 403 (o mesmo `mesmaOrigem` do apoiar pedido, agora em `lib/estudo/rota.ts`).
+- **Não apaga progresso:** se a leitura da conta falhar na hora de gravar, nada é gravado (503). Antes virava `{}` e o update apagaria os outros estudos.
+- **Cliques seguidos:** as marcações vão ao servidor uma de cada vez, na ordem; falhou uma = desfaz só aquela lição, sem apagar uma marca mais nova.
+- **Trocar de estudo** com uma marcação no ar não segura mais o progresso do estudo novo (a contagem é por estudo).
+- **Id de lição:** aceita o mesmo id que a árvore aceita (não só letras, números e `-`).
+- **"Continuar":** desmarcar tudo tira o estudo do cartão; o "Passo N" é a 1ª lição que falta (onde a sala abre), não "feitas + 1".
+- **Testes mais firmes:** marcar é otimista com o POST preso; concluir vai mesmo para a Coluna; o botão "Lições" abre a gaveta; os mocks só acham a conta da sessão.
+- Fica de fora: duas abas (ou dois aparelhos) marcando no mesmo instante ainda podem perder uma marca. Para resolver isso de vez, o progresso precisaria de update atômico no banco, que é mais mexida no schema.
+
 ## Resultado dos testes
 
 _(preencher depois do deploy)_

@@ -300,7 +300,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
           <p className="mt-1 truncate text-[15px] font-semibold">{continuar.titulo}</p>
           <div className="mt-2 flex items-center gap-2.5">
             <Barra p={continuar.progresso} largura={120} />
-            <span className="text-[12.5px]" style={{ color: suave }}>Passo {continuar.progresso.feitas + 1} de {continuar.progresso.licoes}</span>
+            <span className="text-[12.5px]" style={{ color: suave }}>Passo {continuar.progresso.passo ?? continuar.progresso.feitas + 1} de {continuar.progresso.licoes}</span>
           </div>
           <button type="button" onClick={() => onAbrir(continuar.id)} className="z-foco z-alvo mt-3 rounded-[3px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Continuar →</button>
         </section>

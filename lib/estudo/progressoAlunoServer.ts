@@ -14,13 +14,16 @@ export type ProgressoDb = {
   };
 };
 
+/** leitura para MOSTRAR: falhou = a sala abre do mesmo jeito, só sem as marcas */
 export async function lerMapa(db: ProgressoDb, userId: string): Promise<MapaProgresso> {
   if (!userId) return {};
-  // falhou a leitura: a sala abre do mesmo jeito, só sem as marcas
-  try {
-    const u = await db.user.findUnique({ where: { id: userId }, select: { progressoEstudos: true } });
-    return limparMapa(u?.progressoEstudos);
-  } catch { return {}; }
+  try { return await lerMapaOuFalha(db, userId); } catch { return {}; }
+}
+
+/** leitura para GRAVAR: falhou = erro (nunca vira {}: senão o update apagaria o progresso dos outros estudos) */
+async function lerMapaOuFalha(db: ProgressoDb, userId: string): Promise<MapaProgresso> {
+  const u = await db.user.findUnique({ where: { id: userId }, select: { progressoEstudos: true } });
+  return limparMapa(u?.progressoEstudos);
 }
 
 /** as lições que a pessoa já fez NESTE estudo (só as que ainda existem) */
@@ -31,7 +34,7 @@ export function feitasNoEstudo(mapa: MapaProgresso, estudoId: string, arvore: un
   return (mapa[estudoId]?.feitas ?? []).filter((f) => ids.has(f));
 }
 
-export type ResultadoMarcar = { ok: true; feitas: string[] } | { ok: false; motivo: "nao_existe" | "invalida" };
+export type ResultadoMarcar = { ok: true; feitas: string[] } | { ok: false; motivo: "nao_existe" | "invalida" | "falha" };
 
 export async function marcarLicao(db: EstudoDb & ProgressoDb, estudoId: string, userId: string, licaoId: string, feito: boolean, agora = Date.now()): Promise<ResultadoMarcar> {
   const r = await papelNoEstudo(db, estudoId, userId);
@@ -39,7 +42,9 @@ export async function marcarLicao(db: EstudoDb & ProgressoDb, estudoId: string, 
   let arvore: NoEstudo[];
   try { arvore = validarArvore(r.estudo.arvore); } catch { return { ok: false, motivo: "invalida" }; }
   if (!idsDasLicoes(arvore).includes(licaoId)) return { ok: false, motivo: "invalida" };
-  const novo = marcar(await lerMapa(db, userId), estudoId, licaoId, feito, agora);
+  let atual: MapaProgresso;
+  try { atual = await lerMapaOuFalha(db, userId); } catch { return { ok: false, motivo: "falha" }; }
+  const novo = marcar(atual, estudoId, licaoId, feito, agora);
   await db.user.update({ where: { id: userId }, data: { progressoEstudos: novo as never } });
   return { ok: true, feitas: feitasNoEstudo(novo, estudoId, arvore) };
 }

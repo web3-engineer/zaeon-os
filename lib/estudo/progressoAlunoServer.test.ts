@@ -4,10 +4,11 @@ vi.mock("./server", () => ({ papelNoEstudo: async () => m.papel }));
 import { feitasNoEstudo, lerMapa, marcarLicao } from "./progressoAlunoServer";
 
 const ARVORE = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];
+/** o banco só tem a conta "u1": ler outra conta não acha nada (pega leitura com o id errado) */
 function banco(inicial: unknown = null) {
   let guardado = inicial;
   const update = vi.fn(async (a: { where: { id: string }; data: { progressoEstudos: unknown } }) => { guardado = a.data.progressoEstudos; return {}; });
-  return { db: { user: { findUnique: vi.fn(async () => ({ progressoEstudos: guardado })), update } } as any, update, guardado: () => guardado };
+  return { db: { user: { findUnique: vi.fn(async (a: { where: { id: string } }) => (a.where.id === "u1" ? { progressoEstudos: guardado } : null)), update } } as any, update, guardado: () => guardado };
 }
 
 describe("#926 — progresso do aluno (servidor)", () => {
@@ -28,6 +29,15 @@ describe("#926 — progresso do aluno (servidor)", () => {
     expect(b.update.mock.calls[0][0].where).toEqual({ id: "u1" });
     expect(b.guardado()).toEqual({ outro: { feitas: ["z"], em: 1 }, e1: { feitas: ["l2"], em: 50 } });
     expect(await marcarLicao(b.db, "e1", "u1", "l2", false, 60)).toEqual({ ok: true, feitas: [] });
+    expect(b.db.user.findUnique.mock.calls.every((c: any[]) => c[0].where.id === "u1")).toBe(true);
+  });
+
+  it("a leitura falhou na hora de gravar = não grava (nunca apaga o progresso dos outros estudos)", async () => {
+    m.papel = { estudo: { arvore: ARVORE }, papel: "dono" };
+    const update = vi.fn();
+    const db = { user: { findUnique: async () => { throw new Error("banco caiu"); }, update } } as any;
+    expect(await marcarLicao(db, "e1", "u1", "l1", true)).toEqual({ ok: false, motivo: "falha" });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("sem papel = nao_existe; lição fora da árvore = invalida; nada é gravado", async () => {

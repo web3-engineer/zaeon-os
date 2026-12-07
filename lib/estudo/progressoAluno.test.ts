@@ -34,7 +34,9 @@ describe("#926 — progresso do aluno (puro)", () => {
   it("limparMapa: lixo vira nada; ids estranhos e duplicados saem", () => {
     expect(limparMapa(null)).toEqual({});
     expect(limparMapa([1, 2])).toEqual({});
-    expect(limparMapa({ "e 1": { feitas: ["l1"] }, e2: { feitas: ["l1", "l1", 3, "x y"], em: -1 }, e3: "x" })).toEqual({ e2: { feitas: ["l1"], em: 0 } });
+    expect(limparMapa({ "e 1": { feitas: ["l1"] }, e2: { feitas: ["l1", "l1", 3, "", "x".repeat(201)], em: -1 }, e3: "x" })).toEqual({ e2: { feitas: ["l1"], em: 0 } });
+    // a lição aceita o mesmo id que a árvore aceita (não só [w-])
+    expect(limparMapa({ e1: { feitas: ["lição 1"], em: 1 } }).e1.feitas).toEqual(["lição 1"]);
   });
 
   it("o mapa tem teto: ficam os estudos mexidos por último", () => {
@@ -46,8 +48,12 @@ describe("#926 — progresso do aluno (puro)", () => {
   });
 
   it("resumo e rótulo da lista", () => {
-    expect(resumoDoEstudo(["l1", "l2"], { feitas: ["l1", "x"], em: 5 })).toEqual({ licoes: 2, feitas: 1, em: 5 });
+    expect(resumoDoEstudo(["l1", "l2"], { feitas: ["l1", "x"], em: 5 })).toEqual({ licoes: 2, feitas: 1, em: 5, passo: 2 });
+    // fora de ordem: fez a 2ª e a 3ª, o passo é a 1ª (onde a sala abre), não "feitas + 1"
+    expect(resumoDoEstudo(["l1", "l2", "l3"], { feitas: ["l2", "l3"], em: 5 }).passo).toBe(1);
+    expect(resumoDoEstudo(["l1"], { feitas: ["l1"], em: 5 }).passo).toBeUndefined();
     expect(resumoDoEstudo([], undefined)).toEqual({ licoes: 0, feitas: 0 });
+    expect(resumoDoEstudo(["l1"], undefined)).toEqual({ licoes: 1, feitas: 0, passo: 1 });
     expect(rotuloProgresso({ licoes: 0, feitas: 0 })).toBe("sem lições ainda");
     expect(rotuloProgresso({ licoes: 4, feitas: 0 })).toBe("não começou");
     expect(rotuloProgresso({ licoes: 4, feitas: 2 })).toBe("2 de 4");
@@ -58,6 +64,8 @@ describe("#926 — progresso do aluno (puro)", () => {
     const e = (id: string, licoes: number, feitas: number, em?: number) => ({ id, progresso: { licoes, feitas, ...(em ? { em } : {}) } });
     expect(escolherContinuar([e("a", 3, 1, 10), e("b", 3, 2, 20), e("c", 2, 2, 99), e("d", 3, 0)])?.id).toBe("b");
     expect(escolherContinuar([e("c", 2, 2, 99), { id: "x" }])).toBeNull();
+    // desmarcou tudo: tem `em`, mas "não começou" não vira "Continuar"
+    expect(escolherContinuar([e("a", 3, 1, 10), e("z", 3, 0, 50)])?.id).toBe("a");
   });
 
   it("nome de exibição e exemplo da conversa", () => {

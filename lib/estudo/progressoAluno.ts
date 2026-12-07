@@ -11,13 +11,16 @@ import type { NoEstudo } from "./tipos";
 export type ProgressoDeUm = { feitas: string[]; em: number };
 export type MapaProgresso = Record<string, ProgressoDeUm>;
 /** o que a lista e a sala mostram de um estudo */
-export type ResumoProgresso = { licoes: number; feitas: number; em?: number };
+export type ResumoProgresso = { licoes: number; feitas: number; em?: number; passo?: number };
 export type LicaoNumerada = { no: NoEstudo; numero: string };
 
 /** tetos: a conta não cresce sem fim (os estudos mexidos há mais tempo saem primeiro) */
 export const MAX_ESTUDOS = 200;
 export const MAX_LICOES = 500;
 const ID = /^[\w-]{1,64}$/;
+/** id de lição: o mesmo que a árvore aceita (validarArvore guarda qualquer texto), só com um teto e sem caractere de controle */
+// eslint-disable-next-line no-control-regex
+export const licaoIdValido = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 200 && !/[\u0000-\u001f]/.test(x);
 
 /** o que veio do banco (ou de qualquer lugar) → um mapa limpo; lixo vira nada */
 export function limparMapa(x: unknown): MapaProgresso {
@@ -26,7 +29,7 @@ export function limparMapa(x: unknown): MapaProgresso {
   for (const [id, v] of Object.entries(x as Record<string, unknown>)) {
     if (!ID.test(id) || !v || typeof v !== "object") continue;
     const p = v as { feitas?: unknown; em?: unknown };
-    const feitas = Array.isArray(p.feitas) ? [...new Set(p.feitas.filter((f): f is string => typeof f === "string" && ID.test(f)))].slice(0, MAX_LICOES) : [];
+    const feitas = Array.isArray(p.feitas) ? [...new Set(p.feitas.filter(licaoIdValido))].slice(0, MAX_LICOES) : [];
     const em = typeof p.em === "number" && Number.isFinite(p.em) && p.em > 0 ? p.em : 0;
     out[id] = { feitas, em };
   }
@@ -67,11 +70,13 @@ export function progressoNaArvore(arvore: NoEstudo[], feitas: readonly string[])
   return { licoes: todas.length, feitas: todas.filter((l) => f.has(l.no.id)).length, atual: todas.find((l) => !f.has(l.no.id)) ?? null };
 }
 
-/** o resumo de um estudo da lista, a partir das lições dele e do mapa da pessoa */
+/** o resumo de um estudo da lista, a partir das lições dele (na ordem da árvore) e do mapa da pessoa.
+ *  `passo` = o número da 1ª lição que falta (é onde a sala abre), não "feitas + 1": dá para fazer fora de ordem */
 export function resumoDoEstudo(licaoIds: readonly string[], p?: ProgressoDeUm): ResumoProgresso {
-  const ids = new Set(licaoIds);
-  const feitas = (p?.feitas ?? []).filter((f) => ids.has(f)).length;
-  return { licoes: ids.size, feitas, ...(p?.em ? { em: p.em } : {}) };
+  const ids = new Set(licaoIds), f = new Set(p?.feitas ?? []);
+  const feitas = [...f].filter((x) => ids.has(x)).length;
+  const i = licaoIds.findIndex((x) => !f.has(x));
+  return { licoes: ids.size, feitas, ...(p?.em ? { em: p.em } : {}), ...(i >= 0 ? { passo: i + 1 } : {}) };
 }
 
 /** a frase da lista: "sem lições ainda" · "não começou" · "2 de 4" · "concluído" */
@@ -87,7 +92,7 @@ export function escolherContinuar<T extends { id: string; progresso?: ResumoProg
   let melhor: T | null = null;
   for (const e of estudos) {
     const p = e.progresso;
-    if (!p || !p.em || !p.licoes || p.feitas >= p.licoes) continue;
+    if (!p || !p.em || !p.licoes || !p.feitas || p.feitas >= p.licoes) continue; // desmarcou tudo = "não começou"
     if (!melhor || (melhor.progresso!.em ?? 0) < p.em) melhor = e;
   }
   return melhor;

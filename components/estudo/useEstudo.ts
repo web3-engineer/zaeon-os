@@ -92,7 +92,10 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const gravando = useRef(0);
   const fila = useRef<Promise<unknown>>(Promise.resolve());
   /** marcação de lição em voo: a leitura periódica não desfaz o ✓ que acabou de aparecer */
-  const marcando = useRef(0);
+  /** (por estudo: uma marcação pendente no estudo anterior não segura o progresso do estudo novo) */
+  const marcando = useRef(new Map<string, number>());
+  /** as marcações vão ao servidor uma de cada vez, na ordem dos cliques (o servidor nunca grava fora de ordem) */
+  const filaMarcas = useRef<Promise<unknown>>(Promise.resolve());
   const vivo = useRef(true);
   /** o estudo em que o hook está AGORA: resposta (ou gravação) que começou noutro estudo não toca em nada */
   const atual = useRef(estudoId);
@@ -120,7 +123,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       setArquivos(Array.isArray(d.arquivos) ? d.arquivos.map(arquivoDoServidor) : []);
       setPapel(d.papel === "dono" || d.papel === "editor" || d.papel === "leitor" ? d.papel : null);
       setEu(typeof d.eu === "string" ? d.eu : null);
-      if (!marcando.current) setFeitas(Array.isArray(d.feitas) ? d.feitas.filter((x: unknown): x is string => typeof x === "string") : []);
+      if (!marcando.current.get(id)) setFeitas(Array.isArray(d.feitas) ? d.feitas.filter((x: unknown): x is string => typeof x === "string") : []);
       setErro(null);
     } catch {
       if (doAtual(id) && !estudoRef.current) setErro("falha");
@@ -243,24 +246,31 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** #926: marca na hora (o ✓ aparece já) e grava na conta; falhou = volta como estava e avisa */
-  const marcarLicao = useCallback(async (licaoId: string, feito: boolean) => {
+  /** #926: marca na hora (o ✓ aparece já) e grava na conta, uma marcação de cada vez.
+   *  Falhou = desfaz SÓ esta lição (sobre o estado de agora, sem apagar uma marca mais nova) e avisa.
+   *  A lista do servidor só substitui a local quando não sobra outra marcação deste estudo na fila. */
+  const marcarLicao = useCallback(async (licaoId: string, feito: boolean): Promise<boolean> => {
     const id = atual.current;
-    const antes = feitasRef.current;
-    setFeitas(feito ? [...new Set([...antes, licaoId])] : antes.filter((x) => x !== licaoId));
-    marcando.current++;
-    try {
-      const r = await fetch(`${url(id)}/progresso`, { method: "POST", headers: JSON_H, body: JSON.stringify({ licaoId, feito }) });
-      if (!doAtual(id)) return false;
-      const d = r.ok ? await corpo(r) : null;
-      if (!doAtual(id)) return false;
-      if (!Array.isArray(d?.feitas)) { setFeitas(antes); setAviso("Não consegui guardar o seu progresso agora. Tente de novo."); return false; }
-      setFeitas(d.feitas.filter((x: unknown): x is string => typeof x === "string"));
-      return true;
-    } catch {
-      if (doAtual(id)) { setFeitas(antes); setAviso("Não consegui guardar o seu progresso agora. Tente de novo."); }
+    const com = (fs: string[], marca: boolean) => (marca ? [...new Set([...fs, licaoId])] : fs.filter((x) => x !== licaoId));
+    setFeitas(com(feitasRef.current, feito));
+    const pend = marcando.current;
+    pend.set(id, (pend.get(id) ?? 0) + 1);
+    const falhou = () => {
+      if (doAtual(id)) { setFeitas(com(feitasRef.current, !feito)); setAviso("Não consegui guardar o seu progresso agora. Tente de novo."); }
       return false;
-    } finally { marcando.current = Math.max(0, marcando.current - 1); }
+    };
+    const tarefa = filaMarcas.current.then(async () => {
+      try {
+        const r = await fetch(`${url(id)}/progresso`, { method: "POST", headers: JSON_H, body: JSON.stringify({ licaoId, feito }) });
+        const d = r.ok ? await corpo(r) : null;
+        if (!Array.isArray(d?.feitas)) return falhou();
+        if (doAtual(id) && pend.get(id) === 1) setFeitas(d.feitas.filter((x: unknown): x is string => typeof x === "string"));
+        return true;
+      } catch { return falhou(); }
+      finally { const n = (pend.get(id) ?? 1) - 1; if (n > 0) pend.set(id, n); else pend.delete(id); }
+    });
+    filaMarcas.current = tarefa.catch(() => {});
+    return tarefa;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setFeitas]);
 
