@@ -41,6 +41,10 @@ Quem estava com a Zaeon aberta durante um deploy e abria uma tela nova via a tel
   - nada do texto em inglês.
 - `components/sistema/AvisoVersaoNova.test.tsx` (#756) continua passando com a função nova.
 - `npx tsc --noEmit` limpo.
+- **Suíte inteira (`npx vitest run`, no Windows):**
+  - 983 arquivos passam, 25 falham e 3 são pulados. Em testes: 9.518 passam, 67 falham e 129 são pulados.
+  - Os 25 que falham são os mesmos de antes deste PR, sempre no Windows: `lib/agent/*` (compose, rea-agent, navegador, skills), `agentic-skill/runner`, `agents/noether`, `chat/figuras` e `chat/geometria`, `estudos/vitrine*`, `desbloqueioEstudo` e `moduloDoItem`, `flags/*`, `forja`, `leitor`, `octa/*`, `pentest`, `studio/storage` e `whatsapp`.
+  - Nenhum deles é de `app/error`, `app/global-error`, `TelaDeErro` ou `versaoNova`.
 
 ## Como testar em produção
 
