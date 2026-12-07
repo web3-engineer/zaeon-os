@@ -10,11 +10,16 @@ import { respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
 import type { ArquivoSala, FonteEstudo } from "./useEstudo";
 import { C, ICONE, MONO } from "./estilo";
+import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 
 export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquivo: (a: Arquivo) => void } {
   const [arvore, setArvore] = useState<NoEstudo[]>(inicial.arvore);
   const [arquivos, setArquivos] = useState<ArquivoSala[]>(inicial.arquivos);
+  const [feitas, setFeitas] = useState<string[]>([]);
   return {
+    // #926: o progresso da prévia fica só na memória
+    feitas,
+    marcarLicao: useCallback(async (licaoId: string, feito: boolean) => { setFeitas((f) => (feito ? [...new Set([...f, licaoId])] : f.filter((x) => x !== licaoId))); return true; }, []),
     estudo: { id: inicial.id, titulo: inicial.titulo, rev: inicial.rev, status: inicial.status, arvore },
     arquivos, papel: "dono", eu: null, carregando: false, erro: null, aviso: null, limparAviso: () => {},
     salvarArvore: useCallback(async (f) => { setArvore((a) => { try { return f(a); } catch { return a; } }); return true; }, []),
@@ -86,7 +91,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
           <textarea
             value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
-            placeholder="Ex.: faz um diagrama das suturas"
+            placeholder={exemploDaConversa(caminhoLicao.at(-1)?.titulo)}
             className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
           />
           <button type="submit" disabled={!texto.trim() || pensando} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}><Send className="h-4 w-4" /></button>

@@ -15,25 +15,47 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import {
-  ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, CircleDashed, Users, Plus, Inbox,
+  ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, Users, Plus, Inbox,
 } from "lucide-react";
 import { podeAdministrar, podeEscrever } from "@/lib/cartolina/access";
 import { adicionarNo, idsDosNos, moverEntreIrmaos, primeiraLicao, removerNo, renomearNo } from "@/lib/estudo/arvore";
-import { caminhoDo, idsAbaixo, progressoRevisao, type Estudo, type NoEstudo, type Revisao } from "@/lib/estudo/tipos";
+import { caminhoDo, idsAbaixo, type Estudo, type NoEstudo, type Revisao } from "@/lib/estudo/tipos";
+import { licoesEmOrdem, nomeDeExibicao, progressoNaArvore } from "@/lib/estudo/progressoAluno";
+import { pedirTexto } from "@/lib/ui/avisos";
 import { useEstudo, type ArquivoSala, type FonteEstudo } from "./useEstudo";
 import { useEstudoLocal, ConversaPrevia } from "./previa";
 import ConversaDaLicao from "./ConversaDaLicao";
 import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
-import { C, CSS, ICONE, LETRA, MONO } from "./estilo";
+import { C, CSS, ICONE, LETRA } from "./estilo";
 
 const TccPanel = dynamic(() => import("@/components/tcc/TccPanel"), { ssr: false });
 
+/**
+ * o selo de REVISÃO do conteúdo (agentes ou professor aprovaram). #926: "ainda sem revisão" não mostra nada — o
+ * círculo vermelho tracejado parecia um erro ou uma tarefa do aluno; o progresso do aluno é a marca ✓ ▮ ○ da lição.
+ */
 function MarcaRevisao({ r }: { r?: Revisao }) {
   if (r === "professor") return <span title="Revisada por um professor da área"><BadgeCheck className="h-3.5 w-3.5" style={{ color: C.verde }} /></span>;
   if (r === "agentes") return <span title="Revisada pelos agentes"><Bot className="h-3.5 w-3.5" style={{ color: C.verde }} /></span>;
-  return <span title="Ainda sem revisão"><CircleDashed className="h-3.5 w-3.5" style={{ color: C.coral }} /></span>;
+  return null;
+}
+
+/** #926: a marca do MEU progresso na lição — ✓ feita · ▮ a de agora (a 1ª não feita) · ○ depois */
+export type EstadoLicao = "feita" | "agora" | "depois";
+const MARCA: Record<EstadoLicao, { simbolo: string; cor: string; nome: string }> = {
+  feita: { simbolo: "✓", cor: C.verde, nome: "feita" },
+  agora: { simbolo: "▮", cor: C.ambar, nome: "agora" },
+  depois: { simbolo: "○", cor: C.apagado, nome: "depois" },
+};
+function MarcaLicao({ estado }: { estado: EstadoLicao }) {
+  const m = MARCA[estado];
+  return (
+    <span className="w-3 shrink-0 text-center text-[12px] leading-none" style={{ color: m.cor }}>
+      <span aria-hidden>{m.simbolo}</span><span className="sr-only">({m.nome})</span>
+    </span>
+  );
 }
 
 /** quanto tempo o "Desfazer" de apagar arquivo fica na tela (o DELETE só sai depois) */
@@ -190,9 +212,12 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   useEffect(() => {
     if (iniciado.current || !estudo) return;
     iniciado.current = true;
-    const l = primeiraLicao(estudo.arvore);
+    // #926: abre no passo de agora (a 1ª lição que eu ainda não fiz); tudo feito = a 1ª
+    const l = progressoNaArvore(estudo.arvore, fonte.feitas ?? []).atual?.no.id ?? primeiraLicao(estudo.arvore);
     setLicao(l);
     setExpandidos(new Set([...estudo.arvore.map((n) => n.id), ...(l ? caminhoDo(estudo.arvore, l).map((n) => n.id) : [])]));
+  // só na 1ª leitura (o estudo e o progresso chegam juntos, na mesma resposta)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estudo]);
 
   // arquivo novo que chegou pela leitura (a conversa salvou, ou outra pessoa): carimbo "salvo" e o caminho aberto
@@ -221,7 +246,13 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     return m;
   }, [arquivos]);
   const semLugar = useMemo(() => arquivos.filter((a) => !ids.has(a.noId)).sort((x, y) => x.criadoEm - y.criadoEm), [arquivos, ids]);
-  const { licoes, revisadas } = progressoRevisao(arvore);
+  // #926: o MEU progresso (as lições que marquei) — o topo, as marcas da árvore e a barra do passo
+  const feitasSet = useMemo(() => new Set(fonte.feitas ?? []), [fonte.feitas]);
+  const prog = useMemo(() => progressoNaArvore(arvore, fonte.feitas ?? []), [arvore, fonte.feitas]);
+  const ordem = useMemo(() => licoesEmOrdem(arvore), [arvore]);
+  const estadoDa = (id: string): EstadoLicao => (feitasSet.has(id) ? "feita" : prog.atual?.no.id === id ? "agora" : "depois");
+  const [boa, setBoa] = useState<string | null>(null);
+  useEffect(() => { if (!boa) return; const t = setTimeout(() => setBoa(null), 5000); return () => clearTimeout(t); }, [boa]);
   const arquivoAtivo = arquivos.find((a) => a.id === ativo) ?? null;
 
   // no celular a conversa cobre a tela: começa fechada
@@ -243,6 +274,30 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     if (lic) setLicao(lic.id);
   };
   const escolherPorId = (id: string) => { setLicao(id); revelar(id); };
+
+  /** #926: "Concluí este passo ✓" — marca a lição escolhida e já leva para a próxima que falta */
+  const concluir = async (id: string) => {
+    if (!fonte.marcarLicao) return;
+    const i = ordem.findIndex((l) => l.no.id === id);
+    const proxima = [...ordem.slice(i + 1), ...ordem.slice(0, Math.max(0, i))].find((l) => !feitasSet.has(l.no.id) && l.no.id !== id) ?? null;
+    if (!(await fonte.marcarLicao(id, true))) return;
+    if (proxima) { escolherPorId(proxima.no.id); setBoa(`Boa! Próximo: ${proxima.numero} ${proxima.no.titulo}`); }
+    else setBoa("Você terminou todas as lições deste estudo.");
+  };
+  /** #926: estudo sem lição — cria a 1ª (e o módulo, se ainda não houver) e já escolhe ela */
+  const criarPrimeiraLicao = async () => {
+    const titulo = await pedirTexto({ titulo: "Nome da 1ª lição", dica: "Ex.: Introdução", botao: "Criar" });
+    if (!titulo) return;
+    let nova: string | null = null;
+    const ok = await fonte.salvarArvore((a) => {
+      let r = a, modulo = a.find((n) => n.tipo === "modulo")?.id ?? null;
+      if (!modulo) { const m = adicionarNo(r, null, { tipo: "modulo", titulo: "Módulo 1" }); r = m.arvore; modulo = m.id; }
+      const l = adicionarNo(r, modulo, { tipo: "licao", titulo });
+      nova = l.id;
+      return l.arvore;
+    });
+    if (ok && nova) escolherPorId(nova);
+  };
 
   const soltar = (e: DragEvent, noId: string) => {
     e.preventDefault();
@@ -314,7 +369,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
           style={{ background: sel ? "rgba(255,211,107,.12)" : chegou ? "rgba(255,211,107,.08)" : undefined, outline: chegou ? `1px dashed ${C.ambar}` : undefined, color: sel ? C.tinta : C.suave }}
         >
           <Ic className="h-3.5 w-3.5 shrink-0" style={{ color: sel ? C.ambar : C.traco }} />
-          <span className="truncate text-[12.5px]" style={{ fontFamily: MONO }}>{a.nome}</span>
+          <span className="truncate text-[12.5px]" title={a.nome}>{nomeDeExibicao(a.nome)}</span>
           {chegou ? <span className="ml-auto shrink-0 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>{a.autorNome ?? "outra pessoa"} · agora</span>
             : deOutro ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>{a.autorNome}</span>
             : a.origem === "voce" ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>você</span> : null}
@@ -344,6 +399,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 <button type="button" aria-expanded={aberto} aria-label={aberto ? `Fechar ${n.titulo}` : `Abrir ${n.titulo}`} onClick={() => alternar(n.id)} className="z-foco z-icone grid h-6 w-6 shrink-0 place-items-center rounded-[3px]" style={{ color: C.apagado }}>
                   {aberto ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                 </button>
+                {n.tipo === "licao" && <MarcaLicao estado={estadoDa(n.id)} />}
                 <button
                   type="button" aria-label={n.titulo} onClick={() => { escolherLicao(n); if (!aberto) alternar(n.id); }}
                   className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-1 pr-2 text-left"
@@ -381,8 +437,29 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
     );
   }
 
+  // #926: a lição escolhida, com o "Concluí este passo ✓" (só quando a fonte guarda progresso)
+  const licaoAtual = ordem.find((l) => l.no.id === licao) ?? null;
+  const feita = !!licaoAtual && feitasSet.has(licaoAtual.no.id);
+  const barraDaLicao = licaoAtual && fonte.marcarLicao ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2 md:px-6" style={{ borderColor: C.linha }}>
+      <span className="min-w-0 truncate text-[13px]" style={{ color: C.suave }}>Passo <span className="tabular-nums">{licaoAtual.numero}</span> · <span style={{ color: C.tinta }}>{licaoAtual.no.titulo}</span></span>
+      {boa && <span role="status" className="text-[13px] font-semibold" style={{ color: C.verde }}>{boa}</span>}
+      <div className="ml-auto flex items-center gap-2">
+        {feita ? (
+          <>
+            <span className="text-[13px] font-semibold" style={{ color: C.verde }}>✓ Feito</span>
+            <button type="button" onClick={() => void fonte.marcarLicao!(licaoAtual.no.id, false)} className="z-foco z-alvo rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Desmarcar</button>
+          </>
+        ) : (
+          <button type="button" onClick={() => void concluir(licaoAtual.no.id)} className="z-foco z-alvo rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Concluí este passo ✓</button>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   const painelArvore = (
     <nav aria-label="Árvore do estudo" className="h-full overflow-y-auto px-3 py-4">
+      {prog.licoes > 0 && fonte.marcarLicao && <p className="mb-2 px-1 text-[12px]" style={{ color: C.apagado }}>✓ feita · ▮ agora · ○ depois</p>}
       {ramo(arvore, 0)}
       {edita && (novoModulo ? (
         <div className="mb-3 px-1"><CampoNome rotulo="Nome do módulo" acao="Criar" onCancelar={() => setNovoModulo(false)} onOk={(t) => { setNovoModulo(false); void fonte.salvarArvore((a) => adicionarNo(a, null, { tipo: "modulo", titulo: t }).arvore); }} /></div>
@@ -450,25 +527,32 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
 
       {/* topo */}
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 md:px-6" style={{ borderColor: C.linha }}>
-        <button type="button" onClick={() => setArvoreMovel(true)} className="z-foco rounded-[3px] p-1 md:hidden" aria-label="Mostrar a árvore"><PanelLeft className="h-5 w-5" /></button>
-        <h1 className="min-w-0 max-w-full text-[19px] font-semibold tracking-[-0.01em] md:text-[22px]">
+        {/* #926: no celular a árvore abre por um botão com nome, não por um ícone solto */}
+        <button type="button" onClick={() => setArvoreMovel(true)} className="z-foco z-alvo flex items-center gap-1 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden" style={{ borderColor: C.fio, color: C.tinta }} aria-label="Mostrar as lições">
+          <PanelLeft className="h-4 w-4" aria-hidden /> Lições <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+        </button>
+        {/* #926: no celular o título divide a 1ª linha com "Lições" e o menu (1 linha com "…"); o resto cabe na 2ª */}
+        <h1 className="min-w-0 flex-1 text-[18px] font-semibold tracking-[-0.01em] md:max-w-full md:flex-none md:text-[22px]">
           {/* título longo: 2 linhas com "…"; tocar (ou clicar) mostra inteiro (#896 item 09) */}
           <button type="button" onClick={() => setTituloInteiro((v) => !v)} aria-expanded={tituloInteiro} title={estudo.titulo}
-            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-2"}`}>{estudo.titulo}</button>
+            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-1 md:line-clamp-2"}`}>{estudo.titulo}</button>
         </h1>
-        <div className="flex items-center gap-2.5" title={`${revisadas} de ${licoes} lições revisadas`}>
-          {licoes > MAX_TRACINHOS ? (
-            // muitas lições: barra contínua, que não empurra os botões (#896 item 08)
-            <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: "rgba(127,224,255,.16)" }}>
-              <span className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${licoes ? Math.round((revisadas / licoes) * 100) : 0}%`, background: C.verde }} />
-            </span>
-          ) : (
-            <div className="flex gap-[3px]" aria-hidden>
-              {Array.from({ length: licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < revisadas ? C.verde : "rgba(127,224,255,.16)" }} />)}
-            </div>
-          )}
-          <span className="text-[12.5px]" style={{ color: C.suave }}>{revisadas} de {licoes} lições revisadas</span>
-        </div>
+        {/* #926: o MEU progresso (lições que marquei como feitas), não a revisão do conteúdo */}
+        {prog.licoes > 0 && (
+          <div className="flex items-center gap-2.5">
+            {prog.licoes > MAX_TRACINHOS ? (
+              // muitas lições: barra contínua, que não empurra os botões (#896 item 08)
+              <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: "rgba(127,224,255,.16)" }}>
+                <span className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${Math.round((prog.feitas / prog.licoes) * 100)}%`, background: C.verde }} />
+              </span>
+            ) : (
+              <div className="flex gap-[3px]" aria-hidden>
+                {Array.from({ length: prog.licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < prog.feitas ? C.verde : "rgba(127,224,255,.16)" }} />)}
+              </div>
+            )}
+            <span className="text-[12.5px]" style={{ color: C.suave }}>{prog.feitas} de {prog.licoes} {prog.licoes === 1 ? "passo" : "passos"}</span>
+          </div>
+        )}
         {papel === "leitor" && <span className="rounded-[3px] border px-2 py-0.5 text-[12px]" style={{ borderColor: C.linha, color: C.suave }}>Só leitura</span>}
         {edita && (
           <MenuEstudo
@@ -480,8 +564,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
         )}
         <div className="ml-auto flex items-center gap-2">
           {compartilhavel && podeAdministrar(papel) && (
-            <button type="button" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
-              <Users className="h-4 w-4" aria-hidden /> Compartilhar
+            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
+              <Users className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Compartilhar</span>
             </button>
           )}
           <button type="button" onClick={() => setChatAberto((v) => !v)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
@@ -517,6 +601,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
 
         {/* arquivo aberto */}
         <main className="flex min-w-0 flex-1 flex-col">
+          {barraDaLicao}
           {abertos.length > 0 && (
             <div role="tablist" className="flex overflow-x-auto border-b" style={{ borderColor: C.linha }}>
               {abertos.map((id) => {
@@ -524,8 +609,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 const Ic = ICONE[a.tipo], sel = id === ativo;
                 return (
                   <div key={id} className="flex shrink-0 items-center border-r" style={{ borderColor: C.linha, background: sel ? C.folha : undefined, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}>
-                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave, fontFamily: MONO }}>
-                      <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{a.nome}
+                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" title={a.nome} style={{ color: sel ? C.tinta : C.suave }}>
+                      <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{nomeDeExibicao(a.nome)}
                     </button>
                     <button type="button" tabIndex={-1} aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco z-icone mr-1 grid h-6 w-6 place-items-center rounded-[2px]" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
                   </div>
@@ -544,14 +629,18 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
               />
             ) : (
               <div className="grid h-full place-items-center p-8 text-center">
-                <div>
+                {prog.licoes === 0 ? (
+                  // #926: estudo sem lição — um caminho só, em vez de mandar abrir a conversa
+                  <div>
+                    <p className="max-w-[34ch] text-[15px] font-semibold">Crie a 1ª lição para começar</p>
+                    <p className="mt-1 max-w-[34ch] text-[13.5px] leading-relaxed" style={{ color: C.suave }}>{edita ? "Cada lição é um passo do estudo. O que a conversa gerar fica guardado nela." : "Este estudo ainda não tem lições."}</p>
+                    {edita && <button type="button" onClick={() => void criarPrimeiraLicao()} className="z-foco z-alvo mt-4 rounded-[3px] px-4 py-2 text-[14px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Criar a 1ª lição</button>}
+                  </div>
+                ) : (
                   <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
                     {edita ? "Escolha um arquivo na árvore, ou peça algo na conversa: o que ela gerar abre aqui e fica guardado na lição." : "Escolha um arquivo na árvore para abrir aqui."}
                   </p>
-                  {edita && !chatAberto && (
-                    <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo mt-4 rounded-[3px] px-4 py-2 text-[14px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Abrir a conversa</button>
-                  )}
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -559,7 +648,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
 
         {/* conversa */}
         {chatAberto && (
-          <section aria-label="Conversa da lição" className="fixed inset-0 z-30 flex flex-col md:static md:z-auto md:w-[360px] md:shrink-0 md:border-l" style={{ background: C.fundo, borderColor: C.linha }}>
+          <section aria-label="Conversa da lição" className="fixed inset-0 z-30 flex min-h-0 flex-col md:static md:z-auto md:w-[360px] md:shrink-0 md:border-l" style={{ background: C.fundo, borderColor: C.linha }}>
             <div className="flex items-center justify-between px-4 pt-3">
               <h2 className="text-[14px] font-semibold">Conversa</h2>
               <button type="button" onClick={() => setChatAberto(false)} className="z-foco rounded-[3px] p-1 md:hidden" aria-label="Fechar a conversa"><X className="h-4 w-4" /></button>

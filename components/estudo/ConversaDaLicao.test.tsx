@@ -243,3 +243,27 @@ describe("ConversaDaLicao", () => {
     });
   });
 });
+
+describe("ConversaDaLicao — #926", () => {
+  it("estudo sem lição: explica que precisa criar a 1ª, sem o 'não existe mais' e sem o seletor", async () => {
+    servidor();
+    render(<ConversaDaLicao estudoId="e1" noId={null} papel="dono" arvore={[]} />);
+    expect(await screen.findByText(/Este estudo ainda não tem lição/)).toBeTruthy();
+    expect(screen.queryByText(/não existe mais/)).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Nova conversa/ })).toBeNull();
+  });
+
+  it("sem lição escolhida: pede para escolher onde salvar (não diz que a lição sumiu)", async () => {
+    servidor();
+    render(<ConversaDaLicao estudoId="e1" noId={null} papel="dono" arvore={ARVORE} />);
+    expect(await screen.findByText("Escolha em qual lição salvar. Até você escolher, nada é salvo.")).toBeTruthy();
+    expect(screen.queryByText(/não existe mais/)).toBeNull();
+  });
+
+  it("o exemplo da caixa fala da lição escolhida", async () => {
+    servidor();
+    render(<ConversaDaLicao estudoId="e1" noId="l2" papel="dono" arvore={ARVORE} />);
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement).placeholder).toBe("Ex.: faz um resumo de Coluna"));
+  });
+});
