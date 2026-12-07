@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import {
-  ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, Users, Plus, Inbox,
+  ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, CircleDashed, Users, Plus, Inbox, AlertTriangle,
 } from "lucide-react";
 import { podeAdministrar, podeEscrever } from "@/lib/cartolina/access";
 import { adicionarNo, idsDosNos, moverEntreIrmaos, primeiraLicao, removerNo, renomearNo } from "@/lib/estudo/arvore";
@@ -28,7 +28,8 @@ import ConversaDaLicao from "./ConversaDaLicao";
 import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
-import { C, CSS, ICONE, LETRA } from "./estilo";
+import RevisaoEPublicacao from "./RevisaoEPublicacao";
+import { C, CSS, ICONE, LETRA, MONO } from "./estilo";
 
 const TccPanel = dynamic(() => import("@/components/tcc/TccPanel"), { ssr: false });
 
@@ -37,9 +38,11 @@ const TccPanel = dynamic(() => import("@/components/tcc/TccPanel"), { ssr: false
  * círculo vermelho tracejado parecia um erro ou uma tarefa do aluno; o progresso do aluno é a marca ✓ ▮ ○ da lição.
  */
 function MarcaRevisao({ r }: { r?: Revisao }) {
-  if (r === "professor") return <span title="Revisada por um professor da área"><BadgeCheck className="h-3.5 w-3.5" style={{ color: C.verde }} /></span>;
-  if (r === "agentes") return <span title="Revisada pelos agentes"><Bot className="h-3.5 w-3.5" style={{ color: C.verde }} /></span>;
-  return null;
+  const [rotulo, Ic, cor] = r === "professor" ? ["Revisada por um professor da área", BadgeCheck, C.verde]
+    : r === "agentes" ? ["Revisada pelos agentes", Bot, C.verde]
+    : r === "ajustar" ? ["Os agentes pediram ajustes", AlertTriangle, C.ambar]
+    : ["Ainda sem revisão", CircleDashed, C.coral];
+  return <span role="img" aria-label={rotulo} title={rotulo}><Ic className="h-3.5 w-3.5" style={{ color: cor }} aria-hidden /></span>;
 }
 
 /** #926: a marca do MEU progresso na lição — ✓ feita · ▮ a de agora (a 1ª não feita) · ○ depois */
@@ -142,7 +145,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
   const fonte = useEstudoLocal(estudo);
   return (
     <Sala
-      fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar}
+      fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar} previaCurso
       inicial={{ abertos: ["a1"], expandidos: ["m1", "l11", "p11", "m2"], licao: "l11" }}
       conversa={(c) => (
         <ConversaPrevia
@@ -156,7 +159,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
+function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -166,6 +169,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   compartilhavel?: boolean;
   /** ligada aos dados (o Visor lê o Studio/Pesquisa pela rota do estudo; a prévia não tem rota) */
   ligada?: boolean;
+  /** a prévia mostra a revisão e a publicação (simuladas em previa.tsx), sem perguntar à rede */
+  previaCurso?: boolean;
   onAbrirOutro?: (id: string) => void;
 }) {
   const { estudo, arquivos: todosArquivos, papel } = fonte;
@@ -254,6 +259,9 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   const [boa, setBoa] = useState<string | null>(null);
   useEffect(() => { if (!boa) return; const t = setTimeout(() => setBoa(null), 5000); return () => clearTimeout(t); }, [boa]);
   const arquivoAtivo = arquivos.find((a) => a.id === ativo) ?? null;
+  // a lição escolhida pediu ajustes: os problemas dela ficam acima do arquivo
+  const licaoNo = licao ? caminhoDo(arvore, licao).at(-1) : undefined;
+  const ajustes = licaoNo?.tipo === "licao" && licaoNo.revisao === "ajustar" ? licaoNo.problemas ?? [] : [];
 
   // no celular a conversa cobre a tela: começa fechada
   useEffect(() => { if (window.matchMedia?.("(max-width: 767px)").matches) setChatAberto(false); }, []);
@@ -562,6 +570,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
             quemPerde={ligada && podeAdministrar(papel) ? quemPerde : undefined}
           />
         )}
+        {(ligada || previaCurso) && <RevisaoEPublicacao fonte={fonte} ligadoDireto={!ligada} />}
         <div className="ml-auto flex items-center gap-2">
           {compartilhavel && podeAdministrar(papel) && (
             <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
@@ -617,6 +626,22 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 );
               })}
             </div>
+          )}
+          {!centro && ajustes.length > 0 && (
+            <section role="region" aria-label="Ajustes pedidos pelo revisor" className="border-b px-4 py-2.5 text-[13px] md:px-6" style={{ borderColor: C.linha, background: "rgba(255,211,107,.08)" }}>
+              <p className="flex items-center gap-1.5 font-semibold" style={{ color: C.ambar }}><AlertTriangle className="h-3.5 w-3.5" aria-hidden />O revisor pediu ajustes:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-6" style={{ color: C.tinta }}>
+                {ajustes.map((p, i) => {
+                  const a = p.arquivoId ? arquivos.find((x) => x.id === p.arquivoId) : undefined;
+                  return (
+                    <li key={i} className="leading-snug">
+                      {a && <><span style={{ fontFamily: MONO, color: C.traco }} title={a.nome}>{nomeDeExibicao(a.nome)}</span>{": "}</>}
+                      <span>{p.texto}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
           <div className="z-papel min-h-0 flex-1 overflow-y-auto">
             {centro ? centro : arquivoAtivo ? (

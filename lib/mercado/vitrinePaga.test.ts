@@ -19,5 +19,7 @@ describe("compraDoItem", () => {
     expect(compraDoItem(octa, { ligado: true, itens: [] }).pago).toBe(false);
     expect(compraDoItem({ ...ps5, pasta: { slug: "x", partes: [] } as any }, { ligado: true, itens: [] }).pago).toBe(false);
     expect(compraDoItem({ ...ps5, cursoAutor: { slug: "x" } }, { ligado: true, itens: [] }).pago).toBe(false);
+    // o curso do estudo revisado tem o preço e a compra dele (Checkout com `estudo`), não o do catálogo
+    expect(compraDoItem({ ...ps5, cursoEstudo: { slug: "x" } }, { ligado: true, itens: [] }).pago).toBe(false);
   });
 });

@@ -196,6 +196,7 @@ services:
       ESTUDO_GATEKEEPER: ${ESTUDO_GATEKEEPER:-0}
       AURA_ECONOMY: ${AURA_ECONOMY:-0}
       ESTUDO_ARTEFATO: ${ESTUDO_ARTEFATO:-0}
+      ESTUDO_CURSO: ${ESTUDO_CURSO:-0}
       ESTUDO_COLETIVO: ${ESTUDO_COLETIVO:-0}
       FORUM_ESTUDOS: ${FORUM_ESTUDOS:-0}
       CEREBRO_BG: "0"       # "1" SÓ com o worker de pé (profile worker): o job do cérebro vai pra fila "cerebro". 0 = gera inline no web.
@@ -334,6 +335,7 @@ services:
       ESTUDO_GATEKEEPER: ${ESTUDO_GATEKEEPER:-0}
       AURA_ECONOMY: ${AURA_ECONOMY:-0}
       ESTUDO_ARTEFATO: ${ESTUDO_ARTEFATO:-0}
+      ESTUDO_CURSO: ${ESTUDO_CURSO:-0}
       ESTUDO_COLETIVO: ${ESTUDO_COLETIVO:-0}
       FORUM_ESTUDOS: ${FORUM_ESTUDOS:-0}
       GATEWAY_URL: ${GATEWAY_URL:-}

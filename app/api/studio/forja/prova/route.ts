@@ -3,6 +3,7 @@
  *   POST { cursoId, noId, respostas } → { resultado: { acertos, total, aprovado, porQuestao }, aprovados, completou }
  *        401 anônimo · 404 flag desligada / não é trilha / módulo inexistente · 429 mais de 5 tentativas em 24 h.
  *   GET ?cursoId= → { aprovados, total, completo } (o que a tela mostra e o que o Examiner (P4) lê).
+ * Também o curso de autor ("autor:<id>") e o do estudo revisado ("estudo:<id>"), só pra quem comprou.
  * userId SEMPRE da sessão. O gabarito fica no JSON do curso, aqui no servidor; a resposta só diz certa/errada e a
  * explicação da opção escolhida.
  */
@@ -16,6 +17,8 @@ import { exigirQuest } from "@/lib/quest/flags";
 import { corrigirProva } from "@/lib/quest/prova";
 import { ERRO_LIMITE, aprovadosDe, registrarTentativa, type DbQuest } from "@/lib/quest/server";
 import { mercadoCompleto } from "@/lib/mercado/flags";
+import { estudoCursoOn } from "@/lib/estudo/flag";
+import { CURSO_ESTUDO_PREFIXO } from "@/lib/mercado/cursoEstudo";
 import type { LicaoCurada } from "@/lib/forja/licaoCurada";
 
 export const runtime = "nodejs";
@@ -31,15 +34,30 @@ function trilha(cursoId: unknown): Trilha | null {
   return curado ? { esq, licoesPorNo: curado.licoesPorNo } : null;
 }
 
-/** marketplace na devnet: o curso de AUTOR comprado ("autor:<id>") é corrigido do mesmo jeito; quem não comprou não faz */
+const NAO_COMPRADO = () => NextResponse.json({ error: "Compre o curso para fazer a prova.", code: "nao_comprado" }, { status: 403 });
+const AUTOR = () => NextResponse.json({ error: "O autor não faz a prova do próprio curso.", code: "autor" }, { status: 403 });
+
+/**
+ * marketplace na devnet: o curso de AUTOR comprado ("autor:<id>") e o curso do ESTUDO comprado ("estudo:<id>", as lições
+ * da versão atual do curso) são corrigidos do mesmo jeito; quem não comprou não faz, o autor/dono também não
+ */
 async function trilhaOuCursoComprado(cursoId: unknown, userId: string): Promise<Trilha | NextResponse | null> {
+  if (typeof cursoId === "string" && cursoId.startsWith(CURSO_ESTUDO_PREFIXO)) {
+    if (!estudoCursoOn()) return null;
+    const { licoesDoCursoEstudoComprado } = await import("@/lib/mercado/cursoEstudo");
+    const r = await licoesDoCursoEstudoComprado(prisma as never, userId, cursoId);
+    if (r.ok) return { esq: { id: r.cursoId, titulo: r.titulo }, licoesPorNo: r.licoesPorNo };
+    if (r.code === "nao_comprado") return NAO_COMPRADO();
+    if (r.code === "autor") return AUTOR();
+    return null;
+  }
   if (typeof cursoId === "string" && cursoId.startsWith("autor:")) {
     if (!mercadoCompleto()) return null;
     const { licoesDoCursoComprado } = await import("@/lib/mercado/provaAutor");
     const r = await licoesDoCursoComprado(prisma as never, userId, cursoId);
     if (r.ok) return { esq: { id: r.cursoId, titulo: r.titulo }, licoesPorNo: r.licoesPorNo };
-    if (r.code === "nao_comprado") return NextResponse.json({ error: "Compre o curso para fazer a prova.", code: r.code }, { status: 403 });
-    if (r.code === "autor") return NextResponse.json({ error: "O autor não faz a prova do próprio curso.", code: r.code }, { status: 403 });
+    if (r.code === "nao_comprado") return NAO_COMPRADO();
+    if (r.code === "autor") return AUTOR();
     return null;
   }
   const t = trilha(cursoId);

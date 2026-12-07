@@ -1,7 +1,7 @@
 "use client";
 /**
- * Checkout — comprar na DEVNET um curso de autor (`slug`, 90% autor) ou um item do catálogo pago (`item`, 100% pro
- * tesouro da Zaeon). Os jeitos de pagar, o mesmo preço (US$ → SOL na cotação, travada 10 min):
+ * Checkout — comprar na DEVNET um curso de autor (`slug`, 90% autor), o curso de um estudo revisado (`estudo` = o slug
+ * dele, 90% pro dono do estudo) ou um item do catálogo pago (`item`, 100% pro tesouro da Zaeon). Os jeitos de pagar, o mesmo preço (US$ → SOL na cotação, travada 10 min):
  *   - carteira Zaeon (um clique: o servidor assina com a carteira da pessoa, abastecida pelo tesouro);
  *   - Phantom, Solflare ou outra carteira do navegador (Wallet Standard): ela assina a mesma transação (90% autor,
  *     10% Zaeon, memo da compra).
@@ -15,7 +15,7 @@ import "./mercado.css";
 
 type Carteira = { endereco: string; saldoSol: number; abastecida: string; explorer: string };
 type Props = {
-  /** curso de autor */ slug?: string; /** ou item do catálogo pago */ item?: string;
+  /** curso de autor */ slug?: string; /** ou o curso de um estudo revisado (o slug dele) */ estudo?: string; /** ou item do catálogo pago */ item?: string;
   titulo: string; precoUsd: number; onComprado: () => void; onFechar: () => void;
   /** a rede confirmou o pagamento (a vitrine forja a carta) — sem isto, o recibo aparece aqui mesmo */
   onPago?: (r: { explorer: string }) => void;
@@ -34,8 +34,10 @@ const post = (url: string, body: unknown) => json(url, { method: "POST", headers
 /** a devnet ainda não mostrou a transação: a assinatura fica aqui (e no servidor) pra conferir de novo, sem pagar de novo */
 class AindaNaoApareceu extends Error {}
 
-export default function Checkout({ slug, item, titulo, precoUsd, onComprado, onFechar, onPago, esperaMs = 2_000 }: Props) {
-  const produto = slug ? { slug } : { item: item ?? "" };
+export default function Checkout({ slug, estudo, item, titulo, precoUsd, onComprado, onFechar, onPago, esperaMs = 2_000 }: Props) {
+  const produto = slug ? { slug } : estudo ? { estudo } : { item: item ?? "" };
+  /** curso (de autor ou de estudo): 90% vai pro autor; item do catálogo: 100% pra Zaeon */
+  const curso = !!(slug || estudo);
   const [carteira, setCarteira] = useState<Carteira | null>(null);
   const [jaTem, setJaTem] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -55,10 +57,11 @@ export default function Checkout({ slug, item, titulo, precoUsd, onComprado, onF
   useEffect(() => {
     let vivo = true;
     if (slug) void json(`/api/mercado/cursos/${slug}`).then((r) => { if (vivo && r.ok && (r.body.comprado || r.body.souAutor)) setJaTem(true); });
+    else if (estudo) void json(`/api/mercado/estudos/${estudo}`).then((r) => { if (vivo && r.ok && r.body.acesso && r.body.acesso !== "nao") setJaTem(true); });
     else if (item) void json("/api/mercado/compras").then((r) => { if (vivo && r.ok && Array.isArray(r.body.itens) && r.body.itens.includes(item)) setJaTem(true); });
     void json("/api/mercado/carteira").then((r) => { if (vivo && r.ok) setCarteira(r.body); });
     return () => { vivo = false; };
-  }, [slug, item]);
+  }, [slug, estudo, item]);
 
   /** pago e conferido na devnet: a vitrine forja a carta (onPago) ou o recibo fica aqui */
   const concluir = (r: { explorer: string }) => (onPago ? onPago({ explorer: r.explorer }) : setPago(r));
@@ -134,13 +137,13 @@ export default function Checkout({ slug, item, titulo, precoUsd, onComprado, onF
     <div className="mk-fundo" role="dialog" aria-modal="true" aria-label={`Comprar ${titulo}`} onClick={onFechar}>
       <div className="mk-caixa" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="mk-fechar" onClick={onFechar} aria-label="Fechar">✕</button>
-        <div className="mk-rot">{slug ? "Comprar curso" : "Comprar"} · Solana devnet</div>
+        <div className="mk-rot">{curso ? "Comprar curso" : "Comprar"} · Solana devnet</div>
         <h3 className="mk-titulo">{titulo}</h3>
         <div className="mk-preco">US$ {precoUsd.toLocaleString("pt-BR")}</div>
-        <div className="mk-sub">{sol != null ? `≈ ${sol.toLocaleString("pt-BR", { maximumFractionDigits: 6 })} SOL · ` : ""}pago em SOL de teste na devnet · {slug ? "90% vai pro autor" : "100% pra Zaeon"}</div>
+        <div className="mk-sub">{sol != null ? `≈ ${sol.toLocaleString("pt-BR", { maximumFractionDigits: 6 })} SOL · ` : ""}pago em SOL de teste na devnet · {curso ? "90% vai pro autor" : "100% pra Zaeon"}</div>
 
         {jaTem ? (
-          <div className="mk-botoes"><div className="mk-ok">{slug ? "Este curso já é seu." : "Este item já é seu."}</div><button type="button" className="mk-btn" onClick={onComprado}>{slug ? "Abrir curso" : "Abrir"}</button></div>
+          <div className="mk-botoes"><div className="mk-ok">{curso ? "Este curso já é seu." : "Este item já é seu."}</div><button type="button" className="mk-btn" onClick={onComprado}>{curso ? "Abrir curso" : "Abrir"}</button></div>
         ) : pago ? (
           <div className="mk-ok">
             Pago na devnet ✓ <a href={pago.explorer} target="_blank" rel="noreferrer">ver no explorer</a>

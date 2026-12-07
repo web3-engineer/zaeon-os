@@ -1,8 +1,9 @@
 /** P3 · /api/studio/forja/prova: corrige no servidor, só a sessão decide quem é, sem gabarito na resposta. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const m = vi.hoisted(() => ({ uid: "a".repeat(24) as string | null, linhas: [] as any[], autor: null as any }));
+const m = vi.hoisted(() => ({ uid: "a".repeat(24) as string | null, linhas: [] as any[], autor: null as any, estudo: null as any, estudoArgs: [] as any[] }));
 vi.mock("@/lib/mercado/provaAutor", () => ({ licoesDoCursoComprado: async () => m.autor }));
+vi.mock("@/lib/mercado/cursoEstudo", async (orig) => ({ ...(await orig<object>()), licoesDoCursoEstudoComprado: async (...a: any[]) => { m.estudoArgs.push(a); return m.estudo; } }));
 vi.mock("@/lib/studio/auth", () => ({ studioUid: async () => m.uid }));
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/aura/ledger", () => ({ grantAura: async () => ({ ok: true }) }));
@@ -91,5 +92,53 @@ describe("curso de AUTOR comprado (marketplace na devnet)", () => {
     vi.stubEnv("MARKETPLACE_DEVNET", "0");
     m.autor = { ok: true, cursoId: "autor:x", titulo: "Contas", licoesPorNo: { "mod:0": MOD } };
     expect((await post({ cursoId: "autor:x", noId: "mod:0", respostas: [] })).status).toBe(404);
+  });
+});
+
+describe("curso do ESTUDO comprado (estudo:<id>)", () => {
+  const Q = { tipo: "escolha", enunciado: "?", opcoes: [{ texto: "a", correta: true, explicacao: "por isso" }, { texto: "b", correta: false }, { texto: "c", correta: false }] };
+  const LIC = { estudo: "e", prova: [Q, Q, Q, Q, Q] };
+  const ID = `estudo:${"c".repeat(24)}`;
+  const ligar = () => { for (const k of ["MARKETPLACE_DEVNET", "PUBLICAR_VERIFICADO", "MENSAGENS", "ESTUDO_ARTEFATO", "ESTUDO_CURSO"]) vi.stubEnv(k, "1"); };
+  const certas = [0, 1, 2, 3, 4].map((i) => ({ i, opcao: 0 }));
+  beforeEach(() => { m.estudoArgs = []; m.estudo = { ok: true, cursoId: ID, titulo: "Curso: Física", licoesPorNo: { l1: LIC, l2: LIC } }; });
+
+  it("comprou → corrige no servidor (userId da sessão), grava em estudo:<id> e não devolve o gabarito", async () => {
+    ligar();
+    const r = await post({ cursoId: ID, noId: "l1", respostas: certas, userId: "b".repeat(24) });
+    expect(r.status).toBe(200);
+    const t = await r.text();
+    const j = JSON.parse(t);
+    expect(j.resultado).toMatchObject({ aprovado: true, acertos: 5, total: 5 });
+    expect(j.aprovados).toEqual(["l1"]);
+    expect(j.completou).toBe(false);
+    expect(m.estudoArgs[0].slice(1)).toEqual(["a".repeat(24), ID]);
+    expect(m.linhas[0]).toMatchObject({ userId: "a".repeat(24), cursoId: ID, noId: "l1" });
+    for (const k of ['"correta"', '"isCorrect"', '"aceitas"']) expect(t).not.toContain(k);
+    const errado = await (await post({ cursoId: ID, noId: "l2", respostas: [] })).json();
+    expect(errado.resultado).toMatchObject({ aprovado: false, porQuestao: [] });
+    expect(await (await get(`?cursoId=${ID}`)).json()).toEqual({ aprovados: ["l1"], total: 2, completo: false });
+  });
+  it("não comprou → 403; o dono → 403 (mensagens iguais às do autor); não existe / lição inexistente → 404", async () => {
+    ligar();
+    m.estudo = { ok: false, code: "nao_comprado" };
+    let r = await post({ cursoId: ID, noId: "l1", respostas: certas });
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("Compre o curso para fazer a prova.");
+    expect((await get(`?cursoId=${ID}`)).status).toBe(403);
+    m.estudo = { ok: false, code: "autor" };
+    r = await post({ cursoId: ID, noId: "l1", respostas: certas });
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("O autor não faz a prova do próprio curso.");
+    m.estudo = { ok: false, code: "nao_existe" };
+    expect((await post({ cursoId: ID, noId: "l1", respostas: certas })).status).toBe(404);
+    m.estudo = { ok: true, cursoId: ID, titulo: "Curso: Física", licoesPorNo: { l1: LIC } };
+    expect((await post({ cursoId: ID, noId: "l9", respostas: certas })).status).toBe(404);
+    expect(m.linhas).toHaveLength(0);
+  });
+  it("flag do curso do estudo desligada → 404 sem nem procurar o curso", async () => {
+    ligar(); vi.stubEnv("ESTUDO_CURSO", "0");
+    expect((await post({ cursoId: ID, noId: "l1", respostas: certas })).status).toBe(404);
+    expect(m.estudoArgs).toHaveLength(0);
   });
 });

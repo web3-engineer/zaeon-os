@@ -322,6 +322,36 @@ describe("editar arquivo, estudo e a ordem dos nós", () => {
   });
 });
 
+describe("a revisão na árvore (peça 2)", () => {
+  it("lição ajustar mostra a marca própria e os problemas acima do arquivo", async () => {
+    const arvore: NoEstudo[] = [{ id: "m1", tipo: "modulo", titulo: "Sistema esquelético", filhos: [
+      { id: "l1", tipo: "licao", titulo: "Crânio", filhos: [], revisao: "ajustar", problemas: [{ arquivoId: "a1", texto: "Faltou o osso esfenoide." }, { texto: "Sem fonte." }] },
+      { id: "l2", tipo: "licao", titulo: "Coluna", filhos: [], revisao: "agentes" },
+    ] }];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) =>
+      String(u) === "/api/estudo/e1" ? ok({ estudo: { id: "e1", titulo: "Anatomia", rev: 3, status: "em_revisao", arvore }, arquivos: [arq("a1")], papel: "editor", eu: "eu1", academico: false, curso: null })
+        : ok({ ligado: true, curso: true }));
+    render(<SalaEstudo estudoId="e1" />);
+    // a 1ª leitura escolhe o Crânio e abre o caminho dele (o nome do arquivo aparece na árvore e na caixa dos ajustes)
+    const arvoreNav = await screen.findByRole("navigation", { name: "Árvore do estudo" });
+    await within(arvoreNav).findByText("A1");
+    expect(screen.getByRole("img", { name: "Os agentes pediram ajustes" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Revisada pelos agentes" })).toBeTruthy();
+    fireEvent.click(within(arvoreNav).getByText("A1"));
+    const caixa = screen.getByRole("region", { name: "Ajustes pedidos pelo revisor" });
+    expect(within(caixa).getByText("O revisor pediu ajustes:")).toBeTruthy();
+    expect(within(caixa).getByText("A1")).toBeTruthy();
+    expect(within(caixa).getByText("Faltou o osso esfenoide.")).toBeTruthy();
+    expect(within(caixa).getByText("Sem fonte.")).toBeTruthy();
+    // a caixa vem antes do arquivo aberto
+    const conteudo = screen.getByText("conteúdo a1");
+    expect(caixa.compareDocumentPosition(conteudo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // outra lição escolhida: a caixa some
+    fireEvent.click(screen.getByRole("button", { name: "Coluna" }));
+    expect(screen.queryByRole("region", { name: "Ajustes pedidos pelo revisor" })).toBeNull();
+  });
+});
+
 describe("a prévia /zz-estudo continua com o estudo de mentira", () => {
   it("abre sem rede, com o resumo do Crânio aberto e o chat de mentira", () => {
     const f = vi.spyOn(globalThis, "fetch");
