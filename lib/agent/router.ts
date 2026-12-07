@@ -253,6 +253,8 @@ export async function classify(objective: string, ctx: CtxRoteador): Promise<Rou
   const fallback = classifyHeuristic(objective, ctx);
   const text = (objective || "").trim();
   if (!text) return { ...fallback, via: "heuristica" };
+  // pergunta sobre a Aura: a regra determinística já decide — não espera embedding (até 2,5 s) nem modelo (até 8 s)
+  if (fallback.intent === "sobre_a_aura") return { ...fallback, via: "heuristica" };
   // O ROTEADOR POR SIMILARIDADE (lib/agent/roteadorKnn): confiante → decide SEM o modelo; "sombra" → só registra.
   const knn = await votoKnn(text).catch(() => null);
   if (knn?.modo === "on" && knn.decide) {

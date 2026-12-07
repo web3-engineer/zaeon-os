@@ -151,11 +151,16 @@ const VAZIAS = new Set((
   "busca buscar busque buscando pesquisa pesquisar pesquise procura procurar procure acha achar ache encontra encontrar " +
   "passa passar passe manda mandar mande indica indicar indique traz trazer traga quero queria preciso gostaria " +
   "consegue pode poderia da tem ter fazer faz faca " +
+  // genéricas que sobram num pedido sem assunto ("busca papers atuais", "artigos do último ano") — revisão do PR #932
+  "ano anos atual atuais recente recentes novo novos nova novas ultimo ultimos ultima ultimas melhor melhores bom bons " +
+  "boa boas principal principais importante importantes geral confiavel confiaveis cientifico cientificos " +
   "fonte fontes referencia referencias bibliografia artigo artigos paper papers estudo estudos trabalhos publicacoes " +
   "literatura cientifico cientificos cientifica cientificas academico academicos recente recentes confiavel confiaveis " +
   "internet web online google site sites net"
 ).split(" "));
 export function temTema(objetivo: string | undefined): boolean {
+  // sigla curta escrita em maiúsculas É assunto ("papers sobre IA", "TI na escola")
+  if (/(^|[^A-Za-zÀ-ÿ])[A-Z]{2}([^A-Za-zÀ-ÿ]|$)/.test(objetivo ?? "")) return true;
   const palavras = semAcento(objetivo ?? "").replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
   return palavras.some((p) => p.length > 2 && !VAZIAS.has(p));
 }

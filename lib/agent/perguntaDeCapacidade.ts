@@ -41,7 +41,28 @@ const TEMA = /(^|\s)(sobre|acerca|a respeito|referente)(\s|$)/;
  * objeto CONCRETO → é tarefa sobre um arquivo/link que existe ("pode abrir ESSE pdf?", "consegue ler o documento que
  * eu mandei?"). Mandar isso pra `conversa` faria a Aura responder "sim" sem ler o anexo — pior que o defeito original.
  */
-const CONCRETO = /(^|\s)(esse|essa|esses|essas|este|esta|estes|estas|isso|isto|aquele|aquela|meu|minha|meus|minhas|mandei|enviei|anexei|anexado|anexada|colei|acima|abaixo)(\s|$)/;
+const CONCRETO = /(^|\s)(esse|essa|esses|essas|este|esta|estes|estas|isso|isto|aquele|aquela|meu|minha|meus|minhas|mandei|enviei|anexei|anexado|anexada|anexados|enviado|enviada|enviados|enviadas|mandado|mandada|subi|carreguei|colei|acima|abaixo)(\s|$)/;
+
+/**
+ * As palavras que uma pergunta SOBRE A AURA usa — marcador, verbo, meio e as de ligação. Sobrou palavra fora daqui, a
+ * mensagem tem ASSUNTO ou TAREFA ("buscar na internet artigos de DENGUE", "pode me ENSINAR a buscar na internet?") e
+ * não é pergunta de capacidade, com ou sem "sobre". (Revisão do PR #932: "sobre" sozinho não pegava o tema implícito.)
+ */
+const VOCABULARIO = new Set((
+  "a o as os um uma de do da dos das em no na nos nas pra para pro com e ou se me te voce vc tu aura eu " +
+  "aqui tambem ja ai mesmo hoje agora ainda tipo assim " +
+  "consegue conseguiria consegues pode poderia podes da tem como possivel sabe sabes capaz acesso fazer faz " +
+  // verbos (o mesmo conjunto do VERBO)
+  "ler le lendo buscar busca busco pesquisar pesquisa procurar procura acessar acessa abrir abre navegar navega entrar " +
+  "ver ve enxergar enxerga olhar ouvir ouve escutar baixar baixa enviar envia mandar manda rodar roda executar executa " +
+  "lembrar lembra gerar gera criar cria desenhar desenha falar fala entender entende analisar analisa receber recebe " +
+  "usar usa anexar transcrever traduzir traduz assistir assiste " +
+  // meios (o mesmo conjunto do MEIO)
+  "internet web online google navegador site sites pagina paginas link links url urls documento documentos doc docs " +
+  "arquivo arquivos anexo anexos pdf pdfs word docx planilha planilhas excel csv imagem imagens foto fotos figura " +
+  "figuras print prints video videos youtube audio audios voz codigo codigos repositorio github email e-mail whatsapp " +
+  "mensagem mensagens conversa conversas anteriores memoria livro livros"
+).split(" "));
 
 /**
  * A mensagem fala de um TEMA ou de um objeto concreto (anexo, link, "esse pdf") → é tarefa, nunca `sobre_a_aura`.
@@ -55,7 +76,10 @@ export function pedidoConcreto(texto: string): boolean {
   return TEMA.test(limpo) || CONCRETO.test(limpo);
 }
 
-/** Acima disso a mensagem é pedido com conteúdo, não pergunta sobre a Aura. */
+/**
+ * Acima disso a mensagem é pedido com conteúdo, não pergunta sobre a Aura. É teto de uma REDE DE SEGURANÇA: a pergunta
+ * de capacidade longa e prolixa fica com o kNN (classe `sobre_a_aura`), que não depende de contar palavra.
+ */
 export const MAX_PALAVRAS_CAPACIDADE = 12;
 
 export function perguntaDeCapacidade(texto: string): boolean {
@@ -65,10 +89,12 @@ export function perguntaDeCapacidade(texto: string): boolean {
   if (palavras.length > MAX_PALAVRAS_CAPACIDADE) return false;
   const limpo = palavras.join(" ");
   if (TEMA.test(limpo) || CONCRETO.test(limpo)) return false;
-  if (!MEIO.test(limpo)) return false;
-  // "e buscar na internet?" / "e pdf?" — a elipse curta é continuação de pergunta de capacidade
+  if (!MEIO.test(limpo) || !VERBO.test(limpo)) return false;
+  if (palavras.some((p) => !VOCABULARIO.has(p))) return false;     // sobrou assunto/tarefa → não é sobre a Aura
+  // "e buscar na internet?" — a elipse curta com verbo continua uma pergunta de capacidade. ("e links?" SEM verbo é
+  // ambíguo — "me passa os links também" depois de um pedido de fontes —, então fica pro kNN com a pergunta anterior.)
   if (ELIPSE.test(limpo) && palavras.length <= 6) return true;
-  return MARCADOR.test(limpo) && VERBO.test(limpo);
+  return MARCADOR.test(limpo);
 }
 
 /**

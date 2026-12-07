@@ -17,7 +17,7 @@ describe("pergunta sobre o que a Aura consegue fazer", () => {
     for (const p of [
       "você consegue ler PDF?", "vc pode abrir links?", "consegue ver imagens?", "dá pra mandar arquivo aqui?",
       "você tem acesso à internet?", "tem como você assistir vídeo do youtube?", "você lê planilha?",
-      "e ler pdf?", "e imagens?", "aura, você consegue lembrar das conversas anteriores?",
+      "e ler pdf?", "aura, você consegue lembrar das conversas anteriores?",
     ]) expect(perguntaDeCapacidade(p), p).toBe(true);
   });
 
@@ -31,6 +31,11 @@ describe("pergunta sobre o que a Aura consegue fazer", () => {
       "me passa fontes sobre ansiedade em universitários",
       "como funciona um buscador da internet e por que alguns resultados aparecem primeiro que outros na página",
       "o que é a internet?",
+      // revisão do PR #932 (Sourcery): assunto sem "sobre", pedido de instrução, arquivo "enviado", elipse sem verbo
+      "você consegue buscar na internet artigos de dengue?",
+      "pode me ensinar a buscar na internet?",
+      "consegue abrir o arquivo enviado?",
+      "e links?", "e imagens?",
     ]) expect(perguntaDeCapacidade(p), p).toBe(false);
   });
 });
@@ -71,6 +76,14 @@ describe("'Papers por ano' precisa de um TEMA", () => {
     for (const o of ["busca papers", "me passa fontes", "pesquisa na web", "quero referências"]) {
       expect(cabePapersPorAno("pesquisar_fontes", o), o).toBe(false);
     }
+  });
+
+  it("palavra genérica que sobra não é tema; sigla em maiúsculas é", () => {
+    for (const o of ["busca papers atuais", "artigos do último ano", "fontes recentes e confiáveis"]) {
+      expect(cabePapersPorAno("pesquisar_fontes", o), o).toBe(false);
+    }
+    expect(cabePapersPorAno("pesquisar_fontes", "papers sobre IA")).toBe(true);
+    expect(cabePapersPorAno("pesquisar_fontes", "fontes de TI na escola")).toBe(true);
   });
 
   it("com tema, continua saindo", () => {

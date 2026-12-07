@@ -850,7 +850,11 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         // (em `sobre_a_aura` o cardápio É a resposta: entra mesmo com HARNESS_CAPACIDADE desligada)
         ...(capacidadeHonestaLigada() || st.intent === "sobre_a_aura"
           ? [(() => {
-            const defs = toolsDoTurno(ctx);
+            // na pergunta SOBRE A AURA, o cardápio é o que ela faz quando a pessoa der a entrada — "você lê documentos?"
+            // antes de anexar não pode sumir com `ler_anexo` (ele só existe no turno com anexo). Revisão do PR #932.
+            const defs = toolsDoTurno(st.intent === "sobre_a_aura" && !anexosDoCtx(ctx).length
+              ? ({ ...ctx, anexos: [{ id: "a0", nome: "(quando a pessoa anexar)", texto: "" }] } as ToolContext)
+              : ctx);
             // F5: a descrição vai junto, senão uma tool de conector MCP apareceria pro aluno como
             // `mcp:git:git_log` — nome de função, não capacidade.
             return cardapioDeCapacidades(defs.map((t) => t.name), new Map(defs.map((t) => [t.name, t.schema?.description])));

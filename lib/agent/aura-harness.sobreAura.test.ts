@@ -49,6 +49,8 @@ describe("o rascunho de `sobre_a_aura` responde pelo cardápio, sem a regra que 
       const sys = sysDoDraft(g);
       expect(sys).toContain("ESTE TURNO É UMA PERGUNTA SOBRE O QUE VOCÊ CONSEGUE FAZER");
       expect(sys).toContain("O QUE VOCÊ EXECUTA");
+      // sem anexo no turno, "ler documento" continua no cardápio (revisão do PR #932)
+      expect(sys).toContain("ler um arquivo que a pessoa anexou");
       expect(sys).not.toContain("NUNCA fale sobre você mesma");
     } finally {
       if (antes === undefined) delete process.env.HARNESS_CAPACIDADE; else process.env.HARNESS_CAPACIDADE = antes;
