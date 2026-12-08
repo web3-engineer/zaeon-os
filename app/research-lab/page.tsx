@@ -38,7 +38,20 @@ const SIDEBAR_FECHADA = 54;
 const SIDEBAR_ABERTA = 264;
 // Ramo da árvore sob o nome da sala: espaçamentos FIXOS e independentes da largura da sidebar.
 // O da sala aberta (lista completa) rola dentro do próprio teto; o da outra sala é curto.
-const RAMO_ATIVO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[min(46vh,420px)] flex flex-col text-slate-900 dark:text-white";
+// #936: min-h-0 — numa tela baixa (1366×657) o ramo ENCOLHE e rola por dentro, em vez de empurrar "Sala de Estudos",
+// "Escritório" e "Marketplace" para fora da sidebar (e fazer a sidebar inteira rolar, levando o título junto)
+const RAMO_ATIVO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[min(46vh,420px)] min-h-0 flex flex-col text-slate-900 dark:text-white";
+/** #936: `custom-scrollbar` e `no-scrollbar` são usadas aqui (sidebar, listas), mas só o Escritório definia as duas — no
+ *  Laboratório saía a barra cinza do Windows, com setas. Aqui: fina, na cor da Zaeon; e escondida onde é no-scrollbar. */
+const BARRAS_DE_ROLAGEM = `
+.custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.3) transparent; }
+.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.custom-scrollbar::-webkit-scrollbar-button { display: none; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(127,224,255,.3); border-radius: 6px; }
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+`;
 const RAMO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[26vh] overflow-y-auto custom-scrollbar";
 
 /**
@@ -51,7 +64,8 @@ function Ramo({ aberto, children }: { aberto: boolean; children: React.ReactNode
       initial={false}
       animate={{ height: aberto ? "auto" : 0, opacity: aberto ? 1 : 0, marginTop: aberto ? -6 : -12 }}
       transition={{ type: "tween", duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
-      className="overflow-hidden shrink-0"
+      // #936: pode encolher (min-h-0) quando a sidebar não tem altura para tudo; os botões das salas não encolhem
+      className="flex min-h-0 flex-col overflow-hidden"
       {...(aberto ? {} : { inert: "" as any })}
       aria-hidden={!aberto}
     >
@@ -2785,6 +2799,7 @@ export default function HomeworkPage({
   return (
     <ConversasSlotContext.Provider value={isEmbedded ? null : { el: slotConversas, sala: activeTab === "pesquisa" ? "pesquisa" : activeTab === "sala-de-estudos" ? "estudos" : null }}>
     <BlueprintsSlotContext.Provider value={isEmbedded ? null : { el: slotBlueprints }}>
+    <style>{BARRAS_DE_ROLAGEM}</style>
     <div
       ref={raizDoLab}
       className={`relative transition-all duration-500 overflow-hidden flex font-sans w-full bg-slate-100 dark:bg-skfundo
@@ -2852,7 +2867,7 @@ export default function HomeworkPage({
             {/* O CHAT tem a aba dele: a FOTO e o NOME do agente (o nome brilha enquanto a resposta é processada), com as
                 conversas embaixo. Depois a "Sala de Estudos" (o board). O "Marketplace" (a vitrine, destacado) mora no pé da
                 lista, acima do Perfil. Sem pills no topo da sala — tudo aqui. */}
-            <div ref={estudosChatRef} {...handlersChat(estudosChatRef, setEstudosChatAtivo)} className="flex flex-col gap-3">
+            <div ref={estudosChatRef} {...handlersChat(estudosChatRef, setEstudosChatAtivo)} className="flex min-h-0 flex-col gap-3">
             <button
               data-tour="estudos"
               onClick={() => abrirAgente()}
@@ -2906,7 +2921,9 @@ export default function HomeworkPage({
               />
             )}
             {/* Só o módulo ATUAL abre os submódulos (conversas); os outros ficam fechadinhos. */}
-            <Ramo aberto={(celular || estudosChatAtivo) && sidebarAberta && activeTab === "sala-de-estudos" && agente.tela === "chat"}>
+            {/* #936: no celular, com a aba Estudos na tela, as conversas da Aura ficam fechadas — antes as duas listas abriam
+                e os estudos ficavam lá embaixo, depois de todas as conversas */}
+            <Ramo aberto={(celular ? abaEstudos === "meus-estudos" : estudosChatAtivo) && sidebarAberta && activeTab === "sala-de-estudos" && agente.tela === "chat"}>
               {activeTab === "sala-de-estudos"
                 ? <div ref={setSlotConversas} className={RAMO_ATIVO} />
                 : <div className={RAMO}><ConversasDaSala sala="estudos" onEntrar={() => setActiveTab("sala-de-estudos")} /></div>}
@@ -2916,7 +2933,7 @@ export default function HomeworkPage({
                 #934: com o estudo como artefato, a lista aparece de QUALQUER tela (EstudosNaSidebar, que carrega sozinha),
                 com "Em grupo" (coletivos e boards) embaixo. Sem a flag, a Sala de antes desenha os blueprints aqui por
                 portal (components/blueprint/BlueprintsSlot), só com ela na tela. */}
-            <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, setSalaEstudosAtiva)} className="flex flex-col gap-3">
+            <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, setSalaEstudosAtiva)} className="flex min-h-0 flex-col gap-3">
             <button
               data-tour="tab-feed"
               onClick={() => irEstudos("feed")}
@@ -2945,7 +2962,7 @@ export default function HomeworkPage({
 
             {/* Sala de Pesquisa — no chat único ela é o MODO PESQUISA do chat da Aura (sem item próprio) */}
             {!CHAT_UNICO && (
-            <div ref={pesquisaChatRef} {...handlersChat(pesquisaChatRef, setPesquisaChatAtivo)} className="flex flex-col gap-3">
+            <div ref={pesquisaChatRef} {...handlersChat(pesquisaChatRef, setPesquisaChatAtivo)} className="flex min-h-0 flex-col gap-3">
               <button
                 data-tour="pesquisa"
                 onClick={() => setActiveTab("pesquisa")}

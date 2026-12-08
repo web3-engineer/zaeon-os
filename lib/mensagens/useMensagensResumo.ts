@@ -1,7 +1,8 @@
 "use client";
 /**
  * lib/mensagens/useMensagensResumo.ts — o selo de não lidas da aba Mensagens na sidebar do lab. A mesma resposta diz se
- * a flag MENSAGENS está ligada (404 = desligada → a aba nem aparece, e o hook para de perguntar). Atualiza a cada
+ * a flag MENSAGENS está ligada ({ ligado: false } — ou 404, de um servidor antigo — = desligada → a aba nem aparece, e o
+ * hook para de perguntar). Atualiza a cada
  * minuto e quando a janela volta ao foco.
  */
 import { useEffect, useRef, useState } from "react";
@@ -21,12 +22,14 @@ export function useMensagensResumo(): ResumoMensagens {
     let vivo = true;
     const perguntar = async () => {
       if (desligada.current) return;
-      const r = await fetch("/api/mensagens?resumo=1").catch(() => null);
+      const r = await fetch("/api/mensagens?resumo=2").catch(() => null);
       if (!vivo || !r) return;
       if (r.status === 404) { desligada.current = true; setEstado({ ligado: false, naoLidas: 0, pronto: true }); return; }
       if (!r.ok) return;   // 401/500: mantém o que tinha
       const j = await r.json().catch(() => null);
-      if (vivo) setEstado({ ligado: true, naoLidas: Number(j?.naoLidas) || 0, pronto: true });
+      if (!vivo) return;
+      if (j?.ligado === false) { desligada.current = true; setEstado({ ligado: false, naoLidas: 0, pronto: true }); return; }
+      setEstado({ ligado: true, naoLidas: Number(j?.naoLidas) || 0, pronto: true });
     };
     void perguntar();
     const t = setInterval(() => { void perguntar(); }, INTERVALO_RESUMO_MS);

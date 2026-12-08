@@ -26,6 +26,10 @@ export function useBoardsDaSala(chave = 0): ListaBoards | null {
   return l;
 }
 
+/** o nome que o board ganha ao nascer (lib/estudos/board-server): não diz de quem é */
+const TITULO_PADRAO = "Meus estudos";
+const personalizado = (t?: string) => (t && t.trim() && t.trim() !== TITULO_PADRAO ? t.trim() : undefined);
+
 type Linha = { chave: string; titulo: string; tipo: "coletivo" | "board"; detalhe?: string; href?: string; abrir?: () => void };
 
 export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
@@ -42,9 +46,14 @@ export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
 
   const linhas: Linha[] = [
     ...(salas ?? []).map((s): Linha => ({ chave: `c-${s.id}`, titulo: s.titulo, tipo: "coletivo", detalhe: `${s.pessoas} ${s.pessoas === 1 ? "pessoa" : "pessoas"}`, href: `/coletivo/${s.id}` })),
-    // o MEU board sempre aparece (quem ainda não tem, cria ao abrir — era o que o "Abrir board compartilhado" fazia)
-    ...(boards ? [{ chave: "b-meu", titulo: boards.meu?.titulo ?? "Meu board", tipo: "board" as const, abrir: () => { abrirBoard(boards.meu?.id ?? null); onEntrar?.(); } }] : []),
-    ...(boards?.compartilhados ?? []).map((b): Linha => ({ chave: `b-${b.id}`, titulo: b.titulo, tipo: "board", detalhe: b.donoNome ? `de ${b.donoNome}` : undefined, abrir: () => { abrirBoard(b.id); onEntrar?.(); } })),
+    // o MEU board sempre aparece (quem ainda não tem, cria ao abrir — era o que o "Abrir board compartilhado" fazia).
+    // #936: dois "Meus estudos" iguais confundiam: o meu é sempre "Meu board" (o nome dado por mim vem embaixo) e o de
+    // outra pessoa com o nome padrão vira "Board de Fulano"
+    ...(boards ? [{ chave: "b-meu", titulo: "Meu board", tipo: "board" as const, detalhe: personalizado(boards.meu?.titulo), abrir: () => { abrirBoard(boards.meu?.id ?? null); onEntrar?.(); } }] : []),
+    ...(boards?.compartilhados ?? []).map((b): Linha => {
+      const nome = personalizado(b.titulo), de = b.donoNome ? `de ${b.donoNome}` : undefined;
+      return { chave: `b-${b.id}`, titulo: nome ?? (b.donoNome ? `Board de ${b.donoNome}` : "Board compartilhado"), tipo: "board", detalhe: nome ? de : undefined, abrir: () => { abrirBoard(b.id); onEntrar?.(); } };
+    }),
   ];
 
   const etiqueta = (tipo: Linha["tipo"]) => (
@@ -79,7 +88,7 @@ export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
           const dentro = (
             <>
               <span className="flex w-full min-w-0 items-center gap-2">
-                <span className="min-w-0 truncate text-[14px] font-semibold" title={l.titulo}>{l.titulo}</span>
+                <span className="min-w-0 truncate text-[14px] font-semibold">{l.titulo}</span>
                 {etiqueta(l.tipo)}
               </span>
               {l.detalhe && <span className="truncate text-[12px]" style={{ color: cores.suave }}>{l.detalhe}</span>}

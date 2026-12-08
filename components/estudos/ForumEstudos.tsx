@@ -218,7 +218,7 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, 
       {/* #926 PR 2: o feed no MEIO da tela (antes começava depois da barra de falar e sobrava um vazio à esquerda).
           A barra de falar ficou estreita (260 px) e só aparece aberta a partir de 1360 px; abaixo disso vira o
           botão "Conversa", que não cobre os cards */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-28 pt-5">
+      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-8 pt-5 min-[1360px]:pb-28">
         <div className="mx-auto w-full max-w-[640px] space-y-6">
           {!leitor && (
             <section aria-label="Novo tema" className="rounded-xl border border-dashed border-cyan-300/40 bg-[#03182d]/70 p-3">
@@ -254,7 +254,11 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, 
           <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10">Desfazer</button>
         </div>
       )}
-      <ConversaDoBoard fala={fala} euId={euId} lugar="forum" />
+      {/* #936: abaixo de 1360 px a "Conversa" mora numa faixa própria no pé da tela — antes flutuava por cima do texto dos
+          temas. A partir de 1360 px a barra fica aberta no canto, como antes (a faixa some) */}
+      <div className="relative h-16 shrink-0 border-t border-sky-300/20 bg-[#03182d] min-[1360px]:static min-[1360px]:h-0 min-[1360px]:border-0">
+        <ConversaDoBoard fala={fala} euId={euId} lugar="forum" />
+      </div>
       {video && <ModalVideo boardId={board.id} card={video.card} inicial={video.inicial} podeFixar={!leitor} onFechar={() => setVideo(null)} onFixou={(nb) => B.receber(nb as unknown as BoardCliente)} />}
       <style>{`${CSS_BARRA_BOARD}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
     </div>

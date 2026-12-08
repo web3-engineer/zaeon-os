@@ -2,8 +2,10 @@
  * /api/mensagens — a lista das Mensagens (lib/mensagens/lista): "Seus agentes" + "Conversas" (privadas e grupos),
  * cada uma com a última mensagem e as não lidas (lib/mensagens/leitura).
  *   GET            → { agentes: ItemLista[], conversas: ItemLista[] }
- *   GET ?resumo=1  → { naoLidas } (o selo da sidebar — e é por esta resposta que o cliente sabe se a flag está ligada)
- * Flag MENSAGENS (404 desligada). Até 50 canais; por canal, última + contagem em paralelo (índice [canalId, createdAt]);
+ *   GET ?resumo=2  → { naoLidas } (o selo da sidebar — e é por esta resposta que o cliente sabe se a flag está ligada)
+ * Flag MENSAGENS (404 desligada). #936: o ?resumo=2 desligado responde 200 { ligado: false } — o 404 aparecia como erro
+ * vermelho no console de toda tela do Laboratório. O ?resumo=1 (aba aberta com o bundle de antes do deploy) continua 404:
+ * aquele cliente lê qualquer 200 como "ligada". O resto da rota continua 404. Até 50 canais; por canal, última + contagem em paralelo (índice [canalId, createdAt]);
  * o resumo só conta (não busca a última). Conversa de agente duplicada (corrida entre abas) não entra (semDuplicadas).
  * PRIMEIRA VEZ (a pessoa não tem cursor nenhum): os cursores nascem "agora" — o histórico do Escritório não vira 99+.
  */
@@ -20,7 +22,8 @@ export const MAX_CONVERSAS = 50;
 const json = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function GET(req: Request) {
-  const off = exigirMensagens(); if (off) return off;
+  const off = exigirMensagens();
+  if (off) return new URL(req.url).searchParams.get("resumo") === "2" ? json({ ligado: false }) : off;
   const u = await sessaoUsuario();
   if (!u) return json({ error: "Unauthorized" }, 401);
 

@@ -43,7 +43,8 @@ type Vista = "arquivos" | "blueprint" | "doc";
 
 const JSON_H = { "Content-Type": "application/json" };
 export const VAZIO = 'Nenhum estudo ainda. Peça no chat: "cria um estudo de …"';
-const SEM_BLUEPRINT = "Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.";
+// #936: em português, como o botão ("Ver mapa")
+const SEM_BLUEPRINT = "Nada desenhado ainda. Peça um mapa à Aura e ele aparece aqui.";
 
 async function lerJson<T>(url: string): Promise<T | null> {
   const r = await fetch(url, { cache: "no-store" }).catch(() => null);
@@ -186,9 +187,10 @@ export default function SalaEstudos() {
   }
 
   // #930: o "← Estudos", o "Ver mapa" e o documento aberto moram no cabeçalho da sala (um cabeçalho só, numa linha)
+  // #936: no celular só a seta (como o "←" do board): assim "Lições", o menu e "Mapa" cabem na 1ª linha e o cabeçalho fica em 2
   const voltarBotao = (
     <button type="button" onClick={voltar} aria-label="Voltar aos estudos" className="z-foco z-alvo flex shrink-0 items-center gap-1 rounded-[3px] px-1.5 py-1 text-[13px]" style={{ color: C.suave, fontFamily: LETRA }}>
-      <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Estudos
+      <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> <span className="hidden sm:inline">Estudos</span>
     </button>
   );
   const mapa = vista === "blueprint";
@@ -196,7 +198,7 @@ export default function SalaEstudos() {
     <span className="flex min-w-0 items-center gap-1" style={{ fontFamily: LETRA }}>
       {doc && (
         <span className="hidden min-w-0 items-center sm:flex">
-          <button type="button" aria-pressed={vista === "doc"} onClick={() => setVista("doc")} className="z-foco max-w-[220px] truncate rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "doc" ? C.ambar : C.suave }} title={doc.titulo}>
+          <button type="button" aria-pressed={vista === "doc"} onClick={() => setVista("doc")} className="z-foco max-w-[220px] truncate rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "doc" ? C.ambar : C.suave }}>
             {`${ROTULO_DOC[doc.studioKind]?.nome ?? "Documento"}: ${doc.titulo}`}
           </button>
           <button type="button" aria-label="Fechar o documento" onClick={() => { setDoc(null); setVista("arquivos"); }} className="z-foco rounded-[3px] p-1" style={{ color: C.apagado }}>
@@ -253,7 +255,7 @@ function BlueprintDaConversa({ scopeId, onVoltar }: { scopeId: string | null; on
     </div>
   );
   if (!scopeId) return vazio(SEM_BLUEPRINT);
-  if (!lido || lido.scopeId !== scopeId) return vazio("Abrindo o blueprint…", true);
+  if (!lido || lido.scopeId !== scopeId) return vazio("Abrindo o mapa…", true);
   if (!lido.bp) return vazio(SEM_BLUEPRINT);
   return (
     <div className="relative h-full" style={{ background: "#0b2c4d" }}>
@@ -317,7 +319,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
                 <span style={{ color: suave }}>· {papelDoConvite(c.papel)}</span>
               </p>
               {c.em && Number.isFinite(Date.parse(c.em)) && (
-                <time dateTime={c.em} title={new Date(c.em).toLocaleString("pt-BR")} className="block text-[11px]" style={{ color: suave }}>{tempoRelativo(Date.parse(c.em), Date.now())}</time>
+                <time dateTime={c.em} className="block text-[11px]" style={{ color: suave }}>{tempoRelativo(Date.parse(c.em), Date.now())}</time>
               )}
               <div className="mt-1 flex gap-1.5">
                 <button type="button" onClick={() => onResponder(c, true)} aria-label={`Aceitar e abrir o convite para ${c.titulo}`} className="z-foco rounded-[3px] px-2 py-0.5 text-[12px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Aceitar e abrir</button>
@@ -337,7 +339,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         >
           <div className="min-w-0 flex-1">
             <p className="text-[11px] tracking-[.06em]" style={{ color: C.traco, fontFamily: MONO }}>{topo.tipo === "continuar" ? "CONTINUAR DE ONDE PAROU" : "PRONTO PARA COMEÇAR"}</p>
-            <p className="mt-1 truncate text-[15.5px] font-semibold" title={topo.e.titulo}>{topo.e.titulo} · {linhaDoPasso(topo.e.progresso)}</p>
+            {/* #936: quebra a linha em vez de cortar o passo no meio ("…respiração celular e trans…"); sem a dica do navegador */}
+            <p className="mt-1 line-clamp-3 break-words text-[15.5px] font-semibold sm:line-clamp-2">{topo.e.titulo} · {linhaDoPasso(topo.e.progresso)}</p>
             {topo.tipo === "continuar" && <div className="mt-2"><Barra p={topo.e.progresso} largura={220} /></div>}
           </div>
           <button type="button" onClick={() => onAbrir(topo.e.id)} className="z-foco z-alvo shrink-0 rounded-[3px] px-4 py-2 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
@@ -374,7 +377,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
               <li key={e.id}>
                 <button type="button" onClick={() => onAbrir(e.id)} className="z-foco z-alvo flex w-full flex-col gap-1.5 rounded-[6px] border px-3.5 py-2.5 text-left" style={{ borderColor: C.fio }}>
                   <span className="flex w-full min-w-0 items-baseline gap-3">
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-semibold" title={e.titulo}>{e.titulo}</span>
+                    {/* #936: título longo em até 2 linhas, sem a dica do navegador */}
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-[14px] font-semibold">{e.titulo}</span>
                     {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="max-w-[40%] shrink-0 truncate text-[12px]" style={{ color: suave }}>com {e.donoNome}</span>}
                   </span>
                   <span className="flex w-full min-w-0 items-center gap-2.5 text-[12px]" style={{ color: suave }}>

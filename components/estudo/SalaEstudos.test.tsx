@@ -158,10 +158,29 @@ describe("SalaEstudos — #934: sem Estudos antigos; o board e o fórum em Em gr
     expect(screen.queryByRole("button", { name: "Estudos antigos" })).toBeNull();
     fireEvent.click(await within(grupo).findByRole("button", { name: /MBA em Data Science/ }));
     expect(within(grupo).getByText("de Martinez")).toBeTruthy();
-    fireEvent.click(within(grupo).getByRole("button", { name: /Meus estudos/ }));
+    fireEvent.click(within(grupo).getByRole("button", { name: /Meu board/ }));
     expect(pedidos).toEqual(["b2", "b1"]);
     expect(consumirBoardPedido()).toEqual({ id: "b1" });
     window.removeEventListener(EVT_ABRIR_BOARD, on);
+  });
+
+  it("#936: sem dois 'Meus estudos' iguais — o meu é 'Meu board'; o de outra pessoa com o nome padrão é 'Board de Fulano'", async () => {
+    servidor();
+    vi.mocked(globalThis.fetch).mockImplementation(async (u: any) => {
+      const url = String(u);
+      if (url === "/api/estudo") return ok({ estudos: ESTUDOS });
+      if (url === "/api/estudo/convites") return ok({ convites: [] });
+      if (url === "/api/estudos/board?lista=1") return ok({ meu: { id: "b1", titulo: "Anatomia geral" }, compartilhados: [{ id: "b2", titulo: "Meus estudos", donoNome: "Ana" }, { id: "b3", titulo: "MBA", donoNome: "Martinez" }] });
+      return ok({});
+    });
+    render(<SalaEstudos />);
+    const grupo = await screen.findByRole("region", { name: "Em grupo" });
+    const meu = await within(grupo).findByRole("button", { name: /Meu board/ });
+    expect(within(meu).getByText("Anatomia geral")).toBeTruthy();
+    const daAna = within(grupo).getByRole("button", { name: /Board de Ana/ });
+    expect(within(daAna).queryByText("de Ana")).toBeNull();
+    expect(within(within(grupo).getByRole("button", { name: /MBA/ })).getByText("de Martinez")).toBeTruthy();
+    expect(within(grupo).queryByText("Meus estudos")).toBeNull();
   });
 
   it("quem ainda não tem board vê 'Meu board' (abre e cria)", async () => {
@@ -233,7 +252,7 @@ describe("SalaEstudos — dentro do estudo", () => {
     const chamadas = servidor({ blueprint: { id: "bp1", scopeId: "conv1", doc: {}, rev: 1, papel: "dono", updatedAt: HOJE, compartilhado: 0 } });
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Ver mapa" }));
-    expect(screen.getByText("Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.")).toBeTruthy();
+    expect(screen.getByText("Nada desenhado ainda. Peça um mapa à Aura e ele aparece aqui.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
     expect((await screen.findByTestId("prancha")).textContent).toBe("bp1");
     expect(chamadas.some((c) => c.url === "/api/blueprint?scopeId=conv1")).toBe(true);
@@ -246,7 +265,7 @@ describe("SalaEstudos — dentro do estudo", () => {
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver mapa" }));
-    expect(await screen.findByText("Nada desenhado ainda. Peça um blueprint à Aura e ele aparece aqui.")).toBeTruthy();
+    expect(await screen.findByText("Nada desenhado ainda. Peça um mapa à Aura e ele aparece aqui.")).toBeTruthy();
     // #926: a tela vazia tem caminho de volta
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos arquivos" }));
     expect(screen.getByTestId("centro").textContent).toBe("arquivos");
@@ -399,6 +418,11 @@ describe("SalaEstudos — #926: Continuar de onde parou", () => {
     const card = await screen.findByRole("region", { name: "Continuar de onde parou" });
     // #930: numa linha, "Anatomia · Passo 2 de 4" (o nome da lição vem quando a rota manda o passoNome)
     expect(within(card).getByText("Anatomia · Passo 2 de 4")).toBeTruthy();
+    // #936: quebra a linha em vez de cortar o passo; sem a dica (title) do navegador
+    const linha = within(card).getByText("Anatomia · Passo 2 de 4");
+    expect(linha.className).toContain("line-clamp");
+    expect(linha.className).not.toContain("truncate");
+    expect(linha.getAttribute("title")).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Continuar →" }));
     expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
   });

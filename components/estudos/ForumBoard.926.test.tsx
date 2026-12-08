@@ -8,14 +8,15 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
-const m = vi.hoisted(() => ({ cards: [] as any[], papel: "dono", forum: true, mudar: vi.fn() }));
+const m = vi.hoisted(() => ({ cards: [] as any[], papel: "dono", forum: true, mudar: vi.fn(), boardFixo: null as any }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { id: "eu", name: "Don" } } }) }));
 vi.mock("./BlueprintEstudo", () => ({ default: () => null }));
 vi.mock("./ConvitesBoard", () => ({ default: () => <button className="board-tool">Compartilhar</button> }));
 vi.mock("./useFalaNoBoard", () => ({ useFalaNoBoard: () => ({ aoVivo: false, falas: [], baloes: {}, voz: { naVoz: [], mic: [] }, euNaVoz: false, meuMic: false, audios: {}, falar: vi.fn(), entrarAudio: vi.fn(), sairAudio: vi.fn(), alternarMic: vi.fn(), recarregarHistorico: vi.fn() }) }));
 vi.mock("./useBoardEstudos", () => ({
   useBoardEstudos: () => ({
-    board: { id: "b1", titulo: "Meus estudos", cards: m.cards, papel: m.papel, rev: 1, donoId: "eu" }, forum: m.forum,
+    // #936: boardFixo = o MESMO objeto a cada render, como no app (um objeto novo a cada render rodava os efeitos de novo)
+    board: m.boardFixo ?? { id: "b1", titulo: "Meus estudos", cards: m.cards, papel: m.papel, rev: 1, donoId: "eu" }, forum: m.forum,
     compartilhados: [], presentes: [], cursores: {}, gerando: {}, progresso: {}, mudar: m.mudar, gerar: vi.fn(), conversar: vi.fn(),
     moverCursor: vi.fn(), abrir: vi.fn(), convidar: vi.fn(), ouvir: () => () => {}, receber: vi.fn(), tentarSalvar: vi.fn(),
   }),
@@ -30,7 +31,7 @@ beforeEach(() => {
   m.papel = "dono"; m.forum = true; localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ contagem: {} }))));
 });
-afterEach(() => { cleanup(); m.mudar.mockClear(); m.cards = []; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); m.mudar.mockClear(); m.cards = []; m.boardFixo = null; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("#926 PR 2 · fórum", () => {
   it("o '← Blueprint' fica na barra de cima e volta ao blueprint", () => {
@@ -187,5 +188,44 @@ describe("#926 PR 2 · cardVazio", () => {
     expect(cardVazio({ id: "a", tipo: "nota", x: 0, y: 0, w: 1, corpo: "  " } as any)).toBe(true);
     expect(cardVazio({ id: "a", tipo: "nota", x: 0, y: 0, w: 1, titulo: "x" } as any)).toBe(false);
     expect(cardVazio({ id: "a", tipo: "video", x: 0, y: 0, w: 1, video: { id: "v", titulo: "t" } } as any)).toBe(false);
+  });
+});
+
+describe("#936 · acabamento do fórum e do board", () => {
+  it("abrindo no fórum e trocando para o board, a câmera enquadra os cards (não fica no padrão 85%)", () => {
+    m.cards = [estudo("e1"), passo("p1", "e1")];
+    m.boardFixo = { id: "b1", titulo: "Meus estudos", cards: m.cards, papel: "dono", rev: 1, donoId: "eu" };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 700, width: 1200, height: 700, toJSON: () => ({}) } as DOMRect);
+    // A referência: o mesmo board aberto direto como board (já enquadra hoje).
+    m.forum = false;
+    const direto = render(<BoardEstudos />);
+    const esperado = (direto.container.querySelector("[data-board-raiz] > div.origin-top-left") as HTMLElement).style.transform;
+    direto.unmount();
+    expect(esperado).not.toBe("translate(0px, 0px) scale(0.85)");
+    m.forum = true;
+    const { container } = render(<BoardEstudos />);
+    expect(container.querySelector("[data-forum]")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Ver como board/ }));
+    const mundo = container.querySelector("[data-board-raiz] > div.origin-top-left") as HTMLElement;
+    expect(mundo).toBeTruthy();
+    expect(mundo.style.transform).toBe(esperado);
+  });
+
+  it("no board, o carimbo mostra só o tipo — sem E-01/P-01", () => {
+    m.forum = false;
+    m.cards = [estudo("e1"), passo("p1", "e1", { num: 1 })];
+    render(<BoardEstudos />);
+    expect(screen.queryByText(/[ENCP]-\d\d/)).toBeNull();
+  });
+
+  it("no fórum, a 'Conversa' mora numa faixa própria no pé (não flutua por cima dos temas)", () => {
+    m.cards = [estudo("e1")];
+    const { container } = render(<BoardEstudos />);
+    const botao = screen.getByRole("button", { name: /Abrir a conversa do board/ });
+    const faixa = botao.parentElement!;
+    expect(faixa.parentElement).toBe(container.querySelector("[data-forum]"));
+    // A faixa reserva altura própria (h-16) e é a referência (relative) da Conversa, que é absolute dentro dela.
+    expect(faixa.className.split(" ")).toEqual(expect.arrayContaining(["relative", "h-16", "shrink-0", "bg-[#03182d]"]));
+    expect(faixa.className).not.toMatch(/(^|s)(absolute|fixed)(s|$)/);
   });
 });
