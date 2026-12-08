@@ -417,12 +417,17 @@ describe("SalaEstudos — #926: Continuar de onde parou", () => {
     render(<SalaEstudos />);
     const card = await screen.findByRole("region", { name: "Continuar de onde parou" });
     // #930: numa linha, "Anatomia · Passo 2 de 4" (o nome da lição vem quando a rota manda o passoNome)
-    expect(within(card).getByText("Anatomia · Passo 2 de 4")).toBeTruthy();
-    // #936: quebra a linha em vez de cortar o passo; sem a dica (title) do navegador
-    const linha = within(card).getByText("Anatomia · Passo 2 de 4");
-    expect(linha.className).toContain("line-clamp");
+    const linha = within(card).getByText((_, el) => el?.hasAttribute("data-linha-continuar") === true && el.textContent === "Anatomia · Passo 2 de 4");
+    // #936: sem cortar com "…" no fim nem a dica (title) do navegador
     expect(linha.className).not.toContain("truncate");
     expect(linha.getAttribute("title")).toBeNull();
+    // #938: o título pode ir em até 2 linhas (celular), mas o PASSO tem o seu próprio elemento — nunca é cortado
+    const [titulo, , passo] = Array.from(linha.children) as HTMLElement[];
+    expect(titulo.textContent).toBe("Anatomia");
+    expect(titulo.className).toContain("line-clamp-2");
+    expect(passo.textContent).toBe("Passo 2 de 4");
+    expect(passo.className).not.toMatch(/line-clamp|truncate/);
+    expect(passo.className).toContain("block");
     fireEvent.click(within(card).getByRole("button", { name: "Continuar →" }));
     expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");
   });
@@ -453,14 +458,14 @@ describe("SalaEstudos — #930: a lista igual ao desenho", () => {
     servidor({ estudos: [{ ...ESTUDOS[0], progresso: { licoes: 2, feitas: 1, em: 50, passo: 2, passoNome: "Fase escura" } }] });
     render(<SalaEstudos />);
     const card = await screen.findByRole("region", { name: "Continuar de onde parou" });
-    expect(within(card).getByText("Anatomia · Passo 2 de 2: Fase escura")).toBeTruthy();
+    expect(within(card).getByText((_, el) => el?.hasAttribute("data-linha-continuar") === true && el.textContent === "Anatomia · Passo 2 de 2: Fase escura")).toBeTruthy();
   });
 
   it("sem nada começado: Pronto para começar, e Começar agora abre o estudo", async () => {
     servidor({ estudos: COMECO });
     render(<SalaEstudos />);
     const card = await screen.findByRole("region", { name: "Pronto para começar" });
-    expect(within(card).getByText("Anatomia · Passo 1 de 2: Fase clara")).toBeTruthy();
+    expect(within(card).getByText((_, el) => el?.hasAttribute("data-linha-continuar") === true && el.textContent === "Anatomia · Passo 1 de 2: Fase clara")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Continuar de onde parou" })).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Começar agora →" }));
     expect(screen.getByTestId("sala").dataset.estudo).toBe("e1");

@@ -1,0 +1,59 @@
+/**
+ * #938 · As listas ("ramos") da barra lateral do Laboratório: a das conversas da Aura e a dos estudos.
+ *
+ * - COMPUTADOR: abre a lista do grupo em que o mouse está (passou o mouse, abriu). Uma por vez.
+ * - CELULAR: não existe mouse — quem escolhe é a ABA: na Aura, só as conversas; fora dela, só os estudos.
+ *   Antes as duas abriam juntas na aba Aura e dividiam o espaço (~83 px cada): as conversas sumiam.
+ *
+ * E a ALTURA da lista aberta: ela usa o espaço que sobra na barra, mas nunca menos que um mínimo (senão mostrava
+ * 2 linhas, ou nenhuma conversa). Quando o mínimo não cabe, a barra rola — os grupos não se espremem mais um por
+ * cima do outro (o #936 deixava encolher, e o "Aura" ficava por baixo do "Sala de Estudos").
+ */
+
+/** Espera antes de FECHAR a lista quando o mouse sai: rolar a lista ou escorregar o mouse não a fecha.
+ *  300–500 ms tiram a maioria das aberturas sem querer (Baymard, "dropdown menu flickering"). */
+export const ESPERA_FECHAR_MS = 300;
+
+/** Altura mínima da lista aberta. No celular é maior: lá a lista é o motivo de abrir o Menu. */
+export const RAMO_MINIMO = { computador: 160, celular: 300 } as const;
+/** Teto da lista aberta (como antes: min(46vh, 420px) — o 420). */
+export const RAMO_TETO = 420;
+
+/** Altura da lista aberta, dado o espaço livre na barra (px). */
+export function alturaDoRamo(livre: number, celular: boolean): number {
+  const minimo = celular ? RAMO_MINIMO.celular : RAMO_MINIMO.computador;
+  return Math.min(RAMO_TETO, Math.max(minimo, Math.floor(Number.isFinite(livre) ? livre : 0)));
+}
+
+export type GrupoDaBarra = "aura" | "sala" | "pesquisa";
+
+export interface EstadoDosRamos {
+  celular: boolean;
+  /** a barra está aberta (computador: mouse em cima; celular: a gaveta do Menu) */
+  sidebarAberta: boolean;
+  activeTab: string;
+  abaEstudos: string;
+  /** o agente está na tela de chat (não na IDE) */
+  telaChat: boolean;
+  /** a lista de estudos existe fora da Sala (#934, flag do estudo) */
+  estudoArtefato: boolean | null | undefined;
+  /** computador: o grupo em que o mouse (ou o foco de teclado) está */
+  emFoco: GrupoDaBarra | null;
+}
+
+/** Quais listas ficam abertas. Nunca as duas ao mesmo tempo. */
+export function ramosAbertos(e: EstadoDosRamos): { aura: boolean; sala: boolean; pesquisa: boolean } {
+  const naAura = e.activeTab === "sala-de-estudos" && e.telaChat;
+  const auraPode = e.sidebarAberta && naAura;
+  const salaPode = e.sidebarAberta && (e.estudoArtefato === true || (e.activeTab === "sala-de-estudos" && e.abaEstudos === "feed"));
+  const pesquisaPode = e.sidebarAberta && e.activeTab === "pesquisa";
+  if (e.celular) {
+    const aura = auraPode && e.abaEstudos === "meus-estudos";
+    return { aura, sala: salaPode && !aura, pesquisa: pesquisaPode };
+  }
+  return {
+    aura: auraPode && e.emFoco === "aura",
+    sala: salaPode && e.emFoco === "sala",
+    pesquisa: pesquisaPode && e.emFoco === "pesquisa",
+  };
+}

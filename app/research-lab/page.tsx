@@ -18,6 +18,8 @@ import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
 import ConversasDaSala from "@/components/chat/ConversasDaSala";
 import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { useSidebarHover, focoDeTeclado } from "@/components/lab/useSidebarHover";
+import { ramosAbertos, type GrupoDaBarra } from "@/lib/lab/ramosDaBarra";
+import { useAlturaDoRamo, useGrupoEmFoco } from "@/lib/lab/useRamosDaBarra";
 import { useIsMobile, QUERY_CELULAR, QUERY_CELULAR_DEITADO } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { useTecladoAberto } from "@/lib/ui/useTecladoAberto";
@@ -38,9 +40,10 @@ const SIDEBAR_FECHADA = 54;
 const SIDEBAR_ABERTA = 264;
 // Ramo da árvore sob o nome da sala: espaçamentos FIXOS e independentes da largura da sidebar.
 // O da sala aberta (lista completa) rola dentro do próprio teto; o da outra sala é curto.
-// #936: min-h-0 — numa tela baixa (1366×657) o ramo ENCOLHE e rola por dentro, em vez de empurrar "Sala de Estudos",
-// "Escritório" e "Marketplace" para fora da sidebar (e fazer a sidebar inteira rolar, levando o título junto)
-const RAMO_ATIVO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[min(46vh,420px)] min-h-0 flex flex-col text-slate-900 dark:text-white";
+// #938: o teto é o espaço que SOBRA na barra (--ramo-max, medido por useAlturaDoRamo), com um mínimo — a lista não
+// encolhe até sumir. (O #936 deixava os grupos encolherem: em tela baixa um ficava por cima do outro e a lista da Aura
+// mostrava só "+ Nova" e a busca.) Quando o mínimo não cabe, a barra rola.
+const RAMO_ATIVO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[var(--ramo-max,min(46vh,420px))] min-h-0 flex flex-col text-slate-900 dark:text-white";
 /** #936: `custom-scrollbar` e `no-scrollbar` são usadas aqui (sidebar, listas), mas só o Escritório definia as duas — no
  *  Laboratório saía a barra cinza do Windows, com setas. Aqui: fina, na cor da Zaeon; e escondida onde é no-scrollbar. */
 const BARRAS_DE_ROLAGEM = `
@@ -64,8 +67,9 @@ function Ramo({ aberto, children }: { aberto: boolean; children: React.ReactNode
       initial={false}
       animate={{ height: aberto ? "auto" : 0, opacity: aberto ? 1 : 0, marginTop: aberto ? -6 : -12 }}
       transition={{ type: "tween", duration: 0.24, ease: [0.22, 0.61, 0.36, 1] }}
-      // #936: pode encolher (min-h-0) quando a sidebar não tem altura para tudo; os botões das salas não encolhem
-      className="flex min-h-0 flex-col overflow-hidden"
+      // #938: não encolhe — a altura da lista vem do --ramo-max (ver RAMO_ATIVO); data-ramo: medida por useAlturaDoRamo
+      data-ramo=""
+      className="flex shrink-0 flex-col overflow-hidden"
       {...(aberto ? {} : { inert: "" as any })}
       aria-hidden={!aberto}
     >
@@ -863,18 +867,18 @@ export default function HomeworkPage({
   // conta como sair) e o FOCO de teclado (chegar na pill do agente por Tab também abre). No celular a gaveta mostra tudo.
   const estudosChatRef = useRef<HTMLDivElement>(null);
   const pesquisaChatRef = useRef<HTMLDivElement>(null);
-  const [estudosChatAtivo, setEstudosChatAtivo] = useState(false);
-  const [pesquisaChatAtivo, setPesquisaChatAtivo] = useState(false);
   // os ESTUDOS (blueprints) da Sala de Estudos: a mesma regra das conversas — o ramo só abre com o mouse/foco na área dela
   const salaEstudosRef = useRef<HTMLDivElement>(null);
-  const [salaEstudosAtiva, setSalaEstudosAtiva] = useState(false);
-  const handlersChat = (ref: React.RefObject<HTMLDivElement>, set: (v: boolean) => void) => ({
-    onMouseEnter: () => set(true),
+  // #938: UM grupo por vez (Aura, Sala, Pesquisa). Entrar abre na hora e fecha o outro; sair fecha depois de 300 ms —
+  // rolar a lista com a roda do mouse (o conteúdo passa por baixo do mouse parado) não a fecha mais.
+  const { emFoco, abrir: abrirGrupo, fecharDepois: fecharGrupoDepois, fecharJa: fecharGrupos } = useGrupoEmFoco();
+  const handlersChat = (ref: React.RefObject<HTMLDivElement>, g: GrupoDaBarra) => ({
+    onMouseEnter: () => abrirGrupo(g),
     // SÓ o foco de TECLADO (Tab) abre — o foco PROGRAMÁTICO (criar uma nova conversa, a resposta chegando, a lista
     // re-renderizando) não; senão a sidebar "voltava ao comportamento antigo" (conversas presas abertas) depois de uma ação.
-    onFocusCapture: () => { if (focoDeTeclado()) set(true); },
-    onMouseLeave: (e: React.MouseEvent) => { if (!ref.current?.contains(e.relatedTarget as Node | null)) set(false); },
-    onBlurCapture: (e: React.FocusEvent) => { if (!ref.current?.contains(e.relatedTarget as Node | null)) set(false); },
+    onFocusCapture: () => { if (focoDeTeclado()) abrirGrupo(g); },
+    onMouseLeave: (e: React.MouseEvent) => { if (!ref.current?.contains(e.relatedTarget as Node | null)) fecharGrupoDepois(g); },
+    onBlurCapture: (e: React.FocusEvent) => { if (!ref.current?.contains(e.relatedTarget as Node | null)) fecharGrupoDepois(g); },
   });
   // #755: a seção de conversas NÃO pode ficar presa aberta. Regra: ao SAIR da sidebar ela se retrai — só segue aberta se
   // houver input ativo NO CHAT (a pessoa digitando no compositor, fora da barra). Como o useSidebarHover fecha a barra de
@@ -888,10 +892,8 @@ export default function HomeworkPage({
   }, [navRef]);
   useEffect(() => {
     if (isSidebarOpen || digitandoNoChat()) return;
-    setEstudosChatAtivo(false);
-    setPesquisaChatAtivo(false);
-    setSalaEstudosAtiva(false);
-  }, [isSidebarOpen, digitandoNoChat]);
+    fecharGrupos();
+  }, [isSidebarOpen, digitandoNoChat, fecharGrupos]);
   // CELULAR (≤767px): não existe hover — um toque abria a sidebar por cima de tudo e ela nunca fechava. Lá a sidebar
   // vira GAVETA (☰ na barra de baixo, fecha ao escolher) e a barra de baixo leva às salas; o conteúdo usa a largura toda.
   // #832: deitado (baixo e de toque) também é celular — o layout de computador não deixava nenhuma linha de conversa
@@ -967,6 +969,9 @@ export default function HomeworkPage({
   const [slotBlueprints, setSlotBlueprints] = useState<HTMLDivElement | null>(null);
   // #934: com o estudo como artefato, a lista dos estudos fica na sidebar de qualquer tela (null = ainda não sei)
   const estudoArtefato = useEstudoFlag();
+  // #938: a altura da lista aberta da barra = o espaço que sobra nela (com um mínimo); ver lib/lab/useRamosDaBarra
+  const listaDaBarra = useRef<HTMLDivElement>(null);
+  useAlturaDoRamo(listaDaBarra, celular, mounted && status !== "loading");
   const [isChatLeft, setIsChatLeft] = useState(false);
   const router = useRouter();
   const [isFocusMode, setIsFocusMode] = useState(false);
@@ -2791,6 +2796,8 @@ export default function HomeworkPage({
   const salaComChat = activeTab === "sala-de-estudos" || activeTab === "pesquisa";
   // no celular a gaveta mostra sempre os rótulos (é a sidebar aberta, só que escondida até o ☰)
   const sidebarAberta = celular ? true : isSidebarOpen;
+  // #938: quais listas da barra ficam abertas — uma por vez (celular: pela aba; computador: pelo mouse)
+  const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco });
   // Aberta, a sidebar passa POR CIMA do conteúdo — a página nunca se reorganiza por causa dela.
   const recuoSidebar: React.CSSProperties = isEmbedded || celular ? {} : { [isChatLeft ? "paddingRight" : "paddingLeft"]: SIDEBAR_FECHADA + 26 };
   const barraCelular = celular && !isEmbedded && !isFocusMode;
@@ -2863,15 +2870,17 @@ export default function HomeworkPage({
           {/* Conteúdo com LARGURA FIXA: a sidebar só recorta (54 ↔ 264 px) — nada se reorganiza no meio da animação.
               DESCANSADA (o trilho): cada ícone na sua pill, os rótulos somem; ABERTA: as pills se esticam com o nome. */}
           <div className="h-full flex flex-col" style={{ width: SIDEBAR_ABERTA - 2 }}>
-          <div className="flex-1 min-h-0 flex flex-col gap-3 px-[7px] overflow-y-auto overflow-x-hidden no-scrollbar">
+          {/* #938: sem `title` nos botões da barra — a caixinha cinza do navegador ficava fora do design da Zaeon, e o nome
+              já aparece escrito (passar o mouse abre a barra; no celular ela está sempre aberta). Quem lê tela ouve o nome. */}
+          <div ref={listaDaBarra} className="flex-1 min-h-0 flex flex-col gap-3 px-[7px] overflow-y-auto overflow-x-hidden no-scrollbar">
             {/* O CHAT tem a aba dele: a FOTO e o NOME do agente (o nome brilha enquanto a resposta é processada), com as
                 conversas embaixo. Depois a "Sala de Estudos" (o board). O "Marketplace" (a vitrine, destacado) mora no pé da
                 lista, acima do Perfil. Sem pills no topo da sala — tudo aqui. */}
-            <div ref={estudosChatRef} {...handlersChat(estudosChatRef, setEstudosChatAtivo)} className="flex min-h-0 flex-col gap-3">
+            <div ref={estudosChatRef} {...handlersChat(estudosChatRef, "aura")} className="flex shrink-0 flex-col gap-3">
             <button
               data-tour="estudos"
               onClick={() => abrirAgente()}
-              title={trocandoPara ? t("labSidebar.switching", { name: agenteChat(trocandoPara).nome }) : agente.tela === "chat" && agenteProcessando ? t("labSidebar.replying", { name: agente.nome }) : t("labSidebar.talk", { name: agente.nome })}
+              aria-label={trocandoPara ? t("labSidebar.switching", { name: agenteChat(trocandoPara).nome }) : agente.tela === "chat" && agenteProcessando ? t("labSidebar.replying", { name: agente.nome }) : t("labSidebar.talk", { name: agente.nome })}
               className={`${navItem(agente.tela === "ide" ? activeTab === "octa" : activeTab === "sala-de-estudos" && abaEstudos === "meus-estudos", "blue")} ${pill(sidebarAberta)} !p-[7px]`}
             >
               {/* o ROSTO: clicar nele abre o seletor de agente (o resto da pill abre a conversa do agente atual) */}
@@ -2881,7 +2890,6 @@ export default function HomeworkPage({
                 aria-haspopup="menu"
                 aria-expanded={!!seletorAgente}
                 aria-label={t("labSidebar.change", { name: agente.nome })}
-                title={t("labSidebar.agent")}
                 onClick={(e) => { e.stopPropagation(); setSeletorAgente(seletorAgente ? null : e.currentTarget.getBoundingClientRect()); }}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setSeletorAgente(e.currentTarget.getBoundingClientRect()); } }}
                 className={`relative grid place-items-center shrink-0 w-[22px] h-[22px] rounded-full cursor-pointer hover:ring-2 hover:ring-cyan-300/70 ${agente.tela === "chat" && agenteProcessando && !trocandoPara ? "ring-2 ring-cyan-300/80 shadow-[0_0_14px_rgba(34,211,238,0.85)] motion-safe:animate-pulse" : ""}`}
@@ -2921,9 +2929,8 @@ export default function HomeworkPage({
               />
             )}
             {/* Só o módulo ATUAL abre os submódulos (conversas); os outros ficam fechadinhos. */}
-            {/* #936: no celular, com a aba Estudos na tela, as conversas da Aura ficam fechadas — antes as duas listas abriam
-                e os estudos ficavam lá embaixo, depois de todas as conversas */}
-            <Ramo aberto={(celular ? abaEstudos === "meus-estudos" : estudosChatAtivo) && sidebarAberta && activeTab === "sala-de-estudos" && agente.tela === "chat"}>
+            {/* #938: uma lista por vez (ramosAbertos) — no celular, quem escolhe é a aba; no computador, o mouse */}
+            <Ramo aberto={ramos.aura}>
               {activeTab === "sala-de-estudos"
                 ? <div ref={setSlotConversas} className={RAMO_ATIVO} />
                 : <div className={RAMO}><ConversasDaSala sala="estudos" onEntrar={() => setActiveTab("sala-de-estudos")} /></div>}
@@ -2933,27 +2940,25 @@ export default function HomeworkPage({
                 #934: com o estudo como artefato, a lista aparece de QUALQUER tela (EstudosNaSidebar, que carrega sozinha),
                 com "Em grupo" (coletivos e boards) embaixo. Sem a flag, a Sala de antes desenha os blueprints aqui por
                 portal (components/blueprint/BlueprintsSlot), só com ela na tela. */}
-            <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, setSalaEstudosAtiva)} className="flex min-h-0 flex-col gap-3">
+            <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, "sala")} className="flex shrink-0 flex-col gap-3">
             <button
               data-tour="tab-feed"
               onClick={() => irEstudos("feed")}
-              title={t("labSidebar.study")}
               className={`${navItem(activeTab === "sala-de-estudos" && abaEstudos === "feed", "blue")} ${pill(sidebarAberta)}`}
             >
               <DocumentTextIcon className="w-5 h-5 shrink-0" />
               {/* #845: no celular, o mesmo nome da barra de baixo ("Estudos") */}
               <Rotulo v={sidebarAberta}>{celular ? t("labSidebar.studies") : t("labSidebar.study")}</Rotulo>
             </button>
-            <Ramo aberto={(celular || salaEstudosAtiva) && sidebarAberta && (estudoArtefato === true || (activeTab === "sala-de-estudos" && abaEstudos === "feed"))}>
+            <Ramo aberto={ramos.sala}>
               {estudoArtefato
-                ? <div className={`${RAMO_ATIVO} overflow-y-auto custom-scrollbar`}><EstudosNaSidebar ativo={(celular || salaEstudosAtiva) && sidebarAberta} onEntrar={() => setActiveTab("sala-de-estudos")} /></div>
+                ? <div className={`${RAMO_ATIVO} overflow-y-auto custom-scrollbar`}><EstudosNaSidebar ativo={ramos.sala} onEntrar={() => setActiveTab("sala-de-estudos")} /></div>
                 : <div ref={setSlotBlueprints} className={RAMO_ATIVO} />}
             </Ramo>
             </div>
             {/* #845: no celular a Biblioteca (documentos, citações, pasta) abre daqui — a faixa saiu da conversa */}
             {celular && (
               <button type="button" onClick={() => { irEstudos("meus-estudos"); abrirBiblioteca(); }}
-                title={t("labSidebar.library")}
                 className={`${navItem(false, "blue")} ${pill(sidebarAberta)}`}>
                 <Library className="w-5 h-5 shrink-0" />
                 <Rotulo v={sidebarAberta}>{t("labSidebar.library")}</Rotulo>
@@ -2962,18 +2967,17 @@ export default function HomeworkPage({
 
             {/* Sala de Pesquisa — no chat único ela é o MODO PESQUISA do chat da Aura (sem item próprio) */}
             {!CHAT_UNICO && (
-            <div ref={pesquisaChatRef} {...handlersChat(pesquisaChatRef, setPesquisaChatAtivo)} className="flex min-h-0 flex-col gap-3">
+            <div ref={pesquisaChatRef} {...handlersChat(pesquisaChatRef, "pesquisa")} className="flex shrink-0 flex-col gap-3">
               <button
                 data-tour="pesquisa"
                 onClick={() => setActiveTab("pesquisa")}
-                title={t("labSidebar.research")}
                 className={`${navItem(activeTab === "pesquisa", "purple")} ${pill(sidebarAberta)}`}
               >
                 <AcademicCapIcon className="w-5 h-5 shrink-0" />
                 <Rotulo v={sidebarAberta}>{t("labSidebar.research")}</Rotulo>
               </button>
               {UNIFIED && (
-                <Ramo aberto={(celular || pesquisaChatAtivo) && sidebarAberta && activeTab === "pesquisa"}>
+                <Ramo aberto={ramos.pesquisa}>
                   {activeTab === "pesquisa"
                     ? <div ref={setSlotConversas} className={RAMO_ATIVO} />
                     : <div className={RAMO}><ConversasDaSala sala="pesquisa" onEntrar={() => setActiveTab("pesquisa")} /></div>}
@@ -2987,7 +2991,6 @@ export default function HomeworkPage({
             {PROJETOS && (
             <button
               onClick={() => setActiveTab("projetos")}
-              title={t("labSidebar.projects")}
               className={`${navItem(activeTab === "projetos", "cyan")} ${pill(sidebarAberta)}`}
             >
               <Code2 className="w-5 h-5 shrink-0" />
@@ -2998,7 +3001,6 @@ export default function HomeworkPage({
             {/* Escritório: os agentes da Zaeon como um lugar */}
             <button
               onClick={() => setActiveTab("escritorio")}
-              title={t("labSidebar.office")}
               className={`${navItem(activeTab === "escritorio", "cyan")} ${pill(sidebarAberta)}`}
             >
               <Building2 className="w-5 h-5 shrink-0" />
@@ -3009,7 +3011,6 @@ export default function HomeworkPage({
             {mensagensResumo.ligado && (
               <button
                 onClick={() => setActiveTab("mensagens")}
-                title={t("labSidebar.messages")}
                 className={`${navItem(activeTab === "mensagens", "cyan")} ${pill(sidebarAberta)} relative`}
               >
                 <MessageCircle className="w-5 h-5 shrink-0" />
@@ -3029,7 +3030,6 @@ export default function HomeworkPage({
             <button
               data-tour="tab-community"
               onClick={() => irEstudos("community")}
-              title={t("siteNav.market")}
               // #837: no celular o destaque permanente parecia "aceso" junto com a aba aberta (Perfil e Marketplace ao mesmo
               // tempo) — lá ele só acende quando a vitrine está aberta; no computador segue destacado (pedido do dono)
               className={`${activeTab === "sala-de-estudos" && abaEstudos === "community" ? `${NAV_BASE} ${NAV_ACTIVE_PILL} !ring-cyan-400/50` : celular ? navItem(false, "blue") : `${NAV_BASE} ${DESTAQUE}`} ${pill(sidebarAberta)}`}
@@ -3043,7 +3043,6 @@ export default function HomeworkPage({
             <button
               data-tour="profile-tab"
               onClick={() => { setPerfilVisitado(null); setActiveTab("profile"); }}
-              title={t("labSidebar.profile")}
               className={`${navItem(activeTab === "profile", "violet")} ${pill(sidebarAberta)}`}
             >
               <UserCircleIcon className="w-5 h-5 shrink-0" />
@@ -3058,7 +3057,6 @@ export default function HomeworkPage({
             <button
               data-tour="layout-toggle"
               onClick={() => setIsChatLeft(!isChatLeft)}
-              title={t("labSidebar.layout")}
               className={`flex items-center gap-3 p-2 rounded-xl border border-transparent hover:bg-slate-100 dark:hover:bg-white/10 text-black dark:text-white group ${pill(sidebarAberta)}`}
             >
               <ArrowsRightLeftIcon className="w-5 h-5 shrink-0 group-hover:text-cyan-500" />
@@ -3067,7 +3065,6 @@ export default function HomeworkPage({
             <button
               data-tour="focus-mode"
               onClick={toggleFocusMode}
-              title={t("labSidebar.focus")}
               className={`flex items-center gap-3 p-2 rounded-xl border ${isFocusMode ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/30" : "border-transparent text-black dark:text-white hover:bg-slate-100 dark:hover:bg-white/5"} ${pill(sidebarAberta)}`}
             >
               {isFocusMode ? (
@@ -3086,7 +3083,6 @@ export default function HomeworkPage({
                 musica().destravar(); router.push(LOUNGE_ROTA);
               }}
               aria-label={t("labSidebar.return")}
-              title={t("labSidebar.return")}
               className={`flex items-center gap-3 p-2 rounded-xl border border-transparent text-black dark:text-white hover:bg-slate-100 dark:hover:bg-white/5 group ${pill(sidebarAberta)}`}
             >
               <ArrowUturnLeftIcon className="w-5 h-5 shrink-0 group-hover:text-cyan-500" />
