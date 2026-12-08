@@ -339,8 +339,15 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         >
           <div className="min-w-0 flex-1">
             <p className="text-[11px] tracking-[.06em]" style={{ color: C.traco, fontFamily: MONO }}>{topo.tipo === "continuar" ? "CONTINUAR DE ONDE PAROU" : "PRONTO PARA COMEÇAR"}</p>
-            {/* #936: quebra a linha em vez de cortar o passo no meio ("…respiração celular e trans…"); sem a dica do navegador */}
-            <p className="mt-1 line-clamp-3 break-words text-[15.5px] font-semibold sm:line-clamp-2">{topo.e.titulo} · {linhaDoPasso(topo.e.progresso)}</p>
+            {/* #938: no computador, numa linha ("Anatomia · Passo 2 de 4"; se não couber, quebra — #936: nada cortado); no
+                celular (até 767 px, o mesmo limite do useIsMobile → md:) o título vai com até 2 linhas e o
+                PASSO numa linha própria — antes um título longo enchia as 3 linhas e o passo, que é o que importa, sumia.
+                (#936: quebra a linha em vez de cortar; sem a dica do navegador) */}
+            <p data-linha-continuar="" className="mt-1 break-words text-[15.5px] font-semibold">
+              <span className="line-clamp-2 md:inline">{topo.e.titulo}</span>
+              <span className="hidden md:inline"> · </span>
+              <span className="block md:inline">{linhaDoPasso(topo.e.progresso)}</span>
+            </p>
             {topo.tipo === "continuar" && <div className="mt-2"><Barra p={topo.e.progresso} largura={220} /></div>}
           </div>
           <button type="button" onClick={() => onAbrir(topo.e.id)} className="z-foco z-alvo shrink-0 rounded-[3px] px-4 py-2 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
