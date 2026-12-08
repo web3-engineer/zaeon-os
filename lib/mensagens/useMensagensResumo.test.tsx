@@ -17,6 +17,15 @@ describe("useMensagensResumo", () => {
     expect(f).toHaveBeenCalledTimes(1);
     expect(h.result.current).toEqual({ ligado: false, naoLidas: 0, pronto: true });
   });
+  it("#936: { ligado: false } (flag desligada, sem 404) → desligado e não pergunta de novo no foco", async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ligado: false }) }));
+    vi.stubGlobal("fetch", f);
+    const h = renderHook(() => useMensagensResumo());
+    await waitFor(() => expect(h.result.current).toEqual({ ligado: false, naoLidas: 0, pronto: true }));
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(f).toHaveBeenCalledTimes(1);
+  });
   it("200 → ligado com as não lidas; o foco da janela atualiza", async () => {
     let n = 3;
     const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ naoLidas: n }) }));

@@ -511,6 +511,19 @@ describe("#926 — o meu progresso na sala", () => {
     await waitFor(() => expect(screen.getAllByRole("complementary").length).toBe(antes + 1));
     expect(within(screen.getAllByRole("complementary").at(-1)!).getByText(/Coluna/)).toBeTruthy();
   });
+
+  it("#936: a gaveta Lições fecha pelo × e com Esc", async () => {
+    servidorProgresso(ARVORE, []);
+    render(<SalaEstudo estudoId="e1" />);
+    const botao = await screen.findByRole("button", { name: "Mostrar as lições" });
+    fireEvent.click(botao);
+    fireEvent.click(await screen.findByRole("button", { name: "Fechar as lições" }));
+    expect(screen.queryByRole("complementary", { name: "Lições" })).toBeNull();
+    fireEvent.click(botao);
+    expect(screen.getByRole("complementary", { name: "Lições" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Lições" })).toBeNull());
+  });
 });
 
 describe("#930 — a sala igual ao desenho", () => {

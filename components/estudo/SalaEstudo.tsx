@@ -226,6 +226,13 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   // A prévia (/zz-estudo) mostra tudo aberto, como antes.
   const [chatAberto, setChatAberto] = useState(!!inicial);
   const [arvoreMovel, setArvoreMovel] = useState(false);
+  // #936: a gaveta "Lições" do celular também fecha com Esc (e pelo × no topo dela)
+  useEffect(() => {
+    if (!arvoreMovel) return;
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setArvoreMovel(false); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [arvoreMovel]);
   const [compartilhar, setCompartilhar] = useState(false);
   const [novoModulo, setNovoModulo] = useState(false);
   const [tcc, setTcc] = useState<string | null>(null);
@@ -405,7 +412,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
           style={{ background: sel ? "rgba(255,211,107,.12)" : chegou ? "rgba(255,211,107,.08)" : undefined, outline: chegou ? `1px dashed ${C.ambar}` : undefined, color: sel ? C.tinta : C.suave }}
         >
           <Ic className="h-3.5 w-3.5 shrink-0" style={{ color: sel ? C.ambar : C.traco }} />
-          <span className="truncate text-[12.5px]" title={a.nome}>{nomeDeExibicao(a.nome)}</span>
+          <span className="truncate text-[12.5px]">{nomeDeExibicao(a.nome)}</span>
           {chegou ? <span className="ml-auto shrink-0 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>{a.autorNome ?? "outra pessoa"} · agora</span>
             : deOutro ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>{a.autorNome}</span>
             : a.origem === "voce" ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>você</span> : null}
@@ -580,7 +587,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
         <div className="order-last flex w-full min-w-0 items-center gap-3 md:order-none md:w-auto md:flex-1">
         <h1 className="min-w-0 flex-1 text-[17px] font-semibold tracking-[-0.01em] md:flex-initial md:text-[18px]">
           {/* título longo: 1 linha com "…"; tocar (ou clicar) mostra inteiro (#896 item 09) */}
-          <button type="button" onClick={() => setTituloInteiro((v) => !v)} aria-expanded={tituloInteiro} title={estudo.titulo}
+          <button type="button" onClick={() => setTituloInteiro((v) => !v)} aria-expanded={tituloInteiro}
             className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-1"}`}>{estudo.titulo}</button>
         </h1>
         {/* #926: o MEU progresso (lições que marquei como feitas), não a revisão do conteúdo */}
@@ -645,7 +652,16 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
         {colunaArvore && <aside className="hidden w-[300px] shrink-0 border-r md:block" style={{ borderColor: C.linha }}>{painelArvore}</aside>}
         {arvoreMovel && (
           <div className="fixed inset-0 z-40 md:hidden" style={{ background: "rgba(5,15,30,.6)" }} onClick={() => setArvoreMovel(false)}>
-            <aside className="h-full w-[86%] max-w-[320px] border-r" style={{ background: C.fundo, borderColor: C.linha }} onClick={(e) => e.stopPropagation()}>{painelArvore}</aside>
+            <aside aria-label="Lições" className="flex h-full w-[86%] max-w-[320px] flex-col border-r" style={{ background: C.fundo, borderColor: C.linha }} onClick={(e) => e.stopPropagation()}>
+              {/* #936: um × de verdade (antes só fechava tocando num arquivo ou na faixa de fora) */}
+              <div className="flex shrink-0 items-center border-b pl-4 pr-1" style={{ borderColor: C.linha }}>
+                <span className="text-[13px] font-semibold" style={{ color: C.suave }}>Lições</span>
+                <button type="button" onClick={() => setArvoreMovel(false)} aria-label="Fechar as lições" className="z-foco ml-auto grid h-11 w-11 place-items-center rounded-[3px]" style={{ color: C.suave }}>
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">{painelArvore}</div>
+            </aside>
           </div>
         )}
 
@@ -659,7 +675,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                 const Ic = ICONE[a.tipo], sel = id === ativo;
                 return (
                   <div key={id} className="flex shrink-0 items-center border-r" style={{ borderColor: C.linha, background: sel ? C.folha : undefined, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}>
-                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" title={a.nome} style={{ color: sel ? C.tinta : C.suave }}>
+                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave }}>
                       <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{nomeDeExibicao(a.nome)}
                     </button>
                     <button type="button" tabIndex={-1} aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco z-icone mr-1 grid h-6 w-6 place-items-center rounded-[2px]" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
@@ -676,7 +692,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
                   const a = p.arquivoId ? arquivos.find((x) => x.id === p.arquivoId) : undefined;
                   return (
                     <li key={i} className="leading-snug">
-                      {a && <><span style={{ fontFamily: MONO, color: C.traco }} title={a.nome}>{nomeDeExibicao(a.nome)}</span>{": "}</>}
+                      {a && <><span style={{ fontFamily: MONO, color: C.traco }}>{nomeDeExibicao(a.nome)}</span>{": "}</>}
                       <span>{p.texto}</span>
                     </li>
                   );

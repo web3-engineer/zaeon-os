@@ -25,7 +25,7 @@ import SeletorBoards from "./SeletorBoards";
 import { useFalaNoBoard } from "./useFalaNoBoard";
 import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
 import { useFecharFora } from "./fecharFora";
-import { COR, CSS_BARRA_BOARD, PREFIXO, ROTULO } from "./estiloCards";
+import { COR, CSS_BARRA_BOARD, ROTULO } from "./estiloCards";
 import ForumEstudos from "./ForumEstudos";
 
 const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
@@ -68,11 +68,14 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
   }, []);
   /** a pessoa já mexeu na câmera (arrastou, deu zoom): daí em diante a tela não reenquadra sozinha */
   const mexeu = useRef(false);
+  // #936: com o fórum na tela, a área do board (raiz) nem existe — o enquadrar saía cedo e, ao trocar para o board, a
+  // câmera ficava no padrão (85%, cards cortados). Os efeitos rodam de novo quando o board aparece.
+  const boardNaTela = !(B.forum && visao === "forum");
   useEffect(() => {   // ao abrir um board: enquadra os cards
     if (!board || centrou.current === board.id || !raiz.current) return;
     centrou.current = board.id; mexeu.current = false;
     enquadrar(board.cards);
-  }, [board, enquadrar]);
+  }, [board, enquadrar, boardNaTela]);
   // #926 PR 2: no celular o board abria com o card cortado na borda esquerda — a área ainda estava abrindo (estreita)
   // quando a câmera foi calculada. Enquanto a pessoa não mexe, a câmera acompanha o tamanho final da área.
   const cardsAgora = useRef(board?.cards); cardsAgora.current = board?.cards;
@@ -88,7 +91,7 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [enquadrar, board?.id]);
+  }, [enquadrar, board?.id, boardNaTela]);
   const paraBoard = useCallback((cx: number, cy: number) => { const r = raiz.current!.getBoundingClientRect(); return { x: (cx - r.left - cam.x) / cam.z, y: (cy - r.top - cam.y) / cam.z }; }, [cam]);
 
   // as alturas medidas (pro leque das ramificações e pras linhas)
@@ -273,8 +276,6 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
-  // o número do carimbo sai de TODOS os cards (até o que está esperando o "Desfazer"): apagar não renumera (#901 item 01)
-  const numeros = numerosDosCards(board?.cards ?? []);
   // #926 PR 2: UM botão âmbar na tela, no tema ATIVO: o estudo (ou a pergunta solta) do card selecionado; sem seleção,
   // o estudo principal. Antes cada passo tinha o seu "Resposta certeira" âmbar (27 na tela num board cheio).
   const ativo = temaAtivo(cards, focado);
@@ -323,10 +324,9 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
         {cards.map((c) => {
           const pos = posDe(c), n = nivel.get(c.id) ?? 0, esp = c.tipo === "especulacao", ed = editando === c.id;
           const prof = c.tipo === "estudo" ? profundidade(cards, c.id) : null;
-          const codigo = `${PREFIXO[c.tipo]}-${String(numeros.get(c.id) ?? 0).padStart(2, "0")}`;
           return (
             <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
-              data-card={c.id} role="group" aria-roledescription="card" tabIndex={leitor || ed ? undefined : 0} aria-label={`${ROTULO[c.tipo].toLowerCase()} ${codigo}${c.titulo ? `: ${c.titulo}` : ""}`}
+              data-card={c.id} role="group" aria-roledescription="card" tabIndex={leitor || ed ? undefined : 0} aria-label={`${ROTULO[c.tipo].toLowerCase()}${c.titulo ? `: ${c.titulo}` : ""}`}
               aria-describedby={leitor || ed ? undefined : "board-dica-teclado"} onFocus={() => setFocado(c.id)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocado((f) => (f === c.id ? null : f)); }} onKeyDown={(e) => teclaCard(e, c)} onPointerDown={(e) => { e.stopPropagation(); setFocado(c.id); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
               style={{
                 left: pos.x, top: pos.y, width: c.w, zIndex: arrastando?.id === c.id ? 60 : ed ? 55 : focado === c.id ? 50 : 10 + n,
@@ -339,7 +339,8 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
               }}>
                 {/* o carimbo (arrasta por aqui) */}
                 <div className={`mb-2.5 flex items-center gap-2 font-mono text-[12px] tracking-[0.1em] ${leitor ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ color: COR[c.tipo] }} onPointerDown={(e) => { if (!ed) comecarCard(e, c); }}>
-                  <span>{ROTULO[c.tipo]} · {codigo}</span>
+                  {/* #936: sem o código (E-01, C-01…) no carimbo, como no fórum (#926 PR 2): só o tipo */}
+                  <span>{ROTULO[c.tipo]}</span>
                   <span className="h-px flex-1" style={{ background: `${COR[c.tipo]}55` }} />
                   {!leitor && !ed && <button type="button" aria-label="Editar card" title="Editar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => setEditando(c.id)}><Pencil size={13} aria-hidden="true" /></button>}
                   {!leitor && <button type="button" aria-label="Apagar card" title="Apagar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => apagar(c)}><Trash2 size={13} aria-hidden="true" /></button>}

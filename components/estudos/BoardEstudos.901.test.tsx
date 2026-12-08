@@ -18,16 +18,13 @@ const criarNoBoard = (nome: string) => { fireEvent.click(screen.getByRole("butto
 const nota = (id: string, extra: Record<string, unknown> = {}) => ({ id, tipo: "nota", x: 100, y: 200, w: 260, titulo: `Nota ${id}`, ...extra });
 
 describe("01. número do card fixo", () => {
-  it("conta por tipo e não renumera quando outro card é apagado", () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  // #936: o número continua gravado (num), mas o carimbo mostra só o tipo — o código (E-01, N-02) não aparece mais
+  it("o carimbo mostra só o tipo, sem o código", () => {
     mocks.cards = [{ id: "e1", tipo: "estudo", x: 0, y: 0, w: 380, titulo: "Estudo", num: 1 }, nota("a", { num: 1 }), nota("b", { num: 2 })];
     render(<BoardEstudos />);
-    expect(screen.getByText("ESTUDO · E-01")).toBeTruthy();
-    expect(screen.getByText("NOTA · N-02")).toBeTruthy();
-    // apaga a N-01: a outra continua N-02
-    fireEvent.click(screen.getAllByRole("button", { name: "Apagar card" })[1]!);
-    expect(screen.queryByText("NOTA · N-01")).toBeNull();
-    expect(screen.getByText("NOTA · N-02")).toBeTruthy();
+    expect(screen.getByText("ESTUDO")).toBeTruthy();
+    expect(screen.getAllByText("NOTA")).toHaveLength(2);
+    expect(screen.queryByText(/[ENCP]-\d\d/)).toBeNull();
   });
   it("o card novo já sai com o próximo número do tipo", () => {
     mocks.cards = [nota("a", { num: 3 })];
@@ -108,7 +105,7 @@ describe("07. mover card pelo teclado", () => {
   it("setas movem 20; com Shift, 100; Enter abre a edição", () => {
     mocks.cards = [nota("a", { num: 1 })];
     render(<BoardEstudos />);
-    const c = screen.getByRole("group", { name: "nota N-01: Nota a" });
+    const c = screen.getByRole("group", { name: "nota: Nota a" });
     fireEvent.keyDown(c, { key: "ArrowRight" });
     expect(mocks.mudar).toHaveBeenLastCalledWith([expect.objectContaining({ id: "a", x: 120, y: 200 })]);
     fireEvent.keyDown(c, { key: "ArrowDown", shiftKey: true });
@@ -120,7 +117,7 @@ describe("07. mover card pelo teclado", () => {
     mocks.papel = "leitor";
     mocks.cards = [nota("a", { num: 1 })];
     render(<BoardEstudos />);
-    const c = screen.getByRole("group", { name: "nota N-01: Nota a" });
+    const c = screen.getByRole("group", { name: "nota: Nota a" });
     expect(c.getAttribute("tabindex")).toBeNull();
     fireEvent.keyDown(c, { key: "ArrowRight" });
     expect(mocks.mudar).not.toHaveBeenCalled();

@@ -63,6 +63,12 @@ describe("GET /api/mensagens", () => {
     vi.stubEnv("MENSAGENS", "1"); state.user = null;
     expect((await get()).status).toBe(401);
   });
+  it("#936: flag desligada, ?resumo=1 → 200 { ligado: false } (sem erro vermelho no console do Laboratório)", async () => {
+    vi.stubEnv("MENSAGENS", "0");
+    const r = await get("?resumo=1");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ligado: false });
+  });
   it("lista agentes + conversas que eu leio (não as alheias), com não lidas", async () => {
     const j = await (await get()).json();
     expect(j.agentes.map((a: any) => a.chave)).toEqual(["aura", "examiner"]);

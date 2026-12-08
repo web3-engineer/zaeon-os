@@ -67,7 +67,7 @@ export default function ConversaDoBoard({ fala, euId, lugar = "board" }: { fala:
   return (<>
     {!expandida && (
       <button type="button" onClick={() => setExpandida(true)} {...naoVaza} aria-label={`Abrir a conversa do board${fala.falas.length ? ` (${fala.falas.length})` : ""}`}
-        className={`absolute bottom-3 left-3 z-[92] flex h-10 items-center gap-1.5 rounded-full border border-cyan-300/50 bg-[#03182d]/95 px-3.5 text-[12.5px] text-sky-50 shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${k.botao}`}>
+        className={`absolute bottom-3 left-3 z-[92] flex h-10 items-center gap-1.5 rounded-full border border-cyan-300/50 bg-[#03182d] px-3.5 text-[12.5px] text-sky-50 shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${k.botao}`}>
         <MessageCircle size={15} aria-hidden /> Conversa{fala.falas.length ? <span className="text-sky-200/70">{fala.falas.length}</span> : null}
       </button>
     )}
@@ -77,7 +77,7 @@ export default function ConversaDoBoard({ fala, euId, lugar = "board" }: { fala:
       {...naoVaza}
     >
       {aberta && (
-        <div className="max-h-[42vh] overflow-y-auto rounded-xl border border-sky-300/30 bg-[#03182d]/95 p-2 text-[13px] text-sky-50 shadow-xl">
+        <div className="custom-scrollbar max-h-[42vh] overflow-y-auto rounded-xl border border-sky-300/30 bg-[#03182d] p-2 text-[13px] text-sky-50 shadow-xl">
           <div className="mb-1 flex items-center">
             <span className="px-1 text-[12px] font-semibold text-sky-200/90">Conversa do board</span>
             <button type="button" onClick={() => setAberta(false)} aria-label="Fechar a conversa" className="ml-auto rounded p-1 text-sky-200/80 hover:bg-sky-300/10"><X size={14} /></button>
@@ -104,7 +104,7 @@ export default function ConversaDoBoard({ fala, euId, lugar = "board" }: { fala:
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5 rounded-2xl border border-sky-300/35 bg-[#03182d]/95 p-1.5 text-sky-100 shadow-lg">
+      <div className="flex flex-col gap-1.5 rounded-2xl border border-sky-300/35 bg-[#03182d] p-1.5 text-sky-100 shadow-lg">
         <div className="flex items-center gap-1.5">
         {expandida && <button type="button" onClick={() => setExpandida(false)} aria-label="Recolher a conversa" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sky-200/80 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${k.fechar}`}><X size={15} aria-hidden /></button>}
         <button type="button" onClick={() => setAberta((a) => !a)} aria-pressed={aberta} aria-label={aberta ? "Esconder a conversa" : "Ver a conversa"} className={`${botao} border-sky-300/35`}>
