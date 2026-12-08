@@ -41,12 +41,15 @@ describe("#938 · celular: a aba escolhe a lista — nunca as duas", () => {
     expect(ramosAbertos({ ...cel, activeTab: "escritorio" })).toMatchObject({ aura: false, sala: true });
     expect(ramosAbertos({ ...cel, activeTab: "profile" })).toMatchObject({ aura: false, sala: true });
   });
-  it("em nenhuma combinação as duas abrem juntas", () => {
+  it("aba Pesquisa: só a lista da Pesquisa, mesmo com a flag dos estudos ligada", () => {
+    expect(ramosAbertos({ ...cel, activeTab: "pesquisa", estudoArtefato: true })).toEqual({ aura: false, sala: false, pesquisa: true });
+  });
+  it("em nenhuma combinação duas abrem juntas", () => {
     for (const activeTab of ["sala-de-estudos", "escritorio", "profile", "pesquisa"])
       for (const abaEstudos of ["meus-estudos", "feed", "community", "outra"])
         for (const telaChat of [true, false]) {
           const r = ramosAbertos({ ...cel, activeTab, abaEstudos, telaChat });
-          expect(r.aura && r.sala).toBe(false);
+          expect([r.aura, r.sala, r.pesquisa].filter(Boolean).length).toBeLessThanOrEqual(1);
         }
   });
 });
@@ -58,6 +61,11 @@ describe("#938 · altura da lista aberta", () => {
   it("nunca menos que o mínimo (no 1366×657 sobravam ~40 px → 2 linhas, ou nenhuma conversa)", () => {
     expect(alturaDoRamo(38, false)).toBe(RAMO_MINIMO.computador);
     expect(alturaDoRamo(-50, false)).toBe(RAMO_MINIMO.computador);
+  });
+  it("os mínimos combinados no card: 160 px no computador, 300 px no celular", () => {
+    expect(RAMO_MINIMO).toEqual({ computador: 160, celular: 300 });
+    expect(alturaDoRamo(0, false)).toBe(160);
+    expect(alturaDoRamo(0, true)).toBe(300);
   });
   it("no celular o mínimo é maior (a lista é o motivo de abrir o Menu)", () => {
     expect(alturaDoRamo(153, true)).toBe(RAMO_MINIMO.celular);

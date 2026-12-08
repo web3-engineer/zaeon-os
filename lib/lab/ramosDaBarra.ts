@@ -48,8 +48,9 @@ export function ramosAbertos(e: EstadoDosRamos): { aura: boolean; sala: boolean;
   const salaPode = e.sidebarAberta && (e.estudoArtefato === true || (e.activeTab === "sala-de-estudos" && e.abaEstudos === "feed"));
   const pesquisaPode = e.sidebarAberta && e.activeTab === "pesquisa";
   if (e.celular) {
+    // uma lista por vez: na aba Pesquisa, a lista da Pesquisa (a dos estudos fecha, mesmo com a flag do estudo)
     const aura = auraPode && e.abaEstudos === "meus-estudos";
-    return { aura, sala: salaPode && !aura, pesquisa: pesquisaPode };
+    return { aura, sala: salaPode && !aura && !pesquisaPode, pesquisa: pesquisaPode };
   }
   return {
     aura: auraPode && e.emFoco === "aura",

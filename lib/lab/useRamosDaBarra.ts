@@ -52,10 +52,12 @@ export function useAlturaDoRamo(container: RefObject<HTMLElement>, celular: bool
       if (el.style.getPropertyValue("--ramo-max") !== px) el.style.setProperty("--ramo-max", px);
     };
     medir();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(medir);
-    ro.observe(el);
-    Array.from(el.children).forEach((c) => ro.observe(c));
-    return () => ro.disconnect();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(medir);
+    const observarTudo = () => { if (!ro) return; ro.disconnect(); ro.observe(el); Array.from(el.children).forEach((c) => ro.observe(c)); };
+    observarTudo();
+    // um item que aparece DEPOIS (ex.: o botão das Mensagens, quando o resumo chega) também conta: mede de novo
+    const mo = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => { observarTudo(); medir(); });
+    mo?.observe(el, { childList: true });
+    return () => { ro?.disconnect(); mo?.disconnect(); };
   }, [container, celular, naTela]);
 }

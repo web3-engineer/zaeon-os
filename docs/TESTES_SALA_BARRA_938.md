@@ -32,6 +32,13 @@ da barra **encolherem** para caber em tela baixa, e aí um grupo ficava por cima
 
 Suíte inteira (Windows, 08/12): 1004 arquivos passaram, 26 falharam, 3 pulados (testes: 9762 / 68 / 129). As 26 são as falhas conhecidas do Windows (caminho de arquivo e quebra de linha), as mesmas de antes — nenhuma da barra, da Sala ou dos Estudos. `tsc` limpo.
 
+## Revisão do PR (Sourcery)
+
+- Celular, aba Pesquisa: só a lista da Pesquisa (antes, com a flag dos estudos ligada, abriam a da Pesquisa e a dos estudos juntas)
+- A altura da lista é medida de novo quando aparece um item depois (ex.: o botão das Mensagens)
+- "Continuar": o título em 2 linhas e o passo embaixo valem até 767 px (o mesmo limite de celular do app; antes era 639 px)
+- Testes mais firmes: os mínimos 160/300 px escritos no teste; a lista já aberta não conta como espaço fixo; item novo faz medir de novo
+
 ## Teste em produção (depois do deploy)
 Conta de teste, em 1440×900, 1366×657 e 375×812.
 

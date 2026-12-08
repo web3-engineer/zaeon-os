@@ -87,15 +87,50 @@ describe("#938 · useAlturaDoRamo", () => {
     const proto = HTMLElement.prototype;
     const alto = Object.getOwnPropertyDescriptor(proto, "clientHeight");
     Object.defineProperty(proto, "clientHeight", { configurable: true, get() { return this.dataset?.testid === "barra" ? 559 : 0; } });
-    // conteúdo: Aura no topo (0), Escritório termina em 276 → 276 px de conteúdo, nenhum px de lista
+    // conteúdo: Aura no topo (0), Escritório termina em 376 → 376 px, dos quais 100 são da lista JÁ aberta
+    // (ela não conta como "fixo": o fixo é 276)
     const rect = vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const bottom = this.textContent === "Escritório" ? 276 : 0;
-      return { top: 0, bottom, height: 0, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      const bottom = this.textContent === "Escritório" ? 376 : 0;
+      const height = this.hasAttribute?.("data-ramo") ? 100 : 0;
+      return { top: 0, bottom, height, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     });
     try {
       const { getByTestId } = render(<Barra celular={false} />);
-      // 559 − 276 − 12 (o vão) = 271
+      // 559 − (376 − 100) − 12 (o vão) = 271
       expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe("271px");
+    } finally {
+      rect.mockRestore();
+      if (alto) Object.defineProperty(proto, "clientHeight", alto);
+    }
+  });
+
+  it("um item que aparece depois (o botão das Mensagens) faz medir de novo", async () => {
+    function BarraComExtra({ extra }: { extra: boolean }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useAlturaDoRamo(ref, false);
+      return (
+        <div ref={ref} data-testid="barra">
+          <button>Aura</button>
+          <div data-ramo="">lista</div>
+          <button>Escritório</button>
+          {extra && <button>Mensagens</button>}
+        </div>
+      );
+    }
+    const proto = HTMLElement.prototype;
+    const alto = Object.getOwnPropertyDescriptor(proto, "clientHeight");
+    Object.defineProperty(proto, "clientHeight", { configurable: true, get() { return this.dataset?.testid === "barra" ? 559 : 0; } });
+    const rect = vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const bottom = this.textContent === "Escritório" ? 276 : this.textContent === "Mensagens" ? 326 : 0;
+      return { top: 0, bottom, height: 0, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      const { getByTestId, rerender } = render(<BarraComExtra extra={false} />);
+      expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe("271px");
+      rerender(<BarraComExtra extra />);
+      await act(async () => { await Promise.resolve(); });
+      // 559 − 326 − 12 = 221: a lista encolhe para o botão novo caber
+      expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe("221px");
     } finally {
       rect.mockRestore();
       if (alto) Object.defineProperty(proto, "clientHeight", alto);
