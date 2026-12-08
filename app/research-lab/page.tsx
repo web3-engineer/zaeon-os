@@ -2923,7 +2923,7 @@ export default function HomeworkPage({
             {/* Só o módulo ATUAL abre os submódulos (conversas); os outros ficam fechadinhos. */}
             {/* #936: no celular, com a aba Estudos na tela, as conversas da Aura ficam fechadas — antes as duas listas abriam
                 e os estudos ficavam lá embaixo, depois de todas as conversas */}
-            <Ramo aberto={(celular ? abaEstudos !== "feed" : estudosChatAtivo) && sidebarAberta && activeTab === "sala-de-estudos" && agente.tela === "chat"}>
+            <Ramo aberto={(celular ? abaEstudos === "meus-estudos" : estudosChatAtivo) && sidebarAberta && activeTab === "sala-de-estudos" && agente.tela === "chat"}>
               {activeTab === "sala-de-estudos"
                 ? <div ref={setSlotConversas} className={RAMO_ATIVO} />
                 : <div className={RAMO}><ConversasDaSala sala="estudos" onEntrar={() => setActiveTab("sala-de-estudos")} /></div>}

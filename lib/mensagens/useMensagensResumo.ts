@@ -22,7 +22,7 @@ export function useMensagensResumo(): ResumoMensagens {
     let vivo = true;
     const perguntar = async () => {
       if (desligada.current) return;
-      const r = await fetch("/api/mensagens?resumo=1").catch(() => null);
+      const r = await fetch("/api/mensagens?resumo=2").catch(() => null);
       if (!vivo || !r) return;
       if (r.status === 404) { desligada.current = true; setEstado({ ligado: false, naoLidas: 0, pronto: true }); return; }
       if (!r.ok) return;   // 401/500: mantém o que tinha

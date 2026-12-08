@@ -63,11 +63,15 @@ describe("GET /api/mensagens", () => {
     vi.stubEnv("MENSAGENS", "1"); state.user = null;
     expect((await get()).status).toBe(401);
   });
-  it("#936: flag desligada, ?resumo=1 → 200 { ligado: false } (sem erro vermelho no console do Laboratório)", async () => {
+  it("#936: flag desligada, ?resumo=2 → 200 { ligado: false } (sem erro vermelho no console do Laboratório)", async () => {
     vi.stubEnv("MENSAGENS", "0");
-    const r = await get("?resumo=1");
+    const r = await get("?resumo=2");
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ ligado: false });
+  });
+  it("#936: flag desligada, ?resumo=1 (bundle de antes do deploy) continua 404 — aquele cliente leria 200 como ligada", async () => {
+    vi.stubEnv("MENSAGENS", "0");
+    expect((await get("?resumo=1")).status).toBe(404);
   });
   it("lista agentes + conversas que eu leio (não as alheias), com não lidas", async () => {
     const j = await (await get()).json();
@@ -79,8 +83,8 @@ describe("GET /api/mensagens", () => {
     state.leituras.push({ canalId: "p1", userId: A, lidoAte: t("2026-11-28T10:00:30Z") });
     expect((await (await get()).json()).conversas[0].naoLidas).toBe(1);
   });
-  it("?resumo=1 → só o total de não lidas, sem buscar a última mensagem de cada conversa", async () => {
-    expect(await (await get("?resumo=1")).json()).toEqual({ naoLidas: 2 });
+  it("?resumo=2 → só o total de não lidas, sem buscar a última mensagem de cada conversa", async () => {
+    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 2 });
     expect(state.findFirsts).toBe(0);
   });
   it("primeira vez nas Mensagens (nenhum cursor): o histórico antigo NÃO vira não lido — os cursores nascem agora", async () => {
@@ -88,7 +92,7 @@ describe("GET /api/mensagens", () => {
     const j = await (await get()).json();
     expect(j.conversas[0].naoLidas).toBe(0);
     expect(state.leituras.map((l) => [l.canalId, l.userId])).toEqual([["p1", A]]);
-    expect(await (await get("?resumo=1")).json()).toEqual({ naoLidas: 0 });
+    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 0 });
   });
   it("conversa de agente duplicada (corrida entre abas): a escondida não conta no selo", async () => {
     state.canais.push(
@@ -96,7 +100,7 @@ describe("GET /api/mensagens", () => {
       { id: "ag2", ownerId: A, titulo: "Aura", acesso: "privado", membros: [], agentes: ["aura"], dmCom: null, dmAgente: "aura", createdAt: t("2026-11-02T00:00:00Z"), updatedAt: t("2026-11-02T00:00:00Z") },
     );
     state.msgs.push({ canalId: "ag2", autorTipo: "agente", autorId: "aura", texto: "oi", createdAt: t("2026-11-28T12:00:00Z") });
-    expect(await (await get("?resumo=1")).json()).toEqual({ naoLidas: 2 });
+    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 2 });
   });
 });
 

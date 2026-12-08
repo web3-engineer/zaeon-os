@@ -196,12 +196,19 @@ describe("#936 · acabamento do fórum e do board", () => {
     m.cards = [estudo("e1"), passo("p1", "e1")];
     m.boardFixo = { id: "b1", titulo: "Meus estudos", cards: m.cards, papel: "dono", rev: 1, donoId: "eu" };
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1200, bottom: 700, width: 1200, height: 700, toJSON: () => ({}) } as DOMRect);
+    // A referência: o mesmo board aberto direto como board (já enquadra hoje).
+    m.forum = false;
+    const direto = render(<BoardEstudos />);
+    const esperado = (direto.container.querySelector("[data-board-raiz] > div.origin-top-left") as HTMLElement).style.transform;
+    direto.unmount();
+    expect(esperado).not.toBe("translate(0px, 0px) scale(0.85)");
+    m.forum = true;
     const { container } = render(<BoardEstudos />);
     expect(container.querySelector("[data-forum]")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Ver como board/ }));
     const mundo = container.querySelector("[data-board-raiz] > div.origin-top-left") as HTMLElement;
     expect(mundo).toBeTruthy();
-    expect(mundo.style.transform).not.toBe("translate(0px, 0px) scale(0.85)");
+    expect(mundo.style.transform).toBe(esperado);
   });
 
   it("no board, o carimbo mostra só o tipo — sem E-01/P-01", () => {
@@ -217,7 +224,8 @@ describe("#936 · acabamento do fórum e do board", () => {
     const botao = screen.getByRole("button", { name: /Abrir a conversa do board/ });
     const faixa = botao.parentElement!;
     expect(faixa.parentElement).toBe(container.querySelector("[data-forum]"));
-    expect(faixa.className).toContain("shrink-0");
-    expect(faixa.className).toContain("bg-[#03182d]");
+    // A faixa reserva altura própria (h-16) e é a referência (relative) da Conversa, que é absolute dentro dela.
+    expect(faixa.className.split(" ")).toEqual(expect.arrayContaining(["relative", "h-16", "shrink-0", "bg-[#03182d]"]));
+    expect(faixa.className).not.toMatch(/(^|s)(absolute|fixed)(s|$)/);
   });
 });

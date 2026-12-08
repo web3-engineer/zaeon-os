@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Mensagens (P1): o selo da sidebar e o "a flag está ligada?" vêm do mesmo GET /api/mensagens?resumo=1. */
+/** Mensagens (P1): o selo da sidebar e o "a flag está ligada?" vêm do mesmo GET /api/mensagens?resumo=2. */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, waitFor, cleanup } from "@testing-library/react";
 import { useMensagensResumo, abaMensagensBarrada } from "./useMensagensResumo";
@@ -32,7 +32,7 @@ describe("useMensagensResumo", () => {
     vi.stubGlobal("fetch", f);
     const h = renderHook(() => useMensagensResumo());
     await waitFor(() => expect(h.result.current).toEqual({ ligado: true, naoLidas: 3, pronto: true }));
-    expect(String((f.mock.calls[0] as unknown[])[0])).toBe("/api/mensagens?resumo=1");
+    expect(String((f.mock.calls[0] as unknown[])[0])).toBe("/api/mensagens?resumo=2");
     n = 5;
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(h.result.current.naoLidas).toBe(5));

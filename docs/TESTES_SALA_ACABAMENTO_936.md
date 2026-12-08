@@ -31,7 +31,7 @@ acabamento na Sala de Estudos. Antes de corrigir, conferi em produção os 3 ite
 ### Geral
 11. **Barras de rolagem na cor da Zaeon.** `custom-scrollbar` e `no-scrollbar` eram usadas no Laboratório (115 lugares), mas só a página do Escritório definia as duas. No Laboratório saía a barra cinza do Windows, com setas. Agora a página do Laboratório define as duas (fina e ciano; escondida onde é `no-scrollbar`), e o fórum e a conversa do board usam a fina.
 12. **Sem a dica `title` do navegador** nos cards da lista, no banner, no título do estudo, nas abas dos arquivos, no "Em grupo" e no documento aberto.
-13. **Sem o 404 vermelho no console:** era o `GET /api/mensagens?resumo=1`, que responde 404 quando as Mensagens estão desligadas (é assim que a sidebar sabe se mostra a aba). Agora responde 200 `{ ligado: false }`. O cliente entende os dois (um servidor antigo ainda pode mandar 404). O resto das rotas das Mensagens continua 404 com a flag desligada.
+13. **Sem o 404 vermelho no console:** era o `GET /api/mensagens?resumo=1`, que responde 404 quando as Mensagens estão desligadas (é assim que a sidebar sabe se mostra a aba). O cliente novo pergunta `?resumo=2`, que responde 200 `{ ligado: false }`. O `?resumo=1` continua 404: uma aba aberta antes do deploy leria qualquer 200 como “ligada”. O cliente entende os dois (um servidor antigo ainda pode mandar 404). O resto das rotas das Mensagens continua 404 com a flag desligada.
 
 ### Fora do card
 - Nomes diferentes no celular ("Estudos", "Cyberespaço"): é de propósito, igual à barra de baixo (#845).
@@ -40,11 +40,11 @@ acabamento na Sala de Estudos. Antes de corrigir, conferi em produção os 3 ite
 ## Para o Martinez (`@web3-engineer`)
 - **Sidebar do laboratório** (`app/research-lab/page.tsx`):
   - o `Ramo` e o `RAMO_ATIVO` ganharam `min-h-0` (o ramo encolhe), e os blocos da Aura, da Sala e da Pesquisa também;
-  - no celular, o ramo da Aura fica fechado na aba Estudos (`abaEstudos !== "feed"`);
+  - no celular, o ramo da Aura fica fechado na aba Estudos (abre só em `abaEstudos === "meus-estudos"`; fechado em Estudos e no Marketplace);
   - o `<style>` com `custom-scrollbar` e `no-scrollbar` (`BARRAS_DE_ROLAGEM`) fica na própria página, sem mexer no `globals.css`. Se preferir no `globals.css`, é só mover.
 - **Board** (#925): os efeitos do enquadrar rodam de novo quando o board aparece (`boardNaTela`); o carimbo sem o código (o `num` continua gravado; a numeração do #901 não mudou).
 - **Fórum:** a `ConversaDoBoard` dentro de uma faixa no pé abaixo de 1360 px; fundo sólido na conversa.
-- **Mensagens:** `GET /api/mensagens?resumo=1` com a flag desligada responde 200 `{ ligado: false }` (antes 404).
+- **Mensagens:** o cliente pergunta `GET /api/mensagens?resumo=2`, que com a flag desligada responde 200 `{ ligado: false }`; o `?resumo=1` dos bundles antigos continua 404.
 - Sem schema, sem cota, sem rota nova.
 
 ## Testes automáticos
@@ -52,7 +52,7 @@ acabamento na Sala de Estudos. Antes de corrigir, conferi em produção os 3 ite
 - `components/estudo/SalaEstudo.test.tsx`: a gaveta "Lições" fecha pelo × e com Esc.
 - `components/estudos/ForumBoard.926.test.tsx`: abrindo no fórum e trocando para o board, a câmera enquadra. Esse teste **falha sem a correção**: conferi voltando os efeitos ao que eram. O teste também passou a usar o mesmo objeto de board a cada render, como no app; com um objeto novo a cada render, os efeitos rodavam de novo e escondiam o defeito. Testa também o carimbo sem código e a "Conversa" numa faixa no pé.
 - `components/estudos/BoardEstudos.901.test.tsx`: o carimbo mostra só o tipo; os testes do teclado usam o nome novo do card ("nota: Nota a").
-- `app/api/mensagens/route.test.ts` e `lib/mensagens/useMensagensResumo.test.tsx`: `?resumo=1` desligado responde 200 `{ ligado: false }`, e o hook entende como desligado e não pergunta de novo.
+- `app/api/mensagens/route.test.ts` e `lib/mensagens/useMensagensResumo.test.tsx`: `?resumo=2` desligado responde 200 `{ ligado: false }`, `?resumo=1` continua 404, e o hook entende como desligado e não pergunta de novo.
 - `npx tsc --noEmit` limpo.
 - **Suíte inteira (`npx vitest run`, no Windows, 08/12):**
   - 999 arquivos passam, 28 falham e 3 são pulados. Em testes: 9.731 passam, 71 falham e 129 são pulados.
@@ -78,7 +78,7 @@ Conta de teste, em 1440×900, 1366×657 e 375×812.
 | 11 | Celular: aba Estudos → Menu | os estudos logo embaixo de "Estudos", sem as conversas da Aura em cima |
 | 12 | Sidebar, fórum e conversa | barra de rolagem fina e ciano, sem a cinza com setas |
 | 13 | Passar o mouse nos cards da lista e no banner | sem a caixinha de dica do navegador |
-| 14 | F12 → Console, navegando entre Estudos, estudo aberto e fórum/board | sem o 404 de `/api/mensagens?resumo=1` |
+| 14 | F12 → Console, navegando entre Estudos, estudo aberto e fórum/board | sem o 404 de `/api/mensagens?resumo=…` |
 
 ## Resultado dos testes
 _(preencher depois do deploy)_
