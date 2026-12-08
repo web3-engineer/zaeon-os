@@ -8,6 +8,7 @@
  */
 import { prisma } from "@/src/lib/prisma";
 import type { HarnessOutput } from "@/lib/agent/aura-harness";
+import type { RotaDoTurno } from "@/lib/agent/router";
 
 export type ChatTurnStatus = "queued" | "running" | "done" | "error";
 export const CHAT_SURFACES = ["estudos", "pesquisa"] as const;
@@ -48,10 +49,11 @@ export async function savePartial(turnId: string, partial: string): Promise<void
   await prisma.chatTurn.update({ where: { id: turnId }, data: { partial } });
 }
 
-export async function saveDone(turnId: string, answer: HarnessOutput, partial: string): Promise<void> {
+export async function saveDone(turnId: string, answer: HarnessOutput, partial: string, rota?: RotaDoTurno | null): Promise<void> {
   await prisma.chatTurn.update({
     where: { id: turnId },
-    data: { status: "done", answer: answer as any, partial, error: null },
+    // `rota` (como o turno foi roteado) só quando existe: a revisão noturna do roteamento lê daqui
+    data: { status: "done", answer: answer as any, partial, error: null, ...(rota ? { rota: rota as any } : {}) },
   });
 }
 

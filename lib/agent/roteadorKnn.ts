@@ -7,13 +7,23 @@
  * Modos (ROTEADOR_KNN): "off" (padrão) · "sombra" (decide pelo modelo e só REGISTRA se o kNN concordaria — pra
  * medir em prod antes de virar) · "on" (o kNN decide quando confiante).
  */
-import type { IntentId } from "@/lib/agent/contracts";
+import { isIntentId, type IntentId } from "@/lib/agent/contracts";
+import aprendidosJson from "./roteadorKnn.aprendidos.json";
 
 /** os exemplos de cada intenção (PT-BR, do jeito que o aluno escreve) — mudou a lista, o índice se refaz sozinho */
-export const EXEMPLOS: Readonly<Record<IntentId, readonly string[]>> = {
+const EXEMPLOS_ESCRITOS: Readonly<Record<IntentId, readonly string[]>> = {
   conversa: [
     "oi", "olá, tudo bem?", "bom dia aura", "boa noite", "obrigado!", "valeu pela ajuda", "kkkk", "tchau, até amanhã",
     "você é muito legal", "tô cansado hoje", "e aí, beleza?", "obrigada, ajudou muito",
+  ],
+  // 07/12 · pergunta sobre o que a PRÓPRIA Aura faz. Sem esta classe o kNN mandava "e buscar na internet?" pro vizinho
+  // "busca papers recentes…" (pesquisar_fontes). A frase com tema ("busca na internet SOBRE X") continua sendo tarefa.
+  sobre_a_aura: [
+    "você consegue ler documentos?", "você busca na internet?", "você tem acesso à internet?", "consegue ler pdf?",
+    "você consegue ver imagens?", "dá pra mandar arquivo aqui?", "você abre links?", "o que você consegue fazer?",
+    "quais são as suas funções?", "você lembra das nossas conversas anteriores?", "você consegue gerar imagens?",
+    "você lê planilha do excel?", "dá pra assistir vídeo do youtube com você?", "você faz mapa mental?",
+    "você consegue ler documentos e buscar na internet?", "como eu uso você?",
   ],
   duvida_rapida: [
     "qual a capital da austrália?", "quanto é 15% de 240?", "quem escreveu dom casmurro?", "em que ano foi a revolução francesa?",
@@ -61,6 +71,28 @@ export const EXEMPLOS: Readonly<Record<IntentId, readonly string[]>> = {
     "preciso de um estudo sobre a reforma tributária", "pedir estudo sobre machine learning para iniciantes", "quero um estudo sobre o modelo de contas da solana",
   ],
 };
+
+export type ExemploAprendido = { intent: string; exemplo: string; cue?: string; origem?: string };
+
+/**
+ * Os exemplos escritos + os APRENDIDOS (lib/agent/roteadorKnn.aprendidos.json — a revisão noturna propõe, um PR aprova).
+ * Intenção desconhecida ou frase vazia é ignorada (um JSON velho não derruba o roteador); repetida não entra duas vezes.
+ */
+export function comAprendidos(
+  escritos: Readonly<Record<IntentId, readonly string[]>>, aprendidos: readonly ExemploAprendido[],
+): Readonly<Record<IntentId, readonly string[]>> {
+  const out = Object.fromEntries(Object.entries(escritos).map(([k, v]) => [k, [...v]])) as Record<IntentId, string[]>;
+  const ja = new Set(Object.values(out).flat().map((t) => t.toLowerCase().trim()));
+  for (const a of aprendidos) {
+    const t = typeof a?.exemplo === "string" ? a.exemplo.trim() : "";
+    if (!t || !isIntentId(a.intent) || ja.has(t.toLowerCase())) continue;
+    out[a.intent].push(t); ja.add(t.toLowerCase());
+  }
+  return out;
+}
+
+/** os exemplos de cada intenção — mudou a lista (inclusive um aprendido aprovado), o índice se refaz sozinho */
+export const EXEMPLOS = comAprendidos(EXEMPLOS_ESCRITOS, (aprendidosJson as { exemplos?: ExemploAprendido[] }).exemplos ?? []);
 
 export type VotoKnn = { intent: IntentId; confianca: number; margem: number; vizinhos: { intent: IntentId; sim: number }[] };
 export type IndiceKnn = { versao: string; itens: { intent: IntentId; vetor: number[] }[] };

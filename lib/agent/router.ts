@@ -17,6 +17,7 @@ import { pedeLivro } from "@/lib/livros/busca";
 import { pedeEstudo } from "@/lib/pedidos/pedidos";
 import { pedidosOn } from "@/lib/pedidos/flags";
 import { pedePecaJuridica } from "@/lib/documento/pecaJuridica";
+import { perguntaDeCapacidade, pedidoConcreto } from "@/lib/agent/perguntaDeCapacidade";
 import {
   INTENTS,
   INTENT_IDS,
@@ -29,13 +30,27 @@ import {
 } from "@/lib/agent/contracts";
 
 /** O que o turno sabe dos trabalhos já escritos na conversa (chat único; runChatTurn preenche). */
-type CtxRoteador = AgentContext & { trabalhos?: { total: number; kind?: WorkKind } };
+export type CtxRoteador = AgentContext & { trabalhos?: { total: number; kind?: WorkKind } };
 
 export type RouterResult = {
   intent: IntentId;
   mode: Mode;
   academicMode: AcademicMode;
   kind?: WorkKind;
+  /** quem decidiu (gravado no ChatTurn.rota — a revisão noturna precisa saber onde o roteamento errou) */
+  via?: "knn" | "modelo" | "heuristica";
+};
+
+/**
+ * O que fica gravado de cada turno (ChatTurn.rota): a intenção, quem decidiu e o TEXTO que o roteador viu (quando a
+ * continuação foi colada na pergunta anterior). Nunca guarda o voto inteiro: só o necessário pra revisar o roteamento.
+ */
+export type RotaDoTurno = {
+  intent: IntentId;
+  mode: Mode;
+  via?: RouterResult["via"] | "cache";
+  /** só quando difere da mensagem (lib/agent/continuacao) */
+  textoRoteado?: string;
 };
 
 // ───────────────────────────── léxico da heurística (PT) ─────────────────────────────
@@ -131,6 +146,9 @@ export function classifyHeuristic(objective: string, ctx: CtxRoteador): RouterRe
     kind,
   });
 
+  // -1) 07/12 · pergunta sobre a PRÓPRIA Aura ("você consegue ler documentos?", "e buscar na internet?"): sem coleta,
+  //     sem gráfico — o rascunho responde pelo cardápio de capacidades (lib/agent/perguntaDeCapacidade)
+  if (perguntaDeCapacidade(objective)) return decide("sobre_a_aura");
   // 0) AULA interativa (Papermorph) — "me dá uma aula sobre X": é artefato, não trabalho escrito
   if (pedeAula(t)) return decide("gerar_artefato");
   // 0.4) achar um LIVRO (PDF/link/onde ler) — antes de "fontes": "me manda o pdf do livro X" não é bibliografia
@@ -165,12 +183,10 @@ export function classifyHeuristic(objective: string, ctx: CtxRoteador): RouterRe
 
 // ───────────────────────────── caminho principal (Gemini Flash) ─────────────────────────────
 
-const SYSTEM = [
-  "Você é o ROTEADOR de intenção da Aura (assistente de estudos e pesquisa acadêmica).",
-  "Classifique o pedido do usuário em UMA intenção. Responda SOMENTE JSON válido:",
-  '{"intent":"<intenção>","kind":"<estudo|pesquisa|artigo|tcc|relatorio|aula|peca|null>"}',
-  `intenções válidas: ${INTENT_IDS.join(" | ")}.`,
+/** o que é cada intenção, do jeito que o roteador por modelo lê (a revisão noturna usa o mesmo texto) */
+export const INTENCOES_DESCRITAS: readonly string[] = [
   "- conversa: saudação / small talk, sem tarefa.",
+  "- sobre_a_aura: pergunta sobre o que a PRÓPRIA Aura consegue fazer ou como usá-la ('você consegue ler PDF?', 'você busca na internet?', 'o que você faz?') — NÃO é pedido de tarefa sobre um tema ('busca na internet sobre X' é tarefa).",
   "- duvida_rapida: pergunta objetiva e curta.",
   "- explicar_conceito: pedir explicação / entendimento de um tema — inclui 'quero aprender/entender X', 'como funciona X' e 'faz engenharia reversa de X'.",
   "- gerar_artefato: pedir artefato de estudo (mapa mental, diagrama, esquema, fluxograma, flashcards, resumo, timeline, podcast, vídeo, quiz, IMAGEM/ilustração/figura — 'faça uma imagem de X' é artefato, não explicação) — e também pedir uma AULA ('me dá uma aula sobre X', 'explica a fundo'),",
@@ -178,21 +194,52 @@ const SYSTEM = [
   "- pesquisar_fontes: pedir fontes / referências / bibliografia / papers.",
   "- revisar: pedir revisão / crítica / correção de algo do usuário.",
   "- buscar_livro: pedir um LIVRO específico — achar, link, PDF, baixar, onde ler ('me manda o pdf do livro X').",
+];
+
+const SYSTEM = [
+  "Você é o ROTEADOR de intenção da Aura (assistente de estudos e pesquisa acadêmica).",
+  "Classifique o pedido do usuário em UMA intenção. Responda SOMENTE JSON válido:",
+  '{"intent":"<intenção>","kind":"<estudo|pesquisa|artigo|tcc|relatorio|aula|peca|null>"}',
+  `intenções válidas: ${INTENT_IDS.join(" | ")}.`,
+  ...INTENCOES_DESCRITAS,
   '"kind" só quando intent="criar_trabalho"; senão null.',
 ].join("\n");
 
 /** a intenção candidata (do modelo ou do kNN) → o resultado, com as regras determinísticas mandando em cima dela */
+/**
+ * As regras DETERMINÍSTICAS que mandam mais que o palpite do kNN/modelo — ou null quando nenhuma decide. Exportada pra
+ * suíte de replay do roteamento (lib/agent/replayRoteamento) conferir no CI, sem rede, que nenhuma regra contradiz um
+ * caso confirmado.
+ */
+export function regraDeterministica(text: string, ctx: CtxRoteador): IntentId | null {
+  const nt = norm(text);
+  if (perguntaDeCapacidade(text)) return "sobre_a_aura";
+  if (pedeAula(nt)) return "gerar_artefato";
+  if (pedeLivro(text)) return "buscar_livro";
+  if (pedidosOn() && pedeEstudo(text)) return "pedir_estudo";
+  if (pedeGraficoNoTexto(text)) return "explicar_conceito";
+  if (pedeImagem(text)) return "gerar_artefato";
+  if (pedePecaJuridica(text) || pedeOutroTrabalho(nt, ctx)) return "criar_trabalho";
+  return null;
+}
+
 function resultadoDe(cand: IntentId, text: string, ctx: CtxRoteador, kindDoModelo: unknown): RouterResult {
   // Pedido explícito de aula manda mais que o palpite (que às vezes lê "aula" como trabalho escrito).
   // Gráfico de função/geometria manda mais que o palpite (que lê "gráfico" como artefato de imagem).
   const nt = norm(text);
   // P2: a intenção pedir_estudo só existe com a ferramenta ligada (o kNN/modelo podem votar nela de qualquer jeito)
   if (cand === "pedir_estudo" && !pedidosOn()) cand = "conversa";
+  // `sobre_a_aura` com tema ou objeto concreto ("pode abrir esse pdf?", "busca na internet sobre X") é TAREFA: responder
+  // pelo cardápio faria a Aura dizer "sim" sem ler o arquivo. Volta pro que a heurística diria.
+  if (cand === "sobre_a_aura" && pedidoConcreto(text)) cand = classifyHeuristic(text, ctx).intent;
   // "agora outro sobre Y" com trabalho na conversa manda mais que o palpite (que lê como conversa).
   const outro = pedeOutroTrabalho(nt, ctx);
   // #873: pedido de peça jurídica pronta manda mais que o palpite (o modelo lia "faz uma petição" como explicação)
   const peca = pedePecaJuridica(text);
-  const intent: IntentId = pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
+  // 07/12: pergunta sobre a Aura manda mais que o palpite — o kNN leu "e buscar na internet?" como pesquisar_fontes
+  // (vizinho "busca papers recentes…"), e o turno buscou 32 fontes sobre como funciona um buscador. Rede de segurança:
+  // o caminho principal agora é a classe `sobre_a_aura` no kNN + o roteamento com a pergunta anterior (continuacao).
+  const intent: IntentId = regraDeterministica(text, ctx) ?? cand;
   const kind =
     intent === "criar_trabalho"
       ? peca ? "peca" : normalizeKind(typeof kindDoModelo === "string" ? kindDoModelo : undefined) ?? workKindFrom(nt) ?? (outro ? ctx.trabalhos?.kind : undefined) ?? "artigo"
@@ -222,12 +269,14 @@ async function votoKnn(text: string): Promise<{ modo: "sombra" | "on"; voto: imp
 export async function classify(objective: string, ctx: CtxRoteador): Promise<RouterResult> {
   const fallback = classifyHeuristic(objective, ctx);
   const text = (objective || "").trim();
-  if (!text) return fallback;
+  if (!text) return { ...fallback, via: "heuristica" };
+  // pergunta sobre a Aura: a regra determinística já decide — não espera embedding (até 2,5 s) nem modelo (até 8 s)
+  if (fallback.intent === "sobre_a_aura") return { ...fallback, via: "heuristica" };
   // O ROTEADOR POR SIMILARIDADE (lib/agent/roteadorKnn): confiante → decide SEM o modelo; "sombra" → só registra.
   const knn = await votoKnn(text).catch(() => null);
   if (knn?.modo === "on" && knn.decide) {
     console.info(`[roteador-knn] on decidiu knn=${knn.voto.intent} c=${knn.voto.confianca.toFixed(2)} m=${knn.voto.margem.toFixed(2)}`);
-    return resultadoDe(knn.voto.intent, text, ctx, undefined);
+    return { ...resultadoDe(knn.voto.intent, text, ctx, undefined), via: "knn" };
   }
   try {
     // import tardio: mantém o router (e o teste da heurística) SEM carregar o Vertex/rede.
@@ -249,8 +298,8 @@ export async function classify(objective: string, ctx: CtxRoteador): Promise<Rou
       // só a CONCORDÂNCIA e as intenções (nunca o texto da pergunta) — pra medir em prod (sombra) e a fatia que ainda vai pro modelo (on)
       console.info(`[roteador-knn] ${knn.modo} ${knn.voto.intent === r.intent ? "=" : "≠"} knn=${knn.voto.intent} modelo=${r.intent} decidiria=${knn.decide ? "sim" : "nao"} c=${knn.voto.confianca.toFixed(2)} m=${knn.voto.margem.toFixed(2)}`);
     }
-    return r;
+    return { ...r, via: isIntentId(cand) ? "modelo" : "heuristica" };
   } catch {
-    return fallback; // rede/credencial/timeout → heurística (nunca derruba o laço)
+    return { ...fallback, via: "heuristica" }; // rede/credencial/timeout → heurística (nunca derruba o laço)
   }
 }

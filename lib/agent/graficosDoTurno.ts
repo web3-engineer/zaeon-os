@@ -19,6 +19,7 @@
  */
 import { pontosValidos, svgDoGrafico, type Grafico, type PontoGrafico } from "@/lib/agent/grafico";
 import { pedeGraficoDeDados } from "@/lib/agent/matematica";
+import { perguntaDeCapacidade } from "@/lib/agent/perguntaDeCapacidade";
 
 const DESLIGADO = /^(0|off|false|nao|não|no)$/i;
 
@@ -136,7 +137,36 @@ const PANORAMA_RE =
   /\b(estado da arte|revisao (?:de|da|sistematica|bibliografica) ?(?:literatura)?|panorama|tendencias?|producao cientifica|bibliometri\w*|levantamento bibliografico|lacunas?|pouco (?:explorad|estudad|pesquisad)\w*|quant[oa]s (?:artigos|papers|estudos|trabalhos|publicacoes|pesquisas)|(?:artigos|papers|estudos|publicacoes|pesquisas?) (?:por ano|ao longo|nos ultimos|recentes)|evolucao (?:da|das) (?:pesquisas?|publicacoes|literatura)|o que (?:a literatura|a ciencia|os estudos) (?:diz|dizem))/;
 const semAcento = (s: string) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+/**
+ * 07/12 · O TEMA. Na conversa do dono, "e buscar na internet?" (pergunta sobre a Aura, mal roteada como
+ * `pesquisar_fontes`) ganhou "Papers por ano — e buscar na internet": a intenção bastava, e o pedido não tinha
+ * assunto nenhum do que contar papers. Agora, com o pedido na mão, sobra pelo menos UMA palavra de assunto depois de
+ * tirar o vocabulário do próprio pedido (verbos de busca, "fontes/artigos/papers", o meio "internet/web") e as
+ * palavras gramaticais. Sem pedido (chamada antiga, sem objetivo) vale a intenção, como antes.
+ */
+const VAZIAS = new Set((
+  "a o as os um uma uns umas de do da dos das em no na nos nas por pelo pela pelos pelas pra para pro com sem e ou " +
+  "que qual quais quanto quantos quantas como onde quando me mim te voce vc eu nos se isso isto esse essa aqui ai la " +
+  "mais muito pouco algum alguma alguns algumas sobre acerca respeito tema assunto coisa coisas " +
+  "busca buscar busque buscando pesquisa pesquisar pesquise procura procurar procure acha achar ache encontra encontrar " +
+  "passa passar passe manda mandar mande indica indicar indique traz trazer traga quero queria preciso gostaria " +
+  "consegue pode poderia da tem ter fazer faz faca " +
+  // genéricas que sobram num pedido sem assunto ("busca papers atuais", "artigos do último ano") — revisão do PR #932
+  "ano anos atual atuais recente recentes novo novos nova novas ultimo ultimos ultima ultimas melhor melhores bom bons " +
+  "boa boas principal principais importante importantes geral confiavel confiaveis cientifico cientificos " +
+  "fonte fontes referencia referencias bibliografia artigo artigos paper papers estudo estudos trabalhos publicacoes " +
+  "literatura cientifico cientificos cientifica cientificas academico academicos recente recentes confiavel confiaveis " +
+  "internet web online google site sites net"
+).split(" "));
+export function temTema(objetivo: string | undefined): boolean {
+  // sigla curta escrita em maiúsculas É assunto ("papers sobre IA", "TI na escola")
+  if (/(^|[^A-Za-zÀ-ÿ])[A-Z]{2}([^A-Za-zÀ-ÿ]|$)/.test(objetivo ?? "")) return true;
+  const palavras = semAcento(objetivo ?? "").replace(/[^a-z0-9\s-]/g, " ").split(/\s+/).filter(Boolean);
+  return palavras.some((p) => p.length > 2 && !VAZIAS.has(p));
+}
+
 export function cabePapersPorAno(intent: string | undefined, objetivo: string | undefined): boolean {
+  if (objetivo !== undefined && (perguntaDeCapacidade(objetivo) || !temTema(objetivo))) return false;
   if (intent && INTENCOES_DE_LITERATURA.has(intent)) return true;
   return !!objetivo && PANORAMA_RE.test(semAcento(objetivo));
 }

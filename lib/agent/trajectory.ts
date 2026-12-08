@@ -101,6 +101,8 @@ export interface HarnessDeps {
   persistMemory(drawers: Drawer[]): Promise<void>;
   /** C5 (opcional): tokens REAIS já gastos neste turno. COST segue como estimativa de pré-voo. */
   usoMedido?(): number;
+  /** (opcional) como o turno foi roteado — vai pro ChatTurn.rota (lib/agent/revisaoNoturna lê) */
+  rotaDoTurno?(): import("@/lib/agent/router").RotaDoTurno | null;
 }
 
 export type TrajectoryOpts = {

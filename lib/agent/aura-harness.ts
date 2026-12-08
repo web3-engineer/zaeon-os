@@ -21,6 +21,9 @@ import { pensarDa, type NivelPensar } from "@/lib/llm/pensar";
 import { STUDIO_KINDS } from "@/lib/agent/tools";
 import { getTool, runToolByName, toolsDoTurno, type ToolContext, type ApproveFn } from "@/lib/agent/runtime";
 import { cardapioDeCapacidades, respostaHonesta } from "@/lib/agent/capacidades";
+import { DIRETIVA_CAPACIDADE } from "@/lib/agent/perguntaDeCapacidade";
+import { textoParaRotear } from "@/lib/agent/continuacao";
+import type { RotaDoTurno } from "@/lib/agent/router";
 import { temUrl, urlsDoTexto } from "@/lib/agent/urls";
 import { ehUrlDeArquivo } from "@/lib/agent/toolsWeb";
 import { ehUrlDeVideo } from "@/lib/agent/video";
@@ -205,6 +208,7 @@ export const VOLTAS_ACAO_PADRAO = 2;
  */
 export const VOLTAS_POR_INTENT: Readonly<Partial<Record<IntentId, number>>> = {
   conversa: 0,
+  sobre_a_aura: 0,
   duvida_rapida: 0,
   buscar_livro: 1,
   pedir_estudo: 0,
@@ -583,6 +587,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
   const medido = { total: 0 }; // C5: tokens REAIS somados neste turno (HarnessDeps.usoMedido)
   const genJson = opts.genJson ?? envelopeGenJson(opts, medido);
   const runTool = opts.runToolImpl ?? runToolByName;
+  let rota: RotaDoTurno | null = null;   // preenchida pelo classify (ChatTurn.rota)
   const retryDelay = opts.retryDelayMs ?? 400;
   /**
    * F7 · QUAL MODELO EM QUAL FASE. Era `opts.modelo || (opts.deepThink && heavy ? PRO : FLASH)`, e
@@ -673,15 +678,21 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
 
   return {
     async classify(objective, c) {
-      let r = await classify(objective, c);
+      // 07/12 · o roteador vê a FRASE INTEIRA: "e buscar na internet?" depois de "você consegue ler documentos?" é
+      // roteada como "você consegue ler documentos e buscar na internet?" (lib/agent/continuacao). Só o roteamento.
+      const roteado = textoParaRotear(objective, opts.history);
+      let r = await classify(roteado, c);
       // P2: pedir_estudo só num turno de CANAL (onde a ferramenta existe); fora dele, conversa normal
       if (r.intent === "pedir_estudo" && !(c as ToolContext).canalId) r = { ...r, intent: "conversa", mode: INTENTS.conversa.mode };
       // `quick` PULA o plan() inteiro (trajectory.ts:244: draft direto). Com um link colado, o
       // caminho rápido jamais leria a página — "resume isso: <url>" tem 3 palavras e cairia em
       // `duvida_rapida`. Sobe um degrau SÓ quando a tool existe e há endereço público de verdade.
-      if (r.mode === "quick" && temUrl(objective) && passosDeUrl(objective).length > 0) return { ...r, mode: "elaborated" };
+      if (r.mode === "quick" && temUrl(objective) && passosDeUrl(objective).length > 0) r = { ...r, mode: "elaborated" };
+      rota = { intent: r.intent, mode: r.mode, via: r.via, ...(roteado !== objective ? { textoRoteado: roteado } : {}) };
       return r;
     },
+
+    rotaDoTurno: () => rota,
 
     async plan(st) {
       // FORA DO ESCOPO NÃO SE COLETA. Buscar na web sobre GTA VI pra depois dizer "isso não é meu
@@ -823,18 +834,27 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
         // Studio… sugira em proximos_passos" — e ele obedecia: toda resposta terminava
         // num cardápio de features, o que deixa qualquer resposta genérica e quebra o fio
         // da conversa. Quem decide se um artefato nasce é o código, com o dado real na mão.
-        "NUNCA fale sobre você mesma, sobre a plataforma, sobre o Studio, sobre ferramentas, " +
-        "recursos, botões ou o que você 'pode gerar'. Nada de cardápio de funcionalidades. " +
-        "Nunca se declare incapaz de mostrar algo visual — apenas não comente o assunto: " +
-        "responda o TEMA, que a parte visual é resolvida fora do texto.",
+        // 07/12 · …MENOS quando a pergunta É sobre ela (`sobre_a_aura`): aí a regra vira o contrário. Com as duas no
+        // prompt o modelo obedecia a proibição e respondia "a base de documentos não contém…".
+        st.intent === "sobre_a_aura"
+          ? DIRETIVA_CAPACIDADE
+          : "NUNCA fale sobre você mesma, sobre a plataforma, sobre o Studio, sobre ferramentas, " +
+            "recursos, botões ou o que você 'pode gerar'. Nada de cardápio de funcionalidades. " +
+            "Nunca se declare incapaz de mostrar algo visual — apenas não comente o assunto: " +
+            "responda o TEMA, que a parte visual é resolvida fora do texto.",
         // O CARDÁPIO DE AÇÃO entra AQUI, logo depois da regra acima, porque as duas são sobre o
         // mesmo assunto e tiram em direções opostas: aquela cala sobre FEATURES (pra resposta não
         // virar cardápio do Studio), esta OBRIGA a honestidade sobre AÇÃO. Sem ela, o silêncio da
         // regra de cima é o que produz "vou baixar a CSV" — o modelo não tem outro jeito de dizer
         // que uma ação deveria acontecer. Derivado do registry, nunca escrito à mão.
-        ...(capacidadeHonestaLigada()
+        // (em `sobre_a_aura` o cardápio É a resposta: entra mesmo com HARNESS_CAPACIDADE desligada)
+        ...(capacidadeHonestaLigada() || st.intent === "sobre_a_aura"
           ? [(() => {
-            const defs = toolsDoTurno(ctx);
+            // na pergunta SOBRE A AURA, o cardápio é o que ela faz quando a pessoa der a entrada — "você lê documentos?"
+            // antes de anexar não pode sumir com `ler_anexo` (ele só existe no turno com anexo). Revisão do PR #932.
+            const defs = toolsDoTurno(st.intent === "sobre_a_aura" && !anexosDoCtx(ctx).length
+              ? ({ ...ctx, anexos: [{ id: "a0", nome: "(quando a pessoa anexar)", texto: "" }] } as ToolContext)
+              : ctx);
             // F5: a descrição vai junto, senão uma tool de conector MCP apareceria pro aluno como
             // `mcp:git:git_log` — nome de função, não capacidade.
             return cardapioDeCapacidades(defs.map((t) => t.name), new Map(defs.map((t) => [t.name, t.schema?.description])));

@@ -1,0 +1,21 @@
+{
+  "_leia": "Casos CONFIRMADOS do roteamento da Aura (lib/agent/replayRoteamento). Cada um é um erro que já aconteceu, ou o contorno dele, e não pode voltar. Campos: mensagem; anterior (a pergunta anterior do usuário, quando a mensagem é continuação); esperado (a intenção certa, conferida AO VIVO pelo kNN+modelo na revisão noturna) e tambemAceita (outras que também servem, quando o caso é ambíguo); naoPode (intenções que nenhuma camada pode dar, conferidas no CI); heuristica=true quando o fallback SEM REDE também tem que acertar; grafico (se o 'Papers por ano' pode sair). Frases parafraseadas: nunca dado de quem perguntou. A revisão noturna acrescenta casos pelo mesmo PR dos exemplos aprendidos.",
+  "casos": [
+    {"id": "dono-2026-12-07", "anterior": "voce consegue ler documentos", "mensagem": "e buscar na internet?", "esperado": "sobre_a_aura", "naoPode": ["pesquisar_fontes"], "heuristica": true, "grafico": false, "origem": "ChatTurn de prod, 07/12/2026 (PR #932)"},
+    {"id": "capacidade-pdf", "mensagem": "você consegue ler pdf?", "esperado": "sobre_a_aura", "naoPode": ["pesquisar_fontes", "buscar_livro"], "heuristica": true, "grafico": false, "origem": "PR #932"},
+    {"id": "capacidade-geral", "mensagem": "o que você consegue fazer?", "esperado": "sobre_a_aura", "naoPode": ["pesquisar_fontes", "gerar_artefato"], "grafico": false, "origem": "PR #932 (só o kNN tem essa frase)"},
+    {"id": "anexo-concreto", "mensagem": "pode abrir esse pdf?", "esperado": "duvida_rapida", "tambemAceita": ["explicar_conceito", "revisar"], "naoPode": ["sobre_a_aura"], "heuristica": true, "origem": "PR #932: com objeto concreto a Aura LÊ o arquivo"},
+    {"id": "anexo-enviado", "mensagem": "consegue abrir o arquivo enviado?", "esperado": "duvida_rapida", "tambemAceita": ["explicar_conceito", "revisar"], "naoPode": ["sobre_a_aura"], "heuristica": true, "origem": "revisão Sourcery no PR #932"},
+    {"id": "busca-com-tema", "mensagem": "consegue buscar na internet sobre a crise hídrica?", "esperado": "pesquisar_fontes", "tambemAceita": ["explicar_conceito"], "naoPode": ["sobre_a_aura", "conversa"], "origem": "PR #932: com tema é tarefa"},
+    {"id": "busca-tema-implicito", "mensagem": "você consegue buscar na internet artigos de dengue?", "esperado": "pesquisar_fontes", "tambemAceita": ["explicar_conceito"], "naoPode": ["sobre_a_aura", "conversa"], "origem": "revisão Sourcery no PR #932"},
+    {"id": "como-buscar", "mensagem": "pode me ensinar a buscar na internet?", "esperado": "explicar_conceito", "tambemAceita": ["duvida_rapida"], "naoPode": ["sobre_a_aura"], "heuristica": true, "origem": "revisão Sourcery no PR #932"},
+    {"id": "fontes-com-tema", "mensagem": "me passa fontes sobre ansiedade em universitários", "esperado": "pesquisar_fontes", "heuristica": true, "grafico": true, "origem": "contrato do 'Papers por ano'"},
+    {"id": "conceito", "mensagem": "o que é mitose?", "esperado": "explicar_conceito", "naoPode": ["gerar_artefato"], "heuristica": true, "origem": "kNN: 'gera um fluxograma da mitose' puxava pra artefato (out/2026)"},
+    {"id": "conceito-continuacao", "anterior": "o que é mitose?", "mensagem": "e meiose?", "esperado": "explicar_conceito", "heuristica": true, "origem": "PR #932: continuação curta"},
+    {"id": "saudacao-nao-e-continuacao", "anterior": "o que é mitose?", "mensagem": "e aí, beleza?", "esperado": "conversa", "heuristica": true, "origem": "PR #932: 'e aí' não cola na pergunta anterior"},
+    {"id": "aula", "mensagem": "me dá uma aula sobre genética", "esperado": "gerar_artefato", "naoPode": ["criar_trabalho"], "heuristica": true, "origem": "regra pedeAula"},
+    {"id": "livro", "mensagem": "me manda o pdf do livro sapiens", "esperado": "buscar_livro", "naoPode": ["pesquisar_fontes", "sobre_a_aura"], "heuristica": true, "origem": "regra pedeLivro"},
+    {"id": "peca-juridica", "mensagem": "faz uma petição inicial de alimentos", "esperado": "criar_trabalho", "naoPode": ["explicar_conceito"], "heuristica": true, "origem": "#873"},
+    {"id": "artigos-sobre", "mensagem": "quais artigos falam sobre crispr?", "esperado": "pesquisar_fontes", "naoPode": ["sobre_a_aura"], "grafico": true, "origem": "exemplo do kNN"}
+  ]
+}

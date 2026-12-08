@@ -534,11 +534,30 @@ model ChatTurn {
   answer    Json?    // HarnessOutput final (mode structured → o mesmo shape do @@STRUCTURED@@)
   partial   String?  // eventos @@PROGRESS@@ acumulados enquanto roda (o cliente rederiva a fase)
   error     String?  // erro CRU (log); o cliente só vê messageForError(error)
+  rota      Json?    // como o turno foi roteado {intent, mode, via, textoRoteado?} — lib/agent/revisaoNoturna lê
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId, surface, scopeId, createdAt])
   @@index([status, updatedAt]) // reaper: presos em queued/running
+}
+
+// A REVISÃO NOTURNA DO ROTEAMENTO (lib/agent/revisaoNoturna): uma rodada por noite. `casos` guarda a evidência
+// completa (inclui o texto dos turnos — fica no banco, nunca sai na resposta da rota nem no PR); `resumo` e
+// `propostas` (exemplos PARAFRASEADOS) são o que a rota devolve e o PR leva.
+model RevisaoRoteamento {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  status    String   @default("rodando") // rodando | pronta | erro
+  semente   String
+  resumo    Json?
+  propostas Json?
+  casos     Json?
+  erro      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@map("revisoes_roteamento")
 }
 
 // "Minhas coisas" da Sala de Pesquisa: o TRABALHO real do usuário (título + texto do

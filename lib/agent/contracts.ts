@@ -159,7 +159,7 @@ export type StructuredAnswer = {
 export type CriticLevel = "off" | "leve" | "full";
 export type IntentId =
   | "conversa" | "duvida_rapida" | "explicar_conceito" | "gerar_artefato"
-  | "criar_trabalho" | "pesquisar_fontes" | "revisar" | "buscar_livro" | "pedir_estudo";
+  | "criar_trabalho" | "pesquisar_fontes" | "revisar" | "buscar_livro" | "pedir_estudo" | "sobre_a_aura";
 
 export type IntentSpec = {
   id: IntentId;
@@ -188,6 +188,9 @@ export type IntentSpec = {
  */
 export const INTENTS: Record<IntentId, IntentSpec> = {
   conversa:          { id: "conversa",          mode: "quick",      tools: [],                                                                            critic: "off",  required: ["nucleo"] },
+  // 07/12 · pergunta sobre a PRÓPRIA Aura ("você consegue ler PDF?", "você busca na internet?"): sem coleta, sem fonte,
+  // sem gráfico — a resposta sai do cardápio de capacidades (o registry), não de busca sobre o tema "internet"
+  sobre_a_aura:      { id: "sobre_a_aura",      mode: "quick",      tools: [],                                                                            critic: "off",  required: ["nucleo"] },
   duvida_rapida:     { id: "duvida_rapida",     mode: "quick",      tools: ["memory_search"],                                                             critic: "off",  required: ["nucleo"] },
   explicar_conceito: { id: "explicar_conceito", mode: "elaborated", tools: ["memory_search", "literature_search", "web_search"],                                        critic: "leve", required: ["nucleo", "desenvolvimento", "conceitos", "proximos_passos"], reviseThreshold: 7, maxRevisions: 1 },
   gerar_artefato:    { id: "gerar_artefato",    mode: "elaborated", tools: ["studio_generate"],                                                           critic: "leve", required: ["nucleo", "artifacts"], reviseThreshold: 7, maxRevisions: 1 },
