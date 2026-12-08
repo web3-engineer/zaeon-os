@@ -30,7 +30,7 @@ import {
 } from "@/lib/agent/contracts";
 
 /** O que o turno sabe dos trabalhos já escritos na conversa (chat único; runChatTurn preenche). */
-type CtxRoteador = AgentContext & { trabalhos?: { total: number; kind?: WorkKind } };
+export type CtxRoteador = AgentContext & { trabalhos?: { total: number; kind?: WorkKind } };
 
 export type RouterResult = {
   intent: IntentId;
@@ -206,6 +206,23 @@ const SYSTEM = [
 ].join("\n");
 
 /** a intenção candidata (do modelo ou do kNN) → o resultado, com as regras determinísticas mandando em cima dela */
+/**
+ * As regras DETERMINÍSTICAS que mandam mais que o palpite do kNN/modelo — ou null quando nenhuma decide. Exportada pra
+ * suíte de replay do roteamento (lib/agent/replayRoteamento) conferir no CI, sem rede, que nenhuma regra contradiz um
+ * caso confirmado.
+ */
+export function regraDeterministica(text: string, ctx: CtxRoteador): IntentId | null {
+  const nt = norm(text);
+  if (perguntaDeCapacidade(text)) return "sobre_a_aura";
+  if (pedeAula(nt)) return "gerar_artefato";
+  if (pedeLivro(text)) return "buscar_livro";
+  if (pedidosOn() && pedeEstudo(text)) return "pedir_estudo";
+  if (pedeGraficoNoTexto(text)) return "explicar_conceito";
+  if (pedeImagem(text)) return "gerar_artefato";
+  if (pedePecaJuridica(text) || pedeOutroTrabalho(nt, ctx)) return "criar_trabalho";
+  return null;
+}
+
 function resultadoDe(cand: IntentId, text: string, ctx: CtxRoteador, kindDoModelo: unknown): RouterResult {
   // Pedido explícito de aula manda mais que o palpite (que às vezes lê "aula" como trabalho escrito).
   // Gráfico de função/geometria manda mais que o palpite (que lê "gráfico" como artefato de imagem).
@@ -222,7 +239,7 @@ function resultadoDe(cand: IntentId, text: string, ctx: CtxRoteador, kindDoModel
   // 07/12: pergunta sobre a Aura manda mais que o palpite — o kNN leu "e buscar na internet?" como pesquisar_fontes
   // (vizinho "busca papers recentes…"), e o turno buscou 32 fontes sobre como funciona um buscador. Rede de segurança:
   // o caminho principal agora é a classe `sobre_a_aura` no kNN + o roteamento com a pergunta anterior (continuacao).
-  const intent: IntentId = perguntaDeCapacidade(text) ? "sobre_a_aura" : pedeAula(nt) ? "gerar_artefato" : pedeLivro(text) ? "buscar_livro" : pedidosOn() && pedeEstudo(text) ? "pedir_estudo" : pedeGraficoNoTexto(text) ? "explicar_conceito" : pedeImagem(text) ? "gerar_artefato" : peca || outro ? "criar_trabalho" : cand;
+  const intent: IntentId = regraDeterministica(text, ctx) ?? cand;
   const kind =
     intent === "criar_trabalho"
       ? peca ? "peca" : normalizeKind(typeof kindDoModelo === "string" ? kindDoModelo : undefined) ?? workKindFrom(nt) ?? (outro ? ctx.trabalhos?.kind : undefined) ?? "artigo"

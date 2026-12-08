@@ -39,13 +39,17 @@ describe("rodarRevisao (ponta a ponta, sem rede)", () => {
       if (phase === "refletir") return { exemplo: "você consegue pesquisar na web?", cue: "pergunta sobre capacidade, sem tema", confianca: "alta" };
       throw new Error(phase);
     });
-    await rodarRevisao("r1", { prisma, ia: ia as any, sonda, env: { REVISAO_N: "10" }, agora: () => new Date("2026-12-08T06:30:00Z") });
+    const replay = vi.fn(async () => ({ total: 16, passaram: 15, falhas: [{ id: "capacidade-geral", esperado: "sobre_a_aura" as const, obtido: "duvida_rapida" as const, via: "knn" }] }));
+    await rodarRevisao("r1", { prisma, ia: ia as any, sonda, replay, env: { REVISAO_N: "10" }, agora: () => new Date("2026-12-08T06:30:00Z") });
 
     const r = prisma.revisoes.get("r1");
     expect(r.status).toBe("pronta");
     expect(r.resumo.vereditos.rota_errada).toBe(1);
     expect(r.resumo.trocasConfirmadas).toEqual({ "pesquisar_fontes→sobre_a_aura": 1 });
-    expect(r.propostas).toEqual([{ intent: "sobre_a_aura", exemplo: "você consegue pesquisar na web?", cue: "pergunta sobre capacidade, sem tema", confianca: "alta", turnoId: "a2" }]);
+    expect(r.propostas).toEqual([{ intent: "sobre_a_aura", exemplo: "você consegue pesquisar na web?", cue: "pergunta sobre capacidade, sem tema", confianca: "alta", turnoId: "a2", intentAntes: "pesquisar_fontes" }]);
+    // o replay ao vivo dos casos confirmados vai no resumo (só ids e intenções)
+    expect(replay).toHaveBeenCalledOnce();
+    expect(r.resumo.replay).toMatchObject({ total: 16, passaram: 15, falhas: [{ id: "capacidade-geral", obtido: "duvida_rapida" }] });
     // o propositor e o juiz viram a CONVERSA (a pergunta anterior), não só a última mensagem
     const userDoPropositor = ia.mock.calls.find((c) => c[2] === "propor" && String(c[1]).includes("buscar na internet"))![1];
     expect(userDoPropositor).toContain("PESSOA: voce consegue ler documentos");
@@ -59,11 +63,13 @@ describe("rodarRevisao (ponta a ponta, sem rede)", () => {
   it("erro num caso fica no caso; a rodada termina", async () => {
     const prisma = prismaFalso(TURNOS);
     const ia = vi.fn(async () => { throw new Error("429"); });
-    await rodarRevisao("r2", { prisma, ia: ia as any, sonda: vi.fn(), env: {}, agora: () => new Date("2026-12-08T06:30:00Z") });
+    const replay = async () => { throw new Error("embedding fora"); };
+    await rodarRevisao("r2", { prisma, ia: ia as any, sonda: vi.fn(), replay, env: {}, agora: () => new Date("2026-12-08T06:30:00Z") });
     const r = prisma.revisoes.get("r2");
     expect(r.status).toBe("pronta");
     expect(r.casos.every((c: any) => c.erro === "429")).toBe(true);
     expect(r.propostas).toEqual([]);
+    expect(r.resumo.replay).toEqual({ erro: "embedding fora" }); // replay que caiu não derruba a revisão
   });
 
   it("o estado devolvido NUNCA traz os casos (texto dos turnos); rodada velha 'rodando' = abandonada", async () => {

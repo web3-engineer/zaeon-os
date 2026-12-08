@@ -43,7 +43,15 @@ jobs:
             case "$st" in pronta|erro|abandonada) break;; esac
           done
           echo "## Revisão do roteamento ($(jq -r .status estado.json))" >> "$GITHUB_STEP_SUMMARY"
-          jq '.resumo' estado.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '.resumo | del(.replay)' estado.json | tee -a "$GITHUB_STEP_SUMMARY"
+          # replay ao vivo dos erros já confirmados (lib/agent/replayRoteamento): só ids e intenções, nunca a frase
+          {
+            echo "### Replay dos casos confirmados"
+            jq -r '.resumo.replay // {} | if .erro then "não rodou: \(.erro)" elif .total then "\(.passaram)/\(.total) passaram" else "sem replay" end' estado.json
+            jq -r '.resumo.replay.falhas // [] | .[] | "- `\(.id)`: esperado `\(.esperado)`, deu `\(.obtido // "erro")`\(if .via then " (via \(.via))" else "" end)"' estado.json
+          } >> "$GITHUB_STEP_SUMMARY"
+          f=$(jq -r '(.resumo.replay.falhas // []) | length' estado.json)
+          [ "$f" = "0" ] || echo "::warning::$f caso(s) confirmado(s) do roteamento falharam no replay ao vivo — veja o resumo da Action."
           [ "$(jq -r .status estado.json)" = "pronta" ] || { echo "::warning::rodada terminou $(jq -r .status estado.json): $(jq -r .erro estado.json)"; exit 0; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
       - name: Abrir PR com os exemplos propostos
@@ -52,17 +60,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           data=$(date -u +%F)
-          n=$(node scripts/revisao-roteamento/aplicar-propostas.mjs estado.json lib/agent/roteadorKnn.aprendidos.json "$data")
+          n=$(node scripts/revisao-roteamento/aplicar-propostas.mjs estado.json lib/agent/roteadorKnn.aprendidos.json "$data" lib/agent/replayRoteamento/casos.json)
           if [ "$n" = "0" ]; then echo "nenhuma proposta nova — nada a abrir."; exit 0; fi
           ramo="revisao-roteamento/$data"
           git config user.name "revisao-roteamento[bot]"; git config user.email "revisao-roteamento@users.noreply.github.com"
           git checkout -b "$ramo"
-          git add lib/agent/roteadorKnn.aprendidos.json
+          git add lib/agent/roteadorKnn.aprendidos.json lib/agent/replayRoteamento/casos.json
           git commit -m "chore(roteador): $n exemplo(s) propostos pela revisão noturna de $data"
           git push -u origin "$ramo"
           {
             echo "A revisão noturna do roteamento (lib/agent/revisaoNoturna) achou turnos em que **outra intenção respondeu melhor** — o mesmo turno rodou de novo com as duas intenções e um juiz cego escolheu a proposta nas duas ordens."
             echo; echo "Cada linha nova em \`lib/agent/roteadorKnn.aprendidos.json\` é uma frase **parafraseada** (nunca o texto de quem perguntou). Confira se ela não identifica ninguém e se a intenção faz sentido; apague as que não quiser."
+            echo; echo "Cada exemplo também vira um caso em \`lib/agent/replayRoteamento/casos.json\` (a intenção de prod entra em \`naoPode\`): apagou o exemplo, apague o caso."
             echo; echo "### Resumo da noite"; echo '```json'; jq '.resumo' estado.json; echo '```'
             echo; echo "### Propostas"; jq -r '.propostas[] | "- `\(.intent)` · \(.exemplo) — _\(.cue)_ (confiança \(.confianca))"' estado.json
             echo; echo "PR aberto por workflow: o CI não dispara sozinho em PRs do GITHUB_TOKEN — rode os checks à mão se precisar."

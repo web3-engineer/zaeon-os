@@ -4,7 +4,6 @@ import {
   type Caso, type TurnoAmostravel,
 } from "./nucleo";
 import { comAprendidos, EXEMPLOS } from "@/lib/agent/roteadorKnn";
-// @ts-expect-error — script .mjs sem tipos (roda no workflow, fora do build)
 import { aplicar } from "../../../scripts/revisao-roteamento/aplicar-propostas.mjs";
 
 const turno = (id: string, userId: string, intent: any, extra: Partial<TurnoAmostravel> = {}): TurnoAmostravel => ({

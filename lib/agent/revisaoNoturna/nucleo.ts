@@ -50,7 +50,11 @@ export type Caso = {
   erro?: string;
 };
 
-export type PropostaDeExemplo = { intent: IntentId; exemplo: string; cue: string; confianca: "alta" | "media" | "baixa"; turnoId: string };
+export type PropostaDeExemplo = {
+  intent: IntentId; exemplo: string; cue: string; confianca: "alta" | "media" | "baixa"; turnoId: string;
+  /** a intenção que a produção deu (vira o naoPode do caso de replay que o PR acrescenta) */
+  intentAntes?: IntentId;
+};
 
 // ───────────────────────────── 1. amostra ─────────────────────────────
 /** PRNG determinístico (a mesma noite reamostra igual — dá pra refazer) */
@@ -211,7 +215,7 @@ const DADO_PESSOAL = /(https?:\/\/|www\.|@|\d{5,}|\b\d{3}\.\d{3}\.\d{3}|\(\d{2}\
  * ou já existente (no kNN ou em outra proposta da noite).
  */
 export function lerReflexao(
-  bruto: unknown, ctx: { intent: IntentId; turnoId: string; existentes: readonly string[] },
+  bruto: unknown, ctx: { intent: IntentId; turnoId: string; existentes: readonly string[]; intentAntes?: IntentId },
 ): PropostaDeExemplo | null {
   const o = (bruto ?? {}) as { exemplo?: unknown; cue?: unknown; confianca?: unknown };
   if (typeof o.exemplo !== "string") return null;
@@ -219,7 +223,8 @@ export function lerReflexao(
   if (!exemplo || exemplo.split(" ").length > 15 || DADO_PESSOAL.test(exemplo)) return null;
   if (ctx.existentes.some((e) => NORM(e) === NORM(exemplo))) return null;
   const confianca = o.confianca === "alta" || o.confianca === "media" || o.confianca === "baixa" ? o.confianca : "baixa";
-  return { intent: ctx.intent, exemplo, cue: typeof o.cue === "string" ? limitar(o.cue.trim(), 200) : "", confianca, turnoId: ctx.turnoId };
+  return { intent: ctx.intent, exemplo, cue: typeof o.cue === "string" ? limitar(o.cue.trim(), 200) : "", confianca, turnoId: ctx.turnoId,
+    ...(ctx.intentAntes && ctx.intentAntes !== ctx.intent ? { intentAntes: ctx.intentAntes } : {}) };
 }
 
 // ───────────────────────────── o relatório ─────────────────────────────

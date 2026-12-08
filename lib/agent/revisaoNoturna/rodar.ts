@@ -14,6 +14,7 @@ import {
   resumir, usuarioJuiz, usuarioPropositor, usuarioReflexao, vereditoDasOrdens, FERRAMENTAS_DA_SONDA,
   type Caso, type Msg, type RotaGravada, type TurnoAmostravel,
 } from "@/lib/agent/revisaoNoturna/nucleo";
+import type { ReplayAoVivo } from "@/lib/agent/replayRoteamento/replay";
 
 type Env = Record<string, string | undefined>;
 const num = (v: string | undefined, padrao: number, max: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, max) : padrao; };
@@ -31,7 +32,16 @@ export type DepsRevisao = {
   sonda?: Sonda;
   env?: Env;
   agora?: () => Date;
+  /** os casos confirmados (lib/agent/replayRoteamento) contra o classify real — padrão: kNN + modelo de prod */
+  replay?: () => Promise<ReplayAoVivo>;
 };
+
+async function replayPadrao(): Promise<ReplayAoVivo> {
+  const [{ conferirAoVivo }, { classify }, arquivo] = await Promise.all([
+    import("@/lib/agent/replayRoteamento/replay"), import("@/lib/agent/router"), import("@/lib/agent/replayRoteamento/casos.json"),
+  ]);
+  return conferirAoVivo((arquivo.default ?? arquivo).casos as any, classify);
+}
 
 // ───────────────────────────── modelos ─────────────────────────────
 function iaPadrao(env: Env): Ia {
@@ -120,6 +130,10 @@ export async function rodarRevisao(id: string, d: DepsRevisao): Promise<void> {
   const agora = (d.agora ?? (() => new Date()))();
   const casos: Caso[] = [];
   const salvar = (extra: Record<string, unknown>) => d.prisma.revisaoRoteamento.update({ where: { id }, data: { casos: casos as any, ...extra } });
+  // 1º os erros que já aconteceram: kNN e modelo mudam sem PR, então o replay ao vivo roda toda noite (falha não para a revisão)
+  let replay: ReplayAoVivo | { erro: string } | undefined;
+  try { replay = await (d.replay ?? replayPadrao)(); } catch (e) { replay = { erro: String((e as Error)?.message ?? e).slice(0, 300) }; }
+  const comReplay = (r: object) => ({ ...r, replay });
   try {
     const { INTENCOES_DESCRITAS } = await import("@/lib/agent/router");
     const { EXEMPLOS } = await import("@/lib/agent/roteadorKnn");
@@ -159,7 +173,7 @@ export async function rodarRevisao(id: string, d: DepsRevisao): Promise<void> {
         if (caso.veredito === "rota_errada") {
           caso.proposta = lerReflexao(
             await ia(promptReflexao(), usuarioReflexao(historico, t.prompt, rota.intent, p.intent), "refletir"),
-            { intent: p.intent, turnoId: t.id, existentes: [...existentes, ...casos.flatMap((c) => (c.proposta ? [c.proposta.exemplo] : []))] },
+            { intent: p.intent, intentAntes: rota.intent, turnoId: t.id, existentes: [...existentes, ...casos.flatMap((c) => (c.proposta ? [c.proposta.exemplo] : []))] },
           );
         }
       } catch (e) {
@@ -168,9 +182,9 @@ export async function rodarRevisao(id: string, d: DepsRevisao): Promise<void> {
         await salvar({}).catch(() => null);
       }
     }
-    await salvar({ status: "pronta", resumo: resumir(casos) as any, propostas: propostasDaNoite(casos) as any });
+    await salvar({ status: "pronta", resumo: comReplay(resumir(casos)) as any, propostas: propostasDaNoite(casos) as any });
   } catch (e) {
-    await salvar({ status: "erro", erro: String((e as Error)?.message ?? e).slice(0, 1000), resumo: resumir(casos) as any }).catch(() => null);
+    await salvar({ status: "erro", erro: String((e as Error)?.message ?? e).slice(0, 1000), resumo: comReplay(resumir(casos)) as any }).catch(() => null);
   }
 }
 
