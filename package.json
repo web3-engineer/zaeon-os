@@ -98,7 +98,7 @@
     "lucide-react": "^0.552.0",
     "mammoth": "^1.13.0",
     "mermaid": "^11.17.2",
-    "mongodb": "^6.21.0",
+    "mongodb": "^6.22.0",
     "mongoose": "^8.24.12",
     "next": "14.2.15",
     "next-auth": "^4.24.13",
@@ -159,6 +159,7 @@
     "effect": "^3.22.1",
     "ws": "^8.23.1",
     "tar": "^8.0.5",
-    "dompurify": "^3.5.0"
+    "dompurify": "^3.5.0",
+    "mongodb": "$mongodb"
   }
 }
