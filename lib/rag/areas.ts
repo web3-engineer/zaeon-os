@@ -9,6 +9,8 @@
  *   - SciELO em português (dataseek/ptbr-scielo, CC-BY-4.0): título + resumo, classificado por área pelos `termos`.
  *   - Wikipédia em português (CC-BY-SA): os `wikipedia` de cada área (conceitos centrais).
  *   - Medicina/enfermagem/farmácia: rhaymison/medicine-* (Apache-2.0). Geral: maritaca-ai/enem (Apache-2.0).
+ *   - Medicina, também: 9.886 vinhetas de diretrizes clínicas do MeditronFO (EPFLiGHT/fully-open-meditron,
+ *     componente guidelines_qa, Apache-2.0), pela fonte `dataset` — ver lib/rag/meditron.
  */
 export const PREFIXO_AREA = "area:";
 export const AREA_GERAL = "geral";

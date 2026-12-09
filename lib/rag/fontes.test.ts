@@ -150,10 +150,11 @@ describe("catálogo das fontes de base", () => {
     expect(scielo.medicoes!.map((m) => m.porArea.medicina)).toEqual([1497, 1500]);
     const med = coberturaDaArea("medicina");
     expect(med.naVps.proprio, "só a medição da VPS, e sem somar com a de ensaio").toBe(1497);
-    // próprio = max(scielo) 1500 + max(medicina-pt) 753 + max(arxiv) 1500 + max(zenodo) 285 = 4.038.
-    // NÃO é 1497+1500+753+1500+285: as DUAS medições da SciELO contam UMA vez.
-    expect(med.comDeploy.proprio).toBe(1500 + 753 + 1500 + 285);
-    expect(med.comDeploy.proprio).toBe(4038);
+    // próprio = max(scielo) 1500 + max(medicina-pt) 753 + max(arxiv) 1500 + max(zenodo) 285
+    //          + max(dataset: vinhetas do MeditronFO) 9886 = 13.924.
+    // NÃO é 1497+1500+…: as DUAS medições da SciELO contam UMA vez.
+    expect(med.comDeploy.proprio).toBe(1500 + 753 + 1500 + 285 + 9886);
+    expect(med.comDeploy.proprio).toBe(13924);
   });
 
   it("corpus em INGLÊS nunca entra pelo classificador — é o que separa arXiv de peS2o", () => {

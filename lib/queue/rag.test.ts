@@ -4,7 +4,7 @@ import { bancoDeTeste } from "@/lib/rag/pgTeste";
 import type { RagDb } from "@/lib/rag/pg";
 import { buscarPorId, criarDocumento, gravarTrechos } from "@/lib/rag/store";
 import type { EmbedRag } from "@/lib/rag/embed";
-import { deveMarcarFalhaFinal, enfileirarNaFila, filaRagLigada, indexarDocumento, indexarInline, RAG_QUEUE, type FilaRag } from "./rag";
+import { deveMarcarFalhaFinal, enfileirarNaFila, filaRagLigada, PRIORIDADE_BASE_AREA, indexarDocumento, indexarInline, RAG_QUEUE, type FilaRag } from "./rag";
 
 // Postgres real (pgvector). Sem RAG_PG_TEST_URL os testes de banco são pulados; no CI a env existe (service container).
 const banco = await bancoDeTeste();
@@ -116,6 +116,27 @@ describe("enfileirarNaFila", () => {
     expect(remove).toHaveBeenCalledTimes(1);
     expect(remove.mock.invocationCallOrder[0]).toBeLessThan(add.mock.invocationCallOrder[0]);
     expect(add).toHaveBeenCalledWith("indexar", { documentoId: "d1" }, OPTS);
+  });
+
+  it("carga de base por área entra com prioridade; o arquivo do aluno, sem (e por isso sai antes)", async () => {
+    const base = fila(null);
+    await enfileirarNaFila(base.q, "d1", { prioridade: PRIORIDADE_BASE_AREA });
+    expect(base.add).toHaveBeenCalledWith("indexar", { documentoId: "d1" }, { ...OPTS, priority: PRIORIDADE_BASE_AREA });
+    const aluno = fila(null);
+    await enfileirarNaFila(aluno.q, "d1");
+    expect((aluno.add.mock.calls[0] as unknown[])[2]).not.toHaveProperty("priority");
+  });
+
+  it("aluno reenviando documento que está na carga em massa é PROMOVIDO; carga em massa nunca rebaixa", async () => {
+    const changePriority = vi.fn(async () => undefined);
+    const job = { getState: async () => "prioritized", remove: vi.fn(), opts: { priority: PRIORIDADE_BASE_AREA }, changePriority };
+    const add = vi.fn(async () => undefined);
+    const q: FilaRag = { getJob: vi.fn(async () => job), add };
+    await enfileirarNaFila(q, "d1", { prioridade: PRIORIDADE_BASE_AREA });
+    expect(changePriority).not.toHaveBeenCalled();
+    await enfileirarNaFila(q, "d1");
+    expect(changePriority).toHaveBeenCalledWith({ priority: 0 });
+    expect(add).not.toHaveBeenCalled();
   });
 
   it.each(["waiting", "active", "delayed"])("job %s => não adiciona de novo", async (estado) => {
