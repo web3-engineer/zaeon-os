@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cortar, estadoAgregado, folhas, mapaDaArvore, montarArvore, profundidade } from "./mapa";
+import { cortar, estadoAgregado, folhas, ID_RAIZ, mapaDaArvore, montarArvore, profundidade } from "./mapa";
 import type { MapaEstudo } from "./tipos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 
@@ -40,8 +40,8 @@ describe("mapaDaArvore", () => {
   it("estados pelo progresso, fases agregadas, autor da lição", () => {
     const m = mapaDaArvore({ titulo: "Meu estudo", arvore }, ["l11"], { l11: "u1" });
     const por = Object.fromEntries(m.nos.map((n) => [n.id, n]));
-    expect(por.raiz.nome).toBe("Meu estudo");
-    expect(por.raiz.pai).toBeNull();
+    expect(por[ID_RAIZ].nome).toBe("Meu estudo");
+    expect(por[ID_RAIZ].pai).toBeNull();
     expect([por.l11.estado, por.l12.estado, por.l21.estado, por.l22.estado]).toEqual(["feito", "agora", "falta", "falta"]);
     expect(por.m1.estado).toBe("agora");
     expect(por.m2.estado).toBe("falta");
@@ -49,6 +49,24 @@ describe("mapaDaArvore", () => {
     expect(por.p.tipo).toBe("pasta");
     expect(por.l22.pai).toBe("p");
     expect(por.l11.autorId).toBe("u1");
+  });
+  it("nó da árvore com id \"raiz\" não some (a raiz sintética tem outro id)", () => {
+    const m = mapaDaArvore({ titulo: "T", arvore: [{ id: "raiz", tipo: "modulo", titulo: "Fase", filhos: [lic("l1")] }] }, [], {});
+    const a = montarArvore(m)!;
+    expect(a.id).toBe(ID_RAIZ);
+    expect(a.filhos.map((f) => f.id)).toEqual(["raiz"]);
+  });
+  it("id \"constructor\" não herda autor do Object.prototype", () => {
+    const m = mapaDaArvore({ titulo: "T", arvore: [{ id: "constructor", tipo: "modulo", titulo: "Fase", filhos: [lic("toString")] }] }, [], {});
+    expect(m.nos.every((n) => n.autorId === undefined)).toBe(true);
+  });
+  it("lição feita com pastas continua feita (as pastas herdam)", () => {
+    const comPasta: NoEstudo[] = [{ id: "m", tipo: "modulo", titulo: "F", filhos: [
+      { id: "l1", tipo: "licao", titulo: "L1", filhos: [{ id: "p1", tipo: "pasta", titulo: "anexos", filhos: [] }] }, lic("l2")] }];
+    const por = Object.fromEntries(mapaDaArvore({ titulo: "T", arvore: comPasta }, ["l1"], {}).nos.map((n) => [n.id, n]));
+    expect(por.l1.estado).toBe("feito");
+    expect(por.p1.estado).toBe("feito");
+    expect(por.l2.estado).toBe("agora");
   });
   it("árvore vazia → só a raiz", () => {
     const m = mapaDaArvore({ titulo: "Vazio", arvore: [] }, [], {});

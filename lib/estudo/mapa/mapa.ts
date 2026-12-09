@@ -42,10 +42,15 @@ export function estadoAgregado(estados: EstadoNo[]): EstadoNo {
 
 export const cortar = (nome: string, max: number): string => (nome.length > max ? `${nome.slice(0, Math.max(1, max - 1))}…` : nome);
 
+/** o id da raiz sintética do mapa: "~" não existe no alfabeto dos ids da árvore (base36), então nunca colide */
+export const ID_RAIZ = "~raiz";
+
 /**
  * o mapa de um estudo da Sala: raiz (o título) → módulos ("fase") → lições e pastas. Lição feita = está em `feitas`;
- * a 1ª lição não feita na ordem da árvore = agora; o resto = falta. Módulo e pasta = estado agregado dos filhos.
- * `autores[noId]` = quem escreveu por último naquela lição (a borda do nó).
+ * a 1ª lição não feita na ordem da árvore = agora; o resto = falta. A lição tem o estado DELA (as pastas dentro dela
+ * herdam esse estado: lição feita com pastas continua feita). Módulo e pasta fora de lição = estado agregado dos filhos.
+ * `autores[noId]` = quem escreveu por último naquela lição (a borda do nó); só as chaves PRÓPRIAS valem
+ * (um nó chamado "constructor" não herda nada do Object.prototype).
  */
 export function mapaDaArvore(e: { titulo: string; arvore: NoEstudo[] }, feitas: string[], autores: Record<string, string>): MapaEstudo {
   const feitasSet = new Set(feitas);
@@ -53,20 +58,31 @@ export function mapaDaArvore(e: { titulo: string; arvore: NoEstudo[] }, feitas: 
   const andar = (ns: NoEstudo[]) => ns.forEach((n) => { if (n.tipo === "licao") ordem.push(n.id); andar(n.filhos); });
   andar(e.arvore);
   const atual = ordem.find((id) => !feitasSet.has(id));
+  const autorDe = (id: string): string | undefined => {
+    const a = Object.prototype.hasOwnProperty.call(autores, id) ? autores[id] : undefined;
+    return typeof a === "string" && a ? a : undefined;
+  };
 
-  const nos: NoMapa[] = [{ id: "raiz", pai: null, nome: e.titulo || "Estudo", tipo: "estudo", estado: "falta", peso: 1 }];
-  const visitar = (n: NoEstudo, pai: string): EstadoNo => {
+  const nos: NoMapa[] = [{ id: ID_RAIZ, pai: null, nome: e.titulo || "Estudo", tipo: "estudo", estado: "falta", peso: 1 }];
+  /** `herdado` = o estado da lição de cima (pasta dentro de lição) */
+  const visitar = (n: NoEstudo, pai: string, herdado?: EstadoNo): EstadoNo => {
     const idx = nos.length;
-    nos.push({ id: n.id, pai, nome: n.titulo, tipo: n.tipo === "modulo" ? "fase" : n.tipo, estado: "falta", peso: 1, ...(autores[n.id] ? { autorId: autores[n.id] } : {}) });
-    const dosFilhos = n.filhos.map((f) => visitar(f, n.id));
-    const estado: EstadoNo = n.tipo === "licao" && !n.filhos.some((f) => f.tipo === "licao")
-      ? (feitasSet.has(n.id) ? "feito" : n.id === atual ? "agora" : "falta")
-      : n.tipo === "licao" ? estadoAgregado([feitasSet.has(n.id) ? "feito" : n.id === atual ? "agora" : "falta", ...dosFilhos])
-      : estadoAgregado(dosFilhos);
+    const autorId = autorDe(n.id);
+    nos.push({ id: n.id, pai, nome: n.titulo, tipo: n.tipo === "modulo" ? "fase" : n.tipo, estado: "falta", peso: 1, ...(autorId ? { autorId } : {}) });
+    let estado: EstadoNo;
+    if (n.tipo === "licao") {
+      estado = feitasSet.has(n.id) ? "feito" : n.id === atual ? "agora" : "falta";
+      n.filhos.forEach((f) => visitar(f, n.id, estado));
+    } else if (herdado) {
+      estado = herdado;
+      n.filhos.forEach((f) => visitar(f, n.id, herdado));
+    } else {
+      estado = estadoAgregado(n.filhos.map((f) => visitar(f, n.id)));
+    }
     nos[idx].estado = estado;
     return estado;
   };
-  const raizEstados = e.arvore.map((n) => visitar(n, "raiz"));
+  const raizEstados = e.arvore.map((n) => visitar(n, ID_RAIZ));
   nos[0].estado = estadoAgregado(raizEstados);
   return { titulo: e.titulo, nos, relacoes: [] };
 }

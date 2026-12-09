@@ -31,6 +31,15 @@ describe("SeletorEstilo", () => {
 });
 
 describe("useEstiloMapa", () => {
+  it("outra aba troca o estilo: esta acompanha", () => {
+    const a = renderHook(() => useEstiloMapa("u1"));
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: chaveEstilo("u1"), newValue: "bolhas" })); });
+    expect(a.result.current[0]).toBe("bolhas");
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: chaveEstilo("u1"), newValue: "xyz" })); });
+    expect(a.result.current[0]).toBe("bolhas");
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: chaveEstilo("outra"), newValue: "aneis" })); });
+    expect(a.result.current[0]).toBe("bolhas");
+  });
   it("guarda por pessoa e lê de volta", async () => {
     const a = renderHook(() => useEstiloMapa("u1"));
     expect(a.result.current[0]).toBe("engrenagens");

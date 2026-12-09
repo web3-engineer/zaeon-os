@@ -18,6 +18,13 @@ export function useEstiloMapa(userId: string | null): [EstiloMapa, (e: EstiloMap
     try { v = localStorage.getItem(chaveEstilo(userId)); } catch { /* sem armazenamento: fica o padrão */ }
     setEstilo(ehEstilo(v) ? v : ESTILO_PADRAO);
   }, [userId]);
+  // outra aba da mesma pessoa trocou o estilo: esta acompanha (senão gravaria por cima um estilo velho)
+  useEffect(() => {
+    const chave = chaveEstilo(userId);
+    const aoMudar = (e: StorageEvent) => { if (e.key === chave && ehEstilo(e.newValue)) setEstilo(e.newValue); };
+    window.addEventListener("storage", aoMudar);
+    return () => window.removeEventListener("storage", aoMudar);
+  }, [userId]);
   const escolher = useCallback((e: EstiloMapa) => {
     setEstilo(e);
     try { localStorage.setItem(chaveEstilo(userId), e); } catch { /* sem armazenamento: vale só agora */ }
