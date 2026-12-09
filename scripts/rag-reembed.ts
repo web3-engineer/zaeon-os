@@ -21,7 +21,7 @@ const opt = (k: string) => { const i = args.indexOf(k); return i >= 0 ? args[i +
 async function main() {
   const { ragPg } = await import("../lib/rag/pg");
   const { prepararReembed } = await import("../lib/rag/store");
-  const { enfileirarIndexacao, filaRagLigada } = await import("../lib/queue/rag");
+  const { enfileirarIndexacao, filaRagLigada, PRIORIDADE_BASE_AREA } = await import("../lib/queue/rag");
   // sem fila a indexação seria INLINE em segundo plano — e morreria com o fim deste script
   if (!tem("--dry") && !filaRagLigada()) throw new Error("sem fila (RAG_QUEUE=1 + REDIS_URL): rode no container do web/worker");
   const db = ragPg();
@@ -35,7 +35,8 @@ async function main() {
   }
   const ids = await prepararReembed(db, o);
   const modos: Record<string, number> = {};
-  for (const id of ids) { const m = await enfileirarIndexacao(id); modos[m] = (modos[m] ?? 0) + 1; }
+  // re-embedar é carga em massa: prioridade baixa, pra não atrasar o arquivo que um aluno sobe agora
+  for (const id of ids) { const m = await enfileirarIndexacao(id, { prioridade: PRIORIDADE_BASE_AREA }); modos[m] = (modos[m] ?? 0) + 1; }
   console.log(`${ids.length} documento(s) voltaram a "indexando" e foram pra fila:`, modos);
 }
 

@@ -279,8 +279,9 @@ export const FONTES_DE_BASE: readonly FonteDeBase[] = [
   },
   {
     id: "dataset",
-    origem: "o DATASET montado por scripts/dataset-montar.mjs (Constituição, Kubernetes, CWE, ATT&CK, MDN, REA-MECC)",
-    licenca: "CC0, CC BY 4.0, CC BY-SA 2.5, MITRE comercial, CC BY-SA 3.0 (uma por sub-fonte)",
+    origem: "o DATASET montado por scripts/dataset-montar.mjs (Constituição, Kubernetes, CWE, ATT&CK, MDN, REA-MECC) "
+      + "e por scripts/meditron-para-jsonl.mjs (vinhetas de diretrizes clínicas do MeditronFO → medicina)",
+    licenca: "CC0, CC BY 4.0, CC BY-SA 2.5, MITRE comercial, CC BY-SA 3.0, Apache-2.0 (uma por sub-fonte)",
     comercial: true,
     area: { tipo: "no-dado" },
     estado: "pronta",
@@ -290,14 +291,15 @@ export const FONTES_DE_BASE: readonly FonteDeBase[] = [
       porArea: { software: 10654, seguranca: 1662, infra: 1113, matematica: 14 },
     }],
     nota: "13.443 documentos + 14 PDFs alcançáveis. Os 412 artigos da Constituição ficam de fora "
-      + "até existir o mentor de `direito`.",
+      + "até existir o mentor de `direito`. A pasta `medicina` (10 mil vinhetas do MeditronFO, só o "
+      + "componente guidelines_qa, Apache-2.0) é montada à parte, em --dir próprio.",
   },
 ];
 
 export const fonteDeBase = (id: string): FonteDeBase | undefined => FONTES_DE_BASE.find((f) => f.id === id);
 
 /** As áreas que o DATASET traz hoje. `direito` fica fora até existir o mentor dele. */
-export const AREAS_DO_DATASET: readonly string[] = ["infra", "matematica", "seguranca", "software"];
+export const AREAS_DO_DATASET: readonly string[] = ["infra", "matematica", "medicina", "seguranca", "software"];
 
 /**
  * Em que áreas esta fonte REALMENTE pode cair. Nada de "pode em qualquer uma":

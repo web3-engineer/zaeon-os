@@ -78,11 +78,20 @@ export type FilaRag = {
 };
 
 /**
+ * Prioridade da carga em massa das bases por área. No BullMQ, job SEM prioridade sai antes de qualquer
+ * job com prioridade, então o arquivo que o aluno acabou de subir passa na frente das 10 mil vinhetas
+ * da base de Medicina em vez de esperar um dia de CPU atrás delas (#499: o embedder é a CPU da Contabo).
+ */
+export const PRIORIDADE_BASE_AREA = 100;
+
+export type OpcoesFila = { prioridade?: number };
+
+/**
  * Põe o documento na fila. jobId fixo e sem ":" (BullMQ recusa) => o BullMQ IGNORA em silêncio um `add` cujo id ainda
  * existe (inclusive job concluído/falho retido por removeOnComplete/Fail). Por isso: concluído/falho é removido antes
  * de re-adicionar; esperando/ativo/atrasado já está na fila — não adiciona de novo.
  */
-export async function enfileirarNaFila(q: FilaRag, documentoId: string): Promise<"fila"> {
+export async function enfileirarNaFila(q: FilaRag, documentoId: string, opcoes: OpcoesFila = {}): Promise<"fila"> {
   // O embedder entra no id (#499): job do Vertex ainda ATIVO num worker velho não engole o pedido de re-embedar no nosso.
   const jobId = "rag_" + documentoId + (embedLocalLigado() ? "_local" : "");
   const existente = await q.getJob(jobId);
@@ -91,7 +100,10 @@ export async function enfileirarNaFila(q: FilaRag, documentoId: string): Promise
     if (estado !== "failed" && estado !== "completed") return "fila"; // já pendente
     await existente.remove();
   }
-  await q.add("indexar", { documentoId }, { jobId, attempts: 5, backoff: { type: "exponential", delay: 30_000 } });
+  await q.add("indexar", { documentoId }, {
+    jobId, attempts: 5, backoff: { type: "exponential", delay: 30_000 },
+    ...(opcoes.prioridade ? { priority: opcoes.prioridade } : {}),
+  });
   return "fila";
 }
 
@@ -135,10 +147,10 @@ export function deveMarcarFalhaFinal(job: { attemptsMade?: number; opts?: { atte
 }
 
 /** Agenda a indexação. "fila" (BullMQ) ou "inline" (segundo plano, sem aguardar). Nunca lança por falha de indexação. */
-export async function enfileirarIndexacao(documentoId: string): Promise<"fila" | "inline"> {
+export async function enfileirarIndexacao(documentoId: string, opcoes: OpcoesFila = {}): Promise<"fila" | "inline"> {
   try {
     const q = await getQueue();
-    if (q) return await enfileirarNaFila(q as FilaRag, documentoId);
+    if (q) return await enfileirarNaFila(q as FilaRag, documentoId, opcoes);
   } catch (e) {
     console.warn("[rag] fila indisponível, indexando inline:", (e as Error)?.message);
   }

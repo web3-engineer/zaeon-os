@@ -91,7 +91,9 @@ async function main() {
   // --seco não toca no banco (dá pra rodar de qualquer máquina só pra ver a distribuição por área)
   const deps = SECO ? null : await (async () => {
     const [{ ragPg }, { enfileirarIndexacao }] = await Promise.all([import("../lib/rag/pg"), import("../lib/queue/rag")]);
-    return { db: ragPg(), enfileirar: enfileirarIndexacao };
+    // Prioridade baixa: carga de base por área nunca fura a fila na frente do arquivo de um aluno.
+    const { PRIORIDADE_BASE_AREA } = await import("../lib/queue/rag");
+    return { db: ragPg(), enfileirar: (id: string) => enfileirarIndexacao(id, { prioridade: PRIORIDADE_BASE_AREA }) };
   })();
   const { ingerirTexto, ingerirPdf } = await import("../lib/rag/ingerir");
   const placar: Record<string, { novo: number; reaproveitado: number; erro: number }> = {};
