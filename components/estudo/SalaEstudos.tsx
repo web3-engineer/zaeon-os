@@ -192,7 +192,7 @@ export default function SalaEstudos() {
             onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
           />
         </div>
-        {cartao && <CartaoMissao onFechar={() => setCartao(false)} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
+        {cartao && <CartaoMissao onFechar={() => { setCartao(false); void carregar(); }} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
       </div>
     );
   }
@@ -505,7 +505,7 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
         chaveGrupo={vez} onEntrar={onEntrar} onAbrir={abrir} onNovo={() => void novo()}
         onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
       />
-      {cartao && <CartaoMissao onFechar={() => setCartao(false)} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
+      {cartao && <CartaoMissao onFechar={() => { setCartao(false); void carregar(); }} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
     </>
   );
 }

@@ -18,8 +18,12 @@ export type Geracao = {
   ordem: string[];
   /** o objetivo de 1 linha de cada lição (o contexto da fila) */
   objetivos: Record<string, string>;
+  /** as lições já escritas (a contagem idempotente: feitas = o tamanho desta lista) */
+  prontas?: string[];
   /** as lições que esgotaram as tentativas (contarFalha) */
   falharam?: string[];
+  /** quando alguma lição deu notícia por último (ms); parada há mais de PARADA_MS = retomar */
+  tocadaEm?: number;
 };
 export type MapaGerado = { partes: ParteGerada[]; tarefas: TarefaGerada[] };
 
@@ -63,7 +67,7 @@ export async function criarEstudoGerado(db: GeracaoDb, a: { userId: string; tema
     filhos: f.licoes.map((l) => { const id = novoIdNo(); objetivos[id] = l.objetivo; return { id, tipo: "licao", titulo: l.titulo, filhos: [] }; }),
   })));
   const ordem = arvore.flatMap((m) => m.filhos.filter((l) => l.tipo === "licao").map((l) => l.id));
-  const geracao: Geracao = { estado: "gerando", total: ordem.length, feitas: 0, falhas: 0, ordem, objetivos };
+  const geracao: Geracao = { estado: "gerando", total: ordem.length, feitas: 0, falhas: 0, ordem, objetivos, prontas: [], falharam: [], tocadaEm: Date.now() };
   const mapa: MapaGerado = { partes: a.esqueleto.partes, tarefas: a.esqueleto.tarefas };
   const e = await db.estudo.create({ data: {
     ownerId: a.userId, titulo: a.esqueleto.titulo || a.tema.trim().slice(0, 120) || "Estudo",

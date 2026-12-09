@@ -67,7 +67,8 @@ export default function CartaoMissao({ onCriado, onFechar }: { onCriado: (id: st
     enviando.current = true;
     setFase({ tipo: "gerando" });
     try {
-      const r = await fetch("/api/estudo/gerar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tema: limpo, dominio }) });
+      // o chip é só um palpite pelas palavras: sem escolha à mão, o servidor detecta o domínio com o modelo
+      const r = await fetch("/api/estudo/gerar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(aMao ? { tema: limpo, dominio } : { tema: limpo }) });
       const d = (await r.json().catch(() => null)) as { id?: string; titulo?: string; error?: string } | null;
       if (r.ok && typeof d?.id === "string") setFase({ tipo: "pronto", id: d.id, titulo: d.titulo || limpo });
       else setFase({ tipo: "erro", msg: d?.error || "Não deu para gerar o estudo agora. Tente de novo." });

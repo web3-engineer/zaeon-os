@@ -29,7 +29,7 @@ vi.mock("@/components/studio/DocumentoArtefato", () => ({ default: ({ doc }: { d
 vi.mock("@/components/blueprint/PranchaBlueprint", () => ({ default: ({ id }: { id: string }) => <div data-testid="prancha">{id}</div> }));
 
 vi.mock("./CartaoMissao", () => ({ default: (p: { onCriado: (id: string) => void; onFechar: () => void }) => (
-  <div role="dialog" aria-label="Novo estudo do grupo"><button type="button" onClick={() => p.onCriado("g1")}>Criado</button></div>
+  <div role="dialog" aria-label="Novo estudo do grupo"><button type="button" onClick={() => p.onCriado("g1")}>Criado</button><button type="button" onClick={p.onFechar}>Fechar cartão</button></div>
 ) }));
 import SalaEstudos, { EstudosNaSidebar } from "./SalaEstudos";
 import { _zerarFlagEstudo } from "./useEstudoFlag";
@@ -555,5 +555,19 @@ describe("Novo estudo com o gerador (fatia 2)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Novo estudo" }));
     await waitFor(() => expect(pedirTexto).toHaveBeenCalled());
     expect(screen.queryByRole("dialog", { name: "Novo estudo do grupo" })).toBeNull();
+  });
+  it("fechar o cartão (mesmo depois de pronto) relê a lista: o estudo criado aparece", async () => {
+    const chamadas = servidor({ estudos: [] });
+    const f = globalThis.fetch as unknown as { getMockImplementation(): (u: any, i?: any) => Promise<Response>; mockImplementation(fn: (u: any, i?: any) => Promise<Response>): void };
+    const antes = f.getMockImplementation();
+    f.mockImplementation(async (u: any, i?: any) => (String(u) === "/api/estudo/flag" ? ok({ ligado: true, curso: false, gerador: true }) : antes(u, i)));
+    render(<SalaEstudos />);
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    fireEvent.click(await screen.findByRole("button", { name: "Novo estudo" }));
+    await screen.findByRole("dialog", { name: "Novo estudo do grupo" });
+    const lidas = () => chamadas.filter((c) => c.url === "/api/estudo" && c.metodo === "GET").length;
+    const n = lidas();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar cartão" }));
+    await waitFor(() => expect(lidas()).toBe(n + 1));
   });
 });

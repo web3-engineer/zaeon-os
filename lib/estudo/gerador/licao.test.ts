@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { contarFalha, gerarLicao, normalizarConteudo, quizEmMarkdown, type ConteudoLicao, type LicaoDb } from "./licao";
+import { contarFalha, gerarLicao, normalizarConteudo, quizEmMarkdown, retomarSeParada, type ConteudoLicao, type LicaoDb } from "./licao";
 import type { Geracao } from "./criar";
 import type { GenJson } from "@/lib/map/gatekeeper";
 
@@ -35,7 +35,41 @@ describe("quizEmMarkdown", () => {
   });
 });
 
-function fake(dominio = "saude") {
+/** um Mongo de mentira pros comandos crus que o licao.ts manda (findAndModify / update com $inc $addToSet $set $max) */
+type OpcoesFake = { falharComandos?: number; extJson?: boolean };
+function aplicar(estudo: any, u: any) {
+  const g = (estudo.geracao ??= {});
+  const campo = (k: string) => k.split(".")[1];
+  for (const [k, v] of Object.entries(u.$inc ?? {})) g[campo(k)] = (g[campo(k)] ?? 0) + (v as number);
+  for (const [k, v] of Object.entries(u.$addToSet ?? {})) { const l = (g[campo(k)] ??= []); if (!l.includes(v)) l.push(v); }
+  for (const [k, v] of Object.entries(u.$set ?? {})) g[campo(k)] = v;
+  for (const [k, v] of Object.entries(u.$max ?? {})) g[campo(k)] = Math.max(g[campo(k)] ?? -Infinity, v as number);
+}
+function casa(estudo: any, q: any): boolean {
+  if (q._id?.$oid !== estudo.id) return false;
+  for (const [k, v] of Object.entries(q)) {
+    if (k === "_id") continue;
+    const atual = estudo.geracao?.[k.split(".")[1]];
+    if (v && typeof v === "object" && "$lt" in (v as any)) { if (!(typeof atual === "number" && atual < (v as any).$lt)) return false; }
+    else if (atual !== v) return false;
+  }
+  return true;
+}
+/** extJson: o Prisma devolvendo números no Extended JSON canônico ({ $numberInt }) */
+const comoExt = (g: any) => JSON.parse(JSON.stringify(g), (_k, v) => (typeof v === "number" ? { $numberInt: String(v) } : v));
+async function mongoDeMentira(estudo: any, cmd: any, o: OpcoesFake): Promise<unknown> {
+  if (o.falharComandos && o.falharComandos > 0) { o.falharComandos--; throw new Error("mongo caiu"); }
+  if (cmd.findAndModify) {
+    if (!casa(estudo, cmd.query)) return { value: null, ok: 1 };
+    aplicar(estudo, cmd.update);
+    const g = JSON.parse(JSON.stringify(estudo.geracao));
+    return { value: { _id: { $oid: estudo.id }, geracao: o.extJson ? comoExt(g) : g }, ok: 1 };
+  }
+  if (cmd.update) { for (const x of cmd.updates) if (casa(estudo, x.q)) aplicar(estudo, x.u); return { n: 1, ok: 1 }; }
+  throw new Error("comando estranho");
+}
+
+function fake(dominio = "saude", o: OpcoesFake = {}) {
   const geracao: Geracao = { estado: "gerando", total: 2, feitas: 0, falhas: 0, ordem: ["l1", "l2"], objetivos: { l1: "o1", l2: "o2" } };
   const estudo: any = {
     id: "e1", ownerId: "u1", titulo: "Tema", dominio, coletivo: true, geracao,
@@ -53,15 +87,7 @@ function fake(dominio = "saude") {
       findMany: async ({ where }: any) => arquivos.filter((a) => a.estudoId === where.estudoId && (!where.noId || a.noId === where.noId) && (!where.origem || a.origem === where.origem)),
       create: async ({ data }: any) => { const a = { id: `a${++n}`, createdAt: new Date(), ...data }; arquivos.push(a); return a; },
     } as any,
-    $runCommandRaw: async (cmd: any) => {
-      if (cmd.findAndModify) {
-        for (const [k, v] of Object.entries(cmd.update.$inc)) (estudo.geracao as any)[k.split(".")[1]] += v as number;
-        for (const [k, v] of Object.entries(cmd.update.$addToSet ?? {})) { const c = k.split(".")[1]; const l = ((estudo.geracao as any)[c] ??= []); if (!l.includes(v)) l.push(v); }
-        return { value: { geracao: { ...estudo.geracao } } };
-      }
-      if (cmd.update) { Object.assign(estudo.geracao, { estado: cmd.updates[0].u.$set["geracao.estado"] }); return { n: 1 }; }
-      throw new Error("comando estranho");
-    },
+    $runCommandRaw: (cmd: any) => mongoDeMentira(estudo, cmd, o),
   };
   return { db, estudo, arquivos };
 }
@@ -114,5 +140,55 @@ describe("contarFalha", () => {
     await contarFalha(db, "e1", "l2");
     expect(estudo.geracao).toMatchObject({ feitas: 1, falhas: 1, estado: "pronto" });
     expect(estudo.geracao.falharam).toEqual(["l2"]);
+  });
+});
+
+describe("contagem à prova de repetição (revisão final)", () => {
+  const gen = (async () => bom()) as unknown as GenJson;
+  it("o Mongo cai DEPOIS do texto gravado: a repetição (ja_tinha) completa a contagem", async () => {
+    const { db, estudo } = fake("saude");
+    const o = { falharComandos: 1 };
+    (db as any).$runCommandRaw = (cmd: any) => mongoDeMentira(estudo, cmd, o);
+    await expect(gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1")).rejects.toThrow("mongo caiu");
+    expect(await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1")).toBe("ja_tinha");
+    expect(estudo.geracao).toMatchObject({ feitas: 1, prontas: ["l1"] });
+  });
+  it("a mesma lição contada duas vezes não soma duas vezes", async () => {
+    const { db, estudo } = fake("saude");
+    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1");
+    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1");
+    await contarFalha(db, "e1", "l2", async () => undefined);
+    await contarFalha(db, "e1", "l2", async () => undefined);
+    expect(estudo.geracao).toMatchObject({ feitas: 1, falhas: 1, estado: "pronto" });
+  });
+  it("números no Extended JSON canônico ({ $numberInt }) ainda fecham o estudo", async () => {
+    const { db, estudo } = fake("saude", { extJson: true });
+    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1");
+    expect(estudo.geracao.estado).toBe("gerando");
+    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l2");
+    expect(estudo.geracao.estado).toBe("pronto");
+  });
+});
+
+describe("retomarSeParada", () => {
+  const agora = 10_000_000;
+  it("parada há mais de 10 min: reserva (tocadaEm = agora) e põe na fila só as que faltam", async () => {
+    const { db, estudo } = fake();
+    Object.assign(estudo.geracao, { tocadaEm: agora - 11 * 60_000, prontas: ["l1"], falharam: [] });
+    const enfileirar = vi.fn(async () => "inline" as const);
+    expect(await retomarSeParada(db, "e1", estudo.geracao, { agora, enfileirar })).toBe(true);
+    expect(enfileirar).toHaveBeenCalledWith("e1", ["l2"]);
+    expect(estudo.geracao.tocadaEm).toBe(agora);
+  });
+  it("mexeu há pouco, já pronta ou outra leitura reservou antes: nada", async () => {
+    const { db, estudo } = fake();
+    const enfileirar = vi.fn(async () => "inline" as const);
+    Object.assign(estudo.geracao, { tocadaEm: agora - 60_000 });
+    expect(await retomarSeParada(db, "e1", estudo.geracao, { agora, enfileirar })).toBe(false);
+    const visto = { ...estudo.geracao, tocadaEm: agora - 11 * 60_000 };
+    estudo.geracao.tocadaEm = agora - 30_000; // outra leitura já reservou
+    expect(await retomarSeParada(db, "e1", visto, { agora, enfileirar })).toBe(false);
+    expect(await retomarSeParada(db, "e1", { ...visto, estado: "pronto" }, { agora, enfileirar })).toBe(false);
+    expect(enfileirar).not.toHaveBeenCalled();
   });
 });

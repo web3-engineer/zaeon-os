@@ -330,7 +330,8 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const geracao = estudo?.geracao ?? null;
   const licaoVazia = !!licao && !(porNo.get(licao)?.length);
   const licaoFalhou = !!geracao && licaoVazia && geracao.falharam.includes(licao!);
-  const licaoGerando = !!geracao && geracao.estado === "gerando" && licaoVazia && !licaoFalhou;
+  // só as lições que a geração vai escrever (uma lição criada à mão no meio não está na ordem)
+  const licaoGerando = !!geracao && geracao.estado === "gerando" && licaoVazia && !licaoFalhou && geracao.ordem.includes(licao!);
   // quem abre uma lição ainda vazia a passa pra frente na fila (uma vez por lição)
   const priorizadas = useRef(new Set<string>());
   useEffect(() => {

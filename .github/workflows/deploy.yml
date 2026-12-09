@@ -306,7 +306,8 @@ jobs:
           ESTUDO_CURSO: ${{ vars.ESTUDO_CURSO || '' }}
           # gerador do estudo do grupo (fatia 2): runtime, só vale com ESTUDO_ARTEFATO (lib/estudo/flag). web E worker;
           # precisa `db push` antes de ligar (campos novos em Estudo + EstudoGeracaoUso). Fila: ESTUDO_QUEUE=1 + REDIS_URL;
-          # consumidor: ESTUDO_WORKER=1 (só no worker). Sem fila, as lições são geradas inline no web.
+          # consumidor: ESTUDO_WORKER=1 (só no worker). RECOMENDADO ligar a fila junto: sem ela as lições são geradas inline no web,
+          # uma por vez, e um deploy no meio só retoma quando alguém abrir o estudo (10 min sem notícia, lib/estudo/gerador/licao).
           ESTUDO_GERADOR: ${{ vars.ESTUDO_GERADOR || '' }}
           ESTUDO_GERADOR_POR_DIA: ${{ vars.ESTUDO_GERADOR_POR_DIA || '' }}
           ESTUDO_GERADOR_MODELO: ${{ vars.ESTUDO_GERADOR_MODELO || '' }}

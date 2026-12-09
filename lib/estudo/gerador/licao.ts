@@ -2,7 +2,7 @@
  * lib/estudo/gerador/licao — o CONTEÚDO de uma lição do estudo gerado (o que a fila `estudo-gerar` faz, uma lição
  * por job): texto, diagrama, quiz de 5 e, no domínio código, um exemplo que roda. Os arquivos entram com chave
  * `ia:<noId>:<tipo>` (dedupe: repetir o job não duplica) e o TEXTO é o último gravado — ele é a marca de "feita".
- * O contador do estudo (`geracao.feitas/falhas`) sobe com $inc atômico (o worker roda 2 jobs ao mesmo tempo).
+ * A contagem (`geracao.prontas/falharam`, e daí feitas/falhas/pronto) é idempotente: ver `marcar`.
  */
 import type { GenJson } from "@/lib/map/gatekeeper";
 import { criarArquivo, type EstudoDb, type EstudoRow } from "@/lib/estudo/server";
@@ -61,19 +61,76 @@ export function quizEmMarkdown(q: ConteudoLicao["quiz"]): string {
   return `# Quiz\n\n${perguntas}\n\n<details><summary>Gabarito</summary>\n\n${gabarito}\n\n</details>\n`;
 }
 
-/** soma 1 em geracao.<campo> (atômico) e, se todas as lições acabaram, fecha o estado em "pronto" */
-async function somar(db: LicaoDb, estudoId: string, campo: "feitas" | "falhas", noId?: string): Promise<Geracao | null> {
-  const r = (await db.$runCommandRaw({
-    findAndModify: "estudos", query: { _id: { $oid: estudoId } },
-    // a falha guarda QUAL lição falhou (a sala mostra "Não deu para gerar esta lição.")
-    update: { $inc: { [`geracao.${campo}`]: 1 }, ...(campo === "falhas" && noId ? { $addToSet: { "geracao.falharam": noId } } : {}) }, new: true, fields: { geracao: 1 },
-  })) as { value?: { geracao?: Geracao } | null } | null;
-  const g = r?.value?.geracao ?? null;
-  if (g && g.feitas + g.falhas >= g.total && g.estado === "gerando") {
-    await db.$runCommandRaw({ update: "estudos", updates: [{ q: { _id: { $oid: estudoId }, "geracao.estado": "gerando" }, u: { $set: { "geracao.estado": "pronto" } } }] });
-    g.estado = "pronto";
+/** número vindo do $runCommandRaw: o Prisma pode devolver Extended JSON ({ $numberInt: "2" }, { $numberLong }, { $numberDouble }) */
+export function numeroMongo(x: unknown): number {
+  if (typeof x === "number") return x;
+  if (x && typeof x === "object") {
+    const o = x as Record<string, unknown>;
+    const v = o.$numberInt ?? o.$numberLong ?? o.$numberDouble;
+    if (v !== undefined) return Number(v);
   }
-  return g;
+  return typeof x === "string" ? Number(x) : NaN;
+}
+const listaMongo = (x: unknown): string[] => (Array.isArray(x) ? x.filter((i): i is string => typeof i === "string") : []);
+
+/**
+ * marca a lição em geracao.prontas (feita) ou geracao.falharam (desistiu) — $addToSet: repetir não conta duas vezes,
+ * então o job que cai DEPOIS de gravar o texto completa a contagem na repetição (o caminho "ja_tinha" chama isto
+ * de novo). As contas saem do TAMANHO das listas (não dependem de como o número volta do Mongo); `feitas`/`falhas`
+ * sobem com $max (duas lições terminando juntas nunca baixam o número) e o "pronto" é condicional ao "gerando".
+ */
+async function marcar(db: LicaoDb, estudoId: string, noId: string, lista: "prontas" | "falharam", agora = Date.now()): Promise<Geracao | null> {
+  const _id = { $oid: estudoId };
+  const r = (await db.$runCommandRaw({
+    findAndModify: "estudos", query: { _id },
+    update: { $addToSet: { [`geracao.${lista}`]: noId }, $set: { "geracao.tocadaEm": agora } }, new: true, fields: { geracao: 1 },
+  })) as { value?: { geracao?: Record<string, unknown> } | null } | null;
+  const bruto = r?.value?.geracao;
+  if (!bruto) return null;
+  const prontas = listaMongo(bruto.prontas), falharam = listaMongo(bruto.falharam);
+  const total = numeroMongo(bruto.total);
+  const feitas = prontas.length, falhas = falharam.length;
+  const acabou = Number.isFinite(total) && feitas + falhas >= total;
+  const estado = bruto.estado === "gerando" && acabou ? "pronto" : (bruto.estado as Geracao["estado"]);
+  await db.$runCommandRaw({ update: "estudos", updates: [
+    { q: { _id }, u: { $max: { "geracao.feitas": feitas, "geracao.falhas": falhas } } },
+    ...(estado === "pronto" && bruto.estado === "gerando" ? [{ q: { _id, "geracao.estado": "gerando" }, u: { $set: { "geracao.estado": "pronto" } } }] : []),
+  ] });
+  return { estado, total, feitas, falhas, prontas, falharam, ordem: listaMongo(bruto.ordem), objetivos: {} };
+}
+
+/** sem notícia de nenhuma lição há este tempo, o estudo "gerando" é dado como parado (o processo caiu) */
+export const PARADA_MS = 10 * 60_000;
+
+/**
+ * a geração parou (o web reiniciou no meio do inline, um job sumiu): quem abre o estudo a retoma. Só UMA leitura
+ * reserva (findAndModify condicional em tocadaEm) e põe na fila as lições que ainda não estão em prontas/falharam
+ * — o dedupe por chave deixa repetir sem duplicar. true = retomou.
+ */
+export async function retomarSeParada(
+  db: LicaoDb, estudoId: string, geracao: unknown,
+  deps: { agora?: number; enfileirar?: (estudoId: string, ordem: string[]) => Promise<unknown> } = {},
+): Promise<boolean> {
+  const g = geracao as Record<string, unknown> | null;
+  if (!g || g.estado !== "gerando") return false;
+  const agora = deps.agora ?? Date.now();
+  const tocada = numeroMongo(g.tocadaEm);
+  if (Number.isFinite(tocada) && agora - tocada < PARADA_MS) return false;
+  const limite = agora - PARADA_MS;
+  const r = (await db.$runCommandRaw({
+    findAndModify: "estudos",
+    query: { _id: { $oid: estudoId }, "geracao.estado": "gerando", ...(Number.isFinite(tocada) ? { "geracao.tocadaEm": { $lt: limite } } : {}) },
+    update: { $set: { "geracao.tocadaEm": agora } }, new: true, fields: { geracao: 1 },
+  })) as { value?: { geracao?: Record<string, unknown> } | null } | null;
+  const atual = r?.value?.geracao;
+  if (!atual) return false;
+  const feitas = new Set([...listaMongo(atual.prontas), ...listaMongo(atual.falharam)]);
+  const faltam = listaMongo(atual.ordem).filter((id) => !feitas.has(id));
+  if (!faltam.length) return false;
+  const enfileirar = deps.enfileirar ?? (await import("@/lib/queue/estudoGerar")).enfileirarGeracao;
+  await enfileirar(estudoId, faltam);
+  console.warn("[estudo-gerar] geração parada retomada:", estudoId, faltam.length, "lições");
+  return true;
 }
 
 async function avisarPadrao(estudoId: string): Promise<Avisar> {
@@ -87,7 +144,7 @@ const placar = (g: Geracao) => ({ estado: g.estado, total: g.total, feitas: g.fe
 /** a lição falhou de vez (tentativas esgotadas): conta a falha, pra o estudo não ficar "gerando" pra sempre */
 export async function contarFalha(db: LicaoDb, estudoId: string, noId: string, avisar?: Avisar): Promise<void> {
   try {
-    const g = await somar(db, estudoId, "falhas", noId);
+    const g = await marcar(db, estudoId, noId, "falharam");
     if (g) await (avisar ?? (await avisarPadrao(estudoId)))("geracao", placar(g));
   } catch (e) { console.warn("[estudo-gerar] não contei a falha:", estudoId, noId, (e as Error)?.message); }
 }
@@ -98,7 +155,8 @@ const ESQUEMA = 'Responda SOMENTE JSON: {"texto":"a lição em markdown (sem tí
 export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; avisar?: Avisar }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
   const chave = (tipo: string) => `ia:${noId}:${tipo}`;
-  if (await db.estudoArquivo.findFirst({ where: { estudoId, chave: chave("texto") } })) return "ja_tinha";
+  // já feita (job repetido): só garante a contagem — o job anterior pode ter caído entre o texto e o contador
+  if (await db.estudoArquivo.findFirst({ where: { estudoId, chave: chave("texto") } })) { await marcar(db, estudoId, noId, "prontas"); return "ja_tinha"; }
   const estudo = await db.estudo.findUnique({ where: { id: estudoId } }) as (EstudoRow & { dominio?: string | null; geracao?: unknown }) | null;
   if (!estudo) throw new Error(`estudo ${estudoId} não existe`);
   const geracao = (estudo.geracao ?? null) as Geracao | null;
@@ -142,10 +200,10 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; avisar?: Av
     await gravar({ nome: c.codigo.lang === "tsx" ? "Exemplo.tsx" : "exemplo.py", tipo: "codigo", conteudo: c.codigo.fonte, lang: c.codigo.lang, chave: chave("codigo") });
   }
   const t = await gravar({ nome: "Lição.md", tipo: "texto", conteudo: c.texto, chave: chave("texto") });
-  if (!t.novo) return "ja_tinha"; // outro worker terminou a mesma lição no meio do caminho: ele já contou
+  if (!t.novo) { await marcar(db, estudoId, noId, "prontas"); return "ja_tinha"; } // outro worker terminou a mesma lição junto
 
   const avisar = deps.avisar ?? (await avisarPadrao(estudoId));
-  const g = await somar(db, estudoId, "feitas");
+  const g = await marcar(db, estudoId, noId, "prontas");
   await avisar("licao-pronta", { noId });
   if (g) await avisar("geracao", placar(g));
   return "feita";

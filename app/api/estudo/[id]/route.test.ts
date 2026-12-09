@@ -3,6 +3,8 @@ const m = vi.hoisted(() => ({ userId: "u1" as string | null, s: {} as Record<str
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
+const retomar = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("@/lib/estudo/gerador/licao", () => ({ retomarSeParada: retomar }));
 vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({ user: { findUnique: async (a: any) => (a?.where?.id === m.userId ? (m as any).usuario ?? null : null) } }), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo","ligarConversa","renomearEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
 vi.mock("@/lib/estudo/revisaoServer", () => ({ estadoDoEstudo: (...a: any[]) => m.s.estadoDoEstudo(...a) }));
 vi.mock("@/lib/mercado/flags", () => ({ mercadoCompleto: () => true }));
@@ -40,6 +42,18 @@ describe("/api/estudo/[id]", () => {
     m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [], coletivo: null, dominio: null, geracao: null, mapa: null }, arquivos: [], papel: "leitor" }));
     const v = await (await GET(req("GET"), ctx)).json();
     for (const k of ["coletivo", "dominio", "geracao", "mapa"]) expect(k in v.estudo).toBe(false);
+  });
+  it("GET: estudo gerado em geração pede a retomada (se parado); estudo comum não", async () => {
+    retomar.mockClear();
+    const geracao = { estado: "gerando", total: 2, feitas: 0, falhas: 0, ordem: ["l1", "l2"], objetivos: {}, tocadaEm: 1 };
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [], coletivo: true, geracao }, arquivos: [], papel: "leitor" }));
+    await GET(req("GET"), ctx);
+    await vi.waitFor(() => expect(retomar).toHaveBeenCalledWith(expect.anything(), "e1", geracao));
+    retomar.mockClear();
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [] }, arquivos: [], papel: "leitor" }));
+    await GET(req("GET"), ctx);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(retomar).not.toHaveBeenCalled();
   });
   it("GET: feitas = as lições que EU fiz neste estudo e que ainda existem (#926)", async () => {
     const arvore = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];

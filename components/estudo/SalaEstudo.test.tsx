@@ -645,3 +645,21 @@ describe("estudo coletivo abre no mapa (fatia 2)", () => {
     expect(comum).not.toHaveBeenCalled();
   });
 });
+
+describe("lição fora da geração (revisão final)", () => {
+  it("lição criada à mão (fora da ordem) não mostra 'Gerando esta lição…' nem pede prioridade", async () => {
+    const chamadas: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      chamadas.push(`${init?.method ?? "GET"} ${String(u)}`);
+      return String(u) === "/api/estudo/e1" ? ok({
+        estudo: { id: "e1", titulo: "API", rev: 1, status: "rascunho", arvore: ARVORE, coletivo: true, geracao: { estado: "gerando", total: 1, feitas: 0, falhas: 0, ordem: ["l2"] } },
+        arquivos: [], papel: "dono", eu: "eu1",
+      }) : ok({ ok: true, pessoas: [], membros: [] });
+    });
+    render(<SalaEstudo estudoId="e1" />);
+    await screen.findByRole("heading", { name: "API" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("Gerando esta lição…")).toBeNull();
+    expect(chamadas.some((c) => c.includes("/gerar/priorizar"))).toBe(false);
+  });
+});

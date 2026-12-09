@@ -73,3 +73,14 @@ describe("CartaoMissao", () => {
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });
+
+describe("CartaoMissao — o domínio (revisão final)", () => {
+  it("sem escolha à mão, o pedido NÃO leva o domínio (o servidor detecta com o modelo)", async () => {
+    const chamadas = servidor();
+    render(<CartaoMissao onCriado={vi.fn()} onFechar={vi.fn()} />);
+    digitar("Jogo em Godot");
+    fireEvent.click(screen.getByRole("button", { name: "Gerar estudo ▸" }));
+    await screen.findByRole("button", { name: "Abrir estudo ▸" });
+    expect(chamadas.find((c) => c.url === "/api/estudo/gerar")!.corpo).toEqual({ tema: "Jogo em Godot" });
+  });
+});
