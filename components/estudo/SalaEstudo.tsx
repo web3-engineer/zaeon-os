@@ -30,6 +30,9 @@ import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
 import GenteDoEstudo from "./GenteDoEstudo";
 import { EngrenagemCircuito, FioCircuito } from "./EngrenagemCircuito";
+import { BordaArrastavel, BotoesTamanho, usePaineisSala } from "./Paineis";
+import { ArvoreMini, ConversaMini } from "./PaineisMini";
+import { larguras, soltarArraste, MEIO_MIN, type Painel } from "@/lib/estudo/paineis";
 import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/engrenagens";
 import JanelasDeChat from "./JanelasDeChat";
 import { useChatDaSala, type ChatDaSala } from "./useChatDaSala";
@@ -249,6 +252,18 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const [compartilhar, setCompartilhar] = useState(false);
   const [novoModulo, setNovoModulo] = useState(false);
   const [tcc, setTcc] = useState<string | null>(null);
+  // os painéis (computador): mini · normal · expandido, por pessoa; a largura da sala decide quanto cabe
+  const paineis = usePaineisSala();
+  const [arrastando, setArrastando] = useState<{ painel: Painel; px: number } | null>(null);
+  const [salaW, setSalaW] = useState(1200);
+  const salaRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = salaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => { if (e?.contentRect.width) setSalaW(e.contentRect.width); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // ligada aos dados: na 1ª leitura abre os módulos e a 1ª lição
   const iniciado = useRef(!!inicial);
@@ -577,6 +592,24 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     slotSidebar,
   ) : null;
   const colunaArvore = !(slotSidebar && arvoreNaSidebar);
+  const w = larguras(paineis.estado, salaW, { arvore: colunaArvore, conversa: chatAberto });
+  if (arrastando) w[arrastando.painel] = Math.max(40, arrastando.px);
+  const arvoreMini = paineis.estado.arvore.tamanho === "mini", conversaMini = paineis.estado.conversa.tamanho === "mini";
+  const maxDe = (p: Painel) => Math.max(0, salaW - MEIO_MIN - (p === "arvore" ? w.conversa : w.arvore));
+  const borda = (p: Painel) => (
+    <BordaArrastavel
+      painel={p} lado={p === "arvore" ? "direita" : "esquerda"} largura={w[p]} max={maxDe(p)}
+      onArrastando={(px) => setArrastando(px === null ? null : { painel: p, px })}
+      onSoltar={(px) => paineis.mudar(p, soltarArraste(p, px, salaW, p === "arvore" ? w.conversa : w.arvore))}
+      onNormal={() => paineis.mudar(p, { tamanho: "normal" })}
+    />
+  );
+  // a engrenagem de cada item da árvore minimizada (módulo = o estado das lições dele)
+  const estadoDoTrilho = (n: { id: string; tipo: "modulo" | "licao" }): EstadoLicao => {
+    if (n.tipo === "licao") return estadoDa(n.id);
+    const m = arvore.find((x) => x.id === n.id);
+    return m ? estadoDoModulo(m, estadoDa) : "depois";
+  };
 
   if (!estudo) {
     return (
@@ -674,9 +707,21 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         </div>
       )}
 
-      <div className="relative flex min-h-0 flex-1">
-        {/* árvore */}
-        {colunaArvore && <aside className="hidden w-[300px] shrink-0 border-r md:block" style={{ borderColor: C.linha }}>{painelArvore}</aside>}
+      <div ref={salaRef} className="relative flex min-h-0 flex-1">
+        {/* árvore: minimizada vira a coluna de engrenagens */}
+        {colunaArvore && (
+          <aside data-tamanho={paineis.estado.arvore.tamanho} className={`z-painel relative hidden shrink-0 border-r md:block ${arrastando ? "z-arrastando" : ""}`} style={{ borderColor: C.linha, width: w.arvore }}>
+            {arvoreMini ? (
+              <ArvoreMini arvore={arvore} estadoDe={estadoDoTrilho} licao={licao} onEscolher={escolherPorId} onAbrir={() => paineis.mudar("arvore", { tamanho: "normal" })} />
+            ) : (
+              <div className="flex h-full flex-col">
+                <div className="flex shrink-0 justify-end px-2 pt-1.5"><BotoesTamanho painel="arvore" tamanho={paineis.estado.arvore.tamanho} onTamanho={(t) => paineis.mudar("arvore", { tamanho: t })} /></div>
+                <div className="min-h-0 flex-1">{painelArvore}</div>
+              </div>
+            )}
+            {borda("arvore")}
+          </aside>
+        )}
         {arvoreMovel && (
           <div className="fixed inset-0 z-40 md:hidden" style={{ background: "rgba(5,15,30,.6)" }} onClick={() => setArvoreMovel(false)}>
             <aside aria-label="Lições" className="flex h-full w-[86%] max-w-[320px] flex-col border-r" style={{ background: C.fundo, borderColor: C.linha }} onClick={(e) => e.stopPropagation()}>
@@ -757,12 +802,25 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
 
         {/* conversa */}
         {chatAberto && (
-          <section aria-label="Conversa da lição" className="fixed inset-0 z-30 flex min-h-0 flex-col md:static md:z-auto md:w-[360px] md:shrink-0 md:border-l" style={{ background: C.fundo, borderColor: C.linha }}>
-            <div className="flex items-center justify-between px-4 pt-3">
-              <h2 className="text-[14px] font-semibold">Conversa</h2>
-              <button type="button" onClick={() => setChatAberto(false)} className="z-foco rounded-[3px] p-1 md:hidden" aria-label="Fechar a conversa"><X className="h-4 w-4" /></button>
+          <section aria-label="Conversa da lição" data-tamanho={paineis.estado.conversa.tamanho}
+            className={`z-painel fixed inset-0 z-30 flex min-h-0 flex-col md:relative md:z-auto md:w-[var(--w-conversa)] md:shrink-0 md:border-l ${arrastando ? "z-arrastando" : ""}`}
+            style={{ background: C.fundo, borderColor: C.linha, ["--w-conversa" as string]: `${w.conversa}px` }}>
+            {/* minimizada (só no computador): a tira com ✦, as fotos e o Compartilhar; a conversa continua montada */}
+            {conversaMini && (
+              <div className="hidden h-full md:block">
+                <ConversaMini chat={chat} onAbrir={() => paineis.mudar("conversa", { tamanho: "normal" })}
+                  onCompartilhar={compartilhavel && podeAdministrar(papel) ? () => setCompartilhar(true) : undefined} />
+              </div>
+            )}
+            <div className={`flex min-h-0 flex-1 flex-col ${conversaMini ? "md:hidden" : ""}`}>
+              <div className="flex items-center justify-between gap-2 px-4 pt-3">
+                <h2 className="text-[14px] font-semibold">Conversa</h2>
+                <BotoesTamanho painel="conversa" tamanho={paineis.estado.conversa.tamanho} onTamanho={(t) => paineis.mudar("conversa", { tamanho: t })} />
+                <button type="button" onClick={() => setChatAberto(false)} className="z-foco rounded-[3px] p-1 md:hidden" aria-label="Fechar a conversa"><X className="h-4 w-4" /></button>
+              </div>
+              {conversa({ licao, arvore, escolherLicao: escolherPorId, abrir, carimbar: setRecem, revelar })}
             </div>
-            {conversa({ licao, arvore, escolherLicao: escolherPorId, abrir, carimbar: setRecem, revelar })}
+            {borda("conversa")}
           </section>
         )}
 
@@ -775,8 +833,8 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
       </div>
 
       {compartilhar && <Compartilhar estudoId={estudo.id} onFechar={() => setCompartilhar(false)} />}
-      {/* as janelinhas do chat direto: com a conversa da Aura aberta (360 px), ficam à esquerda dela */}
-      {chat && <JanelasDeChat chat={chat} direita={chatAberto ? 376 : 16} auraAberta={chatAberto} />}
+      {/* as janelinhas do chat direto: com a conversa da Aura aberta, ficam à esquerda dela */}
+      {chat && <JanelasDeChat chat={chat} direita={chatAberto ? w.conversa + 16 : 16} auraAberta={chatAberto} />}
     </div>
   );
 }

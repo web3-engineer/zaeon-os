@@ -42,6 +42,10 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) { .z-faiscas { display: none; } }
 /* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
 .z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }
+/* os painéis da sala mudam de largura com uma transição curta (parada enquanto arrasta e com reduced-motion) */
+.z-painel { transition: width .18s ease; }
+.z-painel.z-arrastando { transition: none; }
+@media (prefers-reduced-motion: reduce) { .z-painel { transition: none; } }
 .z-papel {
   background-color: ${C.folha};
   background-image: linear-gradient(rgba(127,224,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(127,224,255,.045) 1px, transparent 1px);
