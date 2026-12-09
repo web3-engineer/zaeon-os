@@ -7,7 +7,9 @@ import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
 import type { NoEstudo, TipoArquivo } from "./tipos";
 import { licoesEmOrdem } from "./progressoAluno";
 
-export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date };
+export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date;
+  /** estudo do grupo gerado pela IA (fatia 2); ausentes nos antigos */
+  coletivo?: boolean | null; dominio?: string | null; mapa?: unknown; geracao?: unknown };
 export type ArquivoRow = {
   id: string; estudoId: string; noId: string; nome: string; tipo: string; conteudo: string | null; lang: string | null; ref: unknown;
   origem: string; autorId: string; conversaId: string | null; chave: string; createdAt: Date;

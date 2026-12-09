@@ -7,7 +7,7 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   // native = máquina de build (dev/CI). Os alvos Debian cobrem o container do VPS
   // (gera o engine pra openssl 1.1 e 3.0 → não dá "could not locate Query Engine").
   binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x"]
@@ -19,107 +19,107 @@ model User {
   name          String?
   email         String?   @unique
   emailVerified DateTime?
-  image         String?   
-  
+  image         String?
+
   // Profile
-  course          String?   
-  bio             String?   
-  age             Int?
-  gender          String?
-  countryCode         String?
-  city                String?
-  onboardingComplete  Boolean   @default(false)
-  tourDone            Boolean   @default(false)   // tour guiado da Zaeon (onboarding) — visível no dashboard
-  toursVistos         Json?     // #629: os tutoriais/dicas do laboratório que a pessoa já viu ["sala","escritorio","dica:perfil",…] (lib/onboarding/vistosConta) — vale em qualquer navegador
-  progressoEstudos    Json?     // #926: o progresso da pessoa em cada estudo { [estudoId]: { feitas: [licaoId…], em } } (lib/estudo/progressoAluno) — campo opcional, sem índice: não precisa de db push
-  cyberNasceuEm       DateTime? // 1ª entrada no CYBERESPAÇO: vazio = nunca entrou → nasce num tubo de ensaio (lib/cyber/onboarding)
-  cyberPerfil         Json?     // o que a pessoa contou pra Zaeon na capela (nome, situação, área, foco, o que quer estudar, objetivo — lib/cyber/conversaZaeon): memória dos agentes e base da gamificação
-  cyberExpulsoEm      DateTime? // a última vez que o Droid expulsou a pessoa do cyberespaço (desrespeitou a Zaeon)
-  torsoImage          String?
-  role                String?
-  phone               String?   
-  
+  course             String?
+  bio                String?
+  age                Int?
+  gender             String?
+  countryCode        String?
+  city               String?
+  onboardingComplete Boolean   @default(false)
+  tourDone           Boolean   @default(false) // tour guiado da Zaeon (onboarding) — visível no dashboard
+  toursVistos        Json? // #629: os tutoriais/dicas do laboratório que a pessoa já viu ["sala","escritorio","dica:perfil",…] (lib/onboarding/vistosConta) — vale em qualquer navegador
+  progressoEstudos   Json? // #926: o progresso da pessoa em cada estudo { [estudoId]: { feitas: [licaoId…], em } } (lib/estudo/progressoAluno) — campo opcional, sem índice: não precisa de db push
+  cyberNasceuEm      DateTime? // 1ª entrada no CYBERESPAÇO: vazio = nunca entrou → nasce num tubo de ensaio (lib/cyber/onboarding)
+  cyberPerfil        Json? // o que a pessoa contou pra Zaeon na capela (nome, situação, área, foco, o que quer estudar, objetivo — lib/cyber/conversaZaeon): memória dos agentes e base da gamificação
+  cyberExpulsoEm     DateTime? // a última vez que o Droid expulsou a pessoa do cyberespaço (desrespeitou a Zaeon)
+  torsoImage         String?
+  role               String?
+  phone              String?
+
   // Gamification & Skill Tree
-  level           Int       @default(1)   // derivado do saldo AURA (lib/aura/rules.ts) quando AURA_ECONOMY liga
-  streak          Int       @default(0)
-  xp              Int       @default(0)   // DEPRECADO: migrado pro ledger (AuraEvent legacy_xp); não escrever mais
-  aura            Int       @default(0)   // cache do saldo AURA — a verdade é o ledger (AuraEvent), recomputável
+  level                 Int     @default(1) // derivado do saldo AURA (lib/aura/rules.ts) quando AURA_ECONOMY liga
+  streak                Int     @default(0)
+  xp                    Int     @default(0) // DEPRECADO: migrado pro ledger (AuraEvent legacy_xp); não escrever mais
+  aura                  Int     @default(0) // cache do saldo AURA — a verdade é o ledger (AuraEvent), recomputável
   verificadorHabilitado Boolean @default(false) // professor/instituição que pode chancelar credenciais acadêmicas
-  skills          Json?     // <--- NOVO: O motor do RPG acadêmico (Ranks F-SS)
-  
+  skills                Json? // <--- NOVO: O motor do RPG acadêmico (Ranks F-SS)
+
   // Projetos IDE (agentic) — per-user GitHub App installation
-  githubInstallationId String?  // overrides GITHUB_APP_INSTALLATION_ID when the student installs the App on their own repos
-  githubDefaultRepo    String?  // "owner/name" the IDE opens by default
+  githubInstallationId String? // overrides GITHUB_APP_INSTALLATION_ID when the student installs the App on their own repos
+  githubDefaultRepo    String? // "owner/name" the IDE opens by default
   // GitHub OAuth user-to-server (modelo "conta pessoal do aluno"): cria/edita repos NA CONTA dele
-  githubUserToken      String?  // user-to-server access token (CIFRADO via lib/projects/crypto)
-  githubUserLogin      String?  // login do GitHub do aluno
-  githubRefreshToken   String?  // refresh token (CIFRADO) quando o App usa tokens expiráveis
+  githubUserToken      String? // user-to-server access token (CIFRADO via lib/projects/crypto)
+  githubUserLogin      String? // login do GitHub do aluno
+  githubRefreshToken   String? // refresh token (CIFRADO) quando o App usa tokens expiráveis
   githubTokenExpiresAt DateTime?
 
   // Identity
-  identityId      String?
-  idType          String?
-  walletAddress   String?
+  identityId     String?
+  idType         String?
+  walletAddress  String?
   // Credenciais Solana (ver lib/solana/credentials.ts): cache do endereço da wallet CUSTODIAL
   // criada pela Crossmint no 1º LOGIN (src/lib/auth.ts → events.createUser) ou, se ela não
   // existir ainda, no 1º mint (email:<aluno>:solana). O aluno nunca vê seed phrase/gas.
-  solanaWallet    String?
-  solanaWalletAt  DateTime?   // quando a wallet foi provisionada (diagnóstico do 1º login)
-  
+  solanaWallet   String?
+  solanaWalletAt DateTime? // quando a wallet foi provisionada (diagnóstico do 1º login)
+
   // Admin & Verification
-  kycStatus         String  @default("pending")
-  academicLevel     String  @default("Graduação") // <--- NOVO: Graduação, Mestrado, Doutorado... (Definido pelo Admin)
-  documents         Json?
-  institution       String?
-  verificationDoc   String?
+  kycStatus       String  @default("pending")
+  academicLevel   String  @default("Graduação") // <--- NOVO: Graduação, Mestrado, Doutorado... (Definido pelo Admin)
+  documents       Json?
+  institution     String?
+  verificationDoc String?
 
   // Planos / trial de estudante (ver lib/plans.ts + /api/trial/*)
-  plan            String?   @default("free")  // "free" | "plus"
+  plan           String?   @default("free") // "free" | "plus"
   // Mentor ativo no chat (MentorTemplate.id); null = Aura base. Ver /api/mentors/activate.
-  activeMentorId  String?   @db.ObjectId
-  plusUntil       DateTime?
-  trialGranted    Boolean   @default(false)
-  eduEmail        String?
-  eduVerified     Boolean   @default(false)
+  activeMentorId String?   @db.ObjectId
+  plusUntil      DateTime?
+  trialGranted   Boolean   @default(false)
+  eduEmail       String?
+  eduVerified    Boolean   @default(false)
 
   // Capacidades premium liberadas pelo admin (gating)
-  deepThinkEnabled     Boolean  @default(false)  // Modo Econômico: deep-thinking (Gemini Pro) — override avulso do admin
-  advancedVoiceEnabled Boolean  @default(false)  // Modo Voz Avançado — override avulso do admin
-  projectsEnabled      Boolean  @default(false)  // aba Projetos (Zaeon Code) liberada avulso pelo admin
-  voicePref            Json?    // { gender: 'f'|'m', voiceId, autoRead }
+  deepThinkEnabled     Boolean   @default(false) // Modo Econômico: deep-thinking (Gemini Pro) — override avulso do admin
+  advancedVoiceEnabled Boolean   @default(false) // Modo Voz Avançado — override avulso do admin
+  projectsEnabled      Boolean   @default(false) // aba Projetos (Zaeon Code) liberada avulso pelo admin
+  voicePref            Json? // { gender: 'f'|'m', voiceId, autoRead }
   deepThinkUsedAt      DateTime? // último uso do profundo (cota diária do Pulse)
 
   // Invite system
-  referredBy      String?  @db.ObjectId  // bare ObjectId — no Prisma relation (avoids circular User→User FK, populated in application layer)
+  referredBy     String? @db.ObjectId // bare ObjectId — no Prisma relation (avoids circular User→User FK, populated in application layer)
   // NÃO @unique: o código é atribuído de forma LAZY (signup deixa null; /api/convite/meu-codigo
   // preenche na 1ª visita) → muitos users têm null, e um índice unique SIMPLES rejeita nulls
   // repetidos (E11000 no db push). A unicidade real vem de InviteCode.code (retry no app). Para
   // reforçar no banco, crie um índice PARCIAL no Atlas (unique só entre os atribuídos):
   //   db.users.createIndex({ myInviteCode: 1 }, { unique: true, partialFilterExpression: { myInviteCode: { $type: "string" } } })
-  myInviteCode    String?
-  inviteCodeUsed  String?              // denormalized audit: the human-readable code string (e.g. "ZA3K-X9QM")
-  subject         String?
+  myInviteCode   String?
+  inviteCodeUsed String? // denormalized audit: the human-readable code string (e.g. "ZA3K-X9QM")
+  subject        String?
 
-  createdAt       DateTime? @default(now())
-  updatedAt       DateTime? @updatedAt
+  createdAt DateTime? @default(now())
+  updatedAt DateTime? @updatedAt
 
   // Relations Base
-  accounts         Account[]
-  sessions         Session[]
-  posts            Post[]
-  comments         Comment[]
-  userSpaceData    UserSpaceData?
-  personalPhotos   PersonalPhoto[] // 🔥 NOVO: Relação com as fotos do Mural (My Photos)
+  accounts       Account[]
+  sessions       Session[]
+  posts          Post[]
+  comments       Comment[]
+  userSpaceData  UserSpaceData?
+  personalPhotos PersonalPhoto[] // 🔥 NOVO: Relação com as fotos do Mural (My Photos)
 
   // Relations de Chat e Rede
-  sentMessages     Message[] @relation("SentMessages")
-  receivedMessages Message[] @relation("ReceivedMessages")
+  sentMessages     Message[]           @relation("SentMessages")
+  receivedMessages Message[]           @relation("ReceivedMessages")
   sentRequests     ConnectionRequest[] @relation("SentRequests")
   receivedRequests ConnectionRequest[] @relation("ReceivedRequests")
 
   // 🔥 NOVO: Relações Professor-Aluno
-  teacherStudents  TeacherStudent[] @relation("TeacherStudents")  // Alunos deste professor
-  studentOf        TeacherStudent[] @relation("StudentOf")        // Professores deste aluno
+  teacherStudents TeacherStudent[] @relation("TeacherStudents") // Alunos deste professor
+  studentOf       TeacherStudent[] @relation("StudentOf") // Professores deste aluno
 
   // 🔥 NOVO: Documentos do Professor (Tarefas e Provas)
   teacherDocuments TeacherDocument[] @relation("TeacherDocuments")
@@ -128,12 +128,12 @@ model User {
   studentSubmissions ExamSubmission[] @relation("StudentSubmissions")
 
   // 🔥 NOVO: Links de convite gerados
-  teacherLinks     ClassLink[] @relation("TeacherLinks")
+  teacherLinks ClassLink[] @relation("TeacherLinks")
 
   ownedInviteCodes InviteCode[] @relation("OwnedInviteCodes")
 
   // 🔥 CRÍTICO: Sincroniza o Prisma com o NextAuth (coleção 'users')
-  @@map("users") 
+  @@map("users")
 }
 
 // --- NOVO: LINKS DE CONVITE DO PROFESSOR ---
@@ -142,14 +142,14 @@ model ClassLink {
   token     String   @unique
   teacherId String   @db.ObjectId
   subject   String
-  room      String   // Ex: 'cyber', 'med'
-  location  String?  // Ex: Sala 1B, Meet link
+  room      String // Ex: 'cyber', 'med'
+  location  String? // Ex: Sala 1B, Meet link
   hour      Int?
   endHour   Int?
   days      Int[]    @default([])
   createdAt DateTime @default(now())
-  
-  teacher   User     @relation("TeacherLinks", fields: [teacherId], references: [id])
+
+  teacher User @relation("TeacherLinks", fields: [teacherId], references: [id])
 }
 
 // --- SISTEMA DE CONVITES ---
@@ -175,7 +175,7 @@ model PendingRegistration {
   role            String   @default("")
   subject         String?
   institution     String   @default("")
-  gender          String?  // 'f' | 'm' — escolhido no card de convite (boas-vindas gendered)
+  gender          String? // 'f' | 'm' — escolhido no card de convite (boas-vindas gendered)
   verificationDoc String?
   createdAt       DateTime @default(now())
   expiresAt       DateTime
@@ -185,69 +185,69 @@ model PendingRegistration {
 
 // --- MEMÓRIA DO LOUNGE & SALAS ---
 model UserSpaceData {
-  id              String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId          String   @unique @db.ObjectId
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id     String @id @default(auto()) @map("_id") @db.ObjectId
+  userId String @unique @db.ObjectId
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   // Base UI
-  layout          Json?    // Armazena janelas abertas e posições
-  settings        Json?    // Armazena tema e preferências
-  
+  layout   Json? // Armazena janelas abertas e posições
+  settings Json? // Armazena tema e preferências
+
   // State Persistence
-  layoutState       Json?    
-  schedule          Json?    
-  stickyNote        String?  
-  
+  layoutState Json?
+  schedule    Json?
+  stickyNote  String?
+
   // Modules & History
-  chatHistory       Json?    
-  zaeonChat         Json?    
-  library           Json?    
-  fabricator        Json?    
-  personalModules   Json?    
+  chatHistory     Json?
+  zaeonChat       Json?
+  library         Json?
+  fabricator      Json?
+  personalModules Json?
 
   // Profile & Objectives
-  objectives        Json?    
+  objectives Json?
 
   // Legacy/Work
-  activeProject     Json?    
-  citations         Json?    
-  workContent       String?  
-  workTitle         String?  
+  activeProject Json?
+  citations     Json?
+  workContent   String?
+  workTitle     String?
 
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt 
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model SystemSetting {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  key       String   @unique 
-  value     String   
+  key       String   @unique
+  value     String
   updatedAt DateTime @updatedAt
 }
 
 // --- MODELO POST ATUALIZADO (NEURAL EDITOR) ---
 model Post {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
   title       String?
   subtitle    String?
   content     String
-  tags        String[] @default([])
-  images      String[] @default([]) // Máximo 5 pelo front
-  attachments Json?    // Links ou Docs
-  likes       String[] @default([]) 
-  createdAt   DateTime @default(now())
-  room        String   @default("cyber") 
-  user        String   
-  userImage   String?  
-  userId      String?  @db.ObjectId
-  author      User?    @relation(fields: [userId], references: [id])
+  tags        String[]  @default([])
+  images      String[]  @default([]) // Máximo 5 pelo front
+  attachments Json? // Links ou Docs
+  likes       String[]  @default([])
+  createdAt   DateTime  @default(now())
+  room        String    @default("cyber")
+  user        String
+  userImage   String?
+  userId      String?   @db.ObjectId
+  author      User?     @relation(fields: [userId], references: [id])
   comments    Comment[]
 }
 
 model Comment {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   content   String
-  user      String   
+  user      String
   createdAt DateTime @default(now())
   postId    String   @db.ObjectId
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -263,7 +263,7 @@ model NewsPost {
   imageUrl    String?
   publishDate DateTime @default(now())
   status      String   @default("draft")
-  category    String   @default("news") 
+  category    String   @default("news")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -274,51 +274,50 @@ model Plugin {
   name              String
   author            String   @default("Zaeon Core")
   description       String
-  category          String   // Essencial, Agentes, Mentores
-  tag               String?  // Livre, Alunos, VIP
-  imageUrl          String?  // capa do plugin (URL); fallback p/ ícone por categoria
+  category          String // Essencial, Agentes, Mentores
+  tag               String? // Livre, Alunos, VIP
+  imageUrl          String? // capa do plugin (URL); fallback p/ ícone por categoria
   price             Float    @default(0)
   actionUrl         String
   isLocked          Boolean  @default(false)
-  unlockRequirement String?  // Ex: "Nível 5 necessário"
+  unlockRequirement String? // Ex: "Nível 5 necessário"
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   // --- Envelope Agent Skills (PASSO 9 · spec agentskills.io + Zaeon). Aditivo/nullable p/ não
   // quebrar linhas/uso existentes; o rename model Plugin→Skill (@@map) é o PR de UI separado. ---
-  slug          String?   // spec name: ^[a-z0-9]+(-[a-z0-9]+)*$ (unicidade validada no app)
+  slug          String? // spec name: ^[a-z0-9]+(-[a-z0-9]+)*$ (unicidade validada no app)
   license       String?
   compatibility String?
-  allowedTools  String[]  // tools que a skill pode chamar
-  runtime       String?   // "ts" | "python" | "mcp"
-  risk          String?   // read | write | destructive
-  minPlan       String?   // gate por plano (9.10)
-  tier          String?   // T0..T3
+  allowedTools  String[] // tools que a skill pode chamar
+  runtime       String? // "ts" | "python" | "mcp"
+  risk          String? // read | write | destructive
+  minPlan       String? // gate por plano (9.10)
+  tier          String? // T0..T3
   courseTags    String[]
-  defaultOn     Boolean?  // liga por padrão (por fase)
+  defaultOn     Boolean? // liga por padrão (por fase)
   sourceRepo    String?
   sourceSha     String?
-  autoAuthored  Boolean?  // F4: destilada de uma trajetória aprovada (só o contrato agora)
-  metadata      Json?     // version em metadata.version; extras exportáveis em metadata.zaeon-*
+  autoAuthored  Boolean? // F4: destilada de uma trajetória aprovada (só o contrato agora)
+  metadata      Json? // version em metadata.version; extras exportáveis em metadata.zaeon-*
 }
 
 model Account {
-  id                 String  @id @default(auto()) @map("_id") @db.ObjectId
-  userId             String  @db.ObjectId
-  type               String
-  provider           String
-  providerAccountId  String
-  refresh_token      String? @db.String
-  access_token       String? @db.String
-  expires_at         Int?
-  token_type         String?
-  scope              String?
-  id_token           String? @db.String
-  session_state      String?
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  @@unique([provider, providerAccountId])
+  id                String  @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String  @db.ObjectId
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.String
+  access_token      String? @db.String
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.String
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([provider, providerAccountId])
   // 🔥 CRÍTICO: Sincroniza o Prisma com o NextAuth (coleção 'accounts')
   @@map("accounts")
 }
@@ -337,7 +336,7 @@ model Session {
 model SystemLog {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String
-  action    String   
+  action    String
   details   String?
   createdAt DateTime @default(now())
 }
@@ -349,21 +348,21 @@ model PersonalPhoto {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
   subtitle  String
-  image     String   // Guardará a string em Base64
+  image     String // Guardará a string em Base64
   createdAt DateTime @default(now())
 }
 
 model ConnectionRequest {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  senderId    String   @db.ObjectId
-  receiverId  String   @db.ObjectId
-  message     String
-  status      String   @default("PENDING") // PENDING, ACCEPTED, REJECTED
-  createdAt   DateTime @default(now())
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  senderId   String   @db.ObjectId
+  receiverId String   @db.ObjectId
+  message    String
+  status     String   @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt  DateTime @default(now())
 
   // Relacionamentos explícitos (ajuda o Prisma a entender quem é quem)
-  sender      User     @relation("SentRequests", fields: [senderId], references: [id])
-  receiver    User     @relation("ReceivedRequests", fields: [receiverId], references: [id])
+  sender   User @relation("SentRequests", fields: [senderId], references: [id])
+  receiver User @relation("ReceivedRequests", fields: [receiverId], references: [id])
 }
 
 model Message {
@@ -373,20 +372,20 @@ model Message {
   text       String
   createdAt  DateTime @default(now())
 
-  sender     User     @relation("SentMessages", fields: [senderId], references: [id])
-  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  sender   User @relation("SentMessages", fields: [senderId], references: [id])
+  receiver User @relation("ReceivedMessages", fields: [receiverId], references: [id])
 }
 
 // 🔥 NOVO: RELAÇÃO PROFESSOR-ALUNO (Sem necessidade de aprovação do aluno)
 model TeacherStudent {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  teacherId  String   @db.ObjectId
-  studentId  String   @db.ObjectId
-  subjects   String[] @default([]) // <--- NOVO: Array de disciplinas que o aluno cursa com o professor
-  createdAt  DateTime @default(now())
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  teacherId String   @db.ObjectId
+  studentId String   @db.ObjectId
+  subjects  String[] @default([]) // <--- NOVO: Array de disciplinas que o aluno cursa com o professor
+  createdAt DateTime @default(now())
 
-  teacher    User     @relation("TeacherStudents", fields: [teacherId], references: [id])
-  student    User     @relation("StudentOf", fields: [studentId], references: [id])
+  teacher User @relation("TeacherStudents", fields: [teacherId], references: [id])
+  student User @relation("StudentOf", fields: [studentId], references: [id])
 
   @@unique([teacherId, studentId])
 }
@@ -396,11 +395,11 @@ model TeacherDocument {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   teacherId   String   @db.ObjectId
   title       String
-  type        String   // 'informe' | 'material' | 'tarefa' | 'prova'  (Phase 2 widened from tarefa/prova)
+  type        String // 'informe' | 'material' | 'tarefa' | 'prova'  (Phase 2 widened from tarefa/prova)
   subject     String?
-  questions   Json     // Array of { number, statement, options[], answer, type } — [] for informe/material
-  headerImage String?  // Base64 institution logo
-  context     String?  // Original prompt/source material
+  questions   Json // Array of { number, statement, options[], answer, type } — [] for informe/material
+  headerImage String? // Base64 institution logo
+  context     String? // Original prompt/source material
   status      String   @default("draft") // draft, published
   assignedTo  String[] @default([]) // Array of student IDs
 
@@ -409,50 +408,50 @@ model TeacherDocument {
   attachmentName String?
   dueAt          DateTime?
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  teacher     User @relation("TeacherDocuments", fields: [teacherId], references: [id])
+  teacher     User             @relation("TeacherDocuments", fields: [teacherId], references: [id])
   submissions ExamSubmission[]
 }
 
 // 🔥 NOVO (Phase 2 — Provas gateway): submissão do aluno a uma prova/tarefa
 model ExamSubmission {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  documentId  String   @db.ObjectId
-  studentId   String   @db.ObjectId
-  answers     Json     // [{ number, answer }]
-  score       Int?     // 0–100, null até corrigir
-  status      String   @default("submitted") // submitted | graded
-  gradedBy    String?  // 'ai' | teacherId
-  feedback    String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  documentId String   @db.ObjectId
+  studentId  String   @db.ObjectId
+  answers    Json // [{ number, answer }]
+  score      Int? // 0–100, null até corrigir
+  status     String   @default("submitted") // submitted | graded
+  gradedBy   String? // 'ai' | teacherId
+  feedback   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  document    TeacherDocument @relation(fields: [documentId], references: [id])
-  student     User            @relation("StudentSubmissions", fields: [studentId], references: [id])
+  document TeacherDocument @relation(fields: [documentId], references: [id])
+  student  User            @relation("StudentSubmissions", fields: [studentId], references: [id])
 
   @@unique([documentId, studentId])
   @@index([studentId])
 }
 
 model ScholarSession {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId     String   @db.ObjectId
-  room       String?
-  query      String
-  domain     String?
-  status     String   @default("running") // running | done | error
-  thread     Json?    // progress phases + synthesized answer
-  references Json?    // Paper[] VERIFICADAS (curadas, mostradas na aba Referências)
-  results    Json?    // Paper[] TODOS os descobertos/deduplicados (aba Resultados)
-  evidence   Json?    // EvidenceRecord[]  (only verified shown as fact)
-  insights   Json?    // { summary, trends[], contradictions[] }
-  gaps       Json?    // { description, rqCards[] }  (mantido para auditoria; fora da UI desde Sugestão)
-  files      Json?    // [{ name, kind, content }]   (mantido para auditoria; fora da UI desde Sugestão)
-  suggestions Json?   // ForgeResponse (Suggestion Forge, porta 8003) — ver lib/scholar/types.ts
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String   @db.ObjectId
+  room        String?
+  query       String
+  domain      String?
+  status      String   @default("running") // running | done | error
+  thread      Json? // progress phases + synthesized answer
+  references  Json? // Paper[] VERIFICADAS (curadas, mostradas na aba Referências)
+  results     Json? // Paper[] TODOS os descobertos/deduplicados (aba Resultados)
+  evidence    Json? // EvidenceRecord[]  (only verified shown as fact)
+  insights    Json? // { summary, trends[], contradictions[] }
+  gaps        Json? // { description, rqCards[] }  (mantido para auditoria; fora da UI desde Sugestão)
+  files       Json? // [{ name, kind, content }]   (mantido para auditoria; fora da UI desde Sugestão)
+  suggestions Json? // ForgeResponse (Suggestion Forge, porta 8003) — ver lib/scholar/types.ts
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([userId])
 }
@@ -462,18 +461,18 @@ model ScholarSession {
 // layout estável). `rev` é o contador do controle otimista: duas pessoas gravando juntas
 // não se atropelam (a escrita só vale se rev bater; senão relê e reaplica a operação).
 model Cartolina {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  ownerId   String   @db.ObjectId
-  surface   String   // "estudos" | "lounge"
-  scopeId   String?  // thread/sala — AMARRA a cartolina àquela conversa do chat
-  titulo    String   @default("Estudo")
-  cards     Json     // CartolinaCard[]
-  rev       Int      @default(0)
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId     String   @db.ObjectId
+  surface     String // "estudos" | "lounge"
+  scopeId     String? // thread/sala — AMARRA a cartolina àquela conversa do chat
+  titulo      String   @default("Estudo")
+  cards       Json // CartolinaCard[]
+  rev         Int      @default(0)
   // Entra na assinatura dos links de convite: trocar o sal REVOGA todos os links já
   // enviados (sem tabela de tokens). null = nunca compartilhado.
   conviteSalt String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([ownerId, surface, scopeId, updatedAt])
 }
@@ -510,7 +509,7 @@ model ConviteBoard {
 model CartolinaComentario {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   cartolinaId String   @db.ObjectId
-  cardId      String   // CartolinaCard.id alvo
+  cardId      String // CartolinaCard.id alvo
   userId      String   @db.ObjectId
   texto       String
   parentId    String?  @db.ObjectId
@@ -527,14 +526,14 @@ model CartolinaComentario {
 model ChatTurn {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
-  surface   String   // "estudos" | "pesquisa" (co-working da Aura)
-  scopeId   String?  // threadId/spaceId da conversa (agrupa turnos)
+  surface   String // "estudos" | "pesquisa" (co-working da Aura)
+  scopeId   String? // threadId/spaceId da conversa (agrupa turnos)
   prompt    String
   status    String   @default("queued") // queued | running | done | error
-  answer    Json?    // HarnessOutput final (mode structured → o mesmo shape do @@STRUCTURED@@)
-  partial   String?  // eventos @@PROGRESS@@ acumulados enquanto roda (o cliente rederiva a fase)
-  error     String?  // erro CRU (log); o cliente só vê messageForError(error)
-  rota      Json?    // como o turno foi roteado {intent, mode, via, textoRoteado?} — lib/agent/revisaoNoturna lê
+  answer    Json? // HarnessOutput final (mode structured → o mesmo shape do @@STRUCTURED@@)
+  partial   String? // eventos @@PROGRESS@@ acumulados enquanto roda (o cliente rederiva a fase)
+  error     String? // erro CRU (log); o cliente só vê messageForError(error)
+  rota      Json? // como o turno foi roteado {intent, mode, via, textoRoteado?} — lib/agent/revisaoNoturna lê
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -570,10 +569,10 @@ model ResearchWork {
   content   String?
   workType  String?
   // ── TCC cross-sala (PR3, docs/HANDOFF_TCC_CROSS_SALA.md) — tudo opcional: work antigo segue igual.
-  scopeId   String?  // AMARRA ao estudo/cartolina (a conversa da Sala de Estudos que criou o TCC)
-  secoes    Json?    // [{ id, titulo, corpo }] — edição é POR SEÇÃO; `content` vira o espelho em markdown
+  scopeId   String? // AMARRA ao estudo/cartolina (a conversa da Sala de Estudos que criou o TCC)
+  secoes    Json? // [{ id, titulo, corpo }] — edição é POR SEÇÃO; `content` vira o espelho em markdown
   rev       Int      @default(0) // controle otimista: duas edições simultâneas não se apagam
-  tccStatus String?  // "gerando" | "pronto" | "erro" (geração em background + poll)
+  tccStatus String? // "gerando" | "pronto" | "erro" (geração em background + poll)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -588,14 +587,14 @@ model TccRevisao {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   workId    String   @db.ObjectId
   secaoId   String
-  titulo    String?  // título da seção no momento (pra timeline e pra restaurar seção removida)
+  titulo    String? // título da seção no momento (pra timeline e pra restaurar seção removida)
   op        String   @default("substituir") // "substituir" | "inserir" | "anexar" | "remover" | "restaurar"
-  origem    String   // "estudos" | "pesquisa" | "aluno"
-  antes     String?  // corpo anterior (pra desfazer)
+  origem    String // "estudos" | "pesquisa" | "aluno"
+  antes     String? // corpo anterior (pra desfazer)
   depois    String
   status    String   @default("aplicada") // "aplicada" | "sugerida" | "rejeitada"
-  fontes    Json?    // Pesquisa: [{ abnt, url?, doi? }] — fonte VERIFICADA (scholar) de cada sugestão
-  nota      String?  // Pesquisa: por que a mudança (o rigor explica, não só troca)
+  fontes    Json? // Pesquisa: [{ abnt, url?, doi? }] — fonte VERIFICADA (scholar) de cada sugestão
+  nota      String? // Pesquisa: por que a mudança (o rigor explica, não só troca)
   autorId   String   @db.ObjectId
   createdAt DateTime @default(now())
 
@@ -606,11 +605,11 @@ model TccRevisao {
 model PastResearchChat {
   id               String   @id @default(auto()) @map("_id") @db.ObjectId
   userId           String   @db.ObjectId
-  researchId       String   // id estável do card (string p/ acomodar mock e real)
+  researchId       String // id estável do card (string p/ acomodar mock e real)
   scholarSessionId String?  @db.ObjectId // FK lógica p/ ScholarSession se já pesquisada
   title            String
-  contextJson      Json     // snapshot: participants, agents, métricas, references, doi, downloadUrl
-  messages         Json     // [{ id, role, content, createdAt, citations? }]
+  contextJson      Json // snapshot: participants, agents, métricas, references, doi, downloadUrl
+  messages         Json // [{ id, role, content, createdAt, citations? }]
   pinned           Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -624,7 +623,7 @@ model StudySpace {
   userId    String   @db.ObjectId
   title     String   @default("Meus Estudos")
   kind      String   @default("study") // study (Meus Estudos) | aula (canvas de criação de aula do professor)
-  members   String[] @default([])   // co-autores (Lounge) — userIds com acesso de leitura/escrita
+  members   String[] @default([]) // co-autores (Lounge) — userIds com acesso de leitura/escrita
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -637,10 +636,10 @@ model StudyItem {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
   spaceId   String   @db.ObjectId
-  type      String   // ref | insight | synthesis | base | suggestion | pdf | video | note | link | image | audio | file
+  type      String // ref | insight | synthesis | base | suggestion | pdf | video | note | link | image | audio | file
   title     String   @default("")
-  payload   Json?    // texto, url, videoId, pdfUrl, dataUrl, etc.
-  summary   String?  // resumo generativo (Flash)
+  payload   Json? // texto, url, videoId, pdfUrl, dataUrl, etc.
+  summary   String? // resumo generativo (Flash)
   placement String   @default("library") // "library" (biblioteca, à direita) | "feed" (no canvas central)
   order     Int      @default(0)
   createdAt DateTime @default(now())
@@ -656,11 +655,11 @@ model CollabDoc {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
   ownerId    String   @db.ObjectId
   title      String   @default("Documento colaborativo")
-  kind       String   @default("study")   // study | research | report
+  kind       String   @default("study") // study | research | report
   content    String   @default("")
-  members    String[] @default([])         // userIds (inclui o owner) — quem pode co-criar
-  token      String   @unique              // link de convite
-  sourceType String?                       // study | research (de onde foi copiado)
+  members    String[] @default([]) // userIds (inclui o owner) — quem pode co-criar
+  token      String   @unique // link de convite
+  sourceType String? // study | research (de onde foi copiado)
   sourceId   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -706,7 +705,7 @@ model Proxy {
 model VoiceJob {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
-  kind      String   // research | study | write | code | schedule | summarize
+  kind      String // research | study | write | code | schedule | summarize
   input     String
   status    String   @default("queued") // queued | running | streaming | done | error
   progress  Int      @default(0)
@@ -727,15 +726,15 @@ model VoiceJob {
 // eventos, cards) fica em `meta`. Cache por (sourceIds + kind): o Play reusa.
 model StudioArtifact {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  skin        String?                    // material visual do card
+  skin       String? // material visual do card
   ownerId    String   @db.ObjectId
-  sourceIds  String[] @default([])      // StudyItem/StudySpace de origem
-  kind       String                      // podcast | video | mindmap | timeline | guide | faq | flashcards | image | soundtrack | narration
+  sourceIds  String[] @default([]) // StudyItem/StudySpace de origem
+  kind       String // podcast | video | mindmap | timeline | guide | faq | flashcards | image | soundtrack | narration
   status     String   @default("queued") // queued | running | done | error
   title      String   @default("")
-  mime       String?                     // audio/wav, video/mp4, image/png, application/json…
-  storageRef String?                     // extensão do arquivo em .studio (ex.: "wav"); null = só `meta`
-  meta       Json?                       // conteúdo do artefato + opções de geração
+  mime       String? // audio/wav, video/mp4, image/png, application/json…
+  storageRef String? // extensão do arquivo em .studio (ex.: "wav"); null = só `meta`
+  meta       Json? // conteúdo do artefato + opções de geração
   error      String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -750,27 +749,27 @@ model StudioArtifact {
 // conversa estar lá. Uma Conversation por (userId, surface, scopeId). Generaliza o padrão
 // que o PastResearchChat já usa. Nenhum embedding aqui — restaurar = findMany por `at`.
 model Conversation {
-  id        String        @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String        @db.ObjectId
-  surface   String        // "estudos" | "pesquisa" | "aula" | "projetos" | "lounge"
-  scopeId   String?       // studyId | researchId | projectId (a "sala concreta"); null = geral
-  agentId   String?       // qual agente do roster (aura | revisor | escritor)
-  title     String?
-  pinned    Boolean       @default(false)
+  id              String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId          String        @db.ObjectId
+  surface         String // "estudos" | "pesquisa" | "aula" | "projetos" | "lounge"
+  scopeId         String? // studyId | researchId | projectId (a "sala concreta"); null = geral
+  agentId         String? // qual agente do roster (aura | revisor | escritor)
+  title           String?
+  pinned          Boolean       @default(false)
   // Cérebro (docs/HANDOFF_CEREBRO_AURA.md §2): o gatekeeper marca a conversa como estudável e
   // sugere um título; `mapaId` aponta pro MapaProbabilistico quando o aluno materializa o cérebro.
-  estudavel      Boolean  @default(false)
-  tituloSugerido String?
-  mapaId         String?  @db.ObjectId
+  estudavel       Boolean       @default(false)
+  tituloSugerido  String?
+  mapaId          String?       @db.ObjectId
   // #663: sub-conversa da Árvore — o scopeId da conversa-mãe e o trecho herdado dela.
-  parentScopeId    String?
-  contextoHerdado  String?
+  parentScopeId   String?
+  contextoHerdado String?
   // Estudo como artefato: conversa presa a um nó (lição/pasta) de um Estudo.
-  estudoId  String?       @db.ObjectId
-  noId      String?
-  messages  ChatMessage[]
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  estudoId        String?       @db.ObjectId
+  noId            String?
+  messages        ChatMessage[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([userId, surface, scopeId])
   @@index([estudoId])
@@ -781,9 +780,9 @@ model ChatMessage {
   id             String       @id @default(auto()) @map("_id") @db.ObjectId
   conversationId String       @db.ObjectId
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  role           String       // "user" | "assistant"
+  role           String // "user" | "assistant"
   text           String
-  meta           Json?        // artifacts, studioAction, citations, provenance
+  meta           Json? // artifacts, studioAction, citations, provenance
   at             DateTime     @default(now())
 
   @@index([conversationId, at])
@@ -797,14 +796,14 @@ model ChatMessage {
 model MemoryDrawer {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId // isolamento multi-tenant — SEMPRE filtrar por isto
-  wingKind  String   // "usuario" | "curso" | "projeto" | "agente"
+  wingKind  String // "usuario" | "curso" | "projeto" | "agente"
   wingLabel String
-  room      String   // tópico/matéria
-  kind      String   // "mensagem" | "citacao" | "artefato" | "nota"
-  text      String   // VERBATIM (nunca resumido por LLM)
-  sourceRef String?  // conversationId/messageId/studyId de origem (deriva do L1)
-  embedding Float[]  // EMBED_DIM (1536, gemini-embedding-001) — ver lib/agent/memory.ts
-  meta      Json?    // provenance
+  room      String // tópico/matéria
+  kind      String // "mensagem" | "citacao" | "artefato" | "nota"
+  text      String // VERBATIM (nunca resumido por LLM)
+  sourceRef String? // conversationId/messageId/studyId de origem (deriva do L1)
+  embedding Float[] // EMBED_DIM (1536, gemini-embedding-001) — ver lib/agent/memory.ts
+  meta      Json? // provenance
   at        DateTime @default(now())
 
   // curadoria + re-rank (PR-M3 · A7/A9)
@@ -826,16 +825,16 @@ model MemoryDrawer {
 model Connector {
   id               String    @id @default(auto()) @map("_id") @db.ObjectId
   name             String    @unique // slug (namespaceia as tools: mcp:<name>:<tool>)
-  transport        String    // "http" | "stdio"
-  endpoint         String    // URL (http) ou linha de comando (stdio)
+  transport        String // "http" | "stdio"
+  endpoint         String // URL (http) ou linha de comando (stdio)
   authType         String    @default("none") // "none" | "bearer" | "header"
-  authRef          String?   // NOME da env var com o segredo — nunca o segredo
+  authRef          String? // NOME da env var com o segredo — nunca o segredo
   minPlan          String    @default("free")
   status           String    @default("desconectado") // desconectado|verificando|conectado|precisa_autorizar|erro|degradado
   lastCheckedAt    DateTime?
   lastError        String?
-  discoveredTools  String[]  // cache dos nomes de tools (base do "degradado")
-  enabledForAgents String[]  // agentes habilitados (ex.: ["aura"])
+  discoveredTools  String[] // cache dos nomes de tools (base do "degradado")
+  enabledForAgents String[] // agentes habilitados (ex.: ["aura"])
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -851,15 +850,15 @@ model MentorTemplate {
   id                 String   @id @default(auto()) @map("_id") @db.ObjectId
   slug               String   @unique // ^[a-z0-9]+(-[a-z0-9]+)*$ (ex.: "medicina", "eng-civil")
   course             String
-  name               String   // codinome honorário (Osler, Noether…) — trocável
+  name               String // codinome honorário (Osler, Noether…) — trocável
   emoji              String   @default("⟁")
-  personaId          String   // = slug
-  personaText        String   // texto ESPECÍFICO; a BASE comum é prefixada no runtime
+  personaId          String // = slug
+  personaText        String // texto ESPECÍFICO; a BASE comum é prefixada no runtime
   enabledSkills      String[] // literature | memory | studio | code | molecule (inexistentes degradam)
   signatureArtifacts String[]
   sources            String[]
   academicLevel      String   @default("graduacao")
-  guardrail          String?  // saúde: educacional, nunca diagnóstico/prescrição/terapia (obrigatório nos 5)
+  guardrail          String? // saúde: educacional, nunca diagnóstico/prescrição/terapia (obrigatório nos 5)
   order              Int      @default(0)
 
   @@map("mentor_templates")
@@ -883,14 +882,14 @@ model PluggedMentor {
 model Turma {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   professorId String   @db.ObjectId
-  name        String   // "Cálculo I", "História 9ºB"…
+  name        String // "Cálculo I", "História 9ºB"…
   createdAt   DateTime @default(now())
 
   @@index([professorId])
   @@map("turmas")
 }
 
-model TurmaMember {     // aluno↔turma (pivot); a relação que importa
+model TurmaMember {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   turmaId   String   @db.ObjectId
   studentId String   @db.ObjectId
@@ -901,7 +900,7 @@ model TurmaMember {     // aluno↔turma (pivot); a relação que importa
   @@map("turma_members")
 }
 
-model TurmaInvite {     // convite por token (rotulado pela turma/aula no card do chat)
+model TurmaInvite {
   id        String    @id @default(auto()) @map("_id") @db.ObjectId
   turmaId   String    @db.ObjectId
   token     String    @unique
@@ -917,12 +916,12 @@ model TurmaInvite {     // convite por token (rotulado pela turma/aula no card d
 model Aula {
   id          String    @id @default(auto()) @map("_id") @db.ObjectId
   professorId String    @db.ObjectId
-  turmaId     String?   @db.ObjectId         // null enquanto rascunho geral
+  turmaId     String?   @db.ObjectId // null enquanto rascunho geral
   title       String
-  body        String?                        // markdown (base generativa)
-  blocks      Json?                          // sequência ordenada de blocos (fatia rica); null = aula antiga (usa body)
-  youtubeIds  String[]  @default([])         // vídeos indexados
-  status      String    @default("draft")    // draft | sent
+  body        String? // markdown (base generativa)
+  blocks      Json? // sequência ordenada de blocos (fatia rica); null = aula antiga (usa body)
+  youtubeIds  String[]  @default([]) // vídeos indexados
+  status      String    @default("draft") // draft | sent
   sentAt      DateTime?
   createdAt   DateTime  @default(now())
 
@@ -932,10 +931,10 @@ model Aula {
 }
 
 model AulaQuiz {
-  id         String  @id @default(auto()) @map("_id") @db.ObjectId
-  aulaId     String  @unique @db.ObjectId
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  aulaId     String @unique @db.ObjectId
   title      String
-  passingPct Int     @default(70)
+  passingPct Int    @default(70)
 
   @@map("aula_quizzes")
 }
@@ -944,25 +943,25 @@ model AulaQuestion {
   id       String   @id @default(auto()) @map("_id") @db.ObjectId
   quizId   String   @db.ObjectId
   text     String
-  type     String   // choice | input | open | voice | roulette | cloze | dragwords | … (ver lib/aulas/blockTypes)
-  options  Json?    // [{text,isCorrect,explanation}] (choice)
+  type     String // choice | input | open | voice | roulette | cloze | dragwords | … (ver lib/aulas/blockTypes)
+  options  Json? // [{text,isCorrect,explanation}] (choice)
   accepted String[] @default([]) // respostas aceitas (input)
-  marks    Int      @default(1)  // PONTOS do item (editável no painel de pontuação — Lote 9)
+  marks    Int      @default(1) // PONTOS do item (editável no painel de pontuação — Lote 9)
   noPaste  Boolean  @default(false) // resposta escrita: bloqueia colar (anti-cola casual)
-  config   Json?    // dados específicos do módulo (roleta pool/rounds, cloze, dragwords, memória, ramificado)
+  config   Json? // dados específicos do módulo (roleta pool/rounds, cloze, dragwords, memória, ramificado)
   order    Int
 
   @@index([quizId])
   @@map("aula_questions")
 }
 
-model AulaQuizSubmission {   // tentativa + nota (assertividade)
+model AulaQuizSubmission {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
   quizId     String   @db.ObjectId
   studentId  String   @db.ObjectId
   percentage Float
   passed     Boolean
-  answers    Json     // [{questionId, answer, audioUrl?, transcript?, isCorrect, marks, marksOutOf}]
+  answers    Json // [{questionId, answer, audioUrl?, transcript?, isCorrect, marks, marksOutOf}]
   createdAt  DateTime @default(now())
 
   @@index([quizId])
@@ -970,30 +969,31 @@ model AulaQuizSubmission {   // tentativa + nota (assertividade)
   @@map("aula_quiz_submissions")
 }
 
-model AulaProgress {        // progresso/completude por aluno por aula
+model AulaProgress {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   aulaId    String   @db.ObjectId
   studentId String   @db.ObjectId
   status    String   @default("new") // new | in_progress | completed
-  readingMs Int      @default(0)     // tempo de leitura (modo foco)
+  readingMs Int      @default(0) // tempo de leitura (modo foco)
   updatedAt DateTime @updatedAt
 
   @@unique([aulaId, studentId])
   @@index([studentId])
   @@map("aula_progress")
 }
+
 // ─── Mentor no WhatsApp (docs/WHATSAPP_MENTOR.md) ───
 // Vínculo número↔usuário feito por QR `wa.me` + código CONECTAR-XXXX (NÃO pareia a conta do
 // aluno). optIn = consentimento (o envio do código); "PARE" desliga. quietHours = não incomodar.
 model WhatsAppLink {
   id           String    @id @default(auto()) @map("_id") @db.ObjectId
   userId       String    @unique @db.ObjectId
-  phone        String?                     // E.164 (+55…); null até o aluno mandar o código
+  phone        String? // E.164 (+55…); null até o aluno mandar o código
   verified     Boolean   @default(false)
   optIn        Boolean   @default(false)
-  verifyCode   String?                     // código one-time do QR (CONECTAR-XXXX)
+  verifyCode   String? // código one-time do QR (CONECTAR-XXXX)
   codeIssuedAt DateTime?
-  quietHours   Json?                       // { start: 22, end: 7, tz: "America/Sao_Paulo" }
+  quietHours   Json? // { start: 22, end: 7, tz: "America/Sao_Paulo" }
   linkedAt     DateTime?
   lastMsgAt    DateTime?
   createdAt    DateTime  @default(now())
@@ -1008,12 +1008,12 @@ model WhatsAppLink {
 model WhatsAppMessage {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
-  dir       String   // "in" | "out"
-  kind      String   // chat | connect | stop | resume | agenda | review | deadline | tree | credential | test
+  dir       String // "in" | "out"
+  kind      String // chat | connect | stop | resume | agenda | review | deadline | tree | credential | test
   text      String
   dedupeKey String?
-  chipId    String?  @db.ObjectId   // por qual chip (WaChip) saiu/entrou — null = provider antigo
-  waMsgId   String?                 // id da mensagem no WhatsApp (inbound: dedupe de reentrega)
+  chipId    String?  @db.ObjectId // por qual chip (WaChip) saiu/entrou — null = provider antigo
+  waMsgId   String? // id da mensagem no WhatsApp (inbound: dedupe de reentrega)
   at        DateTime @default(now())
 
   @@index([userId, at])
@@ -1032,19 +1032,19 @@ model WaChip {
   id            String    @id @default(auto()) @map("_id") @db.ObjectId
   instanceId    Int       @unique
   token         String    @unique
-  nome          String                     // rótulo interno ("Zaeon 1", "Chip do Martinez")
+  nome          String // rótulo interno ("Zaeon 1", "Chip do Martinez")
   papel         String    @default("zaeon") // zaeon | agente | pessoal
-  agentKey      String?                    // papel=agente: slug do mentor/agente que fala por este chip
-  ativo         Boolean   @default(true)   // entra no rodízio de envio
+  agentKey      String? // papel=agente: slug do mentor/agente que fala por este chip
+  ativo         Boolean   @default(true) // entra no rodízio de envio
   estado        String    @default("novo") // novo | qr | conectado | desconectado | erro
-  numero        String?                    // E.164 sem "+", depois de conectar
+  numero        String? // E.164 sem "+", depois de conectar
   jid           String?
   perfilNome    String?
   perfilRecado  String?
-  fotoUrl       String?                    // data-URI JPEG pequena (a mesma que vai pro WhatsApp)
+  fotoUrl       String? // data-URI JPEG pequena (a mesma que vai pro WhatsApp)
   limiteDia     Int       @default(1000)
   enviadosHoje  Int       @default(0)
-  diaContagem   String?                    // YYYY-MM-DD (America/Sao_Paulo) do contador acima
+  diaContagem   String? // YYYY-MM-DD (America/Sao_Paulo) do contador acima
   totalEnviados Int       @default(0)
   ultimoEnvioEm DateTime?
   ultimoErro    String?
@@ -1078,6 +1078,7 @@ model ZaeonLembrete {
   @@index([userId, ativo])
   @@map("zaeon_lembretes")
 }
+
 // ─── Credenciais soulbound (Solana) — toda conquista vira prova verificável do aluno ───
 // Emitidas via Crossmint (wallet custodial por e-mail, gasless) como cNFT soulbound (Bubblegum V2)
 // ou token-2022 non-transferable (alto valor: certificação de mentor). Leitura on-chain via Helius DAS.
@@ -1085,25 +1086,25 @@ model ZaeonLembrete {
 model Credential {
   id                String    @id @default(auto()) @map("_id") @db.ObjectId
   userId            String    @db.ObjectId
-  type              String                        // "skill" | "work" | "mentor-cert" | "course"
-  refId             String                        // nodeId/researchWorkId/aulaId/mentorCertId de origem
+  type              String // "skill" | "work" | "mentor-cert" | "course"
+  refId             String // nodeId/researchWorkId/aulaId/mentorCertId de origem
   title             String
   chain             String    @default("solana")
-  standard          String                        // "cnft" | "token2022-nt"
-  network           String    @default("devnet")  // devnet no hackathon; mainnet depois (só env)
-  assetId           String?                       // id on-chain (cNFT assetId / mint)
+  standard          String // "cnft" | "token2022-nt"
+  network           String    @default("devnet") // devnet no hackathon; mainnet depois (só env)
+  assetId           String? // id on-chain (cNFT assetId / mint)
   mintTx            String?
-  crossmintId       String?                       // id do NFT na Crossmint (GET /nfts/{id} p/ polling)
-  crossmintActionId String?                       // actionId da Crossmint (polling alternativo)
-  walletAddress     String?                       // wallet custodial do aluno (Crossmint)
+  crossmintId       String? // id do NFT na Crossmint (GET /nfts/{id} p/ polling)
+  crossmintActionId String? // actionId da Crossmint (polling alternativo)
+  walletAddress     String? // wallet custodial do aluno (Crossmint)
   status            String    @default("pending") // pending | minting | issued | error
-  error             String?                       // última mensagem de erro (diagnóstico)
-  metadata          Json?                         // trilha de evidência (provenance do harness)
+  error             String? // última mensagem de erro (diagnóstico)
+  metadata          Json? // trilha de evidência (provenance do harness)
   issuedAt          DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  @@unique([userId, type, refId])                 // idempotente: não cunha 2× a mesma conquista
+  @@unique([userId, type, refId]) // idempotente: não cunha 2× a mesma conquista
   @@index([userId])
   @@index([status])
   @@map("credentials")
@@ -1113,21 +1114,21 @@ model Credential {
 // 1 árvore por tópico (cache global, reusável por todos os usuários); o progresso é por usuário.
 model SkillTree {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  topicSlug  String   @unique          // normalizado do tópico ("fotossintese")
+  topicSlug  String   @unique // normalizado do tópico ("fotossintese")
   topicLabel String
-  nodes      Json                      // SkillNode[]: {id,title,branch,level,prereqs[],summary}
-  model      String                    // modelo/versão que gerou (provenance)
+  nodes      Json // SkillNode[]: {id,title,branch,level,prereqs[],summary}
+  model      String // modelo/versão que gerou (provenance)
   createdAt  DateTime @default(now())
 
   @@map("skill_trees")
 }
 
-model SkillProgress {                  // progresso POR usuário e nó
+model SkillProgress {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
   topicSlug String
   nodeId    String
-  mastery   Float    @default(0)       // 0..1
+  mastery   Float    @default(0) // 0..1
   status    String   @default("locked") // locked|available|in_progress|mastered
   updatedAt DateTime @updatedAt
 
@@ -1140,23 +1141,23 @@ model SkillProgress {                  // progresso POR usuário e nó
 // AgentProfile = identidade EDITÁVEL de um agente (persona do roster OU mentor do catálogo).
 // O "cérebro" continua sendo lib/ai/personas.ts / MentorTemplate; aqui só mora nome/avatar/bio.
 model AgentProfile {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  agentKey  String   @unique                 // = persona.id ("aura") OU mentor.slug ("medicina")
-  tipo      String                           // "persona" | "mentor"
-  nome      String                           // nome de exibição (default = do roster)
-  avatarUrl String?                          // foto editável (landing + chat); data URL ou https
-  bio       String?                          // tagline curta editável
-  ativo     Boolean  @default(true)
-  ordem     Int      @default(0)
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  agentKey      String   @unique // = persona.id ("aura") OU mentor.slug ("medicina")
+  tipo          String // "persona" | "mentor"
+  nome          String // nome de exibição (default = do roster)
+  avatarUrl     String? // foto editável (landing + chat); data URL ou https
+  bio           String? // tagline curta editável
+  ativo         Boolean  @default(true)
+  ordem         Int      @default(0)
   // CRACHÁ (landing + Assistentes), editável no Modo CEO → Agents
-  area      String?                          // rótulo do crachá ("Pesquisa", "Medicina")
-  entrega   String[] @default([])            // chips "o que entrega" (máx. 4)
-  emoji     String?                          // fallback da foto
-  whatsapp  String?                          // +5511999999999 (vira wa.me)
-  instagram String?                          // handle, sem @
-  facebook  String?                          // slug da página
-  tetoTokensDia Int?                         // PR-A3: teto diário de tokens (ledger). null = sem teto. Só AGE com AGENT_TETO_ENFORCE=1 e origem "autonomo"
-  updatedAt DateTime @updatedAt
+  area          String? // rótulo do crachá ("Pesquisa", "Medicina")
+  entrega       String[] @default([]) // chips "o que entrega" (máx. 4)
+  emoji         String? // fallback da foto
+  whatsapp      String? // +5511999999999 (vira wa.me)
+  instagram     String? // handle, sem @
+  facebook      String? // slug da página
+  tetoTokensDia Int? // PR-A3: teto diário de tokens (ledger). null = sem teto. Só AGE com AGENT_TETO_ENFORCE=1 e origem "autonomo"
+  updatedAt     DateTime @updatedAt
 
   @@map("agent_profiles")
 }
@@ -1166,23 +1167,23 @@ model AgentProfile {
 /// Spec: docs/HANDOFF_AGENTE_MENSAGEIRO_V3.md §3 PR-W1.
 model AgentChannel {
   id                  String    @id @default(auto()) @map("_id") @db.ObjectId
-  agentKey            String                          // → AgentProfile.agentKey / roster
-  tipo                String                          // "whatsapp" | "email"
-  origem              String    @default("chipflow")  // "chipflow" | "proprio" | "log"
-  chipflowId          Int?                            // WarmerInstance.id na ChipFlow
-  chipflowToken       String?                         // 🔒 evo_token (não usado no bridge; guardado pro diretório/HTTP)
+  agentKey            String // → AgentProfile.agentKey / roster
+  tipo                String // "whatsapp" | "email"
+  origem              String    @default("chipflow") // "chipflow" | "proprio" | "log"
+  chipflowId          Int? // WarmerInstance.id na ChipFlow
+  chipflowToken       String? // 🔒 evo_token (não usado no bridge; guardado pro diretório/HTTP)
   tokenAtualizadoEm   DateTime?
-  numero              String?                         // E.164 informativo — a ChipFlow é dona do número
+  numero              String? // E.164 informativo — a ChipFlow é dona do número
   ownerEmail          String?
-  pool                String?                         // "operator" | "owner"
+  pool                String? // "operator" | "owner"
   tierReportado       String?
   mensagensReportadas Int?
   apiVersion          String?
   proxyInfo           Json?
   estado              String    @default("nao_vinculado") // nao_vinculado | vinculado | pausado_na_origem | restrito | erro
-  limiteDia           Int       @default(20)          // teto local (tier critical); governança real no PR-W3
+  limiteDia           Int       @default(20) // teto local (tier critical); governança real no PR-W3
   enviadosHoje        Int       @default(0)
-  diaContagem         String?                         // YYYY-MM-DD (BRT) a que enviadosHoje se refere
+  diaContagem         String? // YYYY-MM-DD (BRT) a que enviadosHoje se refere
   ultimoEnvioEm       DateTime?
   ultimoErro          String?
   sincronizadoEm      DateTime?
@@ -1208,14 +1209,14 @@ model CanalSocial {
   id            String    @id @default(auto()) @map("_id") @db.ObjectId
   rede          String    @unique // instagram | x | linkedin (lib/canais/tipos REDES_SOCIAIS)
   estado        String    @default("nao_conectado") // nao_conectado|conectando|conectado|precisa_autorizar|restrito|pausado|erro
-  capacidades   String[]  // publicar | responder | dm — o que ESTE canal pode hoje (⊆ CAPACIDADES_DA_REDE)
-  escopos       String[]  // escopos OAuth concedidos pela plataforma
-  tokenRef      String?   // 🔒 NOME da env/secret com o token — NUNCA o valor (padrão Connector.authRef)
+  capacidades   String[] // publicar | responder | dm — o que ESTE canal pode hoje (⊆ CAPACIDADES_DA_REDE)
+  escopos       String[] // escopos OAuth concedidos pela plataforma
+  tokenRef      String? // 🔒 NOME da env/secret com o token — NUNCA o valor (padrão Connector.authRef)
   tokenExpiraEm DateTime?
-  contaExterna  String?   // id/handle da conta institucional na rede (informativo)
+  contaExterna  String? // id/handle da conta institucional na rede (informativo)
   limiteDia     Int       @default(2) // teto NOSSO (governança local); TETO_DIA_PADRAO em politica.ts
   enviadosHoje  Int       @default(0)
-  diaContagem   String?   // YYYY-MM-DD (BRT) a que enviadosHoje se refere — mesma convenção do AgentChannel
+  diaContagem   String? // YYYY-MM-DD (BRT) a que enviadosHoje se refere — mesma convenção do AgentChannel
   pausadoAte    DateTime? // backoff pós-erro (pausaAposErro)
   autoPublicar  Boolean   @default(false) // aprovação humana é o DEFAULT; opt-in POR CANAL, nunca global
   ultimoEnvioEm DateTime?
@@ -1236,26 +1237,26 @@ model CanalSocial {
 // trava de PII e trilha de quem aprovou. Misturar os dois tornaria "já saiu?" uma pergunta ambígua.
 model AgentPost {
   id       String   @id @default(auto()) @map("_id") @db.ObjectId
-  agentKey String                        // quem ASSINA (Opção A: a conta é da Zaeon, a voz é do agente)
-  rede     String                        // instagram | x | linkedin (WhatsApp tem caminho próprio em lib/whatsapp)
-  texto    String                        // corpo CRU, sem assinatura — ela é aplicada no envio, UMA vez
-  midia    String[]                      // URLs de mídia já hospedada (não subimos binário)
-  fonteUrl String?                       // link de origem, quando o post nasce de uma fonte
+  agentKey String // quem ASSINA (Opção A: a conta é da Zaeon, a voz é do agente)
+  rede     String // instagram | x | linkedin (WhatsApp tem caminho próprio em lib/whatsapp)
+  texto    String // corpo CRU, sem assinatura — ela é aplicada no envio, UMA vez
+  midia    String[] // URLs de mídia já hospedada (não subimos binário)
+  fonteUrl String? // link de origem, quando o post nasce de uma fonte
   estado   String   @default("rascunho") // rascunho|aprovado|publicando|publicado|recusado|falhou
 
   // Idempotência da CRIAÇÃO (o envio é protegido pelo claim de `publicando`). OBRIGATÓRIA: no
   // MongoDB o índice único do Prisma não é esparso, então vários `null` colidiriam entre si.
   dedupeKey String @unique
 
-  aprovadoPor  String?   // e-mail de quem liberou — trilha, não decoração
+  aprovadoPor  String? // e-mail de quem liberou — trilha, não decoração
   aprovadoEm   DateTime?
   recusadoPor  String?
   recusaMotivo String?
 
-  textoFinal   String?   // o que REALMENTE saiu (assinado e cortado): a verdade do registro
-  idExterno    String?   // id na plataforma; na F2 vem prefixado com "log:" (adapter de ensaio)
+  textoFinal   String? // o que REALMENTE saiu (assinado e cortado): a verdade do registro
+  idExterno    String? // id na plataforma; na F2 vem prefixado com "log:" (adapter de ensaio)
   urlExterna   String?
-  adapterUsado String?   // "log" na F2; a rede nas F3–F5
+  adapterUsado String? // "log" na F2; a rede nas F3–F5
   publicadoEm  DateTime?
 
   tentativas Int     @default(0)
@@ -1305,22 +1306,22 @@ model AgentUsage {
 
 // Canal = sala de coworking (projeto/turma). `acesso` é o author gate (quem o agente atende).
 model Canal {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  ownerId     String   @db.ObjectId
-  titulo      String
-  acesso      String   @default("turma")   // "privado" | "turma" | "aberto"
-  membros     String[] @default([])        // userIds (turma = via convite/adição do dono)
-  agentes     String[] @default([])        // agentKeys presentes no canal
-  cartolinaId String?  @db.ObjectId        // quadro compartilhado (PR da cartolina)
-  dmCom       String?  @db.ObjectId        // conversa privada 1 a 1 (#396): o outro lado; só os dois leem
-  dmAgente    String?                      // Mensagens (P1): conversa 1 a 1 do dono com ESTE agentKey (só ele responde)
-  salaColetivaId String? @db.ObjectId   // estudo coletivo: canal da turma de uma SalaColetiva (fica fora da lista do Escritório)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId        String   @db.ObjectId
+  titulo         String
+  acesso         String   @default("turma") // "privado" | "turma" | "aberto"
+  membros        String[] @default([]) // userIds (turma = via convite/adição do dono)
+  agentes        String[] @default([]) // agentKeys presentes no canal
+  cartolinaId    String?  @db.ObjectId // quadro compartilhado (PR da cartolina)
+  dmCom          String?  @db.ObjectId // conversa privada 1 a 1 (#396): o outro lado; só os dois leem
+  dmAgente       String? // Mensagens (P1): conversa 1 a 1 do dono com ESTE agentKey (só ele responde)
+  salaColetivaId String?  @db.ObjectId // estudo coletivo: canal da turma de uma SalaColetiva (fica fora da lista do Escritório)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([ownerId, updatedAt])
   @@index([dmCom, updatedAt])
-  @@index([ownerId, dmAgente])           // NÃO único: no Mongo os muitos canais sem dmAgente colidiriam
+  @@index([ownerId, dmAgente]) // NÃO único: no Mongo os muitos canais sem dmAgente colidiriam
   @@map("canais")
 }
 
@@ -1329,11 +1330,11 @@ model Canal {
 // Regras em lib/canal/convite.ts.
 model CanalConvite {
   id           String    @id @default(auto()) @map("_id") @db.ObjectId
-  deId         String    @db.ObjectId          // quem convidou
-  paraId       String    @db.ObjectId          // quem foi convidado
-  status       String    @default("pendente")  // "pendente" | "aceito" | "recusado"
-  dmCanalId    String?   @db.ObjectId          // a conversa privada criada no aceite
-  canalId      String?   @db.ObjectId          // #425: convite PARA esta conversa (sem = convite de contato)
+  deId         String    @db.ObjectId // quem convidou
+  paraId       String    @db.ObjectId // quem foi convidado
+  status       String    @default("pendente") // "pendente" | "aceito" | "recusado"
+  dmCanalId    String?   @db.ObjectId // a conversa privada criada no aceite
+  canalId      String?   @db.ObjectId // #425: convite PARA esta conversa (sem = convite de contato)
   createdAt    DateTime  @default(now())
   respondidoEm DateTime?
 
@@ -1357,10 +1358,10 @@ model CanalSino {
 model CanalMensagem {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   canalId   String   @db.ObjectId
-  autorTipo String                           // "humano" | "agente"
-  autorId   String                           // userId OU agentKey
+  autorTipo String // "humano" | "agente"
+  autorId   String // userId OU agentKey
   texto     String
-  mencoes   String[] @default([])            // agentKeys mencionados (@)
+  mencoes   String[] @default([]) // agentKeys mencionados (@)
   createdAt DateTime @default(now())
 
   @@index([canalId, createdAt])
@@ -1388,9 +1389,9 @@ model AgendaBloco {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   canalId   String   @db.ObjectId
   userId    String   @db.ObjectId
-  dia       Int                                // 0 = domingo … 6 = sábado
-  inicio    Int                                // quadrado inicial (hora)
-  fim       Int                                // quadrado final (hora, inclusivo)
+  dia       Int // 0 = domingo … 6 = sábado
+  inicio    Int // quadrado inicial (hora)
+  fim       Int // quadrado final (hora, inclusivo)
   // #850: minutos exatos (opcionais; desde a meia-noite, de 15 em 15): 450..600 = 7h30 às 10h. Sem eles vale a hora cheia.
   de        Int?
   ate       Int?
@@ -1408,24 +1409,24 @@ model AgendaBloco {
 // memória do estudo: a cartolina, o visor e os artefatos são PROJEÇÕES dele (card.id === nó.id).
 // `nos`/`arestas` são Json (MapaNo[]/MapaAresta[], lib/map/tipos.ts); `rev` = controle otimista.
 model MapaProbabilistico {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  ownerId   String   @db.ObjectId
-  surface   String   // "estudos" | "pesquisa"
-  scopeId   String   // a conversa/estudo (mesmo scope da Cartolina e da Conversation)
-  titulo    String   @default("Estudo")
+  id                    String   @id @default(auto()) @map("_id") @db.ObjectId
+  ownerId               String   @db.ObjectId
+  surface               String // "estudos" | "pesquisa"
+  scopeId               String // a conversa/estudo (mesmo scope da Cartolina e da Conversation)
+  titulo                String   @default("Estudo")
   // Passo 0 do generateMap (§4): arquétipo + objetivo delimitado + como se conclui.
-  tipoTopico        String @default("exploratorio") // aplicavel|habilidade|conceitual|exploratorio|criativo
-  objetivo          String @default("")
-  modoValidacao     String @default("nenhuma")      // humana|rubrica|quiz|peer|cobertura|nenhuma
-  criterioCompletude String @default("")
-  nos       Json     // MapaNo[]
-  arestas   Json     // MapaAresta[]
-  backbone  String[] // ids de nós ordenados = o percurso (vazio até o chain worker gerar)
-  completudeAprendizado Float @default(0)
-  completudeConclusao   Float @default(0)
-  rev       Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  tipoTopico            String   @default("exploratorio") // aplicavel|habilidade|conceitual|exploratorio|criativo
+  objetivo              String   @default("")
+  modoValidacao         String   @default("nenhuma") // humana|rubrica|quiz|peer|cobertura|nenhuma
+  criterioCompletude    String   @default("")
+  nos                   Json // MapaNo[]
+  arestas               Json // MapaAresta[]
+  backbone              String[] // ids de nós ordenados = o percurso (vazio até o chain worker gerar)
+  completudeAprendizado Float    @default(0)
+  completudeConclusao   Float    @default(0)
+  rev                   Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   @@unique([ownerId, surface, scopeId])
   @@index([ownerId, surface, updatedAt])
@@ -1440,11 +1441,11 @@ model MapaValidacao {
   noId         String
   alunoId      String   @db.ObjectId
   validadorId  String   @db.ObjectId
-  role         String   // teacher | instituicao
+  role         String // teacher | instituicao
   evidencia    String?
   status       String   @default("pendente") // pendente | aprovada | rejeitada
   comentario   String?
-  credentialId String?  @db.ObjectId          // Credential Solana (atestado) cunhada ao aprovar
+  credentialId String?  @db.ObjectId // Credential Solana (atestado) cunhada ao aprovar
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -1461,13 +1462,13 @@ model MapaValidacao {
 model AuraEvent {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
-  source    String   // node_learned | node_applied | node_validated | brain_completed | credential_verified | edu_link | legacy_xp | reversal
-  refId     String   // nodeId / `${mapaId}:${noId}` / mapaId / credentialId / userId — a chave da conquista
-  amount    Int      // AURA concedida (negativa em reversal); regra em lib/aura/rules.ts
-  reason    String?  // legível ("Validação: Análise de Solo — Laudo")
+  source    String // node_learned | node_applied | node_validated | brain_completed | credential_verified | edu_link | legacy_xp | reversal
+  refId     String // nodeId / `${mapaId}:${noId}` / mapaId / credentialId / userId — a chave da conquista
+  amount    Int // AURA concedida (negativa em reversal); regra em lib/aura/rules.ts
+  reason    String? // legível ("Validação: Análise de Solo — Laudo")
   createdAt DateTime @default(now())
 
-  @@unique([userId, source, refId])   // IDEMPOTENTE: a mesma conquista nunca paga 2×
+  @@unique([userId, source, refId]) // IDEMPOTENTE: a mesma conquista nunca paga 2×
   @@index([userId, createdAt])
   @@map("aura_events")
 }
@@ -1477,17 +1478,17 @@ model AuraEvent {
 model AcademicCredential {
   id           String    @id @default(auto()) @map("_id") @db.ObjectId
   userId       String    @db.ObjectId
-  nivel        String    // tecnico | graduacao | especializacao | mestrado | doutorado | posdoc
-  area         String?   // ex.: "Agronomia"
+  nivel        String // tecnico | graduacao | especializacao | mestrado | doutorado | posdoc
+  area         String? // ex.: "Agronomia"
   instituicao  String?
-  docRef       String?   // conteúdo PRIVADO do documento (data URL) — NUNCA em rota pública
-  docHash      String?   // sha256 do documento (detecta o mesmo diploma em contas diferentes)
+  docRef       String? // conteúdo PRIVADO do documento (data URL) — NUNCA em rota pública
+  docHash      String? // sha256 do documento (detecta o mesmo diploma em contas diferentes)
   metodo       String    @default("declarado") // declarado | edu_email | doc_review | registry | onchain
-  status       String    @default("pendente")  // pendente | verificado | rejeitado
-  verifiedById String?   @db.ObjectId          // professor/instituição que chancelou
+  status       String    @default("pendente") // pendente | verificado | rejeitado
+  verifiedById String?   @db.ObjectId // professor/instituição que chancelou
   verifiedAt   DateTime?
-  credentialId String?   @db.ObjectId          // Credential Solana cunhada (parede de provas)
-  auraEventId  String?   @db.ObjectId          // AuraEvent gerado ao verificar
+  credentialId String?   @db.ObjectId // Credential Solana cunhada (parede de provas)
+  auraEventId  String?   @db.ObjectId // AuraEvent gerado ao verificar
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -1512,18 +1513,18 @@ model TokenLedger {
   taskId           String?  @db.ObjectId
   phase            String?
   model            String
-  provedor         String                    // "vertex" | "litellm"
-  rota             String                    // "vertex" | "gateway"
-  alvo             String?                   // provedor upstream (Fatia 7); null = vertex
-  promptTokens     Int      @default(0)      // NÃO cacheado
+  provedor         String // "vertex" | "litellm"
+  rota             String // "vertex" | "gateway"
+  alvo             String? // provedor upstream (Fatia 7); null = vertex
+  promptTokens     Int      @default(0) // NÃO cacheado
   completionTokens Int      @default(0)
   cachedTokens     Int      @default(0)
   totalTokens      Int      @default(0)
-  reportado        Boolean  @default(true)   // false = provedor não devolveu usage (zeros, não inventados)
+  reportado        Boolean  @default(true) // false = provedor não devolveu usage (zeros, não inventados)
   jsonValido       Boolean?
-  estimatedCostUsd Float    @default(0)      // ESTIMATIVA (lib/ai/preco.ts), não fatura; cached cobrado à parte
+  estimatedCostUsd Float    @default(0) // ESTIMATIVA (lib/ai/preco.ts), não fatura; cached cobrado à parte
   ok               Boolean  @default(true)
-  erro             String?                   // classe do erro quando ok=false
+  erro             String? // classe do erro quando ok=false
   ms               Int      @default(0)
 
   @@index([agentKey, at])
@@ -1539,21 +1540,21 @@ model TokenLedger {
 // nem do conteúdo — muda onde/como a chore age. Flag CHORES_QUEUE; sem ela nenhuma chore existe.
 model AgentChore {
   id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  tipo           String                       // checar_pagina | feed_novos | resumir_link | classificar_anexo | extrair_campos | digest | link_rot | formatar_abnt | traduzir_trecho
+  tipo           String // checar_pagina | feed_novos | resumir_link | classificar_anexo | extrair_campos | digest | link_rot | formatar_abnt | traduzir_trecho
   agentKey       String
-  requesterId    String?  @db.ObjectId        // null = autônoma (P3, fatia 8)
+  requesterId    String?  @db.ObjectId // null = autônoma (P3, fatia 8)
   canalId        String?  @db.ObjectId
-  alvo           Json                         // O QUE LER: {url?, urls?, feedUrl?, anexoId?, texto?, campos?, classes?, referencia?, de?, para?}
-  destino        Json                         // ONDE/COMO AGIR — FIXADO NA CRIAÇÃO: {canalId, parentId: string|null, modo: "thread" | "digest" | "silencioso"}
-  origemConteudo String                       // "web" | "anexo" | "canal" → rotaDaChore(): web = pool via gateway; anexo|canal = vertex (§8.10)
-  status         String   @default("queued")  // queued | running | delayed | done | skipped | failed | expired
-  resultado      Json?                        // {texto?, campos?, classe?, diff?, itens?, fonteUrl, lidoEm, modelo, provedor, alvo, bytes}
-  cursor         String?                      // cursor desta passada (hash do texto normalizado | etag | lastModified)
-  motivo         String?                      // skipped: "sem_mudanca" · failed: ClasseErroLlm | code da tool · expired: "pool_esgotado_expirado"
-  chamadasLlm    Int      @default(0)         // ≤ 3
+  alvo           Json // O QUE LER: {url?, urls?, feedUrl?, anexoId?, texto?, campos?, classes?, referencia?, de?, para?}
+  destino        Json // ONDE/COMO AGIR — FIXADO NA CRIAÇÃO: {canalId, parentId: string|null, modo: "thread" | "digest" | "silencioso"}
+  origemConteudo String // "web" | "anexo" | "canal" → rotaDaChore(): web = pool via gateway; anexo|canal = vertex (§8.10)
+  status         String   @default("queued") // queued | running | delayed | done | skipped | failed | expired
+  resultado      Json? // {texto?, campos?, classe?, diff?, itens?, fonteUrl, lidoEm, modelo, provedor, alvo, bytes}
+  cursor         String? // cursor desta passada (hash do texto normalizado | etag | lastModified)
+  motivo         String? // skipped: "sem_mudanca" · failed: ClasseErroLlm | code da tool · expired: "pool_esgotado_expirado"
+  chamadasLlm    Int      @default(0) // ≤ 3
   ms             Int      @default(0)
-  jobId          String   @unique             // chore:<tipo>:<sha256(alvo canônico)[:12]>:<YYYY-MM-DD>
-  expiraEm       DateTime                     // createdAt + 24h
+  jobId          String   @unique // chore:<tipo>:<sha256(alvo canônico)[:12]>:<YYYY-MM-DD>
+  expiraEm       DateTime // createdAt + 24h
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -1566,14 +1567,14 @@ model AgentChore {
 
 // "Registra que checou" (lei 6) — 1 linha por fonte; diff vazio = não fala e não gasta, mas conta aqui.
 model ChoreCursor {
-  id               String   @id @default(auto()) @map("_id") @db.ObjectId
-  fonteHash        String   @unique            // sha256(tipo + alvo canônico)
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  fonteHash        String    @unique // sha256(tipo + alvo canônico)
   tipo             String
   ultimoCursor     String?
-  ultimaChecagemEm DateTime @default(now())
+  ultimaChecagemEm DateTime  @default(now())
   ultimaMudancaEm  DateTime?
-  checagens        Int      @default(0)
-  mudancas         Int      @default(0)
+  checagens        Int       @default(0)
+  mudancas         Int       @default(0)
 
   @@map("chore_cursors")
 }
@@ -1581,18 +1582,21 @@ model ChoreCursor {
 // --- FROTA DE IAs DO CYBERESPAÇO (lib/cyber/frota) ---
 /// o texto de um episódio de conversa entre IAs (gerado na 1ª vez que alguém vê — o mesmo pra todos)
 model FrotaConversa {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  epId      String   @unique
+  id       String   @id @default(auto()) @map("_id") @db.ObjectId
+  epId     String   @unique
   /// as falas na ordem (null = fala em MODO CLOAK, que só aparece como "...")
-  falas     Json
-  criadoEm  DateTime @default(now())
+  falas    Json
+  criadoEm DateTime @default(now())
+
   @@map("frota_conversas")
 }
+
 /// a "impressão" (normalizada) de toda fala de IA que um usuário pôde ver — a regra de ouro: nada se repete
 model FrotaFala {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  impressao  String   @unique
-  criadoEm   DateTime @default(now())
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  impressao String   @unique
+  criadoEm  DateTime @default(now())
+
   @@map("frota_falas")
 }
 
@@ -1606,6 +1610,7 @@ model CorridaTempo {
   ms       Int
   voltas   Int[]
   criadoEm DateTime @default(now())
+
   @@index([pista, ms])
   @@index([pista, userId])
   @@map("corrida_tempos")
@@ -1623,6 +1628,7 @@ model OctaSecret {
   expiraEm  DateTime?
   versao    Int
   cifra     String
+
   @@map("octa_secrets")
 }
 
@@ -1633,7 +1639,8 @@ model OctaSecretAudit {
   sessionId String
   acao      String
   nome      String
-  resultado String   // resolvido | negado | expirado | inexistente
+  resultado String // resolvido | negado | expirado | inexistente
+
   @@index([nome, em])
   @@map("octa_secret_audit")
 }
@@ -1643,10 +1650,11 @@ model OctaEvalRun {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   agente    String
   em        DateTime @default(now())
-  status    String   // verde | amarelo | vermelho
+  status    String // verde | amarelo | vermelho
   taxaPass  Float
   drift     Float?
   relatorio Json
+
   @@index([agente, em])
   @@map("octa_eval_runs")
 }
@@ -1654,19 +1662,20 @@ model OctaEvalRun {
 // Projeto do Octa no servidor (landing → GitHub Pages): arquivos do site estático, design escolhido,
 // permissão do agente e o repositório que o Octa criou na conta do aluno (um projeto ↔ um repositório).
 model OctaProjeto {
-  id                  String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId              String
-  nome                String
-  slug                String
-  arquivos            Json
-  designId            String?
-  permissao           String   @default("auto") // auto | antes_de_publicar | antes_de_escrever
-  avisoPublicoAceito  Boolean  @default(false)
-  repoFullName        String?
-  repoCriadoPeloOcta  Boolean  @default(false)
-  pagesUrl            String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId             String
+  nome               String
+  slug               String
+  arquivos           Json
+  designId           String?
+  permissao          String   @default("auto") // auto | antes_de_publicar | antes_de_escrever
+  avisoPublicoAceito Boolean  @default(false)
+  repoFullName       String?
+  repoCriadoPeloOcta Boolean  @default(false)
+  pagesUrl           String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
   @@index([userId])
   @@map("octa_projetos")
 }
@@ -1679,6 +1688,7 @@ model OctaPublicacao {
   ok        Boolean
   repoNovo  Boolean
   em        DateTime @default(now())
+
   @@index([userId, em])
   @@map("octa_publicacoes")
 }
@@ -1686,20 +1696,21 @@ model OctaPublicacao {
 // Um turno do agente Octa no fluxo landing, rodando em job (lib/queue/octa). O estado para retomar depois de uma
 // aprovação (msgs + a tool pendente) mora SÓ aqui — o cliente manda só { aprovado }.
 model OctaTurno {
-  reaIdentityVerified Boolean @default(false) // server sign-in assurance; never a client field
-  reaOwnerId String? // verified subject; legacy userId/email ownership remains unchanged
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String
-  email     String   // do dono (sessão) — o job precisa pra achar o GitHub do aluno; nunca vai pro cliente
-  projetoId String
-  pedido    String
-  status    String   // rodando | aguardando_aprovacao | pronto | erro
-  runId     String?  // a execução que reivindicou o turno (processarTurno); null = livre pra ser reivindicado
-  estado    Json?    // { msgs } para retomar; na retomada ganha { aprovado }
-  pendente  Json?    // { tool, args, toolCallId }
-  resposta  String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  reaIdentityVerified Boolean  @default(false) // server sign-in assurance; never a client field
+  reaOwnerId          String? // verified subject; legacy userId/email ownership remains unchanged
+  id                  String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId              String
+  email               String // do dono (sessão) — o job precisa pra achar o GitHub do aluno; nunca vai pro cliente
+  projetoId           String
+  pedido              String
+  status              String // rodando | aguardando_aprovacao | pronto | erro
+  runId               String? // a execução que reivindicou o turno (processarTurno); null = livre pra ser reivindicado
+  estado              Json? // { msgs } para retomar; na retomada ganha { aprovado }
+  pendente            Json? // { tool, args, toolCallId }
+  resposta            String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
   @@index([projetoId, status])
   @@index([userId])
   @@map("octa_turnos")
@@ -1710,9 +1721,10 @@ model OctaEvento {
   id      String   @id @default(auto()) @map("_id") @db.ObjectId
   turnoId String
   seq     Int
-  tipo    String   // pensando | tool | arquivo | resultado | aprovacao | fim | erro
+  tipo    String // pensando | tool | arquivo | resultado | aprovacao | fim | erro
   dados   Json
   em      DateTime @default(now())
+
   @@unique([turnoId, seq])
   @@map("octa_eventos")
 }
@@ -1720,17 +1732,17 @@ model OctaEvento {
 // 👍/👎 das respostas da Aura (lib/chat/feedbackDataset) — ANONIMIZADO: sem userId, só um hash salgado pra o mesmo
 // aluno trocar/desfazer o voto. Exportado em JSONL pro dataset privado do Hugging Face (lib/hf/exportarFeedback).
 model ChatFeedback {
-  id          String    @id @default(auto()) @map("_id") @db.ObjectId
-  criadoEm    DateTime  @default(now())
-  atualizadoEm DateTime @updatedAt
-  usuarioHash String
-  msgId       String
-  voto        String    // "up" | "down"
-  sala        String    // "estudos" | "pesquisa"
-  modelo      String?
-  pergunta    String
-  resposta    String
-  exportadoEm DateTime?
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  criadoEm     DateTime  @default(now())
+  atualizadoEm DateTime  @updatedAt
+  usuarioHash  String
+  msgId        String
+  voto         String // "up" | "down"
+  sala         String // "estudos" | "pesquisa"
+  modelo       String?
+  pergunta     String
+  resposta     String
+  exportadoEm  DateTime?
 
   @@index([usuarioHash, msgId])
   @@index([exportadoEm])
@@ -1742,18 +1754,18 @@ model ChatFeedback {
 // configurou (`config`: quanto do fundo por operação, as moedas, ligado/desligado). `posicoes` = o livro do fundo
 // ({ "SOL": 1.2, "JUP": 300 }); `saldoRede` = o último saldo de SOL visto na rede (a diferença = depósito/saque).
 model Cofre {
-  id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId         String   @unique @db.ObjectId
-  endereco       String   @unique
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String    @unique @db.ObjectId
+  endereco       String    @unique
   sementeCifrada String
-  rede           String   @default("devnet")
+  rede           String    @default("devnet")
   config         Json
   posicoes       Json
-  saldoRede      Float    @default(0)
+  saldoRede      Float     @default(0)
   ultimaRodada   DateTime?
   abastecidoEm   DateTime? // marketplace na devnet: o tesouro já mandou o SOL de teste (uma vez só)
-  criadoEm       DateTime @default(now())
-  atualizadoEm   DateTime @updatedAt
+  criadoEm       DateTime  @default(now())
+  atualizadoEm   DateTime  @updatedAt
 
   @@map("cofres")
 }
@@ -1768,7 +1780,7 @@ model CursoAutor {
   slug         String   @unique
   titulo       String
   resumo       String   @default("")
-  cursoId      String   // a trilha do selo (o tema em que o autor é verificado)
+  cursoId      String // a trilha do selo (o tema em que o autor é verificado)
   precoUsd     Float
   modulos      Json
   status       String   @default("rascunho") // rascunho | publicado
@@ -1786,9 +1798,9 @@ model Compra {
   userId        String    @db.ObjectId
   cursoAutorId  String?   @db.ObjectId // o curso de AUTOR comprado (90% autor / 10% Zaeon)…
   cursoEstudoId String?   @db.ObjectId // …ou o curso do ESTUDO revisado (CursoEstudo)
-  itemId        String?   // …ou o item PAGO do catálogo (lib/mercado/catalogoPago: 100% pro tesouro)
-  status        String    // pendente | confirmada | expirada
-  carteira      String    // zaeon | externa | cloak
+  itemId        String? // …ou o item PAGO do catálogo (lib/mercado/catalogoPago: 100% pro tesouro)
+  status        String // pendente | confirmada | expirada
+  carteira      String // zaeon | externa | cloak
   pagador       String
   autorEndereco String
   tesouro       String
@@ -1797,9 +1809,9 @@ model Compra {
   lamportsZaeon BigInt
   solUsd        Float
   precoUsd      Float
-  assinatura    String?   // gravada ANTES do envio (carteira Zaeon) ou quando a Phantom devolve — nunca se perde
+  assinatura    String? // gravada ANTES do envio (carteira Zaeon) ou quando a Phantom devolve — nunca se perde
   pagaEm        DateTime? // quando a assinatura saiu (pra saber se ela ainda pode aparecer na rede)
-  programa      String?   // o programa zaeon_mercado em que a compra nasceu (vazio = System + memo, o caminho antigo)
+  programa      String? // o programa zaeon_mercado em que a compra nasceu (vazio = System + memo, o caminho antigo)
   expiraEm      DateTime
   confirmadaEm  DateTime?
   criadoEm      DateTime  @default(now())
@@ -1817,14 +1829,14 @@ model CofreOperacao {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId
   cofreId    String   @db.ObjectId
   userId     String   @db.ObjectId
-  tipo       String   // compra | venda | deposito | saque
+  tipo       String // compra | venda | deposito | saque
   ativo      String
   quantidade Float
-  preco      Float    // em dólar, na hora
+  preco      Float // em dólar, na hora
   valorUsd   Float
   agenteId   String?
   motivo     String?
-  assinatura String?  // a transação na rede (null = não registrou: rede fora)
+  assinatura String? // a transação na rede (null = não registrou: rede fora)
   criadoEm   DateTime @default(now())
 
   @@index([cofreId, criadoEm])
@@ -1838,12 +1850,12 @@ model CofreOperacao {
 model Blueprint {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
   title       String
-  description String?             // texto curto do card
-  imageUrl    String?             // preview (URL https ou caminho /public)
-  href        String?             // link "ver no game" (opcional)
+  description String? // texto curto do card
+  imageUrl    String? // preview (URL https ou caminho /public)
+  href        String? // link "ver no game" (opcional)
   tags        String[] @default([])
   published   Boolean  @default(false) // só published aparece na landing
-  order       Int      @default(0)     // ordena a grade (menor primeiro)
+  order       Int      @default(0) // ordena a grade (menor primeiro)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1851,83 +1863,91 @@ model Blueprint {
   @@map("landing_blueprints")
 }
 
- // REA static-analysis proofs. Additive pilot collections; no model-authored verdicts.
- model ReaArtifact {
-   id String @id @default(uuid()) @map("_id")
-   ownerId String
-   projectId String
-   sha256 String
-   name String
-   bytes Int
-   handle String
-   synthetic Boolean @default(false)
-   expiresAt DateTime?
-   createdAt DateTime @default(now())
-   @@index([ownerId, projectId])
-   @@map("rea_artifacts")
- }
- model ReaProofRun {
-   id String @id @map("_id")
-   ownerId String
-   projectId String
-   artifactId String
-   artifactSha256 String
-   leaseId String
-   objective String @default("android-marker-v1")
-   state String @default("running")
-   evidence Json?
-   observation Json?
-   createdAt DateTime @default(now())
-   updatedAt DateTime @updatedAt
-   @@index([ownerId, projectId, createdAt])
-   @@map("rea_proof_runs")
- }
- model ReaVerificationReceipt {
-   id String @id @default(uuid()) @map("_id")
-   proofRunId String
-   ownerId String
-   projectId String
-   verifierVersion String
-   oracleHash String
-   pass Boolean
-   payload Json
-   createdAt DateTime @default(now())
-   @@unique([proofRunId, verifierVersion, oracleHash])
-   @@index([ownerId, projectId])
-   @@map("rea_verification_receipts")
- }
- model ReaSuccessLesson {
-   id String @id @default(uuid()) @map("_id")
-   ownerId String
-   projectId String
-   artifactSha256 String
-   objectiveHash String
-   engineFingerprint String
-   verifierVersion String
-   state String @default("verified_project")
-   revision Int @default(1)
-   payload Json
-   createdAt DateTime @default(now())
-   updatedAt DateTime @updatedAt
-   @@unique([ownerId, projectId, artifactSha256, objectiveHash, engineFingerprint, verifierVersion])
-   @@index([ownerId, projectId, state])
-   @@map("rea_success_lessons")
- }
- model ReaLearningOutbox {
-   id String @id @default(uuid()) @map("_id")
-   lessonId String
-   lessonRevision Int
-   destination String
-   state String @default("pending")
-   attempts Int @default(0)
-   errorCode String?
-   payload Json?
-   updatedAt DateTime @updatedAt
-   @@unique([lessonId, lessonRevision, destination])
-   @@index([state, destination])
-   @@map("rea_learning_outbox")
- }
+// REA static-analysis proofs. Additive pilot collections; no model-authored verdicts.
+model ReaArtifact {
+  id        String    @id @default(uuid()) @map("_id")
+  ownerId   String
+  projectId String
+  sha256    String
+  name      String
+  bytes     Int
+  handle    String
+  synthetic Boolean   @default(false)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
 
+  @@index([ownerId, projectId])
+  @@map("rea_artifacts")
+}
+
+model ReaProofRun {
+  id             String   @id @map("_id")
+  ownerId        String
+  projectId      String
+  artifactId     String
+  artifactSha256 String
+  leaseId        String
+  objective      String   @default("android-marker-v1")
+  state          String   @default("running")
+  evidence       Json?
+  observation    Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([ownerId, projectId, createdAt])
+  @@map("rea_proof_runs")
+}
+
+model ReaVerificationReceipt {
+  id              String   @id @default(uuid()) @map("_id")
+  proofRunId      String
+  ownerId         String
+  projectId       String
+  verifierVersion String
+  oracleHash      String
+  pass            Boolean
+  payload         Json
+  createdAt       DateTime @default(now())
+
+  @@unique([proofRunId, verifierVersion, oracleHash])
+  @@index([ownerId, projectId])
+  @@map("rea_verification_receipts")
+}
+
+model ReaSuccessLesson {
+  id                String   @id @default(uuid()) @map("_id")
+  ownerId           String
+  projectId         String
+  artifactSha256    String
+  objectiveHash     String
+  engineFingerprint String
+  verifierVersion   String
+  state             String   @default("verified_project")
+  revision          Int      @default(1)
+  payload           Json
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([ownerId, projectId, artifactSha256, objectiveHash, engineFingerprint, verifierVersion])
+  @@index([ownerId, projectId, state])
+  @@map("rea_success_lessons")
+}
+
+model ReaLearningOutbox {
+  id             String   @id @default(uuid()) @map("_id")
+  lessonId       String
+  lessonRevision Int
+  destination    String
+  state          String   @default("pending")
+  attempts       Int      @default(0)
+  errorCode      String?
+  payload        Json?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([lessonId, lessonRevision, destination])
+  @@index([state, destination])
+  @@map("rea_learning_outbox")
+}
 
 // ORQUESTRA (lib/orquestra/trilha · docs/HERMES_ZAEON.md): uma linha por tarefa que um motor da orquestra
 // assumiu (chat ou arena). É o que o console Zaeon Hermes lê: decisão, eventos no tempo, evidências [E#],
@@ -1937,8 +1957,8 @@ model OrquestraTarefa {
   id           String   @id @map("_id") @db.ObjectId
   criadaEm     DateTime @default(now())
   atualizadaEm DateTime @updatedAt
-  status       String                    // "rodando" | "concluida" | "fallback" | "falhou"
-  origem       String                    // "chat" | "arena"
+  status       String // "rodando" | "concluida" | "fallback" | "falhou"
+  origem       String // "chat" | "arena"
   motor        String
   nomeMotor    String
   formato      String
@@ -1947,10 +1967,10 @@ model OrquestraTarefa {
   objetivo     String
   userId       String?  @db.ObjectId
   decisao      Json
-  eventos      Json?                     // [{ t, fase, rotulo, agente }] (t = ms desde o início; teto 400)
-  evidencias   Json?                     // [{ chave, claim, source, ferramenta, agente }] (teto 300)
-  texto        String?                   // markdown final com as chaves [E#]
-  relatorio    Json?                     // RelatorioOrquestra (ms, uso, passos, subagentes, citações, cobertura…)
+  eventos      Json? // [{ t, fase, rotulo, agente }] (t = ms desde o início; teto 400)
+  evidencias   Json? // [{ chave, claim, source, ferramenta, agente }] (teto 300)
+  texto        String? // markdown final com as chaves [E#]
+  relatorio    Json? // RelatorioOrquestra (ms, uso, passos, subagentes, citações, cobertura…)
   erro         String?
 
   @@index([criadaEm])
@@ -1965,8 +1985,8 @@ model ConsoleConversa {
   criadaEm     DateTime @default(now())
   atualizadaEm DateTime @updatedAt
   titulo       String
-  agente       String                    // id do interlocutor: agente da casa (aura, zenita, medicina…) ou motor
-  mensagens    Json                      // [{ id, papel: "voce"|"agente", texto, em, tarefaId?, status?, ms?, modelo? }] (teto 200)
+  agente       String // id do interlocutor: agente da casa (aura, zenita, medicina…) ou motor
+  mensagens    Json // [{ id, papel: "voce"|"agente", texto, em, tarefaId?, status?, ms?, modelo? }] (teto 200)
 
   @@index([atualizadaEm])
 }
@@ -1976,17 +1996,17 @@ model ConsoleConversa {
 // embutido em lib/estudos/vitrine.ts. Espelha o tipo ItemVitrine (frações e selos achatados em campos).
 model ItemVitrine {
   id              String   @id @default(auto()) @map("_id") @db.ObjectId
-  skin        String?                    // material visual do card
-  slug            String   @unique            // o "id" estável usado na UI
+  skin            String? // material visual do card
+  slug            String   @unique // o "id" estável usado na UI
   titulo          String
   subtitulo       String   @default("")
-  tipo            String   @default("curso")  // curso|codigo|artigo|negocio|rwa|agente
-  execucao        String   @default("dyom")   // dyom|agente
-  modelo          String   @default("livro")  // o ícone/tema (console|chip|planta|...)
+  tipo            String   @default("curso") // curso|codigo|artigo|negocio|rwa|agente
+  execucao        String   @default("dyom") // dyom|agente
+  modelo          String   @default("livro") // o ícone/tema (console|chip|planta|...)
   autor           String   @default("")
-  raridade        String   @default("comum")  // comum|rara|epica|lendaria
+  raridade        String   @default("comum") // comum|rara|epica|lendaria
   profundidade    Int      @default(0)
-  preco           Float    @default(0)        // frações em SOL (0 = grátis)
+  preco           Float    @default(0) // frações em SOL (0 = grátis)
   fracoesTotal    Int      @default(1)
   fracoesVendidas Int      @default(0)
   supervisionado  Boolean  @default(false)
@@ -2000,24 +2020,24 @@ model ItemVitrine {
   criadoEm        DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  @@map("vitrine_itens")
   @@index([ativo, ordem])
+  @@map("vitrine_itens")
 }
 
 // CURADORIA da vitrine (lib/estudos/curadoria): um AJUSTE por card (catálogo embutido, agentes, skills do disco,
 // cadastrados e pesquisas) — sobrepõe só o que o dono mexeu. Apagar o ajuste = o card volta ao original.
 model VitrineAjuste {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  itemId      String   @unique              // o id do card na vitrine ("ps5-rev", "skill:anki-flashcards", "pesquisa-x"…)
-  titulo      String?
-  subtitulo   String?
-  tags        Json?                         // null = mantém as tags do card; [] = sem tags
-  imagem      String?                       // /api/estudos/vitrine/imagem/vimg_<hash>.<ext>
-  raridade    String?
-  ordem       Int?
-  oculto      Boolean  @default(false)
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  itemId        String   @unique // o id do card na vitrine ("ps5-rev", "skill:anki-flashcards", "pesquisa-x"…)
+  titulo        String?
+  subtitulo     String?
+  tags          Json? // null = mantém as tags do card; [] = sem tags
+  imagem        String? // /api/estudos/vitrine/imagem/vimg_<hash>.<ext>
+  raridade      String?
+  ordem         Int?
+  oculto        Boolean  @default(false)
   atualizadoPor String?
-  updatedAt   DateTime @updatedAt
+  updatedAt     DateTime @updatedAt
 
   @@map("vitrine_ajustes")
 }
@@ -2026,41 +2046,41 @@ model VitrineAjuste {
 // (artigo, dados, protocolo, revisão, código, anexo). Entram pelo admin/console (já "publicada") ou pelo usuário,
 // a partir de um trabalho da Sala de Pesquisa (entra "pendente" e espera a aprovação do admin).
 model PesquisaVitrine {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  skin        String?                    // material visual do card
-  slug        String   @unique
-  titulo      String
-  resumo      String   @default("")
-  nicho       String   @default("")
-  tags        String[] @default([])
-  raridade    String   @default("comum")  // comum|rara|epica|lendaria
-  autor       String   @default("")       // o nome mostrado quando não há conta ligada
-  contaId     String?  @db.ObjectId       // a CONTA que publicou (User)
-  workId      String?  @db.ObjectId       // o trabalho da Sala de Pesquisa de onde veio (origem "usuario")
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  skin           String? // material visual do card
+  slug           String    @unique
+  titulo         String
+  resumo         String    @default("")
+  nicho          String    @default("")
+  tags           String[]  @default([])
+  raridade       String    @default("comum") // comum|rara|epica|lendaria
+  autor          String    @default("") // o nome mostrado quando não há conta ligada
+  contaId        String?   @db.ObjectId // a CONTA que publicou (User)
+  workId         String?   @db.ObjectId // o trabalho da Sala de Pesquisa de onde veio (origem "usuario")
   // P4 · publicado COM SELO (lib/publicacao): exame do Examiner aprovado sobre o próprio texto, autor com a trilha concluída
   seloVerificado Boolean   @default(false)
-  cursoId        String?                    // a trilha que habilitou (lib/pedidos/quests)
-  pedidoId       String?   @db.ObjectId     // o pedido de estudo atendido
-  exameId        String?   @db.ObjectId     // o ExameAutor aprovado
+  cursoId        String? // a trilha que habilitou (lib/pedidos/quests)
+  pedidoId       String?   @db.ObjectId // o pedido de estudo atendido
+  exameId        String?   @db.ObjectId // o ExameAutor aprovado
   verificadoEm   DateTime?
-  origem      String   @default("admin")  // admin|console|usuario
-  status      String   @default("publicada") // pendente|publicada|recusada
-  motivo      String?                     // por que foi recusada (a pessoa vê)
-  partes      Json                        // [{ tipo, titulo, conteudo?, url? }]
-  validadores Int      @default(0)
+  origem         String    @default("admin") // admin|console|usuario
+  status         String    @default("publicada") // pendente|publicada|recusada
+  motivo         String? // por que foi recusada (a pessoa vê)
+  partes         Json // [{ tipo, titulo, conteudo?, url? }]
+  validadores    Int       @default(0)
   // APOIO (financiamento em SOL, lib/estudos/pesquisas): a liquidação on-chain ainda é "em breve" (MOEDA.ativa=false)
-  apoioAtivo    Boolean @default(false)
-  metaSol       Float   @default(0)
-  arrecadadoSol Float   @default(0)
-  apoiadores    Int     @default(0)
-  ordem       Int      @default(0)
-  criadoEm    DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  apoioAtivo     Boolean   @default(false)
+  metaSol        Float     @default(0)
+  arrecadadoSol  Float     @default(0)
+  apoiadores     Int       @default(0)
+  ordem          Int       @default(0)
+  criadoEm       DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  @@map("vitrine_pesquisas")
   @@index([status, ordem])
   @@index([contaId])
   @@index([workId])
+  @@map("vitrine_pesquisas")
 }
 
 // PEDIDOS DE ESTUDO (P2, lib/pedidos): alguém pede a um agente um estudo que ainda não existe; vira um card "procura-se"
@@ -2075,13 +2095,13 @@ model PedidoEstudo {
   descricao     String    @default("")
   nicho         String    @default("")
   tags          String[]  @default([])
-  cursoId       String?                     // a trilha que qualifica (lib/pedidos/quests); null = aguardando trilha
+  cursoId       String? // a trilha que qualifica (lib/pedidos/quests); null = aguardando trilha
   status        String    @default("aberto") // aberto | assumido | publicado | cancelado
-  apoiadores    String[]  @default([])        // userIds que apoiaram (quem pediu não entra aqui; conta como +1)
+  apoiadores    String[]  @default([]) // userIds que apoiaram (quem pediu não entra aqui; conta como +1)
   responsavelId String?   @db.ObjectId
   assumidoAte   DateTime?
   pesquisaId    String?   @db.ObjectId
-  origem        String    @default("chat")   // chat | vitrine
+  origem        String    @default("chat") // chat | vitrine
   canalId       String?   @db.ObjectId
   criadoEm      DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -2120,8 +2140,8 @@ model ExameAutor {
   cursoId     String
   canalId     String   @db.ObjectId
   status      String   @default("em_andamento") // preparando | em_andamento | aprovado | reprovado | cancelado | expirado
-  textoHash   String   @default("")              // sha256 do texto EXAMINADO: publica só se ainda for o mesmo
-  resumo      String   @default("")              // o resumo e o nicho do modal (vão pra pesquisa ao publicar)
+  textoHash   String   @default("") // sha256 do texto EXAMINADO: publica só se ainda for o mesmo
+  resumo      String   @default("") // o resumo e o nicho do modal (vão pra pesquisa ao publicar)
   nicho       String   @default("")
   perguntas   String[]
   respostas   String[] @default([])
@@ -2153,14 +2173,15 @@ model ReaDominio {
   userId      String
   email       String?
   dominio     String
-  finalidade  String    // estudo | reconstrucao | seguranca | interoperabilidade
-  titular     Boolean   // marcou "sou titular ou tenho autorização expressa e por escrito do titular"
+  finalidade  String // estudo | reconstrucao | seguranca | interoperabilidade
+  titular     Boolean // marcou "sou titular ou tenho autorização expressa e por escrito do titular"
   termoVersao String
   termoHash   String
   ip          String?
   userAgent   String?
   aceitoEm    DateTime  @default(now())
   revogadoEm  DateTime?
+
   @@index([userId])
   @@index([dominio])
   @@map("rea_dominios")
@@ -2175,6 +2196,11 @@ model Estudo {
   rev       Int      @default(0)
   status    String   @default("rascunho") // rascunho | em_revisao | aguardando_professor | revisado | publicado
   academico Boolean? @default(false) // opcional: estudos criados antes da peça 2 não têm o campo (Mongo não preenche o default). pegajoso: uma vez marcado pela revisão, não desmarca (publicar dá 409)
+  // estudo do GRUPO gerado pela IA (fatia 2, flag ESTUDO_GERADOR). Ausentes nos estudos antigos.
+  coletivo  Boolean?
+  dominio   String? // codigo | hardware | saude | pesquisa | projeto | geral
+  mapa      Json? // { partes, tarefas } do esqueleto (lib/estudo/gerador/criar: MapaGerado)
+  geracao   Json? // { estado, total, feitas, falhas, ordem, objetivos } (lib/estudo/gerador/criar: Geracao)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2188,7 +2214,7 @@ model EstudoRevisao {
   estudoId   String   @db.ObjectId
   noId       String
   hash       String
-  veredito   String   // aprovada | ajustar
+  veredito   String // aprovada | ajustar
   problemas  Json
   prova      Json
   revisadoEm DateTime @default(now())
@@ -2207,21 +2233,32 @@ model EstudoRevisaoUso {
   @@map("estudo_revisao_usos")
 }
 
+// uma linha por estudo GERADO (limite ESTUDO_GERADOR_POR_DIA por pessoa em 24 h; super-admin sem limite)
+model EstudoGeracaoUso {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  estudoId  String   @db.ObjectId
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("estudo_geracao_usos")
+}
+
 // o estudo revisado publicado como curso pago (a versão atual; os arquivos copiados ficam em CursoEstudoArquivo)
 model CursoEstudo {
-  id            String   @id @default(auto()) @map("_id") @db.ObjectId
-  estudoId      String   @unique @db.ObjectId
-  autorId       String   @db.ObjectId
-  slug          String   @unique
-  titulo        String
-  resumo        String   @default("")
-  precoUsd      Float
-  arvore        Json
-  provas        Json
-  versao        Int      @default(1)
-  status        String   @default("publicado") // publicado | retirado
-  criadoEm      DateTime @default(now())
-  atualizadoEm  DateTime @updatedAt
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId     String   @unique @db.ObjectId
+  autorId      String   @db.ObjectId
+  slug         String   @unique
+  titulo       String
+  resumo       String   @default("")
+  precoUsd     Float
+  arvore       Json
+  provas       Json
+  versao       Int      @default(1)
+  status       String   @default("publicado") // publicado | retirado
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
 
   @@index([status])
   @@map("cursos_estudo")
@@ -2241,8 +2278,8 @@ model CursoEstudoArquivo {
   meta     Json?
   ordem    Int
 
-  @@index([cursoId, versao])
   @@unique([cursoId, versao, ordem]) // uma tentativa por versão: a 2ª na mesma versão leva P2002 na ordem 0
+  @@index([cursoId, versao])
   @@map("cursos_estudo_arquivos")
 }
 
@@ -2258,7 +2295,7 @@ model EstudoArquivo {
   origem     String
   autorId    String   @db.ObjectId
   conversaId String?
-  chave      String   // obrigatória: o índice único do Mongo trata ausente/null como valor
+  chave      String // obrigatória: o índice único do Mongo trata ausente/null como valor
   createdAt  DateTime @default(now())
 
   @@unique([estudoId, chave])

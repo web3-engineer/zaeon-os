@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const mercado = vi.hoisted(() => ({ on: true }));
 vi.mock("@/lib/mercado/flags", () => ({ mercadoCompleto: () => mercado.on }));
 
-import { estudoCursoOn } from "./flag";
+import { estudoCursoOn, estudoGeradorOn } from "./flag";
 import { progressoRevisao, type NoEstudo } from "./tipos";
 
 describe("estudoCursoOn", () => {
@@ -22,6 +22,15 @@ describe("estudoCursoOn", () => {
   it("sem ESTUDO_CURSO: desligada", () => {
     mercado.on = true;
     expect(estudoCursoOn({ ESTUDO_ARTEFATO: "1" })).toBe(false);
+  });
+});
+
+describe("estudoGeradorOn", () => {
+  it("liga só com ESTUDO_GERADOR e ESTUDO_ARTEFATO", () => {
+    expect(estudoGeradorOn({ ESTUDO_GERADOR: "1", ESTUDO_ARTEFATO: "1" })).toBe(true);
+    expect(estudoGeradorOn({ ESTUDO_GERADOR: "1" })).toBe(false);
+    expect(estudoGeradorOn({ ESTUDO_ARTEFATO: "1" })).toBe(false);
+    expect(estudoGeradorOn({ ESTUDO_GERADOR: "true", ESTUDO_ARTEFATO: "1" })).toBe(false);
   });
 });
 
