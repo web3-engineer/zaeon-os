@@ -90,7 +90,10 @@ async function* jsonl(caminho: string): AsyncGenerator<any> {
 async function main() {
   // --seco não toca no banco (dá pra rodar de qualquer máquina só pra ver a distribuição por área)
   const deps = SECO ? null : await (async () => {
-    const [{ ragPg }, { enfileirarIndexacao }] = await Promise.all([import("../lib/rag/pg"), import("../lib/queue/rag")]);
+    const [{ ragPg }, { enfileirarIndexacao, filaRagLigada }] = await Promise.all([import("../lib/rag/pg"), import("../lib/queue/rag")]);
+    // Sem a fila, `enfileirarIndexacao` indexa INLINE sem esperar: milhares de embeddings disparados de uma
+    // vez, competindo com o aluno, e o processo saindo com eles pela metade. Carga em massa só com fila.
+    if (!filaRagLigada()) throw new Error("RAG_QUEUE=1 e REDIS_URL são obrigatórios pra carga de base (sem fila a indexação seria inline e solta); --seco funciona sem");
     // Prioridade baixa: carga de base por área nunca fura a fila na frente do arquivo de um aluno.
     const { PRIORIDADE_BASE_AREA } = await import("../lib/queue/rag");
     return { db: ragPg(), enfileirar: (id: string) => enfileirarIndexacao(id, { prioridade: PRIORIDADE_BASE_AREA }) };

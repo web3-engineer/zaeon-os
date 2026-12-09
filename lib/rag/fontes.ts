@@ -289,6 +289,9 @@ export const FONTES_DE_BASE: readonly FonteDeBase[] = [
     medicoes: [{
       data: "2026-11-08", onde: "ensaio", nota: "MDN, Kubernetes, CWE+ATT&CK e 14 PDFs do REA-MECC; a Constituição fica fora até existir o mentor de `direito`",
       porArea: { software: 10654, seguranca: 1662, infra: 1113, matematica: 14 },
+    }, {
+      data: "2026-12-09", onde: "ensaio", nota: "vinhetas do MeditronFO (guidelines_qa), --seco no contêiner de produção, em --dir próprio",
+      porArea: { medicina: 9886 },
     }],
     nota: "13.443 documentos + 14 PDFs alcançáveis. Os 412 artigos da Constituição ficam de fora "
       + "até existir o mentor de `direito`. A pasta `medicina` (10 mil vinhetas do MeditronFO, só o "

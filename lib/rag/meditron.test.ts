@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MEDITRON_REVISAO, documentoDaVinheta, indicesEspacados, tituloDoCaso, urlMeditron } from "./meditron";
+import { MEDITRON_REVISAO, documentoDaVinheta, indicesEspacados, letraDaResposta, tituloDoCaso, urlMeditron } from "./meditron";
 
 const vinheta = (extra: Record<string, unknown> = {}) => ({
   id: "guidelines_qa-00000000",
@@ -30,6 +30,18 @@ describe("vinhetas do MeditronFO", () => {
     aberta.messages[1] = { role: "assistant", content: "Reassurance is appropriate in most adolescents without symptoms of any kind at all." };
     expect(documentoDaVinheta(aberta)).toBeNull();
     expect(documentoDaVinheta(null)).toBeNull();
+  });
+
+  it("resposta que fecha numa letra diferente do gabarito não entra (ensinaria as duas coisas)", () => {
+    const contra = vinheta({ gold_label: "B" });
+    expect(documentoDaVinheta(contra)).toBeNull();
+    expect(letraDaResposta("At first the answer is A, but on review **The answer is C.**")).toBe("C");
+    expect(letraDaResposta("no letter here")).toBeNull();
+  });
+
+  it("quantidade inválida falha alto em vez de gerar JSONL vazio", () => {
+    expect(() => indicesEspacados(100, Number("abc"))).toThrow(/quantidade inválida/);
+    expect(() => indicesEspacados(100, 0)).toThrow(/quantidade inválida/);
   });
 
   it("título corta frase longa na palavra e não leva as alternativas", () => {

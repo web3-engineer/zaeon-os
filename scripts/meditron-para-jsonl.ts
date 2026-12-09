@@ -9,9 +9,9 @@
  * O que entra e por quê (origem, licença, revisão fixada, amostra espaçada) está em lib/rag/meditron.
  * Cada vinheta vira UM documento (~2.300 caracteres): a citação ao aluno aponta pro caso certo. A chave
  * `meditronfo-<id>` faz rodar de novo ser seguro (dedupe na ingestão). Medido em 2026-12-09: 10.000
- * pedidas → 9.886 gravadas (114 sem gabarito, sem resposta fechada ou repetidas), pico de 600 MB de RSS.
+ * pedidas → 9.886 gravadas (114 sem gabarito, resposta que não fecha no gabarito ou repetidas), pico de 600 MB de RSS.
  */
-import { createWriteStream, mkdirSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { MEDITRON_ARQUIVOS, documentoDaVinheta, indicesEspacados, urlMeditron } from "../lib/rag/meditron";
 
@@ -35,12 +35,16 @@ async function main() {
     fontes.push({ nome, file, metadata, linhas: Number(metadata.num_rows) });
   }
   const total = fontes.reduce((s, f) => s + f.linhas, 0);
-  const alvos = indicesEspacados(total, QUANTOS);
+  const alvos = indicesEspacados(total, QUANTOS); // lança em --quantos inválido, antes de escrever qualquer coisa
   console.log(`[meditron] ${total.toLocaleString("pt-BR")} vinhetas, pegando ${alvos.size.toLocaleString("pt-BR")}`);
 
   mkdirSync(join(SAIDA, AREA), { recursive: true });
   const destino = join(SAIDA, AREA, "meditronfo-diretrizes.jsonl");
-  const out = createWriteStream(destino);
+  // Escreve num temporário e só RENOMEIA no fim: conversão interrompida (ou duas ao mesmo tempo, com o
+  // `wx` recusando a segunda) nunca deixa um JSONL pela metade no lugar onde a ingestão vai ler.
+  const temporario = `${destino}.parcial`;
+  if (existsSync(temporario)) throw new Error(`${temporario} existe: outra conversão está rodando ou morreu no meio — confira e apague`);
+  const out = createWriteStream(temporario, { flags: "wx" });
   const vistas = new Set<string>();
   let base = 0, gravadas = 0, descartadas = 0;
   for (const f of fontes) {
@@ -49,7 +53,7 @@ async function main() {
     linhas.forEach((linha, i) => {
       if (!alvos.has(base + i)) return;
       const d = documentoDaVinheta(linha, AREA);
-      const assinatura = d?.texto.slice(0, 600) ?? "";
+      const assinatura = d?.texto ?? ""; // o texto INTEIRO: dois casos com o mesmo começo são casos diferentes
       if (!d || vistas.has(assinatura)) { descartadas++; return; }
       vistas.add(assinatura);
       out.write(`${JSON.stringify(d)}\n`);
@@ -58,7 +62,8 @@ async function main() {
     base += f.linhas;
     console.log(`[meditron] ${f.nome}: ${f.linhas.toLocaleString("pt-BR")} linhas lidas, ${gravadas} gravadas até aqui`);
   }
-  await new Promise<void>((r) => out.end(() => r()));
-  console.log(`[meditron] ${gravadas} documentos em ${destino} (${descartadas} descartadas: sem gabarito, sem resposta fechada ou repetidas)`);
+  await new Promise<void>((r, e) => { out.on("error", e); out.end(() => r()); });
+  renameSync(temporario, destino);
+  console.log(`[meditron] ${gravadas} documentos em ${destino} (${descartadas} descartadas: sem gabarito, resposta que não fecha no gabarito ou repetidas)`);
 }
 main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

@@ -29,6 +29,12 @@ export function tituloDoCaso(pergunta: string): string {
   return `Caso clínico de diretriz: ${curta}`;
 }
 
+/** A letra em que a resposta comentada fecha ("The answer is D."), ou null. Vale a ÚLTIMA, que é a conclusão. */
+export function letraDaResposta(resposta: string): string | null {
+  const todas = [...String(resposta).matchAll(/the answer is\W{0,4}([A-J])\b/gi)];
+  return todas.length ? todas[todas.length - 1][1].toUpperCase() : null;
+}
+
 /** Linha do parquet → documento no contrato de lib/rag/ingerir, ou null se a vinheta não serve. */
 export function documentoDaVinheta(linha: Record<string, unknown> | null | undefined, area = "medicina"): DocumentoMeditron | null {
   const msgs = Array.isArray(linha?.messages) ? (linha!.messages as Array<{ role?: unknown; content?: unknown }>) : [];
@@ -37,7 +43,8 @@ export function documentoDaVinheta(linha: Record<string, unknown> | null | undef
   const gabarito = String(linha?.gold_label ?? "").trim();
   // sem gabarito ou sem a resposta fechada, a vinheta não ensina nada verificável
   if (!linha?.id || pergunta.length < 80 || resposta.length < 80 || !/^[A-J]$/.test(gabarito)) return null;
-  if (!/the answer is/i.test(resposta)) return null;
+  // a resposta comentada tem de fechar no MESMO gabarito: discordando, o documento ensinaria as duas coisas
+  if (letraDaResposta(resposta) !== gabarito) return null;
   return {
     chave: `meditronfo-${String(linha.id)}`,
     titulo: tituloDoCaso(pergunta),
@@ -52,6 +59,7 @@ export function documentoDaVinheta(linha: Record<string, unknown> | null | undef
  * cobririam poucas diretrizes. Passo fixo sobre o total = as mesmas linhas toda vez, espalhadas por todas.
  */
 export function indicesEspacados(total: number, quantos: number): Set<number> {
+  if (!Number.isFinite(quantos) || quantos < 1) throw new Error(`quantidade inválida: ${quantos} (use um número inteiro ≥ 1)`);
   const n = Math.max(0, Math.min(Math.floor(quantos), total));
   const passo = n ? total / n : 0;
   return new Set(Array.from({ length: n }, (_, i) => Math.floor(i * passo)));
