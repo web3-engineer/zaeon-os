@@ -6,7 +6,8 @@
  * Assina, com o auth do board (/api/estudos/board/:id/pusher-auth):
  *   presence-estudos-<board>          → eventos "fala" e "voz" (o mesmo canal da presença e dos cursores)
  *   private-estudos-<board>-<eu>      → a minha caixa de voz (evento "rtc")
- * Sem Pusher: a conversa ainda manda e lê o histórico (sem balões dos outros ao vivo nem voz).
+ * Sem Pusher (ou com ele caído): a conversa RELÊ o histórico a cada 5 s com a aba à vista, e o que é novo dos outros
+ * vira balão; com o Pusher no ar, relê a cada 30 s (reserva contra aviso ao vivo que não chegou). Sem voz sem Pusher.
  * Regras da voz (revisão do #924): só quem está no áudio negocia; quem não tem microfone entra pra OUVIR; até 5 pessoas
  * no áudio (a malha é de ≤ 4 conexões por pessoa); sair do board no meio da entrada cancela a entrada.
  */
@@ -22,6 +23,11 @@ export const MAX_NO_AUDIO = 5;
 /** sinal de quem ainda não apareceu como "no áudio" (o aviso pode chegar depois da oferta): espera um pouco */
 const ESPERA_SINAL_MS = 5_000;
 const VOZ_VAZIA: EstadoVoz = { naVoz: [], mic: [] };
+/** releitura da conversa: sem tempo real (igual ao board, useBoardEstudos) e, com ele, a reserva */
+export const RELER_SEM_TEMPO_REAL_MS = 5_000;
+export const RELER_COM_TEMPO_REAL_MS = 30_000;
+/** fala relida que vira balão: só a recente (a antiga entra só no histórico) */
+const BALAO_RELIDO_MS = 60_000;
 
 export type FalaNoBoard = {
   aoVivo: boolean;
@@ -50,6 +56,12 @@ export function juntarFalas(historico: FalaWire[], aoVivo: FalaWire[]): FalaWire
   return [...historico, ...aoVivo.filter((f) => !vistos.has(f.id))].sort((a, b) => a.em.localeCompare(b.em)).slice(-MAX_HISTORICO);
 }
 
+/** da releitura: o que é NOVO (não estava na tela), dos OUTROS e recente — isso vira balão como se tivesse chegado ao vivo */
+export function novasDosOutros(relidas: FalaWire[], naTela: FalaWire[], euId: string | null, agora: number): FalaWire[] {
+  const vistos = new Set(naTela.map((f) => f.id));
+  return relidas.filter((f) => !vistos.has(f.id) && f.userId !== euId && agora - Date.parse(f.em) < BALAO_RELIDO_MS);
+}
+
 export function useFalaNoBoard(o: { boardId: string | null; euId: string | null; euNome: string }): FalaNoBoard {
   const [aoVivo, setAoVivo] = useState(false);
   const [falas, setFalas] = useState<FalaWire[]>([]);
@@ -64,6 +76,11 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
   const [erroVoz, setErroVoz] = useState<string | null>(null);
   const [audios, setAudios] = useState<Record<string, MediaStream>>({});
   const [online, setOnline] = useState<Set<string>>(new Set());
+  /** o Pusher não está entregando (sem chave, assinatura negada, conexão caída): a conversa relê mais amiúde */
+  const [semTempoReal, setSemTempoReal] = useState(true);
+  /** o histórico já chegou uma vez: antes disso, a releitura não roda (senão o histórico inteiro viraria balão) */
+  const historicoPronto = useRef(false);
+  const falasRef = useRef<FalaWire[]>([]);
 
   const vozRef = useRef<VozHandle | null>(null);
   /** sobe a cada troca de board/saída: uma entrada no áudio que ainda estava em curso vê que mudou e se desfaz */
@@ -73,7 +90,7 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
   const ouvintesRtc = useRef(new Set<(from: string, data: unknown) => void>());
   const esperando = useRef(new Map<string, { itens: unknown[]; ate: number }>());
   const euNaVozRef = useRef(false), meuMicRef = useRef(false), vozEstado = useRef(voz), onlineRef = useRef(online);
-  euNaVozRef.current = euNaVoz; meuMicRef.current = meuMic; vozEstado.current = voz; onlineRef.current = online;
+  euNaVozRef.current = euNaVoz; meuMicRef.current = meuMic; vozEstado.current = voz; onlineRef.current = online; falasRef.current = falas;
 
   const chegou = useCallback((f: FalaWire) => {
     setFalas((fs) => juntarFalas(fs, [f]));
@@ -109,7 +126,7 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
   }, []);
 
   // trocou de board: tudo do board anterior sai (conversa, balões, quem estava no áudio)
-  useEffect(() => { setFalas([]); setBaloes({}); setVoz(VOZ_VAZIA); vozEstado.current = VOZ_VAZIA; setErroHistorico(false); }, [o.boardId]);
+  useEffect(() => { setFalas([]); falasRef.current = []; historicoPronto.current = false; setBaloes({}); setVoz(VOZ_VAZIA); vozEstado.current = VOZ_VAZIA; setErroHistorico(false); }, [o.boardId]);
 
   // o histórico (quem chega vê o que já foi dito) — sem balão: balão é do que acontece agora. Falhou: tenta mais 1×
   useEffect(() => {
@@ -122,6 +139,7 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
         if (!vivo) return;
         if (!Array.isArray(d?.falas)) throw new Error("formato");
         setFalas((fs) => juntarFalas(d.falas as FalaWire[], fs));
+        historicoPronto.current = true;
         setErroHistorico(false);
       })
       .catch(() => {
@@ -132,6 +150,32 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
     return () => { vivo = false; if (retentar) clearTimeout(retentar); };
   }, [o.boardId, tentativaHistorico]);
   const recarregarHistorico = useCallback(() => setTentativaHistorico((n) => n + 1), []);
+
+  // a RELEITURA: sem tempo real, a cada 5 s (é assim que a conversa chega); com ele, a cada 30 s (reserva). Só com a
+  // aba à vista; o que é novo dos outros vira balão, como se tivesse chegado ao vivo. Se o histórico falhou, ela o refaz.
+  useEffect(() => {
+    const boardId = o.boardId;
+    if (!boardId) return;
+    let vivo = true, lendo = false;
+    const reler = async () => {
+      if (lendo || (typeof document !== "undefined" && document.visibilityState !== "visible")) return;
+      lendo = true;
+      try {
+        const r = await fetch(`/api/estudos/board/${boardId}/fala`, { cache: "no-store" });
+        const d = r.ok ? await r.json().catch(() => null) : null;
+        if (!vivo || !Array.isArray(d?.falas)) return;
+        const relidas = d.falas as FalaWire[];
+        // o histórico ainda não tinha chegado (a 1ª leitura falhou): esta leitura É o histórico — entra sem balão
+        const novas = historicoPronto.current ? novasDosOutros(relidas, falasRef.current, o.euId, Date.now()) : [];
+        historicoPronto.current = true;
+        setErroHistorico(false);
+        setFalas((fs) => juntarFalas(relidas, fs));
+        if (novas.length) setBaloes((b) => novas.reduce((acc, f) => comMensagem(acc, { autorTipo: "humano", autorId: f.userId, autorNome: f.nome, texto: f.texto }, Date.now()), b));
+      } catch { /* a próxima volta tenta de novo */ } finally { lendo = false; }
+    };
+    const t = setInterval(() => void reler(), semTempoReal ? RELER_SEM_TEMPO_REAL_MS : RELER_COM_TEMPO_REAL_MS);
+    return () => { vivo = false; clearInterval(t); };
+  }, [o.boardId, o.euId, semTempoReal]);
 
   // ao vivo
   useEffect(() => {
@@ -145,8 +189,14 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
       pusher = p;
       const pres = p.subscribe(`presence-estudos-${o.boardId}`) as ReturnType<typeof p.subscribe> & { members?: { each(f: (m: { id: string }) => void): void } };
       const lerMembros = () => { const ids = new Set<string>(); pres.members?.each((m) => ids.add(String(m.id))); setOnline(ids); };
-      pres.bind("pusher:subscription_succeeded", () => { setAoVivo(true); lerMembros(); });
-      pres.bind("pusher:subscription_error", () => setAoVivo(false));
+      pres.bind("pusher:subscription_succeeded", () => { setAoVivo(true); setSemTempoReal(false); lerMembros(); });
+      pres.bind("pusher:subscription_error", () => { setAoVivo(false); setSemTempoReal(true); });
+      // a conexão caiu (rede, cota): a conversa volta a reler de 5 em 5 s até reconectar
+      (p as unknown as { connection?: { bind(ev: string, f: (s: { current: string }) => void): void } }).connection?.bind("state_change", (s) => {
+        if (!vivo) return;
+        if (s.current === "connected") { if ((pres as { subscribed?: boolean }).subscribed) setSemTempoReal(false); }
+        else setSemTempoReal(true);
+      });
       // alguém chegou: quem está no áudio se anuncia de novo (o aviso "voz" não é reenviado pra quem chega depois)
       pres.bind("pusher:member_added", () => { lerMembros(); if (euNaVozRef.current) void avisarVoz(true, meuMicRef.current, true); });
       pres.bind("pusher:member_removed", (m: { id: string }) => { lerMembros(); setVoz((s) => semPessoa(s, String(m.id))); });
@@ -167,8 +217,8 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
         e.itens.push(...d.data);
         esperando.current.set(d.from, e);
       });
-    }).catch(() => setAoVivo(false));
-    return () => { vivo = false; pusher?.disconnect(); setAoVivo(false); setOnline(new Set()); };
+    }).catch(() => { setAoVivo(false); setSemTempoReal(true); });
+    return () => { vivo = false; pusher?.disconnect(); setAoVivo(false); setSemTempoReal(true); setOnline(new Set()); };
   }, [o.boardId, o.euId, chegou, avisarVoz, entregar]);
 
   const falar = useCallback(async (texto: string) => {
