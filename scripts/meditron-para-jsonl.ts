@@ -14,6 +14,7 @@
 import { createWriteStream, existsSync, mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { MEDITRON_ARQUIVOS, documentoDaVinheta, indicesEspacados, urlMeditron } from "../lib/rag/meditron";
+import { AREA_GERAL, SLUGS_AREA } from "../lib/rag/areas";
 
 const args = process.argv.slice(2);
 const opt = (k: string, d: string) => { const i = args.indexOf(k); return i >= 0 ? (args[i + 1] ?? d) : d; };
@@ -22,6 +23,8 @@ const QUANTOS = Number(opt("--quantos", "10000"));
 const AREA = opt("--area", "medicina");
 
 async function main() {
+  // a ingestão pula linha de área desconhecida e só falha no fim: melhor recusar aqui, antes de baixar 77 MB
+  if (AREA !== AREA_GERAL && !SLUGS_AREA.includes(AREA)) throw new Error(`--area ${AREA} não existe em lib/rag/areas (${SLUGS_AREA.join(", ")})`);
   const { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } = await import("hyparquet");
   const spec = "hyparquet-" + "compressors"; // fora do package.json de propósito: só este script usa
   const { compressors } = await import(spec).catch(() => {

@@ -73,7 +73,10 @@ async function depsReais(): Promise<{ db: RagDb; embed: EmbedRag }> {
 
 /** Pedaço da Queue do BullMQ que usamos (injetável em teste). */
 export type FilaRag = {
-  getJob(id: string): Promise<{ getState(): Promise<string>; remove(): Promise<unknown> } | null | undefined>;
+  getJob(id: string): Promise<{
+    getState(): Promise<string>; remove(): Promise<unknown>;
+    opts?: { priority?: number }; changePriority?(o: { priority: number }): Promise<unknown>;
+  } | null | undefined>;
   add(nome: string, data: { documentoId: string }, opts: Record<string, unknown>): Promise<unknown>;
 };
 
@@ -97,7 +100,14 @@ export async function enfileirarNaFila(q: FilaRag, documentoId: string, opcoes: 
   const existente = await q.getJob(jobId);
   if (existente) {
     const estado = await existente.getState();
-    if (estado !== "failed" && estado !== "completed") return "fila"; // já pendente
+    if (estado !== "failed" && estado !== "completed") {
+      // já pendente. Se veio da carga em massa (com prioridade) e agora é o aluno pedindo (sem), PROMOVE:
+      // o reenvio dele não fica atrás das vinhetas. O contrário nunca: carga em massa não rebaixa aluno.
+      if (estado === "prioritized" || (estado === "waiting" && existente.opts?.priority)) {
+        if (!opcoes.prioridade && existente.changePriority) await existente.changePriority({ priority: 0 });
+      }
+      return "fila";
+    }
     await existente.remove();
   }
   await q.add("indexar", { documentoId }, {

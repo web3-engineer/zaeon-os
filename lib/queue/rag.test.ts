@@ -127,6 +127,18 @@ describe("enfileirarNaFila", () => {
     expect((aluno.add.mock.calls[0] as unknown[])[2]).not.toHaveProperty("priority");
   });
 
+  it("aluno reenviando documento que está na carga em massa é PROMOVIDO; carga em massa nunca rebaixa", async () => {
+    const changePriority = vi.fn(async () => undefined);
+    const job = { getState: async () => "prioritized", remove: vi.fn(), opts: { priority: PRIORIDADE_BASE_AREA }, changePriority };
+    const add = vi.fn(async () => undefined);
+    const q: FilaRag = { getJob: vi.fn(async () => job), add };
+    await enfileirarNaFila(q, "d1", { prioridade: PRIORIDADE_BASE_AREA });
+    expect(changePriority).not.toHaveBeenCalled();
+    await enfileirarNaFila(q, "d1");
+    expect(changePriority).toHaveBeenCalledWith({ priority: 0 });
+    expect(add).not.toHaveBeenCalled();
+  });
+
   it.each(["waiting", "active", "delayed"])("job %s => não adiciona de novo", async (estado) => {
     const { q, add, remove } = fila(estado);
     expect(await enfileirarNaFila(q, "d1")).toBe("fila");
