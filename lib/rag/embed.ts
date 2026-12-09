@@ -9,9 +9,9 @@
  *   (`CONTABO_LLM_URL`). Dois servidores do mesmo arquivo (infra/zaeon-models): `zaeon-embed` pra PERGUNTA (nunca
  *   fica atrás de um lote) e `zaeon-embed-lote` pra indexar. `RAG_EMBED=local` liga.
  *
- * `embedRag` é o que a base usa (indexação, busca do turno, cache de respostas, roteador kNN). A troca de um pro
- * outro só vale DEPOIS de re-embedar a base inteira (scripts/rag-reembed.ts): pergunta de um modelo contra trecho
- * do outro dá similaridade sem sentido. A memória L3 (1536 dim) continua no `embedGemini` — fora desta troca.
+ * `embedRag` é o que a base usa (indexação, busca do turno, cache de respostas, roteador kNN). Cada embedder tem a
+ * sua coluna (lib/rag/embedEscolha): ligar o nosso exige re-embedar (scripts/rag-reembed.ts põe os documentos na
+ * fila); enquanto isso o trecho sem vetor no nosso só é achado por palavra. A memória L3 (1536 dim) continua no `embedGemini` — fora desta troca.
  */
 import { vertexCredentials, geminiTextLocation, vertexHost } from "@/lib/ai/vertex-credentials";
 import { vertexAccessToken } from "@/lib/ai/contextCache";
@@ -45,11 +45,13 @@ export const INSTRUCAO_PERGUNTA = "Instruct: Given a student's question, retriev
  * de até ~1.500 tokens ≈ 1–2 min) e o prazo do documento é largo; a pergunta é curta e tem prazo curto.
  */
 export const LOTE_EMBED_LOCAL = 4;
-const PRAZO_LOCAL_PERGUNTA_MS = 15_000;
+// Alinhado com quem espera o vetor da pergunta (busca 3 s, roteador kNN 2,5 s): passou disso, a busca já seguiu só
+// por palavra — o pedido é cancelado em vez de ocupar a vaga do servidor de perguntas à toa.
+const PRAZO_LOCAL_PERGUNTA_MS = 3_000;
 const PRAZO_LOCAL_DOCUMENTO_MS = 300_000;
 /**
  * O servidor de lote aceita até 8192 tokens por texto (o embedding precisa do texto inteiro num micro-lote). ~24 mil
- * caracteres ficam abaixo disso em português; um trecho maior (uma tabela que o corte não parte) é cortado no fim.
+ * caracteres ficam abaixo disso em português; um trecho maior (uma tabela que o corte não parte) vai em pedaços.
  */
 export const MAX_CHARS_EMBED_LOCAL = 24_000;
 
@@ -70,10 +72,18 @@ export function criarEmbedLocal(env: Record<string, string | undefined> = proces
       ? env.RAG_EMBED_MODELO_PERGUNTA?.trim() || "zaeon-embed"
       : env.RAG_EMBED_MODELO_LOTE?.trim() || "zaeon-embed-lote";
     const chave = (env.RAG_EMBED_KEY || env.CONTABO_LLM_KEY || "").trim();
-    const entrada = textos.map((t) => (pergunta ? INSTRUCAO_PERGUNTA : "") + String(t ?? "").slice(0, MAX_CHARS_EMBED_LOCAL));
-    const out: number[][] = [];
-    for (let i = 0; i < entrada.length; i += LOTE_EMBED_LOCAL) {
-      const lote = entrada.slice(i, i + LOTE_EMBED_LOCAL);
+    // Pergunta: corta no limite (é curta). Documento: trecho maior que o limite (tabela que o corte não parte) vira
+    // PEDAÇOS embedados à parte e o vetor do trecho é a média normalizada deles — o fim do trecho não some da busca.
+    const pedacos: string[] = [];
+    const dono: number[] = [];
+    textos.forEach((t, i) => {
+      const txt = String(t ?? "");
+      if (pergunta) { pedacos.push(INSTRUCAO_PERGUNTA + txt.slice(0, MAX_CHARS_EMBED_LOCAL)); dono.push(i); return; }
+      for (let k = 0; k < Math.max(1, txt.length); k += MAX_CHARS_EMBED_LOCAL) { pedacos.push(txt.slice(k, k + MAX_CHARS_EMBED_LOCAL)); dono.push(i); }
+    });
+    const vetPedacos: number[][] = [];
+    for (let i = 0; i < pedacos.length; i += LOTE_EMBED_LOCAL) {
+      const lote = pedacos.slice(i, i + LOTE_EMBED_LOCAL);
       const res = await fetchImpl(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(chave ? { Authorization: `Bearer ${chave}` } : {}) },
@@ -91,8 +101,17 @@ export function criarEmbedLocal(env: Record<string, string | undefined> = proces
       if (vetores.length !== lote.length || vetores.some((v) => !Array.isArray(v) || v.length !== RAG_EMBED_DIM)) {
         throw new Error("embed_local_resposta_invalida");
       }
-      out.push(...(vetores as number[][]));
+      vetPedacos.push(...(vetores as number[][]));
     }
+    const out: number[][] = textos.map(() => []);
+    const somas = textos.map(() => new Array<number>(RAG_EMBED_DIM).fill(0));
+    const qtd = textos.map(() => 0);
+    vetPedacos.forEach((v, j) => { const i = dono[j]; qtd[i]++; for (let d = 0; d < RAG_EMBED_DIM; d++) somas[i][d] += v[d]; });
+    textos.forEach((_, i) => {
+      if (qtd[i] === 1) { out[i] = vetPedacos[dono.indexOf(i)]; return; }
+      const norma = Math.hypot(...somas[i]) || 1;
+      out[i] = somas[i].map((x) => x / norma);
+    });
     return out;
   };
 }

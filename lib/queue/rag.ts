@@ -12,6 +12,7 @@
 import type { EmbedRag } from "@/lib/rag/embed";
 import type { RagDb } from "@/lib/rag/pg";
 import { buscarPorId, marcarErro, registrarVetores, trechosSemVetor } from "@/lib/rag/store";
+import { embedLocalLigado } from "@/lib/rag/embedEscolha";
 
 export const RAG_QUEUE = "rag-index";
 type Env = Record<string, string | undefined>;
@@ -82,7 +83,8 @@ export type FilaRag = {
  * de re-adicionar; esperando/ativo/atrasado já está na fila — não adiciona de novo.
  */
 export async function enfileirarNaFila(q: FilaRag, documentoId: string): Promise<"fila"> {
-  const jobId = "rag_" + documentoId;
+  // O embedder entra no id (#499): job do Vertex ainda ATIVO num worker velho não engole o pedido de re-embedar no nosso.
+  const jobId = "rag_" + documentoId + (embedLocalLigado() ? "_local" : "");
   const existente = await q.getJob(jobId);
   if (existente) {
     const estado = await existente.getState();
@@ -114,8 +116,8 @@ export async function indexarInline(deps: { db: RagDb; embed: EmbedRag }, docume
   }
 }
 
-/** 429 do Vertex (cota de embedding) — espera a fila, não é falha do documento. */
-export const ehCotaEmbed = (e: unknown): boolean => /embed_http_429\b/.test((e as Error)?.message ?? String(e));
+/** 429 do embedder (cota do Vertex ou o nosso sobrecarregado) — espera a fila, não é falha do documento. */
+export const ehCotaEmbed = (e: unknown): boolean => /embed(_local)?_http_429\b/.test((e as Error)?.message ?? String(e));
 
 /** Documentos por minuto do worker (RAG_INDEX_POR_MIN, padrão 20; inválido ⇒ padrão). */
 export function ritmoIndexacao(env: Env = process.env): number {

@@ -98,7 +98,7 @@ describe("embedGemini (memória L3)", () => {
 });
 
 // ───────────────────────────── o nosso (Contabo) — #499 ─────────────────────────────
-import { criarEmbedLocal, embedLocalLigado, INSTRUCAO_PERGUNTA, LOTE_EMBED_LOCAL, MAX_CHARS_EMBED_LOCAL } from "./embed";
+import { criarEmbedLocal, embedLocalLigado, embedRag, LOTE_EMBED_LOCAL, MAX_CHARS_EMBED_LOCAL } from "./embed";
 
 const respostaLocal = (n: number, dim = RAG_EMBED_DIM) =>
   new Response(JSON.stringify({ data: Array.from({ length: n }, (_, i) => ({ index: i, embedding: Array.from({ length: dim }, () => i) })) }), { status: 200 });
@@ -128,7 +128,11 @@ describe("embedLocal (Qwen3 na Contabo)", () => {
     await criarEmbedLocal({ ...env, CONTABO_LLM_URL: "http://h:4000/v1" }, f as any)(["qual a taxa?"], "pergunta");
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://h:4000/v1/embeddings");
-    expect(JSON.parse(String(init.body))).toEqual({ model: "zaeon-embed", input: [INSTRUCAO_PERGUNTA + "qual a taxa?"] });
+    // literal de propósito (não a constante): a instrução é a do treino do Qwen3; mudar a constante tem de quebrar aqui
+    expect(JSON.parse(String(init.body))).toEqual({
+      model: "zaeon-embed",
+      input: ["Instruct: Given a student's question, retrieve passages from their study documents that answer it\nQuery: qual a taxa?"],
+    });
   });
 
   it("lotes de LOTE_EMBED_LOCAL e ordem pelo `index`", async () => {
@@ -144,11 +148,27 @@ describe("embedLocal (Qwen3 na Contabo)", () => {
     expect(v.map((x) => x[0])).toEqual([...Array.from({ length: LOTE_EMBED_LOCAL }, (_, i) => i), 0, 1, 2]);
   });
 
-  it("trecho gigante é cortado antes de ir (o servidor recusaria passar do micro-lote)", async () => {
-    const f = vi.fn(async () => respostaLocal(1));
-    await criarEmbedLocal(env, f as any)(["x".repeat(MAX_CHARS_EMBED_LOCAL + 500)], "documento");
+  it("trecho gigante vai em pedaços e o vetor é a média normalizada (o fim do trecho não some)", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) => {
+      const input = JSON.parse(String(init.body)).input as string[];
+      // pedaço do começo aponta pro eixo 0, o do fim pro eixo 1
+      return new Response(JSON.stringify({ data: input.map((t, i) => ({ index: i, embedding: Array.from({ length: RAG_EMBED_DIM }, (_, d) => (d === (t.startsWith("a") ? 0 : 1) ? 1 : 0)) })) }), { status: 200 });
+    });
+    const longo = "a".repeat(MAX_CHARS_EMBED_LOCAL) + "b".repeat(500);
+    const [v, curto] = await criarEmbedLocal(env, f as any)([longo, "a"], "documento");
     const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(init.body)).input[0]).toHaveLength(MAX_CHARS_EMBED_LOCAL);
+    const input = JSON.parse(String(init.body)).input as string[];
+    expect(input.map((t) => t.length)).toEqual([MAX_CHARS_EMBED_LOCAL, 500, 1]);
+    expect(v[0]).toBeCloseTo(Math.SQRT1_2, 6);
+    expect(v[1]).toBeCloseTo(Math.SQRT1_2, 6);
+    expect(curto[0]).toBe(1);
+  });
+
+  it("pergunta gigante é só cortada (uma chamada, um pedaço)", async () => {
+    const f = vi.fn(async () => respostaLocal(1));
+    await criarEmbedLocal(env, f as any)(["x".repeat(MAX_CHARS_EMBED_LOCAL + 500)], "pergunta");
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).input).toHaveLength(1);
   });
 
   it("dimensão errada ou contagem errada => lança (nunca grava vetor de outro modelo)", async () => {
@@ -162,5 +182,27 @@ describe("embedLocal (Qwen3 na Contabo)", () => {
     const f = vi.fn();
     expect(await criarEmbedLocal(env, f as any)([], "documento")).toEqual([]);
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("embedRag — qual embedder a base usa", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("RAG_EMBED=local → o nosso (LiteLLM da Contabo), nunca o Vertex", async () => {
+    vi.stubEnv("RAG_EMBED", "local");
+    vi.stubEnv("CONTABO_LLM_URL", "http://contabo:4000");
+    fetchMock.mockImplementation(async () => respostaLocal(1));
+    await embedRag(["x"], "documento");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://contabo:4000/v1/embeddings");
+  });
+
+  it("sem a flag → Vertex (:predict), nunca a Contabo", async () => {
+    vi.stubEnv("RAG_EMBED", "");
+    vi.stubEnv("CONTABO_LLM_URL", "http://contabo:4000");
+    fetchMock.mockImplementation(async () => resposta(1));
+    await embedRag(["x"], "documento");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain(":predict");
   });
 });

@@ -105,6 +105,14 @@ services:
       LLAMA_CACHE: /models
     volumes:
       - embed_models:/models
+    # explícito (a imagem já traz este mesmo): o embed-lote espera por ele (depends_on: service_healthy).
+    # start_period largo: no 1º boot ele baixa o GGUF (~640 MB) antes de ouvir.
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 300s
     cpus: 2
     mem_limit: 2g
 

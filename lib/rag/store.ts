@@ -276,6 +276,35 @@ export async function registrarVetores(db: RagDb, documentoId: string, itens: { 
   });
 }
 
+/**
+ * RE-EMBEDAR (#499): todo documento com trecho SEM vetor na coluna do embedder ligado volta a "indexando" (com
+ * `com_vetor` recontado nessa coluna) e sai na lista pra ir pra fila. `registrarVetores` devolve o "pronto" quando a
+ * coluna enche. `semPrefixoTurma` (ex.: "area:") deixa de fora as bases por área; `limite` faz em parcelas.
+ */
+export async function prepararReembed(
+  db: RagDb,
+  o: { semPrefixoTurma?: string; limite?: number; soContar?: boolean } = {},
+): Promise<string[]> {
+  const col = colunaVetor();
+  const filtro = `d.total_trechos > 0
+       AND EXISTS (SELECT 1 FROM rag_trechos t WHERE t.documento_id = d.id AND t.${col} IS NULL)
+       AND ($1::text IS NULL OR NOT EXISTS (SELECT 1 FROM unnest(d.turma_ids) x WHERE x LIKE $1 || '%'))`;
+  const lim = Number.isFinite(o.limite) && (o.limite as number) > 0 ? Math.floor(o.limite as number) : null;
+  if (o.soContar) {
+    const r = await db.query<{ id: string }>(`SELECT d.id FROM rag_documentos d WHERE ${filtro} ORDER BY d.created_at LIMIT $2`, [o.semPrefixoTurma ?? null, lim]);
+    return r.rows.map((x) => String(x.id));
+  }
+  const r = await db.query<{ id: string }>(
+    `UPDATE rag_documentos d
+        SET status = 'indexando', erro = NULL, updated_at = now(),
+            com_vetor = (SELECT count(*)::int FROM rag_trechos t WHERE t.documento_id = d.id AND t.${col} IS NOT NULL)
+      WHERE d.id IN (SELECT d.id FROM rag_documentos d WHERE ${filtro} ORDER BY d.created_at LIMIT $2)
+      RETURNING d.id`,
+    [o.semPrefixoTurma ?? null, lim],
+  );
+  return r.rows.map((x) => String(x.id));
+}
+
 export async function trechosSemVetor(db: RagDb, documentoId: string, limite: number): Promise<{ id: string; texto: string }[]> {
   const r = await db.query<{ id: string; texto: string }>(
     `SELECT id, texto FROM rag_trechos WHERE documento_id = $1 AND ${colunaVetor()} IS NULL ORDER BY ordem ASC LIMIT $2`,
