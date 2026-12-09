@@ -53,7 +53,7 @@
 ### Task 2: `POST /api/mensagens/pessoa { userId, estudoId }`
 
 **Files:**
-- Create: `lib/mensagens/dmPessoa.ts` — `abrirDmComPessoa(db, eu, outro, estudoId): Promise<{ ok: true; canalId: string } | { ok: false; motivo: "invalido" | "nao_existe" }>`
+- Create: `lib/mensagens/dmPessoa.ts` — `abrirDmComPessoa(db, eu, outro, titulo): Promise<string>` (o id da conversa). Quem pode abrir (as duas pessoas com papel no mesmo estudo, `eu !== outro`) a ROTA confere com `papelNoEstudo`, não o helper.
 - Create: `app/api/mensagens/pessoa/route.ts` — devolve `{ item: ItemLista }` (montado com `montarLista` para o canal)
 - Test: `lib/mensagens/dmPessoa.test.ts`, `app/api/mensagens/pessoa/route.test.ts`
 
@@ -61,7 +61,7 @@
 - Consumes: `papelNoEstudo` (lib/estudo/server), `pessoas` + `sessaoUsuario` (lib/canal/server), `montarLista`.
 - Produces: `POST /api/mensagens/pessoa` → `200 { item }` | 400 | 404 (flag off ou sem estudo em comum).
 
-- [ ] Tests `abrirDmComPessoa`: eu === outro → invalido; algum dos dois sem papel no estudo → nao_existe; já existe canal `ownerId=eu,dmCom=outro` **ou** `ownerId=outro,dmCom=eu` → reaproveita o mais antigo; não existe → cria `{ ownerId: eu, dmCom: outro, acesso: "privado", membros: [], agentes: [], titulo: "Conversa privada" }`; depois de criar, se aparecer outro canal entre os dois mais antigo (corrida) → devolve o mais antigo.
+- [ ] Tests `abrirDmComPessoa`: já existe canal privado de dois `ownerId=eu,dmCom=outro` **ou** `ownerId=outro,dmCom=eu` → reaproveita o mais antigo (grupo, acesso aberto ou com agente não contam); não existe → cria `{ ownerId: eu, dmCom: outro, acesso: "privado", membros: [], agentes: [], titulo }`; corrida (outro mais antigo apareceu depois de criar) → devolve o mais antigo e apaga o recém-criado. Tests da rota: flag off 404, sem sessão 401, outra origem 403, corpo inválido ou eu mesmo 400, sem estudo em comum 404.
 - [ ] Tests rota: flag off → 404; sem sessão → 401; corpo inválido → 400; ok → `{ item: { id, tipo: "pessoa", chave: outro, titulo, avatar, naoLidas } }`.
 - [ ] Implement; run; commit.
 

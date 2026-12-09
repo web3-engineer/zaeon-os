@@ -10,36 +10,37 @@ vi.mock("@/components/mensagens/Conversa", () => ({
 }));
 
 import GenteDoEstudo from "./GenteDoEstudo";
-import JanelasDeChat from "./JanelasDeChat";
+import JanelasDeChat, { quantasCabem } from "./JanelasDeChat";
 import { useChatDaSala } from "./useChatDaSala";
 
 const EST = "e".repeat(24), EU = "a".repeat(24), GI = "b".repeat(24), CANAL = "c".repeat(24);
 const gente = [{ userId: EU, nome: "Don", imagem: null, papel: "dono" }, { userId: GI, nome: "Giulia", imagem: null, papel: "editor" }];
 
-function servidor(o: { ligado?: boolean; conversas?: unknown[] } = {}) {
+function servidor(o: { ligado?: boolean; conversas?: unknown[]; pessoaFalha?: boolean } = {}) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, init?: any) => {
     const u = String(url);
     if (u.includes("/gente")) return new Response(JSON.stringify({ gente, eu: EU }));
     if (u.includes("resumo=2")) return new Response(JSON.stringify(o.ligado === false ? { ligado: false } : { naoLidas: 0 }));
     if (u.endsWith("/api/mensagens")) return new Response(JSON.stringify({ agentes: [], conversas: o.conversas ?? [] }));
     if (u.endsWith("/api/mensagens/pessoa") && init?.method === "POST") {
+      if (o.pessoaFalha) return new Response("{}", { status: 500 });
       return new Response(JSON.stringify({ item: { id: CANAL, tipo: "pessoa", chave: GI, titulo: "Giulia", avatar: null, ultima: null, naoLidas: 0 } }));
     }
     return new Response("{}", { status: 404 });
   });
 }
 
-function Sala() {
+function Sala({ auraAberta = false }: { auraAberta?: boolean }) {
   const chat = useChatDaSala(EST);
   return (
     <>
       <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} />
-      <JanelasDeChat chat={chat} />
+      <JanelasDeChat chat={chat} auraAberta={auraAberta} />
     </>
   );
 }
 
-beforeEach(() => { sessionStorage.clear(); });
+beforeEach(() => { sessionStorage.clear(); Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("chat direto da Sala de Estudo", () => {
@@ -94,5 +95,32 @@ describe("chat direto da Sala de Estudo", () => {
     servidor();
     render(<Sala />);
     expect((await screen.findByTestId("conversa")).textContent).toContain("com Giulia");
+  });
+
+  it("janela guardada que não consegue reabrir: some e avisa (não fica em 'Abrindo…')", async () => {
+    sessionStorage.setItem("zaeon.sala.janelas", JSON.stringify([{ userId: GI, aberta: true }]));
+    servidor({ pessoaFalha: true });
+    render(<Sala />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Não consegui reabrir");
+    expect(screen.queryByRole("region", { name: "Conversa com Giulia" })).toBeNull();
+  });
+
+  it("celular com a conversa da Aura aberta: nenhuma janelinha cobre a tela", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 400 });
+    sessionStorage.setItem("zaeon.sala.janelas", JSON.stringify([{ userId: GI, aberta: false }]));
+    servidor();
+    render(<Sala auraAberta />);
+    await screen.findByRole("button", { name: "Conversar com Giulia" });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole("region", { name: "Conversa com Giulia" })).toBeNull();
+  });
+});
+
+describe("quantasCabem", () => {
+  it("cabe o que a largura comporta, ao menos 1; tela estreita = 1", () => {
+    expect(quantasCabem(1440, 16)).toBe(4);
+    expect(quantasCabem(1440, 376)).toBe(3);
+    expect(quantasCabem(900, 376)).toBe(1);
+    expect(quantasCabem(500, 16)).toBe(1);
   });
 });

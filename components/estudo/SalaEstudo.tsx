@@ -759,7 +759,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
 
       {compartilhar && <Compartilhar estudoId={estudo.id} onFechar={() => setCompartilhar(false)} />}
       {/* as janelinhas do chat direto: com a conversa da Aura aberta (360 px), ficam à esquerda dela */}
-      {chat && <JanelasDeChat chat={chat} direita={chatAberto ? 376 : 16} />}
+      {chat && <JanelasDeChat chat={chat} direita={chatAberto ? 376 : 16} auraAberta={chatAberto} />}
     </div>
   );
 }

@@ -4,9 +4,10 @@
  * widget antigo do lounge): barra com foto, nome, bolinha verde, selo de não lidas, "–" e "×"; aberta, a conversa das
  * Mensagens (a MESMA da aba Mensagens). Minimizada não monta a Conversa (montada, ela marcaria como lida sem a pessoa
  * ver). Sempre no modo escuro (classe `dark`), para combinar com a sala mesmo com o app claro. Lado a lado, a mais
- * nova na ponta direita; em tela estreita, só a mais nova.
+ * nova na ponta direita; só cabem as que a largura da tela comporta (as mais novas); em tela estreita, só a mais nova, e
+ * nenhuma enquanto a conversa da Aura (tela cheia no celular) está aberta, para não cobrir onde se escreve.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Minus, X } from "lucide-react";
 import Conversa from "@/components/mensagens/Conversa";
 import type { ChatDaSala } from "./useChatDaSala";
@@ -16,20 +17,36 @@ import { C, LETRA } from "./estilo";
 export const LARGURA_JANELA = 320;
 const ALTURA_JANELA = 440, VAO = 12;
 
-export default function JanelasDeChat({ chat, direita = 16 }: { chat: ChatDaSala; /** px livres à direita (a coluna da conversa da Aura) */ direita?: number }) {
-  const [estreita, setEstreita] = useState(false);
+export const LARGURA_ESTREITA = 700;
+
+/** quantas janelas cabem lado a lado com `direita` px ocupados (ao menos 1; a tela estreita só mostra 1) */
+export function quantasCabem(largura: number, direita: number): number {
+  if (largura < LARGURA_ESTREITA) return 1;
+  return Math.max(1, Math.floor((largura - direita - VAO) / (LARGURA_JANELA + VAO)));
+}
+
+export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }: {
+  chat: ChatDaSala;
+  /** px livres à direita (a coluna da conversa da Aura) */
+  direita?: number;
+  /** a conversa da Aura está aberta (no celular ela ocupa a tela: as janelinhas saem da frente) */
+  auraAberta?: boolean;
+}) {
+  const [largura, setLargura] = useState(() => (typeof window === "undefined" ? 1280 : window.innerWidth));
   useEffect(() => {
-    const mq = window.matchMedia?.("(max-width: 699px)");
-    if (!mq) return;
-    const ver = () => setEstreita(mq.matches);
-    ver(); mq.addEventListener?.("change", ver);
-    return () => mq.removeEventListener?.("change", ver);
+    const ver = () => setLargura(window.innerWidth);
+    ver(); window.addEventListener("resize", ver);
+    return () => window.removeEventListener("resize", ver);
   }, []);
-  if (!chat.ligado) return null;
-  const pessoa = new Map(chat.gente.map((p) => [p.userId, p]));
+  const estreita = largura < LARGURA_ESTREITA;
+  const pessoa = useMemo(() => new Map(chat.gente.map((p) => [p.userId, p])), [chat.gente]);
   const lista = chat.janelas.filter((j) => pessoa.has(j.userId));
-  const vistas = estreita ? lista.slice(-1) : lista;
-  if (!vistas.length && !chat.erro) return null;
+  const vistas = !chat.ligado || (estreita && auraAberta) ? [] : lista.slice(-quantasCabem(largura, direita));
+  // o hook precisa saber quais janelas abertas estão NA TELA (as que não couberam recebem o aviso e o selo)
+  const chaveNaTela = vistas.filter((j) => j.aberta).map((j) => j.userId).join(",");
+  const { naTela, lida } = chat;
+  useEffect(() => { naTela(chaveNaTela ? chaveNaTela.split(",") : []); }, [naTela, chaveNaTela]);
+  if (!chat.ligado || (!vistas.length && !chat.erro)) return null;
 
   return (
     <div className="dark" style={{ fontFamily: LETRA }}>
@@ -73,7 +90,7 @@ export default function JanelasDeChat({ chat, direita = 16 }: { chat: ChatDaSala
             {j.aberta && (
               <div className="min-h-0 flex-1">
                 {item
-                  ? <Conversa key={item.id} item={item} semCabecalho onLida={() => chat.lida(j.userId)} onMudou={() => undefined} />
+                  ? <ConversaDaJanela item={item} userId={j.userId} lida={lida} />
                   : <p className="py-8 text-center text-[13px]" style={{ color: C.suave }}>Abrindo a conversa…</p>}
               </div>
             )}
@@ -83,3 +100,11 @@ export default function JanelasDeChat({ chat, direita = 16 }: { chat: ChatDaSala
     </div>
   );
 }
+
+/** a Conversa com callbacks ESTÁVEIS: callback novo a cada render faria a Conversa refazer a assinatura do canal
+ *  (e perder a mensagem que chegasse no meio) */
+function ConversaDaJanela({ item, userId, lida }: { item: ChatDaSala["itens"][string]; userId: string; lida: ChatDaSala["lida"] }) {
+  const onLida = useCallback(() => lida(userId), [lida, userId]);
+  return <Conversa key={item.id} item={item} semCabecalho onLida={onLida} onMudou={nada} />;
+}
+const nada = () => undefined;

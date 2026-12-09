@@ -18,6 +18,7 @@ import { canalChannel, EV_MENSAGEM, type MensagemWire } from "@/lib/canal/wire";
 import { abrirJanela, alternarJanela, avisarJanela, fecharJanela, lerJanelas, minimizarJanela, type Janela } from "@/lib/estudo/janelas";
 
 export const RELER_MS = 60_000;
+const TENTAR_DE_NOVO_MS = 5_000;
 const CHAVE_JANELAS = "zaeon.sala.janelas";
 const H = { "Content-Type": "application/json" };
 
@@ -39,6 +40,8 @@ export type ChatDaSala = {
   fechar(userId: string): void;
   /** a conversa foi lida até o fim (a Conversa avisa): zera o selo */
   lida(userId: string): void;
+  /** quais janelas ABERTAS estão de fato na tela (a tela estreita mostra só a mais nova): as outras recebem o aviso */
+  naTela(userIds: readonly string[]): void;
 };
 
 const visivel = () => typeof document === "undefined" || document.visibilityState === "visible";
@@ -50,10 +53,19 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
   const [ligado, setLigado] = useState(false);
   const [naoLidas, setNaoLidas] = useState<Record<string, number>>({});
   const [itens, setItens] = useState<Record<string, ItemConversa>>({});
-  const [janelas, setJanelas] = useState<Janela[]>(() => (typeof sessionStorage === "undefined" ? [] : lerJanelas(safeGet(CHAVE_JANELAS))));
+  // safeGet engole até o SecurityError de ler `sessionStorage` com o armazenamento bloqueado (e o SSR)
+  const [janelas, setJanelas] = useState<Janela[]>(() => lerJanelas(safeGet(CHAVE_JANELAS)));
   const [erro, setErro] = useState<string | null>(null);
   const janelasRef = useRef(janelas); janelasRef.current = janelas;
   const euRef = useRef(eu); euRef.current = eu;
+  /** quando o selo de cada pessoa mudou aqui (lida, fechada, mensagem ao vivo): a releitura que saiu ANTES não o desfaz */
+  const tocadoEm = useRef<Record<string, number>>({});
+  const tocar = useCallback((u: string) => { tocadoEm.current[u] = Date.now(); }, []);
+  /** fechou a janela com N não lidas: a releitura só a traz de volta se chegar MAIS do que isso */
+  const fechadaCom = useRef<Record<string, number>>({});
+  const naoLidasRef = useRef(naoLidas); naoLidasRef.current = naoLidas;
+  /** as janelas abertas que estão na tela (null = ainda não sabemos: todas as abertas) */
+  const naTelaRef = useRef<Set<string> | null>(null);
 
   const gente = useMemo(() => todos.filter((p) => p.userId !== eu), [todos, eu]);
   // a releitura de 60 s devolve a mesma gente: o conjunto só muda quando muda QUEM está (senão os efeitos reiniciam)
@@ -70,17 +82,22 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
   // quem está no estudo
   useEffect(() => {
     if (!estudoId) return;
-    let vivo = true;
+    let vivo = true, carregou = false, de_novo: ReturnType<typeof setTimeout> | null = null;
     const ler = () => {
       if (!visivel()) return;
       fetch(`/api/estudo/${encodeURIComponent(estudoId)}/gente`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (vivo && Array.isArray(d?.gente)) { setTodos(d.gente); setEu(typeof d.eu === "string" ? d.eu : null); } })
-        .catch(() => undefined);
+        .then((d) => {
+          if (!vivo) return;
+          if (Array.isArray(d?.gente)) { carregou = true; setTodos(d.gente); setEu(typeof d.eu === "string" ? d.eu : null); return; }
+          throw new Error("gente");
+        })
+        // a 1ª leitura falhou: tenta de novo logo (não espera os 60 s com as fotos vazias)
+        .catch(() => { if (vivo && !carregou && !de_novo) de_novo = setTimeout(() => { de_novo = null; ler(); }, TENTAR_DE_NOVO_MS); });
     };
     ler();
     const t = setInterval(ler, RELER_MS);
-    return () => { vivo = false; clearInterval(t); };
+    return () => { vivo = false; clearInterval(t); if (de_novo) clearTimeout(de_novo); };
   }, [estudoId]);
 
   // as Mensagens estão ligadas?
@@ -99,15 +116,18 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
     let vivo = true;
     const ler = () => {
       if (!visivel()) return;
+      const saiu = Date.now();
       fetch("/api/mensagens", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (!vivo || !Array.isArray(d?.conversas)) return;
           const minhas = (d.conversas as ItemLista[]).filter((c): c is ItemConversa => c.tipo === "pessoa" && !!c.id && ids.has(c.chave));
           setItens((x) => ({ ...x, ...Object.fromEntries(minhas.map((c) => [c.chave, c])) }));
-          setNaoLidas(Object.fromEntries(minhas.map((c) => [c.chave, c.naoLidas])));
+          // o selo que mudou aqui depois que a leitura saiu (lida, mensagem ao vivo) vale mais que o retrato velho
+          const velho = (u: string) => (tocadoEm.current[u] ?? 0) > saiu;
+          setNaoLidas((atual) => Object.fromEntries(minhas.map((c) => [c.chave, velho(c.chave) ? (atual[c.chave] ?? 0) : c.naoLidas])));
           // tem mensagem não lida de alguém sem janela: a barra dela aparece minimizada (no 1º load também)
-          const com = minhas.filter((c) => c.naoLidas > 0).map((c) => c.chave);
+          const com = minhas.filter((c) => c.naoLidas > (fechadaCom.current[c.chave] ?? 0) && !velho(c.chave)).map((c) => c.chave);
           if (com.length) setJanelas((js) => com.reduce(avisarJanela, js));
         })
         .catch(() => undefined);
@@ -147,7 +167,11 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
         const [canalId, userId] = par.split(":");
         p.subscribe(canalChannel(canalId!)).bind(EV_MENSAGEM, (m: MensagemWire) => {
           if (!vivo || m?.autorTipo !== "humano" || m.autorId === euRef.current) return;
-          if (janelasRef.current.some((j) => j.userId === userId && j.aberta)) return;   // aberta: a Conversa mostra e marca lida
+          // aberta E na tela: a Conversa mostra e marca lida
+          const naTela = naTelaRef.current;
+          if (janelasRef.current.some((j) => j.userId === userId && j.aberta) && (!naTela || naTela.has(userId!))) return;
+          tocar(userId!);
+          delete fechadaCom.current[userId!];
           setNaoLidas((n) => ({ ...n, [userId!]: (n[userId!] ?? 0) + 1 }));
           setJanelas((js) => avisarJanela(js, userId!));
         });
@@ -171,7 +195,9 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
     for (const j of janelas) {
       if (itens[j.userId] || pedindo.current.has(j.userId) || !ids.has(j.userId)) continue;
       pedindo.current.add(j.userId);
-      void buscarItem(j.userId).finally(() => pedindo.current.delete(j.userId));
+      void buscarItem(j.userId)
+        .then((item) => { if (!item) { setErro("Não consegui reabrir a conversa. Clique na foto para tentar de novo."); setJanelas((js) => fecharJanela(js, j.userId)); } })
+        .finally(() => pedindo.current.delete(j.userId));
     }
   }, [janelas, itens, ligado, ids, buscarItem]);
 
@@ -188,8 +214,9 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
     gente, eu, online, ligado, naoLidas, janelas, itens, erro, abrir,
     alternar: useCallback((u: string) => setJanelas((js) => alternarJanela(js, u)), []),
     minimizar: useCallback((u: string) => setJanelas((js) => minimizarJanela(js, u)), []),
-    fechar: useCallback((u: string) => setJanelas((js) => fecharJanela(js, u)), []),
-    lida: useCallback((u: string) => setNaoLidas((n) => (n[u] ? { ...n, [u]: 0 } : n)), []),
+    fechar: useCallback((u: string) => { tocar(u); fechadaCom.current[u] = naoLidasRef.current[u] ?? 0; setJanelas((js) => fecharJanela(js, u)); }, [tocar]),
+    lida: useCallback((u: string) => { tocar(u); setNaoLidas((n) => (n[u] ? { ...n, [u]: 0 } : n)); }, [tocar]),
+    naTela: useCallback((us: readonly string[]) => { naTelaRef.current = new Set(us); }, []),
   };
 }
 

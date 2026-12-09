@@ -15,6 +15,7 @@ const GENTE = [
   { userId: "c".repeat(24), nome: "Bia Souza", imagem: null, papel: "leitor" as const },
   { userId: "d".repeat(24), nome: "Caio", imagem: null, papel: "leitor" as const },
 ];
+const naoFaz = () => undefined;
 function useChatDeMentira(): ChatDaSala {
   const [janelas, setJanelas] = useState<Janela[]>([{ userId: GENTE[1].userId, aberta: false }]);
   const [naoLidas, setNaoLidas] = useState<Record<string, number>>({ [GENTE[1].userId]: 2 });
@@ -25,6 +26,7 @@ function useChatDeMentira(): ChatDaSala {
     minimizar: (u) => setJanelas((js) => minimizarJanela(js, u)),
     fechar: (u) => setJanelas((js) => fecharJanela(js, u)),
     lida: (u) => setNaoLidas((n) => ({ ...n, [u]: 0 })),
+    naTela: naoFaz,
   };
 }
 

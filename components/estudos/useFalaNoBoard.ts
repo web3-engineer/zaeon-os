@@ -26,6 +26,9 @@ const VOZ_VAZIA: EstadoVoz = { naVoz: [], mic: [] };
 /** releitura da conversa: sem tempo real (igual ao board, useBoardEstudos) e, com ele, a reserva */
 export const RELER_SEM_TEMPO_REAL_MS = 5_000;
 export const RELER_COM_TEMPO_REAL_MS = 30_000;
+/** a releitura desiste depois disso (a próxima volta tenta de novo) */
+export const RELER_PRAZO_MS = 10_000;
+const comPrazo = (ms: number): AbortSignal | undefined => (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(ms) : undefined);
 /** fala relida que vira balão: só a recente (a antiga entra só no histórico) */
 const BALAO_RELIDO_MS = 60_000;
 
@@ -161,7 +164,8 @@ export function useFalaNoBoard(o: { boardId: string | null; euId: string | null;
       if (lendo || (typeof document !== "undefined" && document.visibilityState !== "visible")) return;
       lendo = true;
       try {
-        const r = await fetch(`/api/estudos/board/${boardId}/fala`, { cache: "no-store" });
+        // com prazo: uma leitura que nunca volta não pode travar o `lendo` (e com ele toda releitura seguinte)
+        const r = await fetch(`/api/estudos/board/${boardId}/fala`, { cache: "no-store", signal: comPrazo(RELER_PRAZO_MS) });
         const d = r.ok ? await r.json().catch(() => null) : null;
         if (!vivo || !Array.isArray(d?.falas)) return;
         const relidas = d.falas as FalaWire[];
