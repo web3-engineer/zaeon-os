@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+/** o chat direto da Sala: o hook de verdade (fetch simulado, sem Pusher) + as janelinhas (a Conversa simulada) */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("@/components/mensagens/Conversa", () => ({
+  default: ({ item, onLida }: { item: { id: string; titulo: string }; onLida: (id: string) => void }) => (
+    <div data-testid="conversa">conversa {item.id} com {item.titulo}<button type="button" onClick={() => onLida(item.id)}>li tudo</button></div>
+  ),
+}));
+
+import GenteDoEstudo from "./GenteDoEstudo";
+import JanelasDeChat from "./JanelasDeChat";
+import { useChatDaSala } from "./useChatDaSala";
+
+const EST = "e".repeat(24), EU = "a".repeat(24), GI = "b".repeat(24), CANAL = "c".repeat(24);
+const gente = [{ userId: EU, nome: "Don", imagem: null, papel: "dono" }, { userId: GI, nome: "Giulia", imagem: null, papel: "editor" }];
+
+function servidor(o: { ligado?: boolean; conversas?: unknown[] } = {}) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.includes("/gente")) return new Response(JSON.stringify({ gente, eu: EU }));
+    if (u.includes("resumo=2")) return new Response(JSON.stringify(o.ligado === false ? { ligado: false } : { naoLidas: 0 }));
+    if (u.endsWith("/api/mensagens")) return new Response(JSON.stringify({ agentes: [], conversas: o.conversas ?? [] }));
+    if (u.endsWith("/api/mensagens/pessoa") && init?.method === "POST") {
+      return new Response(JSON.stringify({ item: { id: CANAL, tipo: "pessoa", chave: GI, titulo: "Giulia", avatar: null, ultima: null, naoLidas: 0 } }));
+    }
+    return new Response("{}", { status: 404 });
+  });
+}
+
+function Sala() {
+  const chat = useChatDaSala(EST);
+  return (
+    <>
+      <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} />
+      <JanelasDeChat chat={chat} />
+    </>
+  );
+}
+
+beforeEach(() => { sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe("chat direto da Sala de Estudo", () => {
+  it("mostra só os OUTROS; clicar na foto abre a conversa direta (POST com o estudo) numa janelinha", async () => {
+    const f = servidor();
+    render(<Sala />);
+    const foto = await screen.findByRole("button", { name: "Conversar com Giulia" });
+    expect(screen.queryByRole("button", { name: /Don/ })).toBeNull();
+    fireEvent.click(foto);
+    expect((await screen.findByTestId("conversa")).textContent).toContain(`conversa ${CANAL} com Giulia`);
+    const post = f.mock.calls.find(([u, i]) => String(u).endsWith("/api/mensagens/pessoa") && (i as any)?.method === "POST");
+    expect(JSON.parse((post![1] as any).body)).toEqual({ userId: GI, estudoId: EST });
+    expect(JSON.parse(sessionStorage.getItem("zaeon.sala.janelas")!)).toEqual([{ userId: GI, aberta: true }]);
+  });
+
+  it("minimizar desmonta a conversa (não marca como lida) e deixa a barra; clicar na barra abre de novo", async () => {
+    servidor();
+    render(<Sala />);
+    fireEvent.click(await screen.findByRole("button", { name: "Conversar com Giulia" }));
+    await screen.findByTestId("conversa");
+    fireEvent.click(screen.getByRole("button", { name: "Minimizar" }));
+    expect(screen.queryByTestId("conversa")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a conversa com Giulia" }));
+    expect(await screen.findByTestId("conversa")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar a conversa com Giulia" }));
+    expect(screen.queryByRole("region", { name: "Conversa com Giulia" })).toBeNull();
+  });
+
+  it("mensagem não lida dela: selo na foto e a barra aparece MINIMIZADA; ler zera o selo", async () => {
+    servidor({ conversas: [{ id: CANAL, tipo: "pessoa", chave: GI, titulo: "Giulia", avatar: null, ultima: null, naoLidas: 2 }] });
+    render(<Sala />);
+    await screen.findByRole("button", { name: "Conversar com Giulia, 2 mensagens novas" });
+    const barra = await screen.findByRole("button", { name: "Abrir a conversa com Giulia (2 novas)" });
+    expect(screen.queryByTestId("conversa")).toBeNull();
+    fireEvent.click(barra);
+    fireEvent.click(await screen.findByRole("button", { name: "li tudo" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Conversar com Giulia" })).toBeTruthy());
+  });
+
+  it("Mensagens desligadas: foto sem clique, nenhuma janela, nenhum POST", async () => {
+    const f = servidor({ ligado: false });
+    render(<Sala />);
+    const foto = await screen.findByRole("button", { name: "Giulia" });
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(foto);
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(f.mock.calls.some(([u]) => String(u).endsWith("/api/mensagens/pessoa"))).toBe(false);
+  });
+
+  it("recarregou com a janela guardada: busca a conversa de novo e reabre", async () => {
+    sessionStorage.setItem("zaeon.sala.janelas", JSON.stringify([{ userId: GI, aberta: true }]));
+    servidor();
+    render(<Sala />);
+    expect((await screen.findByTestId("conversa")).textContent).toContain("com Giulia");
+  });
+});

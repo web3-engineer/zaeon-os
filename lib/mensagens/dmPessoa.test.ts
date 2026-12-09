@@ -8,7 +8,7 @@ function banco(iniciais: CanalDm[], aoCriar?: (c: CanalDm[]) => void) {
   const cs = [...iniciais];
   const db: DmDb = {
     canal: {
-      findMany: vi.fn(async ({ where }) => cs.filter((c) => where.OR.some((o) => c.ownerId === o.ownerId && c.dmCom === o.dmCom))),
+      findMany: vi.fn(async ({ where }) => cs.filter((c) => where.OR.some((o: { ownerId: string; dmCom: string }) => c.ownerId === o.ownerId && c.dmCom === o.dmCom))),
       create: vi.fn(async ({ data }) => { const c = canal(`novo${cs.length}`, data.ownerId, data.dmCom, 1000); cs.push(c); aoCriar?.(cs); return c; }),
     },
   };

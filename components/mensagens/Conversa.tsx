@@ -28,7 +28,7 @@ const ESPERA_LIDA_MS = 1_500;
 
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
 
-export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou }: {
+export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, semCabecalho = false }: {
   item: ItemLista & { id: string };
   /** celular: volta pra lista */
   onVoltar?: () => void;
@@ -37,6 +37,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   onLida: (canalId: string) => void;
   /** chegou/saiu mensagem → a lista recarrega a prévia */
   onMudou: () => void;
+  /** dentro de uma janelinha que já tem a barra com o nome (a Sala de Estudo): sem o cabeçalho, só o "digitando…" */
+  semCabecalho?: boolean;
 }) {
   const id = item.id;
   const [msgs, setMsgs] = useState<MensagemWire[]>([]);
@@ -191,6 +193,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {semCabecalho ? (status && <div className={`shrink-0 px-3 pt-1.5 text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>) : (
       <header className="flex min-h-[60px] items-center gap-3 border-b border-white/40 px-3 py-2 dark:border-white/10">
         {onVoltar && (
           <button type="button" onClick={onVoltar} aria-label="Voltar" className={`flex h-11 w-11 items-center justify-center rounded-full text-xl ${TXT}`}>‹</button>
@@ -203,6 +206,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           {status && <div className={`text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>}
         </div>
       </header>
+      )}
 
       <div ref={listaRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {carregando && <p className={`py-6 text-center text-sm ${TXT_MUDO}`}>Abrindo a conversa…</p>}
