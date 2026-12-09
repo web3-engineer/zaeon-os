@@ -77,13 +77,15 @@
     "tar|https://github.com/advisories/GHSA-r292-9mhp-454m",
     "tar|https://github.com/advisories/GHSA-r6q2-hw4h-h46w",
     "ws|https://github.com/advisories/GHSA-96hv-2xvq-fx4p",
-    "zod|https://github.com/advisories/GHSA-mrhx-c7xc-m3w5"
+    "zod|https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+    "mongodb|https://github.com/advisories/GHSA-qmhq-mh7j-xr7c"
   ],
   "_revisoes": {
     "basic-ftp + extract-zip (via puppeteer-core@24.43.1 → @puppeteer/browsers@2.13.2)": "Revisado 2026-10-22 (ruling P4). lib/octa/captura.ts sempre passa executablePath (Chromium do sistema): nunca baixa navegador (extract-zip só roda no download), nunca usa FTP nem proxy PAC (basic-ftp só via proxy-agent/pac). Sem override (basic-ftp corrigido só em major). Remover quando o puppeteer-core trouxer versões corrigidas.",
     "next@14.2.15: GHSA-2464-fhr4-w9xw (RCE na otimização de imagem) + GHSA-p3m5-59mp-jv5r (DoS de Server Actions)": "Revisado 2026-10-22. Correção só em next 15.5.28/16.4.1 (sem 14.x). RCE: a falha é no sharp (glibc); workaround oficial = sharp >= 0.35.5, aplicado (dependência direta sharp@^0.35.5, que o next usa). DoS: só App Router COM Server Action; o repo não tem nenhum 'use server'. Remover ao migrar o next pra 15.5.28+."
   },
   "_revisadas": {
-    "zod|GHSA-mrhx-c7xc-m3w5": "2026-10-24: zod 3.25 só vem do @colyseus/sdk (cliente) e do chromium-bidi (puppeteer dos testes do Octa); a correção exige puppeteer-core 25 (major). Risco baixo (DoS ao validar coleções gigantes, sem entrada pública nossa). Tirar ao subir o puppeteer."
+    "zod|GHSA-mrhx-c7xc-m3w5": "2026-10-24: zod 3.25 só vem do @colyseus/sdk (cliente) e do chromium-bidi (puppeteer dos testes do Octa); a correção exige puppeteer-core 25 (major). Risco baixo (DoS ao validar coleções gigantes, sem entrada pública nossa). Tirar ao subir o puppeteer.",
+    "mongodb|GHSA-qmhq-mh7j-xr7c": "2026-12-09: corrigida só na mongodb 7.8, que exige mongoose 9 e um @auth/mongodb-adapter que aceite mongodb 7 (hoje só ^6). Risco: um registro SRV adulterado no DNS pode desviar a conexão (mongodb+srv do Atlas). A outra advisory do driver (GHSA-77w5) foi corrigida subindo para 6.22. Tirar ao migrar para mongoose 9."
   }
 }
