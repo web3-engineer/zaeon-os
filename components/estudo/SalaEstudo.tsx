@@ -28,6 +28,9 @@ import ConversaDaLicao from "./ConversaDaLicao";
 import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
+import GenteDoEstudo from "./GenteDoEstudo";
+import JanelasDeChat from "./JanelasDeChat";
+import { useChatDaSala, type ChatDaSala } from "./useChatDaSala";
 import RevisaoEPublicacao from "./RevisaoEPublicacao";
 import { C, CSS, ICONE, LETRA, MONO } from "./estilo";
 
@@ -113,6 +116,8 @@ export function primeiroArquivoDa(arvore: NoEstudo[], arquivos: readonly Arquivo
 
 export type OutroEstudo = { id: string; titulo: string; quando: string };
 type Comum = {
+  /** a PRÉVIA (/zz-estudo) mostra o chat direto com gente de mentira; a sala ligada usa o dela (useChatDaSala) */
+  chatPrevia?: ChatDaSala;
   /** os outros estudos da pessoa (a lista na sidebar principal) */
   outros?: OutroEstudo[];
   /** o lugar embaixo de "Sala de Estudos" na sidebar principal (portal, como o BlueprintsSlot) */
@@ -146,9 +151,11 @@ function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiv
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
+  // o chat direto com quem divide o estudo (fotos no cabeçalho + janelinhas estilo Facebook)
+  const chat = useChatDaSala(estudoId);
   return (
     <Sala
-      fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
+      chat={chat} fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
       onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou} voltar={voltar} vistas={vistas}
       conversa={(c) => (
         <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
@@ -157,11 +164,11 @@ function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiv
   );
 }
 
-function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { estudo: Estudo; arvoreNaSidebar?: boolean }) {
+function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar, chatPrevia }: Comum & { estudo: Estudo; arvoreNaSidebar?: boolean }) {
   const fonte = useEstudoLocal(estudo);
   return (
     <Sala
-      fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar} previaCurso
+      chat={chatPrevia} fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar} previaCurso
       inicial={{ abertos: ["a1"], expandidos: ["m1", "l11", "p11", "m2"], licao: "l11" }}
       conversa={(c) => (
         <ConversaPrevia
@@ -175,7 +182,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar }: Comum & { 
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas }: Comum & {
+function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -187,6 +194,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
   ligada?: boolean;
   /** a prévia mostra a revisão e a publicação (simuladas em previa.tsx), sem perguntar à rede */
   previaCurso?: boolean;
+  /** o chat direto com quem divide o estudo (só ligada; a prévia não tem) */
+  chat?: ChatDaSala;
   onAbrirOutro?: (id: string) => void;
 }) {
   const { estudo, arquivos: todosArquivos, papel } = fonte;
@@ -618,6 +627,7 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
         )}
         {(ligada || previaCurso) && <RevisaoEPublicacao fonte={fonte} ligadoDireto={!ligada} />}
         <div className="ml-auto flex items-center gap-2">
+          {chat && <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} />}
           {vistas}
           {compartilhavel && podeAdministrar(papel) && (
             <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
@@ -748,6 +758,8 @@ function Sala({ fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conve
       </div>
 
       {compartilhar && <Compartilhar estudoId={estudo.id} onFechar={() => setCompartilhar(false)} />}
+      {/* as janelinhas do chat direto: com a conversa da Aura aberta (360 px), ficam à esquerda dela */}
+      {chat && <JanelasDeChat chat={chat} direita={chatAberto ? 376 : 16} auraAberta={chatAberto} />}
     </div>
   );
 }
