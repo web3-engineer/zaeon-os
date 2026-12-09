@@ -449,9 +449,12 @@ describe("#926 — o meu progresso na sala", () => {
     expect(screen.queryByText(/lições revisadas/)).toBeNull();
     // a barra do passo: a lição que falta (Coluna) aparece também fora da árvore
     await waitFor(() => expect(screen.getAllByText("Coluna").length).toBeGreaterThan(1));
-    expect(screen.getByText("✓ feita · ▮ agora · ○ depois")).toBeTruthy();
-    expect(screen.getByText("(feita)")).toBeTruthy();
-    expect(screen.getByText("(agora)")).toBeTruthy();
+    expect(screen.getByLabelText("Legenda: feita, agora, depois")).toBeTruthy();
+    // a engrenagem diz o estado pela cor (e gira); o leitor de tela lê o estado em texto
+    expect(screen.getAllByText("(feita)").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("(agora)").length).toBeGreaterThan(0);
+    expect(document.querySelector('[data-engrenagem="feita"] .z-gira-feita')).not.toBeNull();
+    expect(document.querySelector('[data-engrenagem="agora"] .z-gira-agora')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Concluí este passo ✓" })).toBeTruthy();
   });
 
@@ -577,7 +580,7 @@ describe("#930 — a sala igual ao desenho", () => {
     // o módulo nasce aberto ("Fechar Módulo 1") e a lição aparece na árvore, marcada como a de agora
     expect(await screen.findByRole("button", { name: "Fechar Módulo 1" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Introdução" })).toBeTruthy();
-    expect(screen.getByText("(agora)")).toBeTruthy();
+    expect(screen.getAllByText("(agora)").length).toBeGreaterThan(0);
   });
 
   it("sem arquivo nenhum, a dica de arrastar não aparece", async () => {

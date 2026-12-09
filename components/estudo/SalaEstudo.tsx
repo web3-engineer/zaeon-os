@@ -29,6 +29,8 @@ import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor from "./Visor";
 import GenteDoEstudo from "./GenteDoEstudo";
+import { EngrenagemCircuito, FioCircuito } from "./EngrenagemCircuito";
+import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/engrenagens";
 import JanelasDeChat from "./JanelasDeChat";
 import { useChatDaSala, type ChatDaSala } from "./useChatDaSala";
 import RevisaoEPublicacao from "./RevisaoEPublicacao";
@@ -48,18 +50,14 @@ function MarcaRevisao({ r }: { r?: Revisao }) {
   return <span role="img" aria-label={rotulo} title={rotulo}><Ic className="h-3.5 w-3.5" style={{ color: cor }} aria-hidden /></span>;
 }
 
-/** #926: a marca do MEU progresso na lição — ✓ feita · ▮ a de agora (a 1ª não feita) · ○ depois */
-export type EstadoLicao = "feita" | "agora" | "depois";
-const MARCA: Record<EstadoLicao, { simbolo: string; cor: string; nome: string }> = {
-  feita: { simbolo: "✓", cor: C.verde, nome: "feita" },
-  agora: { simbolo: "▮", cor: C.ambar, nome: "agora" },
-  depois: { simbolo: "○", cor: C.apagado, nome: "depois" },
-};
-function MarcaLicao({ estado }: { estado: EstadoLicao }) {
-  const m = MARCA[estado];
+/** #926: o MEU progresso na lição — feita · agora (a 1ª não feita) · depois. Visualmente é a engrenagem de circuito
+ *  (cor + giro); para o leitor de tela, o estado continua em texto. */
+export type { EstadoLicao } from "@/lib/estudo/engrenagens";
+function MarcaLicao({ estado, sentido, tipo = "licao" }: { estado: EstadoLicao; sentido: 1 | -1; tipo?: "licao" | "modulo" }) {
   return (
-    <span className="w-3 shrink-0 text-center text-[12px] leading-none" style={{ color: m.cor }}>
-      <span aria-hidden>{m.simbolo}</span><span className="sr-only">({m.nome})</span>
+    <span className="grid w-[18px] shrink-0 place-items-center">
+      <EngrenagemCircuito estado={estado} sentido={sentido} tipo={tipo} />
+      <span className="sr-only">({estado})</span>
     </span>
   );
 }
@@ -199,6 +197,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   onAbrirOutro?: (id: string) => void;
 }) {
   const { estudo, arquivos: todosArquivos, papel } = fonte;
+  // as engrenagens e faíscas param com a aba escondida (a classe no <html> pausa as animações, em estilo.ts)
+  useEffect(() => {
+    const ver = () => document.documentElement.classList.toggle("z-pausado", document.visibilityState === "hidden");
+    ver(); document.addEventListener("visibilitychange", ver);
+    return () => { document.removeEventListener("visibilitychange", ver); document.documentElement.classList.remove("z-pausado"); };
+  }, []);
   const arvore = useMemo(() => estudo?.arvore ?? [], [estudo]);
 
   // apagar arquivo com "Desfazer" (#896 item 05): some da tela na hora; o DELETE só sai quando o aviso some,
@@ -431,16 +435,23 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     );
   }
 
-  function ramo(nos: NoEstudo[], nivel: number) {
+  // o estado (engrenagem/fio) de cada nó: lição = o meu progresso; módulo = o das lições dele; pasta = o do pai
+  const estadoDoNo = (n: NoEstudo, pai: EstadoLicao): EstadoLicao =>
+    n.tipo === "licao" ? estadoDa(n.id) : n.tipo === "modulo" ? estadoDoModulo(n, estadoDa) : pai;
+
+  function ramo(nos: NoEstudo[], nivel: number, pai: EstadoLicao = "depois") {
+    const estados = nos.map((n) => estadoDoNo(n, pai));
     return (
       <ul>
         {nos.map((n, i) => {
+          const estado = estados[i], sentido: 1 | -1 = i % 2 ? -1 : 1;
           const aberto = expandidos.has(n.id), arqs = porNo.get(n.id) ?? [];
           const ehLicaoAtual = n.id === licao, drop = alvoDrop === n.id, aceita = edita && n.tipo !== "modulo";
           const numero = n.tipo === "modulo" ? `${i + 1}` : n.tipo === "licao" ? `${caminhoDo(arvore, n.id)[0] ? arvore.indexOf(caminhoDo(arvore, n.id)[0]) + 1 : ""}.${i + 1}` : "";
           const Pasta = aberto ? FolderOpen : Folder;
           return (
             <li key={n.id} className={nivel ? "z-ramo relative" : "mb-3"}>
+              {nivel > 0 && <FioCircuito estado={estado} segue={energiaSegue(estados, i)} />}
               <div
                 onDragOver={aceita ? (e) => { e.preventDefault(); setAlvoDrop(n.id); } : undefined}
                 onDragLeave={aceita ? () => setAlvoDrop((x) => (x === n.id ? null : x)) : undefined}
@@ -451,7 +462,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                 <button type="button" aria-expanded={aberto} aria-label={aberto ? `Fechar ${n.titulo}` : `Abrir ${n.titulo}`} onClick={() => alternar(n.id)} className="z-foco z-icone grid h-6 w-6 shrink-0 place-items-center rounded-[3px]" style={{ color: C.apagado }}>
                   {aberto ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                 </button>
-                {n.tipo === "licao" && <MarcaLicao estado={estadoDa(n.id)} />}
+                {n.tipo !== "pasta" && <MarcaLicao estado={estado} sentido={sentido} tipo={n.tipo === "modulo" ? "modulo" : "licao"} />}
                 <button
                   type="button" aria-label={n.titulo} onClick={() => { escolherLicao(n); if (!aberto) alternar(n.id); }}
                   className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-1 pr-2 text-left"
@@ -475,7 +486,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
               </div>
               {aberto && (n.filhos.length > 0 || arqs.length > 0) && (
                 <div className="z-fios ml-[11px] pl-[13px]">
-                  {n.filhos.length > 0 && ramo(n.filhos, nivel + 1)}
+                  {n.filhos.length > 0 && ramo(n.filhos, nivel + 1, estado)}
                   {arqs.map((a) => linhaArquivo(a))}
                 </div>
               )}
@@ -515,7 +526,13 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
 
   const painelArvore = (
     <nav aria-label="Árvore do estudo" className="h-full overflow-y-auto px-3 py-4">
-      {prog.licoes > 0 && fonte.marcarLicao && <p className="mb-2 px-1 text-[12px]" style={{ color: C.apagado }}>✓ feita · ▮ agora · ○ depois</p>}
+      {prog.licoes > 0 && fonte.marcarLicao && (
+        <p aria-label="Legenda: feita, agora, depois" className="mb-2 flex items-center gap-1.5 px-1 text-[12px]" style={{ color: C.apagado }}>
+          <EngrenagemCircuito estado="feita" tam={11} /><span aria-hidden>feita</span>
+          <EngrenagemCircuito estado="agora" tam={11} /><span aria-hidden>agora</span>
+          <EngrenagemCircuito estado="depois" tam={11} /><span aria-hidden>depois</span>
+        </p>
+      )}
       {ramo(arvore, 0)}
       {edita && (novoModulo ? (
         <div className="mb-3 px-1"><CampoNome rotulo="Nome do módulo" acao="Criar" onCancelar={() => setNovoModulo(false)} onOk={(t) => { setNovoModulo(false); void fonte.salvarArvore((a) => adicionarNo(a, null, { tipo: "modulo", titulo: t }).arvore); }} /></div>

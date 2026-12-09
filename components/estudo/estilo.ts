@@ -20,8 +20,28 @@ export const hora = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hou
 
 /** os fios da árvore (esquema técnico), o papel quadriculado, o carimbo de "salvo", o foco visível e o menu do nó */
 export const CSS = `
-.z-fios { border-left: 1px solid ${C.fio}; }
-.z-fios > .z-ramo::before, .z-fios > ul > .z-ramo::before { content: ""; position: absolute; left: -13px; top: 14px; width: 11px; border-top: 1px solid ${C.fio}; }
+/* os fios da árvore: o trilho de base (fino, apagado; liga também os arquivos) e, por cima, o fio de circuito de cada nó
+   (FioCircuito): tronco até a linha, cotovelo chanfrado, o tronco que segue e as faíscas. --z-meio = meio da linha. */
+.z-fios { border-left: 1px solid ${C.linha}; --z-meio: 14px; --z-trilho: path("M0 0 L0 9 L5.6 14.6 L12 14.6"); }
+.z-fio > * { position: absolute; pointer-events: none; }
+.z-tronco { left: -14px; top: 0; height: calc(var(--z-meio) - 5px); }
+.z-cotovelo { left: -14px; top: calc(var(--z-meio) - 5px); overflow: visible; }
+.z-segue { left: -14px; top: calc(var(--z-meio) - 5px); bottom: 0; }
+.z-faiscas { left: -13.3px; top: 0; width: 0; height: 0; }
+.z-faisca { position: absolute; left: 0; top: 0; width: 3.4px; height: 3.4px; border-radius: 50%; background: currentColor;
+  box-shadow: 0 0 4px 1px currentColor; offset-path: var(--z-trilho); offset-rotate: 0deg; offset-distance: 0%; opacity: 0; }
+.z-gira { transform-box: fill-box; transform-origin: center; }
+@keyframes z-gira { to { transform: rotate(360deg); } }
+@keyframes z-corre { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .z-gira-feita { animation: z-gira 9s linear infinite; }
+  .z-gira-agora { animation: z-gira 4s linear infinite; }
+  .z-gira-inverso { animation-direction: reverse; }
+  .z-faisca { animation: z-corre var(--z-dur, 3s) linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .z-faiscas { display: none; } }
+/* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
+.z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }
 .z-papel {
   background-color: ${C.folha};
   background-image: linear-gradient(rgba(127,224,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(127,224,255,.045) 1px, transparent 1px);
@@ -36,6 +56,7 @@ export const CSS = `
 /* toque (celular, tablet): alvos de 40 px e letra de 13 px, sem mudar o desenho (#896, itens 03 e 04).
    No mouse, a árvore segue compacta (os ícones têm no mínimo 24 px, WCAG 2.5.8). */
 @media (pointer: coarse) {
+  .z-fios { --z-meio: 20px; --z-trilho: path("M0 0 L0 15 L5.6 20.6 L12 20.6"); }
   .z-alvo { min-height: 40px; }
   .z-icone { min-width: 40px; min-height: 40px; }
   .z-sala .text-\\[12px\\], .z-sala .text-\\[12\\.5px\\] { font-size: 13px; }
