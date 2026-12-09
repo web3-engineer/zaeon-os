@@ -50,7 +50,8 @@ export const CSS = `
 }
 .z-mapa-no:focus-visible > :not(title) { outline: none; filter: drop-shadow(0 0 3px ${C.ambar}); }
 /* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
-.z-pausado .z-gira, .z-pausado .z-faisca, .z-pausado .z-mapa-pulsa, .z-pausado .z-mapa-corre { animation-play-state: paused; }
+.z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }
+.z-pausado .z-mapa-pulsa, .z-pausado .z-mapa-corre { animation-play-state: paused; }
 /* os painéis da sala mudam de largura com uma transição curta (parada enquanto arrasta e com reduced-motion) */
 .z-painel { transition: width .18s ease; }
 .z-painel.z-arrastando { transition: none; }
