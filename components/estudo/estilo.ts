@@ -48,6 +48,14 @@ export const CSS = `
   .z-mapa-pulsa { animation: z-mapa-pulsa 1.6s ease-in-out infinite; }
   .z-mapa-corre { animation: z-mapa-corre 1s linear infinite; }
 }
+/* a linha do tempo de engrenagens: as FAÍSCAS correm pelo fio aceso (traço curto andando); some sem movimento */
+@keyframes z-mapa-faisca { to { stroke-dashoffset: -48; } }
+.z-mapa-faisca { stroke-dasharray: 2 22; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .z-mapa-faisca { opacity: 1; animation: z-mapa-faisca 2.4s linear infinite; }
+  .z-mapa-faisca-rapida { animation-duration: 1.1s; }
+}
+.z-pausado .z-mapa-faisca { animation-play-state: paused; }
 .z-mapa-no:focus-visible > :not(title) { outline: none; filter: drop-shadow(0 0 3px ${C.ambar}); }
 /* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
 .z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }

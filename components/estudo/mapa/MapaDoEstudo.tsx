@@ -51,7 +51,7 @@ export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = c
           <Desenho mapa={mapa} corDoAutor={corDoAutor} selecionado={sel} onNo={(id) => setSel((s) => (s === id ? null : id))} />
         </div>
         {no && (
-          <aside aria-label="Ficha do nó" className="w-60 shrink-0 border-l p-4 pt-[74px] text-[13px]" style={{ borderColor: C.linha, background: "rgba(10,37,64,.55)" }}>
+          <aside aria-label="Ficha do nó" className="absolute inset-x-0 bottom-0 z-20 max-h-[55%] overflow-auto rounded-b-[12px] border-t p-4 text-[13px] sm:static sm:z-auto sm:max-h-none sm:w-60 sm:shrink-0 sm:rounded-none sm:border-l sm:border-t-0 sm:pt-[74px]" style={{ borderColor: C.linha, background: "rgba(10,37,64,.94)" }}>
             <div className="flex items-start justify-between gap-2">
               <span className="text-[10px] uppercase tracking-[.16em]" style={{ color: C.apagado }}>{TIPO[no.tipo] ?? no.tipo}</span>
               <button type="button" aria-label="Fechar a ficha" onClick={() => setSel(null)} className="z-foco -mr-1 -mt-1 rounded-[3px] p-1" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
@@ -73,9 +73,14 @@ export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = c
 
 type Resposta = { eu?: string; feitas?: string[]; estudo?: { titulo: string; arvore: NoEstudo[] }; arquivos?: { noId: string; autorId?: string; autorNome?: string; criadoEm?: number | string }[] };
 
+/** quanto o pedido pode demorar antes de virar "Tentar de novo" */
+export const PRAZO_MAPA_MS = 15_000;
+/** de quanto em quanto tempo o mapa aberto relê o estudo (só com a aba visível) */
+export const RELER_MAPA_MS = 30_000;
+
 /** quem escreveu por último em cada nó (e o nome de cada pessoa, quando a rota manda) */
 function autoresDe(arquivos: NonNullable<Resposta["arquivos"]>): { porNo: Record<string, string>; nomes: Record<string, string> } {
-  const porNo: Record<string, string> = {}, quando: Record<string, number> = {}, nomes: Record<string, string> = {};
+  const porNo: Record<string, string> = Object.create(null), quando: Record<string, number> = Object.create(null), nomes: Record<string, string> = Object.create(null);
   for (const a of arquivos) {
     if (!a?.noId || !a.autorId) continue;
     const t = typeof a.criadoEm === "number" ? a.criadoEm : Date.parse(String(a.criadoEm ?? "")) || 0;
@@ -85,22 +90,40 @@ function autoresDe(arquivos: NonNullable<Resposta["arquivos"]>): { porNo: Record
   return { porNo, nomes };
 }
 
+/** lê o mapa do estudo (a rota leve: sem o conteúdo dos arquivos), com prazo; null = não deu */
+async function lerMapaDoEstudo(estudoId: string): Promise<Resposta | null> {
+  const ctrl = new AbortController();
+  const prazo = setTimeout(() => ctrl.abort(), PRAZO_MAPA_MS);
+  try {
+    const res = await fetch(`/api/estudo/${encodeURIComponent(estudoId)}/mapa`, { cache: "no-store", signal: ctrl.signal });
+    const d = res.ok ? ((await res.json()) as Resposta | null) : null;
+    return d?.estudo && Array.isArray(d.estudo.arvore) ? d : null;
+  } catch { return null; } finally { clearTimeout(prazo); }
+}
+
 export function MapaDoEstudoAberto({ estudoId }: { estudoId: string }) {
   const [r, setR] = useState<Resposta | null>(null);
   const [erro, setErro] = useState(false);
-  const ler = useCallback(async () => {
-    setErro(false);
-    const res = await fetch(`/api/estudo/${encodeURIComponent(estudoId)}`, { cache: "no-store" }).catch(() => null);
-    const d = res?.ok ? ((await res.json().catch(() => null)) as Resposta | null) : null;
-    if (d?.estudo && Array.isArray(d.estudo.arvore)) setR(d); else setErro(true);
+  const ler = useCallback(async (quieto = false) => {
+    if (!quieto) setErro(false);
+    const d = await lerMapaDoEstudo(estudoId);
+    if (d) { setR(d); setErro(false); } else if (!quieto) setErro(true); // releitura que falha mantém o mapa que já está na tela
   }, [estudoId]);
   useEffect(() => { setR(null); void ler(); }, [ler]);
+  // o grupo mexe enquanto o mapa está aberto: relê ao voltar pra aba e a cada RELER_MAPA_MS com a aba visível
+  useEffect(() => {
+    const visivel = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+    const aoVoltar = () => { if (visivel()) void ler(true); };
+    const t = setInterval(() => { if (visivel()) void ler(true); }, RELER_MAPA_MS);
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", aoVoltar); };
+  }, [ler]);
   const montado = useMemo(() => {
     if (!r?.estudo) return null;
     const { porNo, nomes } = autoresDe(Array.isArray(r.arquivos) ? r.arquivos : []);
     return { mapa: mapaDaArvore(r.estudo, Array.isArray(r.feitas) ? r.feitas : [], porNo), nomes, eu: r.eu ?? null };
   }, [r]);
-  if (erro) {
+  if (erro && !montado) {
     return (
       <div className="grid h-full place-items-center text-[13px]" style={{ fontFamily: LETRA, color: C.suave }}>
         <div className="text-center">

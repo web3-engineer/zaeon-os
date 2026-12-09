@@ -7,6 +7,7 @@ import Aneis from "./Aneis";
 import Bolhas from "./Bolhas";
 import Circuito from "./Circuito";
 import Constelacao from "./Constelacao";
+import Engrenagens from "./Engrenagens";
 import Grafo from "./Grafo";
 import Linha from "./Linha";
 import Torres from "./Torres";
@@ -14,9 +15,10 @@ import type { EstiloMapa, PropsEstilo } from "./comum";
 
 export type { EstiloMapa, PropsEstilo } from "./comum";
 
-export const ORDEM_ESTILOS: EstiloMapa[] = ["circuito", "bolhas", "aneis", "grafo", "torres", "linha", "constelacao"];
+export const ORDEM_ESTILOS: EstiloMapa[] = ["engrenagens", "circuito", "bolhas", "aneis", "grafo", "torres", "linha", "constelacao"];
 
 export const ESTILOS: Record<EstiloMapa, { nome: string; Desenho: ComponentType<PropsEstilo> }> = {
+  engrenagens: { nome: "Engrenagens", Desenho: Engrenagens },
   circuito: { nome: "Circuito", Desenho: Circuito },
   bolhas: { nome: "Bolhas", Desenho: Bolhas },
   aneis: { nome: "Anéis", Desenho: Aneis },

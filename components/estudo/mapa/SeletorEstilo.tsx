@@ -5,6 +5,7 @@
  * nome gravado embaixo. Acessível como radiogroup: setas andam (com volta), só a ativa entra na tabulação.
  */
 import { useRef, type KeyboardEvent, type ReactElement } from "react";
+import { caminhoEngrenagem } from "@/lib/estudo/engrenagens";
 import { C, LETRA } from "../estilo";
 import { ESTILOS, ORDEM_ESTILOS, type EstiloMapa } from "./estilos";
 
@@ -12,6 +13,7 @@ const T = 22;
 const tr = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 /** as miniaturas, desenhadas à mão (22 px) */
 const ICONE: Record<EstiloMapa, ReactElement> = {
+  engrenagens: <g {...tr}><path d="M6 2v18" opacity={0.5} /><path d={caminhoEngrenagem(8, 4.2)} transform="translate(6 6.5)" /><path d={caminhoEngrenagem(7, 3)} transform="translate(6 16)" strokeWidth={1.1} /><path d="M10.5 6.5h3l1.5 1.5h5M9 16h3l1.5-1.5h6.5" /></g>,
   circuito: <g {...tr}><circle cx={5} cy={11} r={3} /><path d="M8 11h3l2-4h3M11 11l2 4h3" /><rect x={16} y={5} width={4} height={3} rx={1} /><rect x={16} y={14} width={4} height={3} rx={1} /></g>,
   bolhas: <g {...tr}><circle cx={11} cy={11} r={9} strokeDasharray="2 2" /><circle cx={8} cy={9} r={3.5} /><circle cx={14.5} cy={12} r={2.5} /><circle cx={9.5} cy={15} r={1.8} /></g>,
   aneis: <g {...tr}><circle cx={11} cy={11} r={3} /><path d="M11 3a8 8 0 0 1 8 8M3 11a8 8 0 0 1 5-7.4M11 19a8 8 0 0 1-7.4-5" /><path d="M11 6a5 5 0 0 1 5 5" /></g>,

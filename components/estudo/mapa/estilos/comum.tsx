@@ -7,7 +7,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { MapaEstudo, NoArvore } from "@/lib/estudo/mapa/tipos";
 import { C, MONO } from "../../estilo";
 
-export type EstiloMapa = "circuito" | "bolhas" | "aneis" | "grafo" | "torres" | "linha" | "constelacao";
+export type EstiloMapa = "engrenagens" | "circuito" | "bolhas" | "aneis" | "grafo" | "torres" | "linha" | "constelacao";
 
 export type PropsEstilo = {
   mapa: MapaEstudo;
@@ -21,11 +21,12 @@ export const W = 400, H = 400;
 /** número seguro pro SVG: 1 casa, e NaN/Infinity viram 0 */
 export const f = (n: number): number => (Number.isFinite(n) ? Math.round(n * 10) / 10 : 0);
 
-/** `altura` > H: o desenho fica mais alto que largo (muitas folhas) e quem está em volta rola */
+/** `altura` > H: o desenho fica mais alto que largo (muitas folhas) e quem está em volta rola.
+ *  role=group (não img): "img" deixaria os nós (role=button) invisíveis pro leitor de tela */
 export function Moldura({ estilo, titulo, altura = H, children }: { estilo: EstiloMapa; titulo: string; altura?: number; children: ReactNode }) {
   const alto = altura > H;
   return (
-    <svg viewBox={`0 0 ${W} ${f(altura)}`} role="img" aria-label={`Mapa: ${titulo}`} data-estilo={estilo}
+    <svg viewBox={`0 0 ${W} ${f(altura)}`} role="group" aria-label={`Mapa: ${titulo}`} data-estilo={estilo}
       className={alto ? "block w-full" : "block h-full w-full"} style={{ fontFamily: MONO }}>
       {children}
     </svg>

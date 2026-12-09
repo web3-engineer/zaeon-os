@@ -124,6 +124,23 @@ export async function lerEstudo(db: EstudoDb, estudoId: string, userId: string):
   return { ...r, arquivos: rows.map((a) => ({ ...a, autorNome: primeiroNome(nomes.get(a.autorId)) })) };
 }
 
+/** o que o MAPA do estudo precisa dos arquivos: só onde e quem (nunca o conteúdo, que pode ser grande) */
+export type MapaDb = {
+  estudoArquivo: { findMany(a: { where: { estudoId: string }; select: { noId: true; autorId: true; createdAt: true } }): Promise<{ noId: string; autorId: string; createdAt: Date }[]> };
+};
+export type AutorDoMapa = { noId: string; autorId: string; autorNome?: string; criadoEm: number };
+
+/** = lerEstudo, mas leve: os arquivos vêm só com nó, autor e data (projeção no banco) */
+export async function lerDadosDoMapa(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; arquivos: AutorDoMapa[]; papel: Papel } | null> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return null;
+  const rows = await (db as unknown as MapaDb).estudoArquivo.findMany({ where: { estudoId }, select: { noId: true, autorId: true, createdAt: true } });
+  const ids = [...new Set(rows.map((a) => a.autorId))];
+  const nomes = new Map<string, string | null>();
+  if (ids.length) (await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).forEach((u) => nomes.set(u.id, u.name));
+  return { ...r, arquivos: rows.map((a) => ({ noId: a.noId, autorId: a.autorId, autorNome: primeiroNome(nomes.get(a.autorId)), criadoEm: new Date(a.createdAt).getTime() })) };
+}
+
 export type ResultadoSalvar =
   | { ok: true; rev: number }
   | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalida" }
