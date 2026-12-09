@@ -56,11 +56,16 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
   const euRef = useRef(eu); euRef.current = eu;
 
   const gente = useMemo(() => todos.filter((p) => p.userId !== eu), [todos, eu]);
-  const ids = useMemo(() => new Set(gente.map((p) => p.userId)), [gente]);
+  // a releitura de 60 s devolve a mesma gente: o conjunto só muda quando muda QUEM está (senão os efeitos reiniciam)
+  const chaveIds = gente.map((p) => p.userId).sort().join(",");
+  const ids = useMemo(() => new Set(chaveIds ? chaveIds.split(",") : []), [chaveIds]);
 
   // guarda as janelas (só as de quem está no estudo, quando já sabemos quem é)
   useEffect(() => { try { sessionStorage.setItem(CHAVE_JANELAS, JSON.stringify(janelas)); } catch { /* modo privado */ } }, [janelas]);
   useEffect(() => { if (todos.length) setJanelas((js) => js.filter((j) => ids.has(j.userId))); }, [ids, todos.length]);
+
+  // o aviso de erro some sozinho
+  useEffect(() => { if (!erro) return; const t = setTimeout(() => setErro(null), 6_000); return () => clearTimeout(t); }, [erro]);
 
   // quem está no estudo
   useEffect(() => {
