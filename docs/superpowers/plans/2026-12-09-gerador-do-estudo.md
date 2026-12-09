@@ -128,17 +128,17 @@
 ### Task 6: O estudo gerado na sala (mapa com partes, lições "gerando")
 
 **Files:**
-- Modify: `lib/estudo/mapa/mapa.ts` (+ teste), `app/api/estudo/[id]/route.ts` (+ teste), `components/estudo/mapa/MapaDoEstudo.tsx` (+ teste), `components/estudo/SalaEstudos.tsx`, `components/estudo/SalaEstudo.tsx` (+ teste)
+- Modify: `lib/estudo/mapa/mapa.ts` (+ teste), `app/api/estudo/[id]/route.ts` e `app/api/estudo/[id]/mapa/route.ts` (+ testes), `components/estudo/mapa/MapaDoEstudo.tsx` (+ teste), `components/estudo/SalaEstudos.tsx`, `components/estudo/SalaEstudo.tsx` (+ teste)
 
 **Interfaces:**
 - Consumes: `MapaGerado`, `Geracao` (Task 4); `mapaDaArvore` (fatia 1).
 - Produces:
   - `mapaComPartes(base: MapaEstudo, arvore: NoEstudo[], gerado: MapaGerado): MapaEstudo` — PURA: pendura cada `ParteGerada` (e seus filhos) sob o nó da fase dela (fase 1/2/3 = 2º/3º/4º módulo da árvore), ids `parte-<i>` e `parte-<i>-<j>`, `estado: "falta"`, `tipo` = o da parte; recalcula o estado das fases com `estadoAgregado`.
-  - `GET /api/estudo/[id]` devolve também `coletivo`, `dominio`, `geracao`, `mapa` quando existirem (estudo antigo: campos ausentes).
+  - `GET /api/estudo/[id]` (a sala) e `GET /api/estudo/[id]/mapa` (a rota leve do mapa, da revisão do #945) devolvem também `coletivo`, `dominio`, `geracao`, `mapa` quando existirem (estudo antigo: campos ausentes).
   - `MapaDoEstudoAberto` usa `mapaComPartes` quando a resposta tem `mapa`.
   - Estudo com `coletivo: true` abre na vista "Mapa vivo" (`SalaEstudos`); os outros continuam em "Arquivos".
   - Na `SalaEstudo`, com `geracao.estado === "gerando"`: lição sem arquivos mostra "Gerando esta lição…" (e chama `POST …/gerar/priorizar` uma vez ao abrir); lição contada como falha mostra "Não deu para gerar esta lição."; nas engrenagens a lição ainda sem conteúdo aparece apagada e girando (classe `z-gerando`, parada sob `.z-pausado` e sem `prefers-reduced-motion: no-preference`) Assina `licao-pronta`/`geracao` no canal de presença que a sala já abre e relê o estudo ao receber.
-- [ ] **Step 1: Failing tests:** `mapaComPartes`: parte de fase 2 fica com `pai` = id do 3º módulo; ids únicos mesmo com nomes repetidos; fase com uma lição "agora" e partes "falta" continua "agora". Rota `GET` com estudo coletivo devolve `geracao` e `mapa`; estudo antigo não tem as chaves. `MapaDoEstudoAberto` com resposta que tem `mapa` desenha um `[data-no="parte-0"]`. `SalaEstudo` com `geracao.estado:"gerando"` e lição vazia mostra "Gerando esta lição…" e chama o fetch de `priorizar` 1 vez.
+- [ ] **Step 1: Failing tests:** `mapaComPartes`: parte de fase 2 fica com `pai` = id do 3º módulo; ids únicos mesmo com nomes repetidos; fase com uma lição "agora" e partes "falta" continua "agora". As duas rotas `GET`, com estudo coletivo, devolvem `geracao` e `mapa`; estudo antigo não tem as chaves. `MapaDoEstudoAberto` com resposta que tem `mapa` desenha um `[data-no="parte-0"]`. `SalaEstudo` com `geracao.estado:"gerando"` e lição vazia mostra "Gerando esta lição…" e chama o fetch de `priorizar` 1 vez.
 - [ ] **Step 2:** rodar → FAIL. **Step 3:** implementar. **Step 4:** `npx vitest run components/estudo lib/estudo app/api/estudo` → PASS (todos, inclusive os antigos).
 - [ ] **Step 5:** Commit `feat(estudo): estudo gerado abre no mapa com as partes e lições em geração`.
 
