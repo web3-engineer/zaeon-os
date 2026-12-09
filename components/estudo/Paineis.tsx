@@ -61,7 +61,8 @@ export function BordaArrastavel({ painel, lado, largura, max, onArrastando, onSo
   const descer = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    // a captura pode falhar (ponteiro que já não está ativo): o arraste segue sem ela
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* sem captura */ }
     inicio.current = { x: e.clientX, w: largura }; ultimo.current = largura;
     setAtiva(true);
   };
