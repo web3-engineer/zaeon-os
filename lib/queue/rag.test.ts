@@ -1,3 +1,4 @@
+import { colunaVetor } from "@/lib/rag/embedEscolha";
 import { afterAll, beforeEach, describe, it, expect, vi } from "vitest";
 import { bancoDeTeste } from "@/lib/rag/pgTeste";
 import type { RagDb } from "@/lib/rag/pg";
@@ -15,7 +16,7 @@ const USER = "64b000000000000000000001";
 /** Quantos trechos do banco já têm vetor / quantos existem. */
 async function contagem(db: RagDb) {
   const r = await db.query<{ total: number; com_vetor: number }>(
-    "SELECT count(*)::int AS total, count(embedding)::int AS com_vetor FROM rag_trechos",
+    `SELECT count(*)::int AS total, count(${colunaVetor()})::int AS com_vetor FROM rag_trechos`,
   );
   return r.rows[0];
 }

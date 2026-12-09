@@ -66,8 +66,8 @@ export async function indexarDocumento(
 /** Deps reais (Postgres do RAG + Vertex), importadas sob demanda para o teste unitário não abrir conexão. */
 async function depsReais(): Promise<{ db: RagDb; embed: EmbedRag }> {
   const { ragPg } = await import("@/lib/rag/pg");
-  const { embedVertex } = await import("@/lib/rag/embed");
-  return { db: ragPg(), embed: embedVertex };
+  const { embedRag } = await import("@/lib/rag/embed");
+  return { db: ragPg(), embed: embedRag };
 }
 
 /** Pedaço da Queue do BullMQ que usamos (injetável em teste). */

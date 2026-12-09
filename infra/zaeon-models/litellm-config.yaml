@@ -51,6 +51,24 @@ model_list:
       api_key: "none"
     model_info:
       mode: embedding
+  # O embedder da BASE desde o #499 (o mesmo Qwen3-Embedding-0.6B, em GGUF no llama.cpp — ver o compose):
+  # `zaeon-embed` = a pergunta do turno; `zaeon-embed-lote` = a indexação. Mesmo arquivo nos dois → vetores iguais.
+  - model_name: zaeon-embed
+    litellm_params:
+      model: openai/zaeon-embed
+      api_base: http://embed-pergunta:8080/v1
+      api_key: "none"
+      timeout: 20
+    model_info:
+      mode: embedding
+  - model_name: zaeon-embed-lote
+    litellm_params:
+      model: openai/zaeon-embed-lote
+      api_base: http://embed-lote:8080/v1
+      api_key: "none"
+      timeout: 300
+    model_info:
+      mode: embedding
 
   # ── Reranker (TEI / Hugging Face) ───────────────────────────────────────────
   # Exposto no /v1/rerank (formato Cohere) pra Zaeon chamar pelo gateway como os outros — o

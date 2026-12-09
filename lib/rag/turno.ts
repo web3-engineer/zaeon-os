@@ -18,7 +18,7 @@
  * override `RAG_CORTE_SIMILARIDADE`) — vizinho vetorial sem relação não vira "fonte" no prompt.
  */
 import { buscar, type BuscaDeps, type TrechoAchado } from "./busca";
-import { embedVertexCompartilhado } from "./embed";
+import { embedRagCompartilhado } from "./embed";
 import { ehBancoIndisponivel, ragPg } from "./pg";
 import type { EscopoRag } from "./permissao";
 import { contarBase } from "./store";
@@ -122,7 +122,7 @@ async function prismaReal(): Promise<PrismaTurmas> {
 }
 
 function buscaReal(): BuscaDeps {
-  return { db: ragPg(), embed: embedVertexCompartilhado, contar: (e) => contarBase(ragPg(), e) };   // (o vetor da pergunta é o mesmo do cache de respostas)
+  return { db: ragPg(), embed: embedRagCompartilhado, contar: (e) => contarBase(ragPg(), e) };   // (o vetor da pergunta é o mesmo do cache de respostas)
 }
 
 const msgDe = (e: unknown) => (e as Error)?.message ?? String(e);

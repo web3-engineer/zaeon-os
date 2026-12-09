@@ -8,6 +8,7 @@
  * `rag_trechos.documento_id` tem `ON DELETE CASCADE`: apagar o documento leva os trechos junto.
  */
 import { transacao, type RagDb } from "./pg";
+import { colunaVetor } from "./embedEscolha";
 import type { TrechoCortado } from "./corte";
 import { podeVer, type EscopoRag } from "./permissao";
 import type { TrechoAchado } from "./busca";
@@ -250,20 +251,21 @@ function literalVetor(v: number[]): string {
 /** Grava os vetores, recalcula `com_vetor` e, quando todos os trechos têm vetor, vira "pronto". */
 export async function registrarVetores(db: RagDb, documentoId: string, itens: { trechoId: string; embedding: number[] }[]): Promise<void> {
   const literais = itens.map((it) => literalVetor(it.embedding));
+  const col = colunaVetor();   // #499: os nossos vetores vão pra `embedding_local`, os do Vertex ficam onde estão
   await transacao(db, async (tx) => {
     // Documento travado PRIMEIRO (mesma ordem das permissões ⇒ sem deadlock) e checa existência. Com a trava, o
     // count abaixo roda DEPOIS de qualquer registrarVetores concorrente ter commitado (sem com_vetor velho).
     await travar(tx, documentoId);
     if (itens.length > 0) {
       await tx.query(
-        `UPDATE rag_trechos t SET embedding = v.e::vector
+        `UPDATE rag_trechos t SET ${col} = v.e::vector
            FROM unnest($1::uuid[], $2::text[]) AS v(id, e)
           WHERE t.id = v.id AND t.documento_id = $3`,
         [itens.map((it) => it.trechoId), literais, documentoId],
       );
     }
     await tx.query(
-      `WITH c AS (SELECT count(*)::int AS n FROM rag_trechos WHERE documento_id = $1 AND embedding IS NOT NULL)
+      `WITH c AS (SELECT count(*)::int AS n FROM rag_trechos WHERE documento_id = $1 AND ${col} IS NOT NULL)
        UPDATE rag_documentos d
           SET com_vetor = c.n,
               status = CASE WHEN d.status = 'indexando' AND d.total_trechos > 0 AND c.n = d.total_trechos THEN 'pronto' ELSE d.status END,
@@ -276,7 +278,7 @@ export async function registrarVetores(db: RagDb, documentoId: string, itens: { 
 
 export async function trechosSemVetor(db: RagDb, documentoId: string, limite: number): Promise<{ id: string; texto: string }[]> {
   const r = await db.query<{ id: string; texto: string }>(
-    "SELECT id, texto FROM rag_trechos WHERE documento_id = $1 AND embedding IS NULL ORDER BY ordem ASC LIMIT $2",
+    `SELECT id, texto FROM rag_trechos WHERE documento_id = $1 AND ${colunaVetor()} IS NULL ORDER BY ordem ASC LIMIT $2`,
     [documentoId, limite],
   );
   return r.rows.map((x) => ({ id: String(x.id), texto: x.texto }));

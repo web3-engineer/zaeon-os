@@ -96,3 +96,71 @@ describe("embedGemini (memória L3)", () => {
     expect(corpo.parameters).toEqual({ outputDimensionality: 1536, autoTruncate: true });
   });
 });
+
+// ───────────────────────────── o nosso (Contabo) — #499 ─────────────────────────────
+import { criarEmbedLocal, embedLocalLigado, INSTRUCAO_PERGUNTA, LOTE_EMBED_LOCAL, MAX_CHARS_EMBED_LOCAL } from "./embed";
+
+const respostaLocal = (n: number, dim = RAG_EMBED_DIM) =>
+  new Response(JSON.stringify({ data: Array.from({ length: n }, (_, i) => ({ index: i, embedding: Array.from({ length: dim }, () => i) })) }), { status: 200 });
+
+describe("embedLocal (Qwen3 na Contabo)", () => {
+  const env = { CONTABO_LLM_URL: "http://100.0.0.1:4000/", CONTABO_LLM_KEY: "sk-x" };
+
+  it("RAG_EMBED=local liga; vazio/outro valor = Vertex", () => {
+    expect(embedLocalLigado({ RAG_EMBED: "local" })).toBe(true);
+    expect(embedLocalLigado({ RAG_EMBED: "1" })).toBe(true);
+    expect(embedLocalLigado({})).toBe(false);
+    expect(embedLocalLigado({ RAG_EMBED: "vertex" })).toBe(false);
+  });
+
+  it("chama /v1/embeddings do LiteLLM com a chave; documento vai cru pro servidor de LOTE", async () => {
+    const f = vi.fn(async () => respostaLocal(2));
+    const v = await criarEmbedLocal(env, f as any)(["a", "b"], "documento");
+    expect(v).toHaveLength(2);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://100.0.0.1:4000/v1/embeddings");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-x");
+    expect(JSON.parse(String(init.body))).toEqual({ model: "zaeon-embed-lote", input: ["a", "b"] });
+  });
+
+  it("pergunta leva a instrução do Qwen3; URL com /v1 não duplica", async () => {
+    const f = vi.fn(async () => respostaLocal(1));
+    await criarEmbedLocal({ ...env, CONTABO_LLM_URL: "http://h:4000/v1" }, f as any)(["qual a taxa?"], "pergunta");
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://h:4000/v1/embeddings");
+    expect(JSON.parse(String(init.body))).toEqual({ model: "zaeon-embed", input: [INSTRUCAO_PERGUNTA + "qual a taxa?"] });
+  });
+
+  it("lotes de LOTE_EMBED_LOCAL e ordem pelo `index`", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) => {
+      const n = JSON.parse(String(init.body)).input.length;
+      // devolve invertido: o código tem de reordenar pelo index
+      const data = Array.from({ length: n }, (_, i) => ({ index: i, embedding: Array.from({ length: RAG_EMBED_DIM }, () => i) })).reverse();
+      return new Response(JSON.stringify({ data }), { status: 200 });
+    });
+    const textos = Array.from({ length: LOTE_EMBED_LOCAL + 3 }, (_, i) => `t${i}`);
+    const v = await criarEmbedLocal(env, f as any)(textos, "documento");
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(v.map((x) => x[0])).toEqual([...Array.from({ length: LOTE_EMBED_LOCAL }, (_, i) => i), 0, 1, 2]);
+  });
+
+  it("trecho gigante é cortado antes de ir (o servidor recusaria passar do micro-lote)", async () => {
+    const f = vi.fn(async () => respostaLocal(1));
+    await criarEmbedLocal(env, f as any)(["x".repeat(MAX_CHARS_EMBED_LOCAL + 500)], "documento");
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).input[0]).toHaveLength(MAX_CHARS_EMBED_LOCAL);
+  });
+
+  it("dimensão errada ou contagem errada => lança (nunca grava vetor de outro modelo)", async () => {
+    await expect(criarEmbedLocal(env, vi.fn(async () => respostaLocal(1, 768)) as any)(["a"], "documento")).rejects.toThrow("embed_local_resposta_invalida");
+    await expect(criarEmbedLocal(env, vi.fn(async () => respostaLocal(1)) as any)(["a", "b"], "documento")).rejects.toThrow("embed_local_resposta_invalida");
+  });
+
+  it("HTTP de erro => embed_local_http_<status>; sem URL => embed_local_sem_url; vazio => [] sem rede", async () => {
+    await expect(criarEmbedLocal(env, vi.fn(async () => new Response("caiu", { status: 503 })) as any)(["a"], "documento")).rejects.toThrow("embed_local_http_503: caiu");
+    await expect(criarEmbedLocal({}, vi.fn() as any)(["a"], "documento")).rejects.toThrow("embed_local_sem_url");
+    const f = vi.fn();
+    expect(await criarEmbedLocal(env, f as any)([], "documento")).toEqual([]);
+    expect(f).not.toHaveBeenCalled();
+  });
+});

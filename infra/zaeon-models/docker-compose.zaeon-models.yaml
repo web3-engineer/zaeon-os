@@ -81,6 +81,51 @@ services:
     # SEM host port: só LiteLLM/rede interna.
 
   # ───────────────────────────────────────────────────────────────────────────
+  # EMBEDDING DO RAG, O NOSSO (#499, dez/2026) — Qwen3-Embedding-0.6B em GGUF Q8_0 no llama.cpp.
+  #   Substitui o tei-embed na base (que fica de pé, sem uso): medido na box em 08/12, o TEI levava
+  #   5–13 s por PERGUNTA (candle em CPU + todos os núcleos disputados); o llama.cpp com 2–4 threads
+  #   faz a pergunta em 0,4–0,9 s. O teto de indexação desta CPU é ~60–90 tokens/s.
+  #   DOIS servidores do MESMO arquivo (vetores idênticos), cada um com a sua cota de CPU:
+  #   - embed-pergunta: só a pergunta do turno (curta). Nunca fica atrás de um lote — medido: uma
+  #     pergunta atrás de um lote de 16 trechos esperou 53 s num servidor só.
+  #   - embed-lote: a indexação dos documentos (fila rag-index), em segundo plano.
+  #   Embedding exige o texto INTEIRO num micro-lote (-ub): o de lote aceita até 8192 tokens por trecho
+  #   (o corte do RAG fica em 500–1500); flash attention (-fa) deixa a memória disso linear, não quadrática.
+  #   O 1º sobe e baixa o GGUF oficial (Qwen/Qwen3-Embedding-0.6B-GGUF, ~640 MB) pro volume; o 2º só
+  #   começa quando o 1º está saudável, pra não baixarem ao mesmo tempo no mesmo volume.
+  # ───────────────────────────────────────────────────────────────────────────
+  embed-pergunta:
+    <<: *zaeon-common
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: zaeon_embed_pergunta
+    command: ["--hf-repo", "Qwen/Qwen3-Embedding-0.6B-GGUF", "--hf-file", "Qwen3-Embedding-0.6B-Q8_0.gguf",
+              "--embedding", "--pooling", "last", "-t", "2", "-tb", "2", "-np", "2", "-c", "4096",
+              "-b", "2048", "-ub", "2048", "-fa", "on", "--host", "0.0.0.0", "--port", "8080", "--alias", "zaeon-embed"]
+    environment:
+      LLAMA_CACHE: /models
+    volumes:
+      - embed_models:/models
+    cpus: 2
+    mem_limit: 2g
+
+  embed-lote:
+    <<: *zaeon-common
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: zaeon_embed_lote
+    command: ["--hf-repo", "Qwen/Qwen3-Embedding-0.6B-GGUF", "--hf-file", "Qwen3-Embedding-0.6B-Q8_0.gguf",
+              "--embedding", "--pooling", "last", "-t", "3", "-tb", "3", "-np", "1", "-c", "8192",
+              "-b", "8192", "-ub", "8192", "-fa", "on", "--host", "0.0.0.0", "--port", "8080", "--alias", "zaeon-embed-lote"]
+    environment:
+      LLAMA_CACHE: /models
+    volumes:
+      - embed_models:/models
+    depends_on:
+      embed-pergunta:
+        condition: service_healthy
+    cpus: 3
+    mem_limit: 3g
+
+  # ───────────────────────────────────────────────────────────────────────────
   # TEI (reranker) — RERANKER do RAG (cross-encoder). CPU.
   #   BAAI/bge-reranker-v2-m3 em /rerank.
   # ───────────────────────────────────────────────────────────────────────────
@@ -178,5 +223,6 @@ networks:
 volumes:
   ollama_models:
   tei_cache:
+  embed_models:
   tei_rerank_cache:
   pgvector_data:

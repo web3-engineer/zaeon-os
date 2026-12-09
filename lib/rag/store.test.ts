@@ -1,3 +1,4 @@
+import { colunaVetor } from "./embedEscolha";
 import { afterAll, beforeEach, describe, it, expect } from "vitest";
 import {
   acrescentarPermissao, apagarDocumento, buscarPorHash, contarBase, contarEnviadosPessoais, criarDocumento, gravarTrechos,
@@ -24,7 +25,7 @@ const vec = (x: number) => Array.from({ length: 1024 }, () => x);
 type LinhaTrecho = { id: string; ordem: number; turma_ids: string[]; dono_ids: string[]; tem_vetor: boolean };
 async function trechosDe(db: RagDb, documentoId: string): Promise<LinhaTrecho[]> {
   const r = await db.query<LinhaTrecho>(
-    "SELECT id, ordem, turma_ids, dono_ids, embedding IS NOT NULL AS tem_vetor FROM rag_trechos WHERE documento_id = $1 ORDER BY ordem",
+    `SELECT id, ordem, turma_ids, dono_ids, ${colunaVetor()} IS NOT NULL AS tem_vetor FROM rag_trechos WHERE documento_id = $1 ORDER BY ordem`,
     [documentoId],
   );
   return r.rows;
