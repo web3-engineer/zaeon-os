@@ -8,15 +8,15 @@
  */
 import { useEffect, useState } from "react";
 
-type Flags = { ligado: boolean; curso: boolean };
+type Flags = { ligado: boolean; curso: boolean; gerador: boolean };
 let valor: Flags | null = null;
 let pedido: Promise<Flags> | null = null;
 
 function perguntar(): Promise<Flags> {
   pedido ??= fetch("/api/estudo/flag", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
-    .then((d: { ligado?: unknown; curso?: unknown } | null) => ({ ligado: d?.ligado === true, curso: d?.curso === true }))
-    .catch(() => ({ ligado: false, curso: false }))
+    .then((d: { ligado?: unknown; curso?: unknown; gerador?: unknown } | null) => ({ ligado: d?.ligado === true, curso: d?.curso === true, gerador: d?.gerador === true }))
+    .catch(() => ({ ligado: false, curso: false, gerador: false }))
     .then((v) => { valor = v; return v; });
   return pedido;
 }
@@ -40,6 +40,12 @@ export function useEstudoFlag(): boolean | null {
 export function useEstudoCursoFlag(): boolean | null {
   const f = useFlags();
   return f === null ? null : f.curso;
+}
+
+/** fatia 2: o gerador do estudo do grupo (ESTUDO_GERADOR) — "Novo estudo" abre o Cartão de missão */
+export function useEstudoGeradorFlag(): boolean | null {
+  const f = useFlags();
+  return f === null ? null : f.gerador;
 }
 
 /** só pros testes: esquece a resposta */

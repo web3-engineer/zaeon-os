@@ -26,6 +26,8 @@ import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
 import { MapaDoEstudoAberto } from "./mapa/MapaDoEstudo";
+import CartaoMissao from "./CartaoMissao";
+import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
 import EmGrupo from "./EmGrupo";
 import { C, CSS, LETRA, MONO } from "./estilo";
@@ -153,8 +155,12 @@ export default function SalaEstudos() {
   }, []);
   const marcarClique = () => marcarCliqueNaSalaEstudo();
 
+  // fatia 2: com o gerador ligado, "Novo estudo" abre o Cartão de missão (o grupo digita o tema e a IA traça o estudo)
+  const gerador = useEstudoGeradorFlag();
+  const [cartao, setCartao] = useState(false);
   const novoEstudo = async () => {
     if (ocupado) return;
+    if (gerador) { setAviso(null); setCartao(true); return; }
     setOcupado(true); setAviso(null);
     const id = await criarEstudo();
     setOcupado(false);
@@ -186,6 +192,7 @@ export default function SalaEstudos() {
             onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
           />
         </div>
+        {cartao && <CartaoMissao onFechar={() => setCartao(false)} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
       </div>
     );
   }
@@ -471,8 +478,11 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
   }, []);
 
   const abrir = (id: string) => { abrirEstudo(id); onEntrar(); };
+  const gerador = useEstudoGeradorFlag();
+  const [cartao, setCartao] = useState(false);
   const novo = async () => {
     if (ocupado) return;
+    if (gerador) { setAviso(null); setCartao(true); return; }
     setOcupado(true); setAviso(null);
     const id = await criarEstudo();
     setOcupado(false);
@@ -489,11 +499,14 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
   };
 
   return (
-    <ListaEstudos
-      naSidebar estudos={estudos} erro={erro} convites={convites} abertoId={abertoId} ocupado={ocupado} aviso={aviso}
-      chaveGrupo={vez} onEntrar={onEntrar} onAbrir={abrir} onNovo={() => void novo()}
-      onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
-    />
+    <>
+      <ListaEstudos
+        naSidebar estudos={estudos} erro={erro} convites={convites} abertoId={abertoId} ocupado={ocupado} aviso={aviso}
+        chaveGrupo={vez} onEntrar={onEntrar} onAbrir={abrir} onNovo={() => void novo()}
+        onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
+      />
+      {cartao && <CartaoMissao onFechar={() => setCartao(false)} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
+    </>
   );
 }
 
