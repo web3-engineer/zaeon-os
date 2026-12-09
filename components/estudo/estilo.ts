@@ -40,8 +40,17 @@ export const CSS = `
   .z-faisca { animation: z-corre var(--z-dur, 3s) linear infinite; }
 }
 @media (prefers-reduced-motion: reduce) { .z-faiscas { display: none; } }
+/* o MAPA do estudo: o que está sendo feito agora pulsa; o fio/relação dele corre */
+@keyframes z-mapa-pulsa { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@keyframes z-mapa-corre { to { stroke-dashoffset: -20; } }
+.z-mapa-corre { stroke-dasharray: 4 6; }
+@media (prefers-reduced-motion: no-preference) {
+  .z-mapa-pulsa { animation: z-mapa-pulsa 1.6s ease-in-out infinite; }
+  .z-mapa-corre { animation: z-mapa-corre 1s linear infinite; }
+}
+.z-mapa-no:focus-visible > :not(title) { outline: none; filter: drop-shadow(0 0 3px ${C.ambar}); }
 /* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
-.z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }
+.z-pausado .z-gira, .z-pausado .z-faisca, .z-pausado .z-mapa-pulsa, .z-pausado .z-mapa-corre { animation-play-state: paused; }
 /* os painéis da sala mudam de largura com uma transição curta (parada enquanto arrasta e com reduced-motion) */
 .z-painel { transition: width .18s ease; }
 .z-painel.z-arrastando { transition: none; }
