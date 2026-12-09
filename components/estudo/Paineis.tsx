@@ -7,27 +7,34 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronsLeft, ChevronsRight, Maximize2, RectangleVertical } from "lucide-react";
-import { LIMIAR_MINI, PADRAO, PASSO_TECLADO, lerPaineis, type EstadoPaineis, type EstadoPainel, type Painel, type Tamanho } from "@/lib/estudo/paineis";
+import { LIMIAR_MINI, MINI, PADRAO, PASSO_TECLADO, lerPaineis, type EstadoPaineis, type EstadoPainel, type Painel, type Tamanho } from "@/lib/estudo/paineis";
 import { C } from "./estilo";
 
 export const CHAVE_PAINEIS = "zaeon.sala.paineis";
+/** cada conta tem a sua arrumação (duas pessoas no mesmo navegador não se sobrescrevem) */
+export const chavePaineis = (eu: string | null | undefined) => `${CHAVE_PAINEIS}:${eu || "anon"}`;
+const ler = (chave: string): EstadoPaineis => {
+  try { return lerPaineis(localStorage.getItem(chave)); } catch { return PADRAO; /* armazenamento bloqueado */ }
+};
 const NOME: Record<Painel, string> = { arvore: "a árvore", conversa: "a conversa" };
 
-export function usePaineisSala(): { estado: EstadoPaineis; mudar(p: Painel, e: EstadoPainel): void } {
+export function usePaineisSala(eu?: string | null): { estado: EstadoPaineis; mudar(p: Painel, e: EstadoPainel): void } {
+  const chave = chavePaineis(eu);
   const [estado, setEstado] = useState<EstadoPaineis>(PADRAO);
-  // lido depois de montar (o servidor não tem localStorage: o 1º desenho é o padrão)
+  // lido depois de montar (o servidor não tem localStorage: o 1º desenho é o padrão); outra aba mudou = acompanha
   useEffect(() => {
-    let bruto: string | null = null;
-    try { bruto = localStorage.getItem(CHAVE_PAINEIS); } catch { /* armazenamento bloqueado */ }
-    setEstado(lerPaineis(bruto));
-  }, []);
+    setEstado(ler(chave));
+    const outraAba = (e: StorageEvent) => { if (e.key === chave) setEstado(lerPaineis(e.newValue)); };
+    window.addEventListener("storage", outraAba);
+    return () => window.removeEventListener("storage", outraAba);
+  }, [chave]);
   const mudar = useCallback((p: Painel, e: EstadoPainel) => {
-    setEstado((s) => {
-      const n = { ...s, [p]: e };
-      try { localStorage.setItem(CHAVE_PAINEIS, JSON.stringify(n)); } catch { /* modo privado */ }
-      return n;
-    });
-  }, []);
+    // mescla com o que está SALVO agora (outra aba pode ter mudado o outro painel), não com a memória desta aba.
+    // Se o navegador não deixar gravar (modo privado, cota cheia), o tamanho vale só nesta visita — é só arrumação.
+    const n = { ...ler(chave), [p]: e };
+    try { localStorage.setItem(chave, JSON.stringify(n)); } catch { /* sem armazenamento */ }
+    setEstado(n);
+  }, [chave]);
   return { estado, mudar };
 }
 
@@ -73,13 +80,15 @@ export function BordaArrastavel({ painel, lado, largura, max, onArrastando, onSo
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     const cresce = (lado === "direita") === (e.key === "ArrowRight");
+    // minimizado: crescer volta ao normal de uma vez (16 px a mais ainda seria "mini"); encolher não faz nada
+    if (largura < LIMIAR_MINI) { if (cresce) onNormal(); return; }
     onSoltar(Math.max(0, Math.min(max, largura + (cresce ? PASSO_TECLADO : -PASSO_TECLADO))));
   };
   return (
     <div
       role="separator" aria-orientation="vertical" tabIndex={0}
       aria-label={`Largura d${NOME[painel].slice(1)} (setas mudam; duplo clique volta ao normal)`}
-      aria-valuenow={Math.round(largura)} aria-valuemin={LIMIAR_MINI} aria-valuemax={Math.round(max)}
+      aria-valuenow={Math.round(largura)} aria-valuemin={MINI[painel]} aria-valuemax={Math.round(max)}
       onPointerDown={descer} onPointerMove={mover} onPointerUp={subir} onPointerCancel={subir}
       onDoubleClick={onNormal} onKeyDown={tecla}
       className="z-borda group absolute inset-y-0 z-20 hidden w-2 cursor-col-resize touch-none md:block"

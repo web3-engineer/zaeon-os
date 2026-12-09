@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NoEstudo } from "./tipos";
-import { caminhoEngrenagem, estadoDoModulo, energiaSegue, trilhoMini } from "./engrenagens";
+import { caminhoEngrenagem, estadoDoModulo, energiaSegue, primeiraLicao, trilhoMini } from "./engrenagens";
 
 const no = (id: string, tipo: NoEstudo["tipo"], filhos: NoEstudo[] = [], titulo = id): NoEstudo => ({ id, tipo, titulo, filhos });
 const arvore: NoEstudo[] = [
@@ -36,6 +36,15 @@ describe("trilhoMini", () => {
       { id: "l21", numero: "2.1", titulo: "l21", tipo: "licao" },
       { id: "m3", numero: "3", titulo: "Vazio", tipo: "modulo" },
     ]);
+  });
+});
+
+describe("lição dentro de pasta", () => {
+  const funda = [no("m", "modulo", [no("p", "pasta", [no("x", "licao")]), no("y", "licao")])];
+  it("entra no trilho (numerada como na árvore aberta), conta no estado do módulo e pode ser a 1ª", () => {
+    expect(trilhoMini(funda).map((n) => `${n.id}:${n.numero}`)).toEqual(["m:1", "x:1.1", "y:1.2"]);
+    expect(estadoDoModulo(funda[0], (id) => (id === "x" ? "agora" : "depois"))).toBe("agora");
+    expect(primeiraLicao(funda[0])).toBe("x");
   });
 });
 

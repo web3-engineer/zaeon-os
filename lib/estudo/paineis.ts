@@ -18,7 +18,7 @@ export const LIMIAR_MINI = 140;
 export const PASSO_TECLADO = 16;
 export const PADRAO: EstadoPaineis = { arvore: { tamanho: "normal" }, conversa: { tamanho: "normal" } };
 
-const MINI: Record<Painel, number> = { arvore: MINI_ARVORE, conversa: MINI_CONVERSA };
+export const MINI: Record<Painel, number> = { arvore: MINI_ARVORE, conversa: MINI_CONVERSA };
 const NORMAL: Record<Painel, number> = { arvore: NORMAL_ARVORE, conversa: NORMAL_CONVERSA };
 /** expandido: fração da sala, com um mínimo */
 const EXPANDIDO: Record<Painel, { fracao: number; min: number }> = { arvore: { fracao: 0.45, min: 420 }, conversa: { fracao: 0.5, min: 480 } };
@@ -32,7 +32,8 @@ export function larguraDesejada(painel: Painel, e: EstadoPainel, sala: number): 
 
 /**
  * as larguras de fato, com o meio garantido. `visivel` = o painel está na tela (a conversa fechada, ou a árvore na
- * sidebar, valem 0). Mini nunca encolhe; dos outros, o maior encolhe primeiro, até LIMIAR_MINI.
+ * sidebar, valem 0). Mini nunca encolhe; dos outros, o maior encolhe primeiro, até LIMIAR_MINI; se ainda faltar,
+ * encolhem até a largura de mini. (Só com sala < 424 px o meio fica menor — e aí já é a tela de celular.)
  */
 export function larguras(e: EstadoPaineis, sala: number, visivel: Record<Painel, boolean>): Record<Painel, number> {
   const w: Record<Painel, number> = {
@@ -41,10 +42,12 @@ export function larguras(e: EstadoPaineis, sala: number, visivel: Record<Painel,
   };
   let falta = w.arvore + w.conversa + MEIO_MIN - sala;
   const encolhiveis = (["arvore", "conversa"] as const).filter((p) => visivel[p] && e[p].tamanho !== "mini").sort((a, b) => w[b] - w[a]);
-  for (const p of encolhiveis) {
-    if (falta <= 0) break;
-    const tira = Math.min(falta, Math.max(0, w[p] - LIMIAR_MINI));
-    w[p] -= tira; falta -= tira;
+  for (const piso of [LIMIAR_MINI, 0]) {
+    for (const p of encolhiveis) {
+      if (falta <= 0) break;
+      const tira = Math.min(falta, Math.max(0, w[p] - Math.max(piso, MINI[p])));
+      w[p] -= tira; falta -= tira;
+    }
   }
   return w;
 }

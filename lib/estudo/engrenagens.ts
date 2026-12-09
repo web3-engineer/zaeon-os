@@ -9,9 +9,20 @@ import type { NoEstudo } from "./tipos";
 export type EstadoLicao = "feita" | "agora" | "depois";
 export type NoTrilho = { id: string; numero: string; titulo: string; tipo: "modulo" | "licao" };
 
+/** as lições de um nó em qualquer profundidade (uma lição dentro de pasta também conta), em ordem, com a posição de
+ *  cada uma entre os irmãos dela — a mesma numeração da árvore aberta */
+function licoesDe(no: NoEstudo): { no: NoEstudo; pos: number }[] {
+  return no.filhos.flatMap((f, j) => (f.tipo === "licao" ? [{ no: f, pos: j }] : []).concat(licoesDe(f)));
+}
+
+/** a 1ª lição de um módulo (em qualquer profundidade) */
+export function primeiraLicao(modulo: NoEstudo): string | undefined {
+  return licoesDe(modulo)[0]?.no.id;
+}
+
 /** módulo: feita se todas as lições dele estão feitas; agora se tem a lição atual; senão depois */
 export function estadoDoModulo(modulo: NoEstudo, estadoDa: (id: string) => EstadoLicao): EstadoLicao {
-  const es = modulo.filhos.filter((f) => f.tipo === "licao").map((f) => estadoDa(f.id));
+  const es = licoesDe(modulo).map(({ no }) => estadoDa(no.id));
   if (es.includes("agora")) return "agora";
   return es.length > 0 && es.every((e) => e === "feita") ? "feita" : "depois";
 }
@@ -22,7 +33,7 @@ export function trilhoMini(arvore: readonly NoEstudo[]): NoTrilho[] {
   arvore.forEach((m, i) => {
     if (m.tipo !== "modulo") return;
     out.push({ id: m.id, numero: `${i + 1}`, titulo: m.titulo, tipo: "modulo" });
-    m.filhos.forEach((l, j) => { if (l.tipo === "licao") out.push({ id: l.id, numero: `${i + 1}.${j + 1}`, titulo: l.titulo, tipo: "licao" }); });
+    for (const { no: l, pos } of licoesDe(m)) out.push({ id: l.id, numero: `${i + 1}.${pos + 1}`, titulo: l.titulo, tipo: "licao" });
   });
   return out;
 }

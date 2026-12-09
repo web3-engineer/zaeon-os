@@ -253,7 +253,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const [novoModulo, setNovoModulo] = useState(false);
   const [tcc, setTcc] = useState<string | null>(null);
   // os painéis (computador): mini · normal · expandido, por pessoa; a largura da sala decide quanto cabe
-  const paineis = usePaineisSala();
+  const paineis = usePaineisSala(fonte.eu);
   const [arrastando, setArrastando] = useState<{ painel: Painel; px: number } | null>(null);
   const [salaW, setSalaW] = useState(1200);
   const salaRef = useRef<HTMLDivElement | null>(null);

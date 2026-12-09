@@ -32,10 +32,17 @@ describe("larguras", () => {
     expect(larguras({ arvore: { tamanho: "mini" }, conversa: { tamanho: "expandido" } }, 900, ambos)).toEqual({ arvore: 56, conversa: 480 });
     expect(larguras(PADRAO, 1400, { arvore: true, conversa: false })).toEqual({ arvore: 300, conversa: 0 });
   });
-  it("tela apertada demais: ninguém passa abaixo do limiar", () => {
+  it("tela apertada: encolhem até o limiar e o meio fica com os seus 320", () => {
     const w = larguras({ arvore: { tamanho: "expandido" }, conversa: { tamanho: "expandido" } }, 700, ambos);
     expect(w.arvore).toBeGreaterThanOrEqual(LIMIAR_MINI);
     expect(w.conversa).toBeGreaterThanOrEqual(LIMIAR_MINI);
+    expect(700 - w.arvore - w.conversa).toBe(MEIO_MIN);
+  });
+  it("mais apertada que dois limiares + o meio: encolhem até a largura de mini, sem tirar o meio", () => {
+    const w = larguras({ arvore: { tamanho: "expandido" }, conversa: { tamanho: "expandido" } }, 520, ambos);
+    expect(520 - w.arvore - w.conversa).toBe(MEIO_MIN);
+    expect(w.arvore).toBeGreaterThanOrEqual(56);
+    expect(w.conversa).toBeGreaterThanOrEqual(48);
   });
 });
 

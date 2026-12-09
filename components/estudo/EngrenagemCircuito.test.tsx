@@ -45,7 +45,13 @@ describe("FioCircuito", () => {
     expect((container.querySelector(".z-tronco") as HTMLElement).style.borderLeft).toContain("dotted");
   });
   it("o CSS só anima sem reduced-motion e pausa com a aba escondida", () => {
-    expect(CSS).toMatch(/prefers-reduced-motion: no-preference\)\s*{\s*\.z-gira-feita/);
+    // as declarações de animação de verdade (não só os seletores), dentro do bloco no-preference
+    const bloco = CSS.match(/prefers-reduced-motion: no-preference\)\s*{([^}]*}[^}]*}[^}]*}[^}]*})/)?.[1] ?? "";
+    expect(bloco).toMatch(/\.z-gira-feita\s*{\s*animation:\s*z-gira\s+9s\s+linear\s+infinite;/);
+    expect(bloco).toMatch(/\.z-gira-agora\s*{\s*animation:\s*z-gira\s+4s\s+linear\s+infinite;/);
+    expect(bloco).toMatch(/\.z-faisca\s*{\s*animation:\s*z-corre\s+var\(--z-dur,\s*3s\)\s+linear\s+infinite;/);
+    expect(CSS).toMatch(/@keyframes z-gira\s*{/);
+    expect(CSS).toMatch(/@keyframes z-corre\s*{/);
     expect(CSS).toMatch(/prefers-reduced-motion: reduce\) { \.z-faiscas { display: none; } }/);
     expect(CSS).toContain(".z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }");
   });

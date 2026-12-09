@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { BordaArrastavel, BotoesTamanho, CHAVE_PAINEIS, usePaineisSala } from "./Paineis";
+import { BordaArrastavel, BotoesTamanho, chavePaineis, usePaineisSala } from "./Paineis";
 import { ArvoreMini } from "./PaineisMini";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 
@@ -28,6 +28,7 @@ describe("BordaArrastavel", () => {
     const { el } = borda();
     expect(el.getAttribute("aria-orientation")).toBe("vertical");
     expect(el.getAttribute("aria-valuenow")).toBe("300");
+    expect(el.getAttribute("aria-valuemin")).toBe("56");
     expect(el.tabIndex).toBe(0);
   });
   it("setas mudam 16 px (a da árvore cresce para a direita; a da conversa, para a esquerda)", () => {
@@ -40,6 +41,14 @@ describe("BordaArrastavel", () => {
     const c = borda({ painel: "conversa", lado: "esquerda", largura: 360 });
     fireEvent.keyDown(c.el, { key: "ArrowLeft" });
     expect(c.p.onSoltar).toHaveBeenLastCalledWith(376);
+  });
+  it("minimizado: a seta de crescer volta ao normal; a de encolher não faz nada", () => {
+    const { p, el } = borda({ largura: 56 });
+    fireEvent.keyDown(el, { key: "ArrowLeft" });
+    expect(p.onNormal).not.toHaveBeenCalled();
+    expect(p.onSoltar).not.toHaveBeenCalled();
+    fireEvent.keyDown(el, { key: "ArrowRight" });
+    expect(p.onNormal).toHaveBeenCalledTimes(1);
   });
   it("arrastar mostra ao vivo e solta no fim; duplo clique volta ao normal", () => {
     const { p, el } = borda();
@@ -62,26 +71,37 @@ describe("BotoesTamanho e usePaineisSala", () => {
     fireEvent.click(screen.getByRole("button", { name: "Expandir a conversa" }));
     expect(onTamanho).toHaveBeenCalledWith("expandido");
   });
-  it("guarda por pessoa no localStorage e relê ao montar", () => {
-    const { result, unmount } = renderHook(() => usePaineisSala());
+  it("guarda por conta no localStorage e relê ao montar; outra conta não herda", () => {
+    const { result, unmount } = renderHook(() => usePaineisSala("ana"));
     act(() => result.current.mudar("arvore", { tamanho: "mini" }));
-    expect(JSON.parse(localStorage.getItem(CHAVE_PAINEIS)!).arvore).toEqual({ tamanho: "mini" });
+    expect(JSON.parse(localStorage.getItem(chavePaineis("ana"))!).arvore).toEqual({ tamanho: "mini" });
     unmount();
-    const de_novo = renderHook(() => usePaineisSala());
-    expect(de_novo.result.current.estado.arvore).toEqual({ tamanho: "mini" });
+    expect(renderHook(() => usePaineisSala("ana")).result.current.estado.arvore).toEqual({ tamanho: "mini" });
+    expect(renderHook(() => usePaineisSala("bia")).result.current.estado.arvore).toEqual({ tamanho: "normal" });
+  });
+  it("mescla com o que outra aba salvou e acompanha a mudança dela", () => {
+    const { result } = renderHook(() => usePaineisSala("ana"));
+    // outra aba minimizou a conversa
+    const salvo = JSON.stringify({ arvore: { tamanho: "normal" }, conversa: { tamanho: "mini" } });
+    localStorage.setItem(chavePaineis("ana"), salvo);
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: chavePaineis("ana"), newValue: salvo })); });
+    expect(result.current.estado.conversa).toEqual({ tamanho: "mini" });
+    // esta aba expande a árvore: a conversa minimizada da outra continua
+    act(() => result.current.mudar("arvore", { tamanho: "expandido" }));
+    expect(JSON.parse(localStorage.getItem(chavePaineis("ana"))!)).toEqual({ arvore: { tamanho: "expandido" }, conversa: { tamanho: "mini" } });
   });
 });
 
 describe("ArvoreMini", () => {
   const no = (id: string, tipo: NoEstudo["tipo"], titulo: string, filhos: NoEstudo[] = []): NoEstudo => ({ id, tipo, titulo, filhos });
   const arvore = [no("m1", "modulo", "Esqueleto", [no("l1", "licao", "Crânio"), no("l2", "licao", "Coluna")])];
-  it("só engrenagens de módulos e lições, com nome no rótulo; clicar escolhe a lição (módulo = a 1ª dele)", () => {
+  it("só engrenagens de módulos e lições, com nome e estado no rótulo; clicar escolhe a lição (módulo = a 1ª dele)", () => {
     const onEscolher = vi.fn(), onAbrir = vi.fn();
     render(<ArvoreMini arvore={arvore} estadoDe={(n) => (n.id === "l1" ? "feita" : "agora")} licao="l2" onEscolher={onEscolher} onAbrir={onAbrir} />);
-    expect(screen.getByRole("button", { name: "1.2 Coluna" }).getAttribute("aria-current")).toBe("step");
-    fireEvent.click(screen.getByRole("button", { name: "1.1 Crânio" }));
+    expect(screen.getByRole("button", { name: "1.2 Coluna (agora)" }).getAttribute("aria-current")).toBe("step");
+    fireEvent.click(screen.getByRole("button", { name: "1.1 Crânio (feita)" }));
     expect(onEscolher).toHaveBeenLastCalledWith("l1");
-    fireEvent.click(screen.getByRole("button", { name: "1 Esqueleto" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 Esqueleto (agora)" }));
     expect(onEscolher).toHaveBeenLastCalledWith("l1");
     fireEvent.click(screen.getByRole("button", { name: "Abrir a árvore" }));
     expect(onAbrir).toHaveBeenCalled();

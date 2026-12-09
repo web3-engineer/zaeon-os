@@ -7,7 +7,7 @@
  *                  chat direto) e o Compartilhar.
  */
 import { ChevronsRight, ChevronsLeft, Share2, Sparkles } from "lucide-react";
-import { energiaSegue, trilhoMini, type EstadoLicao, type NoTrilho } from "@/lib/estudo/engrenagens";
+import { energiaSegue, primeiraLicao, trilhoMini, type EstadoLicao, type NoTrilho } from "@/lib/estudo/engrenagens";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { EngrenagemCircuito } from "./EngrenagemCircuito";
 import GenteDoEstudo from "./GenteDoEstudo";
@@ -29,7 +29,7 @@ export function ArvoreMini({ arvore, estadoDe, licao, onEscolher, onAbrir }: {
 }) {
   const itens = trilhoMini(arvore);
   const estados = itens.map(estadoDe);
-  const primeiraDe = (moduloId: string) => arvore.find((m) => m.id === moduloId)?.filhos.find((f) => f.tipo === "licao")?.id;
+  const primeiraDe = (moduloId: string) => { const m = arvore.find((x) => x.id === moduloId); return m ? primeiraLicao(m) : undefined; };
   return (
     <nav aria-label="Árvore do estudo (minimizada)" className="flex h-full flex-col items-center overflow-y-auto py-2">
       <button type="button" onClick={onAbrir} aria-label="Abrir a árvore" title="Abrir a árvore" className="z-foco mb-2 grid h-7 w-7 shrink-0 place-items-center rounded-[3px]" style={{ color: C.suave }}>
@@ -39,7 +39,8 @@ export function ArvoreMini({ arvore, estadoDe, licao, onEscolher, onAbrir }: {
         {itens.map((n, i) => {
           const estado = estados[i], segue = energiaSegue(estados, i), modulo = n.tipo === "modulo";
           const alvo = modulo ? primeiraDe(n.id) : n.id;
-          const rotulo = `${n.numero} ${n.titulo}`;
+          // a engrenagem é aria-hidden: o estado vai no nome (o leitor de tela diz "1.1 Crânio (feita)")
+          const rotulo = `${n.numero} ${n.titulo} (${estado})`;
           return (
             <li key={n.id} className="flex flex-col items-center">
               <button type="button" aria-label={rotulo} title={rotulo} aria-current={n.id === licao ? "step" : undefined} disabled={!alvo}
