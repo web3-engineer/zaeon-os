@@ -17,7 +17,7 @@ export default function Torres(p: PropsEstilo) {
   if (!r || !r.filhos.length) return <Moldura estilo="torres" titulo={p.mapa.titulo}><Vazio /></Moldura>;
   const tops = r.filhos;
   const cols = Math.ceil(Math.sqrt(tops.length));
-  const lugar = (i: number): P2 => [(i % cols) * 1.9, Math.floor(i / cols) * 1.9];
+  const lugar = (i: number): P2 => [(i % cols) * 2.7, Math.floor(i / cols) * 2.7];
   // a altura do andar encolhe quando a torre é muito alta (até 8 andares cabem inteiros)
   const maisAlta = Math.max(...tops.map((t) => folhas(t).length));
   const hz = Math.min(1, 8 / Math.max(maisAlta, 1));
