@@ -253,8 +253,8 @@ async function votoKnn(text: string): Promise<{ modo: "sombra" | "on"; voto: imp
   const k = await import("./roteadorKnn");
   const modo = k.modoKnn();
   if (modo === "off") return null;
-  const { embedVertex, embedPerguntaCompartilhado } = await import("@/lib/rag/embed");
-  const indice = k.indiceSePronto(embedVertex);
+  const { embedRag, embedPerguntaCompartilhado } = await import("@/lib/rag/embed");
+  const indice = k.indiceSePronto(embedRag);
   if (!indice) return null;
   const vetor = await Promise.race([embedPerguntaCompartilhado(text), new Promise<null>((r) => setTimeout(() => r(null), 2500))]);
   if (!vetor) return null;

@@ -12,7 +12,7 @@ vi.mock("@/lib/queue/rag", () => ({ enfileirarIndexacao: vi.fn() }));
 vi.mock("@/lib/scholar/pdf", () => ({ extractPdfStructured: vi.fn() }));
 vi.mock("@/lib/rag/pg", async (orig) => ({ ...(await orig<typeof import("@/lib/rag/pg")>()), ragPg: m.ragPg }));
 vi.mock("@/lib/rag/store", () => ({ listarDocumentos: m.listar, removerPermissao: m.remover, contarBase: vi.fn() }));
-vi.mock("@/lib/rag/embed", () => ({ embedVertex: vi.fn() }));
+vi.mock("@/lib/rag/embed", () => ({ embedRag: vi.fn() }));
 vi.mock("@/lib/rag/busca", () => ({ buscar: m.buscar, K_PADRAO: 8 }));
 
 import { GET, POST, DELETE } from "@/app/api/admin/rag/route";

@@ -12,6 +12,7 @@
  * stopwords/símbolos) simplesmente não contribui no ramo texto (a query não lança).
  */
 import { RAG_EMBED_DIM, type EmbedRag } from "./embed";
+import { colunaVetor } from "./embedEscolha";
 import { transacao, type RagDb } from "./pg";
 import { podeVer, temBase, type EscopoRag } from "./permissao";
 
@@ -96,15 +97,16 @@ export function montarSql(
 
   if (vetor) {
     const v = p(`[${vetor.join(",")}]`);
+    const col = colunaVetor();   // a coluna do embedder ligado (#499): o vetor da pergunta saiu do MESMO modelo
     // O ORDER BY ... LIMIT fica numa subconsulta simples para o planner usar o HNSW (com iterative_scan + filtro).
     // SEM desempate `, id` aqui: o HNSW só serve ORDER BY <distância> puro (com `, id` o planner cai em seq scan + sort,
     // medido com 12 mil trechos). O desempate vem no row_number() de fora; só empate exato na borda do LIMIT é arbitrário.
     ctes.push(`vet AS (
       SELECT id, row_number() OVER (ORDER BY dist, id) AS rk, 1 - dist AS sim
-        FROM (SELECT id, embedding <=> ${v}::vector AS dist
+        FROM (SELECT id, ${col} <=> ${v}::vector AS dist
                 FROM rag_trechos
-               WHERE embedding IS NOT NULL AND ${perm}
-               ORDER BY embedding <=> ${v}::vector
+               WHERE ${col} IS NOT NULL AND ${perm}
+               ORDER BY ${col} <=> ${v}::vector
                LIMIT ${cand}::int) s
     )`);
     uniao.push("SELECT id, rk, sim, false AS txt FROM vet");

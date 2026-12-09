@@ -10,7 +10,7 @@ const med = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return 
 const dormir = (n: number) => new Promise((r) => setTimeout(r, n));
 async function main() {
   const env = await import("@/lib/llm/envelope");
-  const { embedVertex } = await import("@/lib/rag/embed");
+  const { embedRag } = await import("@/lib/rag/embed");
   const { ragPg } = await import("@/lib/rag/pg");
   const c = await import("@/lib/rag/cacheRespostas");
   const k = await import("@/lib/agent/roteadorKnn");
@@ -21,7 +21,7 @@ async function main() {
 
   // 1) embedding da pergunta
   const te: number[] = []; const vets: number[][] = [];
-  for (const q of Q) { const t = performance.now(); vets.push((await embedVertex([q], "pergunta"))[0]!); te.push(ms(t)); await dormir(1200); }
+  for (const q of Q) { const t = performance.now(); vets.push((await embedRag([q], "pergunta"))[0]!); te.push(ms(t)); await dormir(1200); }
   R.embed_ms = { mediana: med(te), todos: te };
 
   // 2) cache: consulta SQL (escopo de teste vazio = o custo de um "não achei")
@@ -30,7 +30,7 @@ async function main() {
   R.cache_sql_ms = { mediana: med(tc), todos: tc };
 
   // 3) kNN: montar índice (1×/processo) + votar
-  let t = performance.now(); const ind = await k.indiceKnn(embedVertex as any); R.knn_indice_ms = ms(t);
+  let t = performance.now(); const ind = await k.indiceKnn(embedRag as any); R.knn_indice_ms = ms(t);
   R.knn = Q.map((q, i) => { const t0 = performance.now(); const v = k.votar(vets[i]!, ind); return { q, intent: v?.intent, c: +(v?.confianca ?? 0).toFixed(2), m: +(v?.margem ?? 0).toFixed(2), decide: k.confiante(v), voto_ms: +(performance.now() - t0).toFixed(2) }; });
 
   // 4) classificação por modelo (o que o kNN substitui), pensar minimal

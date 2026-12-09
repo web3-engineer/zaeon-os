@@ -1,6 +1,7 @@
+import { colunaVetor } from "./embedEscolha";
 import { afterAll, beforeEach, describe, it, expect } from "vitest";
 import {
-  acrescentarPermissao, apagarDocumento, buscarPorHash, contarBase, contarEnviadosPessoais, criarDocumento, gravarTrechos,
+  acrescentarPermissao, apagarDocumento, buscarPorHash, prepararReembed, contarBase, contarEnviadosPessoais, criarDocumento, gravarTrechos,
   listarDocumentos, marcarErro, marcasDosTrechos, _esquecerColunaMarcas, registrarVetores, removerPermissao, trechosDoDocumento, trechosSemVetor,
 } from "./store";
 import { bancoDeTeste } from "./pgTeste";
@@ -24,7 +25,7 @@ const vec = (x: number) => Array.from({ length: 1024 }, () => x);
 type LinhaTrecho = { id: string; ordem: number; turma_ids: string[]; dono_ids: string[]; tem_vetor: boolean };
 async function trechosDe(db: RagDb, documentoId: string): Promise<LinhaTrecho[]> {
   const r = await db.query<LinhaTrecho>(
-    "SELECT id, ordem, turma_ids, dono_ids, embedding IS NOT NULL AS tem_vetor FROM rag_trechos WHERE documento_id = $1 ORDER BY ordem",
+    `SELECT id, ordem, turma_ids, dono_ids, ${colunaVetor()} IS NOT NULL AS tem_vetor FROM rag_trechos WHERE documento_id = $1 ORDER BY ordem`,
     [documentoId],
   );
   return r.rows;
@@ -319,12 +320,42 @@ describe("store — vetores e status", () => {
     expect((await trechosDe(db, doc.id)).every((t) => t.tem_vetor)).toBe(true);
   });
 
+  it.skipIf(!banco)("prepararReembed: volta a 'indexando' quem tem trecho sem vetor; pula área e quem está completo", async () => {
+    const db = banco!.db;
+    const cheio = await docComTrechos(db, "h1", { turmaId: "t1" }, 2);
+    await registrarVetores(db, cheio.id, (await trechosDe(db, cheio.id)).map((t) => ({ trechoId: t.id, embedding: vec(0.1) })));
+    const meio = await docComTrechos(db, "h2", { donoId: "u1" }, 2);
+    await registrarVetores(db, meio.id, [{ trechoId: (await trechosDe(db, meio.id))[0].id, embedding: vec(0.1) }]);
+    await db.query("UPDATE rag_documentos SET status = 'pronto' WHERE id = $1", [meio.id]);   // "pronto" do embedder antigo
+    const area = await docComTrechos(db, "h3", { turmaId: "area:medicina" }, 1);
+
+    expect((await prepararReembed(db, { semPrefixoTurma: "area:", soContar: true })).sort()).toEqual([meio.id]);
+    expect((await buscarPorHash(db, "h2"))?.status).toBe("pronto");   // soContar não muda nada
+
+    expect(await prepararReembed(db, { semPrefixoTurma: "area:" })).toEqual([meio.id]);
+    const m = await buscarPorHash(db, "h2");
+    expect(m?.status).toBe("indexando");
+    expect(m?.comVetor).toBe(1);
+    expect((await buscarPorHash(db, "h1"))?.status).toBe("pronto");
+    expect((await prepararReembed(db, {})).sort()).toEqual([area.id, meio.id].sort());
+  });
+
+  it.skipIf(!banco)("prepararReembed recupera documento em 'erro' (indexacao_falhou): volta a 'indexando' e o worker fecha em 'pronto'", async () => {
+    const db = banco!.db;
+    const doc = await docComTrechos(db, "h1", { turmaId: "t1" }, 2);
+    await marcarErro(db, doc.id, "indexacao_falhou");
+    expect(await prepararReembed(db, {})).toEqual([doc.id]);
+    expect((await buscarPorHash(db, "h1"))?.erro ?? null).toBeNull();
+    await registrarVetores(db, doc.id, (await trechosDe(db, doc.id)).map((t) => ({ trechoId: t.id, embedding: vec(0.2) })));
+    expect((await buscarPorHash(db, "h1"))?.status).toBe("pronto");
+  });
+
   it.skipIf(!banco)("registrarVetores grava o vetor de verdade (pgvector, cosine)", async () => {
     const db = banco!.db;
     const doc = await docComTrechos(db, "h1", { turmaId: "t1" }, 1);
     const [t] = await trechosDe(db, doc.id);
     await registrarVetores(db, doc.id, [{ trechoId: t.id, embedding: vec(0.5) }]);
-    const r = await db.query<{ dist: number }>("SELECT embedding <=> $1::vector AS dist FROM rag_trechos WHERE id = $2", [`[${vec(0.5).join(",")}]`, t.id]);
+    const r = await db.query<{ dist: number }>(`SELECT ${colunaVetor()} <=> $1::vector AS dist FROM rag_trechos WHERE id = $2`, [`[${vec(0.5).join(",")}]`, t.id]);
     expect(Number(r.rows[0].dist)).toBeCloseTo(0, 5);
   });
 

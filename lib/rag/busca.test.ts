@@ -1,3 +1,4 @@
+import { colunaVetor } from "./embedEscolha";
 import { afterAll, beforeEach, describe, it, expect, vi } from "vitest";
 import { buscar, executarSql, montarSql, normalizarK, K_PADRAO, PALAVRAS_DE_PERGUNTA, type BuscaDeps } from "./busca";
 import { bancoDeTeste } from "./pgTeste";
@@ -82,7 +83,7 @@ describe("montarSql · teto POR DOCUMENTO (dívida do portão 3b, Sourcery #672)
 describe("montarSql (puro)", () => {
   it("com vetor: dois ramos, permissão nos dois, RRF, vetor e consulta como parâmetros", () => {
     const { sql, params } = montarSql(e, "limite de função", onehot(0), 8);
-    expect(sql).toContain("embedding IS NOT NULL");
+    expect(sql).toContain(`${colunaVetor()} IS NOT NULL`);
     expect(sql).toContain("<=>");
     expect(sql).toContain("to_tsvector('rag_pt'");
     expect(sql).toContain("1.0 / (60 +");
@@ -147,7 +148,7 @@ describe("validação de k e desempate", () => {
     const { sql } = montarSql(e, "x", onehot(0), 8);
     expect(sql).toMatch(/ORDER BY rnk DESC, id\n/);
     expect(sql).toContain("row_number() OVER (ORDER BY dist, id)");
-    expect(sql).toMatch(/ORDER BY embedding <=> \$\d+::vector\n\s+LIMIT/);
+    expect(sql).toMatch(new RegExp(`ORDER BY ${colunaVetor()} <=> \\$\\d+::vector\\n\\s+LIMIT`));
   });
 });
 

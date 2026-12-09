@@ -15,6 +15,7 @@
  * Fora da VPS não roda: a tailnet não alcança daqui, e é por isso que precisa ser `docker exec`.
  */
 import { AREAS, AREA_GERAL, idArea } from "../lib/rag/areas";
+import { colunaVetor } from "../lib/rag/embedEscolha";
 
 const args = process.argv.slice(2);
 const opt = (k: string, d = "") => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] ?? d : d; };
@@ -35,7 +36,7 @@ async function main() {
     const d = await db.query<{ documentos: string; trechos: string; com_vetor: string }>(
       `SELECT count(DISTINCT d.id) AS documentos,
               count(t.id)         AS trechos,
-              count(t.id) FILTER (WHERE t.embedding IS NOT NULL) AS com_vetor
+              count(t.id) FILTER (WHERE t.${colunaVetor()} IS NOT NULL) AS com_vetor
          FROM rag_documentos d
          LEFT JOIN rag_trechos t ON t.documento_id = d.id
         WHERE $1 = ANY(d.turma_ids) AND d.status <> 'erro'`,

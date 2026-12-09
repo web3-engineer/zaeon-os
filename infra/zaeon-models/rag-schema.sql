@@ -66,7 +66,13 @@ CREATE TABLE IF NOT EXISTS rag_trechos (
 -- A skill de trechos (lib/trechos) diz a página EXATA da citação, não a faixa do trecho (nov/2026). Idempotente.
 ALTER TABLE rag_trechos ADD COLUMN IF NOT EXISTS marcas_pagina jsonb;
 
+-- O NOSSO EMBEDDER (#499, dez/2026): Qwen3-Embedding-0.6B na Contabo, também 1024 dim, numa coluna PRÓPRIA. Os vetores
+-- do Vertex ficam em `embedding`, intactos; `RAG_EMBED=local` faz a busca e a indexação usarem esta (lib/rag/embedEscolha).
+-- NULL = ainda não re-embedado com o nosso (buscável só por palavra-chave enquanto isso). Idempotente.
+ALTER TABLE rag_trechos ADD COLUMN IF NOT EXISTS embedding_local vector(1024);
+
 CREATE INDEX IF NOT EXISTS rag_trechos_embedding_hnsw ON rag_trechos USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX IF NOT EXISTS rag_trechos_embedding_local_hnsw ON rag_trechos USING hnsw (embedding_local vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS rag_trechos_tsv_gin        ON rag_trechos USING gin (tsv);
 CREATE INDEX IF NOT EXISTS rag_trechos_turma_ids_gin  ON rag_trechos USING gin (turma_ids);
 CREATE INDEX IF NOT EXISTS rag_trechos_dono_ids_gin   ON rag_trechos USING gin (dono_ids);

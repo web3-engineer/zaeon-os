@@ -1,3 +1,4 @@
+import { colunaVetor } from "@/lib/rag/embedEscolha";
 import { afterAll, beforeEach, describe, it, expect, vi } from "vitest";
 import { bancoDeTeste } from "@/lib/rag/pgTeste";
 import type { RagDb } from "@/lib/rag/pg";
@@ -15,7 +16,7 @@ const USER = "64b000000000000000000001";
 /** Quantos trechos do banco já têm vetor / quantos existem. */
 async function contagem(db: RagDb) {
   const r = await db.query<{ total: number; com_vetor: number }>(
-    "SELECT count(*)::int AS total, count(embedding)::int AS com_vetor FROM rag_trechos",
+    `SELECT count(*)::int AS total, count(${colunaVetor()})::int AS com_vetor FROM rag_trechos`,
   );
   return r.rows[0];
 }
@@ -94,7 +95,7 @@ describe("filaRagLigada", () => {
 });
 
 describe("enfileirarNaFila", () => {
-  const OPTS = { jobId: "rag_d1", attempts: 5, backoff: { type: "exponential", delay: 30_000 } };
+  const OPTS = { jobId: "rag_d1" + (process.env.RAG_EMBED === "local" ? "_local" : ""), attempts: 5, backoff: { type: "exponential", delay: 30_000 } };
   const fila = (estado: string | null) => {
     const remove = vi.fn(async () => undefined);
     const add = vi.fn(async () => undefined);
@@ -161,6 +162,7 @@ describe("ritmo da indexação (cota de embedding compartilhada com o chat)", ()
   it("429 do embed é cota; outros erros não", async () => {
     const { ehCotaEmbed } = await import("./rag");
     expect(ehCotaEmbed(new Error("embed_http_429: {quota}"))).toBe(true);
+    expect(ehCotaEmbed(new Error("embed_local_http_429: ocupado"))).toBe(true);   // o nosso (#499) também pausa a fila
     expect(ehCotaEmbed(new Error("embed_http_500"))).toBe(false);
     expect(ehCotaEmbed(new Error("embed_http_4290"))).toBe(false);
   });

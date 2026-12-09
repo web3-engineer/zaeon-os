@@ -8,6 +8,7 @@
  * `rag_trechos.documento_id` tem `ON DELETE CASCADE`: apagar o documento leva os trechos junto.
  */
 import { transacao, type RagDb } from "./pg";
+import { colunaVetor } from "./embedEscolha";
 import type { TrechoCortado } from "./corte";
 import { podeVer, type EscopoRag } from "./permissao";
 import type { TrechoAchado } from "./busca";
@@ -250,20 +251,21 @@ function literalVetor(v: number[]): string {
 /** Grava os vetores, recalcula `com_vetor` e, quando todos os trechos têm vetor, vira "pronto". */
 export async function registrarVetores(db: RagDb, documentoId: string, itens: { trechoId: string; embedding: number[] }[]): Promise<void> {
   const literais = itens.map((it) => literalVetor(it.embedding));
+  const col = colunaVetor();   // #499: os nossos vetores vão pra `embedding_local`, os do Vertex ficam onde estão
   await transacao(db, async (tx) => {
     // Documento travado PRIMEIRO (mesma ordem das permissões ⇒ sem deadlock) e checa existência. Com a trava, o
     // count abaixo roda DEPOIS de qualquer registrarVetores concorrente ter commitado (sem com_vetor velho).
     await travar(tx, documentoId);
     if (itens.length > 0) {
       await tx.query(
-        `UPDATE rag_trechos t SET embedding = v.e::vector
+        `UPDATE rag_trechos t SET ${col} = v.e::vector
            FROM unnest($1::uuid[], $2::text[]) AS v(id, e)
           WHERE t.id = v.id AND t.documento_id = $3`,
         [itens.map((it) => it.trechoId), literais, documentoId],
       );
     }
     await tx.query(
-      `WITH c AS (SELECT count(*)::int AS n FROM rag_trechos WHERE documento_id = $1 AND embedding IS NOT NULL)
+      `WITH c AS (SELECT count(*)::int AS n FROM rag_trechos WHERE documento_id = $1 AND ${col} IS NOT NULL)
        UPDATE rag_documentos d
           SET com_vetor = c.n,
               status = CASE WHEN d.status = 'indexando' AND d.total_trechos > 0 AND c.n = d.total_trechos THEN 'pronto' ELSE d.status END,
@@ -274,9 +276,38 @@ export async function registrarVetores(db: RagDb, documentoId: string, itens: { 
   });
 }
 
+/**
+ * RE-EMBEDAR (#499): todo documento com trecho SEM vetor na coluna do embedder ligado volta a "indexando" (com
+ * `com_vetor` recontado nessa coluna) e sai na lista pra ir pra fila. `registrarVetores` devolve o "pronto" quando a
+ * coluna enche. `semPrefixoTurma` (ex.: "area:") deixa de fora as bases por área; `limite` faz em parcelas.
+ */
+export async function prepararReembed(
+  db: RagDb,
+  o: { semPrefixoTurma?: string; limite?: number; soContar?: boolean } = {},
+): Promise<string[]> {
+  const col = colunaVetor();
+  const filtro = `d.total_trechos > 0
+       AND EXISTS (SELECT 1 FROM rag_trechos t WHERE t.documento_id = d.id AND t.${col} IS NULL)
+       AND ($1::text IS NULL OR NOT EXISTS (SELECT 1 FROM unnest(d.turma_ids) x WHERE x LIKE $1 || '%'))`;
+  const lim = Number.isFinite(o.limite) && (o.limite as number) > 0 ? Math.floor(o.limite as number) : null;
+  if (o.soContar) {
+    const r = await db.query<{ id: string }>(`SELECT d.id FROM rag_documentos d WHERE ${filtro} ORDER BY d.created_at LIMIT $2`, [o.semPrefixoTurma ?? null, lim]);
+    return r.rows.map((x) => String(x.id));
+  }
+  const r = await db.query<{ id: string }>(
+    `UPDATE rag_documentos d
+        SET status = 'indexando', erro = NULL, updated_at = now(),
+            com_vetor = (SELECT count(*)::int FROM rag_trechos t WHERE t.documento_id = d.id AND t.${col} IS NOT NULL)
+      WHERE d.id IN (SELECT d.id FROM rag_documentos d WHERE ${filtro} ORDER BY d.created_at LIMIT $2)
+      RETURNING d.id`,
+    [o.semPrefixoTurma ?? null, lim],
+  );
+  return r.rows.map((x) => String(x.id));
+}
+
 export async function trechosSemVetor(db: RagDb, documentoId: string, limite: number): Promise<{ id: string; texto: string }[]> {
   const r = await db.query<{ id: string; texto: string }>(
-    "SELECT id, texto FROM rag_trechos WHERE documento_id = $1 AND embedding IS NULL ORDER BY ordem ASC LIMIT $2",
+    `SELECT id, texto FROM rag_trechos WHERE documento_id = $1 AND ${colunaVetor()} IS NULL ORDER BY ordem ASC LIMIT $2`,
     [documentoId, limite],
   );
   return r.rows.map((x) => ({ id: String(x.id), texto: x.texto }));

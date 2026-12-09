@@ -16,11 +16,18 @@
 import { ehMensagemDeErro } from "@/lib/agent/errors";
 import type { RagDb } from "./pg";
 import { ehBancoIndisponivel } from "./pg";
+import { embedLocalLigado } from "./embedEscolha";
 
 /** Subir quando o harness mudar o jeito de responder (prompts, campos): as entradas antigas deixam de valer. */
 // 2 (#764): as respostas guardadas antes do #756/#764 (pedido de imagem que virou explicação, gráfico sem o campo
 // `grafico`) deixam de ser servidas
 export const CACHE_VERSAO = 2;
+/**
+ * A versão GRAVADA leva o embedder (#499): o vetor guardado e o da pergunta têm de sair do MESMO modelo. Com o nosso
+ * ligado, as entradas feitas com o Vertex simplesmente não casam (ficam lá, expiram sozinhas em 30 dias).
+ */
+// SEMPRE do process.env (não do `env` de teste das flags): é o MESMO estado que escolhe o embedder do vetor (lib/rag/embed)
+export const versaoDoCache = (): number => CACHE_VERSAO + (embedLocalLigado(process.env) ? 1000 : 0);
 export const LIMIAR_PADRAO = 0.9;
 const PRAZO_CONSULTA_MS = 1500;
 const DISJUNTOR_MS = 60_000;
@@ -98,7 +105,7 @@ export async function consultarCache(db: RagDb, o: { pergunta: string; vetor: nu
           AND ${soAprovadas ? "aprovada" : "(votos_neg = 0 OR (aprovada AND votos_pos > votos_neg))"}
         ORDER BY embedding <=> $1::vector
         LIMIT 3`,
-      [vetorSql(o.vetor), o.escopo, CACHE_VERSAO]), PRAZO_CONSULTA_MS);
+      [vetorSql(o.vetor), o.escopo, versaoDoCache()]), PRAZO_CONSULTA_MS);
     const chaves = chavesDaPergunta(o.pergunta).join(" "), lim = limiar(env);
     const r = rows.find((x) => Number(x.similaridade) >= lim && (x.chaves ?? []).join(" ") === chaves);
     if (!r?.resposta?.answer) return null;
@@ -121,7 +128,7 @@ export async function guardarNoCache(db: RagDb, o: { pergunta: string; vetor: nu
        SET resposta = EXCLUDED.resposta, embedding = EXCLUDED.embedding, chaves = EXCLUDED.chaves, modelo = EXCLUDED.modelo,
            expira_em = now() + interval '30 days'
        WHERE aura_cache_respostas.votos_neg = 0`,
-    [o.escopo, CACHE_VERSAO, o.pergunta.slice(0, MAX_CARACTERES), normalizarPergunta(o.pergunta), chavesDaPergunta(o.pergunta), vetorSql(o.vetor),
+    [o.escopo, versaoDoCache(), o.pergunta.slice(0, MAX_CARACTERES), normalizarPergunta(o.pergunta), chavesDaPergunta(o.pergunta), vetorSql(o.vetor),
       JSON.stringify({ answer: o.answer, intent: o.intent, kind: o.kind }), o.modelo ?? null]);
 }
 
