@@ -2237,7 +2237,7 @@ model EstudoRevisaoUso {
 model EstudoGeracaoUso {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId
-  estudoId  String   @db.ObjectId
+  estudoId  String?  @db.ObjectId // vazio enquanto o modelo gera (a reserva); a geração falhou = a linha some
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
