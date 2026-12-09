@@ -1,0 +1,23 @@
+"use client";
+/**
+ * useEstiloMapa — o estilo de desenho do mapa que ESTA pessoa escolheu, guardado no aparelho (localStorage), como os
+ * painéis da sala (#943). Lê depois de montar (o servidor não tem localStorage: sem diferença na hidratação).
+ */
+import { useCallback, useEffect, useState } from "react";
+import { ehEstilo, type EstiloMapa } from "./estilos";
+
+export const chaveEstilo = (userId: string | null): string => (userId ? `zaeon.mapa.estilo:${userId}` : "zaeon.mapa.estilo");
+
+export function useEstiloMapa(userId: string | null): [EstiloMapa, (e: EstiloMapa) => void] {
+  const [estilo, setEstilo] = useState<EstiloMapa>("circuito");
+  useEffect(() => {
+    let v: string | null = null;
+    try { v = localStorage.getItem(chaveEstilo(userId)); } catch { /* sem armazenamento: fica o padrão */ }
+    setEstilo(ehEstilo(v) ? v : "circuito");
+  }, [userId]);
+  const escolher = useCallback((e: EstiloMapa) => {
+    setEstilo(e);
+    try { localStorage.setItem(chaveEstilo(userId), e); } catch { /* sem armazenamento: vale só agora */ }
+  }, [userId]);
+  return [estilo, escolher];
+}
