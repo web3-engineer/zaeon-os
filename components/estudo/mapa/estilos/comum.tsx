@@ -7,7 +7,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { MapaEstudo, NoArvore } from "@/lib/estudo/mapa/tipos";
 import { C, MONO } from "../../estilo";
 
-export type EstiloMapa = "circuito" | "bolhas" | "aneis" | "grafo" | "torres" | "linha" | "constelacao";
+export type EstiloMapa = "engrenagens" | "circuito" | "bolhas" | "aneis" | "grafo" | "torres" | "linha" | "constelacao";
 
 export type PropsEstilo = {
   mapa: MapaEstudo;

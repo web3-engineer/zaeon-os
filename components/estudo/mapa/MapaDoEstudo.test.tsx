@@ -13,7 +13,7 @@ describe("MapaDoEstudo", () => {
   it("painel de visão troca o desenho", async () => {
     const { getByRole, getAllByRole, container } = render(<MapaDoEstudo mapa={codigo} userId="u1" />);
     expect(getByRole("radiogroup", { name: "Estilo do mapa" })).toBeTruthy();
-    await waitFor(() => expect(container.querySelector('svg[data-estilo="circuito"]')).not.toBeNull());
+    await waitFor(() => expect(container.querySelector('svg[data-estilo="engrenagens"]')).not.toBeNull());
     fireEvent.click(getAllByRole("radio").find((r) => r.getAttribute("aria-label") === "Anéis")!);
     expect(container.querySelector('svg[data-estilo="aneis"]')).not.toBeNull();
   });

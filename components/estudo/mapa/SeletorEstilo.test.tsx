@@ -12,19 +12,19 @@ describe("SeletorEstilo", () => {
     const { getByRole, getAllByRole } = render(<SeletorEstilo valor="aneis" onChange={() => undefined} />);
     expect(getByRole("radiogroup").getAttribute("aria-label")).toBe("Estilo do mapa");
     const r = getAllByRole("radio");
-    expect(r.map((x) => x.getAttribute("aria-label"))).toEqual(["Circuito", "Bolhas", "Anéis", "Grafo vivo", "Torres isométricas", "Linha do tempo", "Constelação"]);
-    expect(r.map((x) => x.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false", "false", "false", "false"]);
-    expect(r.map((x) => x.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1]);
+    expect(r.map((x) => x.getAttribute("aria-label"))).toEqual(["Engrenagens", "Circuito", "Bolhas", "Anéis", "Grafo vivo", "Torres isométricas", "Linha do tempo", "Constelação"]);
+    expect(r.map((x) => x.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "true", "false", "false", "false", "false"]);
+    expect(r.map((x) => x.tabIndex)).toEqual([-1, -1, -1, 0, -1, -1, -1, -1]);
   });
   it("clique escolhe; setas andam e dão a volta", () => {
     const onChange = vi.fn();
     const { getAllByRole, rerender } = render(<SeletorEstilo valor="circuito" onChange={onChange} />);
-    fireEvent.click(getAllByRole("radio")[2]);
+    fireEvent.click(getAllByRole("radio")[3]);
     expect(onChange).toHaveBeenLastCalledWith("aneis");
     rerender(<SeletorEstilo valor="constelacao" onChange={onChange} />);
-    fireEvent.keyDown(getAllByRole("radio")[6], { key: "ArrowRight" });
-    expect(onChange).toHaveBeenLastCalledWith("circuito");
-    rerender(<SeletorEstilo valor="circuito" onChange={onChange} />);
+    fireEvent.keyDown(getAllByRole("radio")[7], { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith("engrenagens");
+    rerender(<SeletorEstilo valor="engrenagens" onChange={onChange} />);
     fireEvent.keyDown(getAllByRole("radio")[0], { key: "ArrowLeft" });
     expect(onChange).toHaveBeenLastCalledWith("constelacao");
   });
@@ -33,19 +33,19 @@ describe("SeletorEstilo", () => {
 describe("useEstiloMapa", () => {
   it("guarda por pessoa e lê de volta", async () => {
     const a = renderHook(() => useEstiloMapa("u1"));
-    expect(a.result.current[0]).toBe("circuito");
+    expect(a.result.current[0]).toBe("engrenagens");
     act(() => a.result.current[1]("grafo"));
     expect(localStorage.getItem(chaveEstilo("u1"))).toBe("grafo");
     const b = renderHook(() => useEstiloMapa("u1"));
     await waitFor(() => expect(b.result.current[0]).toBe("grafo"));
     const c = renderHook(() => useEstiloMapa("u2"));
-    await waitFor(() => expect(c.result.current[0]).toBe("circuito"));
+    await waitFor(() => expect(c.result.current[0]).toBe("engrenagens"));
   });
   it("lixo no armazenamento vira o padrão; sem pessoa usa a chave geral", async () => {
     expect(chaveEstilo(null)).toBe("zaeon.mapa.estilo");
     expect(chaveEstilo("u1")).toBe("zaeon.mapa.estilo:u1");
     localStorage.setItem("zaeon.mapa.estilo", "xyz");
     const h = renderHook(() => useEstiloMapa(null));
-    await waitFor(() => expect(h.result.current[0]).toBe("circuito"));
+    await waitFor(() => expect(h.result.current[0]).toBe("engrenagens"));
   });
 });
