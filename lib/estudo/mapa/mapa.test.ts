@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cortar, estadoAgregado, folhas, ID_RAIZ, mapaDaArvore, montarArvore, profundidade } from "./mapa";
+import { cortar, estadoAgregado, folhas, ID_RAIZ, mapaComPartes, mapaDaArvore, montarArvore, profundidade } from "./mapa";
 import type { MapaEstudo } from "./tipos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 
@@ -79,5 +79,34 @@ describe("cortar", () => {
   it("corta com reticências", () => {
     expect(cortar("abcdef", 4)).toBe("abc…");
     expect(cortar("abc", 4)).toBe("abc");
+  });
+});
+
+describe("mapaComPartes (fatia 2)", () => {
+  const arvore = ["Fundamento", "Prova de conceito", "Produto", "Final"].map((t, i) => ({
+    id: `m${i}`, tipo: "modulo" as const, titulo: t, filhos: [{ id: `l${i}`, tipo: "licao" as const, titulo: `L${i}`, filhos: [] }],
+  }));
+  const gerado = {
+    partes: [
+      { nome: "app/", tipo: "pasta", fase: 2 as const, filhos: [{ nome: "x.ts", tipo: "arquivo" }, { nome: "x.ts", tipo: "arquivo" }] },
+      { nome: "app/", tipo: "pasta", fase: 1 as const, filhos: [] },
+    ],
+    tarefas: [],
+  };
+  it("parte da fase 2 fica sob o 3º módulo; ids únicos mesmo com nomes repetidos", () => {
+    const m = mapaComPartes(mapaDaArvore({ titulo: "T", arvore }, [], {}), arvore, gerado);
+    expect(m.nos.find((n) => n.id === "parte-0")).toMatchObject({ pai: "m2", nome: "app/", tipo: "pasta", estado: "falta" });
+    expect(m.nos.find((n) => n.id === "parte-1")!.pai).toBe("m1");
+    expect(m.nos.filter((n) => n.pai === "parte-0").map((n) => n.id)).toEqual(["parte-0-0", "parte-0-1"]);
+    expect(new Set(m.nos.map((n) => n.id)).size).toBe(m.nos.length);
+  });
+  it("fase com uma lição agora e partes falta continua agora", () => {
+    const m = mapaComPartes(mapaDaArvore({ titulo: "T", arvore }, ["l0"], {}), arvore, gerado);
+    expect(m.nos.find((n) => n.id === "m1")!.estado).toBe("agora");
+  });
+  it("fase sem módulo correspondente: a parte vai pra raiz", () => {
+    const curta = arvore.slice(0, 2);
+    const m = mapaComPartes(mapaDaArvore({ titulo: "T", arvore: curta }, [], {}), curta, gerado);
+    expect(m.nos.find((n) => n.id === "parte-0")!.pai).toBe(ID_RAIZ);
   });
 });

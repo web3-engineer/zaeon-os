@@ -60,6 +60,13 @@ export const CSS = `
 /* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
 .z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }
 .z-pausado .z-mapa-pulsa, .z-pausado .z-mapa-corre { animation-play-state: paused; }
+/* fatia 2: a lição que a IA ainda está escrevendo fica apagada e a peça dela gira devagar (o texto não gira) */
+@keyframes z-gerando { to { transform: rotate(360deg); } }
+.z-gerando { opacity: .45; }
+@media (prefers-reduced-motion: no-preference) {
+  .z-gerando > :not(title):not(text) { transform-box: fill-box; transform-origin: center; animation: z-gerando 6s linear infinite; }
+}
+.z-pausado .z-gerando > * { animation-play-state: paused; }
 /* os painéis da sala mudam de largura com uma transição curta (parada enquanto arrasta e com reduced-motion) */
 .z-painel { transition: width .18s ease; }
 .z-painel.z-arrastando { transition: none; }

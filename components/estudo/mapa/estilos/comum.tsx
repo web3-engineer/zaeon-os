@@ -44,7 +44,7 @@ export function No({ no, p, children }: { no: NoArvore; p: PropsEstilo; children
   };
   return (
     <g data-no={no.id} tabIndex={0} role="button" aria-label={no.nome} onClick={() => p.onNo?.(no.id)} onKeyDown={tecla}
-      className="z-mapa-no" style={{ cursor: p.onNo ? "pointer" : "default", outline: "none" }}>
+      className={no.gerando ? "z-mapa-no z-gerando" : "z-mapa-no"} style={{ cursor: p.onNo ? "pointer" : "default", outline: "none" }}>
       <title>{no.nome}</title>
       {children}
     </g>

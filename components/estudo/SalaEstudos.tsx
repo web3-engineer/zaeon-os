@@ -105,6 +105,9 @@ export default function SalaEstudos() {
     setAtualizando(false);
   }, []);
 
+  // fatia 2: o estudo do grupo (gerado) abre no "Mapa vivo"; os outros ficam em "Arquivos"
+  const abrirNoMapa = useCallback(() => setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)), []);
+
   const abrir = useCallback((id: string) => {
     setAberto({ tipo: "estudo", id });
     setVista("arquivos"); setDoc(null); setConversa(null); setAviso(null);
@@ -236,6 +239,7 @@ export default function SalaEstudos() {
         <SalaEstudo
           estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
           onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas}
+          onColetivo={abrirNoMapa}
         />
       </div>
     </div>

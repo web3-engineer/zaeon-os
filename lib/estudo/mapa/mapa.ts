@@ -86,3 +86,27 @@ export function mapaDaArvore(e: { titulo: string; arvore: NoEstudo[] }, feitas: 
   nos[0].estado = estadoAgregado(raizEstados);
   return { titulo: e.titulo, nos, relacoes: [] };
 }
+
+/** o que o gerador traçou do projeto (lib/estudo/gerador/criar: MapaGerado) — só o pedaço que o mapa usa */
+export type PartesDoMapa = { partes: { nome: string; tipo: string; fase: number; filhos: { nome: string; tipo: string }[] }[] };
+
+/**
+ * fatia 2: pendura as PARTES do projeto (pastas e arquivos, peças, estruturas…) sob a fase delas — fase 1/2/3 = o
+ * 2º/3º/4º módulo da árvore (sem esse módulo, a raiz). Tudo nasce "falta"; as fases que ganharam partes e a raiz
+ * recalculam o estado. Ids `parte-<i>` / `parte-<i>-<j>` (o "-" não sai do novoIdNo, então nunca colide).
+ */
+export function mapaComPartes(base: MapaEstudo, arvore: NoEstudo[], gerado: PartesDoMapa): MapaEstudo {
+  const nos = base.nos.map((n) => ({ ...n }));
+  const tocadas = new Set<string>();
+  (Array.isArray(gerado?.partes) ? gerado.partes : []).forEach((p, i) => {
+    const pai = arvore[p.fase]?.tipo === "modulo" ? arvore[p.fase].id : ID_RAIZ;
+    tocadas.add(pai);
+    nos.push({ id: `parte-${i}`, pai, nome: p.nome, tipo: p.tipo, estado: "falta", peso: 1 });
+    (Array.isArray(p.filhos) ? p.filhos : []).forEach((f, j) => nos.push({ id: `parte-${i}-${j}`, pai: `parte-${i}`, nome: f.nome, tipo: f.tipo, estado: "falta", peso: 1 }));
+  });
+  const filhosDe = (id: string) => nos.filter((n) => n.pai === id).map((n) => n.estado);
+  for (const n of nos) if (n.id !== ID_RAIZ && tocadas.has(n.id)) n.estado = estadoAgregado(filhosDe(n.id));
+  const raiz = nos.find((n) => n.id === ID_RAIZ);
+  if (raiz) raiz.estado = estadoAgregado(filhosDe(ID_RAIZ));
+  return { ...base, nos };
+}

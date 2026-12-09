@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { mapaDaArvore } from "@/lib/estudo/mapa/mapa";
+import { mapaComPartes, mapaDaArvore, type PartesDoMapa } from "@/lib/estudo/mapa/mapa";
 import type { EstadoNo, MapaEstudo } from "@/lib/estudo/mapa/tipos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { C, CSS, LETRA } from "../estilo";
@@ -71,7 +71,7 @@ export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = c
   );
 }
 
-type Resposta = { eu?: string; feitas?: string[]; estudo?: { titulo: string; arvore: NoEstudo[] }; arquivos?: { noId: string; autorId?: string; autorNome?: string; criadoEm?: number | string }[] };
+type Resposta = { eu?: string; feitas?: string[]; estudo?: { titulo: string; arvore: NoEstudo[]; mapa?: PartesDoMapa; geracao?: { estado?: string } }; arquivos?: { noId: string; autorId?: string; autorNome?: string; criadoEm?: number | string }[] };
 
 /** quanto o pedido pode demorar antes de virar "Tentar de novo" */
 export const PRAZO_MAPA_MS = 15_000;
@@ -121,7 +121,14 @@ export function MapaDoEstudoAberto({ estudoId }: { estudoId: string }) {
   const montado = useMemo(() => {
     if (!r?.estudo) return null;
     const { porNo, nomes } = autoresDe(Array.isArray(r.arquivos) ? r.arquivos : []);
-    return { mapa: mapaDaArvore(r.estudo, Array.isArray(r.feitas) ? r.feitas : [], porNo), nomes, eu: r.eu ?? null };
+    const base = mapaDaArvore(r.estudo, Array.isArray(r.feitas) ? r.feitas : [], porNo);
+    // fatia 2 (estudo gerado): as partes do projeto sob as fases e, enquanto a IA escreve, as lições ainda vazias girando
+    const comPartes = r.estudo.mapa && Array.isArray(r.estudo.mapa.partes) ? mapaComPartes(base, r.estudo.arvore, r.estudo.mapa) : base;
+    const comConteudo = new Set((Array.isArray(r.arquivos) ? r.arquivos : []).map((a) => a?.noId));
+    const mapa = r.estudo.geracao?.estado === "gerando"
+      ? { ...comPartes, nos: comPartes.nos.map((n) => (n.tipo === "licao" && !comConteudo.has(n.id) ? { ...n, gerando: true } : n)) }
+      : comPartes;
+    return { mapa, nomes, eu: r.eu ?? null };
   }, [r]);
   if (erro && !montado) {
     return (

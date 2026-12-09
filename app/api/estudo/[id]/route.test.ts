@@ -32,6 +32,15 @@ describe("/api/estudo/[id]", () => {
     // "eu" = o id da sessão: a sala mostra o nome do autor só nos arquivos dos OUTROS
     expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1", feitas: [] });
   });
+  it("GET: estudo gerado leva coletivo/dominio/geracao/mapa; estudo antigo sem as chaves (nem null)", async () => {
+    const geracao = { estado: "gerando", total: 1, feitas: 0, falhas: 0, ordem: [], objetivos: {} };
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [], coletivo: true, dominio: "saude", geracao, mapa: { partes: [], tarefas: [] } }, arquivos: [], papel: "leitor" }));
+    const d = await (await GET(req("GET"), ctx)).json();
+    expect(d.estudo).toMatchObject({ coletivo: true, dominio: "saude", geracao, mapa: { partes: [], tarefas: [] } });
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [], coletivo: null, dominio: null, geracao: null, mapa: null }, arquivos: [], papel: "leitor" }));
+    const v = await (await GET(req("GET"), ctx)).json();
+    for (const k of ["coletivo", "dominio", "geracao", "mapa"]) expect(k in v.estudo).toBe(false);
+  });
   it("GET: feitas = as lições que EU fiz neste estudo e que ainda existem (#926)", async () => {
     const arvore = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];
     m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore }, arquivos: [], papel: "leitor" }));

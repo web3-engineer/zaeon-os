@@ -62,10 +62,11 @@ export function quizEmMarkdown(q: ConteudoLicao["quiz"]): string {
 }
 
 /** soma 1 em geracao.<campo> (atômico) e, se todas as lições acabaram, fecha o estado em "pronto" */
-async function somar(db: LicaoDb, estudoId: string, campo: "feitas" | "falhas"): Promise<Geracao | null> {
+async function somar(db: LicaoDb, estudoId: string, campo: "feitas" | "falhas", noId?: string): Promise<Geracao | null> {
   const r = (await db.$runCommandRaw({
     findAndModify: "estudos", query: { _id: { $oid: estudoId } },
-    update: { $inc: { [`geracao.${campo}`]: 1 } }, new: true, fields: { geracao: 1 },
+    // a falha guarda QUAL lição falhou (a sala mostra "Não deu para gerar esta lição.")
+    update: { $inc: { [`geracao.${campo}`]: 1 }, ...(campo === "falhas" && noId ? { $addToSet: { "geracao.falharam": noId } } : {}) }, new: true, fields: { geracao: 1 },
   })) as { value?: { geracao?: Geracao } | null } | null;
   const g = r?.value?.geracao ?? null;
   if (g && g.feitas + g.falhas >= g.total && g.estado === "gerando") {
@@ -86,7 +87,7 @@ const placar = (g: Geracao) => ({ estado: g.estado, total: g.total, feitas: g.fe
 /** a lição falhou de vez (tentativas esgotadas): conta a falha, pra o estudo não ficar "gerando" pra sempre */
 export async function contarFalha(db: LicaoDb, estudoId: string, noId: string, avisar?: Avisar): Promise<void> {
   try {
-    const g = await somar(db, estudoId, "falhas");
+    const g = await somar(db, estudoId, "falhas", noId);
     if (g) await (avisar ?? (await avisarPadrao(estudoId)))("geracao", placar(g));
   } catch (e) { console.warn("[estudo-gerar] não contei a falha:", estudoId, noId, (e as Error)?.message); }
 }

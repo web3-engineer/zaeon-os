@@ -82,3 +82,17 @@ describe("MapaDoEstudoAberto", () => {
     expect(await findByRole("heading", { name: "Depois" })).toBeTruthy();
   });
 });
+
+describe("MapaDoEstudoAberto com o estudo gerado (fatia 2)", () => {
+  it("resposta com mapa desenha as partes do projeto; lição vazia em geração gira", async () => {
+    const arvore = ["Fundamento", "Prova de conceito"].map((t, i) => ({ id: `m${i}`, tipo: "modulo", titulo: t, filhos: [{ id: `l${i}`, tipo: "licao", titulo: `L${i}`, filhos: [] }] }));
+    const corpo = { eu: "u1", feitas: [], arquivos: [{ noId: "l0", autorId: "u1", criadoEm: 1 }],
+      estudo: { titulo: "API", arvore, coletivo: true, geracao: { estado: "gerando", total: 2, feitas: 1, falhas: 0, ordem: ["l0", "l1"], objetivos: {} },
+        mapa: { partes: [{ nome: "app/", tipo: "pasta", fase: 1, filhos: [] }], tarefas: [] } } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(corpo), { status: 200 })));
+    const { container } = render(<MapaDoEstudoAberto estudoId="e1" />);
+    await waitFor(() => expect(container.querySelector('[data-no="parte-0"]')).not.toBeNull());
+    expect(container.querySelector('[data-no="l1"]')!.closest(".z-gerando")).not.toBeNull();
+    expect(container.querySelector('[data-no="l0"]')!.closest(".z-gerando")).toBeNull();
+  });
+});

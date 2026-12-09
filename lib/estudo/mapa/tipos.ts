@@ -19,6 +19,8 @@ export type NoMapa = {
   autorId?: string;
   /** o tamanho relativo da folha (bolhas, anéis); ≤ 0 conta 1 */
   peso: number;
+  /** fatia 2: a IA ainda está escrevendo esta lição (o desenho a mostra apagada e girando) */
+  gerando?: boolean;
 };
 
 export type RelacaoMapa = { de: string; para: string; rotulo?: string };

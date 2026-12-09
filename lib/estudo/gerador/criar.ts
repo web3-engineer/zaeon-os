@@ -18,6 +18,8 @@ export type Geracao = {
   ordem: string[];
   /** o objetivo de 1 linha de cada lição (o contexto da fila) */
   objetivos: Record<string, string>;
+  /** as lições que esgotaram as tentativas (contarFalha) */
+  falharam?: string[];
 };
 export type MapaGerado = { partes: ParteGerada[]; tarefas: TarefaGerada[] };
 

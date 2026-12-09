@@ -56,6 +56,7 @@ function fake(dominio = "saude") {
     $runCommandRaw: async (cmd: any) => {
       if (cmd.findAndModify) {
         for (const [k, v] of Object.entries(cmd.update.$inc)) (estudo.geracao as any)[k.split(".")[1]] += v as number;
+        for (const [k, v] of Object.entries(cmd.update.$addToSet ?? {})) { const c = k.split(".")[1]; const l = ((estudo.geracao as any)[c] ??= []); if (!l.includes(v)) l.push(v); }
         return { value: { geracao: { ...estudo.geracao } } };
       }
       if (cmd.update) { Object.assign(estudo.geracao, { estado: cmd.updates[0].u.$set["geracao.estado"] }); return { n: 1 }; }
@@ -112,5 +113,6 @@ describe("contarFalha", () => {
     await gerarLicao({ db, gen: (async () => bom()) as unknown as GenJson }, "e1", "l1");
     await contarFalha(db, "e1", "l2");
     expect(estudo.geracao).toMatchObject({ feitas: 1, falhas: 1, estado: "pronto" });
+    expect(estudo.geracao.falharam).toEqual(["l2"]);
   });
 });

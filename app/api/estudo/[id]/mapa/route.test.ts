@@ -32,4 +32,13 @@ describe("GET /api/estudo/[id]/mapa", () => {
     expect(m.lerDadosDoMapa).toHaveBeenCalledWith(expect.anything(), "e1", "u1");
     expect(d).toEqual({ estudo: { titulo: "T", arvore }, arquivos: [{ noId: "l1", autorId: "u2", autorNome: "Ana", criadoEm: 5 }], eu: "u1", feitas: ["l1"] });
   });
+  it("estudo gerado: devolve coletivo, dominio, geracao e mapa; estudo antigo não tem as chaves", async () => {
+    const geracao = { estado: "gerando", total: 1, feitas: 0, falhas: 0, ordem: ["l1"], objetivos: {} };
+    const mapa = { partes: [], tarefas: [] };
+    m.lerDadosDoMapa = vi.fn(async () => ({ estudo: { id: "e1", titulo: "T", arvore: [], coletivo: true, dominio: "codigo", geracao, mapa }, arquivos: [], papel: "dono" }));
+    const d = await (await GET(req(), ctx)).json();
+    expect(d.estudo).toEqual({ titulo: "T", arvore: [], coletivo: true, dominio: "codigo", geracao, mapa });
+    m.lerDadosDoMapa = vi.fn(async () => ({ estudo: { id: "e1", titulo: "T", arvore: [], coletivo: null, dominio: null, geracao: null, mapa: null }, arquivos: [], papel: "dono" }));
+    expect(Object.keys((await (await GET(req(), ctx)).json()).estudo)).toEqual(["titulo", "arvore"]);
+  });
 });

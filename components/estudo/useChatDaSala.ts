@@ -46,7 +46,9 @@ export type ChatDaSala = {
 
 const visivel = () => typeof document === "undefined" || document.visibilityState === "visible";
 
-export function useChatDaSala(estudoId: string | null): ChatDaSala {
+export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void } = {}): ChatDaSala {
+  // fatia 2: a fila do gerador avisa no canal de presença ("licao-pronta", "geracao"); a sala relê
+  const aoGerarRef = useRef(o.aoGerar); aoGerarRef.current = o.aoGerar;
   const [todos, setTodos] = useState<GenteEstudo[]>([]);
   const [eu, setEu] = useState<string | null>(null);
   const [online, setOnline] = useState<Set<string>>(new Set());
@@ -150,6 +152,9 @@ export function useChatDaSala(estudoId: string | null): ChatDaSala {
       ch.bind("pusher:subscription_succeeded", lista);
       ch.bind("pusher:member_added", lista);
       ch.bind("pusher:member_removed", lista);
+      const gerou = () => { if (vivo) aoGerarRef.current?.(); };
+      ch.bind("licao-pronta", gerou);
+      ch.bind("geracao", gerou);
     }).catch(() => undefined);
     return () => { vivo = false; p?.disconnect(); setOnline(new Set()); };
   }, [estudoId]);

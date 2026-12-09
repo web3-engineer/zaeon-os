@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { lerDadosDoMapa, prismaDb } from "@/lib/estudo/server";
+import { camposDoGerador } from "@/lib/estudo/gerador/campos";
 import { entrarNoEstudo, naoExiste } from "@/lib/estudo/rota";
 import { feitasNoEstudo, lerMapa, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
 
@@ -16,5 +17,5 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const r = await lerDadosDoMapa(db, params.id, a.userId);
   if (!r) return naoExiste();
   const feitas = feitasNoEstudo(await lerMapa(db as unknown as ProgressoDb, a.userId), params.id, r.estudo.arvore);
-  return NextResponse.json({ estudo: { titulo: r.estudo.titulo, arvore: r.estudo.arvore }, arquivos: r.arquivos, eu: a.userId, feitas });
+  return NextResponse.json({ estudo: { titulo: r.estudo.titulo, arvore: r.estudo.arvore, ...camposDoGerador(r.estudo) }, arquivos: r.arquivos, eu: a.userId, feitas });
 }
