@@ -88,7 +88,7 @@ export function BordaArrastavel({ painel, lado, largura, max, onArrastando, onSo
   return (
     <div
       role="separator" aria-orientation="vertical" tabIndex={0}
-      aria-label={`Largura d${NOME[painel].slice(1)} (setas mudam; duplo clique volta ao normal)`}
+      aria-label={`Largura d${NOME[painel]} (setas mudam; duplo clique volta ao normal)`}
       aria-valuenow={Math.round(largura)} aria-valuemin={MINI[painel]} aria-valuemax={Math.round(max)}
       onPointerDown={descer} onPointerMove={mover} onPointerUp={subir} onPointerCancel={subir}
       onDoubleClick={onNormal} onKeyDown={tecla}
@@ -109,7 +109,7 @@ export function BotoesTamanho({ painel, tamanho, onTamanho }: { painel: Painel; 
     { t: "expandido", rotulo: `Expandir ${NOME[painel]}`, Icone: Maximize2 },
   ];
   return (
-    <div role="group" aria-label={`Tamanho d${NOME[painel].slice(1)}`} className="hidden items-center gap-0.5 md:flex">
+    <div role="group" aria-label={`Tamanho d${NOME[painel]}`} className="hidden items-center gap-0.5 md:flex">
       {botoes.map(({ t, rotulo, Icone }) => (
         <button key={t} type="button" aria-label={rotulo} title={rotulo} aria-pressed={tamanho === t} onClick={() => onTamanho(t)}
           className="z-foco grid h-6 w-6 place-items-center rounded-[3px]"

@@ -19,6 +19,7 @@ import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { reaBlueprintUiOn } from "@/lib/rea-blueprint/tipos";
 import { EVT_ESTUDOS_VISTA } from "@/lib/onboarding/tutorialLab";
 import { EVT_ESTUDOS_CHAT, EVT_PEDIDO_CONVERSA, EVT_ESTUDOS_IR, EVT_ABRIR_BOARD, EVT_ABRIR_ESTUDO_ARTEFATO, anunciarAbaEstudos, consumirAbaEstudos, consumirBoardPedido, type AbaEstudos } from "@/lib/chat/conversasNav";
+import { tirarConviteDoEndereco } from "@/lib/estudos/linkDoBoard";
 import { EVT_ABRIR_CURSO, type CursoAberto } from "@/lib/forja/abrirCurso";
 import { OmegaScholarProvider } from "./omega/OmegaScholarContext";
 import OmegaScholarWorkspace from "./omega/OmegaScholarWorkspace";
@@ -252,6 +253,7 @@ export default function StudyRoomContent({ flushTop = false, unified = false, ab
         try {
             const sp = new URLSearchParams(window.location.search), id = sp.get("board");
             if (id && /^[a-f0-9]{24}$/i.test(id)) { setBoardDoLink({ id, convite: sp.get("convite") }); setPranchaAntiga(true); setActiveTab("feed"); }
+            tirarConviteDoEndereco();   // #947: o código já está guardado; não fica na barra para ser copiado junto
             if (sp.get("space")) { setCadernoAberto(true); setPranchaAntiga(true); }   // (o link de um estudo do caderno antigo)
         } catch { /* ignore */ }
     }, []);

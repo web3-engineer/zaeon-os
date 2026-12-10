@@ -71,7 +71,8 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
   // #936: com o fórum na tela, a área do board (raiz) nem existe — o enquadrar saía cedo e, ao trocar para o board, a
   // câmera ficava no padrão (85%, cards cortados). Os efeitos rodam de novo quando o board aparece.
   const boardNaTela = !(B.forum && visao === "forum");
-  useEffect(() => {   // ao abrir um board: enquadra os cards
+  // #947: antes da tela pintar (layout effect) — com o efeito comum o board aparecia um instante em 85% e depois pulava
+  useLayoutEffect(() => {   // ao abrir um board: enquadra os cards
     if (!board || centrou.current === board.id || !raiz.current) return;
     centrou.current = board.id; mexeu.current = false;
     enquadrar(board.cards);
@@ -274,6 +275,8 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
 
   if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} onVoltar={onVoltar} rotuloVoltar={rotuloVoltar} />;
   if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
+  // #947: enquanto o board não chega, só o "Carregando…" — antes a grade vazia (em 85%) piscava antes dos cards (ou do fórum)
+  if (!board) return <div role="status" data-board-carregando className="flex h-full items-center justify-center text-[13px] text-sky-100/70" style={{ background: AZUL }}>Carregando o board…</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
   // #926 PR 2: UM botão âmbar na tela, no tema ATIVO: o estudo (ou a pergunta solta) do card selecionado; sem seleção,

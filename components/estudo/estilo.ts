@@ -63,7 +63,15 @@ export const CSS = `
   .z-fios { --z-meio: 20px; --z-trilho: path("M0 0 L0 15 L5.6 20.6 L12 20.6"); }
   .z-alvo { min-height: 40px; }
   .z-icone { min-width: 40px; min-height: 40px; }
+  /* #947: o "⋯" do estudo e o "×" do arquivo aberto, os que o dedo mais erra: 44 px (o tamanho do toque do iOS) */
+  .z-icone.z-toque { min-width: 44px; min-height: 44px; }
   .z-sala .text-\\[12px\\], .z-sala .text-\\[12\\.5px\\] { font-size: 13px; }
+}
+/* #947: celular DEITADO (baixo e de toque): as barras de cima da sala (cabeçalho, passo, abas dos arquivos) usam alvos
+   de 32 px (WCAG 2.5.8 pede 24) — com 40 px elas comiam ~315 dos 390 px da tela */
+@media (max-height: 500px) and (pointer: coarse) {
+  .z-barra-fina .z-alvo { min-height: 32px; }
+  .z-barra-fina .z-icone { min-width: 32px; min-height: 32px; }
 }
 /* #930: barra de rolagem fina, na cor da Zaeon (no lugar da cinza do Windows) — dentro da sala e da lista */
 .z-sala, .z-sala *, .z-rolagem, .z-rolagem * { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.35) transparent; }

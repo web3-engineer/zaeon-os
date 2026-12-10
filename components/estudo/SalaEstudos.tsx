@@ -14,7 +14,7 @@
  * o clique dentro da sala marca o resto, como os cartões da conversa da lição). O chat de sempre fica montado escondido
  * e ignora essa origem (lib/chat/documentos).
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, Plus, Users, X } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
@@ -26,7 +26,7 @@ import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
 import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
-import EmGrupo from "./EmGrupo";
+import { ListaEmGrupo, useLinhasEmGrupo } from "./EmGrupo";
 import { C, CSS, LETRA, MONO } from "./estilo";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
@@ -279,6 +279,9 @@ function EstudoEmGrupo() {
   );
 }
 
+/** #947: as abas da lista grande */
+type AbaDaLista = "meus" | "grupo";
+
 function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, aviso, atualizando = false, chaveGrupo = 0, onEntrar, onAbrir, onNovo, onResponder, onRecarregar }: {
   naSidebar: boolean;
   estudos: ResumoCliente[] | null;
@@ -307,6 +310,22 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
   const continuar = !naSidebar && estudos ? escolherContinuar(estudos) : null;
   const comecar = !naSidebar && estudos && !continuar ? escolherComecar(estudos) : null;
   const topo = continuar ? { tipo: "continuar" as const, e: continuar } : comecar ? { tipo: "comecar" as const, e: comecar } : null;
+  // #947: "Em grupo" ficava no FIM da lista (com 10+ estudos, era preciso rolar tudo para achar o board). Na lista grande,
+  // duas abas no topo: "Meus estudos | Em grupo (N)". A sidebar continua mostrando os dois, um embaixo do outro.
+  const linhasGrupo = useLinhasEmGrupo(chaveGrupo, onEntrar);
+  const [aba, setAba] = useState<AbaDaLista>("meus");
+  const abas: { id: AbaDaLista; nome: string }[] = [
+    { id: "meus", nome: "Meus estudos" },
+    { id: "grupo", nome: linhasGrupo ? `Em grupo (${linhasGrupo.length})` : "Em grupo" },
+  ];
+  const teclaAba = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const nova: AbaDaLista = e.key === "Home" ? "meus" : e.key === "End" ? "grupo" : aba === "meus" ? "grupo" : "meus";
+    setAba(nova);
+    const alvo = e.currentTarget.closest('[role="tablist"]')?.querySelector<HTMLButtonElement>(`#aba-lista-${nova}`);
+    setTimeout(() => alvo?.focus(), 0);
+  };
   return (
     <div className={naSidebar ? "pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
       {convites.length > 0 && (
@@ -366,6 +385,32 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       </div>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}
 
+      {!naSidebar && (
+        <div role="tablist" aria-label="Estudos" className="mb-3 flex gap-1 border-b" style={{ borderColor: C.linha }}>
+          {abas.map((a) => {
+            const sel = a.id === aba;
+            return (
+              <button
+                key={a.id} id={`aba-lista-${a.id}`} role="tab" type="button" aria-selected={sel} aria-controls={`painel-lista-${a.id}`}
+                tabIndex={sel ? 0 : -1} onClick={() => setAba(a.id)} onKeyDown={teclaAba}
+                className="z-foco z-alvo px-3 py-2 text-[13px] font-semibold"
+                style={{ color: sel ? C.tinta : C.suave, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}
+              >
+                {a.nome}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {!naSidebar && aba === "grupo" ? (
+        <div role="tabpanel" id="painel-lista-grupo" aria-labelledby="aba-lista-grupo">
+          {linhasGrupo
+            ? <ListaEmGrupo linhas={linhasGrupo} naSidebar={false} cores={{ tinta, suave }} semTitulo />
+            : <p role="status" className="px-2 py-2 text-[12.5px]" style={{ color: suave }}>Carregando…</p>}
+        </div>
+      ) : (
+      <div {...(naSidebar ? {} : { role: "tabpanel", id: "painel-lista-meus", "aria-labelledby": "aba-lista-meus" })}>
       {estudos === null ? (
         erro ? (
           <p role="alert" className="px-2 py-2 text-[12.5px]" style={{ color: suave }}>
@@ -378,7 +423,6 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       ) : !naSidebar ? (
         // #930: a lista grande — "Seus estudos", um cartão por estudo com a barra e "com Ana" à direita
         <section role="region" aria-label="Seus estudos">
-          <h2 className="mb-2 text-[11px] font-semibold tracking-[.06em]" style={{ color: suave }}>SEUS ESTUDOS</h2>
           <ul className="flex flex-col gap-2">
             {estudos.map((e) => (
               <li key={e.id}>
@@ -419,9 +463,12 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
           })}
         </div>
       ))}
+      </div>
+      )}
 
-      {/* #934: "Em grupo" — as salas coletivas e os boards (o meu e os de convite); o board e o fórum abrem daqui */}
-      <EmGrupo naSidebar={naSidebar} cores={{ tinta, suave }} chave={chaveGrupo} onEntrar={onEntrar} />
+      {/* #934: "Em grupo" — as salas coletivas e os boards (o meu e os de convite); o board e o fórum abrem daqui.
+          #947: na lista grande, ele mora na aba "Em grupo"; na sidebar, continua embaixo dos estudos */}
+      {naSidebar && linhasGrupo && <ListaEmGrupo linhas={linhasGrupo} naSidebar cores={{ tinta, suave }} />}
     </div>
   );
 }

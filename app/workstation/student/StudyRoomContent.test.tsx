@@ -22,7 +22,7 @@ vi.mock("@/components/study/StudyCoworkChat", () => ({ default: () => <div data-
 vi.mock("@/components/blueprint/SalaBlueprint", () => ({ default: () => <div data-testid="sala-blueprint" /> }));
 vi.mock("@/components/estudo/SalaEstudos", () => ({ default: (p: any) => <div data-testid="sala-estudos" data-props={Object.keys(p).join(",")} /> }));
 vi.mock("@/components/estudos/BoardEstudos", () => ({ default: (p: any) => (
-  <div data-testid="board" data-id={p.boardInicialId ?? "meu"}><button type="button" onClick={p.onVoltar}>{`← ${p.rotuloVoltar}`}</button></div>
+  <div data-testid="board" data-id={p.boardInicialId ?? "meu"} data-convite={p.convite ?? ""}><button type="button" onClick={p.onVoltar}>{`← ${p.rotuloVoltar}`}</button></div>
 ) }));
 vi.mock("@/components/study/MeusEstudosFeed", () => ({ default: () => null }));
 vi.mock("@/components/estudos/VitrineEstudos", () => ({ default: () => null }));
@@ -53,6 +53,16 @@ describe("StudyRoomContent — a aba Sala de Estudos", () => {
     expect(nova.dataset.props).toBe("");
     expect(screen.queryByTestId("sala-blueprint")).toBeNull();
     expect(screen.queryByRole("button", { name: "Abrir board compartilhado" })).toBeNull();
+  });
+
+  it("#947: o link de convite abre o board com o código, e o código sai do endereço (o board= fica)", async () => {
+    flag.v = true;
+    window.history.replaceState(null, "", "/research-lab?tab=sala-de-estudos&board=abcdefabcdefabcdefabcdef&convite=tok123");
+    render(<StudyRoomContent abasNaSidebar />);
+    const board = await screen.findByTestId("board");
+    expect(board.dataset.id).toBe("abcdefabcdefabcdefabcdef");
+    expect(board.dataset.convite).toBe("tok123");
+    expect(window.location.search).toBe("?tab=sala-de-estudos&board=abcdefabcdefabcdefabcdef");
   });
 
   it("#934: o board pedido por Em grupo abre aqui, com o ← Estudos que volta à lista; outro board troca", async () => {
