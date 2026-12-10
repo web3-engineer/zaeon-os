@@ -45,7 +45,7 @@ export function auraDoNo(source: "node_learned" | "node_applied" | "node_validat
 export const daAtestado = (modo: ModoValidacaoAura): boolean => modo === "humana";
 
 /** Fontes de baixo rigor levam soft-cap diário (anti-grind de nós triviais). */
-export const SOFT_CAP_DIARIO: Partial<Record<AuraSource, number>> = { node_learned: 20 };
+export const SOFT_CAP_DIARIO: Partial<Record<AuraSource, number>> = { node_learned: 20, estudo_entrega: 10 };
 export function dentroDoCapDiario(source: AuraSource, concedidosHoje: number): boolean {
   const cap = SOFT_CAP_DIARIO[source];
   return cap === undefined || concedidosHoje < cap;

@@ -110,12 +110,14 @@ export default function SalaEstudos() {
 
   // fatia 2: o estudo do grupo (gerado) abre no "Mapa vivo"; os outros ficam em "Arquivos"
   // fatia 3: o estudo do grupo também tem a vista "Grupo" (o placar e as tarefas do projeto)
-  const [ehGrupo, setEhGrupo] = useState(false);
-  const abrirNoMapa = useCallback(() => { setEhGrupo(true); setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)); }, []);
+  // guardado pelo id: reabrir o MESMO estudo (o card "Abrir o estudo") não some com o botão Grupo — o SalaDados não
+  // remonta e não avisa de novo que o estudo é do grupo
+  const [grupoDe, setGrupoDe] = useState<string | null>(null);
+  const abrirNoMapa = useCallback((id: string) => { setGrupoDe(id); setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)); }, []);
 
   const abrir = useCallback((id: string) => {
     setAberto({ tipo: "estudo", id });
-    setVista("arquivos"); setEhGrupo(false); setDoc(null); setConversa(null); setAviso(null);
+    setVista("arquivos"); setDoc(null); setConversa(null); setAviso(null);
   }, []);
 
   // #934: a sidebar marca o estudo aberto (e desmarca quando a Sala sai da tela)
@@ -180,7 +182,7 @@ export default function SalaEstudos() {
     if (aceitar) { abrir(c.estudoId); void carregar(); }
   };
 
-  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); setEhGrupo(false); void carregar(); };
+  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); void carregar(); };
 
   if (!aberto) {
     return (
@@ -225,7 +227,7 @@ export default function SalaEstudos() {
         {vista === "mapa-vivo" ? "Fechar" : "Mapa vivo"}
       </button>
       {/* fatia 3: o placar e as tarefas do projeto do grupo (só no estudo do grupo, com o gerador ligado) */}
-      {ehGrupo && gerador && (
+      {grupoDe !== null && grupoDe === aberto?.id && gerador && (
         <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambar : C.traco }}>
           {vista === "grupo" ? "Fechar" : "Grupo"}
         </button>
@@ -256,7 +258,7 @@ export default function SalaEstudos() {
         <SalaEstudo
           estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
           onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas}
-          onColetivo={abrirNoMapa}
+          onColetivo={() => abrirNoMapa(aberto.id)}
         />
       </div>
     </div>

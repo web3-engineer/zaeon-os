@@ -3,7 +3,8 @@
  *
  *   Mesma chave da fila do gerador: ESTUDO_QUEUE=1 (+ REDIS_URL) → BullMQ; o worker (ESTUDO_WORKER=1) consome.
  *   Sem fila → julga INLINE em segundo plano, no processo web.
- * Retry: 3 tentativas, backoff exponencial de 20 s. Esgotou → `desistirDaEntrega` (a entrega vai pro dono do estudo).
+ * Retry: 3 tentativas, backoff exponencial de 20 s (fila ou inline). Esgotou → `desistirDaEntrega` (a entrega vai pro dono
+ * do estudo). A rota GET reenvia o que ficou "entregue" mais de 10 min (job perdido num deploy: `paradasNoFiscal`).
  * No molde de lib/queue/estudoGerar.ts.
  */
 import type { TarefasDb } from "@/lib/estudo/tarefas/server";
@@ -51,13 +52,18 @@ async function dbReal(): Promise<TarefasDb> {
   return prisma as unknown as TarefasDb;
 }
 
-async function julgarInline(tarefaId: string, entregaEm: number): Promise<void> {
+/** sem fila: o mesmo retry do BullMQ (3 tentativas, 20 s → 40 s), em segundo plano no processo web */
+export async function julgarInline(tarefaId: string, entregaEm: number, deps: { esperar?: (ms: number) => Promise<void>; db?: TarefasDb } = {}): Promise<void> {
   const { processarEntrega, desistirDaEntrega } = await import("@/lib/estudo/fiscal/julgar");
-  const db = await dbReal();
-  try { await processarEntrega(db, tarefaId, entregaEm); } catch (e) {
-    console.warn("[estudo-fiscal] inline falhou:", tarefaId, (e as Error)?.message);
-    await desistirDaEntrega(db, tarefaId).catch(() => undefined);
+  const db = deps.db ?? (await dbReal());
+  const esperar = deps.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    if (tentativa) await esperar(20_000 * 2 ** (tentativa - 1));
+    try { await processarEntrega(db, tarefaId, entregaEm); return; } catch (e) {
+      console.warn("[estudo-fiscal] inline falhou:", tarefaId, `tentativa ${tentativa + 1}`, (e as Error)?.message);
+    }
   }
+  await desistirDaEntrega(db, tarefaId, entregaEm).catch(() => undefined);
 }
 
 /** manda a entrega pro Fiscal. "fila" (BullMQ) ou "inline" (segundo plano, sem aguardar). Nunca lança. */
@@ -90,7 +96,10 @@ export async function iniciarWorkerFiscal(env: Env = process.env): Promise<boole
   }, { connection: getRedisConnection()! as any, concurrency: 2 });
   worker.on("failed", (job: any, e: Error) => {
     console.error("[estudo-fiscal] job falhou:", job?.id, e?.message);
-    if (deveMarcarFalhaFinal(job)) void desistirDaEntrega(db, String(job?.data?.tarefaId ?? "")).catch(() => undefined);
+    if (deveMarcarFalhaFinal(job)) {
+      const entregaEm = Number(job?.data?.entregaEm);
+      void desistirDaEntrega(db, String(job?.data?.tarefaId ?? ""), Number.isFinite(entregaEm) ? entregaEm : null).catch(() => undefined);
+    }
   });
   worker.on("error", (e: Error) => console.error("[estudo-fiscal] erro", e?.message));
   console.log(`[estudo-fiscal] ouvindo "${ESTUDO_FISCAL_QUEUE}" (concurrency=2)`);

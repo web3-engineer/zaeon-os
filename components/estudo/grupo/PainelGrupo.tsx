@@ -143,7 +143,7 @@ export default function PainelGrupo({ tarefas, placar, papel, eu, concluidoEm, o
                         {edita && ((minha && t.estado === "pega") || (t.final && t.estado === "aberta")) && entregando !== t.id && (
                           <button type="button" onClick={() => { setEntregando(t.id); setAviso(null); }} className={botao} style={{ borderColor: C.ambar, color: C.ambar }}>Entregar</button>
                         )}
-                        {papel === "dono" && (t.estado === "aguardando" || t.estado === "entregue") && (
+                        {papel === "dono" && t.estado === "aguardando" && t.donoId !== eu && (
                           <JulgarDono ocupado={ocupado === t.id} onJulgar={(decisao, motivo) => fazer({ acao: "julgar", tarefaId: t.id, decisao, motivo })} />
                         )}
                       </div>

@@ -23,12 +23,15 @@ describe("PainelGrupo", () => {
     painel("leitor", undefined, TAREFAS_EXEMPLO, "f".repeat(24));
     for (const nome of ["Pegar", "Entregar", "Largar", "Aprovar", "Recusar"]) expect(screen.queryByRole("button", { name: new RegExp(nome) })).toBeNull();
   });
-  it("Aprovar/Recusar só pro dono, só nas entregas esperando veredito", () => {
+  it("Aprovar/Recusar só pro dono, só no que o Fiscal mandou pra ele (aguardando), nunca na própria entrega", () => {
     painel("editor");
     expect(screen.queryByRole("button", { name: /Aprovar/ })).toBeNull();
     cleanup();
     painel("dono");
-    expect(screen.getAllByRole("button", { name: /Aprovar/ })).toHaveLength(2); // a entregue (com o Fiscal) e a aguardando
+    expect(screen.getAllByRole("button", { name: /Aprovar/ })).toHaveLength(1); // só a aguardando; a entregue está com o Fiscal
+    cleanup();
+    painel("dono", undefined, TAREFAS_EXEMPLO.map((t) => (t.estado === "aguardando" ? { ...t, donoId: EU_EXEMPLO } : t)));
+    expect(screen.queryByRole("button", { name: /Aprovar/ })).toBeNull();
   });
   it("pegar manda a ação; o erro do servidor aparece no aviso", async () => {
     const onAcao = vi.fn(async () => "Alguém pegou esta tarefa antes.");

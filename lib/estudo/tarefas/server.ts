@@ -9,7 +9,8 @@ import { podeEscrever, type Papel } from "@/lib/cartolina/access";
 import type { EstudoDb, EstudoRow } from "@/lib/estudo/server";
 import { papelNoEstudo } from "@/lib/estudo/server";
 import { ENTREGA_FINAL, type TarefaGerada } from "@/lib/estudo/gerador/esqueleto";
-import { lerVeredito, podePegar, pontosDaTarefa, PONTOS_POR_PESO, PONTOS_PROJETO, type EstadoTarefa, type Prova, type Veredito } from "./regras";
+import { numeroMongo } from "@/lib/estudo/gerador/licao";
+import { LIMITE_PEGAS, lerVeredito, podePegar, pontosDaTarefa, PONTOS_POR_PESO, PONTOS_PROJETO, type EstadoTarefa, type Prova, type Veredito } from "./regras";
 
 export type TarefaRow = {
   id: string; estudoId: string; indice: number; titulo: string; descricao: string; criterio: string; tipoProva: string; peso: number;
@@ -48,7 +49,7 @@ export const grantReal: Grant = async (input) => {
   await grantAura(prisma as never, input);
 };
 
-export type Falha = "nao_existe" | "sem_permissao" | "ocupada" | "limite" | "conflito";
+export type Falha = "nao_existe" | "sem_permissao" | "ocupada" | "limite" | "conflito" | "final";
 export type Resultado = { ok: true; tarefa: TarefaRow } | { ok: false; motivo: Falha };
 
 const ehP2002 = (e: unknown) => (e as { code?: string })?.code === "P2002";
@@ -103,16 +104,26 @@ const depois = async (db: TarefasDb, estudoId: string, id: string): Promise<Resu
   return t ? { ok: true, tarefa: t } : { ok: false, motivo: "nao_existe" };
 };
 
+const EM_ANDAMENTO = ["pega", "entregue", "aguardando"];
+
 export async function pegarTarefa(db: TarefasDb, estudoId: string, tarefaId: string, userId: string, agora = new Date()): Promise<Resultado> {
   const r = await estudoDoGrupo(db, estudoId, userId);
   if (!r) return { ok: false, motivo: "nao_existe" };
   const t = await lerTarefa(db, estudoId, tarefaId);
   if (!t) return { ok: false, motivo: "nao_existe" };
-  const pegas = t.final ? 0 : await db.estudoTarefa.count({ where: { estudoId, donoId: userId, final: false, estado: { in: ["pega", "entregue", "aguardando"] } } });
-  const pode = podePegar(t, pegas, r.papel);
+  const contar = () => db.estudoTarefa.count({ where: { estudoId, donoId: userId, final: false, estado: { in: EM_ANDAMENTO } } });
+  const pode = podePegar(t, await contar(), r.papel);
   if (pode !== "ok") return { ok: false, motivo: pode };
   const u = await db.estudoTarefa.updateMany({ where: { id: t.id, estudoId, estado: "aberta" }, data: { estado: "pega", donoId: userId, pegaEm: agora, ultimaAtividadeEm: agora, veredito: null } });
   if (!u.count) return { ok: false, motivo: "ocupada" };
+  // dois "pegar" juntos em tarefas diferentes passam pela contagem de antes: confere de novo e, se passou do limite,
+  // devolve só as que ficaram além das 2 primeiras (ordem fixa: pegaEm, depois id — os dois pedidos concordam)
+  const minhas = (await db.estudoTarefa.findMany({ where: { estudoId, donoId: userId, final: false, estado: { in: EM_ANDAMENTO } } }))
+    .sort((x, y) => (new Date(x.pegaEm ?? 0).getTime() - new Date(y.pegaEm ?? 0).getTime()) || (x.id < y.id ? -1 : 1));
+  if (minhas.findIndex((m) => m.id === t.id) >= LIMITE_PEGAS) {
+    await db.estudoTarefa.updateMany({ where: { id: t.id, estudoId, donoId: userId, estado: "pega" }, data: { estado: "aberta", donoId: null, pegaEm: null } });
+    return { ok: false, motivo: "limite" };
+  }
   return depois(db, estudoId, t.id);
 }
 
@@ -127,54 +138,75 @@ export async function largarTarefa(db: TarefasDb, estudoId: string, tarefaId: st
   return depois(db, estudoId, t.id);
 }
 
-/** entregar = anexar a prova; vai pro Fiscal. A Entrega final: qualquer editor/dono, mesmo sem ter pego antes. */
+/**
+ * entregar = anexar a prova; vai pro Fiscal (o veredito anterior sai). A Entrega final não se pega: qualquer
+ * editor/dono a entrega direto enquanto ela está aberta (recusada, ela volta a ficar aberta pra qualquer um).
+ */
 export async function entregarTarefa(db: TarefasDb, estudoId: string, tarefaId: string, userId: string, prova: Prova, agora = new Date()): Promise<Resultado> {
   const r = await estudoDoGrupo(db, estudoId, userId);
   if (!r) return { ok: false, motivo: "nao_existe" };
   if (!podeEscrever(r.papel)) return { ok: false, motivo: "sem_permissao" };
   const t = await lerTarefa(db, estudoId, tarefaId);
   if (!t) return { ok: false, motivo: "nao_existe" };
-  const data = { estado: "entregue", prova, ultimaAtividadeEm: agora, donoId: userId };
-  const where = t.final && t.estado === "aberta"
-    ? { id: t.id, estudoId, estado: "aberta" }
-    : { id: t.id, estudoId, donoId: userId, estado: "pega" };
   if (!t.final && t.donoId !== userId) return { ok: false, motivo: "sem_permissao" };
-  const u = await db.estudoTarefa.updateMany({ where, data: t.final && t.estado === "aberta" ? { ...data, pegaEm: agora } : data });
+  const where = t.final ? { id: t.id, estudoId, estado: "aberta" } : { id: t.id, estudoId, donoId: userId, estado: "pega" };
+  const data = { estado: "entregue", prova, veredito: null, ultimaAtividadeEm: agora, donoId: userId, ...(t.final ? { pegaEm: agora } : {}) };
+  const u = await db.estudoTarefa.updateMany({ where, data });
   if (!u.count) return { ok: false, motivo: "conflito" };
   return depois(db, estudoId, t.id);
 }
 
 /**
- * grava o veredito numa tarefa que ESPERA veredito (entregue/aguardando) — repetir não muda nada (o 2º updateMany
- * não acha a tarefa). Provada: pontos + AURA; a Entrega final provada conclui o estudo e paga o projeto a quem tem
- * tarefa provada. true = este veredito foi o que valeu.
+ * grava o veredito na tarefa EXATAMENTE como ela foi lida (compare-and-swap: mesmo estado, mesma pessoa, mesma
+ * entrega — `ultimaAtividadeEm` muda a cada entrega): um veredito atrasado nunca cai numa entrega mais nova nem paga
+ * a pessoa errada; repetir não muda nada. Recusada volta pra "pega" (a Entrega final volta a ficar aberta).
+ * Provada: os pagamentos (`pagarProvada`). true = este veredito foi o que valeu.
  */
 export async function aplicarVeredito(db: TarefasDb, t: TarefaRow, v: Veredito, deps: { grant?: Grant; agora?: Date } = {}): Promise<boolean> {
-  const grant = deps.grant ?? grantReal;
+  if (t.estado !== "entregue" && t.estado !== "aguardando") return false;
   const agora = deps.agora ?? new Date();
-  const novo: EstadoTarefa = v.decisao === "provada" ? "provada" : v.decisao === "recusada" ? "pega" : "aguardando";
+  const recusaFinal = v.decisao === "recusada" && t.final;
+  const novo: EstadoTarefa = v.decisao === "provada" ? "provada" : v.decisao === "recusada" ? (t.final ? "aberta" : "pega") : "aguardando";
   const u = await db.estudoTarefa.updateMany({
-    where: { id: t.id, estudoId: t.estudoId, estado: { in: ["entregue", "aguardando"] } },
-    data: { estado: novo, veredito: v, ultimaAtividadeEm: agora },
+    where: { id: t.id, estudoId: t.estudoId, estado: t.estado, donoId: t.donoId, ultimaAtividadeEm: t.ultimaAtividadeEm },
+    data: { estado: novo, veredito: v, ultimaAtividadeEm: agora, ...(recusaFinal ? { donoId: null, pegaEm: null } : {}) },
   });
-  if (!u.count || v.decisao !== "provada" || !t.donoId) return u.count > 0;
+  if (!u.count) return false;
+  if (v.decisao === "provada") await pagarProvada(db, { ...t, estado: "provada" }, { ...deps, agora });
+  return true;
+}
 
+/**
+ * os pagamentos de uma tarefa PROVADA — idempotentes (EstudoPonto único, AURA única por refId), então podem rodar de
+ * novo à vontade: o job que caiu no meio repete e completa. Uma falha de banco no meio LANÇA (depois de tentar todos),
+ * pra a fila tentar de novo. A Entrega final conclui o estudo; com o estudo concluído, toda pessoa com tarefa provada
+ * recebe o projeto (inclusive quem provou depois da final).
+ */
+export async function pagarProvada(db: TarefasDb, t: TarefaRow, deps: { grant?: Grant; agora?: Date } = {}): Promise<void> {
+  if (t.estado !== "provada" || !t.donoId) return;
+  const grant = deps.grant ?? grantReal;
   const estudo = await db.estudo.findUnique({ where: { id: t.estudoId } });
   const titulo = estudo?.titulo ?? "Estudo";
   const pontos = pontosDaTarefa(t.peso);
-  await ponto(db, { estudoId: t.estudoId, userId: t.donoId, fonte: "tarefa", refId: t.id, pontos, motivo: `Tarefa provada: ${t.titulo}` });
+  const falhas: unknown[] = [];
+  const tentar = async (f: () => Promise<unknown>) => { try { await f(); } catch (e) { falhas.push(e); } };
+  await tentar(() => ponto(db, { estudoId: t.estudoId, userId: t.donoId!, fonte: "tarefa", refId: t.id, pontos, motivo: `Tarefa provada: ${t.titulo}` }));
   await semFalhar(() => grant({ userId: t.donoId!, source: "estudo_entrega", refId: `${t.estudoId}:${t.id}`, amount: pontos, reason: `${titulo} — ${t.titulo}` }));
 
+  let concluido = Boolean((estudo as { concluidoEm?: Date | null } | null)?.concluidoEm);
   if (t.final) {
-    await db.estudo.updateMany({ where: { id: t.estudoId, ...vazio("concluidoEm") }, data: { concluidoEm: agora } });
+    await tentar(() => db.estudo.updateMany({ where: { id: t.estudoId, ...vazio("concluidoEm") }, data: { concluidoEm: deps.agora ?? new Date() } }));
+    concluido = true;
+  }
+  if (concluido) {
     const provadas = await db.estudoTarefa.findMany({ where: { estudoId: t.estudoId, estado: "provada" } });
     const pessoas = [...new Set(provadas.map((p) => p.donoId).filter((x): x is string => Boolean(x)))];
     for (const userId of pessoas) {
-      await ponto(db, { estudoId: t.estudoId, userId, fonte: "projeto", refId: t.estudoId, pontos: PONTOS_PROJETO, motivo: `Projeto concluído: ${titulo}` });
+      await tentar(() => ponto(db, { estudoId: t.estudoId, userId, fonte: "projeto", refId: t.estudoId, pontos: PONTOS_PROJETO, motivo: `Projeto concluído: ${titulo}` }));
       await semFalhar(() => grant({ userId, source: "estudo_projeto", refId: t.estudoId, amount: PONTOS_PROJETO, reason: `Projeto do grupo concluído: ${titulo}` }));
     }
   }
-  return true;
+  if (falhas.length) throw falhas[0];
 }
 
 /** a AURA é extra: falhar nela nunca desfaz o veredito nem os pontos do estudo */
@@ -186,18 +218,31 @@ async function ponto(db: TarefasDb, p: { estudoId: string; userId: string; fonte
   try { await db.estudoPonto.create({ data: p }); } catch (e) { if (!ehP2002(e)) throw e; }
 }
 
-/** o dono do estudo decide uma entrega (o Fiscal mandou pra ele, ou ele quer adiantar) */
+/**
+ * o dono do estudo decide o que o Fiscal mandou pra ele ("aguardando") — só o Fiscal decide o resto (desenho §11).
+ * Nunca a própria entrega: quem entregou não aprova a si mesmo.
+ */
 export async function julgarPeloDono(db: TarefasDb, estudoId: string, tarefaId: string, userId: string, decisao: "provada" | "recusada", motivo: string, deps: { grant?: Grant; agora?: Date } = {}): Promise<Resultado> {
   const r = await estudoDoGrupo(db, estudoId, userId);
   if (!r) return { ok: false, motivo: "nao_existe" };
   if (r.papel !== "dono") return { ok: false, motivo: "sem_permissao" };
   const t = await lerTarefa(db, estudoId, tarefaId);
   if (!t) return { ok: false, motivo: "nao_existe" };
-  if (t.estado !== "entregue" && t.estado !== "aguardando") return { ok: false, motivo: "conflito" };
+  if (t.donoId === userId) return { ok: false, motivo: "sem_permissao" };
+  if (t.estado !== "aguardando") return { ok: false, motivo: "conflito" };
   const m = txt(motivo, 400) || (decisao === "provada" ? "Aprovada pelo dono do estudo." : "Recusada pelo dono do estudo.");
   const ok = await aplicarVeredito(db, t, { decisao, motivo: m, por: "dono", em: (deps.agora ?? new Date()).getTime() }, deps);
   if (!ok) return { ok: false, motivo: "conflito" };
   return depois(db, estudoId, t.id);
+}
+
+/** entregue há mais que isto sem veredito = o job se perdeu (deploy no meio do inline): manda de novo pro Fiscal */
+export const PARADA_NO_FISCAL_MS = 10 * 60_000;
+export function paradasNoFiscal(tarefas: TarefaRow[], agora: number = Date.now()): { id: string; entregaEm: number }[] {
+  return tarefas
+    .filter((t) => t.estado === "entregue" && t.ultimaAtividadeEm && agora - new Date(t.ultimaAtividadeEm).getTime() > PARADA_NO_FISCAL_MS)
+    .map((t) => ({ id: t.id, entregaEm: numeroMongo((t.prova as { em?: unknown } | null)?.em) }))
+    .filter((x) => Number.isFinite(x.entregaEm));
 }
 
 export type LinhaPlacar = { userId: string; nome?: string; pontos: number; provadas: number; emAndamento: number };

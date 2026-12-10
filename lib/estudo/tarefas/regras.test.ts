@@ -37,10 +37,10 @@ describe("podePegar", () => {
   it("tarefa que não está aberta = ocupada", () => {
     expect(podePegar({ estado: "pega", final: false }, 0, "editor")).toBe("ocupada");
   });
-  it(`no máximo ${LIMITE_PEGAS} pegas; a Entrega final não conta no limite`, () => {
+  it(`no máximo ${LIMITE_PEGAS} pegas; a Entrega final não se pega (entrega direto)`, () => {
     expect(LIMITE_PEGAS).toBe(2);
     expect(podePegar(t, 2, "editor")).toBe("limite");
-    expect(podePegar({ estado: "aberta", final: true }, 2, "editor")).toBe("ok");
+    expect(podePegar({ estado: "aberta", final: true }, 0, "editor")).toBe("final");
   });
 });
 

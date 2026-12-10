@@ -84,6 +84,8 @@ describe("/api/estudo/[id]/tarefas", () => {
     expect((await POST(post({ acao: "julgar", tarefaId: id, decisao: "provada" }), ctx)).status).toBe(403);
     m.userId = DONO;
     expect((await POST(post({ acao: "voar", tarefaId: id }), ctx)).status).toBe(400);
+    expect((await POST(post({ acao: "julgar", tarefaId: id, decisao: "provada" }), ctx)).status).toBe(409); // ainda com o Fiscal
+    m.db._tarefas.find((t: { id: string }) => t.id === id)!.estado = "aguardando"; // o Fiscal mandou pro dono
     const r = await POST(post({ acao: "julgar", tarefaId: id, decisao: "provada" }), ctx);
     expect((await r.json()).tarefa.estado).toBe("provada");
     const s = await (await SCORE(get(), ctx)).json();

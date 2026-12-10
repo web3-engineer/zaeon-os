@@ -16,6 +16,7 @@ export function casa(row: Obj, where: Obj): boolean {
       if ("in" in v) return (v.in as unknown[]).includes(atual);
       if ("isSet" in v) return v.isSet ? atual !== undefined : atual === undefined;
     }
+    if (v instanceof Date || atual instanceof Date) return atual instanceof Date && v instanceof Date && atual.getTime() === v.getTime();
     return atual === v || (v === null && atual === null);
   });
 }

@@ -49,12 +49,14 @@ export function validarProva(raw: unknown, agora: number = Date.now()): Prova | 
   return { links, texto, em: agora };
 }
 
-export type PodePegar = "ok" | "ocupada" | "limite" | "sem_permissao";
+export type PodePegar = "ok" | "ocupada" | "limite" | "sem_permissao" | "final";
 
+/** a Entrega final não se pega (ninguém a segura): qualquer editor a entrega direto */
 export function podePegar(t: { estado: string; final: boolean }, pegasDaPessoa: number, papel: Papel | null): PodePegar {
   if (papel !== "dono" && papel !== "editor") return "sem_permissao";
+  if (t.final) return "final";
   if (t.estado !== "aberta") return "ocupada";
-  if (!t.final && pegasDaPessoa >= LIMITE_PEGAS) return "limite";
+  if (pegasDaPessoa >= LIMITE_PEGAS) return "limite";
   return "ok";
 }
 

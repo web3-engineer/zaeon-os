@@ -17,13 +17,13 @@ export class ErroGerador extends Error {
 
 export async function gerarForte<T>(
   system: string, user: string,
-  a: { timeoutMs: number; userId: string; fase: string },
+  a: { timeoutMs: number; userId: string; fase: string; temperature?: number; maxOutputTokens?: number },
   deps: { gerar?: GerarJson; env?: Env } = {},
 ): Promise<T> {
   const env = deps.env ?? process.env;
   const gerar: GerarJson = deps.gerar ?? (async <U,>(req: GerarReq) => (await import("@/lib/llm/envelope")).gerarJsonRes<U>(req));
   const ctx = { agentKey: "aura", surface: "estudos", userId: a.userId, phase: `estudo-gerar-${a.fase}` } as GerarReq["ctx"];
-  const base = { system, user, timeoutMs: a.timeoutMs, temperature: 0.5, maxOutputTokens: 8_000, ctx };
+  const base = { system, user, timeoutMs: a.timeoutMs, temperature: a.temperature ?? 0.5, maxOutputTokens: a.maxOutputTokens ?? 8_000, ctx };
   const tentativas: GerarReq[] = [
     { ...base, model: env.ESTUDO_GERADOR_MODELO?.trim() || "claude-opus", rota: "gateway" },
     { ...base, model: "zaeon-hf-pro", rota: "gateway" },

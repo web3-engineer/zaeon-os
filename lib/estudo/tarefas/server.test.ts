@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { dbEmMemoria } from "./memoria";
-import { aplicarVeredito, entregarTarefa, garantirTarefas, julgarPeloDono, largarTarefa, listarTarefas, pegarTarefa, placar, tarefaPublica } from "./server";
+import { aplicarVeredito, entregarTarefa, garantirTarefas, julgarPeloDono, largarTarefa, listarTarefas, pagarProvada, paradasNoFiscal, pegarTarefa, placar, tarefaPublica } from "./server";
 
 const DONO = "d".repeat(24), ANA = "a".repeat(24), BIA = "b".repeat(24), LEO = "c".repeat(24), E = "e".repeat(24);
 const PROVA = { links: ["https://youtu.be/x"], texto: "o vídeo", em: 1 };
@@ -52,14 +52,21 @@ describe("pegar e largar", () => {
     expect(r.filter((x) => x.ok)).toHaveLength(1);
     expect(r.find((x) => !x.ok)).toEqual({ ok: false, motivo: "ocupada" });
   });
-  it("leitor não pega; 3ª tarefa passa do limite; a Entrega final não conta", async () => {
+  it("leitor não pega; 3ª tarefa passa do limite; a Entrega final não se pega", async () => {
     const db = montar();
     const ts = await garantirTarefas(db, estudo() as never);
     expect(await pegarTarefa(db, E, ts[0].id, LEO)).toEqual({ ok: false, motivo: "sem_permissao" });
     expect((await pegarTarefa(db, E, ts[0].id, ANA)).ok).toBe(true);
     expect((await pegarTarefa(db, E, ts[1].id, ANA)).ok).toBe(true);
     expect(await pegarTarefa(db, E, ts[2].id, ANA)).toEqual({ ok: false, motivo: "limite" });
-    expect((await pegarTarefa(db, E, ts[3].id, ANA)).ok).toBe(true);
+    expect(await pegarTarefa(db, E, ts[3].id, BIA)).toEqual({ ok: false, motivo: "final" });
+  });
+  it("com 1 tarefa, dois 'pegar' juntos em tarefas diferentes não passam de 2", async () => {
+    const db = dbEmMemoria({ estudos: [estudo({ mapa: { tarefas: ["a", "b", "c"].map((titulo) => ({ titulo, peso: 1 })) } })], membros: [{ estudoId: E, userId: ANA, papel: "editor" }] });
+    const ts = await garantirTarefas(db, db._estudos[0] as never);
+    await pegarTarefa(db, E, ts[0].id, ANA);
+    await Promise.all([pegarTarefa(db, E, ts[1].id, ANA), pegarTarefa(db, E, ts[2].id, ANA)]);
+    expect(db._tarefas.filter((t) => t.donoId === ANA && t.estado === "pega")).toHaveLength(2);
   });
   it("só quem pegou larga; a tarefa volta a ficar aberta", async () => {
     const db = montar();
@@ -138,16 +145,96 @@ describe("aplicarVeredito", () => {
 });
 
 describe("julgarPeloDono", () => {
-  it("só o dono do estudo julga, e só entrega esperando veredito", async () => {
+  const aguardando = { decisao: "aguardando" as const, motivo: "m", por: "fiscal" as const, em: 1 };
+  it("só o dono do estudo, só o que o Fiscal mandou (aguardando)", async () => {
     const db = montar();
     const t = (await garantirTarefas(db, estudo() as never))[0];
-    expect(await julgarPeloDono(db, E, t.id, DONO, "provada", "")).toEqual({ ok: false, motivo: "conflito" });
     await pegarTarefa(db, E, t.id, ANA);
-    await entregarTarefa(db, E, t.id, ANA, PROVA);
+    const e = await entregarTarefa(db, E, t.id, ANA, PROVA);
+    expect(await julgarPeloDono(db, E, t.id, DONO, "provada", "")).toEqual({ ok: false, motivo: "conflito" }); // ainda com o Fiscal
+    if (e.ok) await aplicarVeredito(db, e.tarefa, aguardando);
     expect(await julgarPeloDono(db, E, t.id, ANA, "provada", "")).toEqual({ ok: false, motivo: "sem_permissao" });
     const r = await julgarPeloDono(db, E, t.id, DONO, "provada", "", { grant: vi.fn() });
     expect(r.ok && r.tarefa.estado).toBe("provada");
     expect(r.ok && (r.tarefa.veredito as { por: string }).por).toBe("dono");
+  });
+  it("o dono não aprova a própria entrega", async () => {
+    const db = montar();
+    const t = (await garantirTarefas(db, estudo() as never))[0];
+    await pegarTarefa(db, E, t.id, DONO);
+    const e = await entregarTarefa(db, E, t.id, DONO, PROVA);
+    if (e.ok) await aplicarVeredito(db, e.tarefa, aguardando);
+    expect(await julgarPeloDono(db, E, t.id, DONO, "provada", "")).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(db._pontos).toHaveLength(0);
+  });
+});
+
+describe("veredito atrasado (compare-and-swap)", () => {
+  const provada = { decisao: "provada" as const, motivo: "ok", por: "fiscal" as const, em: 1 };
+  it("o veredito de uma entrega antiga não cai na entrega nova nem paga outra pessoa", async () => {
+    const db = montar(); const grant = vi.fn(async () => undefined);
+    const t = (await garantirTarefas(db, estudo() as never))[0];
+    await pegarTarefa(db, E, t.id, ANA);
+    const e1 = await entregarTarefa(db, E, t.id, ANA, PROVA, new Date(100));
+    if (!e1.ok) throw new Error();
+    const velho = e1.tarefa; // o Fiscal leu esta
+    await aplicarVeredito(db, velho, { ...provada, decisao: "aguardando" }); // foi pro dono
+    await julgarPeloDono(db, E, t.id, DONO, "recusada", "falta o vídeo");
+    await largarTarefa(db, E, t.id, ANA);
+    await pegarTarefa(db, E, t.id, BIA);
+    await entregarTarefa(db, E, t.id, BIA, PROVA, new Date(200));
+    expect(await aplicarVeredito(db, velho, provada, { grant })).toBe(false);
+    expect(db._tarefas[0]).toMatchObject({ estado: "entregue", donoId: BIA });
+    expect(db._pontos).toHaveLength(0);
+    expect(grant).not.toHaveBeenCalled();
+  });
+});
+
+describe("pagamentos", () => {
+  const provada = { decisao: "provada" as const, motivo: "ok", por: "fiscal" as const, em: 1 };
+  it("falhou o banco no meio: lança (a fila tenta de novo) e pagarProvada completa sem pagar 2×", async () => {
+    const db = montar();
+    const t = (await garantirTarefas(db, estudo() as never))[0];
+    await pegarTarefa(db, E, t.id, ANA);
+    const e = await entregarTarefa(db, E, t.id, ANA, PROVA);
+    if (!e.ok) throw new Error();
+    const criar = db.estudoPonto.create;
+    db.estudoPonto.create = async () => { throw new Error("mongo piscou"); };
+    await expect(aplicarVeredito(db, e.tarefa, provada, { grant: vi.fn() })).rejects.toThrow("mongo piscou");
+    expect(db._tarefas[0].estado).toBe("provada");
+    db.estudoPonto.create = criar;
+    await pagarProvada(db, db._tarefas[0], { grant: vi.fn() });
+    await pagarProvada(db, db._tarefas[0], { grant: vi.fn() });
+    expect(db._pontos).toEqual([expect.objectContaining({ fonte: "tarefa", userId: ANA, pontos: 20 })]);
+  });
+  it("quem prova DEPOIS da Entrega final também recebe o projeto", async () => {
+    const db = montar(); const grant = vi.fn(async () => undefined);
+    const ts = await garantirTarefas(db, estudo() as never);
+    const fin = await entregarTarefa(db, E, ts[3].id, ANA, PROVA);
+    if (fin.ok) await aplicarVeredito(db, fin.tarefa, provada, { grant });
+    await pegarTarefa(db, E, ts[0].id, BIA);
+    const e = await entregarTarefa(db, E, ts[0].id, BIA, PROVA);
+    if (e.ok) await aplicarVeredito(db, e.tarefa, provada, { grant });
+    expect(db._pontos.filter((p) => p.fonte === "projeto").map((p) => p.userId).sort()).toEqual([ANA, BIA].sort());
+  });
+  it("a Entrega final recusada volta a ficar aberta pra qualquer um", async () => {
+    const db = montar();
+    const fin = (await garantirTarefas(db, estudo() as never))[3];
+    const e = await entregarTarefa(db, E, fin.id, ANA, PROVA);
+    if (e.ok) await aplicarVeredito(db, e.tarefa, { ...provada, decisao: "recusada" });
+    expect(db._tarefas[3]).toMatchObject({ estado: "aberta", donoId: null });
+    expect((await entregarTarefa(db, E, fin.id, BIA, PROVA)).ok).toBe(true);
+  });
+});
+
+describe("paradasNoFiscal", () => {
+  it("entregue há mais de 10 min volta pro Fiscal, com o carimbo da entrega", async () => {
+    const db = montar();
+    const t = (await garantirTarefas(db, estudo() as never))[0];
+    await pegarTarefa(db, E, t.id, ANA);
+    await entregarTarefa(db, E, t.id, ANA, { ...PROVA, em: 77 }, new Date(0));
+    expect(paradasNoFiscal(db._tarefas, 5 * 60_000)).toEqual([]);
+    expect(paradasNoFiscal(db._tarefas, 11 * 60_000)).toEqual([{ id: t.id, entregaEm: 77 }]);
   });
 });
 
