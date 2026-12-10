@@ -8,6 +8,7 @@
  *    dos outros (eventos de cliente; se o app não os aceita, só não aparecem); sem Pusher, consulta a cada 5 s.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { tirarConviteDoEndereco } from "@/lib/estudos/linkDoBoard";
 import type PusherClient from "pusher-js";
 import { mesclarRemoto, type CardEstudo } from "@/lib/estudos/board";
 import { NDJSON, lerEmPartes, type LinhaGerar, type Progresso } from "@/lib/estudos/progresso";
@@ -77,7 +78,10 @@ export function useBoardEstudos(o: { boardId?: string | null; convite?: string |
         if (alvo.id && alvo.id !== j.board.id) {
           const r = await fetch(`/api/estudos/board/${alvo.id}`, { cache: "no-store" });
           if (!r.ok) throw new Error("Não foi possível abrir este board. Verifique seu acesso ou o convite.");
-          const { board: b } = await r.json(); if (vivo) setBoard(b); return;
+          const { board: b } = await r.json();
+          // #947: o código do convite só sai do endereço depois que o board abriu (se falhar, um F5 ainda tenta de novo)
+          if (vivo) { setBoard(b); if (alvo.convite) tirarConviteDoEndereco(); }
+          return;
         }
         setBoard(j.board);
       } catch (e) { if (vivo) setErro(e instanceof Error ? e.message : "Não deu pra abrir o board."); }

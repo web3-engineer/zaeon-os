@@ -85,12 +85,12 @@ function Confirmar({ rotulo, titulo, texto, alerta, onCancelar, onOk }: { rotulo
   );
 }
 
-function Gatilho({ rotulo, aberto, onClick, children, caixa, largura = 230 }: { rotulo: string; aberto: boolean; onClick: () => void; children: ReactNode; caixa: RefObject<HTMLDivElement>; largura?: number }) {
+function Gatilho({ rotulo, aberto, onClick, children, caixa, largura = 230, toque = false }: { rotulo: string; aberto: boolean; onClick: () => void; children: ReactNode; caixa: RefObject<HTMLDivElement>; largura?: number; toque?: boolean }) {
   return (
     <div ref={caixa} className="relative shrink-0">
       <button
         type="button" aria-label={rotulo} aria-haspopup="menu" aria-expanded={aberto} onClick={onClick}
-        className="z-foco z-menu z-icone grid h-6 w-6 place-items-center rounded-[3px]" style={{ color: C.apagado }}
+        className={`z-foco z-menu z-icone grid h-6 w-6 place-items-center rounded-[3px] ${toque ? "z-toque" : ""}`} style={{ color: C.apagado }}
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
@@ -165,7 +165,7 @@ export function MenuEstudo({ titulo, onRenomear, onApagar, quemPerde }: {
     painel = <Confirmar rotulo={`Apagar o estudo ${titulo}`} titulo={`Apagar o estudo “${titulo}”?`} alerta={alerta} texto="Os arquivos do Studio e os trabalhos não são apagados." onCancelar={fechar} onOk={() => { fechar(); onApagar(); }} />;
   }
   if (!onRenomear && !onApagar) return null;
-  return <Gatilho rotulo="Mais ações do estudo" aberto={!!modo} onClick={() => setModo((m) => (m ? null : "menu"))} caixa={caixa} largura={280}>{painel}</Gatilho>;
+  return <Gatilho rotulo="Mais ações do estudo" aberto={!!modo} onClick={() => setModo((m) => (m ? null : "menu"))} caixa={caixa} largura={280} toque>{painel}</Gatilho>;
 }
 
 export default function MenuNo({ no, arquivosAbaixo, onRenomear, onNovo, onApagar, onSubir, onDescer }: {

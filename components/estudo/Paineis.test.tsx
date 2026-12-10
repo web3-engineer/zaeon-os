@@ -108,3 +108,16 @@ describe("ArvoreMini", () => {
     expect(document.querySelectorAll("[data-engrenagem]")).toHaveLength(3);
   });
 });
+
+describe("#947: os nomes para o leitor de tela", () => {
+  it("“Largura da árvore” e “Tamanho da conversa” (antes faltava o “a”: “Largura d árvore”)", () => {
+    borda();
+    expect(screen.getByRole("separator").getAttribute("aria-label")).toMatch(/^Largura da árvore \(/);
+    cleanup();
+    borda({ painel: "conversa", lado: "esquerda" });
+    expect(screen.getByRole("separator").getAttribute("aria-label")).toMatch(/^Largura da conversa \(/);
+    cleanup();
+    render(<BotoesTamanho painel="conversa" tamanho="normal" onTamanho={() => {}} />);
+    expect(screen.getByRole("group", { hidden: true }).getAttribute("aria-label")).toBe("Tamanho da conversa");
+  });
+});

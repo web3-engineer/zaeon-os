@@ -30,21 +30,18 @@ export function useBoardsDaSala(chave = 0): ListaBoards | null {
 const TITULO_PADRAO = "Meus estudos";
 const personalizado = (t?: string) => (t && t.trim() && t.trim() !== TITULO_PADRAO ? t.trim() : undefined);
 
-type Linha = { chave: string; titulo: string; tipo: "coletivo" | "board"; detalhe?: string; href?: string; abrir?: () => void };
+export type LinhaEmGrupo = { chave: string; titulo: string; tipo: "coletivo" | "board"; detalhe?: string; href?: string; abrir?: () => void };
+type Linha = LinhaEmGrupo;
 
-export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
-  naSidebar: boolean;
-  cores: { tinta: string; suave: string };
-  /** mudar = ler de novo (a sidebar relê quando abre) */
-  chave?: number;
-  /** fora da Sala (a sidebar em outra tela): abrir um board também entra na Sala */
-  onEntrar?: () => void;
-}) {
+/** #947: as linhas do "Em grupo" (as salas coletivas e os boards). null = ainda nada para mostrar (carregando). A lista
+ *  grande usa para contar na aba "Em grupo (N)" e desenhar a aba; a sidebar, pelo EmGrupo. */
+export function useLinhasEmGrupo(chave = 0, onEntrar?: () => void): LinhaEmGrupo[] | null {
   const salas = useSalasColetivas(useColetivoFlag(), chave);
   const boards = useBoardsDaSala(chave);
-  if (!boards && !salas?.length) return null;
-
-  const linhas: Linha[] = [
+  // #947: só com as duas fontes lidas (os boards e as salas coletivas) — antes a aba contava só os boards se eles
+  // chegassem primeiro. Nenhuma das duas fica null para sempre: falhar vira lista vazia (ou só o "Meu board")
+  if (!boards || salas === null) return null;
+  return [
     ...(salas ?? []).map((s): Linha => ({ chave: `c-${s.id}`, titulo: s.titulo, tipo: "coletivo", detalhe: `${s.pessoas} ${s.pessoas === 1 ? "pessoa" : "pessoas"}`, href: `/coletivo/${s.id}` })),
     // o MEU board sempre aparece (quem ainda não tem, cria ao abrir — era o que o "Abrir board compartilhado" fazia).
     // #936: dois "Meus estudos" iguais confundiam: o meu é sempre "Meu board" (o nome dado por mim vem embaixo) e o de
@@ -55,7 +52,28 @@ export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
       return { chave: `b-${b.id}`, titulo: nome ?? (b.donoNome ? `Board de ${b.donoNome}` : "Board compartilhado"), tipo: "board", detalhe: nome ? de : undefined, abrir: () => { abrirBoard(b.id); onEntrar?.(); } };
     }),
   ];
+}
 
+export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
+  naSidebar: boolean;
+  cores: { tinta: string; suave: string };
+  /** mudar = ler de novo (a sidebar relê quando abre) */
+  chave?: number;
+  /** fora da Sala (a sidebar em outra tela): abrir um board também entra na Sala */
+  onEntrar?: () => void;
+}) {
+  const linhas = useLinhasEmGrupo(chave, onEntrar);
+  if (!linhas) return null;
+  return <ListaEmGrupo linhas={linhas} naSidebar={naSidebar} cores={cores} />;
+}
+
+/** a lista do "Em grupo". `semTitulo`: na aba "Em grupo" da lista grande (#947) a aba já diz o nome */
+export function ListaEmGrupo({ linhas, naSidebar, cores, semTitulo = false }: {
+  linhas: LinhaEmGrupo[];
+  naSidebar: boolean;
+  cores: { tinta: string; suave: string };
+  semTitulo?: boolean;
+}) {
   const etiqueta = (tipo: Linha["tipo"]) => (
     <span className="shrink-0 rounded-full border px-1.5 text-[10.5px] leading-[16px]" style={{ borderColor: C.fio, color: C.traco, fontFamily: MONO }}>{tipo}</span>
   );
@@ -81,8 +99,9 @@ export default function EmGrupo({ naSidebar, cores, chave = 0, onEntrar }: {
   }
 
   return (
-    <section role="region" aria-label="Em grupo" className="mt-6">
-      <h2 className="mb-2 text-[11px] font-semibold tracking-[.06em]" style={{ color: cores.suave }}>EM GRUPO</h2>
+    <section role="region" aria-label="Em grupo" className={semTitulo ? "" : "mt-6"}>
+      {!semTitulo && <h2 className="mb-2 text-[11px] font-semibold tracking-[.06em]" style={{ color: cores.suave }}>EM GRUPO</h2>}
+      {linhas.length === 0 && <p className="px-1 py-2 text-[13px]" style={{ color: cores.suave }}>Nada em grupo ainda.</p>}
       <ul className="flex flex-col gap-2">
         {linhas.map((l) => {
           const dentro = (

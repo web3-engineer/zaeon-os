@@ -151,6 +151,12 @@ describe("SalaEstudos — abrir pelo cartão do chat", () => {
   });
 });
 
+/** #947: na lista grande, "Em grupo" mora numa aba */
+async function abrirAbaEmGrupo() {
+  fireEvent.click(await screen.findByRole("tab", { name: /^Em grupo/ }));
+  return screen.findByRole("region", { name: "Em grupo" });
+}
+
 describe("SalaEstudos — #934: sem Estudos antigos; o board e o fórum em Em grupo", () => {
   it("não há mais Estudos antigos; Em grupo mostra o meu board e os de convite, e abrir pede o board à Sala", async () => {
     servidor();
@@ -158,7 +164,7 @@ describe("SalaEstudos — #934: sem Estudos antigos; o board e o fórum em Em gr
     const on = (e: Event) => pedidos.push((e as CustomEvent<{ boardId: string | null }>).detail.boardId);
     window.addEventListener(EVT_ABRIR_BOARD, on);
     render(<SalaEstudos />);
-    const grupo = await screen.findByRole("region", { name: "Em grupo" });
+    const grupo = await abrirAbaEmGrupo();
     expect(screen.queryByRole("button", { name: "Estudos antigos" })).toBeNull();
     fireEvent.click(await within(grupo).findByRole("button", { name: /MBA em Data Science/ }));
     expect(within(grupo).getByText("de Martinez")).toBeTruthy();
@@ -178,7 +184,7 @@ describe("SalaEstudos — #934: sem Estudos antigos; o board e o fórum em Em gr
       return ok({});
     });
     render(<SalaEstudos />);
-    const grupo = await screen.findByRole("region", { name: "Em grupo" });
+    const grupo = await abrirAbaEmGrupo();
     const meu = await within(grupo).findByRole("button", { name: /Meu board/ });
     expect(within(meu).getByText("Anatomia geral")).toBeTruthy();
     const daAna = within(grupo).getByRole("button", { name: /Board de Ana/ });
@@ -195,6 +201,7 @@ describe("SalaEstudos — #934: sem Estudos antigos; o board e o fórum em Em gr
     const on = (e: Event) => pedidos.push((e as CustomEvent<{ boardId: string | null }>).detail.boardId);
     window.addEventListener(EVT_ABRIR_BOARD, on);
     render(<SalaEstudos />);
+    await abrirAbaEmGrupo();
     fireEvent.click(await screen.findByRole("button", { name: /Meu board/ }));
     expect(pedidos).toEqual([null]);
     consumirBoardPedido();
@@ -497,7 +504,7 @@ describe("SalaEstudos — #930: a lista igual ao desenho", () => {
     expect(screen.queryByRole("button", { name: "Estudos antigos" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Novo estudo coletivo" })).toBeNull();
     // a sala coletiva mora em Em grupo, com a etiqueta
-    const grupo = await screen.findByRole("region", { name: "Em grupo" });
+    const grupo = await abrirAbaEmGrupo();
     const sala = await within(grupo).findByRole("link", { name: /Cálculo 1/ });
     expect(sala.getAttribute("href")).toBe("/coletivo/s1");
     expect(within(sala).getByText("coletivo")).toBeTruthy();
@@ -528,6 +535,88 @@ describe("SalaEstudos — #930: a lista igual ao desenho", () => {
     expect(screen.queryByRole("region", { name: "Continuar de onde parou" })).toBeNull();
     act(() => soltar());
     expect(await screen.findByText("não começou")).toBeTruthy();
+  });
+});
+
+describe("SalaEstudos — #947: abas \"Meus estudos | Em grupo (N)\" no topo da lista", () => {
+  it("abre em Meus estudos; Em grupo mostra a contagem e não aparece embaixo dos estudos", async () => {
+    servidor();
+    render(<SalaEstudos />);
+    const abas = await screen.findByRole("tablist", { name: "Estudos" });
+    const meus = within(abas).getByRole("tab", { name: "Meus estudos" });
+    expect(meus.getAttribute("aria-selected")).toBe("true");
+    // o meu board e o MBA do Martinez
+    const grupo = await within(abas).findByRole("tab", { name: "Em grupo (2)" });
+    expect(grupo.getAttribute("aria-selected")).toBe("false");
+    expect(await screen.findByRole("region", { name: "Seus estudos" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Em grupo" })).toBeNull();
+    expect(screen.queryByText("EM GRUPO")).toBeNull();
+  });
+
+  it("um clique troca: Em grupo mostra só os boards; voltar mostra os estudos", async () => {
+    servidor();
+    render(<SalaEstudos />);
+    await screen.findByRole("region", { name: "Seus estudos" });
+    fireEvent.click(await screen.findByRole("tab", { name: /^Em grupo/ }));
+    const painel = screen.getByRole("tabpanel");
+    expect(painel.getAttribute("aria-labelledby")).toBe("aba-lista-grupo");
+    expect(await within(painel).findByRole("button", { name: /Meu board/ })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Seus estudos" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Meus estudos" }));
+    expect(await screen.findByRole("region", { name: "Seus estudos" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Em grupo" })).toBeNull();
+  });
+
+  it("teclado: as setas trocam de aba e levam o foco", async () => {
+    servidor();
+    render(<SalaEstudos />);
+    const meus = await screen.findByRole("tab", { name: "Meus estudos" });
+    expect(meus.tabIndex).toBe(0);
+    fireEvent.keyDown(meus, { key: "ArrowRight" });
+    const grupo = screen.getByRole("tab", { name: /^Em grupo/ });
+    expect(grupo.getAttribute("aria-selected")).toBe("true");
+    expect(grupo.tabIndex).toBe(0);
+    expect(meus.tabIndex).toBe(-1);
+    await waitFor(() => expect(document.activeElement).toBe(grupo));
+    fireEvent.keyDown(grupo, { key: "Home" });
+    expect(screen.getByRole("tab", { name: "Meus estudos" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("a sidebar não tem abas: os estudos e, embaixo, Em grupo", async () => {
+    servidor();
+    render(<EstudosNaSidebar ativo onEntrar={() => {}} />);
+    expect(await screen.findByRole("region", { name: "Em grupo" })).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+});
+
+describe("SalaEstudos — #947: revisão do PR", () => {
+  it("os dois painéis ficam na página (o aria-controls de cada aba aponta para um que existe); o da outra aba, escondido", async () => {
+    servidor();
+    const { container } = render(<SalaEstudos />);
+    await screen.findByRole("region", { name: "Seus estudos" });
+    for (const aba of screen.getAllByRole("tab")) expect(container.querySelector(`#${aba.getAttribute("aria-controls")}`)).toBeTruthy();
+    expect((container.querySelector("#painel-lista-grupo") as HTMLElement).hidden).toBe(true);
+    expect((container.querySelector("#painel-lista-meus") as HTMLElement).hidden).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: /^Em grupo/ }));
+    expect((container.querySelector("#painel-lista-meus") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("Em grupo espera as salas coletivas: sem elas, a aba não mostra contagem de só os boards", async () => {
+    servidor();
+    let soltar!: () => void;
+    const f = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (u: any, i?: any) => {
+      if (String(u) === "/api/coletivo/flag") return ok({ ligado: true });
+      if (String(u) === "/api/coletivo") { await new Promise<void>((r) => { soltar = r; }); return ok({ salas: [{ id: "s1", titulo: "Cálculo 1", topico: "x", souDono: true, pessoas: 3 }] }); }
+      return f(u, i);
+    });
+    render(<SalaEstudos />);
+    await screen.findByRole("region", { name: "Seus estudos" });
+    await waitFor(() => expect(soltar).toBeTypeOf("function"));
+    expect(screen.getByRole("tab", { name: /^Em grupo/ }).textContent).toBe("Em grupo");
+    act(() => soltar());
+    expect(await screen.findByRole("tab", { name: "Em grupo (3)" })).toBeTruthy();
   });
 });
 

@@ -543,7 +543,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const licaoAtual = ordem.find((l) => l.no.id === licao) ?? null;
   const feita = !!licaoAtual && feitasSet.has(licaoAtual.no.id);
   const barraDaLicao = licaoAtual && fonte.marcarLicao ? (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2 md:px-6" style={{ borderColor: C.linha }}>
+    <div className="z-barra-fina flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2 md:px-6 [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.linha }}>
       <span className="min-w-0 truncate text-[13px]" style={{ color: C.suave }}>Passo <span className="tabular-nums">{licaoAtual.numero}</span> · <span style={{ color: C.tinta }}>{licaoAtual.no.titulo}</span></span>
       {boa && <span role="status" className="text-[13px] font-semibold" style={{ color: C.verde }}>{boa}</span>}
       {/* #930: no celular os dois botões ocupam a linha toda; "Tirar dúvida" abre a conversa (ela começa fechada) */}
@@ -554,10 +554,10 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
             <button type="button" onClick={() => void fonte.marcarLicao!(licaoAtual.no.id, false)} className="z-foco z-alvo rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Desmarcar</button>
           </>
         ) : (
-          <button type="button" onClick={() => void concluir(licaoAtual.no.id)} className="z-foco z-alvo flex-1 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold sm:flex-none" style={{ background: C.ambar, color: C.fundo }}>Concluí este passo ✓</button>
+          <button type="button" onClick={() => void concluir(licaoAtual.no.id)} className="z-foco z-alvo flex-1 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold sm:flex-none [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ background: C.ambar, color: C.fundo }}>Concluí este passo ✓</button>
         )}
         {!chatAberto && (
-          <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo flex-1 rounded-[3px] border px-3 py-1.5 text-[13px] font-semibold sm:flex-none" style={{ borderColor: C.traco, color: C.traco }}>Tirar dúvida</button>
+          <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo flex-1 rounded-[3px] border px-3 py-1.5 text-[13px] font-semibold sm:flex-none [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.traco, color: C.traco }}>Tirar dúvida</button>
         )}
       </div>
     </div>
@@ -661,7 +661,9 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
       {/* topo */}
       {/* #930: um cabeçalho só. Computador: "← Estudos" · título · progresso · menu … "Ver mapa" · Compartilhar · Conversa,
           numa linha. Celular: 1ª linha "← Estudos" · "Lições ▾" · menu · "Ver mapa"; 2ª linha o título e o progresso */}
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2.5 md:gap-x-4 md:px-5" style={{ borderColor: C.linha }}>
+      {/* #947: celular DEITADO (baixo e de toque — o mesmo QUERY_CELULAR_DEITADO do laboratório): as três barras de cima
+          (cabeçalho, passo, abas dos arquivos) ficam mais finas — antes comiam ~315 dos 390 px e sobrava ~75 px para ler */}
+      <header className="z-barra-fina flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2.5 md:gap-x-4 md:px-5 [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.linha }}>
         {voltar}
         {/* #926: no celular a árvore abre por um botão com nome, não por um ícone solto */}
         <button type="button" onClick={() => setArvoreMovel(true)} className="z-foco z-alvo flex items-center gap-1 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden" style={{ borderColor: C.fio, color: C.tinta }} aria-label="Mostrar as lições">
@@ -704,12 +706,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           {chat && <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} />}
           {vistas}
           {compartilhavel && podeAdministrar(papel) && (
-            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
+            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
               <Users className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Compartilhar</span>
             </button>
           )}
           {/* #930: no celular, com um passo escolhido, a conversa abre pelo "Tirar dúvida" do passo (um botão só) */}
-          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco ${barraDaLicao ? "hidden md:flex" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
+          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden md:flex" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
             <MessageSquare className="h-4 w-4" /> Conversa
           </button>
         </div>
@@ -762,19 +764,20 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         )}
 
         {/* arquivo aberto */}
-        <main className="flex min-w-0 flex-1 flex-col">
+        {/* #947: era um <main> dentro do <main> do laboratório (só pode haver um); a área do arquivo é uma região com nome */}
+        <section aria-label="Arquivo aberto" className="flex min-w-0 flex-1 flex-col">
           {barraDaLicao}
           {abertos.length > 0 && (
-            <div role="tablist" className="flex overflow-x-auto border-b" style={{ borderColor: C.linha }}>
+            <div role="tablist" className="z-barra-fina flex overflow-x-auto border-b" style={{ borderColor: C.linha }}>
               {abertos.map((id) => {
                 const a = arquivos.find((x) => x.id === id); if (!a) return null;
                 const Ic = ICONE[a.tipo], sel = id === ativo;
                 return (
                   <div key={id} className="flex shrink-0 items-center border-r" style={{ borderColor: C.linha, background: sel ? C.folha : undefined, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}>
-                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px]" style={{ color: sel ? C.tinta : C.suave }}>
+                    <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px] [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ color: sel ? C.tinta : C.suave }}>
                       <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{nomeDeExibicao(a.nome)}
                     </button>
-                    <button type="button" tabIndex={-1} aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco z-icone mr-1 grid h-6 w-6 place-items-center rounded-[2px]" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
+                    <button type="button" tabIndex={-1} aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco z-icone z-toque mr-1 grid h-6 w-6 place-items-center rounded-[2px]" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
                   </div>
                 );
               })}
@@ -826,7 +829,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
               </div>
             )}
           </div>
-        </main>
+        </section>
 
         {/* conversa */}
         {chatAberto && (
