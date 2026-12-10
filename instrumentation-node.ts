@@ -41,6 +41,14 @@ export async function iniciarWorkerRagOpcional() {
   } catch (e) { console.warn("[rag-worker] não iniciado:", (e as Error)?.message); }
 }
 
+/** Worker do gerador do estudo (lib/queue/estudoGerar): ESTUDO_WORKER=1 + ESTUDO_QUEUE=1 + REDIS_URL. Nunca lança. */
+export async function iniciarWorkerEstudoOpcional() {
+  try {
+    const { iniciarWorkerEstudo } = await import("@/lib/queue/estudoGerar");
+    if (!(await iniciarWorkerEstudo())) console.warn("[estudo-worker] ESTUDO_WORKER=1 mas fila desligada (ESTUDO_QUEUE=1 + REDIS_URL) — não iniciado.");
+  } catch (e) { console.warn("[estudo-worker] não iniciado:", (e as Error)?.message); }
+}
+
 /** Worker dos turnos do Octa (lib/queue/octa): OCTA_WORKER=1 + OCTA_QUEUE=1 + REDIS_URL. Nunca lança. */
 export async function iniciarWorkerOctaOpcional() {
   try {

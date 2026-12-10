@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { semNulosDoGerador } from "@/lib/estudo/gerador/campos";
 import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, renomearEstudo, salvarArvore, type LigarDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
 import { estudoCursoOn } from "@/lib/estudo/flag";
@@ -16,8 +17,16 @@ const NO = /^[\w-]{1,64}$/;
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "ler"); if ("response" in a) return a.response;
   const db = await prismaDb();
-  const r = await lerEstudo(db, params.id, a.userId);
-  if (!r) return naoExiste();
+  const lido = await lerEstudo(db, params.id, a.userId);
+  if (!lido) return naoExiste();
+  const r = { ...lido, estudo: semNulosDoGerador(lido.estudo) };
+  // fatia 2: estudo gerado ainda "gerando": se parou (o processo caiu no meio), quem abre retoma — sem esperar
+  const geracao = (lido.estudo as { geracao?: { estado?: unknown } | null }).geracao;
+  if (geracao?.estado === "gerando") {
+    void import("@/lib/estudo/gerador/licao")
+      .then(({ retomarSeParada }) => retomarSeParada(db as never, params.id, geracao))
+      .catch((e) => console.warn("[estudo-gerar] retomada falhou:", params.id, (e as Error)?.message));
+  }
   // #926: as lições que EU já fiz neste estudo
   const feitas = feitasNoEstudo(await lerMapa(db as unknown as ProgressoDb, a.userId), params.id, r.estudo.arvore);
   // peça 2: com ESTUDO_CURSO, cada lição leva a revisão derivada (hash do que está agora) e o corpo diz se é acadêmico e se há curso

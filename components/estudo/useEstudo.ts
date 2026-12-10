@@ -19,7 +19,18 @@ export const AVISO_CONFLITO = "Outra pessoa mudou a árvore; recarreguei.";
 const INTERVALO = 5000;
 
 export type ArquivoSala = Arquivo & { autorNome?: string };
-export type EstudoSala = { id: string; titulo: string; rev: number; status: StatusEstudo; arvore: NoEstudo[] };
+/** fatia 2: o progresso da IA escrevendo as lições do estudo gerado (lib/estudo/gerador/criar: Geracao) */
+export type GeracaoSala = { estado: "gerando" | "pronto" | "erro"; total: number; feitas: number; falhas: number; falharam: string[]; ordem: string[] };
+export type EstudoSala = { id: string; titulo: string; rev: number; status: StatusEstudo; arvore: NoEstudo[]; coletivo?: boolean; geracao?: GeracaoSala | null };
+
+/** o que o servidor mandou da geração, ou null (estudo comum) */
+export function geracaoSegura(x: unknown): GeracaoSala | null {
+  if (!x || typeof x !== "object") return null;
+  const g = x as Record<string, unknown>;
+  if (g.estado !== "gerando" && g.estado !== "pronto" && g.estado !== "erro") return null;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return { estado: g.estado, total: n(g.total), feitas: n(g.feitas), falhas: n(g.falhas), falharam: Array.isArray(g.falharam) ? g.falharam.filter((i): i is string => typeof i === "string") : [], ordem: Array.isArray(g.ordem) ? g.ordem.filter((i): i is string => typeof i === "string") : [] };
+}
 /** o curso publicado a partir do estudo (null = nunca publicado) */
 export type CursoSala = { slug: string; versao: number; status: string };
 /** a resposta de POST /api/estudo/[id]/revisao */
@@ -168,7 +179,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       const d = await corpo(r);
       if (!doAtual(id) || !d?.estudo) return;
       if (!forcar && (versao.current !== v || gravando.current > 0)) return;
-      setEstudo({ id: String(d.estudo.id), titulo: String(d.estudo.titulo ?? ""), rev: Number(d.estudo.rev) || 0, status: d.estudo.status ?? "rascunho", arvore: arvoreDaLeitura(d.estudo.arvore) });
+      setEstudo({ id: String(d.estudo.id), titulo: String(d.estudo.titulo ?? ""), rev: Number(d.estudo.rev) || 0, status: d.estudo.status ?? "rascunho", arvore: arvoreDaLeitura(d.estudo.arvore), ...(d.estudo.coletivo === true ? { coletivo: true } : {}), geracao: geracaoSegura(d.estudo.geracao) });
       setArquivos(Array.isArray(d.arquivos) ? d.arquivos.map(arquivoDoServidor) : []);
       setPapel(d.papel === "dono" || d.papel === "editor" || d.papel === "leitor" ? d.papel : null);
       setEu(typeof d.eu === "string" ? d.eu : null);

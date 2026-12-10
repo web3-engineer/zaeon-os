@@ -25,6 +25,9 @@ import { agruparPorDia } from "@/lib/chat/threads";
 import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
+import { MapaDoEstudoAberto } from "./mapa/MapaDoEstudo";
+import CartaoMissao from "./CartaoMissao";
+import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
 import EmGrupo from "./EmGrupo";
 import { C, CSS, LETRA, MONO } from "./estilo";
@@ -39,7 +42,7 @@ type Convite = { id: string; estudoId: string; papel: string; titulo: string; de
 /** #917: os mesmos nomes do Perfil e do pop-up ("como leitor / como editor"), não "(só leitura)" */
 export const papelDoConvite = (papel: string): string => (papel === "editor" ? "como editor" : "como leitor");
 type Aberto = { tipo: "estudo"; id: string } | null;
-type Vista = "arquivos" | "blueprint" | "doc";
+type Vista = "arquivos" | "blueprint" | "doc" | "mapa-vivo";
 
 const JSON_H = { "Content-Type": "application/json" };
 export const VAZIO = 'Nenhum estudo ainda. Peça no chat: "cria um estudo de …"';
@@ -104,6 +107,9 @@ export default function SalaEstudos() {
     setAtualizando(false);
   }, []);
 
+  // fatia 2: o estudo do grupo (gerado) abre no "Mapa vivo"; os outros ficam em "Arquivos"
+  const abrirNoMapa = useCallback(() => setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)), []);
+
   const abrir = useCallback((id: string) => {
     setAberto({ tipo: "estudo", id });
     setVista("arquivos"); setDoc(null); setConversa(null); setAviso(null);
@@ -149,8 +155,12 @@ export default function SalaEstudos() {
   }, []);
   const marcarClique = () => marcarCliqueNaSalaEstudo();
 
+  // fatia 2: com o gerador ligado, "Novo estudo" abre o Cartão de missão (o grupo digita o tema e a IA traça o estudo)
+  const gerador = useEstudoGeradorFlag();
+  const [cartao, setCartao] = useState(false);
   const novoEstudo = async () => {
     if (ocupado) return;
+    if (gerador) { setAviso(null); setCartao(true); return; }
     setOcupado(true); setAviso(null);
     const id = await criarEstudo();
     setOcupado(false);
@@ -182,6 +192,7 @@ export default function SalaEstudos() {
             onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
           />
         </div>
+        {cartao && <CartaoMissao onFechar={() => { setCartao(false); void carregar(); }} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
       </div>
     );
   }
@@ -206,6 +217,10 @@ export default function SalaEstudos() {
           </button>
         </span>
       )}
+      {/* o MAPA VIVO do estudo (2026-12-09): o estudo inteiro desenhado no estilo que a pessoa escolhe */}
+      <button type="button" aria-pressed={vista === "mapa-vivo"} onClick={() => setVista(vista === "mapa-vivo" ? "arquivos" : "mapa-vivo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "mapa-vivo" ? C.ambar : C.traco }}>
+        {vista === "mapa-vivo" ? "Fechar" : "Mapa vivo"}
+      </button>
       {/* no celular a 1ª linha é curta (375 px): "Mapa"; no computador, "Ver mapa" */}
       <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambar : C.traco }}>
         <span aria-hidden className="sm:hidden">{mapa ? "Fechar" : "Mapa"}</span>
@@ -215,7 +230,9 @@ export default function SalaEstudos() {
   );
   const centro = vista === "doc" && doc ? (
     <div className="h-full bg-white dark:bg-[#070b14]"><DocumentoArtefato key={doc.artifactId} doc={doc} /></div>
-  ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} onVoltar={() => setVista("arquivos")} /> : undefined;
+  ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} onVoltar={() => setVista("arquivos")} />
+    : vista === "mapa-vivo" && aberto ? <div className="h-full" style={{ background: C.fundo }}><MapaDoEstudoAberto key={aberto.id} estudoId={aberto.id} /></div>
+    : undefined;
 
   return (
     <div className="flex h-full flex-col" onClickCapture={marcarClique}>
@@ -229,6 +246,7 @@ export default function SalaEstudos() {
         <SalaEstudo
           estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
           onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas}
+          onColetivo={abrirNoMapa}
         />
       </div>
     </div>
@@ -460,8 +478,11 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
   }, []);
 
   const abrir = (id: string) => { abrirEstudo(id); onEntrar(); };
+  const gerador = useEstudoGeradorFlag();
+  const [cartao, setCartao] = useState(false);
   const novo = async () => {
     if (ocupado) return;
+    if (gerador) { setAviso(null); setCartao(true); return; }
     setOcupado(true); setAviso(null);
     const id = await criarEstudo();
     setOcupado(false);
@@ -478,11 +499,14 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
   };
 
   return (
-    <ListaEstudos
-      naSidebar estudos={estudos} erro={erro} convites={convites} abertoId={abertoId} ocupado={ocupado} aviso={aviso}
-      chaveGrupo={vez} onEntrar={onEntrar} onAbrir={abrir} onNovo={() => void novo()}
-      onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
-    />
+    <>
+      <ListaEstudos
+        naSidebar estudos={estudos} erro={erro} convites={convites} abertoId={abertoId} ocupado={ocupado} aviso={aviso}
+        chaveGrupo={vez} onEntrar={onEntrar} onAbrir={abrir} onNovo={() => void novo()}
+        onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
+      />
+      {cartao && <CartaoMissao onFechar={() => { setCartao(false); void carregar(); }} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
+    </>
   );
 }
 

@@ -599,3 +599,67 @@ describe("#930 — a sala igual ao desenho", () => {
     expect(within(topo).getByText("0 de 2 passos")).toBeTruthy();
   });
 });
+
+describe("estudo gerado (fatia 2)", () => {
+  it("lição vazia em geração: 'Gerando esta lição…' e pede prioridade uma vez", async () => {
+    const chamadas: { url: string; metodo: string; corpo?: any }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      const metodo = init?.method ?? "GET";
+      chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
+      if (metodo === "GET" && String(u) === "/api/estudo/e1") return ok({
+        estudo: { id: "e1", titulo: "API", rev: 1, status: "rascunho", arvore: ARVORE, coletivo: true, geracao: { estado: "gerando", total: 2, feitas: 0, falhas: 0, ordem: ["l1", "l2"] } },
+        arquivos: [], papel: "dono", eu: "eu1",
+      });
+      if (metodo === "POST") return { ok: true, status: 204, json: async () => ({}) } as Response;
+      return ok({ ok: true, pessoas: [], membros: [] });
+    });
+    render(<SalaEstudo estudoId="e1" />);
+    expect(await screen.findByText("Gerando esta lição…")).toBeTruthy();
+    await waitFor(() => expect(chamadas.filter((c) => c.url === "/api/estudo/e1/gerar/priorizar")).toHaveLength(1));
+    expect(chamadas.find((c) => c.url === "/api/estudo/e1/gerar/priorizar")!.corpo).toEqual({ noId: "l1" });
+  });
+  it("lição que falhou: 'Não deu para gerar esta lição.'", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) => String(u) === "/api/estudo/e1" ? ok({
+      estudo: { id: "e1", titulo: "API", rev: 1, status: "rascunho", arvore: ARVORE, coletivo: true, geracao: { estado: "pronto", total: 2, feitas: 1, falhas: 1, ordem: ["l1", "l2"], falharam: ["l1"] } },
+      arquivos: [arq("a9", { noId: "l2" })], papel: "dono", eu: "eu1",
+    }) : ok({ ok: true, pessoas: [], membros: [] }));
+    render(<SalaEstudo estudoId="e1" />);
+    expect(await screen.findByText("Não deu para gerar esta lição.")).toBeTruthy();
+  });
+});
+
+describe("estudo coletivo abre no mapa (fatia 2)", () => {
+  it("onColetivo uma vez quando o estudo lido é coletivo; estudo comum não chama", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) => String(u) === "/api/estudo/e1" ? ok({
+      estudo: { id: "e1", titulo: "API", rev: 1, status: "rascunho", arvore: ARVORE, coletivo: true }, arquivos: [arq("a1")], papel: "dono", eu: "eu1",
+    }) : ok({ ok: true, pessoas: [], membros: [] }));
+    const onColetivo = vi.fn();
+    render(<SalaEstudo estudoId="e1" onColetivo={onColetivo} />);
+    await screen.findByRole("heading", { name: "API" });
+    await waitFor(() => expect(onColetivo).toHaveBeenCalledTimes(1));
+    cleanup(); vi.restoreAllMocks();
+    servidor("dono");
+    const comum = vi.fn();
+    render(<SalaEstudo estudoId="e1" onColetivo={comum} />);
+    await screen.findByRole("heading", { name: "Anatomia" });
+    expect(comum).not.toHaveBeenCalled();
+  });
+});
+
+describe("lição fora da geração (revisão final)", () => {
+  it("lição criada à mão (fora da ordem) não mostra 'Gerando esta lição…' nem pede prioridade", async () => {
+    const chamadas: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any, init?: any) => {
+      chamadas.push(`${init?.method ?? "GET"} ${String(u)}`);
+      return String(u) === "/api/estudo/e1" ? ok({
+        estudo: { id: "e1", titulo: "API", rev: 1, status: "rascunho", arvore: ARVORE, coletivo: true, geracao: { estado: "gerando", total: 1, feitas: 0, falhas: 0, ordem: ["l2"] } },
+        arquivos: [], papel: "dono", eu: "eu1",
+      }) : ok({ ok: true, pessoas: [], membros: [] });
+    });
+    render(<SalaEstudo estudoId="e1" />);
+    await screen.findByRole("heading", { name: "API" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("Gerando esta lição…")).toBeNull();
+    expect(chamadas.some((c) => c.includes("/gerar/priorizar"))).toBe(false);
+  });
+});

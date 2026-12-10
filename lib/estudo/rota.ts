@@ -4,7 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { entrarNoBoard } from "@/lib/estudos/rota";
-import { estudoArtefatoOn, estudoCursoOn } from "./flag";
+import { estudoArtefatoOn, estudoCursoOn, estudoGeradorOn } from "./flag";
 
 const J = (error: string, status: number, extra?: object) => NextResponse.json({ error, ...extra }, { status });
 export const naoExiste = () => J("Not found", 404);
@@ -19,6 +19,12 @@ export async function entrarNoEstudo(req: Request, balde: string, limite: "ai-he
 /** rotas do curso do estudo: igual à porta comum, mas 404 antes de tudo se ESTUDO_CURSO (ou o marketplace) estiver desligado */
 export async function entrarNoEstudoCurso(req: Request, balde: string, limite: "ai-heavy" | "ai-light" = "ai-light"): Promise<{ userId: string } | { response: Response }> {
   if (!estudoCursoOn()) return { response: naoExiste() };
+  return entrarNoEstudo(req, balde, limite);
+}
+
+/** rotas do GERADOR (fatia 2): 404 antes de tudo com ESTUDO_GERADOR desligada; senão a porta comum */
+export async function entrarNoGerador(req: Request, balde: string, limite: "ai-heavy" | "ai-light" = "ai-light"): Promise<{ userId: string } | { response: Response }> {
+  if (!estudoGeradorOn()) return { response: naoExiste() };
   return entrarNoEstudo(req, balde, limite);
 }
 
