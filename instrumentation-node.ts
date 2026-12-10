@@ -47,6 +47,11 @@ export async function iniciarWorkerEstudoOpcional() {
     const { iniciarWorkerEstudo } = await import("@/lib/queue/estudoGerar");
     if (!(await iniciarWorkerEstudo())) console.warn("[estudo-worker] ESTUDO_WORKER=1 mas fila desligada (ESTUDO_QUEUE=1 + REDIS_URL) — não iniciado.");
   } catch (e) { console.warn("[estudo-worker] não iniciado:", (e as Error)?.message); }
+  // fatia 3: o Fiscal das entregas de tarefa (lib/queue/estudoFiscal), mesma chave do worker do gerador
+  try {
+    const { iniciarWorkerFiscal } = await import("@/lib/queue/estudoFiscal");
+    await iniciarWorkerFiscal();
+  } catch (e) { console.warn("[estudo-fiscal] não iniciado:", (e as Error)?.message); }
 }
 
 /** Worker dos turnos do Octa (lib/queue/octa): OCTA_WORKER=1 + OCTA_QUEUE=1 + REDIS_URL. Nunca lança. */
