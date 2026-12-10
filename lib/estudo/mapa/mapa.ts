@@ -3,7 +3,8 @@
  * derivar o mapa de um estudo da Sala (árvore módulo → lição → pasta + o MEU progresso + quem escreveu em cada lição).
  */
 import type { NoEstudo } from "@/lib/estudo/tipos";
-import type { EstadoNo, MapaEstudo, NoArvore, NoMapa } from "./tipos";
+import { estadoNoMapa } from "@/lib/estudo/tarefas/regras";
+import type { EstadoNo, MapaEstudo, NoArvore, NoMapa, TarefaMapa } from "./tipos";
 
 /** a árvore do mapa: raiz = o 1º nó sem pai; nó cujo pai não existe vira filho da raiz; null = mapa vazio */
 export function montarArvore(m: MapaEstudo): NoArvore | null {
@@ -108,5 +109,36 @@ export function mapaComPartes(base: MapaEstudo, arvore: NoEstudo[], gerado: Part
   for (const n of nos) if (n.id !== ID_RAIZ && tocadas.has(n.id)) n.estado = estadoAgregado(filhosDe(n.id));
   const raiz = nos.find((n) => n.id === ID_RAIZ);
   if (raiz) raiz.estado = estadoAgregado(filhosDe(ID_RAIZ));
+  return { ...base, nos };
+}
+
+/** compara nomes sem caixa, acento nem espaço sobrando ("Chassi " = "chassi"; "Sensores ópticos" = "sensores opticos") */
+const chaveNome = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * fatia 3: pendura as TAREFAS do projeto no mapa — cada uma vira o nó `tarefa-<indice>` (estado da tarefa, borda na
+ * cor de quem pegou) sob a parte de mesmo nome (`parte-<i>`; nome comparado sem caixa/acento) ou, sem parte, sob a
+ * fase "Final" (4º módulo; sem ele, a raiz). Os nós que ganharam tarefa e os de cima reagregam o estado.
+ * Uma parte com filhos próprios (arquivos, peças) soma os filhos e as tarefas.
+ */
+export function mapaComTarefas(base: MapaEstudo, arvore: NoEstudo[], tarefas: TarefaMapa[]): MapaEstudo {
+  if (!Array.isArray(tarefas) || !tarefas.length) return base;
+  const nos = base.nos.map((n) => ({ ...n }));
+  const partePorNome = new Map<string, string>();
+  for (const n of nos) if (/^parte-\d+$/.test(n.id)) partePorNome.set(chaveNome(n.nome), n.id);
+  const fimId = arvore[3]?.tipo === "modulo" ? arvore[3].id : ID_RAIZ;
+  const tocados = new Set<string>();
+  for (const t of tarefas) {
+    const pai = (t.parte && partePorNome.get(chaveNome(t.parte))) || fimId;
+    tocados.add(pai);
+    nos.push({ id: `tarefa-${t.indice}`, pai, nome: t.titulo, tipo: "tarefa", estado: estadoNoMapa(t), peso: 1, ...(t.donoId ? { autorId: t.donoId } : {}) });
+  }
+  // reagrega os nós tocados e todos os de cima, do mais fundo pro mais raso (o pai sempre lê os filhos já certos)
+  const porId = new Map(nos.map((n) => [n.id, n]));
+  const fundura = (id: string) => { let d = 0, n = porId.get(id); const visto = new Set<string>(); while (n?.pai != null && !visto.has(n.id)) { visto.add(n.id); d++; n = porId.get(n.pai); } return d; };
+  const recalcular = new Set<string>();
+  for (const id of tocados) { let n = porId.get(id); const visto = new Set<string>(); while (n && !visto.has(n.id)) { visto.add(n.id); recalcular.add(n.id); n = n.pai !== null ? porId.get(n.pai) : undefined; } }
+  const filhosDe = (id: string) => nos.filter((n) => n.pai === id).map((n) => n.estado);
+  for (const id of [...recalcular].sort((a, b) => fundura(b) - fundura(a))) porId.get(id)!.estado = estadoAgregado(filhosDe(id));
   return { ...base, nos };
 }

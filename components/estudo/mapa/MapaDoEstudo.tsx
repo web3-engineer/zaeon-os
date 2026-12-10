@@ -7,8 +7,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { mapaComPartes, mapaDaArvore, type PartesDoMapa } from "@/lib/estudo/mapa/mapa";
-import type { EstadoNo, MapaEstudo } from "@/lib/estudo/mapa/tipos";
+import { mapaComPartes, mapaComTarefas, mapaDaArvore, type PartesDoMapa } from "@/lib/estudo/mapa/mapa";
+import type { EstadoNo, MapaEstudo, TarefaMapa } from "@/lib/estudo/mapa/tipos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { C, CSS, LETRA } from "../estilo";
 import { corDoEstado, corPorId, NOME_ESTADO } from "./cores";
@@ -23,7 +23,7 @@ type Props = {
   corDoAutor?: (id?: string) => string;
 };
 
-const TIPO: Record<string, string> = { fase: "Fase", licao: "Lição", pasta: "Pasta", estudo: "Estudo", arquivo: "Arquivo", peca: "Peça", estrutura: "Estrutura" };
+const TIPO: Record<string, string> = { fase: "Fase", licao: "Lição", pasta: "Pasta", estudo: "Estudo", arquivo: "Arquivo", peca: "Peça", estrutura: "Estrutura", tarefa: "Tarefa do projeto" };
 const ESTADOS: EstadoNo[] = ["feito", "agora", "falta", "falhou"];
 
 export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = corPorId }: Props) {
@@ -71,7 +71,9 @@ export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = c
   );
 }
 
-type Resposta = { eu?: string; feitas?: string[]; estudo?: { titulo: string; arvore: NoEstudo[]; mapa?: PartesDoMapa; geracao?: { estado?: string } }; arquivos?: { noId: string; autorId?: string; autorNome?: string; criadoEm?: number | string }[] };
+type Resposta = { eu?: string; feitas?: string[]; estudo?: { titulo: string; arvore: NoEstudo[]; mapa?: PartesDoMapa; geracao?: { estado?: string } }; arquivos?: { noId: string; autorId?: string; autorNome?: string; criadoEm?: number | string }[];
+  /** fatia 3: as tarefas do projeto do grupo (só com o gerador ligado) */
+  tarefas?: TarefaMapa[] };
 
 /** quanto o pedido pode demorar antes de virar "Tentar de novo" */
 export const PRAZO_MAPA_MS = 15_000;
@@ -125,9 +127,13 @@ export function MapaDoEstudoAberto({ estudoId }: { estudoId: string }) {
     // fatia 2 (estudo gerado): as partes do projeto sob as fases e, enquanto a IA escreve, as lições ainda vazias girando
     const comPartes = r.estudo.mapa && Array.isArray(r.estudo.mapa.partes) ? mapaComPartes(base, r.estudo.arvore, r.estudo.mapa) : base;
     const comConteudo = new Set((Array.isArray(r.arquivos) ? r.arquivos : []).map((a) => a?.noId));
+    // fatia 3: as tarefas do projeto penduradas nas partes (ou na fase Final), na cor de quem pegou
+    const tarefas = Array.isArray(r.tarefas) ? r.tarefas : [];
+    for (const t of tarefas) if (t.donoId && t.donoNome) nomes[t.donoId] = t.donoNome;
+    const comTarefas = mapaComTarefas(comPartes, r.estudo.arvore, tarefas);
     const mapa = r.estudo.geracao?.estado === "gerando"
-      ? { ...comPartes, nos: comPartes.nos.map((n) => (n.tipo === "licao" && !comConteudo.has(n.id) ? { ...n, gerando: true } : n)) }
-      : comPartes;
+      ? { ...comTarefas, nos: comTarefas.nos.map((n) => (n.tipo === "licao" && !comConteudo.has(n.id) ? { ...n, gerando: true } : n)) }
+      : comTarefas;
     return { mapa, nomes, eu: r.eu ?? null };
   }, [r]);
   if (erro && !montado) {
