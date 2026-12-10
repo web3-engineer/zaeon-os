@@ -92,7 +92,8 @@ describe("#926 PR 2 · fórum", () => {
     expect(barra.className).toContain("min-[1360px]:flex");
     fireEvent.click(botao);
     expect(screen.getByRole("region", { name: "Conversa do board" }).className).not.toMatch(/(^| )hidden( |$)/);
-    fireEvent.click(screen.getByRole("button", { name: "Recolher a conversa" }));
+    // #947 PR 2: abrir já mostra as mensagens, e o × delas recolhe tudo
+    fireEvent.click(screen.getByRole("button", { name: "Fechar a conversa" }));
     expect(screen.getByRole("button", { name: /Abrir a conversa do board/ })).toBeTruthy();
   });
 

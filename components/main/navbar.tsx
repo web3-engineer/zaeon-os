@@ -178,14 +178,16 @@ export const Navbar = () => {
       {/* Navbar CHAPADA: barra full-width, hairline embaixo, sem pílula/borda redonda/sombra pesada. */}
       {/* A barra usa a COR DO TEMA (var(--background)) com leve transparência + blur — nada de tingir de roxo
           por cima do fundo da landing (o `backdrop-saturate` fazia o branco translúcido puxar pro lavanda). */}
-      <div className="pointer-events-auto w-full h-[64px] flex items-center backdrop-blur-md
+      {/* #947 PR 2: no celular DEITADO (tela baixa + toque) a barra desce para 44 px — com 64 ela levava ~1/4 dos
+          ~390 px de altura. Os botões continuam com 44 px de toque. */}
+      <div className="pointer-events-auto w-full h-[64px] [@media(max-height:500px)_and_(pointer:coarse)]:h-[44px] flex items-center backdrop-blur-md
           bg-background/80
           border-b border-black/10 dark:border-white/[0.12]
           shadow-[inset_0_1px_0_0_rgba(255,255,255,0.75)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)]">
         <div className="w-full zaeon-borda flex items-center justify-between">
 
           <Link href="/" className="transition-opacity hover:opacity-80">
-            <Image src={logoPng} alt="Zaeon" width={220} height={100} priority className="h-9 w-auto invert dark:invert-0" />
+            <Image src={logoPng} alt="Zaeon" width={220} height={100} priority className="h-9 [@media(max-height:500px)_and_(pointer:coarse)]:h-7 w-auto invert dark:invert-0" />
           </Link>
 
           <nav aria-label={t("siteNav.site")} className="hidden lg:flex items-center gap-7">

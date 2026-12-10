@@ -183,8 +183,9 @@ export default function SalaEstudos() {
     return (
       <div className="z-rolagem h-full overflow-y-auto" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <div className="mx-auto max-w-[680px] px-5 py-8">
-          <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.01em]">Estudos</h1>
+        {/* #947 PR 2: no celular deitado (~390 px de altura) o título e as margens encolhem para as abas e um estudo caberem sem rolar */}
+        <div className="mx-auto max-w-[680px] px-5 py-8 [@media(max-height:500px)_and_(pointer:coarse)]:py-3">
+          <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.01em] [@media(max-height:500px)_and_(pointer:coarse)]:mb-2 [@media(max-height:500px)_and_(pointer:coarse)]:text-[17px]">Estudos</h1>
           <ListaEstudos
             naSidebar={false} estudos={estudos} erro={erroLista} convites={convites} abertoId={null}
             ocupado={ocupado} aviso={aviso} atualizando={atualizando}
@@ -372,9 +373,11 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       {!atualizando && topo?.e.progresso && (
         <section
           role="region" aria-label={topo.tipo === "continuar" ? "Continuar de onde parou" : "Pronto para começar"}
-          className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[6px] border px-4 py-3.5" style={{ borderColor: C.traco, background: C.folha }}
+          className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[6px] border px-4 py-3.5 [@media(max-height:500px)_and_(pointer:coarse)]:mb-3 [@media(max-height:500px)_and_(pointer:coarse)]:py-2" style={{ borderColor: C.traco, background: C.folha }}
         >
-          <div className="min-w-0 flex-1">
+          {/* #947 PR 2: o texto pede ao menos 18rem; sem isso o botão ficava do lado e espremia o nome em 8 linhas no celular
+              em pé. Sem espaço, o botão desce para baixo do texto (o flex-wrap). */}
+          <div data-texto-topo="" className="min-w-0 flex-1 basis-[18rem]">
             <p className="text-[11px] tracking-[.06em]" style={{ color: C.traco, fontFamily: MONO }}>{topo.tipo === "continuar" ? "CONTINUAR DE ONDE PAROU" : "PRONTO PARA COMEÇAR"}</p>
             {/* #938: no computador, numa linha ("Anatomia · Passo 2 de 4"; se não couber, quebra — #936: nada cortado); no
                 celular (até 767 px, o mesmo limite do useIsMobile → md:) o título vai com até 2 linhas e o
@@ -395,7 +398,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
 
       {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto.
           #930: "Estudo em grupo" na mesma linha, discreto. #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo") */}
-      <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5"}`}>
+      <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5 [@media(max-height:500px)_and_(pointer:coarse)]:mb-2"}`}>
         <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.fundo }}>
           <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
         </button>

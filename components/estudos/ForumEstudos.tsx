@@ -21,6 +21,9 @@ import SeletorBoards from "./SeletorBoards";
 import { useFecharFora } from "./fecharFora";
 import { AZUL, COR, CSS_BARRA_BOARD, ROTULO } from "./estiloCards";
 
+/** #947 PR 2: celular deitado — os botões da barra do fórum descem de 36 para 32 px (ainda fáceis de tocar) */
+export const CSS_BARRA_FORUM_DEITADO = "@media (max-height:500px) and (pointer:coarse){[data-barra-forum] button{min-height:32px;padding-top:0;padding-bottom:0}}";
+
 /** quanto tempo o "Desfazer" fica na tela (o mesmo do canvas) */
 export const DESFAZER_FORUM_MS = 6000;
 const ALTURA = () => 150;
@@ -191,7 +194,8 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, 
   return (
     <div data-forum className="relative flex h-full w-full flex-col overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}>
       {/* a barra de cima: o seletor de boards, Compartilhar, "Ver como board", quem está aqui (com o balão de fala) */}
-      <div className="z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 sm:px-4">
+      {/* #947 PR 2: no celular deitado a barra fica fina como a do estudo aberto (44 px; botões de 32 px de toque) */}
+      <div data-barra-forum="" className="z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 sm:px-4 [@media(max-height:500px)_and_(pointer:coarse)]:min-h-[44px] [@media(max-height:500px)_and_(pointer:coarse)]:py-1">
         {onVoltar && <button type="button" onClick={() => { confirmar(); onVoltar(); }} aria-label={rotuloVoltar === "Estudos" ? "Voltar aos estudos" : "Voltar ao blueprint"} className="board-tool"><ArrowLeft size={14} aria-hidden /> <span className="max-sm:hidden">{rotuloVoltar}</span></button>}
         <SeletorBoards board={board} compartilhados={B.compartilhados} presentes={B.presentes} onAbrir={(id) => { confirmar(); onAbrirBoard(id); }} />
         <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />
@@ -260,7 +264,7 @@ export default function ForumEstudos({ B, fala, euId, onVerBoard, onAbrirBoard, 
         <ConversaDoBoard fala={fala} euId={euId} lugar="forum" />
       </div>
       {video && <ModalVideo boardId={board.id} card={video.card} inicial={video.inicial} podeFixar={!leitor} onFechar={() => setVideo(null)} onFixou={(nb) => B.receber(nb as unknown as BoardCliente)} />}
-      <style>{`${CSS_BARRA_BOARD}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
+      <style>{`${CSS_BARRA_BOARD}${CSS_BARRA_FORUM_DEITADO}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
     </div>
   );
 }

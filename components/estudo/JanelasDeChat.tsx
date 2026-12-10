@@ -19,6 +19,14 @@ const ALTURA_JANELA = 440, VAO = 12;
 
 export const LARGURA_ESTREITA = 700;
 
+/**
+ * #947 PR 2: a altura da janela aberta conta a partir do QUADRO da sala, não da tela. O quadro tem blur no fundo, e
+ * isso faz o `fixed` daqui ficar preso nele: com `100vh`, no celular deitado (quadro de ~230 px) a janela passava do
+ * topo do quadro e a barra com o nome e o × ficava cortada — sem jeito de fechar. `100%` é o quadro (ou a tela, se
+ * não houver quadro), e os 56 px deixam o cabeçalho do estudo à vista.
+ */
+export const alturaAberta = `min(${ALTURA_JANELA}px, calc(100% - 56px))`;
+
 /** quantas janelas cabem lado a lado com `direita` px ocupados (ao menos 1; a tela estreita só mostra 1) */
 export function quantasCabem(largura: number, direita: number): number {
   if (largura < LARGURA_ESTREITA) return 1;
@@ -61,7 +69,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
         return (
           <section key={j.userId} aria-label={`Conversa com ${p.nome}`} data-janela={j.userId} data-aberta={j.aberta}
             className="fixed bottom-0 z-[55] flex flex-col overflow-hidden rounded-t-[10px] border border-b-0 shadow-[0_-12px_40px_-16px_rgba(0,0,0,.75)]"
-            style={{ right, width: estreita ? "calc(100vw - 16px)" : LARGURA_JANELA, height: j.aberta ? `min(${ALTURA_JANELA}px, calc(100vh - 80px))` : undefined, borderColor: C.fio, background: C.fundo }}>
+            style={{ right, width: estreita ? "calc(100% - 16px)" : LARGURA_JANELA, height: j.aberta ? alturaAberta : undefined, borderColor: C.fio, background: C.fundo }}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b pl-2 pr-1" style={{ borderColor: C.linha, background: C.folha }}>
               <button type="button" onClick={() => chat.alternar(j.userId)} aria-expanded={j.aberta}
                 aria-label={j.aberta ? `Minimizar a conversa com ${p.nome}` : `Abrir a conversa com ${p.nome}${n ? ` (${n} novas)` : ""}`}

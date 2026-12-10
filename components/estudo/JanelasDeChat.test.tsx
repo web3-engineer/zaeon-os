@@ -124,3 +124,19 @@ describe("quantasCabem", () => {
     expect(quantasCabem(500, 16)).toBe(1);
   });
 });
+
+describe("#947 PR 2: a janela aberta cabe no quadro da sala (celular deitado)", () => {
+  it("a altura conta do quadro (100%), não da tela (vh), e deixa o cabeçalho do estudo à vista", async () => {
+    const { alturaAberta } = await import("./JanelasDeChat");
+    expect(alturaAberta).not.toContain("vh");
+    expect(alturaAberta).toContain("calc(100% - 56px)");
+  });
+  it("a barra com o nome e o × aparece na janela aberta", async () => {
+    servidor();
+    render(<Sala />);
+    fireEvent.click(await screen.findByRole("button", { name: "Conversar com Giulia" }));
+    await screen.findByTestId("conversa");
+    expect(screen.getByRole("button", { name: "Fechar a conversa com Giulia" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Conversa com Giulia" }).getAttribute("style") ?? "").not.toContain("100vh");
+  });
+});

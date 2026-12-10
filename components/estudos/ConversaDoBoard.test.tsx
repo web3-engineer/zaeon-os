@@ -21,6 +21,24 @@ describe("ConversaDoBoard", () => {
     await waitFor(() => expect(falar).toHaveBeenCalledWith("oi Giulia"));
     expect((screen.getByRole("textbox", { name: "Falar com quem está no board" }) as HTMLInputElement).value).toBe("");
   });
+  it("#947 PR 2: tocar em 'Conversa' já mostra as mensagens, com um × só (que recolhe tudo)", () => {
+    const falas = [{ id: "1", userId: "u2", nome: "Giulia", texto: "vamos pro card 3", em: "2026-12-05T10:00:00Z" }];
+    render(<ConversaDoBoard fala={{ ...base, falas }} euId="u1" />);
+    expect(screen.queryByText("vamos pro card 3")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Abrir a conversa do board/ }));
+    expect(screen.getByText("vamos pro card 3")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^(Fechar|Recolher) a conversa$/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar a conversa" }));
+    expect(screen.getByRole("button", { name: /Abrir a conversa do board/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Conversa do board" }).className).toMatch(/(^| )hidden( |$)/);
+  });
+  it("#947 PR 2: escondendo as mensagens pelo 💬, o × da barra volta para recolher", () => {
+    render(<ConversaDoBoard fala={base} euId="u1" />);
+    fireEvent.click(screen.getByRole("button", { name: /Abrir a conversa do board/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Esconder a conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recolher a conversa" }));
+    expect(screen.getByRole("button", { name: /Abrir a conversa do board/ })).toBeTruthy();
+  });
   it("o histórico abre com quem falou (eu = Você)", () => {
     const falas = [
       { id: "1", userId: "u2", nome: "Giulia", texto: "vamos pro card 3", em: "2026-12-05T10:00:00Z" },
