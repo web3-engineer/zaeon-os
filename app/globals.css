@@ -239,3 +239,44 @@ html:not(.dark) .z-tema {
   --z-sobre-coral: #ffffff;
   color-scheme: light;
 }
+
+/* #947 PR 2 — o tema claro do BOARD (a prancheta "Ver como board") e do FÓRUM. As cores ficam em
+   components/estudos/estiloCards.ts (ZB, COR) com o escuro de reserva; aqui, o claro. Os tipos de card escurecem para
+   o texto ler no papel branco (todos ≥ 4,5:1). */
+html:not(.dark) .z-tema {
+  --zc-estudo: #0e7490;
+  --zc-percurso: #a35a00;
+  --zc-confirmacao: #047857;
+  --zc-especulacao: #6d28d9;
+  --zc-nota: #334155;
+  --zc-pergunta: #be185d;
+  --zc-video: #c2410c;
+  --zb-azul: #eef4fa;
+  --zb-linha: rgba(14, 94, 130, 0.7);
+  --zb-linha-fraca: rgba(14, 94, 130, 0.12);
+  --zb-grade: rgba(14, 94, 130, 0.05);
+  --zb-vinheta: rgba(14, 94, 130, 0.06);
+  --zb-tinta: #0b2540;
+  --zb-esp: rgba(109, 40, 217, 0.55);
+  --zb-esp-forte: rgba(109, 40, 217, 0.7);
+  --zb-sombra-linha: rgba(14, 94, 130, 0.1);
+  --zb-card: linear-gradient(145deg, #ffffff, #f4f8fc);
+  --zb-card-esp: linear-gradient(145deg, #f8f5ff, #f2f5fb);
+  --zb-sombra-estudo: 0 0 18px rgba(14, 116, 144, 0.12), 0 10px 24px rgba(11, 37, 64, 0.1);
+  --zb-sombra-card: 0 8px 20px rgba(11, 37, 64, 0.08);
+  --zb-fio: rgba(14, 94, 130, 0.2);
+  --zb-fio-forte: rgba(14, 94, 130, 0.4);
+  --zb-fio-verde: rgba(4, 120, 87, 0.25);
+  --zb-verde: #047857;
+  --zb-progresso: linear-gradient(90deg, #0e7490, #059669);
+  --zb-botao-borda: rgba(14, 94, 130, 0.3);
+  --zb-botao-texto: rgba(11, 37, 64, 0.85);
+  --zb-campo-borda: rgba(14, 94, 130, 0.3);
+  --zb-tool-texto: #0b2540;
+  --zb-tool-fundo: #ffffff;
+  --zb-tool-borda: rgba(14, 94, 130, 0.3);
+  --zb-tool-hover: rgba(14, 116, 144, 0.08);
+  --zb-foco: #0e7490;
+  --zb-tool-primario: rgba(14, 116, 144, 0.1);
+  --zb-tool-primario-borda: rgba(14, 116, 144, 0.7);
+}
