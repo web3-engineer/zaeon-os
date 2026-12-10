@@ -23,5 +23,8 @@ describe("#947: alvos de toque", () => {
     expect(sala.split("\n").find((l) => l.includes("aria-label={`Fechar ${a.nome}`}"))).toContain("z-toque");
     expect(menu.split("\n").find((l) => l.includes('rotulo="Mais ações do estudo"'))).toContain(" toque>");
     expect(sala.match(/z-barra-fina/g)?.length).toBe(3);
+    // os botões dessas barras têm o z-alvo, que é o que a regra do celular deitado afina (revisão do PR)
+    const linha = (trecho: string) => sala.split("\n").find((l) => l.includes(trecho)) ?? "";
+    for (const t of ["onClick={() => setCompartilhar(true)}", "Concluí este passo ✓</button>", "Tirar dúvida</button>", 'role="tab" aria-selected={sel && !centro}', "aria-pressed={chatAberto}"]) expect(linha(t)).toContain("z-alvo");
   });
 });

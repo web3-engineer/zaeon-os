@@ -403,15 +403,16 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </div>
       )}
 
-      {!naSidebar && aba === "grupo" ? (
-        <div role="tabpanel" id="painel-lista-grupo" aria-labelledby="aba-lista-grupo">
-          {linhasGrupo
+      {/* os dois painéis ficam na página (o aria-controls de cada aba aponta para um deles); o da outra aba, escondido */}
+      {!naSidebar && (
+        <div role="tabpanel" id="painel-lista-grupo" aria-labelledby="aba-lista-grupo" hidden={aba !== "grupo"}>
+          {aba === "grupo" && (linhasGrupo
             ? <ListaEmGrupo linhas={linhasGrupo} naSidebar={false} cores={{ tinta, suave }} semTitulo />
-            : <p role="status" className="px-2 py-2 text-[12.5px]" style={{ color: suave }}>Carregando…</p>}
+            : <p role="status" className="px-2 py-2 text-[12.5px]" style={{ color: suave }}>Carregando…</p>)}
         </div>
-      ) : (
-      <div {...(naSidebar ? {} : { role: "tabpanel", id: "painel-lista-meus", "aria-labelledby": "aba-lista-meus" })}>
-      {estudos === null ? (
+      )}
+      <div {...(naSidebar ? {} : { role: "tabpanel", id: "painel-lista-meus", "aria-labelledby": "aba-lista-meus", hidden: aba !== "meus" })}>
+      {!naSidebar && aba !== "meus" ? null : estudos === null ? (
         erro ? (
           <p role="alert" className="px-2 py-2 text-[12.5px]" style={{ color: suave }}>
             Não consegui carregar os estudos.{" "}
@@ -464,7 +465,6 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </div>
       ))}
       </div>
-      )}
 
       {/* #934: "Em grupo" — as salas coletivas e os boards (o meu e os de convite); o board e o fórum abrem daqui.
           #947: na lista grande, ele mora na aba "Em grupo"; na sidebar, continua embaixo dos estudos */}

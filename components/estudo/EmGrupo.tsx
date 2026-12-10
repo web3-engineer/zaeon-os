@@ -38,7 +38,9 @@ type Linha = LinhaEmGrupo;
 export function useLinhasEmGrupo(chave = 0, onEntrar?: () => void): LinhaEmGrupo[] | null {
   const salas = useSalasColetivas(useColetivoFlag(), chave);
   const boards = useBoardsDaSala(chave);
-  if (!boards && !salas?.length) return null;
+  // #947: só com as duas fontes lidas (os boards e as salas coletivas) — antes a aba contava só os boards se eles
+  // chegassem primeiro. Nenhuma das duas fica null para sempre: falhar vira lista vazia (ou só o "Meu board")
+  if (!boards || salas === null) return null;
   return [
     ...(salas ?? []).map((s): Linha => ({ chave: `c-${s.id}`, titulo: s.titulo, tipo: "coletivo", detalhe: `${s.pessoas} ${s.pessoas === 1 ? "pessoa" : "pessoas"}`, href: `/coletivo/${s.id}` })),
     // o MEU board sempre aparece (quem ainda não tem, cria ao abrir — era o que o "Abrir board compartilhado" fazia).

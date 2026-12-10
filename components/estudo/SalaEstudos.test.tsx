@@ -585,3 +585,33 @@ describe("SalaEstudos — #947: abas \"Meus estudos | Em grupo (N)\" no topo da 
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 });
+
+describe("SalaEstudos — #947: revisão do PR", () => {
+  it("os dois painéis ficam na página (o aria-controls de cada aba aponta para um que existe); o da outra aba, escondido", async () => {
+    servidor();
+    const { container } = render(<SalaEstudos />);
+    await screen.findByRole("region", { name: "Seus estudos" });
+    for (const aba of screen.getAllByRole("tab")) expect(container.querySelector(`#${aba.getAttribute("aria-controls")}`)).toBeTruthy();
+    expect((container.querySelector("#painel-lista-grupo") as HTMLElement).hidden).toBe(true);
+    expect((container.querySelector("#painel-lista-meus") as HTMLElement).hidden).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: /^Em grupo/ }));
+    expect((container.querySelector("#painel-lista-meus") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("Em grupo espera as salas coletivas: sem elas, a aba não mostra contagem de só os boards", async () => {
+    servidor();
+    let soltar!: () => void;
+    const f = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (u: any, i?: any) => {
+      if (String(u) === "/api/coletivo/flag") return ok({ ligado: true });
+      if (String(u) === "/api/coletivo") { await new Promise<void>((r) => { soltar = r; }); return ok({ salas: [{ id: "s1", titulo: "Cálculo 1", topico: "x", souDono: true, pessoas: 3 }] }); }
+      return f(u, i);
+    });
+    render(<SalaEstudos />);
+    await screen.findByRole("region", { name: "Seus estudos" });
+    await waitFor(() => expect(soltar).toBeTypeOf("function"));
+    expect(screen.getByRole("tab", { name: /^Em grupo/ }).textContent).toBe("Em grupo");
+    act(() => soltar());
+    expect(await screen.findByRole("tab", { name: "Em grupo (3)" })).toBeTruthy();
+  });
+});

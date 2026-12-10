@@ -682,12 +682,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           {chat && <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} />}
           {vistas}
           {compartilhavel && podeAdministrar(papel) && (
-            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
+            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
               <Users className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Compartilhar</span>
             </button>
           )}
           {/* #930: no celular, com um passo escolhido, a conversa abre pelo "Tirar dúvida" do passo (um botão só) */}
-          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco ${barraDaLicao ? "hidden md:flex" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
+          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden md:flex" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
             <MessageSquare className="h-4 w-4" /> Conversa
           </button>
         </div>

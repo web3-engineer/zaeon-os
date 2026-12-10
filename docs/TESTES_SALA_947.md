@@ -53,3 +53,12 @@ Suíte inteira (Windows, 09/12): 1025 arquivos passaram, 30 falharam e 3 foram p
 - 4 são da vitrine (`vitrine`, `vitrineSkills`, `moduloDoItem` e `desbloqueioEstudo`). Elas leem o catálogo de skills do disco e falham igual na `main` sem este PR, conferido com `git stash`.
 
 `tsc` limpo.
+
+## Revisão do PR (Sourcery)
+
+- **Convite:** o código só sai do endereço **depois que o board abriu**. Se abrir falhar, um F5 ainda tem o código para tentar de novo. No modo de desenvolvimento, que roda a leitura do endereço duas vezes, a segunda leitura também acha o código.
+- **"Em grupo (N)"** espera os boards **e** as salas coletivas. Antes, se os boards chegassem primeiro, a aba contava só eles.
+- **Abas:** os dois painéis ficam na página, e o da outra aba fica escondido. Assim o `aria-controls` de cada aba aponta para algo que existe.
+- **Celular deitado:** "Compartilhar" e "Conversa" do cabeçalho ganharam o alvo de toque (`z-alvo`): 32 px deitado e 40 em pé.
+- **Testes:** a regra do celular deitado confere que os botões das três barras têm o `z-alvo`. Tem teste novo do convite em `useBoardEstudos.947.test.tsx` e das abas e do "Em grupo" em `SalaEstudos.test.tsx`.
+- **Ficou de fora** o aviso de "Carregando o board…" que pode ficar para sempre se o servidor nunca responder. Já era assim antes do PR (com a grade vazia no lugar do aviso), e o tempo limite das chamadas do board é outro assunto.
