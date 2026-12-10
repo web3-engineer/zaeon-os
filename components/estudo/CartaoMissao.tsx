@@ -100,7 +100,7 @@ export default function CartaoMissao({ onCriado, onFechar }: { onCriado: (id: st
             <p className="mt-1 text-[13px]" style={{ color: C.suave }}>As 4 fases e o projeto final estão no mapa. As lições vão sendo escritas enquanto vocês começam.</p>
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               <button type="button" onClick={() => setConvidar(true)} className="z-foco rounded-[4px] border px-3 py-1.5 text-[13.5px]" style={{ borderColor: C.fio, color: C.traco }}>Chamar o grupo</button>
-              <button type="button" onClick={() => onCriado(fase.id)} className="z-foco rounded-[4px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Abrir estudo ▸</button>
+              <button type="button" onClick={() => onCriado(fase.id)} className="z-foco rounded-[4px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>Abrir estudo ▸</button>
             </div>
             {convidar && <Compartilhar estudoId={fase.id} onFechar={() => setConvidar(false)} />}
           </div>
@@ -122,7 +122,7 @@ export default function CartaoMissao({ onCriado, onFechar }: { onCriado: (id: st
                   <button key={d} type="button" role="radio" aria-checked={sel} disabled={gerando}
                     onClick={() => { setDominio(d); setAMao(true); }}
                     className="z-foco rounded-full border px-3 py-0.5 text-[12.5px]"
-                    style={{ borderColor: sel ? C.ambar : C.fio, color: sel ? C.ambar : C.suave, background: sel ? "rgba(255,211,107,.08)" : "transparent" }}>
+                    style={{ borderColor: sel ? C.ambar : C.fio, color: sel ? C.ambarTexto : C.suave, background: sel ? "rgba(255,211,107,.08)" : "transparent" }}>
                     {adaptadorDe(d).rotulo}
                   </button>
                 );
@@ -150,7 +150,7 @@ export default function CartaoMissao({ onCriado, onFechar }: { onCriado: (id: st
               <span role="status" className="text-[13px]" style={{ color: C.suave }}>{gerando ? "Traçando o estudo…" : ""}</span>
               <button type="button" onClick={() => void gerar()} disabled={gerando || limpo.length < 3}
                 className="z-foco rounded-[4px] px-4 py-1.5 text-[13.5px] font-semibold disabled:opacity-40"
-                style={{ background: C.ambar, color: C.fundo }}>
+                style={{ background: C.ambar, color: C.sobre }}>
                 {fase.tipo === "erro" ? "Tentar de novo" : "Gerar estudo ▸"}
               </button>
             </div>

@@ -160,12 +160,12 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
       <div className="border-b px-4 pb-3 pt-1" style={{ borderColor: C.linha }}>
         {!escreve ? (
           <p className="text-[12px] leading-snug" style={{ color: C.suave }}>
-            {orfao ? "Sem lição escolhida" : <>Lição <span style={{ color: C.ambar }}>{caminho.map((n) => n.titulo).join(" › ")}</span></>}
+            {orfao ? "Sem lição escolhida" : <>Lição <span style={{ color: C.ambarTexto }}>{caminho.map((n) => n.titulo).join(" › ")}</span></>}
           </p>
         ) : semLicoes ? (
           <p className="text-[12px] leading-snug" style={{ color: C.suave }}>Este estudo ainda não tem lição. Crie a 1ª para conversar: o que a conversa gerar fica guardado nela.</p>
         ) : travado ? (
-          <label className="block text-[12px]" style={{ color: C.ambar }}>
+          <label className="block text-[12px]" style={{ color: C.ambarTexto }}>
             <span>Escolha onde salvar</span>
             <select
               aria-label="Escolha onde salvar" value="" onChange={(e) => void escolher(e.target.value)}
@@ -180,7 +180,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
           </label>
         ) : (
           <p className="text-[12px] leading-snug" style={{ color: C.suave }}>
-            <span>Salvando em</span> <span style={{ color: C.ambar }}>{caminho.map((n) => n.titulo).join(" › ")}</span>
+            <span>Salvando em</span> <span style={{ color: C.ambarTexto }}>{caminho.map((n) => n.titulo).join(" › ")}</span>
           </p>
         )}
         {escreve && !semLicoes && (
@@ -189,7 +189,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
               <button
                 key={c.id} type="button" onClick={() => setAtiva(c.id)} aria-pressed={c.id === ativa}
                 className="z-foco max-w-[150px] truncate rounded-[3px] border px-2 py-0.5 text-[12px]"
-                style={{ borderColor: c.id === ativa ? C.ambar : C.linha, color: c.id === ativa ? C.ambar : C.suave }}
+                style={{ borderColor: c.id === ativa ? C.ambar : C.linha, color: c.id === ativa ? C.ambarTexto : C.suave }}
               >
                 {c.titulo}
               </button>
@@ -209,10 +209,10 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
                 <button
                   key={c.id} type="button" onClick={() => setAtiva(c.id)} aria-pressed={c.id === ativa}
                   className="z-foco flex max-w-[220px] items-center gap-1.5 rounded-[3px] border border-dashed px-2 py-0.5 text-[12px]"
-                  style={{ borderColor: c.id === ativa ? C.ambar : C.linha, color: c.id === ativa ? C.ambar : C.suave }}
+                  style={{ borderColor: c.id === ativa ? C.ambar : C.linha, color: c.id === ativa ? C.ambarTexto : C.suave }}
                 >
                   <span className="truncate">{c.titulo}</span>
-                  <span className="shrink-0 text-[12px]" style={{ color: C.ambar }}>Escolha onde salvar</span>
+                  <span className="shrink-0 text-[12px]" style={{ color: C.ambarTexto }}>Escolha onde salvar</span>
                 </button>
               ))}
             </div>
@@ -364,7 +364,7 @@ function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; env
           placeholder={travado ? "Escolha onde salvar primeiro" : exemplo}
           className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
         />
-        <button type="submit" disabled={!pode} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}><Send className="h-4 w-4" /></button>
+        <button type="submit" disabled={!pode} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}><Send className="h-4 w-4" /></button>
       </div>
     </form>
   );

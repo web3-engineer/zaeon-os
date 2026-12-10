@@ -152,7 +152,7 @@ function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc }: Comum & { a: 
           ? <div className="space-y-6">{lido.secoes.map((s) => <ChatMarkdown key={s.id} text={`## ${s.titulo}\n\n${s.corpo}`} />)}</div>
           : <Aviso texto="Este trabalho ainda não tem seções." />}
         {doAutor && (
-          <button type="button" onClick={() => onAbrirTcc!(research!)} className="z-foco mt-5 inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
+          <button type="button" onClick={() => onAbrirTcc!(research!)} className="z-foco mt-5 inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir no editor do trabalho
           </button>
         )}
@@ -179,9 +179,9 @@ function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc }: Comum & { a: 
 
 function Abrir({ texto, onClick }: { texto: string; onClick: () => void }) {
   return (
-    <div className="rounded-[4px] border p-5" style={{ borderColor: C.fio, background: "rgba(10,37,64,.55)" }}>
+    <div className="rounded-[4px] border p-5" style={{ borderColor: C.fio, background: C.fundo }}>
       <p className="text-[14px]" style={{ color: C.suave }}>{texto}</p>
-      <button type="button" onClick={onClick} className="z-foco mt-3 inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
+      <button type="button" onClick={onClick} className="z-foco mt-3 inline-flex items-center gap-1.5 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>
         <ExternalLink className="h-3.5 w-3.5" aria-hidden /> Abrir
       </button>
     </div>
@@ -193,7 +193,7 @@ export function Aula({ texto }: { texto: string }) {
   const [i, setI] = useState(0);
   return (
     <div>
-      <div className="min-h-[220px] rounded-[4px] border p-6 md:p-8" style={{ borderColor: C.fio, background: "rgba(10,37,64,.55)" }}>
+      <div className="min-h-[220px] rounded-[4px] border p-6 md:p-8" style={{ borderColor: C.fio, background: C.fundo }}>
         <ChatMarkdown text={slides[i]} />
       </div>
       <div className="mt-3 flex items-center gap-3">

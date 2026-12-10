@@ -128,7 +128,7 @@ function Painel({ fonte, ligado }: { fonte: FonteEstudo; ligado: boolean }) {
     <button
       type="button" onClick={onClick} disabled={ocupado}
       className="z-foco rounded-[3px] border px-2.5 py-1 text-[13px] disabled:opacity-40"
-      style={forte ? { background: C.ambar, borderColor: C.ambar, color: C.fundo, fontWeight: 600 } : { borderColor: C.fio, color: C.tinta }}
+      style={forte ? { background: C.ambar, borderColor: C.ambar, color: C.sobre, fontWeight: 600 } : { borderColor: C.fio, color: C.tinta }}
     >{rotulo}</button>
   );
 
@@ -142,7 +142,7 @@ function Painel({ fonte, ligado }: { fonte: FonteEstudo; ligado: boolean }) {
         <span style={{ color: C.tinta }}>{plural(resumo.aprovadas, "aprovada", "aprovadas")}, {resumo.ajustar} para ajustar</span>
         {resumo.falhas > 0 && <span style={{ color: C.coral }}>{resumo.falhas === 1 ? "1 lição não foi revisada agora." : `${resumo.falhas} lições não foram revisadas agora.`} Tente de novo.</span>}
         {resumo.caiu && <span style={{ color: C.coral }}>Não consegui terminar a revisão agora. Tente de novo.</span>}
-        {resumo.limite && <span style={{ color: C.ambar }}>{LIMITE}</span>}
+        {resumo.limite && <span style={{ color: C.ambarTexto }}>{LIMITE}</span>}
       </span>
     );
   } else if (aviso) {
@@ -233,7 +233,7 @@ function DialogoRevisar({ academico, onFechar, onRevisar }: { academico: boolean
         <button type="button" onClick={onFechar} className="z-foco rounded-[3px] px-3 py-1 text-[13px]" style={{ color: C.suave }}>Cancelar</button>
         <button
           type="button" disabled={escolha === null} onClick={() => escolha !== null && onRevisar(escolha)}
-          className="z-foco rounded-[3px] px-3 py-1 text-[13px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}
+          className="z-foco rounded-[3px] px-3 py-1 text-[13px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}
         >Revisar agora</button>
       </div>
     </Moldura>
@@ -275,7 +275,7 @@ function DialogoPublicar({ atualizar: atualizarAoAbrir, tituloInicial, publicar,
           <p className="mt-2 text-[12.5px]" style={{ color: C.apagado }}>Endereço do curso: <span style={{ fontFamily: MONO, color: C.tinta }}>{feito.slug}</span></p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={onFechar} className="z-foco rounded-[3px] px-3 py-1 text-[13px]" style={{ color: C.suave }}>Fechar</button>
-            <a href={DESTINO_MARKETPLACE} className="z-foco rounded-[3px] px-3 py-1 text-[13px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Ver na vitrine</a>
+            <a href={DESTINO_MARKETPLACE} className="z-foco rounded-[3px] px-3 py-1 text-[13px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>Ver na vitrine</a>
           </div>
         </div>
       ) : (
@@ -304,7 +304,7 @@ function DialogoPublicar({ atualizar: atualizarAoAbrir, tituloInicial, publicar,
           {erro && <p role="alert" className="mt-3 text-[12.5px]" style={{ color: C.coral }}>{erro}</p>}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" onClick={onFechar} disabled={enviando} className="z-foco rounded-[3px] px-3 py-1 text-[13px] disabled:opacity-40" style={{ color: C.suave }}>Cancelar</button>
-            <button type="submit" disabled={enviando} className="z-foco rounded-[3px] px-3 py-1 text-[13px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}>
+            <button type="submit" disabled={enviando} className="z-foco rounded-[3px] px-3 py-1 text-[13px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}>
               {enviando ? "Publicando…" : atualizar ? "Publicar a nova versão" : "Publicar na vitrine"}
             </button>
           </div>

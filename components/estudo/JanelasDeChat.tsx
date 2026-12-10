@@ -3,7 +3,7 @@
  * JanelasDeChat — as janelinhas de conversa direta da Sala de Estudo, no canto de baixo, estilo o chat do Facebook (e do
  * widget antigo do lounge): barra com foto, nome, bolinha verde, selo de não lidas, "–" e "×"; aberta, a conversa das
  * Mensagens (a MESMA da aba Mensagens). Minimizada não monta a Conversa (montada, ela marcaria como lida sem a pessoa
- * ver). Sempre no modo escuro (classe `dark`), para combinar com a sala mesmo com o app claro. Lado a lado, a mais
+ * ver). #947 PR 2: segue o tema, como a sala (antes ficava sempre escura, com a classe `dark`). Lado a lado, a mais
  * nova na ponta direita; só cabem as que a largura da tela comporta (as mais novas); em tela estreita, só a mais nova, e
  * nenhuma enquanto a conversa da Aura (tela cheia no celular) está aberta, para não cobrir onde se escreve.
  */
@@ -57,9 +57,9 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
   if (!chat.ligado || (!vistas.length && !chat.erro)) return null;
 
   return (
-    <div className="dark" style={{ fontFamily: LETRA }}>
+    <div style={{ fontFamily: LETRA }}>
       {chat.erro && (
-        <div role="alert" className="fixed bottom-3 z-[60] rounded-[4px] border px-3 py-2 text-[13px]" style={{ right: direita, borderColor: C.ambar, background: C.folha, color: C.ambar }}>{chat.erro}</div>
+        <div role="alert" className="fixed bottom-3 z-[60] rounded-[4px] border px-3 py-2 text-[13px]" style={{ right: direita, borderColor: C.ambar, background: C.folha, color: C.ambarTexto }}>{chat.erro}</div>
       )}
       {vistas.map((j, i) => {
         const p = pessoa.get(j.userId)!, item = chat.itens[j.userId], n = chat.naoLidas[j.userId] ?? 0, on = chat.online.has(j.userId);
@@ -83,7 +83,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
                   <span className="block text-[11px]" style={{ color: C.suave }}>{on ? "estudando agora" : "fora do estudo"}</span>
                 </span>
                 {n > 0 && !j.aberta && (
-                  <span className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums" style={{ background: C.ambar, color: C.fundo }}>{n > 99 ? "99+" : n}</span>
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums" style={{ background: C.ambar, color: C.sobre }}>{n > 99 ? "99+" : n}</span>
                 )}
               </button>
               {j.aberta && (

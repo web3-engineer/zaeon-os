@@ -6,12 +6,36 @@
 import { FileText, Workflow, Presentation, Code2, Image as ImageIcon } from "lucide-react";
 import type { TipoArquivo } from "@/lib/estudo/tipos";
 
-export const C = {
+/** as cores do ESCURO (o desenho aprovado). São também a reserva das variáveis do tema: fora da sala, ou com o app no
+ *  escuro, valem estas. */
+export const ESCURO = {
   fundo: "#0a2540", folha: "#0d3156", fio: "rgba(127,224,255,.32)", traco: "#7fe0ff", tinta: "#e8f6ff", suave: "rgba(232,246,255,.62)",
   // `apagado` é TEXTO (dicas, autor, vazios): .55 dá 5,2:1 no fundo e 4,7:1 no papel (WCAG 1.4.3 pede 4,5:1).
   // Com .38 eram 3,2:1 e 3,0:1 (#896, item 02). Os fios e linhas são `fio`/`linha`, que continuam finos.
   apagado: "rgba(232,246,255,.55)", ambar: "#ffd36b", verde: "#7dffb0", coral: "#ff6b7a", linha: "rgba(127,224,255,.14)",
+  // #947 PR 2: âmbar como TEXTO (no claro ele escurece; o de fundo de botão continua claro), a grade do papel, o fundo
+  // do que está escolhido e a sombra/véu escuro
+  ambarTexto: "#ffd36b", grade: "rgba(127,224,255,.045)", realce: "#1d5a86", sobra: "rgba(5,15,30,.6)",
+  // o texto do botão coral (Apagar): escuro no escuro; no claro o coral escurece e o texto fica branco
+  sobreCoral: "#0a2540",
 } as const;
+
+type Cor = keyof typeof ESCURO;
+const VAR: Record<Cor, string> = {
+  fundo: "--z-fundo", folha: "--z-folha", fio: "--z-fio", traco: "--z-traco", tinta: "--z-tinta", suave: "--z-suave",
+  apagado: "--z-apagado", ambar: "--z-ambar", verde: "--z-verde", coral: "--z-coral", linha: "--z-linha",
+  ambarTexto: "--z-ambar-texto", grade: "--z-grade", realce: "--z-realce", sobra: "--z-sobra", sobreCoral: "--z-sobre-coral",
+};
+
+/**
+ * #947 PR 2: a paleta da sala segue o TEMA. Cada cor é `var(--z-…, <a do escuro>)`: dentro de `.z-tema` com o app no
+ * claro, as variáveis (app/globals.css) trocam a cor; no escuro, ou fora da sala, vale a reserva — o escuro de sempre.
+ * `sobre` é o texto EM CIMA do âmbar/coral (botões): escuro nos dois temas.
+ */
+export const C = {
+  ...(Object.fromEntries((Object.keys(ESCURO) as Cor[]).map((k) => [k, `var(${VAR[k]}, ${ESCURO[k]})`])) as Record<Cor, string>),
+  sobre: "#0a2540",
+};
 export const LETRA = "var(--font-space), 'Space Grotesk', system-ui, sans-serif";
 export const MONO = "var(--font-code), 'JetBrains Mono', ui-monospace, monospace";
 
@@ -56,7 +80,7 @@ export const CSS = `
   .z-mapa-faisca-rapida { animation-duration: 1.1s; }
 }
 .z-pausado .z-mapa-faisca { animation-play-state: paused; }
-.z-mapa-no:focus-visible > :not(title) { outline: none; filter: drop-shadow(0 0 3px ${C.ambar}); }
+.z-mapa-no:focus-visible > :not(title) { outline: none; filter: drop-shadow(0 0 3px ${C.ambarTexto}); }
 /* aba escondida: nada anda (useAnimacoesPausadas põe a classe no <html>) */
 .z-pausado .z-gira, .z-pausado .z-faisca { animation-play-state: paused; }
 .z-pausado .z-mapa-pulsa, .z-pausado .z-mapa-corre { animation-play-state: paused; }
@@ -73,11 +97,11 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) { .z-painel { transition: none; } }
 .z-papel {
   background-color: ${C.folha};
-  background-image: linear-gradient(rgba(127,224,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(127,224,255,.045) 1px, transparent 1px);
+  background-image: linear-gradient(${C.grade} 1px, transparent 1px), linear-gradient(90deg, ${C.grade} 1px, transparent 1px);
   background-size: 24px 24px;
 }
-.z-foco:focus-visible { outline: 2px solid ${C.ambar}; outline-offset: 1px; }
-.z-foco:hover { background-color: rgba(127,224,255,.06); }
+.z-foco:focus-visible { outline: 2px solid ${C.ambarTexto}; outline-offset: 1px; }
+.z-foco:hover { background-color: ${C.linha}; }
 @media (hover: hover) {
   .z-linha .z-menu { opacity: 0; }
   .z-linha:hover .z-menu, .z-linha:focus-within .z-menu, .z-menu[aria-expanded="true"] { opacity: 1; }
@@ -99,9 +123,9 @@ export const CSS = `
   .z-barra-fina .z-icone { min-width: 32px; min-height: 32px; }
 }
 /* #930: barra de rolagem fina, na cor da Zaeon (no lugar da cinza do Windows) — dentro da sala e da lista */
-.z-sala, .z-sala *, .z-rolagem, .z-rolagem * { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.35) transparent; }
+.z-sala, .z-sala *, .z-rolagem, .z-rolagem * { scrollbar-width: thin; scrollbar-color: ${C.fio} transparent; }
 .z-sala ::-webkit-scrollbar, .z-rolagem ::-webkit-scrollbar, .z-rolagem::-webkit-scrollbar { width: 8px; height: 8px; }
-.z-sala ::-webkit-scrollbar-thumb, .z-rolagem ::-webkit-scrollbar-thumb, .z-rolagem::-webkit-scrollbar-thumb { background: rgba(127,224,255,.3); border-radius: 4px; }
+.z-sala ::-webkit-scrollbar-thumb, .z-rolagem ::-webkit-scrollbar-thumb, .z-rolagem::-webkit-scrollbar-thumb { background: ${C.fio}; border-radius: 4px; }
 .z-sala ::-webkit-scrollbar-track, .z-rolagem ::-webkit-scrollbar-track, .z-rolagem::-webkit-scrollbar-track { background: transparent; }
 /* arrastar só existe com mouse: no toque, a dica de arrastar some (mover é pelo menu do arquivo) */
 @media (hover: none) { .z-so-mouse { display: none; } }

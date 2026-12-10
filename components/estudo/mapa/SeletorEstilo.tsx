@@ -59,13 +59,13 @@ export default function SeletorEstilo({ valor, onChange }: { valor: EstiloMapa; 
                 ? { background: C.ambar, boxShadow: `0 0 6px 1px ${C.ambar}` }
                 : { background: "#0b2238", boxShadow: "inset 0 0 0 1px rgba(127,224,255,.3)" }} />
               {/* miniatura */}
-              <svg aria-hidden width={T} height={T} viewBox="0 0 22 22" style={{ color: on ? C.ambar : C.traco, opacity: on ? 1 : 0.75 }}>{ICONE[k]}</svg>
+              <svg aria-hidden width={T} height={T} viewBox="0 0 22 22" style={{ color: on ? C.ambarTexto : C.traco, opacity: on ? 1 : 0.75 }}>{ICONE[k]}</svg>
               {/* alavanca */}
               <span aria-hidden className="relative h-[24px] w-[13px] rounded-full" style={{ background: "#051425", boxShadow: "inset 0 1px 3px rgba(0,0,0,.7)", border: `1px solid ${on ? "rgba(255,211,107,.4)" : "rgba(127,224,255,.18)"}` }}>
                 <span className="absolute left-1/2 h-[11px] w-[11px] -translate-x-1/2 rounded-full transition-all duration-200 motion-reduce:transition-none"
                   style={{ top: on ? 11 : 1, background: on ? `radial-gradient(circle at 35% 30%, #fff3c4, ${C.ambar} 60%, #b8862a)` : "radial-gradient(circle at 35% 30%, #d9ecf7, #7f9bb3 60%, #3e5a73)", boxShadow: "0 1px 2px rgba(0,0,0,.6)" }} />
               </span>
-              <span className="text-center text-[9.5px] leading-[1.1]" style={{ color: on ? C.ambar : C.suave }}>{ESTILOS[k].nome}</span>
+              <span className="text-center text-[9.5px] leading-[1.1]" style={{ color: on ? C.ambarTexto : C.suave }}>{ESTILOS[k].nome}</span>
             </button>
           );
         })}

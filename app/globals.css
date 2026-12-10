@@ -214,3 +214,28 @@ html[data-modo-leve="1"] [class*="animate-pulse"],
 html[data-modo-leve="1"] [class*="animate-bounce"] {
   animation: none !important;
 }
+
+/* #947 PR 2 — o TEMA CLARO da Sala de Estudos. A paleta da sala (`C` em components/estudo/estilo.ts) lê estas
+   variáveis; sem elas (ou no escuro) vale o valor de reserva, que é o escuro de sempre. Só dentro de `.z-tema` (as
+   telas da sala) e só com o app no claro (o <html> sem `.dark`). Contraste do texto no papel branco: tinta 15,5:1,
+   suave 6,7:1, apagado 4,9:1, traço 5,4:1, âmbar-texto 5,2:1, verde 5,5:1, coral 6,3:1 (no fundo #eef4fa, todos ≥ 4,6:1;
+   WCAG 1.4.3 pede 4,5:1). Botão âmbar: texto escuro 8,7:1; botão coral: texto branco 6,3:1. */
+html:not(.dark) .z-tema {
+  --z-fundo: #eef4fa;
+  --z-folha: #ffffff;
+  --z-fio: rgba(14, 94, 130, 0.28);
+  --z-traco: #0e7490;
+  --z-tinta: #0b2540;
+  --z-suave: rgba(11, 37, 64, 0.74);
+  --z-apagado: rgba(11, 37, 64, 0.64);
+  --z-ambar: #f4b740;
+  --z-ambar-texto: #a35a00;
+  --z-verde: #047857;
+  --z-coral: #be123c;
+  --z-linha: rgba(14, 94, 130, 0.14);
+  --z-grade: rgba(14, 94, 130, 0.06);
+  --z-realce: #dbeefa;
+  --z-sobra: rgba(11, 37, 64, 0.35);
+  --z-sobre-coral: #ffffff;
+  color-scheme: light;
+}

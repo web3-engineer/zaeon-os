@@ -52,7 +52,7 @@ export function ArvoreMini({ arvore, estadoDe, licao, onEscolher, onAbrir }: {
               {segue && (
                 <span aria-hidden className="relative block" style={{ height: TRECHO, borderLeft: `1.4px ${segue === "depois" ? "dotted" : "solid"} ${COR_FIO[segue]}` }}>
                   {segue !== "depois" && (
-                    <span className="absolute" style={{ left: -0.7, top: 0, color: segue === "agora" ? C.ambar : C.traco, ["--z-trilho" as string]: `path("M0 0 L0 ${TRECHO}")`, ["--z-dur" as string]: segue === "agora" ? "1s" : "2s" }}>
+                    <span className="absolute" style={{ left: -0.7, top: 0, color: segue === "agora" ? C.ambarTexto : C.traco, ["--z-trilho" as string]: `path("M0 0 L0 ${TRECHO}")`, ["--z-dur" as string]: segue === "agora" ? "1s" : "2s" }}>
                       <span className="z-faisca" />
                     </span>
                   )}
