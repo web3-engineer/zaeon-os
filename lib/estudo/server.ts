@@ -7,7 +7,9 @@ import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
 import type { NoEstudo, TipoArquivo } from "./tipos";
 import { licoesEmOrdem } from "./progressoAluno";
 
-export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date };
+export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date;
+  /** estudo do grupo gerado pela IA (fatia 2); ausentes nos antigos */
+  coletivo?: boolean | null; dominio?: string | null; mapa?: unknown; geracao?: unknown };
 export type ArquivoRow = {
   id: string; estudoId: string; noId: string; nome: string; tipo: string; conteudo: string | null; lang: string | null; ref: unknown;
   origem: string; autorId: string; conversaId: string | null; chave: string; createdAt: Date;
@@ -124,6 +126,23 @@ export async function lerEstudo(db: EstudoDb, estudoId: string, userId: string):
   return { ...r, arquivos: rows.map((a) => ({ ...a, autorNome: primeiroNome(nomes.get(a.autorId)) })) };
 }
 
+/** o que o MAPA do estudo precisa dos arquivos: só onde e quem (nunca o conteúdo, que pode ser grande) */
+export type MapaDb = {
+  estudoArquivo: { findMany(a: { where: { estudoId: string }; select: { noId: true; autorId: true; createdAt: true } }): Promise<{ noId: string; autorId: string; createdAt: Date }[]> };
+};
+export type AutorDoMapa = { noId: string; autorId: string; autorNome?: string; criadoEm: number };
+
+/** = lerEstudo, mas leve: os arquivos vêm só com nó, autor e data (projeção no banco) */
+export async function lerDadosDoMapa(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; arquivos: AutorDoMapa[]; papel: Papel } | null> {
+  const r = await papelNoEstudo(db, estudoId, userId);
+  if (!r) return null;
+  const rows = await (db as unknown as MapaDb).estudoArquivo.findMany({ where: { estudoId }, select: { noId: true, autorId: true, createdAt: true } });
+  const ids = [...new Set(rows.map((a) => a.autorId))];
+  const nomes = new Map<string, string | null>();
+  if (ids.length) (await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).forEach((u) => nomes.set(u.id, u.name));
+  return { ...r, arquivos: rows.map((a) => ({ noId: a.noId, autorId: a.autorId, autorNome: primeiroNome(nomes.get(a.autorId)), criadoEm: new Date(a.createdAt).getTime() })) };
+}
+
 export type ResultadoSalvar =
   | { ok: true; rev: number }
   | { ok: false; motivo: "nao_existe" | "sem_permissao" | "invalida" }
@@ -163,7 +182,7 @@ function nomeLivre(nome: string, usados: Set<string>): string {
 
 export type NovoArquivo = {
   estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: { studio?: string; kind?: string; research?: string };
-  origem: "chat" | "voce"; autorId: string; conversaId?: string; chave: string;
+  origem: "chat" | "voce" | "ia"; autorId: string; conversaId?: string; chave: string;
 };
 /** quem chama confere o papel (rota / salvar automático); aqui só dedupe por chave, nó existente e nome único no nó */
 export async function criarArquivo(db: EstudoDb, a: NovoArquivo): Promise<{ ok: true; id: string; novo: boolean } | { ok: false; motivo: "nao_existe" | "no_invalido" }> {

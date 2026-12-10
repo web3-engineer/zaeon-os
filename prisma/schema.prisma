@@ -2175,11 +2175,27 @@ model Estudo {
   rev       Int      @default(0)
   status    String   @default("rascunho") // rascunho | em_revisao | aguardando_professor | revisado | publicado
   academico Boolean? @default(false) // opcional: estudos criados antes da peça 2 não têm o campo (Mongo não preenche o default). pegajoso: uma vez marcado pela revisão, não desmarca (publicar dá 409)
+  // estudo do GRUPO gerado pela IA (fatia 2, flag ESTUDO_GERADOR). Ausentes nos estudos antigos.
+  coletivo  Boolean?
+  dominio   String? // codigo | hardware | saude | pesquisa | projeto | geral
+  mapa      Json? // { partes, tarefas } do esqueleto (lib/estudo/gerador/criar: MapaGerado)
+  geracao   Json? // { estado, total, feitas, falhas, ordem, objetivos, prontas, falharam, tocadaEm } (lib/estudo/gerador/criar: Geracao)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([ownerId, updatedAt])
   @@map("estudos")
+}
+
+// uma linha por estudo GERADO (limite ESTUDO_GERADOR_POR_DIA por pessoa em 24 h; super-admin sem limite)
+model EstudoGeracaoUso {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  estudoId  String?  @db.ObjectId // vazio enquanto o modelo gera (a reserva); a geração falhou = a linha some
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("estudo_geracao_usos")
 }
 
 // o veredito da revisão dos agentes por lição (um por lição; o hash diz em que versão dos arquivos ele vale)

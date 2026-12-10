@@ -135,6 +135,8 @@ type Comum = {
   voltar?: ReactNode;
   /** #930: "Ver mapa" e o documento aberto, no fim do cabeçalho */
   vistas?: ReactNode;
+  /** fatia 2: o estudo lido é do GRUPO (gerado): quem abriu a sala o mostra no "Mapa vivo" (chamado uma vez) */
+  onColetivo?: () => void;
 };
 type Props =
   | (Comum & {
@@ -148,12 +150,21 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas }: Comum & {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, onColetivo }: Comum & {
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
-  // o chat direto com quem divide o estudo (fotos no cabeçalho + janelinhas estilo Facebook)
-  const chat = useChatDaSala(estudoId);
+  // o chat direto com quem divide o estudo (fotos no cabeçalho + janelinhas estilo Facebook); fatia 2: no mesmo canal
+  // de presença chegam "licao-pronta"/"geracao" da fila que escreve o estudo gerado → relê
+  const recarregar = fonte.recarregar;
+  const chat = useChatDaSala(estudoId, { aoGerar: () => void recarregar() });
+  const coletivoAvisado = useRef(false);
+  const coletivo = fonte.estudo?.coletivo === true;
+  useEffect(() => {
+    if (!coletivo || coletivoAvisado.current) return;
+    coletivoAvisado.current = true;
+    onColetivo?.();
+  }, [coletivo, onColetivo]);
   return (
     <Sala
       chat={chat} fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
@@ -315,6 +326,19 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const [boa, setBoa] = useState<string | null>(null);
   useEffect(() => { if (!boa) return; const t = setTimeout(() => setBoa(null), 5000); return () => clearTimeout(t); }, [boa]);
   const arquivoAtivo = arquivos.find((a) => a.id === ativo) ?? null;
+  // fatia 2: a lição escolhida ainda sem nada enquanto a IA escreve o estudo gerado (ou que a IA não conseguiu escrever)
+  const geracao = estudo?.geracao ?? null;
+  const licaoVazia = !!licao && !(porNo.get(licao)?.length);
+  const licaoFalhou = !!geracao && licaoVazia && geracao.falharam.includes(licao!);
+  // só as lições que a geração vai escrever (uma lição criada à mão no meio não está na ordem)
+  const licaoGerando = !!geracao && geracao.estado === "gerando" && licaoVazia && !licaoFalhou && geracao.ordem.includes(licao!);
+  // quem abre uma lição ainda vazia a passa pra frente na fila (uma vez por lição)
+  const priorizadas = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ligada || !estudo || !licaoGerando || !licao || priorizadas.current.has(licao)) return;
+    priorizadas.current.add(licao);
+    void fetch(`/api/estudo/${encodeURIComponent(estudo.id)}/gerar/priorizar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ noId: licao }) }).catch(() => undefined);
+  }, [ligada, estudo, licaoGerando, licao]);
   // a lição escolhida pediu ajustes: os problemas dela ficam acima do arquivo
   const licaoNo = licao ? caminhoDo(arvore, licao).at(-1) : undefined;
   const ajustes = licaoNo?.tipo === "licao" && licaoNo.revisao === "ajustar" ? licaoNo.problemas ?? [] : [];
@@ -786,7 +810,11 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
               />
             ) : (
               <div className="grid h-full place-items-center p-8 text-center">
-                {prog.licoes === 0 ? (
+                {licaoGerando ? (
+                  <p role="status" className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>Gerando esta lição…</p>
+                ) : licaoFalhou ? (
+                  <p role="status" className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>Não deu para gerar esta lição.</p>
+                ) : prog.licoes === 0 ? (
                   // #926: estudo sem lição — um caminho só, em vez de mandar abrir a conversa
                   <div>
                     <p className="max-w-[34ch] text-[15px] font-semibold">Crie a 1ª lição para começar</p>

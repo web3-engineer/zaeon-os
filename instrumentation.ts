@@ -36,6 +36,11 @@ export async function register() {
       const { iniciarWorkerRagOpcional } = await import("./instrumentation-node");
       await iniciarWorkerRagOpcional();
     }
+    // Worker do gerador do estudo (fatia 2): ESTUDO_WORKER=1 + ESTUDO_QUEUE=1 + REDIS_URL; sem as envs, as lições são geradas inline no web.
+    if (process.env.ESTUDO_WORKER === "1") {
+      const { iniciarWorkerEstudoOpcional } = await import("./instrumentation-node");
+      await iniciarWorkerEstudoOpcional();
+    }
     // Worker dos turnos do Octa (fluxo landing): OCTA_WORKER=1 + OCTA_QUEUE=1 + REDIS_URL; sem as envs, roda inline no web.
     if (process.env.OCTA_WORKER === "1") {
       const { iniciarWorkerOctaOpcional } = await import("./instrumentation-node");

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { estudoArtefatoOn } from "./flag";
-import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, renomearEstudo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
+import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, lerDadosDoMapa, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, renomearEstudo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
 
 /** db falso em memória (só o que o repositório usa) */
 function fake() {
@@ -72,6 +72,17 @@ describe("papéis", () => {
     await criarArquivo(db, novoArq(e.id));
     const r = await lerEstudo(db, e.id, "ed");
     expect(r?.arquivos[0].autorNome).toBe("Maria");
+  });
+  it("lerDadosDoMapa: pede só nó/autor/data ao banco e nunca devolve o conteúdo", async () => {
+    const { db, e, users } = await cenario();
+    users.dono = "Maria Souza";
+    await criarArquivo(db, novoArq(e.id));
+    const espia = vi.spyOn(db.estudoArquivo, "findMany");
+    const r = await lerDadosDoMapa(db, e.id, "ed");
+    expect(espia.mock.calls[0][0]).toMatchObject({ select: { noId: true, autorId: true, createdAt: true } });
+    expect(Object.keys(r!.arquivos[0]).sort()).toEqual(["autorId", "autorNome", "criadoEm", "noId"]);
+    expect(r!.arquivos[0].autorNome).toBe("Maria");
+    expect(await lerDadosDoMapa(db, e.id, "estranho")).toBeNull();
   });
 });
 
