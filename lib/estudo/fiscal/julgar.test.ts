@@ -40,9 +40,9 @@ describe("julgarEntrega", () => {
     expect((await julgarEntrega(comProva(["https://a.com"]), deps({ vivo: async () => { throw new Error("dns"); } }))).decisao).toBe("aguardando");
   });
   it("o prompt leva o critério, os links e o texto da pessoa", async () => {
-    const gen = vi.fn(async () => ({ decisao: "provada", motivo: "ok" }));
+    const gen = vi.fn(async (_s: string, _u: string) => ({ decisao: "provada", motivo: "ok" }));
     await julgarEntrega(comProva(["https://youtu.be/x"], "vídeo do robô andando"), deps({ gen }));
-    const user = gen.mock.calls[0][1] as string;
+    const user = gen.mock.calls[0][1];
     expect(user).toContain("foto do chassi montado");
     expect(user).toContain("https://youtu.be/x");
     expect(user).toContain("vídeo do robô andando");

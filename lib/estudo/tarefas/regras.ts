@@ -22,6 +22,12 @@ export type Veredito = {
   links?: { url: string; vivo: boolean }[];
 };
 
+/** o nome de cada tipo de prova, pra gente e pro Fiscal */
+export const NOME_PROVA: Record<string, string> = {
+  commit: "commit ou PR no GitHub", link: "link público funcionando", foto_video: "foto ou vídeo", log: "log do teste",
+  quiz: "resultado do quiz", caso: "caso resolvido", fonte: "fonte conferível", post_forum: "post no fórum", texto: "texto",
+};
+
 /** pegas ao mesmo tempo por pessoa, por estudo (a Entrega final não conta) */
 export const LIMITE_PEGAS = 2;
 export const MAX_LINKS = 3;

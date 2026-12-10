@@ -26,6 +26,7 @@ import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
 import { MapaDoEstudoAberto } from "./mapa/MapaDoEstudo";
+import { PainelGrupoAberto } from "./grupo/PainelGrupo";
 import CartaoMissao from "./CartaoMissao";
 import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
@@ -42,7 +43,7 @@ type Convite = { id: string; estudoId: string; papel: string; titulo: string; de
 /** #917: os mesmos nomes do Perfil e do pop-up ("como leitor / como editor"), não "(só leitura)" */
 export const papelDoConvite = (papel: string): string => (papel === "editor" ? "como editor" : "como leitor");
 type Aberto = { tipo: "estudo"; id: string } | null;
-type Vista = "arquivos" | "blueprint" | "doc" | "mapa-vivo";
+type Vista = "arquivos" | "blueprint" | "doc" | "mapa-vivo" | "grupo";
 
 const JSON_H = { "Content-Type": "application/json" };
 export const VAZIO = 'Nenhum estudo ainda. Peça no chat: "cria um estudo de …"';
@@ -108,11 +109,13 @@ export default function SalaEstudos() {
   }, []);
 
   // fatia 2: o estudo do grupo (gerado) abre no "Mapa vivo"; os outros ficam em "Arquivos"
-  const abrirNoMapa = useCallback(() => setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)), []);
+  // fatia 3: o estudo do grupo também tem a vista "Grupo" (o placar e as tarefas do projeto)
+  const [ehGrupo, setEhGrupo] = useState(false);
+  const abrirNoMapa = useCallback(() => { setEhGrupo(true); setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)); }, []);
 
   const abrir = useCallback((id: string) => {
     setAberto({ tipo: "estudo", id });
-    setVista("arquivos"); setDoc(null); setConversa(null); setAviso(null);
+    setVista("arquivos"); setEhGrupo(false); setDoc(null); setConversa(null); setAviso(null);
   }, []);
 
   // #934: a sidebar marca o estudo aberto (e desmarca quando a Sala sai da tela)
@@ -177,7 +180,7 @@ export default function SalaEstudos() {
     if (aceitar) { abrir(c.estudoId); void carregar(); }
   };
 
-  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); void carregar(); };
+  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); setEhGrupo(false); void carregar(); };
 
   if (!aberto) {
     return (
@@ -221,6 +224,12 @@ export default function SalaEstudos() {
       <button type="button" aria-pressed={vista === "mapa-vivo"} onClick={() => setVista(vista === "mapa-vivo" ? "arquivos" : "mapa-vivo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "mapa-vivo" ? C.ambar : C.traco }}>
         {vista === "mapa-vivo" ? "Fechar" : "Mapa vivo"}
       </button>
+      {/* fatia 3: o placar e as tarefas do projeto do grupo (só no estudo do grupo, com o gerador ligado) */}
+      {ehGrupo && gerador && (
+        <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambar : C.traco }}>
+          {vista === "grupo" ? "Fechar" : "Grupo"}
+        </button>
+      )}
       {/* no celular a 1ª linha é curta (375 px): "Mapa"; no computador, "Ver mapa" */}
       <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambar : C.traco }}>
         <span aria-hidden className="sm:hidden">{mapa ? "Fechar" : "Mapa"}</span>
@@ -232,6 +241,7 @@ export default function SalaEstudos() {
     <div className="h-full bg-white dark:bg-[#070b14]"><DocumentoArtefato key={doc.artifactId} doc={doc} /></div>
   ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} onVoltar={() => setVista("arquivos")} />
     : vista === "mapa-vivo" && aberto ? <div className="h-full" style={{ background: C.fundo }}><MapaDoEstudoAberto key={aberto.id} estudoId={aberto.id} /></div>
+    : vista === "grupo" && aberto ? <div className="h-full" style={{ background: C.fundo }}><PainelGrupoAberto key={aberto.id} estudoId={aberto.id} /></div>
     : undefined;
 
   return (

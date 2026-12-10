@@ -9,17 +9,13 @@
 import type { GenJson } from "@/lib/map/gatekeeper";
 import { gerarForte } from "@/lib/estudo/gerador/modelo";
 import { aplicarVeredito, type Grant, type TarefaRow, type TarefasDb } from "@/lib/estudo/tarefas/server";
-import { type Prova, type Veredito } from "@/lib/estudo/tarefas/regras";
+import { NOME_PROVA, type Prova, type Veredito } from "@/lib/estudo/tarefas/regras";
 
 export type DepsFiscal = { vivo: (url: string) => Promise<boolean>; gen: GenJson; agora?: () => number };
 
 const GITHUB_COMMIT = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(commit\/[0-9a-f]{7,40}|pull\/\d+)(\/|$|[?#])/i;
 export const MOTIVO_AGUARDANDO = "O Fiscal não conseguiu decidir sozinho; o dono do estudo confere a entrega.";
 
-const NOME_PROVA: Record<string, string> = {
-  commit: "commit ou PR no GitHub", link: "link público funcionando", foto_video: "foto ou vídeo", log: "log do teste",
-  quiz: "resultado do quiz", caso: "caso resolvido", fonte: "fonte conferível", post_forum: "post no fórum", texto: "texto",
-};
 
 const SYSTEM =
   "Você é o FISCAL de um estudo em grupo: confere se a entrega de uma tarefa prova o que o critério pede. " +
