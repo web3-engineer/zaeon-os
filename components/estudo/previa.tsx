@@ -8,9 +8,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { ESTUDO_EXEMPLO, respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
-import type { ArquivoSala, CursoSala, FonteEstudo, RespostaRevisao } from "./useEstudo";
+import type { ArquivoSala, CursoSala, FonteEstudo, NovoArquivoSala, RespostaRevisao } from "./useEstudo";
 import { C, ICONE, MONO } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
+import { EVT_PEDIR_AURA, pegarPedidoDaSala } from "@/lib/estudo/artefatos";
 
 /**
  * O estado "ajustar" da prévia, posto POR CIMA do estudo de mentira (o ESTUDO_EXEMPLO fica só com o que a árvore
@@ -76,6 +77,13 @@ export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquiv
     moverArquivo: useCallback(async (id, noId) => { setArquivos((as) => as.map((a) => (a.id === id ? { ...a, noId } : a))); return true; }, []),
     renomearArquivo: useCallback(async (id, nome) => { setArquivos((as) => as.map((a) => (a.id === id ? { ...a, nome } : a))); return true; }, []),
     apagarArquivo: useCallback(async (id) => { setArquivos((as) => as.filter((a) => a.id !== id)); return true; }, []),
+    // o "+" e o editor, na memória
+    criarArquivo: useCallback(async (n: NovoArquivoSala) => {
+      const id = `voce-${Date.now()}`;
+      setArquivos((as) => [...as, { id, noId: n.noId, nome: n.nome, tipo: n.tipo, conteudo: n.conteudo, ...(n.lang ? { lang: n.lang } : {}), origem: "voce", criadoEm: Date.now() }]);
+      return id;
+    }, []),
+    salvarConteudo: useCallback(async (id: string, conteudo: string) => { setArquivos((as) => as.map((a) => (a.id === id ? { ...a, conteudo } : a))); return true; }, []),
     recarregar: async () => {},
     adicionarArquivo: useCallback((a: Arquivo) => setArquivos((as) => [...as, a]), []),
   };
@@ -97,10 +105,10 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
   const caminhoLicao = licao ? caminhoDo(arvore, licao) : [];
   useEffect(() => { fimChat.current?.scrollIntoView?.({ block: "end" }); }, [msgs, pensando]);
 
-  const enviar = () => {
-    const pedido = texto.trim();
+  const enviar = (dado?: string) => {
+    const pedido = (dado ?? texto).trim();
     if (!pedido || pensando || !licao) return;
-    setTexto("");
+    if (dado === undefined) setTexto("");
     setMsgs((m) => [...m, { de: "voce", texto: pedido }]);
     setPensando(true);
     setTimeout(() => {
@@ -110,6 +118,17 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
       setPensando(false);
     }, 900);
   };
+
+  // o "Outra coisa" do "+" da sala chega aqui também
+  const enviarRef = useRef(enviar);
+  enviarRef.current = enviar;
+  useEffect(() => {
+    if (pensando) return;
+    const tomar = () => { const t = pegarPedidoDaSala(); if (t) enviarRef.current(t); };
+    tomar();
+    window.addEventListener(EVT_PEDIR_AURA, tomar);
+    return () => window.removeEventListener(EVT_PEDIR_AURA, tomar);
+  }, [pensando]);
 
   return (
     <>
