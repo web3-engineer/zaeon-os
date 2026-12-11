@@ -173,6 +173,8 @@ export async function aplicarVeredito(db: TarefasDb, t: TarefaRow, v: Veredito, 
   });
   if (!u.count) return false;
   if (v.decisao === "provada") await pagarProvada(db, { ...t, estado: "provada" }, { ...deps, agora });
+  // Conselho (C6): tarefa provada pode abrir o próximo nível da árvore — flag desligada = não faz nada
+  if (v.decisao === "provada") void import("@/lib/conselho/gatilhos").then((m) => m.conferirGatilhos(t.estudoId)).catch(() => undefined);
   return true;
 }
 

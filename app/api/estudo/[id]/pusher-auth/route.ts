@@ -11,6 +11,8 @@ import { getPusher } from "@/lib/collab/realtime";
 import { papelNoEstudo, prismaDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
 import { estudoDoCanal } from "@/lib/estudo/gente";
+import { conselhoOn } from "@/lib/conselho/flag";
+import { marcarVisto } from "@/lib/conselho/acompanhar/ciclo";
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "presenca"); if ("response" in a) return a.response;
@@ -24,6 +26,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   }
   if (!/^[\d.]+$/.test(socketId) || estudoDoCanal(canal) !== params.id) return invalido();
   if (!(await papelNoEstudo(await prismaDb(), params.id, a.userId))) return naoExiste();
+  // Conselho (C6): "abriu a sala" — no máximo 1 gravação por hora; flag desligada = não toca no banco
+  if (conselhoOn()) void marcarVisto(prisma as never, params.id, a.userId, Date.now()).catch(() => undefined);
   const pusher = getPusher();
   if (!pusher) return NextResponse.json({ error: "realtime desligado" }, { status: 503 });
   const u = await prisma.user.findUnique({ where: { id: a.userId }, select: { name: true } }).catch(() => null);

@@ -51,6 +51,28 @@ function startWhatsAppScheduler(port) {
     console.log(`> WhatsApp scheduler ligado (a cada ${everyMin} min)`);
 }
 
+// ── Conselho da Sala: o ciclo do ACOMPANHANTE (lib/conselho/acompanhar/ciclo) ──
+// POST /api/estudo/acompanhar a cada N min. Só liga com ESTUDO_ACOMPANHAR=1 (e as flags de que ela depende:
+// ESTUDO_ARTEFATO + ESTUDO_CONSELHO) e com o token interno. Desligada = nenhum timer.
+function startAcompanhante(port) {
+    const token = process.env.WHATSAPP_INTERNAL_TOKEN;
+    const ligado = process.env.ESTUDO_ACOMPANHAR === "1" && process.env.ESTUDO_CONSELHO === "1" && process.env.ESTUDO_ARTEFATO === "1";
+    if (!ligado || !token) return;
+    if (EH_WORKER_DEDICADO) { console.log("> Acompanhante NÃO ligado (papel=worker; quem agenda é o web)"); return; }
+    const everyMin = Math.max(5, Number(process.env.ESTUDO_ACOMPANHAR_MIN) || 15);
+    const tick = async () => {
+        try {
+            const res = await fetch(`http://localhost:${port}/api/estudo/acompanhar`, { method: "POST", headers: { "x-internal-token": token } });
+            const b = await res.json().catch(() => ({}));
+            const n = b && b.degraus ? Object.values(b.degraus).reduce((x, y) => x + y, 0) : 0;
+            if (n) console.log(`[acompanhar] estudos=${b.estudos} pessoas=${b.pessoas} contatos=${n} pulados=${JSON.stringify(b.pulados)}`);
+        } catch (e) { console.warn("[acompanhar] tick falhou:", e?.message || e); }
+    };
+    setTimeout(tick, 120_000); // deixa o app aquecer
+    setInterval(tick, everyMin * 60_000);
+    console.log(`> Acompanhante do Conselho ligado (a cada ${everyMin} min)`);
+}
+
 // ── Chips da Zaeon: o OUVIDO (mensagens que chegam nos chips + estado de conexão), pelo bridge Redis ──
 // Um tick curto por vez (POST /api/whatsapp/chips/eventos) — sem processo novo pra manter vivo. Liga com o
 // adapter configurado (WA_OPERATOR_URL) + token interno. WA_EVENTOS=0 desliga.
@@ -115,5 +137,6 @@ app.prepare().then(() => {
         console.log(`> Servidor Zaeon OS pronto e a escutar em http://${hostname}:${port}`);
         startWhatsAppScheduler(port);
         startChipsListener(port);
+        startAcompanhante(port);
     });
 });

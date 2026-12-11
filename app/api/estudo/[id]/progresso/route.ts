@@ -18,5 +18,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const body = await req.json().catch(() => ({}));
   if (!licaoIdValido(body?.licaoId) || typeof body?.feito !== "boolean") return invalido();
   const r = await marcarLicao((await prismaDb()) as EstudoDb & ProgressoDb, params.id, a.userId, body.licaoId, body.feito);
+  // Conselho (C6): lição feita pode abrir o próximo nível da árvore — flag desligada = não faz nada
+  if (r.ok && body.feito) void import("@/lib/conselho/gatilhos").then((m) => m.conferirGatilhos(params.id)).catch(() => undefined);
   return r.ok ? NextResponse.json({ ok: true, feitas: r.feitas }) : falhaEstudo(r.motivo);
 }
