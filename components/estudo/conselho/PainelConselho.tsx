@@ -91,7 +91,7 @@ export default function PainelConselho({ estado, onFalarComPadrinho, onVerArquiv
             {meuPasso && <p data-meu-passo className="m-0 mt-2 text-[13.5px]"><span style={{ color: C.ambar }}>Seu próximo passo:</span> {meuPasso.passo}</p>}
             {ultimo.ataArquivoId && (
               <p className="m-0 mt-2 text-[12.5px]" style={{ color: C.apagado }}>
-                A ata está nos arquivos do estudo, na pasta "Conselho · Atas".
+                A ata está nos arquivos do estudo, na pasta “Conselho · Atas”.
                 {onVerArquivos && <button type="button" onClick={onVerArquivos} className="z-foco ml-2 rounded-[3px] px-1 underline" style={{ color: C.traco }}>Ver os arquivos</button>}
               </p>
             )}
