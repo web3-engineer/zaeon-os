@@ -11,7 +11,8 @@ import type { NoEstudo } from "@/lib/estudo/tipos";
 import { adaptadorDe } from "./adaptadores";
 import type { Geracao } from "./criar";
 import { ErroGerador, gerarForte, gerarForteTexto } from "./modelo";
-import { PROMPT_QUIZ, embaralharQuiz, licaoDoMarkdown, normalizarQuiz, promptDaLicao, type Quiz } from "./didatica";
+import { PROMPT_QUIZ, avaliarLicao, embaralharQuiz, licaoDoMarkdown, nomeDoArquivoDaLicao, normalizarQuiz, promptDaLicao, recadoDasFaltas, type Quiz } from "./didatica";
+import type { VideoAchado } from "./video";
 import { ehDominio } from "./tipos";
 
 export type ConteudoLicao = {
@@ -127,7 +128,7 @@ export async function contarFalha(db: LicaoDb, estudoId: string, noId: string, a
 /** a lição em markdown (gerarForteTexto); o quiz em JSON (gerarForte) */
 export type GenTexto = (system: string, user: string, opts?: { temperature?: number; timeoutMs?: number; maxOutputTokens?: number }) => Promise<string>;
 
-export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
+export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number; video?: (busca: string) => Promise<VideoAchado | null> }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
   const chave = (tipo: string) => `ia:${noId}:${tipo}`;
   // já feita (job repetido): só garante a contagem — o job anterior pode ter caído entre o texto e o contador
@@ -162,8 +163,18 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
 
   // 1) a lição: markdown com a estrutura de professor (curta demais / sem seções = de novo)
   const system = promptDaLicao(ad.promptLicao, comCodigo);
+  // O MÉTODO (./didatica): a lição só passa se for explicação de verdade, com o desenho dentro e exemplo resolvido.
+  // O que falta volta para o modelo na tentativa seguinte, dito com todas as letras. Na 3ª, a melhor que tiver corpo serve.
   let l = null as ReturnType<typeof licaoDoMarkdown>;
-  for (let i = 0; i < 2 && !l; i++) l = licaoDoMarkdown(await escrever(system, user, { temperature: 0.5, timeoutMs: 90_000, maxOutputTokens: 8_000 }), comCodigo);
+  let recado = "";
+  for (let i = 0; i < 3; i++) {
+    const tentativa = licaoDoMarkdown(await escrever(system, recado ? `${user}\n\n${recado}` : user, { temperature: 0.5, timeoutMs: 90_000, maxOutputTokens: 9_000 }), comCodigo);
+    if (!tentativa) { recado = recadoDasFaltas(["curta"]); continue; }
+    const faltas = avaliarLicao(tentativa.texto);
+    if (!l || faltas.length < avaliarLicao(l.texto).length) l = tentativa;
+    if (!faltas.length) break;
+    recado = recadoDasFaltas(faltas);
+  }
   if (!l) throw new ErroGerador("formato");
   // 2) o quiz, do texto que ficou (não do que o modelo "ia" escrever): frio, resolve antes de marcar a certa
   const pedidoQuiz = `Lição "${licao.titulo}" (estudo: ${estudo.titulo}):\n\n${l.texto}`;
@@ -179,12 +190,19 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
     if (!r.ok) throw new Error(`não gravei ${a.chave}: ${r.motivo}`);
     return r;
   };
-  if (c.diagrama) await gravar({ nome: "Diagrama.diagrama", tipo: "diagrama", conteudo: "```mermaid\n" + c.diagrama + "\n```", chave: chave("diagrama") });
-  await gravar({ nome: "Quiz.md", tipo: "texto", conteudo: quizEmMarkdown(c.quiz), chave: chave("quiz") });
+  // os arquivos levam o título da lição (nada de "Diagrama.diagrama" repetido em toda lição); o desenho mora DENTRO da explicação
+  await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo, "Quiz"), tipo: "texto", conteudo: quizEmMarkdown(c.quiz), chave: chave("quiz") });
   if (comCodigo && c.codigo) {
-    await gravar({ nome: c.codigo.lang === "tsx" ? "Exemplo.tsx" : "exemplo.py", tipo: "codigo", conteudo: c.codigo.fonte, lang: c.codigo.lang, chave: chave("codigo") });
+    await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo, "Exemplo", c.codigo.lang === "tsx" ? ".tsx" : ".py"), tipo: "codigo", conteudo: c.codigo.fonte, lang: c.codigo.lang, chave: chave("codigo") });
   }
-  const t = await gravar({ nome: "Lição.md", tipo: "texto", conteudo: c.texto, chave: chave("texto") });
+  // o vídeo é um extra: só entra se a busca achar um de verdade (nunca link inventado) e nunca derruba a lição
+  const buscarVideo = deps.video ?? (async (b: string) => (await import("./video")).buscarVideoDaLicao(b));
+  const video = await buscarVideo(`${licao.titulo} ${estudo.titulo}`).catch(() => null);
+  if (video) {
+    const { conteudoDoVideo } = await import("./video");
+    await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo, "Vídeo"), tipo: "texto", conteudo: conteudoDoVideo(video), chave: chave("video") }).catch((e) => console.warn("[estudo-gerar] vídeo não gravado:", (e as Error)?.message));
+  }
+  const t = await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo), tipo: "texto", conteudo: c.texto, chave: chave("texto") });
   if (!t.novo) { await marcar(db, estudoId, noId, "prontas"); return "ja_tinha"; } // outro worker terminou a mesma lição junto
 
   const avisar = deps.avisar ?? (await avisarPadrao(estudoId));

@@ -8,8 +8,28 @@ afterEach(cleanup);
 beforeEach(() => localStorage.clear());
 
 describe("SeletorEstilo", () => {
-  it("um interruptor por estilo, na ordem, o ativo marcado e só ele na tabulação", () => {
+  it("é só um botão: a lista dos estilos não fica à vista até abrir, e fecha ao escolher ou no Esc", () => {
+    const onChange = vi.fn();
+    const { getByRole, queryByRole, getAllByRole, queryByText } = render(<SeletorEstilo valor="aneis" onChange={onChange} />);
+    expect(queryByRole("radiogroup")).toBeNull();
+    expect(queryByText("Painel de visão")).toBeNull();
+    const botao = getByRole("button", { name: "Visão" });
+    expect(botao.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(botao);
+    expect(botao.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(getAllByRole("radio")[0]);
+    expect(onChange).toHaveBeenLastCalledWith("engrenagens");
+    expect(queryByRole("radiogroup")).toBeNull();
+    fireEvent.click(botao);
+    fireEvent.keyDown(getAllByRole("radio")[3], { key: "Escape" });
+    expect(queryByRole("radiogroup")).toBeNull();
+    fireEvent.click(botao);
+    fireEvent.mouseDown(document.body);
+    expect(queryByRole("radiogroup")).toBeNull();
+  });
+  it("aberto: um item por estilo, na ordem, o ativo marcado e só ele na tabulação", () => {
     const { getByRole, getAllByRole } = render(<SeletorEstilo valor="aneis" onChange={() => undefined} />);
+    fireEvent.click(getByRole("button", { name: "Visão" }));
     expect(getByRole("radiogroup").getAttribute("aria-label")).toBe("Estilo do mapa");
     const r = getAllByRole("radio");
     expect(r.map((x) => x.getAttribute("aria-label"))).toEqual(["Engrenagens", "Circuito", "Bolhas", "Anéis", "Grafo vivo", "Torres isométricas", "Linha do tempo", "Constelação"]);
@@ -18,10 +38,12 @@ describe("SeletorEstilo", () => {
   });
   it("clique escolhe; setas andam e dão a volta", () => {
     const onChange = vi.fn();
-    const { getAllByRole, rerender } = render(<SeletorEstilo valor="circuito" onChange={onChange} />);
+    const { getByRole, getAllByRole, rerender } = render(<SeletorEstilo valor="circuito" onChange={onChange} />);
+    fireEvent.click(getByRole("button", { name: "Visão" }));
     fireEvent.click(getAllByRole("radio")[3]);
     expect(onChange).toHaveBeenLastCalledWith("aneis");
     rerender(<SeletorEstilo valor="constelacao" onChange={onChange} />);
+    fireEvent.click(getByRole("button", { name: "Visão" }));
     fireEvent.keyDown(getAllByRole("radio")[7], { key: "ArrowRight" });
     expect(onChange).toHaveBeenLastCalledWith("engrenagens");
     rerender(<SeletorEstilo valor="engrenagens" onChange={onChange} />);
