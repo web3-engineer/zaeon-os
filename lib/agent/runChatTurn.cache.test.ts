@@ -61,4 +61,11 @@ describe("runChatTurn × cache de respostas", () => {
     const out: any = await runChatTurn(null, params(), () => {});
     expect(h.traj).toHaveBeenCalled(); expect(out.answer).toEqual(fresca);
   });
+  it("com anexo ou imagem no turno: nem consulta nem grava no cache compartilhado", async () => {
+    await runChatTurn(null, params({ anexos: [{ id: "a1", nome: "apostila.pdf", tipo: "application/pdf", texto: "fato" }] }), () => {});
+    await esperar(); await esperar();
+    expect(h.traj).toHaveBeenCalled();
+    expect(h.consultar).not.toHaveBeenCalled();
+    expect(h.guardar).not.toHaveBeenCalled();
+  });
 });

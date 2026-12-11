@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 
+const classifyMock = vi.fn(async () => ({ intent: "explicar_conceito", mode: "elaborated", academicMode: "flexible" }) as any);
 vi.mock("@/lib/agent/router", () => ({
-  classify: vi.fn(async () => ({ intent: "explicar_conceito", mode: "elaborated", academicMode: "flexible" }) as any),
+  classify: (...a: any[]) => classifyMock(...(a as [])),
 }));
 
 import { buildHarnessDeps, passosDeAnexo } from "@/lib/agent/aura-harness";
@@ -135,5 +136,44 @@ describe("o cardápio e o menu só anunciam o anexo quando ele existe", () => {
       expect(await menuDe(comAnexo)).toContain("ler_anexo");
       expect(await menuDe(semAnexo)).not.toContain("ler_anexo");
     });
+  });
+});
+
+describe("#499 Parte 2 · pergunta curta com anexo sai do modo quick e sempre lê o arquivo", () => {
+  it("com anexo, quick sobe pra elaborated (duvida_rapida, conversa, explicar_conceito); sem anexo continua quick", async () => {
+    for (const intent of ["duvida_rapida", "conversa", "explicar_conceito"] as const) {
+      classifyMock.mockResolvedValueOnce({ intent, mode: "quick", academicMode: "flexible" });
+      const com = await buildHarnessDeps(comAnexo, { genJson: smartGen() }).classify("qual o valor na p. 6?", comAnexo);
+      expect(com.mode, intent).toBe("elaborated");
+
+      classifyMock.mockResolvedValueOnce({ intent, mode: "quick", academicMode: "flexible" });
+      const sem = await buildHarnessDeps(semAnexo, { genJson: smartGen() }).classify("qual o valor na p. 6?", semAnexo);
+      expect(sem.mode, intent).toBe("quick");
+    }
+  });
+
+  it("sobre_a_aura continua quick mesmo com anexo na conversa", async () => {
+    classifyMock.mockResolvedValueOnce({ intent: "sobre_a_aura", mode: "quick", academicMode: "flexible" });
+    const r = await buildHarnessDeps(comAnexo, { genJson: smartGen() }).classify("você consegue buscar na internet?", comAnexo);
+    expect(r.mode).toBe("quick");
+  });
+
+  it("ponta a ponta: pergunta curta sobre fato plantado na p. 6 roda ler_anexo e entrega p. 6 ao rascunho", async () => {
+    classifyMock.mockResolvedValueOnce({ intent: "duvida_rapida", mode: "quick", academicMode: "flexible" });
+    const apostila = {
+      ...semAnexo,
+      anexos: [anexo("a1", "apostila.pdf", "p. 1 introdução\n\np. 6: o valor apurado na vistoria foi R$ 42.500,00.")],
+    } as ToolContext;
+    const genJson = smartGen();
+    const runToolImpl = soAnexoDeVerdade();
+    const { state } = await runTrajectoryTraced(
+      "qual o valor na p. 6?",
+      apostila,
+      buildHarnessDeps(apostila, { genJson, runToolImpl, retryDelayMs: 0 }),
+    );
+    expect(state.mode).toBe("elaborated");
+    expect(runToolImpl).toHaveBeenCalledWith("ler_anexo", { anexo: "a1" }, expect.anything(), expect.anything());
+    expect(promptDoDraft(genJson, 1)).toContain("R$ 42.500,00");
+    expect(state.degraded).toBeFalsy();
   });
 });
