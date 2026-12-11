@@ -8,7 +8,11 @@
  */
 import { filaEstudoLigada } from "@/lib/queue/estudoGerar";
 import { conselhoOn } from "@/lib/conselho/flag";
-import type { JobConselho } from "@/lib/conselho/orquestrador";
+import type { JobConselho as JobDoOrquestrador } from "@/lib/conselho/orquestrador";
+import type { JobContato } from "@/lib/conselho/acompanhar/ciclo";
+
+/** Os jobs da fila: montar o conselho, debater um nível, e (C6) um contato do acompanhante. */
+export type JobConselho = JobDoOrquestrador | JobContato;
 
 export const ESTUDO_CONSELHO_QUEUE = "estudo-conselho";
 type Env = Record<string, string | undefined>;
@@ -34,7 +38,8 @@ async function getQueue(): Promise<FilaConselho | null> {
 }
 
 /** jobId fixo e SEM ":" (o BullMQ recusa): a idempotência do job */
-export const idDoJob = (j: JobConselho): string => (j.tipo === "montar" ? `cons_${j.estudoId}_montar` : `cons_${j.estudoId}_${j.ciclo}_${j.nivel}`);
+export const idDoJob = (j: JobConselho): string =>
+  j.tipo === "montar" ? `cons_${j.estudoId}_montar` : j.tipo === "contato" ? `cont_${j.chave.replace(/[^A-Za-z0-9_-]/g, "_")}` : `cons_${j.estudoId}_${j.ciclo}_${j.nivel}`;
 
 /** job pendente fica como está; concluído/falho é removido antes (o BullMQ ignora id repetido) */
 export async function enfileirarNaFilaConselho(q: FilaConselho, job: JobConselho): Promise<boolean> {
@@ -50,6 +55,13 @@ export async function enfileirarNaFilaConselho(q: FilaConselho, job: JobConselho
 }
 
 async function processar(job: JobConselho): Promise<unknown> {
+  if (job.tipo === "contato") {
+    const [{ fazerContato }, { depsCicloReais }, { emSerie }] = await Promise.all([
+      import("@/lib/conselho/acompanhar/ciclo"), import("@/lib/conselho/deps.server"), import("@/lib/canal/serial"),
+    ]);
+    const deps = await depsCicloReais();
+    return emSerie(`contato:${job.userId}`, () => fazerContato(deps, job)); // a mesma pessoa, um contato por vez (o "1 por dia" não corre)
+  }
   const [{ processarJob }, { depsReais }, { emSerie }] = await Promise.all([
     import("@/lib/conselho/orquestrador"), import("@/lib/conselho/deps.server"), import("@/lib/canal/serial"),
   ]);
@@ -78,7 +90,7 @@ export async function iniciarWorkerConselho(env: Env = process.env): Promise<boo
   const { getRedisConnection } = await import("@/lib/queue/scholar");
   const worker = new Worker(ESTUDO_CONSELHO_QUEUE, async (job) => {
     const d = job.data as JobConselho;
-    if (!d?.estudoId || (d.tipo !== "montar" && d.tipo !== "no")) return null;
+    if (!d?.estudoId || (d.tipo !== "montar" && d.tipo !== "no" && d.tipo !== "contato")) return null;
     return processar(d); // lança ⇒ o BullMQ tenta de novo
   }, { connection: getRedisConnection()! as any, concurrency: 2 });
   worker.on("failed", (job: any, e: Error) => console.error("[estudo-conselho] job falhou:", job?.id, e?.message));

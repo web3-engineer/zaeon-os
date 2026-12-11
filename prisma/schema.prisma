@@ -2380,6 +2380,41 @@ model ConselhoFala {
   @@map("conselho_falas")
 }
 
+// Conselho (C6): quem do conselho adotou cada pessoa do estudo ("padrinho"). `vistoEm` = a última vez que a pessoa
+// entrou no canal de presença do estudo (no máximo 1 gravação por hora) — o sinal "abriu a sala".
+model ConselhoPadrinho {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId   String    @db.ObjectId
+  userId     String    @db.ObjectId
+  agentKey   String
+  silenciado Boolean   @default(false)
+  vistoEm    DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([estudoId, userId])
+  @@map("conselho_padrinhos")
+}
+
+// Conselho (C6): cada contato proativo do padrinho. `chave` única = idempotência (A1).
+model ConselhoContato {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId     String    @db.ObjectId
+  userId       String    @db.ObjectId
+  agentKey     String
+  degrau       Int
+  canal        String // board | dm | whatsapp | dono
+  chave        String    @unique // "<estudoId>:<userId>:<diaLocal>:<degrau>"
+  texto        String
+  respondidoEm DateTime?
+  fioAbertoAte DateTime? // até quando a resposta volta para este padrinho (48 h)
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([estudoId, userId, createdAt])
+  @@map("conselho_contatos")
+}
+
 model EstudoMembro {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   estudoId  String   @db.ObjectId

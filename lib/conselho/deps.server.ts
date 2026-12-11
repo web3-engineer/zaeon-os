@@ -9,6 +9,7 @@ import type { DepsOrq, ModeloConselho } from "./orquestrador";
 import { prismaConselho } from "./server";
 import { memoriaDoConselho } from "./memoria";
 import type { EstudoDb } from "@/lib/estudo/server";
+import type { AcompanharDb, DepsCiclo } from "./acompanhar/ciclo";
 
 /** O system de quem veste o papel: persona da casa, ou o contexto do mentor do curso. */
 export async function personas(): Promise<{ persona(agentKey: string): string; nomeDe(agentKey: string): string }> {
@@ -65,7 +66,44 @@ export function depsReais(): Promise<DepsOrq> {
       buscar: retrievePapers,
       enfileirar: enfileirarConselho,
       memoria: memoriaDoConselho({ db: db as unknown as EstudoDb }),
+      // C6: o conselho ativo adota cada pessoa; cada nó decidido reavalia os gatilhos que ficaram esperando
+      aoAtivar: async (estudoId) => { await (await import("./acompanhar/ciclo")).garantirPadrinhos(db as unknown as AcompanharDb, estudoId); },
+      aoDecidir: async (estudoId) => { await (await import("./gatilhos")).reavaliarGatilhos(await depsReais(), estudoId); },
     };
   })();
   return _deps;
+}
+
+/** Quem está com o estudo aberto agora: os usuários do canal de presença (Pusher REST). Falhou = ninguém. */
+async function onlineNoEstudo(estudoId: string): Promise<Set<string>> {
+  try {
+    const [{ getPusher }, { canalDoEstudo }] = await Promise.all([import("@/lib/collab/realtime"), import("@/lib/estudo/gente")]);
+    const pusher = getPusher();
+    if (!pusher) return new Set();
+    const res = await pusher.get({ path: `/channels/${canalDoEstudo(estudoId)}/users` });
+    if (res.status !== 200) return new Set();
+    const body = (await res.json()) as { users?: { id: string }[] };
+    return new Set((body.users ?? []).map((u) => String(u.id)));
+  } catch { return new Set(); }
+}
+
+let _ciclo: Promise<DepsCiclo> | null = null;
+/** As dependências REAIS do ciclo do acompanhante (C6). O WhatsApp entra na C8. */
+export function depsCicloReais(): Promise<DepsCiclo> {
+  _ciclo ??= (async (): Promise<DepsCiclo> => {
+    const [base, { prisma }, { abrirDmAgente }, { falarComoAgente }, { publicarPusher }, { enfileirarConselho }, { avatarPadraoDe }] = await Promise.all([
+      depsReais(), import("@/src/lib/prisma"), import("@/lib/mensagens/abrirDmAgente"), import("@/lib/canal/falarComoAgente"),
+      import("@/lib/canal/realtime"), import("@/lib/queue/estudoConselho"), import("@/lib/agents/roster"),
+    ]);
+    return {
+      db: prisma as unknown as AcompanharDb, agora: () => Date.now(), modelo: base.modelo, persona: base.persona, nomeDe: base.nomeDe,
+      avatarDe: avatarPadraoDe, publicar: base.publicar, memoria: base.memoria, online: onlineNoEstudo,
+      enfileirar: enfileirarConselho,
+      dm: async ({ userId, agentKey, nome, avatar, texto }) => {
+        const { canalId } = await abrirDmAgente(prisma as never, userId, agentKey, nome);
+        return falarComoAgente(prisma as never, publicarPusher, { canalId, agentKey, nome, avatar, texto });
+      },
+    };
+  })();
+  return _ciclo;
 }

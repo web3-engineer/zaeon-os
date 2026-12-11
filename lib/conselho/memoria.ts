@@ -54,10 +54,14 @@ export const wingDaReferencia = (refId: string): Wing => ({ kind: "agente", labe
 export const salaDoNivel = (nivel: number) => `nivel-${nivel}`;
 export const SALA_ACOMPANHAMENTO = "acompanhamento", SALA_PADRAO = "padrao";
 
+/** Retenção (decisão 11.2 do plano): a gaveta do conselho carrega a data em que vence, +365 dias. */
+export const RETENCAO_MS = 365 * 24 * 3600_000;
+const expiraEm = (agora: number) => new Date(agora + RETENCAO_MS).toISOString();
+
 /** PURO: as gavetas que um nó decidido escreve — 1 do Livro + 1 por especialista que falou (o PI não tem caderno). */
 export function gavetasDoNo(a: { estudoId: string; donoId: string; nivel: number; ciclo: number; resumo: string; falas: Fala[]; agora: number }): Drawer[] {
   const at = new Date(a.agora).toISOString();
-  const base = { userId: a.donoId, room: salaDoNivel(a.nivel), kind: "nota" as const, sourceRef: a.estudoId, at, meta: { origem: "conselho", ciclo: a.ciclo, nivel: a.nivel } };
+  const base = { userId: a.donoId, room: salaDoNivel(a.nivel), kind: "nota" as const, sourceRef: a.estudoId, at, meta: { origem: "conselho", ciclo: a.ciclo, nivel: a.nivel, expiraEm: expiraEm(a.agora) } };
   const out: Drawer[] = [];
   const resumo = cortarBytes(a.resumo.trim());
   if (resumo) out.push({ ...base, wing: wingDoLivro(a.estudoId), text: resumo });
@@ -110,7 +114,7 @@ export function memoriaDoConselho(o: { db: EstudoDb; memory?: () => MemoryAPI; a
     async anotarContato({ estudoId, pessoaId, padrinhoKey, texto }) {
       const t = cortarBytes(texto.trim());
       if (!t || !(await dentro(estudoId, pessoaId))) return;
-      await mem().write([{ userId: pessoaId, wing: wingDoCaderno(padrinhoKey, estudoId), room: SALA_ACOMPANHAMENTO, kind: "mensagem", text: t, sourceRef: estudoId, at: new Date(agora()).toISOString(), meta: { origem: "conselho" } }]);
+      await mem().write([{ userId: pessoaId, wing: wingDoCaderno(padrinhoKey, estudoId), room: SALA_ACOMPANHAMENTO, kind: "mensagem", text: t, sourceRef: estudoId, at: new Date(agora()).toISOString(), meta: { origem: "conselho", expiraEm: expiraEm(agora()) } }]);
     },
   };
 }

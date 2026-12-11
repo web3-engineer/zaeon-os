@@ -101,3 +101,27 @@ export function memoriaFake() {
   };
   return { api, gavetas, leituras };
 }
+
+/** O mundo do ACOMPANHANTE: o conselho já ativo com os 3 nós decididos, e as dependências do ciclo de mentira. */
+export async function mundoCiclo(o: { env?: Record<string, string | undefined>; online?: string[]; contato?: (a: { system: string; texto: string }) => string } = {}) {
+  const { montar: montarConselho_ } = await import("./orquestrador");
+  const { garantirPadrinhos } = await import("./acompanhar/ciclo");
+  const { reavaliarGatilhos } = await import("./gatilhos");
+  const w = mundo({ env: { ...ENV_ON, ESTUDO_ACOMPANHAR: "1", ...o.env } });
+  w.deps.aoAtivar = async (estudoId) => { await garantirPadrinhos(w.db as never, estudoId); };
+  w.deps.aoDecidir = async (estudoId) => { await reavaliarGatilhos(w.deps, estudoId); };
+  await montarConselho_(w.deps, E1); await w.rodarFila();
+  const jobs: import("./acompanhar/ciclo").JobContato[] = [];
+  const dms: { userId: string; agentKey: string; nome: string; texto: string }[] = [];
+  const compostos: { system: string; texto: string }[] = [];
+  const online = new Set(o.online ?? []);
+  const deps: import("./acompanhar/ciclo").DepsCiclo = {
+    db: w.db as never, agora: w.agora, env: w.deps.env, online: async () => online,
+    enfileirar: async (j) => { jobs.push(j); },
+    modelo: { texto: async (a) => { const c = { system: a.system, texto: a.mensagens[0].text }; compostos.push(c); return o.contato ? o.contato(c) : "Oi! Vi que você parou na lição. O que travou: o conteúdo ou o tempo?"; } },
+    persona: (k) => `PERSONA(${k})`, nomeDe: (k) => k.toUpperCase(), avatarDe: () => null,
+    publicar: async (estudoId, evento, payload) => { w.publicados.push([estudoId, evento, payload]); },
+    dm: async (a) => { dms.push(a); },
+  };
+  return { ...w, ciclo: deps, jobs, dms, compostos, online };
+}

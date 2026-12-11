@@ -40,7 +40,7 @@ export function conselhoDbEmMemoria(a: {
     estudos: (a.estudos ?? []).map((e) => ({ rev: 0, status: "rascunho", arvore: [], createdAt: agora(), updatedAt: agora(), ...e })) as Obj[],
     membros: [...(a.membros ?? [])] as Obj[], users: [...(a.users ?? [])] as Obj[],
     arquivos: [] as Obj[], conselhos: [] as Obj[], nos: [] as Obj[], falas: [] as Obj[], padrinhos: [] as Obj[], contatos: [] as Obj[],
-    tarefas: [] as Obj[], lembretes: [] as Obj[],
+    tarefas: [] as Obj[], lembretes: [] as Obj[], canais: [] as Obj[], mensagens: [] as Obj[], conversas: [] as Obj[], links: [] as Obj[], whats: [] as Obj[],
   };
   const escritas: Escrita[] = [];
   const anota = (modelo: string, op: string, x: { data?: Obj; where?: Obj }) => escritas.push({ modelo, op, ...x });
@@ -116,6 +116,19 @@ export function conselhoDbEmMemoria(a: {
       findMany: async ({ where, orderBy, take, skip }: Obj) => { const r = achar(t.falas, where, orderBy).slice(skip ?? 0); return take ? r.slice(0, take) : r; },
       deleteMany: async ({ where }: Obj) => { const antes = t.falas.length; t.falas = t.falas.filter((f) => !casa(f, where)); db._t.falas = t.falas; anota("conselhoFala", "deleteMany", { where }); return { count: antes - t.falas.length }; },
     },
+    canal: {
+      findMany: async ({ where, orderBy, take }: Obj) => { const r = achar(t.canais, where, orderBy); return take ? r.slice(0, take) : r; },
+      create: async ({ data }: Obj) => criar("canal", t.canais, data),
+      delete: async ({ where }: Obj) => { t.canais = t.canais.filter((c) => c.id !== where.id); db._t.canais = t.canais; return {}; },
+      updateMany: async ({ where, data }: Obj) => ({ count: mudar("canal", t.canais, where, data).length }),
+    },
+    canalMensagem: {
+      create: async ({ data }: Obj) => criar("canalMensagem", t.mensagens, data),
+      findMany: async ({ where, orderBy }: Obj) => achar(t.mensagens, where, orderBy),
+    },
+    conversation: { findMany: async ({ where }: Obj) => achar(t.conversas, where) },
+    whatsAppLink: { findMany: async ({ where }: Obj) => t.links.filter((l) => (where?.userId?.in ?? []).includes(l.userId)).map((l) => ({ ...l })) },
+    whatsAppMessage: { findMany: async ({ where }: Obj) => achar(t.whats, where) },
     conselhoPadrinho: {
       findUnique: async ({ where }: Obj) => achar(t.padrinhos, where.estudoId_userId ?? where)[0] ?? null,
       findMany: async ({ where }: Obj) => achar(t.padrinhos, where ?? {}),
