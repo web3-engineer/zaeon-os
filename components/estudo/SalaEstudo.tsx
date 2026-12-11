@@ -116,8 +116,21 @@ export function primeiroArquivoDa(arvore: NoEstudo[], arquivos: readonly Arquivo
   const dentro = new Set(idsAbaixo(no));
   const achados = arquivos.filter((a) => dentro.has(a.noId));
   if (!achados.length) return null;
-  // primeiro os que estão direto na lição, depois os das pastas; em cada grupo, o mais antigo
-  return [...achados].sort((x, y) => Number(x.noId !== licaoId) - Number(y.noId !== licaoId) || x.criadoEm - y.criadoEm)[0].id;
+  // primeiro os que estão direto na lição, depois os das pastas; em cada grupo, a EXPLICAÇÃO antes do resto, e então o mais antigo
+  return [...achados].sort((x, y) => Number(x.noId !== licaoId) - Number(y.noId !== licaoId) || ordemDeLeitura(x) - ordemDeLeitura(y) || x.criadoEm - y.criadoEm)[0].id;
+}
+
+/**
+ * dez/2026: no estudo gerado a lição abria no quiz ou no diagrama (os mais antigos) e a explicação ficava por último.
+ * A ordem de leitura do que a IA escreveu: explicação → desenho → código → vídeo → quiz. O que a pessoa criou fica onde está (0).
+ */
+export function ordemDeLeitura(a: Pick<ArquivoSala, "origem" | "tipo" | "nome">): number {
+  if (a.origem !== "ia") return 0;
+  if (/^quiz\b/i.test(a.nome)) return 4;
+  if (/^v[ií]deo\b/i.test(a.nome)) return 3;
+  if (a.tipo === "codigo") return 2;
+  if (a.tipo === "diagrama") return 1;
+  return 0;
 }
 
 export type OutroEstudo = { id: string; titulo: string; quando: string };
@@ -324,7 +337,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const porNo = useMemo(() => {
     const m = new Map<string, ArquivoSala[]>();
     for (const a of arquivos) m.set(a.noId, [...(m.get(a.noId) ?? []), a]);
-    for (const l of m.values()) l.sort((x, y) => x.criadoEm - y.criadoEm);
+    for (const l of m.values()) l.sort((x, y) => ordemDeLeitura(x) - ordemDeLeitura(y) || x.criadoEm - y.criadoEm);
     return m;
   }, [arquivos]);
   const semLugar = useMemo(() => arquivos.filter((a) => !ids.has(a.noId)).sort((x, y) => x.criadoEm - y.criadoEm), [arquivos, ids]);
@@ -375,7 +388,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   };
   const escolherPorId = (id: string) => { setLicao(id); revelar(id); };
 
-  /** #926: "Concluí este passo ✓" — marca a lição escolhida e já leva para a próxima que falta */
+  /** #926: marca a lição escolhida como feita e já leva para a próxima que falta (dez/2026: pela caixa ao lado do passo, sem botão) */
   const concluir = async (id: string) => {
     if (!fonte.marcarLicao) return;
     const i = ordem.findIndex((l) => l.no.id === id);
@@ -551,23 +564,21 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     );
   }
 
-  // #926: a lição escolhida, com o "Concluí este passo ✓" (só quando a fonte guarda progresso)
+  // #926: a lição escolhida (só quando a fonte guarda progresso). dez/2026: o botão "Concluí este passo ✓" saiu — o passo
+  // se marca numa caixa discreta ao lado do nome (marcar leva ao próximo; desmarcar é clicar de novo)
   const licaoAtual = ordem.find((l) => l.no.id === licao) ?? null;
   const feita = !!licaoAtual && feitasSet.has(licaoAtual.no.id);
   const barraDaLicao = licaoAtual && fonte.marcarLicao ? (
     <div className="z-barra-fina flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2 md:px-6 [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.linha }}>
-      <span className="min-w-0 truncate text-[13px]" style={{ color: C.suave }}>Passo <span className="tabular-nums">{licaoAtual.numero}</span> · <span style={{ color: C.tinta }}>{licaoAtual.no.titulo}</span></span>
+      <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]" style={{ color: C.suave }}>
+        <input type="checkbox" checked={feita} aria-label={feita ? "Passo feito (desmarcar)" : "Marcar passo como feito"}
+          onChange={() => void (feita ? fonte.marcarLicao!(licaoAtual.no.id, false) : concluir(licaoAtual.no.id))}
+          className="z-foco h-3.5 w-3.5 shrink-0 cursor-pointer" style={{ accentColor: C.verde }} />
+        <span className="min-w-0 truncate">Passo <span className="tabular-nums">{licaoAtual.numero}</span> · <span style={{ color: C.tinta }}>{licaoAtual.no.titulo}</span></span>
+      </label>
       {boa && <span role="status" className="text-[13px] font-semibold" style={{ color: C.verde }}>{boa}</span>}
-      {/* #930: no celular os dois botões ocupam a linha toda; "Tirar dúvida" abre a conversa (ela começa fechada) */}
+      {/* #930: no celular o "Tirar dúvida" ocupa a linha toda; ele abre a conversa (ela começa fechada) */}
       <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
-        {feita ? (
-          <>
-            <span className="text-[13px] font-semibold" style={{ color: C.verde }}>✓ Feito</span>
-            <button type="button" onClick={() => void fonte.marcarLicao!(licaoAtual.no.id, false)} className="z-foco z-alvo rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Desmarcar</button>
-          </>
-        ) : (
-          <button type="button" onClick={() => void concluir(licaoAtual.no.id)} className="z-foco z-alvo flex-1 rounded-[3px] px-3 py-1.5 text-[13px] font-semibold sm:flex-none [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ background: C.ambar, color: C.fundo }}>Concluí este passo ✓</button>
-        )}
         {!chatAberto && (
           <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo flex-1 rounded-[3px] border px-3 py-1.5 text-[13px] font-semibold sm:flex-none [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.traco, color: C.traco }}>Tirar dúvida</button>
         )}

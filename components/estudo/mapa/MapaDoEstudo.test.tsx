@@ -15,8 +15,10 @@ describe("MapaDoEstudo", () => {
     const grupo = await findByRole("group", { name: `Mapa: ${codigo.titulo}` });
     expect(within(grupo).getByRole("button", { name: "webhook.ts" })).toBeTruthy();
   });
-  it("painel de visão troca o desenho", async () => {
-    const { getByRole, getAllByRole, container } = render(<MapaDoEstudo mapa={codigo} userId="u1" />);
+  it("o botão Visão troca o desenho (o painel não fica à vista)", async () => {
+    const { getByRole, queryByRole, getAllByRole, container } = render(<MapaDoEstudo mapa={codigo} userId="u1" />);
+    expect(queryByRole("radiogroup")).toBeNull();
+    fireEvent.click(getByRole("button", { name: "Visão" }));
     expect(getByRole("radiogroup", { name: "Estilo do mapa" })).toBeTruthy();
     await waitFor(() => expect(container.querySelector('svg[data-estilo="engrenagens"]')).not.toBeNull());
     fireEvent.click(getAllByRole("radio").find((r) => r.getAttribute("aria-label") === "Anéis")!);
