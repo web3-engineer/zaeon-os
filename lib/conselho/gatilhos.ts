@@ -11,6 +11,7 @@
  * `conferirGatilhos` é o gancho de 1 linha da Sala (progresso e tarefa provada): reavalia tudo e pede ao
  * orquestrador os níveis alcançados. É idempotente — `niveisParaAbrir` nunca pula nem reabre.
  */
+import { gatilhosAutomaticos } from "./ciclo";
 import { validarArvore } from "@/lib/estudo/arvore";
 import { licoesEmOrdem, limparMapa } from "@/lib/estudo/progressoAluno";
 import { FASES } from "@/lib/estudo/gerador/tipos";
@@ -61,6 +62,9 @@ export async function reavaliarGatilhos(d: DepsOrq, estudoId: string): Promise<n
   const db = d.db as unknown as GatilhosDb;
   const estudo = await db.estudo.findUnique({ where: { id: estudoId } });
   if (!estudo) return [];
+  // C9: do ciclo 2 em diante os gatilhos da Sala já estão TODOS alcançados; quem anda é o dono (senão abriria ciclo sem fim)
+  const conselho = await d.db.conselhoEstudo.findUnique({ where: { estudoId } });
+  if (!conselho || !gatilhosAutomaticos(conselho.ciclo)) return [];
   let arvore: NoEstudo[] = [];
   try { arvore = validarArvore(estudo.arvore); } catch { arvore = []; }
   const [tarefas, gente] = await Promise.all([db.estudoTarefa.findMany({ where: { estudoId } }).catch(() => [] as Obj[]), db.estudoMembro.findMany({ where: { estudoId } }).catch(() => [])]);

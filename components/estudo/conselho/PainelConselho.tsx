@@ -15,8 +15,13 @@ import { noAtual, placar, useConselho, type Assinar, type EstadoConselho } from 
 const rotuloNivel = (n: number) => ROTULO_NIVEL[NIVEIS[n - 1]] ?? `Nível ${n}`;
 const MONTANDO = "O conselho está sendo montado: primeiro ele estuda o tema, depois escolhe quem senta.";
 
-export default function PainelConselho({ estado, onFalarComPadrinho, onVerArquivos }: {
+/** C9: o nome que a tela dá ao ciclo (do 2 em diante é uma "Temporada") */
+export const rotuloCiclo = (ciclo: number) => (ciclo >= 2 ? `Temporada ${ciclo}` : "ciclo 1");
+
+export default function PainelConselho({ estado, onFalarComPadrinho, onVerArquivos, onAvancar }: {
   estado: EstadoConselho; onFalarComPadrinho?: (agentKey: string) => Promise<string | null>; onVerArquivos?: () => void;
+  /** C9: o dono pede o próximo nível (do ciclo 2 em diante o conselho só anda quando ele pede) */
+  onAvancar?: () => void;
 }) {
   const { conselho, nos, agentes, fala, votos, padrinho } = estado;
   if (!estado.carregado) return <div className="p-6 text-[13.5px]" style={{ fontFamily: LETRA, color: C.apagado }}>Abrindo o conselho…</div>;
@@ -29,6 +34,10 @@ export default function PainelConselho({ estado, onFalarComPadrinho, onVerArquiv
   const ultimo = decididos[decididos.length - 1];
   const meuPasso = ultimo?.registro?.passos.find((x) => x.userId === estado.eu);
   const esperaDono = nos.find((n) => n.ciclo === conselho.ciclo && n.estado === "humano");
+  const doCiclo = nos.filter((n) => n.ciclo === conselho.ciclo);
+  const parado = doCiclo.length > 0 && doCiclo.every((n) => n.estado === "decidido" || n.estado === "vetado");
+  const fechou = doCiclo.some((n) => n.nivel === 7 && n.estado === "decidido");
+  const podeAvancar = !!onAvancar && estado.papel === "dono" && conselho.ciclo >= 2 && parado;
   return (
     <div data-painel-conselho className="h-full overflow-auto px-4 pb-8 pt-4" style={{ fontFamily: LETRA, color: C.tinta }}>
       <style dangerouslySetInnerHTML={{ __html: CSS_CONSELHO }} />
@@ -92,8 +101,13 @@ export default function PainelConselho({ estado, onFalarComPadrinho, onVerArquiv
         <SeuPadrinho padrinho={padrinho} onFalar={onFalarComPadrinho} />
 
         <section aria-label="Os sete níveis" className="rounded-[6px] border p-3" style={{ borderColor: C.fio, background: C.folha }}>
-          <div className="mb-2 text-[11.5px] uppercase tracking-wider" style={{ color: C.apagado }}>Os sete níveis · ciclo {conselho.ciclo}</div>
+          <div className="mb-2 text-[11.5px] uppercase tracking-wider" style={{ color: C.apagado }}>Os sete níveis · {rotuloCiclo(conselho.ciclo)}</div>
           <GalhoConselho nos={nos} ciclo={conselho.ciclo} />
+          {podeAvancar && (
+            <button type="button" onClick={onAvancar} className="mt-3 rounded-[6px] border px-3 py-1.5 text-[13px] font-semibold" style={{ borderColor: C.fio, background: C.fundo, color: C.tinta }}>
+              {fechou ? `Abrir a Temporada ${conselho.ciclo + 1}` : "Chamar o conselho para o próximo nível"}
+            </button>
+          )}
         </section>
       </div>
     </div>
@@ -102,9 +116,10 @@ export default function PainelConselho({ estado, onFalarComPadrinho, onVerArquiv
 
 /** a mesma tela ligada ao servidor; `ligado` = `recursos.conselho` do GET do estudo (sem ele, nada) */
 export function PainelConselhoAberto({ estudoId, ligado, assinar, onVerArquivos }: { estudoId: string; ligado: boolean; assinar?: Assinar; onVerArquivos?: () => void }) {
-  const { estado } = useConselho(estudoId, { ligado, assinar });
+  const { estado, recarregar } = useConselho(estudoId, { ligado, assinar });
   if (!ligado) return null;
-  return <PainelConselho estado={estado} onVerArquivos={onVerArquivos} />;
+  const avancar = () => { void fetch(`/api/estudo/${estudoId}/conselho`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ avancar: true }) }).then(() => recarregar()).catch(() => {}); };
+  return <PainelConselho estado={estado} onVerArquivos={onVerArquivos} onAvancar={avancar} />;
 }
 
 /** o galho compacto, para o topo do Mapa vivo */

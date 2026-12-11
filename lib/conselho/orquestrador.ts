@@ -29,6 +29,9 @@ import { ehUnico, fichaDe, membrosDe, opcoesDe, registroDe, type ChamadasHoje, t
 import type { MemoriaConselho } from "./memoria";
 
 type Env = Record<string, string | undefined>;
+import { livroDoCiclo } from "./ciclo";
+/** C9: o teto do texto de comportamento que entra no system de um membro */
+export const COMPORTAMENTO_MAX = 800;
 export const PI = "zaeon";
 
 export type JobConselho = { estudoId: string; tipo: "montar" } | { estudoId: string; tipo: "no"; ciclo: number; nivel: number };
@@ -55,6 +58,8 @@ export type DepsOrq = {
   aoAtivar?(estudoId: string): Promise<void>;
   /** C6: chamado quando um nó é decidido (reavalia os gatilhos que ficaram esperando). */
   aoDecidir?(estudoId: string, no: NoRow): Promise<void>;
+  /** C9: o `comportamento` que o dono da plataforma configurou para cada agente (AgentProfile). Ausente = o padrão. */
+  comportamentoDe?(agentKeys: string[]): Promise<Record<string, string>>;
 };
 
 /**
@@ -239,13 +244,15 @@ export async function rodarNo(d: DepsOrq, estudoId: string, ciclo: number, nivel
     await marcar({ estado: "debatendo" });
     publicar(EV_CONSELHO_NO, wireNo({ ...no, estado: "debatendo" }));
 
-    const livro = livroDosNos(nos);
+    const livro = livroDoCiclo(livroDosNos(nos), nos, ciclo, nivel); // C9: ciclo novo abre com o que o lançamento decidiu
     const memoriaDoEstudo = (await d.memoria?.lerLivro({ estudoId, donoId: dono, refId: ref.id }).catch(() => "")) ?? "";
     const pi: Membro = { agentKey: PI, nome: d.nomeDe(PI), papel: "quem conduz", system: systemDoPI(d.persona(PI), memoriaDoEstudo) };
     const membros: Membro[] = [];
+    const comportamentos = (await d.comportamentoDe?.(guardados.map((g) => g.agentKey)).catch(() => ({} as Record<string, string>))) ?? {};
     for (const g of guardados) {
-      const esp = ESPECIALISTAS[g.papel];
-      if (!esp) continue;
+      const base = ESPECIALISTAS[g.papel];
+      if (!base) continue;
+      const esp = comportamentos[g.agentKey]?.trim() ? { ...base, comportamento: comportamentos[g.agentKey].trim().slice(0, COMPORTAMENTO_MAX) } : base;
       const caderno = (await d.memoria?.lerCaderno({ estudoId, donoId: dono, agentKey: g.agentKey }).catch(() => "")) ?? "";
       membros.push({
         agentKey: g.agentKey, nome: d.nomeDe(g.agentKey), papel: esp.rotulo,

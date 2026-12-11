@@ -40,13 +40,23 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   });
 }
 
-/** POST { veto: { noId, motivo } } | { decidir: { noId, opcaoId?, motivo } } — só o dono do estudo. */
+/** POST { veto: { noId, motivo } } | { decidir: { noId, opcaoId?, motivo } } | { avancar: true } — só o dono do estudo. */
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   if (!conselhoOn()) return naoExiste();
   const a = await entrarNoEstudo(req, "conselho-decidir"); if ("response" in a) return a.response;
   if (!mesmaOrigem(req)) return semPermissao();
   const body = await req.json().catch(() => ({}));
   const db = await prismaConselho();
+  // C9: { avancar: true } — o dono pede o próximo nível (do ciclo 2 em diante é o único jeito: os gatilhos da Sala já passaram)
+  if (body?.avancar === true) {
+    const [{ depsReais }, orq, { avancarPeloDono }, { papelNoEstudo }] = await Promise.all([import("@/lib/conselho/deps.server"), import("@/lib/conselho/orquestrador"), import("@/lib/conselho/ciclo"), import("@/lib/estudo/server")]);
+    const r = await papelNoEstudo(db as never, params.id, a.userId);
+    if (!r) return naoExiste();
+    if (r.papel !== "dono") return semPermissao();
+    const deps = await depsReais();
+    const aberto = await avancarPeloDono((id, g) => orq.avancarArvore(deps, id, g), params.id, { concluido: !!(r.estudo as { concluidoEm?: unknown }).concluidoEm });
+    return NextResponse.json({ ok: true, ...aberto });
+  }
   const acao = body?.veto ? "veto" : body?.decidir ? "decidir" : null;
   const alvo = acao ? body[acao] : null;
   if (!acao || !alvo || typeof alvo !== "object" || typeof alvo.noId !== "string" || !ID.test(alvo.noId) || typeof alvo.motivo !== "string") return invalido();

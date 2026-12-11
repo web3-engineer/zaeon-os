@@ -215,3 +215,30 @@ describe("a ata na Sala: origem 'conselho'", () => {
     expect(arquivoDoServidor({ id: "a", origem: "qualquer" }).origem).toBe("chat");
   });
 });
+
+describe("T-CIC2-3: Temporadas no painel", () => {
+  const base = (ciclo: number, nos: unknown[], papel = "dono") => ({ ...VAZIO, carregado: true, eu: "u1", papel, conselho: { estado: "ativo", ciclo, nivelAtual: 4, pi: { agentKey: "zaeon", nome: "Zaeon", avatar: null }, membros: [] }, nos }) as never;
+  const semBotao = (c: HTMLElement) => within(c).queryByRole("button", { name: /próximo nível|Abrir a Temporada/ });
+  const n = (ciclo: number, nivel: number, estado: string) => ({ ...NO(nivel, estado, estado === "decidido" ? { registro: REG } : {}), id: `c${ciclo}n${nivel}`, ciclo });
+  it("ciclo 2 aparece como 'Temporada 2'; o ciclo 1 não fala em temporada nem mostra o botão", async () => {
+    const PainelConselho = (await import("./PainelConselho")).default;
+    const um = render(<PainelConselho estado={base(1, [n(1, 1, "decidido")])} onAvancar={() => {}} />);
+    expect(um.container.textContent).toContain("Os sete níveis · ciclo 1"); expect(um.container.textContent).not.toContain("Temporada");
+    expect(semBotao(um.container)).toBeNull();
+    um.unmount();
+    const dois = render(<PainelConselho estado={base(2, [n(1, 7, "decidido"), n(2, 4, "decidido")])} onAvancar={() => {}} />);
+    expect(dois.container.textContent).toContain("Os sete níveis · Temporada 2");
+  });
+  it("o botão de avançar é só do dono, só com o ciclo parado; com o 7 decidido ele abre a próxima Temporada", async () => {
+    const PainelConselho = (await import("./PainelConselho")).default;
+    let cliques = 0;
+    const r = render(<PainelConselho estado={base(2, [n(2, 4, "decidido")])} onAvancar={() => { cliques++; }} />);
+    const b = within(r.container).getByRole("button", { name: "Chamar o conselho para o próximo nível" });
+    b.click(); expect(cliques).toBe(1);
+    r.unmount();
+    expect(semBotao(render(<PainelConselho estado={base(2, [n(2, 4, "decidido")], "editor")} onAvancar={() => {}} />).container)).toBeNull();
+    expect(semBotao(render(<PainelConselho estado={base(2, [n(2, 4, "debatendo")])} onAvancar={() => {}} />).container)).toBeNull();
+    const fim = render(<PainelConselho estado={base(2, [4, 5, 6, 7].map((k) => n(2, k, "decidido")))} onAvancar={() => {}} />);
+    expect(within(fim.container).getByRole("button", { name: "Abrir a Temporada 3" })).toBeTruthy();
+  });
+});

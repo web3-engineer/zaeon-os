@@ -69,6 +69,12 @@ export function depsReais(): Promise<DepsOrq> {
       // C6: o conselho ativo adota cada pessoa; cada nó decidido reavalia os gatilhos que ficaram esperando
       aoAtivar: async (estudoId) => { await (await import("./acompanhar/ciclo")).garantirPadrinhos(db as unknown as AcompanharDb, estudoId); },
       aoDecidir: async (estudoId) => { await (await import("./gatilhos")).reavaliarGatilhos(await depsReais(), estudoId); },
+      // C9: o comportamento que o dono da plataforma configurou por agente (AgentProfile.comportamento)
+      comportamentoDe: async (agentKeys) => {
+        const rows = (await (db as unknown as { agentProfile: { findMany(a: unknown): Promise<{ agentKey: string; comportamento?: string | null }[]> } }).agentProfile
+          .findMany({ where: { agentKey: { in: agentKeys } }, select: { agentKey: true, comportamento: true } }).catch(() => []));
+        return Object.fromEntries(rows.filter((r) => r.comportamento?.trim()).map((r) => [r.agentKey, r.comportamento!.trim()]));
+      },
     };
   })();
   return _deps;
