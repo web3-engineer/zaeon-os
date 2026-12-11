@@ -3,6 +3,7 @@ import { semNulosDoGerador } from "@/lib/estudo/gerador/campos";
 import { apagarEstudo, lerEstudo, ligarConversa, prismaDb, renomearEstudo, salvarArvore, type LigarDb } from "@/lib/estudo/server";
 import { entrarNoEstudo, falhaEstudo, invalido, naoExiste } from "@/lib/estudo/rota";
 import { estudoCursoOn } from "@/lib/estudo/flag";
+import { conselhoOn } from "@/lib/conselho/flag";
 import { estadoDoEstudo, type RevisaoDb } from "@/lib/estudo/revisaoServer";
 import { validarArvore } from "@/lib/estudo/arvore";
 import type { NoEstudo } from "@/lib/estudo/tipos";
@@ -29,6 +30,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   }
   // #926: as lições que EU já fiz neste estudo
   const feitas = feitasNoEstudo(await lerMapa(db as unknown as ProgressoDb, a.userId), params.id, r.estudo.arvore);
+  // a tela descobre o Conselho por aqui (zero NEXT_PUBLIC_*); flag desligada = o campo nem existe
+  const recursos = conselhoOn() ? { recursos: { conselho: true } } : {};
   // peça 2: com ESTUDO_CURSO, cada lição leva a revisão derivada (hash do que está agora) e o corpo diz se é acadêmico e se há curso
   if (estudoCursoOn()) {
     const rv = await estadoDoEstudo(db as unknown as RevisaoDb, params.id, a.userId);
@@ -40,11 +43,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
         const filhos = marcar(n.filhos);
         return n.tipo === "licao" ? { ...resto, filhos, ...(rv.estados.get(n.id) ?? { revisao: "pendente" as const }) } : { ...resto, filhos };
       });
-      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, academico: rv.academico, curso: rv.curso });
+      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, academico: rv.academico, curso: rv.curso, ...recursos });
     }
   }
   // eu = quem pede (da sessão): a sala mostra o nome do autor só nos arquivos dos outros
-  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas });
+  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, ...recursos });
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {

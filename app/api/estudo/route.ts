@@ -5,6 +5,10 @@ import { entrarNoEstudo, falhaEstudo, invalido } from "@/lib/estudo/rota";
 import { virarEstudo, type VirarDb } from "@/lib/estudo/virar";
 import { resumoDoEstudo } from "@/lib/estudo/progressoAluno";
 import { lerMapa, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
+import { iniciarConselho } from "@/lib/conselho/orquestrador";
+
+/** o Conselho da Sala (flag ESTUDO_CONSELHO): só enfileira, nunca atrasa nem derruba a resposta */
+const conselho = (id: string) => void iniciarConselho(id).catch((e) => console.warn("[conselho] não iniciou:", id, (e as Error)?.message));
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,11 +32,13 @@ export async function POST(req: Request) {
     if (!scopeId || scopeId.length > 200) return invalido();
     const r = await virarEstudo((await prismaDb()) as VirarDb, { userId: a.userId, scopeId });
     if (!r.ok) return falhaEstudo(r.motivo, r.motivo === "conflito" ? { estudoId: r.estudoId } : undefined);
+    conselho(r.id);
     return NextResponse.json({ ok: true, id: r.id, rev: r.rev });
   }
   const titulo = typeof body?.titulo === "string" ? body.titulo : "";
   try {
     const e = await criarEstudo(await prismaDb(), { ownerId: a.userId, titulo, arvore: body?.arvore ?? [] });
+    conselho(e.id);
     return NextResponse.json({ ok: true, id: e.id, rev: e.rev });
   } catch (err) {
     if (err instanceof ErroArvore) return invalido();

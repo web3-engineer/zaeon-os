@@ -22,6 +22,11 @@ export type ErrorCode =
   | "pool_esgotado"
   | "leitor_offline"
   | "leitor_dominio_fora_da_lista"
+  | "conselho_teto"
+  | "conselho_estagnado"
+  | "conselho_bloqueado"
+  | "acompanhar_orcamento"
+  | "acompanhar_silenciado"
   | "empty"
   | "invalid_output"
   | "unknown";
@@ -44,6 +49,11 @@ const MESSAGES: Record<ErrorCode, string> = {
   leitor_offline: "Meu leitor de páginas está fora do ar agora — não consigo abrir links por enquanto.",
   leitor_dominio_fora_da_lista: "Esse domínio não está na lista do Leitor — não abro páginas de fora dela.",
   pool_esgotado: "Os modelos gratuitos que eu uso pra isso ficaram sem cota por hoje — tento de novo amanhã ou peça pra um mentor.",
+  conselho_teto: "O conselho chegou ao limite de uso por agora — fechei este nível com o que já tinha.",
+  conselho_estagnado: "O conselho parou de avançar — encerrei a discussão com o que havia.",
+  conselho_bloqueado: "O conselho não chegou a um acordo: a decisão deste nível ficou com quem é dono do estudo.",
+  acompanhar_orcamento: "Já falei com você hoje — volto a procurar depois, pra não encher.",
+  acompanhar_silenciado: "O acompanhamento deste estudo está silenciado.",
   empty: "Não consegui responder agora. Tenta de novo.",
   invalid_output: "Minha resposta saiu embaralhada — tenta de novo.",
   unknown: "Deu um problema aqui. Tenta de novo em instantes.",

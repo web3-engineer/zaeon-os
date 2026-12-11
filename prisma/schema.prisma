@@ -2327,6 +2327,59 @@ model EstudoArquivo {
   @@map("estudo_arquivos")
 }
 
+// ── Conselho de Especialistas da Sala de Estudos (flag ESTUDO_CONSELHO) ─────────────────────────────
+// 1 por estudo: a Ficha, as referências e quem senta no conselho (lib/conselho/orquestrador).
+model ConselhoEstudo {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId     String   @unique @db.ObjectId
+  ficha        Json?
+  refIds       String[]
+  membros      Json // [{ papel, agentKey, tier }]
+  ciclo        Int      @default(1)
+  nivelAtual   Int      @default(0) // 0 = ainda não abriu nada
+  estado       String   @default("montando") // montando | ativo | pausado | encerrado | falhou
+  chamadasHoje Json? // { dia: "2026-12-10", n: 37 } — teto de chamadas do estudo por dia
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("conselho_estudos")
+}
+
+// um nível de um ciclo de um estudo: pauta, opções, debate, votos, decisão
+model ConselhoNo {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId     String   @db.ObjectId
+  ciclo        Int
+  nivel        Int // 1..7
+  pauta        Json // Pauta (lib/reuniao/tipos)
+  opcoes       Json? // Opcao[]
+  registro     Json? // Registro (lib/reuniao/registro) + vetados[]
+  estado       String   @default("aberto") // aberto | debatendo | decidido | humano | vetado | falhou
+  encerradaPor String?
+  chamadas     Int      @default(0)
+  ataArquivoId String?  @db.ObjectId // o EstudoArquivo com a ata
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([estudoId, ciclo, nivel])
+  @@index([estudoId, estado])
+  @@map("conselho_nos")
+}
+
+model ConselhoFala {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  noId      String   @db.ObjectId
+  estudoId  String   @db.ObjectId
+  quem      String // agentKey | "critico"
+  papel     String // pi | membro | critico
+  rodada    Int
+  texto     String
+  createdAt DateTime @default(now())
+
+  @@index([noId, createdAt])
+  @@map("conselho_falas")
+}
+
 model EstudoMembro {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   estudoId  String   @db.ObjectId

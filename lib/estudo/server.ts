@@ -182,7 +182,8 @@ function nomeLivre(nome: string, usados: Set<string>): string {
 
 export type NovoArquivo = {
   estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: { studio?: string; kind?: string; research?: string };
-  origem: "chat" | "voce" | "ia"; autorId: string; conversaId?: string; chave: string;
+  /** "conselho" = ata/registro do Conselho da Sala (o autorId é o dono do estudo: agente não tem ObjectId) */
+  origem: "chat" | "voce" | "ia" | "conselho"; autorId: string; conversaId?: string; chave: string;
 };
 /** quem chama confere o papel (rota / salvar automático); aqui só dedupe por chave, nó existente e nome único no nó */
 export async function criarArquivo(db: EstudoDb, a: NovoArquivo): Promise<{ ok: true; id: string; novo: boolean } | { ok: false; motivo: "nao_existe" | "no_invalido" }> {
