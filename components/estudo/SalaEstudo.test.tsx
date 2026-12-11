@@ -12,7 +12,7 @@ vi.mock("next/dynamic", () => ({ default: () => () => null }));
 const pedirTexto = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ui/avisos", async (orig) => ({ ...(await orig<object>()), pedirTexto }));
 
-import SalaEstudo, { DESFAZER_MS, avisoQuemPerde, destinosDaArvore, listaDeNomes } from "./SalaEstudo";
+import SalaEstudo, { ordemDeLeitura, primeiroArquivoDa, DESFAZER_MS, avisoQuemPerde, destinosDaArvore, listaDeNomes } from "./SalaEstudo";
 import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
 import Visor from "./Visor";
 
@@ -470,19 +470,19 @@ describe("#926 — o meu progresso na sala", () => {
     expect(screen.getAllByText("(agora)").length).toBeGreaterThan(0);
     expect(document.querySelector('[data-engrenagem="feita"] .z-gira-feita')).not.toBeNull();
     expect(document.querySelector('[data-engrenagem="agora"] .z-gira-agora')).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Concluí este passo ✓" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Concluí este passo/ })).toBeNull(); // dez/2026: o botão saiu
+    expect((screen.getByRole("checkbox", { name: "Marcar passo como feito" }) as HTMLInputElement).checked).toBe(false);
   });
 
-  it("Concluí este passo ✓ grava na conta e, sem mais lições, avisa que terminou", async () => {
+  it("marcar o passo grava na conta e, sem mais lições, avisa que terminou", async () => {
     const chamadas = servidorProgresso(ARVORE, ["l1"]);
     render(<SalaEstudo estudoId="e1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Concluí este passo ✓" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Marcar passo como feito" }));
     await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ licaoId: "l2", feito: true }));
     expect(await screen.findByText("Você terminou todas as lições deste estudo.")).toBeTruthy();
     expect(screen.getByText("2 de 2 passos")).toBeTruthy();
-    expect(screen.getByText("✓ Feito")).toBeTruthy();
-    // e dá para desfazer
-    fireEvent.click(screen.getByRole("button", { name: "Desmarcar" }));
+    // e dá para desfazer, na mesma caixa
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Passo feito (desmarcar)" }));
     await waitFor(() => expect(chamadas.filter((c) => c.metodo === "POST").at(-1)?.corpo).toEqual({ licaoId: "l2", feito: false }));
     expect(await screen.findByText("1 de 2 passos")).toBeTruthy();
   });
@@ -490,7 +490,7 @@ describe("#926 — o meu progresso na sala", () => {
   it("concluir um passo com outro faltando leva para o próximo", async () => {
     servidorProgresso(ARVORE, []);
     render(<SalaEstudo estudoId="e1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Concluí este passo ✓" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Marcar passo como feito" }));
     expect(await screen.findByText("Boa! Próximo: 1.2 Coluna")).toBeTruthy();
     // e a sala foi mesmo para a Coluna (não só o aviso)
     await waitFor(() => expect(screen.getAllByText((_, el) => el?.tagName === "SPAN" && /^Passo 1\.2 · Coluna$/.test(el.textContent ?? "")).length).toBeGreaterThan(0));
@@ -499,7 +499,7 @@ describe("#926 — o meu progresso na sala", () => {
   it("se o servidor não guarda, volta atrás e avisa", async () => {
     servidorProgresso(ARVORE, []);
     render(<SalaEstudo estudoId="e1" />);
-    const botao = await screen.findByRole("button", { name: "Concluí este passo ✓" });
+    const botao = await screen.findByRole("checkbox", { name: "Marcar passo como feito" });
     vi.mocked(globalThis.fetch).mockImplementationOnce(async () => ok({ erro: "x" }, 500));
     fireEvent.click(botao);
     expect(await screen.findByText("Não consegui guardar o seu progresso agora. Tente de novo.")).toBeTruthy();
@@ -583,7 +583,7 @@ describe("#930 — a sala igual ao desenho", () => {
     servidor930(ARVORE, [], [arq("a1"), naColuna("c1")]);
     render(<SalaEstudo estudoId="e1" />);
     expect((await screen.findByRole("tab", { name: "A1" })).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Concluí este passo ✓" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Marcar passo como feito" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: "C1" }).getAttribute("aria-selected")).toBe("true"));
   });
 
@@ -676,5 +676,21 @@ describe("lição fora da geração (revisão final)", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText("Gerando esta lição…")).toBeNull();
     expect(chamadas.some((c) => c.includes("/gerar/priorizar"))).toBe(false);
+  });
+});
+
+describe("dez/2026 — a explicação abre primeiro no estudo gerado", () => {
+  const ia = (id: string, nome: string, tipo: "texto" | "diagrama" | "codigo", criadoEm: number) => ({ id, noId: "l1", nome, tipo, conteudo: "x", origem: "ia" as const, criadoEm });
+  it("ordemDeLeitura: explicação, desenho, código, vídeo, quiz; o que a pessoa criou não muda de lugar", () => {
+    expect([ia("q", "Quiz — Crânio.md", "texto", 1), ia("v", "Vídeo — Crânio.md", "texto", 2), ia("c", "Exemplo — Crânio.tsx", "codigo", 3), ia("d", "Diagrama.diagrama", "diagrama", 4), ia("t", "Crânio.md", "texto", 5)]
+      .sort((x, y) => ordemDeLeitura(x) - ordemDeLeitura(y)).map((a) => a.id)).toEqual(["t", "d", "c", "v", "q"]);
+    expect(ordemDeLeitura({ origem: "voce", tipo: "texto", nome: "Quiz meu.md" })).toBe(0);
+    // os estudos antigos (Quiz.md / Lição.md / Diagrama.diagrama) também abrem na lição
+    expect(ordemDeLeitura({ origem: "ia", tipo: "texto", nome: "Quiz.md" })).toBe(4);
+    expect(ordemDeLeitura({ origem: "ia", tipo: "texto", nome: "Lição.md" })).toBe(0);
+  });
+  it("primeiroArquivoDa: o quiz é mais antigo, mas quem abre é a explicação", () => {
+    const arvore = [{ id: "m1", tipo: "modulo" as const, titulo: "M", filhos: [{ id: "l1", tipo: "licao" as const, titulo: "Crânio", filhos: [] }] }];
+    expect(primeiroArquivoDa(arvore, [ia("q", "Quiz — Crânio.md", "texto", 1), ia("t", "Crânio.md", "texto", 5)], "l1")).toBe("t");
   });
 });
