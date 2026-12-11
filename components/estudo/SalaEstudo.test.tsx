@@ -127,8 +127,23 @@ describe("SalaEstudo ligada aos dados", () => {
   it("só o dono vê Compartilhar, que abre a busca de pessoas", async () => {
     servidor("dono");
     await abrirSala();
-    fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+    // no computador ele mora na barra vertical ao lado da conversa (o do cabeçalho é só do celular)
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Barra da sala" })).getByRole("button", { name: "Compartilhar" }));
     expect(await screen.findByRole("dialog", { name: "Compartilhar" })).toBeTruthy();
+  });
+
+  it("o '+' da barra cria um bloco de notas na lição (leitor não vê o '+')", async () => {
+    const chamadas = servidor("editor");
+    await abrirSala();
+    const barra = screen.getByRole("navigation", { name: "Barra da sala" });
+    fireEvent.click(within(barra).getByRole("button", { name: "Criar na lição" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Bloco de notas/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/estudo/e1/arquivos" && c.metodo === "POST")).toBe(true));
+    expect(chamadas.find((c) => c.url === "/api/estudo/e1/arquivos" && c.metodo === "POST")!.corpo).toMatchObject({ nome: "Notas.md", tipo: "texto", conteudo: "" });
+    cleanup();
+    servidor("leitor");
+    await abrirSala();
+    expect(within(screen.getByRole("navigation", { name: "Barra da sala" })).queryByRole("button", { name: "Criar na lição" })).toBeNull();
   });
 
   it("trocar de estudo remonta a sala: abas e lição do estudo de antes não vazam", async () => {

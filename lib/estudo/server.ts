@@ -37,7 +37,7 @@ export type EstudoDb = {
     findFirst(a: { where: { estudoId: string; chave: string } }): Promise<ArquivoRow | null>;
     findMany(a: { where: Obj; orderBy?: Obj }): Promise<ArquivoRow[]>;
     create(a: { data: Omit<ArquivoRow, "id" | "createdAt"> }): Promise<ArquivoRow>;
-    update(a: { where: { id: string }; data: Partial<Pick<ArquivoRow, "noId" | "nome">> }): Promise<ArquivoRow>;
+    update(a: { where: { id: string }; data: Partial<Pick<ArquivoRow, "noId" | "nome" | "conteudo">> }): Promise<ArquivoRow>;
     delete(a: { where: { id: string } }): Promise<unknown>;
     deleteMany(a: { where: { estudoId: string } }): Promise<unknown>;
   };
@@ -236,6 +236,26 @@ export async function renomearArquivo(db: EstudoDb, estudoId: string, userId: st
   const final = nomeLivre(limpo, new Set(doNo.filter((o) => o.id !== arquivoId).map((o) => o.nome)));
   await db.estudoArquivo.update({ where: { id: arquivoId }, data: { nome: final } });
   return { ok: true, nome: final };
+}
+
+/** os tipos que a sala escreve à mão (o "+" e o editor): o resto (aula, imagem, Studio, Pesquisa) só abre */
+export const TIPOS_EDITAVEIS = ["texto", "diagrama", "codigo"] as const;
+export type TipoEditavel = (typeof TIPOS_EDITAVEIS)[number];
+export const ehTipoEditavel = (t: unknown): t is TipoEditavel => (TIPOS_EDITAVEIS as readonly unknown[]).includes(t);
+/** as linguagens de código que a sala cria (o Visor põe a cerca com elas) */
+export const LANGS_CODIGO = ["tsx", "python", "js", "html", "css", "sql"] as const;
+
+/**
+ * o conteúdo editado na sala (bloco de notas, lista, diagrama, código): quem escreve no estudo, num arquivo de texto
+ * próprio do estudo — o que aponta pro Studio/Pesquisa (ref) ou é aula/imagem não muda por aqui.
+ */
+export async function editarConteudo(db: EstudoDb, estudoId: string, userId: string, arquivoId: string, conteudo: string): Promise<{ ok: true } | { ok: false; motivo: MotivoEscrita }> {
+  const x = await arquivoEditavel(db, estudoId, userId, arquivoId);
+  if ("motivo" in x) return { ok: false, motivo: x.motivo };
+  const ref = x.arq.ref as { studio?: string; research?: string } | null;
+  if (!ehTipoEditavel(x.arq.tipo) || ref?.studio || ref?.research) return { ok: false, motivo: "sem_permissao" };
+  await db.estudoArquivo.update({ where: { id: arquivoId }, data: { conteudo } });
+  return { ok: true };
 }
 
 export async function apagarArquivo(db: EstudoDb, estudoId: string, userId: string, arquivoId: string): Promise<{ ok: true } | { ok: false; motivo: "nao_existe" | "sem_permissao" }> {

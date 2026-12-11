@@ -31,13 +31,18 @@ import Visor from "./Visor";
 import GenteDoEstudo from "./GenteDoEstudo";
 import { EngrenagemCircuito, FioCircuito } from "./EngrenagemCircuito";
 import { BordaArrastavel, BotoesTamanho, usePaineisSala } from "./Paineis";
-import { ArvoreMini, ConversaMini } from "./PaineisMini";
+import { ArvoreMini } from "./PaineisMini";
+import { TrilhoDaSala } from "./TrilhoDaSala";
+import { pedirAura, type ModeloArtefato } from "@/lib/estudo/artefatos";
 import { larguras, soltarArraste, MEIO_MIN, type Painel } from "@/lib/estudo/paineis";
 import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/engrenagens";
 import JanelasDeChat from "./JanelasDeChat";
 import { useChatDaSala, type ChatDaSala } from "./useChatDaSala";
 import RevisaoEPublicacao from "./RevisaoEPublicacao";
 import { C, CSS, ICONE, LETRA, MONO } from "./estilo";
+
+/** a barra vertical da sala (TrilhoDaSala, w-12), só no computador */
+const LARGURA_TRILHO = 48;
 
 const TccPanel = dynamic(() => import("@/components/tcc/TccPanel"), { ssr: false });
 
@@ -271,7 +276,8 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   useEffect(() => {
     const el = salaRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => { if (e?.contentRect.width) setSalaW(e.contentRect.width); });
+    // no computador a barra vertical (TrilhoDaSala) come a sua faixa: os painéis dividem o resto
+    const ro = new ResizeObserver(([e]) => { if (e?.contentRect.width) setSalaW(e.contentRect.width - (e.contentRect.width >= 768 ? LARGURA_TRILHO : 0)); });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -350,6 +356,8 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const alternar = (id: string) => setExpandidos((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const revelar = (noId: string) => setExpandidos((s) => new Set([...s, ...caminhoDo(arvore, noId).map((n) => n.id)]));
   const abrir = (id: string) => { setAbertos((a) => (a.includes(id) ? a : [...a, id])); setAtivo(id); setArvoreMovel(false); onSairDoCentro?.(); };
+  // o "+" da barra: cria o artefato na lição aberta (ou na 1ª) e abre já no editor
+  const [noEditor, setNoEditor] = useState<string | null>(null);
   const fechar = (id: string) => {
     setAbertos((a) => {
       const resto = a.filter((x) => x !== id);
@@ -616,9 +624,25 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     slotSidebar,
   ) : null;
   const colunaArvore = !(slotSidebar && arvoreNaSidebar);
-  const w = larguras(paineis.estado, salaW, { arvore: colunaArvore, conversa: chatAberto });
-  if (arrastando) w[arrastando.painel] = Math.max(40, arrastando.px);
   const arvoreMini = paineis.estado.arvore.tamanho === "mini", conversaMini = paineis.estado.conversa.tamanho === "mini";
+  const w = larguras(paineis.estado, salaW, { arvore: colunaArvore, conversa: chatAberto && !conversaMini });
+  if (arrastando) w[arrastando.painel] = Math.max(40, arrastando.px);
+  const auraNaTela = chatAberto && !conversaMini;
+  // onde o "+" cria: a lição (ou pasta) escolhida; sem escolha, a 1ª lição do estudo
+  const lugarDeCriar = licao ?? primeiraLicao(arvore) ?? null;
+  const criarArtefato = async (m: ModeloArtefato) => {
+    if (!fonte.criarArquivo || !lugarDeCriar) return;
+    const id = await fonte.criarArquivo({ noId: lugarDeCriar, nome: m.arquivo, tipo: m.tipo, conteudo: m.conteudo, ...(m.lang ? { lang: m.lang } : {}) });
+    if (!id) return;
+    revelar(lugarDeCriar);
+    setNoEditor(id);
+    abrir(id);
+  };
+  const pedirNaConversa = (texto: string) => {
+    setChatAberto(true);
+    if (conversaMini) paineis.mudar("conversa", { tamanho: "normal" });
+    pedirAura(texto);
+  };
   const maxDe = (p: Painel) => Math.max(0, salaW - MEIO_MIN - (p === "arvore" ? w.conversa : w.arvore));
   const borda = (p: Painel) => (
     <BordaArrastavel
@@ -703,15 +727,16 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         )}
         {(ligada || previaCurso) && <RevisaoEPublicacao fonte={fonte} ligadoDireto={!ligada} />}
         <div className="ml-auto flex items-center gap-2">
-          {chat && <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} />}
+          {/* no computador, as fotos, o Compartilhar e a Conversa moram na barra vertical ao lado da conversa (TrilhoDaSala) */}
+          {chat && <div className="md:hidden"><GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} /></div>}
           {vistas}
           {compartilhavel && podeAdministrar(papel) && (
-            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]" style={{ borderColor: C.fio, color: C.tinta }}>
+            <button type="button" aria-label="Compartilhar" onClick={() => setCompartilhar(true)} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden" style={{ borderColor: C.fio, color: C.tinta }}>
               <Users className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Compartilhar</span>
             </button>
           )}
           {/* #930: no celular, com um passo escolhido, a conversa abre pelo "Tirar dúvida" do passo (um botão só) */}
-          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden md:flex" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px]`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
+          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
             <MessageSquare className="h-4 w-4" /> Conversa
           </button>
         </div>
@@ -807,6 +832,9 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                 onApagar={edita ? () => apagarArquivo(arquivoAtivo) : undefined}
                 destinos={edita ? destinos : undefined}
                 onMover={edita ? (noId) => moverPara(arquivoAtivo.id, noId) : undefined}
+                onSalvar={edita && fonte.salvarConteudo ? (c) => fonte.salvarConteudo!(arquivoAtivo.id, c) : undefined}
+                editarJa={noEditor === arquivoAtivo.id}
+                key={arquivoAtivo.id}
               />
             ) : (
               <div className="grid h-full place-items-center p-8 text-center">
@@ -834,15 +862,9 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         {/* conversa */}
         {chatAberto && (
           <section aria-label="Conversa da lição" data-tamanho={paineis.estado.conversa.tamanho}
-            className={`z-painel fixed inset-0 z-30 flex min-h-0 flex-col md:relative md:z-auto md:w-[var(--w-conversa)] md:shrink-0 md:border-l ${arrastando ? "z-arrastando" : ""}`}
+            className={`z-painel fixed inset-0 z-30 flex min-h-0 flex-col md:relative md:z-auto md:w-[var(--w-conversa)] md:shrink-0 md:border-l ${conversaMini ? "md:!hidden" : ""} ${arrastando ? "z-arrastando" : ""}`}
             style={{ background: C.fundo, borderColor: C.linha, ["--w-conversa" as string]: `${w.conversa}px` }}>
-            {/* minimizada (só no computador): a tira com ✦, as fotos e o Compartilhar; a conversa continua montada */}
-            {conversaMini && (
-              <div className="hidden h-full md:block">
-                <ConversaMini chat={chat} onAbrir={() => paineis.mudar("conversa", { tamanho: "normal" })}
-                  onCompartilhar={compartilhavel && podeAdministrar(papel) ? () => setCompartilhar(true) : undefined} />
-              </div>
-            )}
+            {/* minimizada (só no computador): some, e o ✦ da barra vertical a traz de volta; a conversa continua montada */}
             <div className={`flex min-h-0 flex-1 flex-col ${conversaMini ? "md:hidden" : ""}`}>
               <div className="flex items-center justify-between gap-2 px-4 pt-3">
                 <h2 className="text-[14px] font-semibold">Conversa</h2>
@@ -855,6 +877,14 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           </section>
         )}
 
+        <TrilhoDaSala
+          chat={chat}
+          auraAberta={auraNaTela}
+          onAura={() => { if (auraNaTela) setChatAberto(false); else { setChatAberto(true); if (conversaMini) paineis.mudar("conversa", { tamanho: "normal" }); } }}
+          criar={edita && fonte.criarArquivo && lugarDeCriar ? { onCriar: (m) => void criarArtefato(m), onPedir: pedirNaConversa } : undefined}
+          onCompartilhar={compartilhavel && podeAdministrar(papel) ? () => setCompartilhar(true) : undefined}
+        />
+
         {/* o trabalho da pesquisa (ref.research) abre no editor do TCC, por cima da sala */}
         {tcc && (
           <div className="absolute inset-y-0 right-0 z-40 w-full sm:w-[min(620px,100%)] shadow-[-24px_0_60px_-30px_rgba(15,23,42,0.5)]">
@@ -865,7 +895,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
 
       {compartilhar && <Compartilhar estudoId={estudo.id} onFechar={() => setCompartilhar(false)} />}
       {/* as janelinhas do chat direto: com a conversa da Aura aberta, ficam à esquerda dela */}
-      {chat && <JanelasDeChat chat={chat} direita={chatAberto ? w.conversa + 16 : 16} auraAberta={chatAberto} />}
+      {chat && <JanelasDeChat chat={chat} direita={(auraNaTela ? w.conversa : 0) + LARGURA_TRILHO + 16} auraAberta={auraNaTela} />}
     </div>
   );
 }

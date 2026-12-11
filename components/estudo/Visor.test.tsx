@@ -105,3 +105,31 @@ describe("Visor com fonte (o curso comprado: os arquivos vêm da rota do curso, 
   });
 });
 
+
+describe("Visor: o editor da sala (bloco de notas, diagrama, código)", () => {
+  it("quem edita vê Editar; ⌘S salva o texto e fecha o editor", async () => {
+    const onSalvar = vi.fn(async (_c: string) => true);
+    render(<Visor a={{ ...base, tipo: "texto", origem: "voce", conteudo: "oi" }} arvore={ARVORE} eu="eu1" edita onSalvar={onSalvar} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const caixa = screen.getByRole("textbox");
+    fireEvent.change(caixa, { target: { value: "oi\n- [ ] estudar" } });
+    fireEvent.keyDown(caixa, { key: "s", metaKey: true });
+    expect(onSalvar).toHaveBeenCalledWith("oi\n- [ ] estudar");
+    expect(await screen.findByRole("button", { name: "Editar" })).toBeTruthy();
+  });
+  it("arquivo recém-criado abre já no editor; falhou ao salvar = aviso e o texto fica", async () => {
+    render(<Visor a={{ ...base, tipo: "codigo", lang: "python", origem: "voce", conteudo: "print(1)" }} arvore={ARVORE} eu="eu1" edita editarJa onSalvar={async () => false} />);
+    const caixa = screen.getByRole("textbox");
+    fireEvent.change(caixa, { target: { value: "print(2)" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Não consegui salvar. Tente de novo.")).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("print(2)");
+  });
+  it("leitor e arquivo do Studio não têm Editar", () => {
+    render(<Visor a={{ ...base, tipo: "texto", conteudo: "x" }} arvore={ARVORE} eu="eu1" onSalvar={async () => true} />);
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+    cleanup();
+    render(<Visor estudoId="e1" a={{ ...base, tipo: "diagrama", ref: { studio: "s1", kind: "diagram" } }} arvore={ARVORE} eu="eu1" edita onSalvar={async () => true} />);
+    expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
+  });
+});

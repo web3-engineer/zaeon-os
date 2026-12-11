@@ -26,6 +26,7 @@ import { gerarArtefato } from "@/lib/studio/studioClient";
 import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
+import { EVT_PEDIR_AURA, pegarPedidoAura } from "@/lib/estudo/artefatos";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
 type ConversaDoEstudo = Conversa & { noId?: string };
@@ -355,6 +356,16 @@ function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; env
   const [texto, setTexto] = useState("");
   const pode = !travado && !enviando && !!texto.trim();
   const mandar = () => { if (!pode) return; const t = texto.trim(); setTexto(""); onEnviar(t); };
+  // o "Outra coisa" do "+" da sala: o pedido guardado sai assim que esta caixa pode mandar
+  const enviarRef = useRef(onEnviar);
+  enviarRef.current = onEnviar;
+  useEffect(() => {
+    if (travado || enviando) return;
+    const tomar = () => { const t = pegarPedidoAura(); if (t) enviarRef.current(t); };
+    tomar();
+    window.addEventListener(EVT_PEDIR_AURA, tomar);
+    return () => window.removeEventListener(EVT_PEDIR_AURA, tomar);
+  }, [travado, enviando]);
   return (
     <form onSubmit={(e) => { e.preventDefault(); mandar(); }} className="shrink-0 border-t p-3" style={{ borderColor: C.linha }}>
       <div className="flex items-end gap-2 rounded-[4px] border px-2.5 py-2" style={{ borderColor: C.fio, opacity: travado ? 0.55 : 1 }}>
