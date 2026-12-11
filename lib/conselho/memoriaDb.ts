@@ -136,6 +136,9 @@ export function conselhoDbEmMemoria(a: {
       update: async ({ where, data }: Obj) => um("conselhoPadrinho", t.padrinhos, where.estudoId_userId ?? where, data),
       updateMany: async ({ where, data }: Obj) => ({ count: mudar("conselhoPadrinho", t.padrinhos, where, data).length }),
     },
+    zaeonLembrete: {
+      createMany: async ({ data }: Obj) => { for (const x of data as Obj[]) criar("zaeonLembrete", t.lembretes, { ativo: true, ...x }); return { count: (data as Obj[]).length }; },
+    },
     conselhoContato: {
       findUnique: async ({ where }: Obj) => achar(t.contatos, where)[0] ?? null,
       findFirst: async ({ where, orderBy }: Obj) => achar(t.contatos, where, orderBy)[0] ?? null,

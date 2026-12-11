@@ -175,6 +175,15 @@ export async function handleInbound(msg: InboundMsg, now: Date = new Date()): Pr
     const sent = await reply(userId, msg.phone, "chat", text, "aura", msg.chipId);
     return { action: "plan_required", userId, reply: text, sent };
   }
+  // Conselho (C8): respondeu a um recado do padrinho com o FIO aberto → quem responde é o padrinho, não o mentor.
+  // Sem fio aberto (ou flag desligada) devolve null e o fluxo de sempre segue intocado.
+  if (process.env.ESTUDO_ACOMPANHAR_WHATSAPP === "1") {
+    const fio = await import("@/lib/conselho/deps.server").then((m) => m.responderNoFioReal(userId, intent.text, now)).catch(() => null);
+    if (fio) {
+      const sent = await reply(userId, msg.phone, "conselho:fio", fio.texto, fio.agentKey, msg.chipId);
+      return { action: "replied", userId, reply: fio.texto, sent };
+    }
+  }
   // Zaeon proativa: a rotina dita na mensagem vira lembrete (e comandos "meus lembretes"/"apagar lembretes")
   let prefixo = "";
   if (process.env.ZAEON_PROATIVA === "1") {

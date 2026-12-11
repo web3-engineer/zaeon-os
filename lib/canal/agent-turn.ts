@@ -318,7 +318,12 @@ export async function executarTurno(input: TurnoInput, deps: TurnoDeps): Promise
   const cadeia = input.cadeia ?? 0;
   const chamadoPor = input.chamadoPor ? roster.find((a) => a.agentKey === input.chamadoPor) ?? null : null;
   const bloco = blocoCanal(canal, agente, colegas, [...nomes].filter(([k]) => humanoIds.includes(k)).map(([, v]) => v), { chamadoPor, podePassar: podePassar(cadeia), fora });
-  const agenteComCanal = Object.assign(Object.create(null), agente, { __blocoCanal: bloco }) as AgentView;
+  // Conselho (C8): na DM com o padrinho, com um fio aberto, o agente sabe de qual estudo a pessoa está falando.
+  // Flag ESTUDO_ACOMPANHAR desligada ou sem fio = "" (o turno fica como sempre foi).
+  const estudoDoFio = canal.dmAgente && process.env.ESTUDO_ACOMPANHAR === "1"
+    ? await import("@/lib/conselho/deps.server").then((m) => m.blocoDoFioNaDmReal(canal.ownerId, agente.agentKey)).catch(() => "")
+    : "";
+  const agenteComCanal = Object.assign(Object.create(null), agente, { __blocoCanal: [bloco, estudoDoFio].filter(Boolean).join("\n\n") }) as AgentView;
 
   await publicar(canal.id, EV_DIGITANDO, { agentKey: agente.agentKey, estado: "digitando" });
   // Estado em palavras: só publica quando MUDA (o harness emite várias vezes a mesma fase).

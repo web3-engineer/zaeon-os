@@ -99,6 +99,9 @@ export function depsCicloReais(): Promise<DepsCiclo> {
       db: prisma as unknown as AcompanharDb, agora: () => Date.now(), modelo: base.modelo, persona: base.persona, nomeDe: base.nomeDe,
       avatarDe: avatarPadraoDe, publicar: base.publicar, memoria: base.memoria, online: onlineNoEstudo,
       enfileirar: enfileirarConselho,
+      // A2: as checagens (vínculo verificado, opt-in, silêncio, plano, duplicata) são as do notifyWhatsApp — nada é refeito aqui
+      whatsapp: async ({ userId, agentKey, texto, chave, degrau }) =>
+        (await import("@/lib/whatsapp/service")).notifyWhatsApp({ userId, kind: `conselho:${degrau}`, text: texto, dedupeKey: chave, agentKey }),
       dm: async ({ userId, agentKey, nome, avatar, texto }) => {
         const { canalId } = await abrirDmAgente(prisma as never, userId, agentKey, nome);
         return falarComoAgente(prisma as never, publicarPusher, { canalId, agentKey, nome, avatar, texto });
@@ -106,4 +109,34 @@ export function depsCicloReais(): Promise<DepsCiclo> {
     };
   })();
   return _ciclo;
+}
+
+/** As dependências reais do FIO (C8): o banco, o modelo barato, a memória e o parser de lembretes da Zaeon. */
+export async function depsFioReais(): Promise<import("./acompanhar/fio").DepsFio> {
+  const [c, { prisma }, lembretes, { localParts, normalizeQuiet }] = await Promise.all([
+    depsCicloReais(), import("@/src/lib/prisma"), import("@/lib/whatsapp/zaeon/lembretes"), import("@/lib/whatsapp/policy"),
+  ]);
+  return {
+    db: prisma as never, agora: () => Date.now(), modelo: c.modelo!, persona: c.persona, memoria: c.memoria,
+    descreverLembrete: lembretes.descreverLembrete,
+    lembretes: async (texto, userId, agora) => {
+      const link = await prisma.whatsAppLink.findUnique({ where: { userId }, select: { quietHours: true } }).catch(() => null);
+      const lp = localParts(new Date(agora), normalizeQuiet(link?.quietHours).tz!);
+      return lembretes.extrairLembretes(texto, { dataKey: lp.dateKey, diaSemana: ["", "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"][lp.weekday]! });
+    },
+  };
+}
+/** WhatsApp: a pessoa respondeu. Com fio aberto, o padrinho responde; senão null (o mentor segue). */
+export async function responderNoFioReal(userId: string, texto: string, agora: Date = new Date()) {
+  const { acompanharWhatsAppOn } = await import("./flag");
+  if (!acompanharWhatsAppOn()) return null;
+  const [{ responderNoFio }, d] = await Promise.all([import("./acompanhar/fio"), depsFioReais()]);
+  return responderNoFio({ ...d, agora: () => agora.getTime() }, { userId, texto });
+}
+/** DM com o padrinho: o bloco "Estudo que você acompanha" (só com fio aberto com ESSE agente). */
+export async function blocoDoFioNaDmReal(userId: string, agentKey: string): Promise<string> {
+  const { acompanharOn } = await import("./flag");
+  if (!acompanharOn()) return "";
+  const [{ blocoDoFioNaDm }, d] = await Promise.all([import("./acompanhar/fio"), depsFioReais()]);
+  return blocoDoFioNaDm(d, { userId, agentKey });
 }
