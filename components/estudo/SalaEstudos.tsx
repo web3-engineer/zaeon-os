@@ -229,7 +229,7 @@ export default function SalaEstudos() {
       </button>
       {/* fatia 3: o placar e as tarefas do projeto do grupo (só no estudo do grupo, com o gerador ligado) */}
       {grupoDe !== null && grupoDe === aberto?.id && gerador && (
-        <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambar : C.traco }}>
+        <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambarTexto : C.traco }}>
           {vista === "grupo" ? "Fechar" : "Grupo"}
         </button>
       )}

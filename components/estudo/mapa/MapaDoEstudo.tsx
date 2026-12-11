@@ -36,18 +36,18 @@ export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = c
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pb-1 pt-3">
         <h2 className="min-w-0 truncate text-[15px] font-semibold">{mapa.titulo}</h2>
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px]" style={{ color: C.suave }} aria-label="Legenda">
-          {ESTADOS.map((e) => (
-            <li key={e} className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-full" style={{ background: corDoEstado(e) }} />{NOME_ESTADO[e]}</li>
-          ))}
-        </ul>
-      </div>
-      {/* a moldura do mapa, com o Painel de visão encaixado na borda de cima */}
-      <div className="relative mx-3 mb-3 mt-[76px] flex min-h-0 flex-1 rounded-[12px] border z-papel" style={{ borderColor: C.fio }}>
-        <div className="absolute left-1/2 top-0 z-10 max-w-[calc(100%-16px)] -translate-x-1/2 -translate-y-1/2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px]" style={{ color: C.suave }} aria-label="Legenda">
+            {ESTADOS.map((e) => (
+              <li key={e} className="flex items-center gap-1.5"><i className="inline-block h-2 w-2 rounded-full" style={{ background: corDoEstado(e) }} />{NOME_ESTADO[e]}</li>
+            ))}
+          </ul>
           <SeletorEstilo valor={estilo} onChange={setEstilo} />
         </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto px-2 pb-2 pt-[74px]">
+      </div>
+      {/* a moldura do mapa: só o desenho (a visão troca pelo botão do cabeçalho) */}
+      <div className="relative mx-3 mb-3 mt-2 flex min-h-0 flex-1 rounded-[12px] border z-papel" style={{ borderColor: C.fio }}>
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto p-2">
           <Desenho mapa={mapa} corDoAutor={corDoAutor} selecionado={sel} onNo={(id) => setSel((s) => (s === id ? null : id))} />
         </div>
         {no && (

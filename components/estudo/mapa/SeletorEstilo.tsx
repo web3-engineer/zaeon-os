@@ -1,15 +1,13 @@
 "use client";
 /**
- * SeletorEstilo — o estilo do mapa num PAINEL DE INTERRUPTORES preso à moldura (pedido do dono: nada de botões
- * soltos). Cada chave tem um LED (âmbar aceso na ativa), a miniatura do desenho, a alavanca (desce quando ativa) e o
- * nome gravado embaixo. Acessível como radiogroup: setas andam (com volta), só a ativa entra na tabulação.
+ * SeletorEstilo — o estilo do mapa num BOTÃO ("Visão") no cabeçalho do mapa (dez/2026, pedido do dono: o painel de
+ * interruptores sempre à vista saiu). O botão abre a lista dos estilos, com a miniatura e o nome de cada um.
  */
-import { useRef, type KeyboardEvent, type ReactElement } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { caminhoEngrenagem } from "@/lib/estudo/engrenagens";
 import { C, LETRA } from "../estilo";
 import { ESTILOS, ORDEM_ESTILOS, type EstiloMapa } from "./estilos";
 
-const T = 22;
 const tr = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 /** as miniaturas, desenhadas à mão (22 px) */
 const ICONE: Record<EstiloMapa, ReactElement> = {
@@ -23,14 +21,25 @@ const ICONE: Record<EstiloMapa, ReactElement> = {
   constelacao: <g {...tr}><path d="M4 15l5-8 5 5 5-7" opacity={0.6} /><circle cx={4} cy={15} r={1.6} fill="currentColor" /><circle cx={9} cy={7} r={1.4} fill="currentColor" /><circle cx={14} cy={12} r={1.8} fill="currentColor" /><circle cx={19} cy={5} r={1.3} fill="currentColor" /></g>,
 };
 
-const PARAFUSO = (pos: string) => (
-  <span aria-hidden className={`absolute ${pos} grid h-[7px] w-[7px] place-items-center rounded-full`} style={{ background: "radial-gradient(circle at 35% 35%, #5d7a96, #1c3550)" }}>
-    <i className="block h-px w-[5px] rotate-45" style={{ background: "#0a1a2c" }} />
-  </span>
-);
-
+/**
+ * Um botão só ("Visão"), que abre a lista dos estilos e fecha ao escolher (Esc e clique fora também fecham).
+ * A lista é um radiogroup: setas andam (com volta), só a ativa entra na tabulação.
+ */
 export default function SeletorEstilo({ valor, onChange }: { valor: EstiloMapa; onChange: (e: EstiloMapa) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const caixa = useRef<HTMLDivElement>(null);
+  const botao = useRef<HTMLButtonElement>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const fechar = (foco = true) => { setAberto(false); if (foco) botao.current?.focus(); };
+  useEffect(() => {
+    if (!aberto) return;
+    refs.current[ORDEM_ESTILOS.indexOf(valor)]?.focus();
+    const fora = (e: MouseEvent) => { if (!caixa.current?.contains(e.target as Node)) setAberto(false); };
+    document.addEventListener("mousedown", fora);
+    return () => document.removeEventListener("mousedown", fora);
+    // só ao abrir: trocar o estilo com as setas não pode roubar o foco
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto]);
   const ir = (i: number) => {
     const n = ORDEM_ESTILOS.length, k = ((i % n) + n) % n;
     onChange(ORDEM_ESTILOS[k]);
@@ -41,35 +50,31 @@ export default function SeletorEstilo({ valor, onChange }: { valor: EstiloMapa; 
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); ir(i - 1); }
     else if (e.key === "Home") { e.preventDefault(); ir(0); }
     else if (e.key === "End") { e.preventDefault(); ir(ORDEM_ESTILOS.length - 1); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(); }
   };
   return (
-    <div className="relative rounded-[10px] px-3 pb-2 pt-2.5" style={{ background: "linear-gradient(180deg,#0c2c4c,#071c33)", border: `1px solid ${C.fio}`, boxShadow: "inset 0 1px 0 rgba(255,255,255,.06), inset 0 -8px 16px rgba(0,0,0,.25)", fontFamily: LETRA }}>
-      {PARAFUSO("left-1.5 top-1.5")}{PARAFUSO("right-1.5 top-1.5")}{PARAFUSO("left-1.5 bottom-1.5")}{PARAFUSO("right-1.5 bottom-1.5")}
-      <div className="mb-1.5 text-center text-[9px] uppercase tracking-[.22em]" style={{ color: C.apagado }}>Painel de visão</div>
-      <div role="radiogroup" aria-label="Estilo do mapa" className="flex gap-1.5 overflow-x-auto pb-0.5">
-        {ORDEM_ESTILOS.map((k, i) => {
-          const on = k === valor;
-          return (
-            <button key={k} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} aria-label={ESTILOS[k].nome}
-              tabIndex={on ? 0 : -1} onClick={() => onChange(k)} onKeyDown={tecla(i)}
-              className="z-foco group flex w-[66px] shrink-0 flex-col items-center gap-1 rounded-[7px] px-1 pb-1.5 pt-1.5 transition-colors"
-              style={{ background: on ? "rgba(255,211,107,.08)" : "rgba(127,224,255,.03)", border: `1px solid ${on ? "rgba(255,211,107,.55)" : C.linha}` }}>
-              {/* LED */}
-              <span aria-hidden className="h-[7px] w-[7px] rounded-full transition-all" style={on
-                ? { background: C.ambar, boxShadow: `0 0 6px 1px ${C.ambar}` }
-                : { background: "#0b2238", boxShadow: "inset 0 0 0 1px rgba(127,224,255,.3)" }} />
-              {/* miniatura */}
-              <svg aria-hidden width={T} height={T} viewBox="0 0 22 22" style={{ color: on ? C.ambarTexto : C.traco, opacity: on ? 1 : 0.75 }}>{ICONE[k]}</svg>
-              {/* alavanca */}
-              <span aria-hidden className="relative h-[24px] w-[13px] rounded-full" style={{ background: "#051425", boxShadow: "inset 0 1px 3px rgba(0,0,0,.7)", border: `1px solid ${on ? "rgba(255,211,107,.4)" : "rgba(127,224,255,.18)"}` }}>
-                <span className="absolute left-1/2 h-[11px] w-[11px] -translate-x-1/2 rounded-full transition-all duration-200 motion-reduce:transition-none"
-                  style={{ top: on ? 11 : 1, background: on ? `radial-gradient(circle at 35% 30%, #fff3c4, ${C.ambar} 60%, #b8862a)` : "radial-gradient(circle at 35% 30%, #d9ecf7, #7f9bb3 60%, #3e5a73)", boxShadow: "0 1px 2px rgba(0,0,0,.6)" }} />
-              </span>
-              <span className="text-center text-[9.5px] leading-[1.1]" style={{ color: on ? C.ambarTexto : C.suave }}>{ESTILOS[k].nome}</span>
-            </button>
-          );
-        })}
-      </div>
+    <div ref={caixa} className="relative">
+      <button ref={botao} type="button" aria-haspopup="true" aria-expanded={aberto} title={`Visão: ${ESTILOS[valor].nome}`} onClick={() => setAberto((v) => !v)}
+        className="z-foco flex items-center gap-1.5 rounded-[4px] border px-2 py-1 text-[12.5px]" style={{ borderColor: C.fio, color: C.suave }}>
+        <svg aria-hidden width={16} height={16} viewBox="0 0 22 22" style={{ color: C.traco }}>{ICONE[valor]}</svg>
+        Visão
+      </button>
+      {aberto && (
+        <div role="radiogroup" aria-label="Estilo do mapa" className="absolute right-0 top-full z-30 mt-1 w-[200px] rounded-[6px] border p-1" style={{ borderColor: C.fio, background: C.folha, boxShadow: "0 8px 24px rgba(0,0,0,.35)" }}>
+          {ORDEM_ESTILOS.map((k, i) => {
+            const on = k === valor;
+            return (
+              <button key={k} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} aria-label={ESTILOS[k].nome}
+                tabIndex={on ? 0 : -1} onClick={() => { onChange(k); fechar(); }} onKeyDown={tecla(i)}
+                className="z-foco flex w-full items-center gap-2 rounded-[4px] px-2 py-1.5 text-left text-[13px] hover:bg-black/5 dark:hover:bg-white/5"
+                style={{ color: on ? C.ambarTexto : C.tinta, fontFamily: LETRA }}>
+                <svg aria-hidden width={18} height={18} viewBox="0 0 22 22" style={{ color: on ? C.ambarTexto : C.traco }}>{ICONE[k]}</svg>
+                {ESTILOS[k].nome}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
