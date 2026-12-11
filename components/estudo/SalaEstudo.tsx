@@ -142,6 +142,8 @@ type Comum = {
   vistas?: ReactNode;
   /** fatia 2: o estudo lido é do GRUPO (gerado): quem abriu a sala o mostra no "Mapa vivo" (chamado uma vez) */
   onColetivo?: () => void;
+  /** o servidor ligou o Conselho para este estudo (`recursos.conselho`): quem monta a sala ganha a vista "Conselho" */
+  onConselho?: () => void;
 };
 type Props =
   | (Comum & {
@@ -155,7 +157,7 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, onColetivo }: Comum & {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, onColetivo, onConselho }: Comum & {
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
@@ -170,6 +172,8 @@ function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiv
     coletivoAvisado.current = true;
     onColetivo?.();
   }, [coletivo, onColetivo]);
+  const temConselho = fonte.recursos?.conselho === true;
+  useEffect(() => { if (temConselho) onConselho?.(); }, [temConselho, onConselho]);
   return (
     <Sala
       chat={chat} fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}

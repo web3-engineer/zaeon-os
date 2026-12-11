@@ -30,6 +30,7 @@ const KIND: Partial<Record<TipoArquivo, string>> = { diagrama: "diagram", aula: 
 
 function autoria(a: ArquivoSala, eu?: string | null): string {
   const outro = !!(a.autorId && eu && a.autorId !== eu && a.autorNome);
+  if (a.origem === "conselho") return `Ata do conselho, às ${hora(a.criadoEm)}`;
   if (a.origem === "chat") return `Salvo pela conversa${outro ? ` de ${a.autorNome}` : ""} às ${hora(a.criadoEm)}`;
   return `Escrito por ${outro ? a.autorNome : "você"} às ${hora(a.criadoEm)}`;
 }

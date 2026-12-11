@@ -31,6 +31,18 @@ export type PadrinhoRow = { id: string; estudoId: string; userId: string; agentK
 export type ContatoRow = { id: string; estudoId: string; userId: string; agentKey: string; degrau: number; canal: string; chave: string; texto: string; respondidoEm: Date | null; fioAbertoAte: Date | null; createdAt: Date };
 export type JobContato = { tipo: "contato"; estudoId: string; userId: string; degrau: Degrau; chave: string };
 
+/** O padrinho de UMA pessoa e o último recado que ELA recebeu (o aviso ao dono, canal "dono", é de outra pessoa: fica de fora). */
+export async function padrinhoDe(
+  db: { conselhoPadrinho: { findMany(a: { where: Obj }): Promise<PadrinhoRow[]> }; conselhoContato: { findMany(a: { where: Obj; orderBy?: Obj }): Promise<ContatoRow[]> } },
+  estudoId: string, userId: string,
+): Promise<{ agentKey: string; silenciado: boolean; ultimoRecado: string | null } | null> {
+  const [p] = await db.conselhoPadrinho.findMany({ where: { estudoId, userId } });
+  if (!p) return null;
+  const contatos = await db.conselhoContato.findMany({ where: { estudoId, userId }, orderBy: { createdAt: "asc" } });
+  const meus = contatos.filter((c) => c.canal !== "dono");
+  return { agentKey: p.agentKey, silenciado: p.silenciado === true, ultimoRecado: meus.length ? meus[meus.length - 1].texto : null };
+}
+
 /** O pedaço do Prisma que o ciclo usa (o teste injeta o banco em memória). */
 export type AcompanharDb = {
   estudo: { findUnique(a: { where: { id: string } }): Promise<Obj | null> };
