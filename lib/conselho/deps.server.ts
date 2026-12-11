@@ -7,6 +7,8 @@ import type { Mensagem } from "@/lib/reuniao/tipos";
 import { CRITICO } from "@/lib/reuniao/critico";
 import type { DepsOrq, ModeloConselho } from "./orquestrador";
 import { prismaConselho } from "./server";
+import { memoriaDoConselho } from "./memoria";
+import type { EstudoDb } from "@/lib/estudo/server";
 
 /** O system de quem veste o papel: persona da casa, ou o contexto do mentor do curso. */
 export async function personas(): Promise<{ persona(agentKey: string): string; nomeDe(agentKey: string): string }> {
@@ -62,6 +64,7 @@ export function depsReais(): Promise<DepsOrq> {
       publicar: (estudoId, evento, payload) => triggerSafe(canalDoEstudo(estudoId), evento, payload),
       buscar: retrievePapers,
       enfileirar: enfileirarConselho,
+      memoria: memoriaDoConselho({ db: db as unknown as EstudoDb }),
     };
   })();
   return _deps;
