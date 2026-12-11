@@ -66,9 +66,9 @@ export default function SeletorEstilo({ valor, onChange }: { valor: EstiloMapa; 
             return (
               <button key={k} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} aria-label={ESTILOS[k].nome}
                 tabIndex={on ? 0 : -1} onClick={() => { onChange(k); fechar(); }} onKeyDown={tecla(i)}
-                className="z-foco flex w-full items-center gap-2 rounded-[4px] px-2 py-1.5 text-left text-[13px] hover:bg-white/5"
-                style={{ color: on ? C.ambar : C.tinta, fontFamily: LETRA }}>
-                <svg aria-hidden width={18} height={18} viewBox="0 0 22 22" style={{ color: on ? C.ambar : C.traco }}>{ICONE[k]}</svg>
+                className="z-foco flex w-full items-center gap-2 rounded-[4px] px-2 py-1.5 text-left text-[13px] hover:bg-black/5 dark:hover:bg-white/5"
+                style={{ color: on ? C.ambarTexto : C.tinta, fontFamily: LETRA }}>
+                <svg aria-hidden width={18} height={18} viewBox="0 0 22 22" style={{ color: on ? C.ambarTexto : C.traco }}>{ICONE[k]}</svg>
                 {ESTILOS[k].nome}
               </button>
             );

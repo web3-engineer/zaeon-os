@@ -214,3 +214,69 @@ html[data-modo-leve="1"] [class*="animate-pulse"],
 html[data-modo-leve="1"] [class*="animate-bounce"] {
   animation: none !important;
 }
+
+/* #947 PR 2 — o TEMA CLARO da Sala de Estudos. A paleta da sala (`C` em components/estudo/estilo.ts) lê estas
+   variáveis; sem elas (ou no escuro) vale o valor de reserva, que é o escuro de sempre. Só dentro de `.z-tema` (as
+   telas da sala) e só com o app no claro (o <html> sem `.dark`). Contraste do texto no papel branco: tinta 15,5:1,
+   suave 6,7:1, apagado 4,9:1, traço 5,4:1, âmbar-texto 5,2:1, verde 5,5:1, coral 6,3:1 (no fundo #eef4fa, todos ≥ 4,6:1;
+   WCAG 1.4.3 pede 4,5:1). Botão âmbar: texto escuro 8,7:1; botão coral: texto branco 6,3:1. */
+html:not(.dark) .z-tema {
+  --z-fundo: #eef4fa;
+  --z-folha: #ffffff;
+  --z-fio: rgba(14, 94, 130, 0.28);
+  --z-traco: #0e7490;
+  --z-tinta: #0b2540;
+  --z-suave: rgba(11, 37, 64, 0.74);
+  --z-apagado: rgba(11, 37, 64, 0.64);
+  --z-ambar: #f4b740;
+  --z-ambar-texto: #a35a00;
+  --z-verde: #047857;
+  --z-coral: #be123c;
+  --z-linha: rgba(14, 94, 130, 0.14);
+  --z-grade: rgba(14, 94, 130, 0.06);
+  --z-realce: #dbeefa;
+  --z-sobra: rgba(11, 37, 64, 0.35);
+  --z-sobre-coral: #ffffff;
+  color-scheme: light;
+}
+
+/* #947 PR 2 — o tema claro do BOARD (a prancheta "Ver como board") e do FÓRUM. As cores ficam em
+   components/estudos/estiloCards.ts (ZB, COR) com o escuro de reserva; aqui, o claro. Os tipos de card escurecem para
+   o texto ler no papel branco (todos ≥ 4,5:1). */
+html:not(.dark) .z-tema {
+  --zc-estudo: #0e7490;
+  --zc-percurso: #a35a00;
+  --zc-confirmacao: #047857;
+  --zc-especulacao: #6d28d9;
+  --zc-nota: #334155;
+  --zc-pergunta: #be185d;
+  --zc-video: #c2410c;
+  --zb-azul: #eef4fa;
+  --zb-linha: rgba(14, 94, 130, 0.7);
+  --zb-linha-fraca: rgba(14, 94, 130, 0.12);
+  --zb-grade: rgba(14, 94, 130, 0.05);
+  --zb-vinheta: rgba(14, 94, 130, 0.06);
+  --zb-tinta: #0b2540;
+  --zb-esp: rgba(109, 40, 217, 0.55);
+  --zb-esp-forte: rgba(109, 40, 217, 0.7);
+  --zb-sombra-linha: rgba(14, 94, 130, 0.1);
+  --zb-card: linear-gradient(145deg, #ffffff, #f4f8fc);
+  --zb-card-esp: linear-gradient(145deg, #f8f5ff, #f2f5fb);
+  --zb-sombra-estudo: 0 0 18px rgba(14, 116, 144, 0.12), 0 10px 24px rgba(11, 37, 64, 0.1);
+  --zb-sombra-card: 0 8px 20px rgba(11, 37, 64, 0.08);
+  --zb-fio: rgba(14, 94, 130, 0.2);
+  --zb-fio-forte: rgba(14, 94, 130, 0.4);
+  --zb-fio-verde: rgba(4, 120, 87, 0.25);
+  --zb-verde: #047857;
+  --zb-progresso: linear-gradient(90deg, #0e7490, #059669);
+  --zb-botao-borda: rgba(14, 94, 130, 0.3);
+  --zb-botao-texto: rgba(11, 37, 64, 0.85);
+  --zb-campo-borda: rgba(14, 94, 130, 0.3);
+  --zb-tool-texto: #0b2540;
+  --zb-tool-fundo: #ffffff;
+  --zb-tool-borda: rgba(14, 94, 130, 0.3);
+  --zb-tool-hover: rgba(14, 116, 144, 0.08);
+  --zb-foco: #0e7490;
+  --zb-tool-primario: rgba(14, 116, 144, 0.1);
+  --zb-tool-primario-borda: rgba(14, 116, 144, 0.7);
+}

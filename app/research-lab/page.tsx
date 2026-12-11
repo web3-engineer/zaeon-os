@@ -2811,7 +2811,7 @@ export default function HomeworkPage({
       ref={raizDoLab}
       className={`relative transition-all duration-500 overflow-hidden flex font-sans w-full bg-slate-100 dark:bg-skfundo
             ${isEmbedded ? "h-full" : "h-screen h-[100dvh]"}
-            ${!isEmbedded ? (isFocusMode ? "pt-4" : celular ? "pt-[68px]" : "pt-[68px] md:pt-[100px]") : ""}
+            ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]") : "pt-[68px] md:pt-[100px]") : ""}
         `}
     >
       {/* NOTIFICAÇÃO FLUTUANTE (TOAST) */}
@@ -3137,7 +3137,9 @@ export default function HomeworkPage({
         </div>
       )}
       <main
-        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : recuoSidebar}
+        // #947 PR 2: no Foco do celular, o pé fica livre para o botão "Sair do foco" (44 px + 12 de margem) — antes
+        // ele cobria o fim da lista e o canto do quadro
+        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "calc(64px + env(safe-area-inset-bottom))" } : recuoSidebar}
         className={`flex-1 flex flex-col h-full overflow-hidden ${barraCelular
           // celular: largura toda e o pé livre pra barra de baixo (60px + a área segura do iPhone)
           ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" || activeTab === "mensagens" ? "" : "px-3"}`

@@ -92,7 +92,8 @@ describe("#926 PR 2 · fórum", () => {
     expect(barra.className).toContain("min-[1360px]:flex");
     fireEvent.click(botao);
     expect(screen.getByRole("region", { name: "Conversa do board" }).className).not.toMatch(/(^| )hidden( |$)/);
-    fireEvent.click(screen.getByRole("button", { name: "Recolher a conversa" }));
+    // #947 PR 2: abrir já mostra as mensagens, e o × delas recolhe tudo
+    fireEvent.click(screen.getByRole("button", { name: "Fechar a conversa" }));
     expect(screen.getByRole("button", { name: /Abrir a conversa do board/ })).toBeTruthy();
   });
 
@@ -225,7 +226,7 @@ describe("#936 · acabamento do fórum e do board", () => {
     const faixa = botao.parentElement!;
     expect(faixa.parentElement).toBe(container.querySelector("[data-forum]"));
     // A faixa reserva altura própria (h-16) e é a referência (relative) da Conversa, que é absolute dentro dela.
-    expect(faixa.className.split(" ")).toEqual(expect.arrayContaining(["relative", "h-16", "shrink-0", "bg-[#03182d]"]));
+    expect(faixa.className.split(" ")).toEqual(expect.arrayContaining(["relative", "h-16", "shrink-0", "bg-white", "dark:bg-[#03182d]"]  /* #947 PR 2: claro e escuro */));
     expect(faixa.className).not.toMatch(/(^|s)(absolute|fixed)(s|$)/);
   });
 });

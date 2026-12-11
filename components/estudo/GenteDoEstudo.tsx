@@ -41,7 +41,7 @@ export default function GenteDoEstudo({ gente, online, naoLidas, podeConversar, 
             {on && <span data-online className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2" style={{ background: C.verde, borderColor: C.fundo }} />}
             {n > 0 && (
               <span data-nao-lidas className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-bold tabular-nums"
-                style={{ background: C.ambar, color: C.fundo }}>{n > 99 ? "99+" : n}</span>
+                style={{ background: C.ambar, color: C.sobre }}>{n > 99 ? "99+" : n}</span>
             )}
           </button>
         );

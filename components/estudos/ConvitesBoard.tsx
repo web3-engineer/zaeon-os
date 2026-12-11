@@ -65,17 +65,17 @@ export function alturaMaximaNoBoard(botaoBottom: number, limiteBottom: number, m
 function Foto({ nome, imagem }: { nome: string | null; imagem: string | null }) {
   // eslint-disable-next-line @next/next/no-img-element
   if (imagem) return <img src={imagem} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />;
-  return <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-sky-300/40 bg-sky-900 text-[12px] font-semibold text-cyan-200">{iniciais(nome)}</span>;
+  return <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-sky-900/25 dark:border-sky-300/40 bg-sky-900 text-[12px] font-semibold text-cyan-800 dark:text-cyan-200">{iniciais(nome)}</span>;
 }
 
 /** #919: a permissão em dois botões lado a lado (no lugar do <select>, cuja lista aberta é desenhada pelo navegador e
  * fugia do design da Zaeon): um clique, as duas opções sempre à vista e igual em todo navegador. */
 function EscolhaDePapel({ nome, valor, onEscolher }: { nome: string; valor: string; onEscolher: (papel: string) => void }) {
-  return <div role="group" aria-label={`Permissão de ${nome}`} className="mt-1 inline-flex rounded-md border border-sky-300/30 bg-[#0d3156] p-0.5">
+  return <div role="group" aria-label={`Permissão de ${nome}`} className="mt-1 inline-flex rounded-md border border-sky-900/20 dark:border-sky-300/30 bg-white dark:bg-[#0d3156] p-0.5">
     {(["leitor", "editor"] as const).map((papel) => {
       const marcado = valor === papel;
       return <button key={papel} type="button" aria-pressed={marcado} onClick={() => onEscolher(papel)}
-        className={`rounded px-2 py-0.5 text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${marcado ? "bg-[#1d5a86] font-semibold text-sky-50 ring-1 ring-cyan-300/70" : "text-sky-200/80 hover:bg-sky-300/10 hover:text-sky-50"}`}>
+        className={`rounded px-2 py-0.5 text-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300 ${marcado ? "bg-sky-100 dark:bg-[#1d5a86] font-semibold text-slate-900 dark:text-sky-50 ring-1 ring-cyan-600/70 dark:ring-cyan-300/70" : "text-slate-700 dark:text-sky-200/80 hover:bg-sky-900/5 dark:hover:bg-sky-300/10 hover:text-slate-900 dark:hover:text-sky-50"}`}>
         {PAPEL[papel]}
       </button>;
     })}
@@ -106,19 +106,19 @@ function LinkDeLeitura({ gerar }: { gerar: () => Promise<string | null> }) {
     try { await navigator.clipboard.writeText(link); setEstado({ tipo: "copiado" }); } catch { /* fica o campo: dá pra selecionar e copiar à mão */ }
   };
   return (
-    <div className="mt-3 border-t border-sky-300/20 pt-2">
+    <div className="mt-3 border-t border-sky-900/15 dark:border-sky-300/20 pt-2">
       <button type="button" disabled={gerando} onClick={() => void copiar()} className="board-tool w-full justify-start disabled:cursor-wait disabled:opacity-60">
         {gerando ? "Gerando link…" : "Copiar link de leitura"}
       </button>
       <div role="status" className="mt-1.5 select-text text-[12.5px]">
-        {estado?.tipo === "copiado" && <p className="text-sky-100">Link de leitura copiado — vale 7 dias.</p>}
-        {estado?.tipo === "erro" && <p className="text-amber-100">Não consegui gerar o link agora. Tente de novo.</p>}
+        {estado?.tipo === "copiado" && <p className="text-slate-800 dark:text-sky-100">Link de leitura copiado — vale 7 dias.</p>}
+        {estado?.tipo === "erro" && <p className="text-amber-900 dark:text-amber-100">Não consegui gerar o link agora. Tente de novo.</p>}
         {estado?.tipo === "manual" && (
           <div>
             <p>O navegador não deixou copiar. Copie o link de leitura (vale 7 dias):</p>
             <div className="mt-1.5 flex gap-2">
               <input readOnly value={estado.link} aria-label="Link de leitura" onFocus={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1 select-text rounded border border-sky-300/30 bg-sky-950 px-2 py-1.5 font-mono text-[12px] text-sky-50" />
+                className="min-w-0 flex-1 select-text rounded border border-sky-900/20 dark:border-sky-300/30 bg-sky-100 dark:bg-sky-950 px-2 py-1.5 font-mono text-[12px] text-slate-900 dark:text-sky-50" />
               <button type="button" onClick={() => void copiarDeNovo(estado.link)} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110">Copiar</button>
             </div>
           </div>
@@ -253,42 +253,42 @@ export default function ConvitesBoard({ boardId, dono, gerarLink }: { boardId: s
   const noBoard = new Set((membros ?? []).map((m) => m.userId));
   return <div ref={raizRef} className="relative" onPointerDown={(e) => e.stopPropagation()}>
     <button ref={botaoRef} type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto} className="board-tool"><Share2 size={14} aria-hidden="true" /> Compartilhar</button>
-    {aberto && <div ref={painelRef} data-painel-pessoas style={{ left: estiloPainel.left, ...(estiloPainel.maxWidth ? { maxWidth: estiloPainel.maxWidth } : {}), ...(estiloPainel.maxHeight ? { maxHeight: estiloPainel.maxHeight } : {}) }} className="absolute left-0 top-full z-[110] mt-2 max-h-[70vh] w-96 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-sky-300/40 bg-[#071e35] p-3 text-[13px] text-sky-50 shadow-xl" onWheel={(e) => e.stopPropagation()}>
+    {aberto && <div ref={painelRef} data-painel-pessoas style={{ left: estiloPainel.left, ...(estiloPainel.maxWidth ? { maxWidth: estiloPainel.maxWidth } : {}), ...(estiloPainel.maxHeight ? { maxHeight: estiloPainel.maxHeight } : {}) }} className="absolute left-0 top-full z-[110] mt-2 max-h-[70vh] w-96 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-sky-900/25 dark:border-sky-300/40 bg-slate-50 dark:bg-[#071e35] p-3 text-[13px] text-slate-900 dark:text-sky-50 shadow-xl" onWheel={(e) => e.stopPropagation()}>
       <div className="mb-2 flex justify-between"><strong>Compartilhar board</strong><button type="button" onClick={() => setAberto(false)} aria-label="Fechar">✕</button></div>
-      {dono && <><label className="block">Convidar pessoa<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Buscar pelo nome" className="mt-1 w-full rounded border border-sky-300/30 bg-sky-950 px-2 py-1.5" /></label>
-        {busca === "buscando" && <p role="status" className="mt-2 text-sky-200/70">Buscando pessoas…</p>}
-        {busca === "erro" && <p role="status" className="mt-2 text-amber-100">Não foi possível buscar pessoas. Tente novamente.</p>}
-        {busca === "pronta" && pessoas.length === 0 && <p role="status" className="mt-2 text-sky-200/70">Nenhuma pessoa encontrada.</p>}
+      {dono && <><label className="block">Convidar pessoa<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Buscar pelo nome" className="mt-1 w-full rounded border border-sky-900/20 dark:border-sky-300/30 bg-sky-100 dark:bg-sky-950 px-2 py-1.5" /></label>
+        {busca === "buscando" && <p role="status" className="mt-2 text-slate-600 dark:text-sky-200/70">Buscando pessoas…</p>}
+        {busca === "erro" && <p role="status" className="mt-2 text-amber-900 dark:text-amber-100">Não foi possível buscar pessoas. Tente novamente.</p>}
+        {busca === "pronta" && pessoas.length === 0 && <p role="status" className="mt-2 text-slate-600 dark:text-sky-200/70">Nenhuma pessoa encontrada.</p>}
         <ul className="mt-2 max-h-56 space-y-1 overflow-auto">{pessoas.map((p) => {
           const n = p.name || "Sem nome";
           return <li key={p.id} className="flex items-center gap-2 rounded p-1.5">
             <Foto nome={p.name} imagem={p.image} />
             <div className="min-w-0 flex-1">
               <p className="truncate">{n}</p>
-              <p className="truncate text-[12px] text-sky-200/75">{p.course ? `${p.course} · ` : ""}{p.id.slice(-6)}</p>
+              <p className="truncate text-[12px] text-slate-600 dark:text-sky-200/75">{p.course ? `${p.course} · ` : ""}{p.id.slice(-6)}</p>
               {membros !== null && !noBoard.has(p.id) && <EscolhaDePapel nome={n} valor={papelDe[p.id] ?? PERMISSAO_PADRAO} onEscolher={(papel) => setPapelDe((s) => ({ ...s, [p.id]: papel }))} />}
             </div>
-            {membros === null ? <span className="shrink-0 text-[12px] text-sky-200/75">{erroMembros ? "—" : "Lendo…"}</span>
-              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-sky-200/75">Já está no board</span>
-              : <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>}
+            {membros === null ? <span className="shrink-0 text-[12px] text-slate-600 dark:text-sky-200/75">{erroMembros ? "—" : "Lendo…"}</span>
+              : noBoard.has(p.id) ? <span className="shrink-0 text-[12px] text-slate-600 dark:text-sky-200/75">Já está no board</span>
+              : <button type="button" disabled={ocupado} onClick={() => void convidar(p)} aria-label={`Convidar ${n}`} className="shrink-0 rounded-md bg-[#ffd36b] px-2.5 py-1 text-[12px] font-semibold text-[#051c32] hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300 disabled:opacity-40">Convidar</button>}
           </li>;
         })}</ul>
         {gerarLink && <LinkDeLeitura gerar={gerarLink} />}</>}
-      <div className={dono ? "mt-3 border-t border-sky-300/20 pt-2" : ""}><strong>Quem está no board</strong>
-        {erroMembros ? <div role="alert" className="mt-1 text-amber-100"><p>Não foi possível ler quem está no board.</p><button type="button" onClick={() => void lerMembros()} className="mt-1 underline">Tentar de novo</button></div>
-          : membros === null ? <p className="mt-1 text-sky-200/70">Lendo…</p>
+      <div className={dono ? "mt-3 border-t border-sky-900/15 dark:border-sky-300/20 pt-2" : ""}><strong>Quem está no board</strong>
+        {erroMembros ? <div role="alert" className="mt-1 text-amber-900 dark:text-amber-100"><p>Não foi possível ler quem está no board.</p><button type="button" onClick={() => void lerMembros()} className="mt-1 underline">Tentar de novo</button></div>
+          : membros === null ? <p className="mt-1 text-slate-600 dark:text-sky-200/70">Lendo…</p>
           : <ul className="mt-1 space-y-1">{membros.map((m) => <li key={m.userId} className="flex items-center gap-2 p-1">
             <Foto nome={m.nome} imagem={m.imagem} />
             <span className="min-w-0 flex-1 truncate">{m.nome}</span>
-            <span className="shrink-0 text-[12px] text-sky-200/75">{PAPEL[m.papel] ?? m.papel}</span>
-            {dono && m.papel !== "dono" && <button type="button" onClick={() => remover(m)} aria-label={`Remover ${m.nome || "pessoa"}`} className="shrink-0 rounded px-1.5 py-1 text-[12px] text-rose-200 hover:bg-rose-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">Remover</button>}
+            <span className="shrink-0 text-[12px] text-slate-600 dark:text-sky-200/75">{PAPEL[m.papel] ?? m.papel}</span>
+            {dono && m.papel !== "dono" && <button type="button" onClick={() => remover(m)} aria-label={`Remover ${m.nome || "pessoa"}`} className="shrink-0 rounded px-1.5 py-1 text-[12px] text-rose-700 dark:text-rose-200 hover:bg-rose-500/10 dark:hover:bg-rose-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300">Remover</button>}
           </li>)}</ul>}
-        {saindo && <div role="status" className="mt-2 flex items-center gap-3 rounded-lg border border-amber-300/60 bg-[#0d3156] px-3 py-2">
+        {saindo && <div role="status" className="mt-2 flex items-center gap-3 rounded-lg border border-amber-600/50 dark:border-amber-300/60 bg-white dark:bg-[#0d3156] px-3 py-2">
           <span className="min-w-0 flex-1 truncate">{saindo.nome || "A pessoa"} saiu do board</span>
-          <button type="button" onClick={desfazerSaida} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Desfazer</button>
+          <button type="button" onClick={desfazerSaida} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/10 dark:hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 dark:focus-visible:outline-amber-200">Desfazer</button>
         </div>}
       </div>
-      {mensagem && <p role="status" className="mt-2 text-sky-200">{mensagem}</p>}
+      {mensagem && <p role="status" className="mt-2 text-slate-700 dark:text-sky-200">{mensagem}</p>}
     </div>}
   </div>;
 }

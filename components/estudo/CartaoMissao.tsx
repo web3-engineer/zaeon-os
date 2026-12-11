@@ -58,7 +58,7 @@ export default function CartaoMissao({ onCriado, onFechar }: { onCriado: (id: st
             <p className="mt-1 text-[13px]" style={{ color: C.suave }}>As lições vão sendo escritas enquanto você começa.</p>
             <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
               <button type="button" onClick={() => setConvidar(true)} className="z-foco rounded-[4px] border px-3 py-1.5 text-[13.5px]" style={{ borderColor: C.fio, color: C.traco }}>Chamar o grupo</button>
-              <button type="button" onClick={() => onCriado(fase.id)} className="z-foco rounded-[4px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Abrir estudo</button>
+              <button type="button" onClick={() => onCriado(fase.id)} className="z-foco rounded-[4px] px-4 py-1.5 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>Abrir estudo</button>
             </div>
             {convidar && <Compartilhar estudoId={fase.id} onFechar={() => setConvidar(false)} />}
           </div>
@@ -77,7 +77,7 @@ export default function CartaoMissao({ onCriado, onFechar }: { onCriado: (id: st
               <span role="status" className="text-[13px]" style={{ color: C.suave }}>{gerando ? "Montando o estudo…" : ""}</span>
               <button type="button" onClick={() => void gerar()} disabled={gerando || limpo.length < 3}
                 className="z-foco rounded-[4px] px-4 py-1.5 text-[13.5px] font-semibold disabled:opacity-40"
-                style={{ background: C.ambar, color: C.fundo }}>
+                style={{ background: C.ambar, color: C.sobre }}>
                 {fase.tipo === "erro" ? "Tentar de novo" : "Gerar estudo"}
               </button>
             </div>

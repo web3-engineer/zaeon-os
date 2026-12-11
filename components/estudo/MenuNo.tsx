@@ -41,7 +41,7 @@ export function CampoNome({ rotulo, inicial = "", acao, onOk, onCancelar }: {
       />
       <div className="flex justify-end gap-1.5">
         <button type="button" onClick={onCancelar} className="z-foco rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Cancelar</button>
-        <button type="submit" disabled={!limpo} className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}>{acao}</button>
+        <button type="submit" disabled={!limpo} className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}>{acao}</button>
       </div>
     </form>
   );
@@ -79,7 +79,7 @@ function Confirmar({ rotulo, titulo, texto, alerta, onCancelar, onOk }: { rotulo
       {texto && <p className="mt-1 text-[12.5px] leading-snug" style={{ color: C.suave }}>{texto}</p>}
       <div className="mt-2.5 flex justify-end gap-1.5">
         <button type="button" onClick={onCancelar} className="z-foco rounded-[3px] px-2 py-1 text-[12.5px]" style={{ color: C.suave }}>Cancelar</button>
-        <button type="button" onClick={onOk} className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold" style={{ background: C.coral, color: C.fundo }}>Apagar</button>
+        <button type="button" onClick={onOk} className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold" style={{ background: C.coral, color: C.sobreCoral }}>Apagar</button>
       </div>
     </div>
   );
@@ -127,7 +127,7 @@ export function MenuArquivo({ nome, onRenomear, onApagar, destinos, atual, onMov
       <div role="menu" aria-label={`Mover ${nome} para`} className="max-h-[60vh] overflow-y-auto">
         <p className="px-2.5 pb-1 pt-0.5 text-[12px]" style={{ color: C.apagado }}>Escolha a lição ou a pasta</p>
         {destinos.map((d) => (d.id === atual ? (
-          <p key={d.id} className="py-1.5 pr-2.5 text-[13px]" style={{ color: C.suave, paddingLeft: 10 + d.nivel * 12 }}>{d.rotulo} · <span style={{ color: C.ambar }}>aqui</span></p>
+          <p key={d.id} className="py-1.5 pr-2.5 text-[13px]" style={{ color: C.suave, paddingLeft: 10 + d.nivel * 12 }}>{d.rotulo} · <span style={{ color: C.ambarTexto }}>aqui</span></p>
         ) : (
           <button key={d.id} type="button" role="menuitem" onClick={() => { fechar(); onMover(d.id); }} className="z-foco z-alvo block w-full rounded-[3px] py-1.5 pr-2.5 text-left text-[13px]" style={{ color: C.tinta, paddingLeft: 10 + d.nivel * 12 }}>{d.rotulo}</button>
         )))}

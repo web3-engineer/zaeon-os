@@ -3,7 +3,7 @@
  * JanelasDeChat — as janelinhas de conversa direta da Sala de Estudo, no canto de baixo, estilo o chat do Facebook (e do
  * widget antigo do lounge): barra com foto, nome, bolinha verde, selo de não lidas, "–" e "×"; aberta, a conversa das
  * Mensagens (a MESMA da aba Mensagens). Minimizada não monta a Conversa (montada, ela marcaria como lida sem a pessoa
- * ver). Sempre no modo escuro (classe `dark`), para combinar com a sala mesmo com o app claro. Lado a lado, a mais
+ * ver). #947 PR 2: segue o tema, como a sala (antes ficava sempre escura, com a classe `dark`). Lado a lado, a mais
  * nova na ponta direita; só cabem as que a largura da tela comporta (as mais novas); em tela estreita, só a mais nova, e
  * nenhuma enquanto a conversa da Aura (tela cheia no celular) está aberta, para não cobrir onde se escreve.
  */
@@ -18,6 +18,14 @@ export const LARGURA_JANELA = 320;
 const ALTURA_JANELA = 440, VAO = 12;
 
 export const LARGURA_ESTREITA = 700;
+
+/**
+ * #947 PR 2: a altura da janela aberta conta a partir do QUADRO da sala, não da tela. O quadro tem blur no fundo, e
+ * isso faz o `fixed` daqui ficar preso nele: com `100vh`, no celular deitado (quadro de ~230 px) a janela passava do
+ * topo do quadro e a barra com o nome e o × ficava cortada — sem jeito de fechar. `100%` é o quadro (ou a tela, se
+ * não houver quadro), e os 56 px deixam o cabeçalho do estudo à vista.
+ */
+export const alturaAberta = `min(${ALTURA_JANELA}px, calc(100% - 56px))`;
 
 /** quantas janelas cabem lado a lado com `direita` px ocupados (ao menos 1; a tela estreita só mostra 1) */
 export function quantasCabem(largura: number, direita: number): number {
@@ -49,9 +57,9 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
   if (!chat.ligado || (!vistas.length && !chat.erro)) return null;
 
   return (
-    <div className="dark" style={{ fontFamily: LETRA }}>
+    <div style={{ fontFamily: LETRA }}>
       {chat.erro && (
-        <div role="alert" className="fixed bottom-3 z-[60] rounded-[4px] border px-3 py-2 text-[13px]" style={{ right: direita, borderColor: C.ambar, background: C.folha, color: C.ambar }}>{chat.erro}</div>
+        <div role="alert" className="fixed bottom-3 z-[60] rounded-[4px] border px-3 py-2 text-[13px]" style={{ right: direita, borderColor: C.ambar, background: C.folha, color: C.ambarTexto }}>{chat.erro}</div>
       )}
       {vistas.map((j, i) => {
         const p = pessoa.get(j.userId)!, item = chat.itens[j.userId], n = chat.naoLidas[j.userId] ?? 0, on = chat.online.has(j.userId);
@@ -61,7 +69,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
         return (
           <section key={j.userId} aria-label={`Conversa com ${p.nome}`} data-janela={j.userId} data-aberta={j.aberta}
             className="fixed bottom-0 z-[55] flex flex-col overflow-hidden rounded-t-[10px] border border-b-0 shadow-[0_-12px_40px_-16px_rgba(0,0,0,.75)]"
-            style={{ right, width: estreita ? "calc(100vw - 16px)" : LARGURA_JANELA, height: j.aberta ? `min(${ALTURA_JANELA}px, calc(100vh - 80px))` : undefined, borderColor: C.fio, background: C.fundo }}>
+            style={{ right, width: estreita ? "calc(100% - 16px)" : LARGURA_JANELA, height: j.aberta ? alturaAberta : undefined, borderColor: C.fio, background: C.fundo }}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b pl-2 pr-1" style={{ borderColor: C.linha, background: C.folha }}>
               <button type="button" onClick={() => chat.alternar(j.userId)} aria-expanded={j.aberta}
                 aria-label={j.aberta ? `Minimizar a conversa com ${p.nome}` : `Abrir a conversa com ${p.nome}${n ? ` (${n} novas)` : ""}`}
@@ -75,7 +83,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
                   <span className="block text-[11px]" style={{ color: C.suave }}>{on ? "estudando agora" : "fora do estudo"}</span>
                 </span>
                 {n > 0 && !j.aberta && (
-                  <span className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums" style={{ background: C.ambar, color: C.fundo }}>{n > 99 ? "99+" : n}</span>
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular-nums" style={{ background: C.ambar, color: C.sobre }}>{n > 99 ? "99+" : n}</span>
                 )}
               </button>
               {j.aberta && (

@@ -84,7 +84,7 @@ export default function PainelGrupo({ tarefas, placar, papel, eu, concluidoEm, o
                   <i aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: corPorId(l.userId) }} />
                   <span className="min-w-0 flex-1 truncate">{nomeDe(l.userId)}</span>
                   <span className="text-[12px]" style={{ color: C.suave }}>{l.provadas} provada{l.provadas === 1 ? "" : "s"}{l.emAndamento ? ` · ${l.emAndamento} em andamento` : ""}</span>
-                  <span className="w-16 text-right font-semibold tabular-nums" style={{ color: C.ambar }}>{l.pontos} pts</span>
+                  <span className="w-16 text-right font-semibold tabular-nums" style={{ color: C.ambarTexto }}>{l.pontos} pts</span>
                 </li>
               ))}
             </ol>
@@ -106,7 +106,7 @@ export default function PainelGrupo({ tarefas, placar, papel, eu, concluidoEm, o
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[14px] font-semibold">
-                            {t.final && <span className="mr-1.5 rounded-[3px] px-1.5 py-px text-[10.5px] font-medium uppercase tracking-wide" style={{ background: "rgba(255,211,107,.16)", color: C.ambar }}>Final</span>}
+                            {t.final && <span className="mr-1.5 rounded-[3px] px-1.5 py-px text-[10.5px] font-medium uppercase tracking-wide" style={{ background: "rgba(255,211,107,.16)", color: C.ambarTexto }}>Final</span>}
                             {t.titulo}
                           </p>
                           <p className="mt-0.5 text-[12px]" style={{ color: C.suave }}>
@@ -141,7 +141,7 @@ export default function PainelGrupo({ tarefas, placar, papel, eu, concluidoEm, o
                           <button type="button" disabled={ocupado === t.id} onClick={() => void fazer({ acao: "largar", tarefaId: t.id })} className={botao} style={{ borderColor: C.fio, color: C.suave }}>Largar</button>
                         )}
                         {edita && ((minha && t.estado === "pega") || (t.final && t.estado === "aberta")) && entregando !== t.id && (
-                          <button type="button" onClick={() => { setEntregando(t.id); setAviso(null); }} className={botao} style={{ borderColor: C.ambar, color: C.ambar }}>Entregar</button>
+                          <button type="button" onClick={() => { setEntregando(t.id); setAviso(null); }} className={botao} style={{ borderColor: C.ambar, color: C.ambarTexto }}>Entregar</button>
                         )}
                         {papel === "dono" && t.estado === "aguardando" && t.donoId !== eu && (
                           <JulgarDono ocupado={ocupado === t.id} onJulgar={(decisao, motivo) => fazer({ acao: "julgar", tarefaId: t.id, decisao, motivo })} />
@@ -187,7 +187,7 @@ function FormEntrega({ tipo, ocupado, onEnviar, onCancelar }: { tipo: string; oc
       <textarea aria-label="O que você fez" placeholder="O que você fez e como a prova mostra isso" value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} maxLength={2000}
         className={campo} style={{ borderColor: C.fio, color: C.tinta }} />
       <div className="flex gap-2">
-        <button type="submit" disabled={ocupado} className={botao} style={{ borderColor: C.ambar, color: C.fundo, background: C.ambar }}>{ocupado ? "Enviando…" : "Enviar pro Fiscal"}</button>
+        <button type="submit" disabled={ocupado} className={botao} style={{ borderColor: C.ambar, color: C.sobre, background: C.ambar }}>{ocupado ? "Enviando…" : "Enviar pro Fiscal"}</button>
         <button type="button" onClick={onCancelar} className={botao} style={{ borderColor: C.fio, color: C.suave }}>Cancelar</button>
       </div>
     </form>

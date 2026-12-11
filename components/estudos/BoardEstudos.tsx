@@ -25,10 +25,10 @@ import SeletorBoards from "./SeletorBoards";
 import { useFalaNoBoard } from "./useFalaNoBoard";
 import ConversaDoBoard, { BalaoDeFala } from "./ConversaDoBoard";
 import { useFecharFora } from "./fecharFora";
-import { COR, CSS_BARRA_BOARD, ROTULO } from "./estiloCards";
+import { COR, CSS_BARRA_BOARD, ROTULO, SOBRE_AMBAR, ZB, alfa } from "./estiloCards";
 import ForumEstudos from "./ForumEstudos";
 
-const AZUL = "#051c32", LINHA = "rgba(155,230,255,.85)", LINHA_FRACA = "rgba(42,155,205,.16)", TINTA = "#e8f6ff";
+const AZUL = ZB.azul, LINHA = ZB.linha, LINHA_FRACA = ZB.linhaFraca, TINTA = ZB.tinta;
 const ALTURA_PADRAO = 150;
 /** quanto tempo o "Desfazer" fica na tela depois de apagar um card (só então o card sai do servidor) */
 export const DESFAZER_MS = 6000;
@@ -274,9 +274,9 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
 
 
   if (B.forum && visao === "forum" && board) return <ForumEstudos B={B} fala={fala} euId={euId} onVerBoard={() => mudarVisao("board")} onAbrirBoard={abrirBoard} onVoltar={onVoltar} rotuloVoltar={rotuloVoltar} />;
-  if (B.erro && !board) return <div className="flex h-full items-center justify-center text-sm text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
+  if (B.erro && !board) return <div className="z-tema flex h-full items-center justify-center text-sm text-slate-600 dark:text-sky-100/70" style={{ background: AZUL }}>{B.erro}</div>;
   // #947: enquanto o board não chega, só o "Carregando…" — antes a grade vazia (em 85%) piscava antes dos cards (ou do fórum)
-  if (!board) return <div role="status" data-board-carregando className="flex h-full items-center justify-center text-[13px] text-sky-100/70" style={{ background: AZUL }}>Carregando o board…</div>;
+  if (!board) return <div role="status" data-board-carregando className="z-tema flex h-full items-center justify-center text-[13px] text-slate-600 dark:text-sky-100/70" style={{ background: AZUL }}>Carregando o board…</div>;
   const cards = (board?.cards ?? []).filter((c) => c.id !== apagando?.id);
   const porId = new Map(cards.map((c) => [c.id, c] as const));
   // #926 PR 2: UM botão âmbar na tela, no tema ATIVO: o estudo (ou a pergunta solta) do card selecionado; sem seleção,
@@ -294,16 +294,16 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
   };
 
   return (
-    <div ref={raiz} data-board-raiz className="relative h-full w-full touch-none select-none overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}
+    <div ref={raiz} data-board-raiz className="z-tema relative h-full w-full touch-none select-none overflow-hidden" style={{ background: AZUL, fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif" }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}
       onDoubleClick={duploCliqueNoFundo} onScroll={naoRolar}>
       {/* a GRADE do blueprint (fina a cada 20, forte a cada 100 — acompanha o pan/zoom) */}
       <div className="pointer-events-none absolute inset-0" style={{
-        backgroundImage: `linear-gradient(${LINHA_FRACA} 1px, transparent 1px), linear-gradient(90deg, ${LINHA_FRACA} 1px, transparent 1px), linear-gradient(rgba(65,160,200,.055) 1px, transparent 1px), linear-gradient(90deg, rgba(65,160,200,.055) 1px, transparent 1px)`,
+        backgroundImage: `linear-gradient(${LINHA_FRACA} 1px, transparent 1px), linear-gradient(90deg, ${LINHA_FRACA} 1px, transparent 1px), linear-gradient(${ZB.grade} 1px, transparent 1px), linear-gradient(90deg, ${ZB.grade} 1px, transparent 1px)`,
         backgroundSize: `${100 * cam.z}px ${100 * cam.z}px, ${100 * cam.z}px ${100 * cam.z}px, ${20 * cam.z}px ${20 * cam.z}px, ${20 * cam.z}px ${20 * cam.z}px`,
         backgroundPosition: `${cam.x}px ${cam.y}px`,
       }} />
-      <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse at 60% 40%, transparent 40%, rgba(1,10,24,.34) 100%)" }} />
+      <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(ellipse at 60% 40%, transparent 40%, ${ZB.vinheta} 100%)` }} />
 
       {/* o MUNDO do board */}
       <div ref={mundo} className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
@@ -315,10 +315,10 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
             const esp = c.tipo === "especulacao";
             return (
               <g key={`l-${c.id}`}>
-                <path d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`} fill="none" stroke={esp ? "rgba(201,182,255,.7)" : LINHA} strokeWidth={esp ? 1.4 : 1.8} strokeDasharray={esp ? "6 6" : undefined} />
-                <path d={`M ${x1} ${y1 + 5} C ${mx} ${y1 + 5}, ${mx} ${y2 + 5}, ${x2} ${y2 + 5}`} fill="none" stroke="rgba(0,10,25,.35)" strokeWidth={3} />
+                <path d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`} fill="none" stroke={esp ? ZB.esp : LINHA} strokeWidth={esp ? 1.4 : 1.8} strokeDasharray={esp ? "6 6" : undefined} />
+                <path d={`M ${x1} ${y1 + 5} C ${mx} ${y1 + 5}, ${mx} ${y2 + 5}, ${x2} ${y2 + 5}`} fill="none" stroke={ZB.sombraLinha} strokeWidth={3} />
                 <circle cx={x1} cy={y1} r={3.5} fill={AZUL} stroke={LINHA} strokeWidth={1.5} />
-                <path d={`M ${x2 + 1} ${y2} l 8 -4 l 0 8 z`} fill={esp ? "rgba(201,182,255,.8)" : LINHA} />
+                <path d={`M ${x2 + 1} ${y2} l 8 -4 l 0 8 z`} fill={esp ? ZB.espForte : LINHA} />
               </g>
             );
           })}
@@ -328,47 +328,47 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
           const pos = posDe(c), n = nivel.get(c.id) ?? 0, esp = c.tipo === "especulacao", ed = editando === c.id;
           const prof = c.tipo === "estudo" ? profundidade(cards, c.id) : null;
           return (
-            <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300"
+            <div key={c.id} ref={(el) => medir(c.id, el)} className="absolute rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300"
               data-card={c.id} role="group" aria-roledescription="card" tabIndex={leitor || ed ? undefined : 0} aria-label={`${ROTULO[c.tipo].toLowerCase()}${c.titulo ? `: ${c.titulo}` : ""}`}
               aria-describedby={leitor || ed ? undefined : "board-dica-teclado"} onFocus={() => setFocado(c.id)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocado((f) => (f === c.id ? null : f)); }} onKeyDown={(e) => teclaCard(e, c)} onPointerDown={(e) => { e.stopPropagation(); setFocado(c.id); if (!ed && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) comecarCard(e, c); }} onDoubleClick={(e) => { if (!leitor && !(e.target as HTMLElement).closest("button, a, input, textarea, select")) setEditando(c.id); }}
               style={{
                 left: pos.x, top: pos.y, width: c.w, zIndex: arrastando?.id === c.id ? 60 : ed ? 55 : focado === c.id ? 50 : 10 + n,
               }}>
               <div className="relative rounded-xl text-[13px] leading-relaxed" style={{
-                background: esp ? "linear-gradient(145deg, rgba(28,35,72,.97), rgba(7,27,48,.97))" : "linear-gradient(145deg, rgba(10,49,77,.98), rgba(4,27,48,.98))", color: TINTA,
-                border: `${c.tipo === "estudo" ? 2 : 1}px ${esp ? "dashed" : "solid"} ${COR[c.tipo]}${c.tipo === "estudo" ? "dd" : "99"}`,
-                boxShadow: c.tipo === "estudo" ? "0 0 22px rgba(67,220,244,.18), 0 14px 32px rgba(0,8,20,.35), inset 0 1px rgba(255,255,255,.08)" : "0 12px 26px rgba(0,8,20,.3), inset 0 1px rgba(255,255,255,.06)",
+                background: esp ? ZB.cardEsp : ZB.card, color: TINTA,
+                border: `${c.tipo === "estudo" ? 2 : 1}px ${esp ? "dashed" : "solid"} ${alfa(COR[c.tipo], c.tipo === "estudo" ? 87 : 60)}`,
+                boxShadow: c.tipo === "estudo" ? ZB.sombraEstudo : ZB.sombraCard,
                 padding: esp ? "12px 14px" : "14px 16px", fontSize: esp ? 12 : 13,
               }}>
                 {/* o carimbo (arrasta por aqui) */}
                 <div className={`mb-2.5 flex items-center gap-2 font-mono text-[12px] tracking-[0.1em] ${leitor ? "" : "cursor-grab active:cursor-grabbing"}`} style={{ color: COR[c.tipo] }} onPointerDown={(e) => { if (!ed) comecarCard(e, c); }}>
                   {/* #936: sem o código (E-01, C-01…) no carimbo, como no fórum (#926 PR 2): só o tipo */}
                   <span>{ROTULO[c.tipo]}</span>
-                  <span className="h-px flex-1" style={{ background: `${COR[c.tipo]}55` }} />
-                  {!leitor && !ed && <button type="button" aria-label="Editar card" title="Editar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => setEditando(c.id)}><Pencil size={13} aria-hidden="true" /></button>}
-                  {!leitor && <button type="button" aria-label="Apagar card" title="Apagar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => apagar(c)}><Trash2 size={13} aria-hidden="true" /></button>}
+                  <span className="h-px flex-1" style={{ background: alfa(COR[c.tipo], 33) }} />
+                  {!leitor && !ed && <button type="button" aria-label="Editar card" title="Editar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => setEditando(c.id)}><Pencil size={13} aria-hidden="true" /></button>}
+                  {!leitor && <button type="button" aria-label="Apagar card" title="Apagar card" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300" onPointerDown={(e) => e.stopPropagation()} onClick={() => apagar(c)}><Trash2 size={13} aria-hidden="true" /></button>}
                 </div>
                 {ed ? <Editor c={c} onSalvar={salvarTexto} /> : (
                   <>
-                    {c.titulo && <div className={`font-semibold tracking-tight text-sky-50 ${c.tipo === "estudo" ? "text-[21px]" : "text-[15px]"}`}>{c.titulo}</div>}
-                    {c.corpo ? <p className="mt-2 whitespace-pre-wrap text-sky-50/80">{c.corpo}</p> : !c.titulo && <p className="italic text-sky-100/[.62]">{leitor ? "…" : <><span className="so-mouse">duplo clique para escrever</span><span className="so-toque">toque no lápis para escrever</span></>}</p>}
+                    {c.titulo && <div className={`font-semibold tracking-tight text-slate-900 dark:text-sky-50 ${c.tipo === "estudo" ? "text-[21px]" : "text-[15px]"}`}>{c.titulo}</div>}
+                    {c.corpo ? <p className="mt-2 whitespace-pre-wrap text-slate-700 dark:text-sky-50/80">{c.corpo}</p> : !c.titulo && <p className="italic text-slate-600 dark:text-sky-100/[.62]">{leitor ? "…" : <><span className="so-mouse">duplo clique para escrever</span><span className="so-toque">toque no lápis para escrever</span></>}</p>}
                   </>
                 )}
                 {/* FÓRUM: o vídeo fixado no tema (abre no YouTube) */}
                 {c.video && (
-                  <a href={`https://www.youtube.com/watch?v=${c.video.id}`} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} className="mt-2 block overflow-hidden rounded-md border border-rose-200/25">
+                  <a href={`https://www.youtube.com/watch?v=${c.video.id}`} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} className="mt-2 block overflow-hidden rounded-md border border-rose-600/30 dark:border-rose-200/25">
                     <img src={`https://i.ytimg.com/vi/${c.video.id}/hqdefault.jpg`} alt={c.video.titulo} className="aspect-video w-full object-cover" />
                   </a>
                 )}
                 {c.fontes?.length ? (
-                  <ul className="mt-2 space-y-1 border-t pt-2 text-[12px] text-emerald-100/90" style={{ borderColor: "rgba(125,255,176,.25)" }}>
+                  <ul className="mt-2 space-y-1 border-t pt-2 text-[12px] text-emerald-800 dark:text-emerald-100/90" style={{ borderColor: ZB.fioVerde }}>
                     {c.fontes.map((f, k) => <li key={k}>✓ {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
                   </ul>
                 ) : null}
                 {/* #909: os artigos LIDOS (sem ✓ e sem a cor da confirmação): de onde veio, sem dizer que foi conferido */}
                 {c.lidos?.length ? (
-                  <div data-lidos className="mt-2 border-t pt-2 text-[12px] text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>
-                    <p className="mb-1 font-semibold text-sky-100/90">Artigos lidos (citações não conferidas)</p>
+                  <div data-lidos className="mt-2 border-t pt-2 text-[12px] text-slate-700 dark:text-sky-100/80" style={{ borderColor: ZB.fio }}>
+                    <p className="mb-1 font-semibold text-slate-700 dark:text-sky-100/90">Artigos lidos (citações não conferidas)</p>
                     <ul className="space-y-1">
                       {c.lidos.map((f, k) => <li key={k}>· {f.url ? <a href={f.url} target="_blank" rel="noopener noreferrer" className="underline decoration-dotted" onPointerDown={(e) => e.stopPropagation()}>{f.titulo}</a> : f.titulo}{f.ano ? ` (${f.ano})` : ""}</li>)}
                     </ul>
@@ -380,22 +380,22 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
                   const passos = [["tema", "Escreva o tema", guia.tema], ["percurso", "Gerar percurso", guia.percurso], ["resposta", "Resposta certeira", guia.resposta]] as const;
                   return (<>
                     {!leitor && !guia.feitos && (
-                      <ol data-guia className="mt-3 space-y-1 border-t pt-2.5 text-[13px] leading-snug text-sky-100/85" style={{ borderColor: "rgba(127,224,255,.25)" }}>
+                      <ol data-guia className="mt-3 space-y-1 border-t pt-2.5 text-[13px] leading-snug text-slate-700 dark:text-sky-100/85" style={{ borderColor: ZB.fio }}>
                         {passos.map(([k, nome, feito], i) => (
-                          <li key={k} data-passo={k} data-feito={feito ? "" : undefined} className={feito ? "flex items-center gap-2 text-emerald-200/90" : "flex items-center gap-2"}>
-                            <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold" style={{ borderColor: feito ? "#7dffb0" : "rgba(127,224,255,.45)" }}>{feito ? "✓" : i + 1}</span>
+                          <li key={k} data-passo={k} data-feito={feito ? "" : undefined} className={feito ? "flex items-center gap-2 text-emerald-800 dark:text-emerald-200/90" : "flex items-center gap-2"}>
+                            <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold" style={{ borderColor: feito ? ZB.verde : ZB.fioForte }}>{feito ? "✓" : i + 1}</span>
                             <span>{nome}{feito ? <span className="sr-only"> (feito)</span> : null}</span>
                           </li>
                         ))}
                       </ol>
                     )}
                     {estudoVazio(prof) ? (leitor && (
-                      <p className="mt-3 border-t pt-2.5 text-[13px] leading-snug text-sky-100/80" style={{ borderColor: "rgba(127,224,255,.25)" }}>Este estudo ainda não tem passos.</p>
+                      <p className="mt-3 border-t pt-2.5 text-[13px] leading-snug text-slate-700 dark:text-sky-100/80" style={{ borderColor: ZB.fio }}>Este estudo ainda não tem passos.</p>
                     )) : (
-                      <div className="mt-3 border-t pt-2" style={{ borderColor: "rgba(127,224,255,.25)" }}>
-                        <div className="flex items-center justify-between font-mono text-[12px] tracking-[0.12em] text-sky-200/85"><span>PROFUNDIDADE</span><span>{prof.nota}/100</span></div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-950/60"><div className="h-full rounded-full" style={{ width: `${prof.nota}%`, background: "linear-gradient(90deg,#7fe0ff,#7dffb0)" }} /></div>
-                        <div className="mt-1 font-mono text-[12px] text-sky-200/85">{contagem(prof)}</div>
+                      <div className="mt-3 border-t pt-2" style={{ borderColor: ZB.fio }}>
+                        <div className="flex items-center justify-between font-mono text-[12px] tracking-[0.12em] text-slate-700 dark:text-sky-200/85"><span>PROFUNDIDADE</span><span>{prof.nota}/100</span></div>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-100 dark:bg-sky-950/60"><div className="h-full rounded-full" style={{ width: `${prof.nota}%`, background: ZB.progresso }} /></div>
+                        <div className="mt-1 font-mono text-[12px] text-slate-700 dark:text-sky-200/85">{contagem(prof)}</div>
                       </div>
                     )}
                   </>);
@@ -406,24 +406,24 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
                   // #919 (itens 9 e 14): na Resposta certeira, as etapas que o servidor já avisou (✓ feitas, ▮ a atual)
                   const etapas = B.gerando[c.id] === "resposta" ? etapasDoCard(B.progresso?.[c.id] ?? []) : [];
                   if (!etapas.length) return (
-                    <div role="status" className="mt-2 font-mono text-[12px] tracking-wide text-sky-200/85"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
+                    <div role="status" className="mt-2 font-mono text-[12px] tracking-wide text-slate-700 dark:text-sky-200/85"><span className="inline-block animate-pulse">▮</span> {B.gerando[c.id] === "percurso" ? "o percursor está traçando o caminho…" : "buscando na literatura e conferindo cada citação…"}</div>
                   );
                   return (
                     <ol role="status" aria-label="Progresso da Resposta certeira" className="mt-2 space-y-0.5 font-mono text-[12px] tracking-wide">
                       {etapas.map((e) => (
-                        <li key={e.nome} className={e.feita ? "text-sky-200/60" : "text-sky-100"}>
-                          {e.feita ? <span aria-hidden className="text-emerald-300">✓</span> : <span aria-hidden className="inline-block animate-pulse">▮</span>} {e.nome}{e.feita ? "" : "…"}
+                        <li key={e.nome} className={e.feita ? "text-slate-600 dark:text-sky-200/60" : "text-slate-800 dark:text-sky-100"}>
+                          {e.feita ? <span aria-hidden className="text-emerald-700 dark:text-emerald-300">✓</span> : <span aria-hidden className="inline-block animate-pulse">▮</span>} {e.nome}{e.feita ? "" : "…"}
                         </li>
                       ))}
                     </ol>
                   );
                 })()}
                 {erroCard[c.id] && (
-                  <div role="alert" className="mt-2 rounded-lg border border-amber-300/50 bg-[#211e1a] px-2.5 py-1.5 text-[13px] text-amber-50" onPointerDown={(e) => e.stopPropagation()}>
+                  <div role="alert" className="mt-2 rounded-lg border border-amber-600/50 dark:border-amber-300/50 bg-amber-50 dark:bg-[#211e1a] px-2.5 py-1.5 text-[13px] text-amber-900 dark:text-amber-50" onPointerDown={(e) => e.stopPropagation()}>
                     <p className="break-words">{erroCard[c.id]!.msg}</p>
                     <div className="mt-1 flex items-center justify-end gap-1">
-                    {!leitor && <button type="button" onClick={() => void gerar(c, erroCard[c.id]!.acao)} className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Tentar de novo</button>}
-                    <button type="button" aria-label="Fechar aviso" onClick={() => fecharErro(c.id)} className="shrink-0 rounded-md p-1 text-amber-100/80 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200"><X size={14} aria-hidden="true" /></button>
+                    {!leitor && <button type="button" onClick={() => void gerar(c, erroCard[c.id]!.acao)} className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/10 dark:hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 dark:focus-visible:outline-amber-200">Tentar de novo</button>}
+                    <button type="button" aria-label="Fechar aviso" onClick={() => fecharErro(c.id)} className="shrink-0 rounded-md p-1 text-amber-900 dark:text-amber-100/80 hover:bg-amber-500/10 dark:hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 dark:focus-visible:outline-amber-200"><X size={14} aria-hidden="true" /></button>
                     </div>
                   </div>
                 )}
@@ -438,7 +438,7 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
                       {c.tipo === "estudo" && <Botao principal={ambar} titulo="O percursor traça o caminho do estudo (cada passo vira um card à esquerda)" onClick={() => gerar(c, "percurso")}>⟵ Gerar percurso</Botao>}
                       {respostaPrincipal && <Botao principal={ambar} titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
                       {selecionado && <Botao ref={maisBotaoRef} titulo="Mais ações deste card" expandido={mais} onClick={() => setMaisDe(mais ? null : c.id)}>⋯ Mais</Botao>}
-                      {mais && <div data-mais={c.id} role="group" aria-label="Mais ações" className="absolute left-0 top-full z-[70] mt-1.5 flex w-max max-w-[260px] flex-col gap-1 rounded-xl border border-sky-300/35 bg-[#061e34] p-1.5 shadow-[0_14px_32px_rgba(0,8,20,.55)]">
+                      {mais && <div data-mais={c.id} role="group" aria-label="Mais ações" className="absolute left-0 top-full z-[70] mt-1.5 flex w-max max-w-[260px] flex-col gap-1 rounded-xl border border-sky-900/25 dark:border-sky-300/35 bg-slate-50 dark:bg-[#061e34] p-1.5 shadow-[0_14px_32px_rgba(0,8,20,.55)]">
                         {c.tipo === "estudo" && <Botao titulo="Busca na literatura: o que a citação confirma vira confirmação; o resto, especulação" onClick={() => gerar(c, "resposta")}>⟵ Resposta certeira</Botao>}
                         {c.tipo === "estudo" && <Botao titulo="A prancha técnica do estudo: produto final, o que é factível, validação e o item que ele vira" onClick={() => setBlueprint(c.id)}>▤ Blueprint</Botao>}
                         <Botao titulo="Uma ideia ainda não confirmada: fica num card menor" onClick={() => ramificar(c, "especulacao")}>+ Especulação</Botao>
@@ -465,10 +465,10 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
       {/* #919 item 8: board sem nenhum card — boas-vindas no centro, com os dois jeitos de começar */}
       {board && !cards.length && !apagando && (
         <div data-board-vazio className="pointer-events-none absolute inset-0 z-[20] grid place-items-center px-6">
-          <div className="pointer-events-auto max-w-[340px] rounded-xl border border-sky-300/30 bg-[#03182d]/90 px-5 py-4 text-center text-sky-50 shadow-xl" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="pointer-events-auto max-w-[340px] rounded-xl border border-sky-900/20 dark:border-sky-300/30 bg-white/90 dark:bg-[#03182d]/90 px-5 py-4 text-center text-slate-900 dark:text-sky-50 shadow-xl" onPointerDown={(e) => e.stopPropagation()}>
             {leitor ? <p className="text-[14px]">Este board ainda está vazio.</p> : <>
               <p className="text-[15px] font-semibold">Comece criando um Estudo ou uma Pergunta</p>
-              <p className="mt-1 text-[12.5px] text-sky-200/80">Ou dê um duplo clique em qualquer lugar para criar uma nota.</p>
+              <p className="mt-1 text-[12.5px] text-slate-700 dark:text-sky-200/80">Ou dê um duplo clique em qualquer lugar para criar uma nota.</p>
               <div className="mt-3 flex justify-center gap-2">
                 <button type="button" onClick={() => novo("estudo")} className="board-tool board-tool-primary"><BookOpen size={14} aria-hidden="true" /> Estudo</button>
                 <button type="button" onClick={() => novo("pergunta")} className="board-tool"><HelpCircle size={14} aria-hidden="true" /> Pergunta</button>
@@ -479,7 +479,7 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
       )}
 
       {/* Barra de ferramentas do quadro (acima da legenda z-[90] para Pessoas/Link não passarem por trás, #909 item 5) */}
-      <div ref={barraRef} className="absolute inset-x-0 top-0 z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-300/20 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100 shadow-[0_8px_24px_rgba(0,8,20,.2)] backdrop-blur-md sm:px-4" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      <div ref={barraRef} className="absolute inset-x-0 top-0 z-[94] flex min-h-[60px] flex-wrap items-center gap-2 border-b border-sky-900/15 dark:border-sky-300/20 bg-white/95 dark:bg-[#03182d]/95 px-3 py-2 text-[12px] text-slate-800 dark:text-sky-100 shadow-[0_8px_24px_rgba(0,8,20,.2)] backdrop-blur-md sm:px-4" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
         {/* #919: a barra cai de 6 botões para 3 — o seletor de boards, "+ Criar" e "Compartilhar". O "Zaeon" saiu (o topo
             do site já mostra) e "Pessoas" + "Link" viraram o "Compartilhar" */}
         {/* o seletor de boards com o visual da Zaeon e "— de Fulano" (#901 itens 15 e 16) */}
@@ -489,9 +489,9 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
         {board && <ConvitesBoard boardId={board.id} dono={board.papel === "dono"} gerarLink={board.papel === "dono" ? () => B.convidar("leitor") : undefined} />}
         {B.forum && board && <button type="button" onClick={() => { confirmarApagar(); mudarVisao("forum"); }} className="board-tool"><MessagesSquare size={14} aria-hidden="true" /> <span className="sm:hidden">Fórum</span><span className="max-sm:hidden">Ver como fórum</span></button>}
         <div className="ml-auto flex items-center gap-2">
-          {leitor && <span className="text-amber-200">Só leitura</span>}
-          <span className="text-[12px] text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
-          {B.erroSalvar && <button type="button" className="rounded-md border border-amber-300/60 px-2 py-1 text-amber-100 hover:bg-amber-300/10" title={B.erroSalvar} onClick={() => void B.tentarSalvar()}>Tentar salvar</button>}
+          {leitor && <span className="text-amber-800 dark:text-amber-200">Só leitura</span>}
+          <span className="text-[12px] text-slate-700 dark:text-sky-200/80" role="status">{B.erroSalvar ? "Não salvo" : B.salvando || B.pendente ? "Salvando…" : "Salvo"}</span>
+          {B.erroSalvar && <button type="button" className="rounded-md border border-amber-600/50 dark:border-amber-300/60 px-2 py-1 text-amber-900 dark:text-amber-100 hover:bg-amber-500/10 dark:hover:bg-amber-300/10" title={B.erroSalvar} onClick={() => void B.tentarSalvar()}>Tentar salvar</button>}
           <div className="flex -space-x-2" aria-label="Pessoas presentes">{B.presentes.map((p) => {
             const euMesmo = p.id === euId;
             const noAudio = euMesmo ? fala.euNaVoz : naVoz.has(p.id), falando = euMesmo ? fala.meuMic : micAberto.has(p.id);
@@ -500,19 +500,19 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
                 <div title={p.nome} className={`h-8 w-8 overflow-hidden rounded-full border-2 bg-sky-900 text-center text-xs leading-7 text-white ${falando ? "board-falando" : ""}`} style={{ borderColor: falando ? "#34d399" : p.cor }}>
                   {p.imagem ? <img src={p.imagem} alt={p.nome} className="h-full w-full object-cover" /> : p.nome.slice(0, 1).toUpperCase()}
                 </div>
-                {noAudio && <Headphones aria-hidden size={14} className="absolute -right-1 -top-1 rounded-full bg-[#03182d] p-0.5 text-cyan-200" />}
+                {noAudio && <Headphones aria-hidden size={14} className="absolute -right-1 -top-1 rounded-full bg-white dark:bg-[#03182d] p-0.5 text-cyan-800 dark:text-cyan-200" />}
                 {fala.baloes[p.id] && <BalaoDeFala texto={fala.baloes[p.id].texto} lado="baixo" />}
               </div>
             );
           })}</div>
         </div>
       </div>
-      {B.erro && board && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erro}</div>}
-      {B.erroSalvar && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-300/40 bg-[#211e1a] px-3 py-2 text-xs text-amber-100">{B.erroSalvar}</div>}
+      {B.erro && board && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-600/40 dark:border-amber-300/40 bg-amber-50 dark:bg-[#211e1a] px-3 py-2 text-xs text-amber-900 dark:text-amber-100">{B.erro}</div>}
+      {B.erroSalvar && <div role="alert" className="absolute right-3 top-24 z-[90] max-w-[280px] rounded-lg border border-amber-600/40 dark:border-amber-300/40 bg-amber-50 dark:bg-[#211e1a] px-3 py-2 text-xs text-amber-900 dark:text-amber-100">{B.erroSalvar}</div>}
       {apagando && (
-        <div role="status" className="absolute bottom-16 left-1/2 z-[96] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-4 rounded-lg border border-amber-300/70 bg-[#0d3156] px-4 py-2.5 text-[13px] text-sky-50 shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" onPointerDown={(e) => e.stopPropagation()}>
+        <div role="status" className="absolute bottom-16 left-1/2 z-[96] flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-4 rounded-lg border border-amber-600/60 dark:border-amber-300/70 bg-white dark:bg-[#0d3156] px-4 py-2.5 text-[13px] text-slate-900 dark:text-sky-50 shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" onPointerDown={(e) => e.stopPropagation()}>
           <span className="truncate">Card “{apagando.nome}” apagado</span>
-          <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-200 hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200">Desfazer</button>
+          <button type="button" onClick={desfazer} className="shrink-0 rounded-md px-2 py-1 font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/10 dark:hover:bg-amber-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 dark:focus-visible:outline-amber-200">Desfazer</button>
         </div>
       )}
       <style>{`${CSS_BARRA_BOARD}.so-toque{display:none}@media (hover:none){.so-mouse{display:none}.so-toque{display:inline}}@keyframes board-pulso{0%,100%{box-shadow:0 0 0 2px #34d399}50%{box-shadow:0 0 0 5px rgba(52,211,153,.35)}}.board-falando{animation:board-pulso 1.2s ease-in-out infinite}@media (prefers-reduced-motion:reduce){.board-falando{animation:none}}`}</style>
@@ -526,15 +526,15 @@ export default function BoardEstudos({ boardInicialId, convite, onVoltar, rotulo
 
       {/* Zoom + "Ver tudo" (#901 item 03), com o "?" da legenda (item 11). #926 PR 2: no celular fica EM PÉ no canto
           direito (nada por cima; a conversa virou o botão "Conversa" à esquerda); no computador, no meio do rodapé */}
-      <div className="absolute bottom-3 right-3 z-[90] flex flex-col items-center gap-0.5 rounded-2xl border border-sky-300/35 bg-[#03182d]/95 px-1 py-1 text-[12px] text-sky-100 shadow-lg lg:right-auto lg:left-1/2 lg:-translate-x-1/2 lg:flex-row lg:gap-1 lg:rounded-full lg:px-2" onPointerDown={(e) => e.stopPropagation()}>
-        <button type="button" aria-label="Aumentar zoom" className="order-1 rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:order-3" onClick={() => zoomCentro(1.15)}><Plus size={15} aria-hidden="true" /></button>
+      <div className="absolute bottom-3 right-3 z-[90] flex flex-col items-center gap-0.5 rounded-2xl border border-sky-900/25 dark:border-sky-300/35 bg-white/95 dark:bg-[#03182d]/95 px-1 py-1 text-[12px] text-slate-800 dark:text-sky-100 shadow-lg lg:right-auto lg:left-1/2 lg:-translate-x-1/2 lg:flex-row lg:gap-1 lg:rounded-full lg:px-2" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" aria-label="Aumentar zoom" className="order-1 rounded-full p-2 hover:bg-sky-900/5 dark:hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300 lg:order-3" onClick={() => zoomCentro(1.15)}><Plus size={15} aria-hidden="true" /></button>
         <span className="order-2 w-11 text-center tabular-nums">{Math.round(cam.z * 100)}%</span>
-        <button type="button" aria-label="Diminuir zoom" className="order-3 rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:order-1" onClick={() => zoomCentro(0.85)}><Minus size={15} aria-hidden="true" /></button>
-        <button type="button" aria-label="Ver tudo" title="Ver todos os cards" className="order-4 flex items-center gap-1.5 rounded-full border-sky-300/25 p-2 lg:border-l hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 lg:px-3" onClick={verTudo}><Maximize2 size={14} aria-hidden="true" /><span className="hidden lg:inline">Ver tudo</span></button>
-        <button type="button" aria-label="Legenda" title="Legenda" aria-expanded={legendaAberta} aria-controls="board-legenda" className="order-5 rounded-full p-2 hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" onClick={() => setLegendaAberta((v) => !v)}><HelpCircle size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Diminuir zoom" className="order-3 rounded-full p-2 hover:bg-sky-900/5 dark:hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300 lg:order-1" onClick={() => zoomCentro(0.85)}><Minus size={15} aria-hidden="true" /></button>
+        <button type="button" aria-label="Ver tudo" title="Ver todos os cards" className="order-4 flex items-center gap-1.5 rounded-full border-sky-900/20 dark:border-sky-300/25 p-2 lg:border-l hover:bg-sky-900/5 dark:hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300 lg:px-3" onClick={verTudo}><Maximize2 size={14} aria-hidden="true" /><span className="hidden lg:inline">Ver tudo</span></button>
+        <button type="button" aria-label="Legenda" title="Legenda" aria-expanded={legendaAberta} aria-controls="board-legenda" className="order-5 rounded-full p-2 hover:bg-sky-900/5 dark:hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300" onClick={() => setLegendaAberta((v) => !v)}><HelpCircle size={15} aria-hidden="true" /></button>
       </div>
       {/* a LEGENDA: recolhível pelo "?" no computador e no celular para não cobrir cards (#901 item 11, #909 item 8) */}
-      <div id="board-legenda" className={`absolute bottom-3 right-[60px] z-[90] lg:bottom-16 flex-col items-start gap-2 rounded-lg border border-sky-300/15 bg-[#03182d]/95 px-3 py-2 text-[12px] text-sky-100/85 shadow-lg lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:flex-row lg:items-center lg:gap-4 lg:py-1.5 ${legendaAberta ? "flex" : "hidden"}`} onPointerDown={(e) => e.stopPropagation()}>
+      <div id="board-legenda" className={`absolute bottom-3 right-[60px] z-[90] lg:bottom-16 flex-col items-start gap-2 rounded-lg border border-sky-900/10 dark:border-sky-300/15 bg-white/95 dark:bg-[#03182d]/95 px-3 py-2 text-[12px] text-slate-700 dark:text-sky-100/85 shadow-lg lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:flex-row lg:items-center lg:gap-4 lg:py-1.5 ${legendaAberta ? "flex" : "hidden"}`} onPointerDown={(e) => e.stopPropagation()}>
         <span className="flex items-center gap-1.5"><BookOpen size={13} aria-hidden="true" /> Fontes</span>
         <span style={{ color: COR.especulacao }}>┅ Especulação</span>
         <span className="flex items-center gap-1.5" style={{ color: COR.percurso }}><Sparkles size={13} aria-hidden="true" /> Percursos gerados</span>
@@ -638,12 +638,12 @@ function MenuCriar({ onCriar }: { onCriar: (tipo: TipoCard) => void }) {
     <div ref={raiz} className="relative">
       <button ref={gatilho} type="button" aria-haspopup="menu" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="board-tool board-tool-primary"><Plus size={15} aria-hidden="true" /> Criar</button>
       {aberto && (
-        <div ref={lista} role="menu" aria-label="Criar no board" style={{ left: esquerda }} className="absolute left-0 top-full z-[100] mt-2 flex w-[min(88vw,290px)] flex-col gap-0.5 rounded-xl border border-sky-300/30 bg-[#061e34] p-1.5 shadow-xl">
+        <div ref={lista} role="menu" aria-label="Criar no board" style={{ left: esquerda }} className="absolute left-0 top-full z-[100] mt-2 flex w-[min(88vw,290px)] flex-col gap-0.5 rounded-xl border border-sky-900/20 dark:border-sky-300/30 bg-slate-50 dark:bg-[#061e34] p-1.5 shadow-xl">
           {OPCOES_CRIAR.map((o) => (
             <button key={o.tipo} type="button" role="menuitem" onClick={() => { setAberto(false); onCriar(o.tipo); }}
-              className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+              className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-sky-900/5 dark:hover:bg-sky-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300">
               <span className="mt-0.5 shrink-0" style={{ color: COR[o.tipo] }}>{ICONE_CRIAR[o.tipo]}</span>
-              <span className="min-w-0"><span className="block font-semibold text-sky-50">{o.nome}</span><span className="block text-[12px] leading-snug text-sky-200/80">{o.linha}</span></span>
+              <span className="min-w-0"><span className="block font-semibold text-slate-900 dark:text-sky-50">{o.nome}</span><span className="block text-[12px] leading-snug text-slate-700 dark:text-sky-200/80">{o.linha}</span></span>
             </button>
           ))}
         </div>
@@ -655,8 +655,8 @@ function MenuCriar({ onCriar }: { onCriar: (tipo: TipoCard) => void }) {
 const Botao = forwardRef<HTMLButtonElement, { children: React.ReactNode; principal?: boolean; onClick?: () => void; titulo?: string; desabilitado?: boolean; expandido?: boolean }>(function Botao({ children, principal, onClick, titulo, desabilitado, expandido }, ref) {
   return (
     <button ref={ref} type="button" title={titulo} disabled={desabilitado} onClick={onClick} data-principal={principal ? "" : undefined} aria-expanded={expandido}
-      className={`rounded-md border px-2.5 py-1 text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 ${principal ? "font-semibold hover:brightness-110" : "hover:bg-white/10"}`}
-      style={principal ? { background: "#ffd36b", borderColor: "#ffd36b", color: AZUL } : { borderColor: "rgba(127,224,255,.35)", color: "rgba(232,246,255,.85)" }}>
+      className={`rounded-md border px-2.5 py-1 text-[12px] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-40 ${principal ? "font-semibold hover:brightness-110" : "hover:bg-slate-900/5 dark:hover:bg-white/10"}`}
+      style={principal ? { background: "#ffd36b", borderColor: "#ffd36b", color: SOBRE_AMBAR } : { borderColor: ZB.botaoBorda, color: ZB.botaoTexto }}>
       {children}
     </button>
   );
@@ -670,9 +670,9 @@ function Editor({ c, onSalvar }: { c: CardEstudo; onSalvar: (c: CardEstudo, titu
   useEffect(() => { titulo.current?.focus({ preventScroll: true }); }, []);
   return (
     <div onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) fim(); }}>
-      <input ref={titulo} value={t} onChange={(e) => setT(e.target.value)} placeholder="título" maxLength={200} className="mb-1 w-full rounded-sm border bg-sky-950/40 px-1.5 py-1 font-mono text-[13px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
-      <textarea value={b} onChange={(e) => setB(e.target.value)} placeholder="o que você sabe / quer descobrir…" rows={4} maxLength={6000} className="w-full resize-y rounded-sm border bg-sky-950/40 px-1.5 py-1 text-[12.5px] text-sky-50 outline-none" style={{ borderColor: "rgba(127,224,255,.3)" }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
-      <button type="button" onClick={fim} className="mt-2 rounded-md border border-cyan-300/50 px-2 py-1 text-xs text-cyan-100 hover:bg-cyan-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">Concluir edição</button>
+      <input ref={titulo} value={t} onChange={(e) => setT(e.target.value)} placeholder="título" maxLength={200} className="mb-1 w-full rounded-sm border bg-sky-100 dark:bg-sky-950/40 px-1.5 py-1 font-mono text-[13px] text-slate-900 dark:text-sky-50 outline-none" style={{ borderColor: ZB.campoBorda }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
+      <textarea value={b} onChange={(e) => setB(e.target.value)} placeholder="o que você sabe / quer descobrir…" rows={4} maxLength={6000} className="w-full resize-y rounded-sm border bg-sky-100 dark:bg-sky-950/40 px-1.5 py-1 text-[12.5px] text-slate-900 dark:text-sky-50 outline-none" style={{ borderColor: ZB.campoBorda }} onKeyDown={(e) => { if (e.key === "Escape") fim(); }} />
+      <button type="button" onClick={fim} className="mt-2 rounded-md border border-cyan-600/50 dark:border-cyan-300/50 px-2 py-1 text-xs text-cyan-900 dark:text-cyan-100 hover:bg-cyan-600/10 dark:hover:bg-cyan-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:focus-visible:outline-cyan-300">Concluir edição</button>
     </div>
   );
 }

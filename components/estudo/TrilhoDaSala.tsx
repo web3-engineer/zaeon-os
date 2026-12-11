@@ -27,7 +27,7 @@ export function TrilhoDaSala({ chat, auraAberta, onAura, criar, onCompartilhar }
   return (
     <nav aria-label="Barra da sala" className="hidden w-12 shrink-0 flex-col items-center gap-3 border-l py-3 md:flex" style={{ borderColor: C.linha, background: C.fundo }}>
       <button type="button" onClick={onAura} aria-pressed={auraAberta} aria-label={auraAberta ? "Fechar a conversa da Aura" : "Abrir a conversa da Aura"} title="Conversa da Aura"
-        className="z-foco grid h-8 w-8 place-items-center rounded-full border" style={{ borderColor: auraAberta ? C.ambar : C.fio, color: auraAberta ? C.ambar : C.traco }}>
+        className="z-foco grid h-8 w-8 place-items-center rounded-full border" style={{ borderColor: auraAberta ? C.ambar : C.fio, color: auraAberta ? C.ambarTexto : C.traco }}>
         <Sparkles className="h-4 w-4" aria-hidden />
       </button>
       {criar && <MenuCriar {...criar} />}
@@ -64,7 +64,7 @@ export function MenuCriar({ onCriar, onPedir }: { onCriar(m: ModeloArtefato): vo
   return (
     <div className="relative">
       <button ref={botao} type="button" onClick={() => setAberto((v) => !v)} aria-haspopup="menu" aria-expanded={aberto} aria-label="Criar na lição" title="Criar na lição"
-        className="z-foco grid h-8 w-8 place-items-center rounded-full border" style={{ borderColor: aberto ? C.ambar : C.fio, color: aberto ? C.ambar : C.tinta }}>
+        className="z-foco grid h-8 w-8 place-items-center rounded-full border" style={{ borderColor: aberto ? C.ambar : C.fio, color: aberto ? C.ambarTexto : C.tinta }}>
         {aberto ? <X className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
       </button>
       {aberto && (
@@ -75,7 +75,7 @@ export function MenuCriar({ onCriar, onPedir }: { onCriar(m: ModeloArtefato): vo
               const Ic = ICONE[m.tipo];
               return (
                 <button key={m.id} type="button" role="menuitem" onClick={() => { setAberto(false); onCriar(m); }}
-                  className="z-foco flex w-full items-center gap-2.5 rounded-[3px] px-2 py-1.5 text-left hover:bg-white/5">
+                  className="z-foco flex w-full items-center gap-2.5 rounded-[3px] px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/5">
                   <Ic className="h-4 w-4 shrink-0" aria-hidden style={{ color: C.traco }} />
                   <span className="min-w-0">
                     <span className="block text-[13px]" style={{ color: C.tinta }}>{m.rotulo}</span>
@@ -90,7 +90,7 @@ export function MenuCriar({ onCriar, onPedir }: { onCriar(m: ModeloArtefato): vo
             <div className="mt-1 flex gap-1.5">
               <input id="criar-outra" value={outra} onChange={(e) => setOutra(e.target.value)} placeholder="Ex.: um mapa mental, flashcards…" maxLength={400}
                 className="min-w-0 flex-1 rounded-[3px] border bg-transparent px-2 py-1 text-[12.5px] outline-none" style={{ borderColor: C.linha, color: C.tinta }} />
-              <button type="submit" disabled={!pedido} className="z-foco rounded-[3px] px-2 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}>Pedir</button>
+              <button type="submit" disabled={!pedido} className="z-foco rounded-[3px] px-2 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}>Pedir</button>
             </div>
           </form>
         </div>

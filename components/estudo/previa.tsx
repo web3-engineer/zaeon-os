@@ -133,7 +133,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
   return (
     <>
       <p className="border-b px-4 pb-3 pt-1 text-[12px] leading-snug" style={{ color: C.suave, borderColor: C.linha }}>
-        Salvando em <span style={{ color: C.ambar }}>{caminhoLicao.map((n) => n.titulo).join(" › ")}</span>
+        Salvando em <span style={{ color: C.ambarTexto }}>{caminhoLicao.map((n) => n.titulo).join(" › ")}</span>
       </p>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
         {msgs.map((m, i) => (
@@ -144,7 +144,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
                 const a = arquivos.find((x) => x.id === m.arquivo); if (!a) return null; const Ic = ICONE[a.tipo];
                 return (
                   <button type="button" onClick={() => abrir(a.id)} className="z-foco mt-2 flex w-full items-center gap-2 rounded-[3px] border px-2 py-1.5 text-left text-[12.5px]" style={{ borderColor: C.fio }}>
-                    <Ic className="h-3.5 w-3.5" style={{ color: C.ambar }} /><span style={{ fontFamily: MONO }}>{a.nome}</span>
+                    <Ic className="h-3.5 w-3.5" style={{ color: C.ambarTexto }} /><span style={{ fontFamily: MONO }}>{a.nome}</span>
                     <span className="ml-auto" style={{ color: C.apagado }}>{caminhoDo(arvore, a.noId).at(-1)?.titulo}</span>
                   </button>
                 );
@@ -163,7 +163,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
             placeholder={exemploDaConversa(caminhoLicao.at(-1)?.titulo)}
             className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
           />
-          <button type="submit" disabled={!texto.trim() || pensando} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}><Send className="h-4 w-4" /></button>
+          <button type="submit" disabled={!texto.trim() || pensando} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}><Send className="h-4 w-4" /></button>
         </div>
       </form>
     </>

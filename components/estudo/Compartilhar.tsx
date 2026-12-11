@@ -39,7 +39,7 @@ function EscolhaDePapel({ nome, valor, onEscolher }: { nome: string; valor: stri
           <button
             key={papel} type="button" aria-pressed={marcado} onClick={() => onEscolher(papel)}
             className="z-foco rounded-[3px] px-2.5 py-0.5 text-[12.5px]"
-            style={marcado ? { background: "#1d5a86", color: C.tinta, fontWeight: 600, boxShadow: `inset 0 0 0 1px ${C.traco}` } : { color: C.suave }}
+            style={marcado ? { background: C.realce, color: C.tinta, fontWeight: 600, boxShadow: `inset 0 0 0 1px ${C.traco}` } : { color: C.suave }}
           >
             {PAPEL[papel]}
           </button>
@@ -167,7 +167,7 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
                     : (
                         <button
                           type="button" onClick={() => void convidar(p)} disabled={e === "enviando"} aria-label={`Convidar ${nome}`}
-                          className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.fundo }}
+                          className="z-foco rounded-[3px] px-2.5 py-1 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}
                         >
                           {e === "falhou" ? "Tentar de novo" : "Convidar"}
                         </button>
@@ -202,7 +202,7 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
         {saindo && (
           <div role="status" className="mt-3 flex items-center gap-3 rounded-[4px] border px-3 py-2 text-[13px]" style={{ borderColor: C.ambar, background: C.folha }}>
             <span className="min-w-0 flex-1 truncate">{saindo.nome || "A pessoa"} saiu do estudo</span>
-            <button type="button" onClick={desfazerSaida} className="z-foco shrink-0 rounded-[3px] px-2 py-1 font-semibold" style={{ color: C.ambar }}>Desfazer</button>
+            <button type="button" onClick={desfazerSaida} className="z-foco shrink-0 rounded-[3px] px-2 py-1 font-semibold" style={{ color: C.ambarTexto }}>Desfazer</button>
           </div>
         )}
       </div>

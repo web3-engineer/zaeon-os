@@ -113,7 +113,7 @@ export function BotoesTamanho({ painel, tamanho, onTamanho }: { painel: Painel; 
       {botoes.map(({ t, rotulo, Icone }) => (
         <button key={t} type="button" aria-label={rotulo} title={rotulo} aria-pressed={tamanho === t} onClick={() => onTamanho(t)}
           className="z-foco grid h-6 w-6 place-items-center rounded-[3px]"
-          style={{ color: tamanho === t ? C.ambar : C.apagado, background: tamanho === t ? "rgba(255,211,107,.08)" : undefined }}>
+          style={{ color: tamanho === t ? C.ambarTexto : C.apagado, background: tamanho === t ? "rgba(255,211,107,.08)" : undefined }}>
           <Icone className="h-3.5 w-3.5" aria-hidden />
         </button>
       ))}

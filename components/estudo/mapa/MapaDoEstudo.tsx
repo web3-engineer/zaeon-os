@@ -51,7 +51,7 @@ export default function MapaDoEstudo({ mapa, userId, nomeDoAutor, corDoAutor = c
           <Desenho mapa={mapa} corDoAutor={corDoAutor} selecionado={sel} onNo={(id) => setSel((s) => (s === id ? null : id))} />
         </div>
         {no && (
-          <aside aria-label="Ficha do nó" className="absolute inset-x-0 bottom-0 z-20 max-h-[55%] overflow-auto rounded-b-[12px] border-t p-4 text-[13px] sm:static sm:z-auto sm:max-h-none sm:w-60 sm:shrink-0 sm:rounded-none sm:border-l sm:border-t-0 sm:pt-[74px]" style={{ borderColor: C.linha, background: "rgba(10,37,64,.94)" }}>
+          <aside aria-label="Ficha do nó" className="absolute inset-x-0 bottom-0 z-20 max-h-[55%] overflow-auto rounded-b-[12px] border-t p-4 text-[13px] sm:static sm:z-auto sm:max-h-none sm:w-60 sm:shrink-0 sm:rounded-none sm:border-l sm:border-t-0 sm:pt-[74px]" style={{ borderColor: C.linha, background: C.folha }}>
             <div className="flex items-start justify-between gap-2">
               <span className="text-[10px] uppercase tracking-[.16em]" style={{ color: C.apagado }}>{TIPO[no.tipo] ?? no.tipo}</span>
               <button type="button" aria-label="Fechar a ficha" onClick={() => setSel(null)} className="z-foco -mr-1 -mt-1 rounded-[3px] p-1" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>

@@ -62,12 +62,12 @@ export default function SeletorBoards({ board, compartilhados, presentes, onAbri
   const item = (o: Opcao, i: number) => (
     <div key={o.id ?? "meu"} id={`${idLista}-${i}`} role="option" aria-selected={o.id === board.id}
       onPointerDown={(e) => e.preventDefault()} onClick={() => escolher(o)} onPointerEnter={() => setAtivo(i)}
-      className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 ${i === ativo ? "bg-sky-300/[.12]" : ""}`}>
+      className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 ${i === ativo ? "bg-sky-600/10 dark:bg-sky-300/[.12]" : ""}`}>
       <div className="min-w-0 flex-1">
         <p className="truncate">{o.titulo}</p>
-        {o.dono && <p className="truncate text-[12px] text-sky-200/75">de {o.dono}</p>}
+        {o.dono && <p className="truncate text-[12px] text-slate-600 dark:text-sky-200/75">de {o.dono}</p>}
       </div>
-      {o.id === board.id && <span aria-hidden="true" className="text-cyan-300">✓</span>}
+      {o.id === board.id && <span aria-hidden="true" className="text-cyan-700 dark:text-cyan-300">✓</span>}
     </div>
   );
   const meus = opcoes.filter((o) => o.grupo === "meu"), outros = opcoes.filter((o) => o.grupo === "outros");
@@ -76,17 +76,17 @@ export default function SeletorBoards({ board, compartilhados, presentes, onAbri
     <div ref={raiz} className="relative">
       <button ref={botao} type="button" aria-haspopup="listbox" aria-expanded={aberto} aria-controls={idLista} aria-label={`Board aberto: ${rotulo}`} title={rotulo}
         onClick={() => (aberto ? setAberto(false) : abrirLista())} onKeyDown={teclaBotao}
-        className="flex max-w-[170px] items-center gap-1.5 rounded-lg border border-sky-300/25 bg-[#082a45] px-2.5 py-2 text-sky-50 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 sm:max-w-[240px]">
+        className="flex max-w-[170px] items-center gap-1.5 rounded-lg border border-sky-900/20 dark:border-sky-300/25 bg-sky-50 dark:bg-[#082a45] px-2.5 py-2 text-slate-900 dark:text-sky-50 outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 dark:focus-visible:ring-cyan-300 sm:max-w-[240px]">
         <span className="truncate">{rotulo}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0" />
       </button>
       {aberto && (
         <div ref={lista} id={idLista} role="listbox" tabIndex={-1} aria-label="Boards" aria-activedescendant={`${idLista}-${ativo}`} onKeyDown={teclaLista}
-          className="absolute left-0 top-full z-[100] mt-2 w-[min(88vw,300px)] rounded-xl border border-sky-300/30 bg-[#061e34] p-2 text-[13px] text-sky-50 shadow-xl outline-none">
-          <p className="px-2.5 py-1 text-[12px] uppercase tracking-[0.08em] text-sky-200/75">Meu board</p>
+          className="absolute left-0 top-full z-[100] mt-2 w-[min(88vw,300px)] rounded-xl border border-sky-900/20 dark:border-sky-300/30 bg-slate-50 dark:bg-[#061e34] p-2 text-[13px] text-slate-900 dark:text-sky-50 shadow-xl outline-none">
+          <p className="px-2.5 py-1 text-[12px] uppercase tracking-[0.08em] text-slate-600 dark:text-sky-200/75">Meu board</p>
           {meus.map((o) => item(o, opcoes.indexOf(o)))}
           {outros.length > 0 && <>
-            <div className="mx-1 my-1.5 h-px bg-sky-300/20" />
-            <p className="px-2.5 py-1 text-[12px] uppercase tracking-[0.08em] text-sky-200/75">Compartilhados comigo</p>
+            <div className="mx-1 my-1.5 h-px bg-sky-600/15 dark:bg-sky-300/20" />
+            <p className="px-2.5 py-1 text-[12px] uppercase tracking-[0.08em] text-slate-600 dark:text-sky-200/75">Compartilhados comigo</p>
             {outros.map((o) => item(o, opcoes.indexOf(o)))}
           </>}
         </div>

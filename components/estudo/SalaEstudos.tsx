@@ -188,10 +188,11 @@ export default function SalaEstudos() {
 
   if (!aberto) {
     return (
-      <div className="z-rolagem h-full overflow-y-auto" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
+      <div className="z-rolagem z-tema h-full overflow-y-auto" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
-        <div className="mx-auto max-w-[680px] px-5 py-8">
-          <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.01em]">Estudos</h1>
+        {/* #947 PR 2: no celular deitado (~390 px de altura) o título e as margens encolhem para as abas e um estudo caberem sem rolar */}
+        <div className="mx-auto max-w-[680px] px-5 py-8 [@media(max-height:500px)_and_(pointer:coarse)]:py-3">
+          <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.01em] [@media(max-height:500px)_and_(pointer:coarse)]:mb-2 [@media(max-height:500px)_and_(pointer:coarse)]:text-[17px]">Estudos</h1>
           <ListaEstudos
             naSidebar={false} estudos={estudos} erro={erroLista} convites={convites} abertoId={null}
             ocupado={ocupado} aviso={aviso} atualizando={atualizando}
@@ -216,7 +217,7 @@ export default function SalaEstudos() {
     <span className="flex min-w-0 items-center gap-1" style={{ fontFamily: LETRA }}>
       {doc && (
         <span className="hidden min-w-0 items-center sm:flex">
-          <button type="button" aria-pressed={vista === "doc"} onClick={() => setVista("doc")} className="z-foco max-w-[220px] truncate rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "doc" ? C.ambar : C.suave }}>
+          <button type="button" aria-pressed={vista === "doc"} onClick={() => setVista("doc")} className="z-foco max-w-[220px] truncate rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "doc" ? C.ambarTexto : C.suave }}>
             {`${ROTULO_DOC[doc.studioKind]?.nome ?? "Documento"}: ${doc.titulo}`}
           </button>
           <button type="button" aria-label="Fechar o documento" onClick={() => { setDoc(null); setVista("arquivos"); }} className="z-foco rounded-[3px] p-1" style={{ color: C.apagado }}>
@@ -225,12 +226,12 @@ export default function SalaEstudos() {
         </span>
       )}
       {/* o MAPA VIVO do estudo (2026-12-09): o estudo inteiro desenhado no estilo que a pessoa escolhe */}
-      <button type="button" aria-pressed={vista === "mapa-vivo"} onClick={() => setVista(vista === "mapa-vivo" ? "arquivos" : "mapa-vivo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "mapa-vivo" ? C.ambar : C.traco }}>
+      <button type="button" aria-pressed={vista === "mapa-vivo"} onClick={() => setVista(vista === "mapa-vivo" ? "arquivos" : "mapa-vivo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "mapa-vivo" ? C.ambarTexto : C.traco }}>
         {vista === "mapa-vivo" ? "Fechar" : "Mapa vivo"}
       </button>
       {/* fatia 3: o placar e as tarefas do projeto do grupo (só no estudo do grupo, com o gerador ligado) */}
       {grupoDe !== null && grupoDe === aberto?.id && gerador && (
-        <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambar : C.traco }}>
+        <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambarTexto : C.traco }}>
           {vista === "grupo" ? "Fechar" : "Grupo"}
         </button>
       )}
@@ -241,7 +242,7 @@ export default function SalaEstudos() {
         </button>
       )}
       {/* no celular a 1ª linha é curta (375 px): "Mapa"; no computador, "Ver mapa" */}
-      <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambar : C.traco }}>
+      <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambarTexto : C.traco }}>
         <span aria-hidden className="sm:hidden">{mapa ? "Fechar" : "Mapa"}</span>
         <span aria-hidden className="hidden sm:inline">{mapa ? "Fechar o mapa" : "Ver mapa"}</span>
       </button>
@@ -375,7 +376,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
     <div className={naSidebar ? "pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
       {convites.length > 0 && (
         <section role="region" aria-label="Convites" className="mb-3 rounded-[4px] border p-2" style={{ borderColor: "rgba(255,211,107,.35)", background: "rgba(255,211,107,.06)" }}>
-          <h2 className="px-1 pb-1 text-[12px] font-semibold" style={{ color: C.ambar }}>Convites</h2>
+          <h2 className="px-1 pb-1 text-[12px] font-semibold" style={{ color: C.ambarTexto }}>Convites</h2>
           {convites.map((c) => (
             <div key={c.id} className="px-1 py-1">
               <p className="text-[12.5px] leading-snug">
@@ -386,7 +387,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
                 <time dateTime={c.em} className="block text-[11px]" style={{ color: suave }}>{tempoRelativo(Date.parse(c.em), Date.now())}</time>
               )}
               <div className="mt-1 flex gap-1.5">
-                <button type="button" onClick={() => onResponder(c, true)} aria-label={`Aceitar e abrir o convite para ${c.titulo}`} className="z-foco rounded-[3px] px-2 py-0.5 text-[12px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Aceitar e abrir</button>
+                <button type="button" onClick={() => onResponder(c, true)} aria-label={`Aceitar e abrir o convite para ${c.titulo}`} className="z-foco rounded-[3px] px-2 py-0.5 text-[12px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>Aceitar e abrir</button>
                 <button type="button" onClick={() => onResponder(c, false)} aria-label={`Recusar o convite para ${c.titulo}`} className="z-foco rounded-[3px] border px-2 py-0.5 text-[12px]" style={{ borderColor: C.fio, color: suave }}>Recusar</button>
               </div>
             </div>
@@ -399,9 +400,11 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       {!atualizando && topo?.e.progresso && (
         <section
           role="region" aria-label={topo.tipo === "continuar" ? "Continuar de onde parou" : "Pronto para começar"}
-          className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[6px] border px-4 py-3.5" style={{ borderColor: C.traco, background: C.folha }}
+          className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[6px] border px-4 py-3.5 [@media(max-height:500px)_and_(pointer:coarse)]:mb-3 [@media(max-height:500px)_and_(pointer:coarse)]:py-2" style={{ borderColor: C.traco, background: C.folha }}
         >
-          <div className="min-w-0 flex-1">
+          {/* #947 PR 2: o texto pede ao menos 18rem; sem isso o botão ficava do lado e espremia o nome em 8 linhas no celular
+              em pé. Sem espaço, o botão desce para baixo do texto (o flex-wrap). */}
+          <div data-texto-topo="" className="min-w-0 flex-1 basis-[18rem]">
             <p className="text-[11px] tracking-[.06em]" style={{ color: C.traco, fontFamily: MONO }}>{topo.tipo === "continuar" ? "CONTINUAR DE ONDE PAROU" : "PRONTO PARA COMEÇAR"}</p>
             {/* #938: no computador, numa linha ("Anatomia · Passo 2 de 4"; se não couber, quebra — #936: nada cortado); no
                 celular (até 767 px, o mesmo limite do useIsMobile → md:) o título vai com até 2 linhas e o
@@ -414,7 +417,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
             </p>
             {topo.tipo === "continuar" && <div className="mt-2"><Barra p={topo.e.progresso} largura={220} /></div>}
           </div>
-          <button type="button" onClick={() => onAbrir(topo.e.id)} className="z-foco z-alvo shrink-0 rounded-[3px] px-4 py-2 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>
+          <button type="button" onClick={() => onAbrir(topo.e.id)} className="z-foco z-alvo shrink-0 rounded-[3px] px-4 py-2 text-[13.5px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>
             {topo.tipo === "continuar" ? "Continuar →" : "Começar agora →"}
           </button>
         </section>
@@ -422,8 +425,8 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
 
       {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto.
           #930: "Estudo em grupo" na mesma linha, discreto. #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo") */}
-      <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5"}`}>
-        <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.fundo }}>
+      <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5 [@media(max-height:500px)_and_(pointer:coarse)]:mb-2"}`}>
+        <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.sobre }}>
           <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
         </button>
         {!naSidebar && <EstudoEmGrupo />}
@@ -500,7 +503,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
                 // #934: o estudo aberto também clica — de outra tela (Aura, Escritório), ele leva de volta à Sala
                 key={e.id} type="button" onClick={sel ? onEntrar : () => onAbrir(e.id)} aria-current={sel ? "true" : undefined}
                 className="z-foco flex w-full flex-col gap-1 rounded-[10px] px-2 py-1.5 text-left text-[13px]"
-                style={{ color: sel ? C.ambar : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
+                style={{ color: sel ? C.ambarTexto : tinta, background: sel ? "rgba(255,211,107,.08)" : undefined }}
               >
                 <span className="w-full truncate">{e.titulo}</span>
                 {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="truncate text-[12px]" style={{ color: suave }}>de {e.donoNome}</span>}

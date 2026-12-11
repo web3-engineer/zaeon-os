@@ -488,13 +488,13 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-[5px] pl-2 pr-2 text-left"
           style={{ background: sel ? "rgba(255,211,107,.12)" : chegou ? "rgba(255,211,107,.08)" : undefined, outline: chegou ? `1px dashed ${C.ambar}` : undefined, color: sel ? C.tinta : C.suave }}
         >
-          <Ic className="h-3.5 w-3.5 shrink-0" style={{ color: sel ? C.ambar : C.traco }} />
+          <Ic className="h-3.5 w-3.5 shrink-0" style={{ color: sel ? C.ambarTexto : C.traco }} />
           <span className="truncate text-[12.5px]">{nomeDeExibicao(a.nome)}</span>
-          {chegou ? <span className="ml-auto shrink-0 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>{a.autorNome ?? "outra pessoa"} · agora</span>
+          {chegou ? <span className="ml-auto shrink-0 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambarTexto }}>{a.autorNome ?? "outra pessoa"} · agora</span>
             : deOutro ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>{a.autorNome}</span>
             : a.origem === "voce" ? <span className="ml-auto shrink-0 text-[12px]" style={{ color: C.apagado }}>você</span> : null}
         </button>
-        {recem === a.id && <span className="z-carimbo pointer-events-none absolute right-1 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambar }}>salvo</span>}
+        {recem === a.id && <span className="z-carimbo pointer-events-none absolute right-1 rounded-[2px] border px-1.5 text-[12px] font-semibold" style={{ borderColor: C.ambar, color: C.ambarTexto }}>salvo</span>}
       </div>
     );
   }
@@ -530,7 +530,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                 <button
                   type="button" aria-label={n.titulo} onClick={() => { escolherLicao(n); if (!aberto) alternar(n.id); }}
                   className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-1 pr-2 text-left"
-                  style={{ color: n.tipo === "modulo" ? C.tinta : ehLicaoAtual ? C.ambar : C.suave }}
+                  style={{ color: n.tipo === "modulo" ? C.tinta : ehLicaoAtual ? C.ambarTexto : C.suave }}
                 >
                   {n.tipo === "pasta" ? <Pasta className="h-3.5 w-3.5 shrink-0" style={{ color: C.traco }} />
                     : <span className="w-7 shrink-0 tabular-nums text-[12px]" style={{ color: n.tipo === "modulo" ? C.traco : "inherit", opacity: n.tipo === "modulo" ? 1 : 0.75 }}>{numero}</span>}
@@ -623,12 +623,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     <div className="pb-1 pl-2 pr-1" style={{ fontFamily: LETRA, color: C.tinta }}>
       {grupos.map((g) => (
         <div key={g} className="mb-2">
-          <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: "rgba(255,255,255,.4)" }}>{g}</p>
+          <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: C.apagado }}>{g}</p>
           {todos.filter((e) => e.quando === g).map((e) => {
             const aberto = e.id === estudo?.id;
             return (
               <div key={e.id}>
-                <button type="button" onClick={aberto ? undefined : () => onAbrirOutro?.(e.id)} className="z-foco w-full truncate rounded-[10px] px-2 py-1.5 text-left text-[13px]" style={{ color: aberto ? C.ambar : "rgba(255,255,255,.7)", background: aberto ? "rgba(255,211,107,.08)" : undefined }}>{e.titulo}</button>
+                <button type="button" onClick={aberto ? undefined : () => onAbrirOutro?.(e.id)} className="z-foco w-full truncate rounded-[10px] px-2 py-1.5 text-left text-[13px]" style={{ color: aberto ? C.ambarTexto : C.suave, background: aberto ? "rgba(255,211,107,.08)" : undefined }}>{e.titulo}</button>
                 {aberto && arvoreNaSidebar && <div className="mt-1 pb-2 pr-1 text-[13px]">{ramo(arvore, 0)}</div>}
               </div>
             );
@@ -692,7 +692,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   }
 
   return (
-    <div className="z-sala flex h-full flex-col" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
+    <div className="z-sala z-tema flex h-full flex-col" style={{ background: C.fundo, color: C.tinta, fontFamily: LETRA }}>
       {/* como HTML cru: em texto, o servidor escapa ">" e '"' e a hidratação reclama */}
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       {listaNaSidebar}
@@ -751,25 +751,25 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
             </button>
           )}
           {/* #930: no celular, com um passo escolhido, a conversa abre pelo "Tirar dúvida" do passo (um botão só) */}
-          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden`} style={{ borderColor: C.fio, color: chatAberto ? C.ambar : C.tinta }} aria-pressed={chatAberto}>
+          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden`} style={{ borderColor: C.fio, color: chatAberto ? C.ambarTexto : C.tinta }} aria-pressed={chatAberto}>
             <MessageSquare className="h-4 w-4" /> Conversa
           </button>
         </div>
       </header>
       {fonte.aviso && (
-        <div role="status" className="flex items-center gap-3 border-b px-4 py-2 text-[13px] md:px-6" style={{ borderColor: C.linha, background: "rgba(255,211,107,.08)", color: C.ambar }}>
+        <div role="status" className="flex items-center gap-3 border-b px-4 py-2 text-[13px] md:px-6" style={{ borderColor: C.linha, background: "rgba(255,211,107,.08)", color: C.ambarTexto }}>
           <span>{fonte.aviso}</span>
           <button type="button" onClick={fonte.limparAviso} aria-label="Fechar o aviso" className="z-foco ml-auto rounded-[3px] p-1"><X className="h-3.5 w-3.5" /></button>
         </div>
       )}
 
       {doOutro && (
-        <div role="status" className="border-b px-4 py-2 text-[13px] md:px-6" style={{ borderColor: C.linha, color: C.ambar }}>{doOutro.texto}</div>
+        <div role="status" className="border-b px-4 py-2 text-[13px] md:px-6" style={{ borderColor: C.linha, color: C.ambarTexto }}>{doOutro.texto}</div>
       )}
       {apagandoArq && (
         <div role="status" className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-4 rounded-[4px] border px-4 py-2.5 text-[13px] shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" style={{ borderColor: C.ambar, background: C.folha, color: C.tinta }}>
           <span className="min-w-0 truncate">Arquivo “{apagandoArq.nome}” apagado</span>
-          <button type="button" onClick={desfazerApagarArq} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 font-semibold" style={{ color: C.ambar }}>Desfazer</button>
+          <button type="button" onClick={desfazerApagarArq} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 font-semibold" style={{ color: C.ambarTexto }}>Desfazer</button>
         </div>
       )}
 
@@ -815,7 +815,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                 return (
                   <div key={id} className="flex shrink-0 items-center border-r" style={{ borderColor: C.linha, background: sel ? C.folha : undefined, boxShadow: sel ? `inset 0 -2px 0 ${C.ambar}` : undefined }}>
                     <button role="tab" aria-selected={sel && !centro} tabIndex={sel ? 0 : -1} type="button" onClick={() => { setAtivo(id); onSairDoCentro?.(); }} onKeyDown={(e) => teclaAba(e, id)} className="z-foco z-alvo flex items-center gap-1.5 py-2 pl-3 pr-1 text-[12.5px] [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ color: sel ? C.tinta : C.suave }}>
-                      <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambar : C.traco }} />{nomeDeExibicao(a.nome)}
+                      <Ic className="h-3.5 w-3.5" style={{ color: sel ? C.ambarTexto : C.traco }} />{nomeDeExibicao(a.nome)}
                     </button>
                     <button type="button" tabIndex={-1} aria-label={`Fechar ${a.nome}`} onClick={() => fechar(id)} className="z-foco z-icone z-toque mr-1 grid h-6 w-6 place-items-center rounded-[2px]" style={{ color: C.apagado }}><X className="h-3.5 w-3.5" /></button>
                   </div>
@@ -825,7 +825,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           )}
           {!centro && ajustes.length > 0 && (
             <section role="region" aria-label="Ajustes pedidos pelo revisor" className="border-b px-4 py-2.5 text-[13px] md:px-6" style={{ borderColor: C.linha, background: "rgba(255,211,107,.08)" }}>
-              <p className="flex items-center gap-1.5 font-semibold" style={{ color: C.ambar }}><AlertTriangle className="h-3.5 w-3.5" aria-hidden />O revisor pediu ajustes:</p>
+              <p className="flex items-center gap-1.5 font-semibold" style={{ color: C.ambarTexto }}><AlertTriangle className="h-3.5 w-3.5" aria-hidden />O revisor pediu ajustes:</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-6" style={{ color: C.tinta }}>
                 {ajustes.map((p, i) => {
                   const a = p.arquivoId ? arquivos.find((x) => x.id === p.arquivoId) : undefined;
@@ -862,7 +862,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                   <div>
                     <p className="max-w-[34ch] text-[15px] font-semibold">Crie a 1ª lição para começar</p>
                     <p className="mt-1 max-w-[34ch] text-[13.5px] leading-relaxed" style={{ color: C.suave }}>{edita ? "Cada lição é um passo do estudo. O que a conversa gerar fica guardado nela." : "Este estudo ainda não tem lições."}</p>
-                    {edita && <button type="button" onClick={() => void criarPrimeiraLicao()} className="z-foco z-alvo mt-4 rounded-[3px] px-4 py-2 text-[14px] font-semibold" style={{ background: C.ambar, color: C.fundo }}>Criar a 1ª lição</button>}
+                    {edita && <button type="button" onClick={() => void criarPrimeiraLicao()} className="z-foco z-alvo mt-4 rounded-[3px] px-4 py-2 text-[14px] font-semibold" style={{ background: C.ambar, color: C.sobre }}>Criar a 1ª lição</button>}
                   </div>
                 ) : (
                   <p className="max-w-[34ch] text-[14px] leading-relaxed" style={{ color: C.suave }}>
