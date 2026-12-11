@@ -72,6 +72,24 @@ function status(url: URL, method: "HEAD" | "GET"): Promise<number | null> {
   });
 }
 
+/**
+ * o link em três estados, pro Fiscal do estudo do grupo (que não pode recusar por falha nossa):
+ *   vivo  = respondeu < 400, ou 401/403 (existe, privado);
+ *   morto = 404/410 (não existe mesmo) — ou URL que nem pode ser chamada (rede interna, esquema errado);
+ *   erro  = não deu pra saber: sem resposta (DNS, timeout, conexão), 429, 5xx ou outro 4xx (muro anti-robô).
+ */
+export async function estadoDoLink(url: string, chamar: (u: URL, m: "HEAD" | "GET") => Promise<number | null> = status): Promise<"vivo" | "morto" | "erro"> {
+  if (!isSafePublicHttpUrl(url)) return "morto";
+  let u: URL; try { u = new URL(url); } catch { return "morto"; }
+  if (!hostAceitavel(u.hostname)) return "morto";
+  let ultimo: number | null = null;
+  for (const method of ["HEAD", "GET"] as const) {
+    ultimo = await chamar(u, method);
+    if (ultimo !== null && (ultimo < 400 || ultimo === 401 || ultimo === 403)) return "vivo";
+  }
+  return ultimo === 404 || ultimo === 410 ? "morto" : "erro";
+}
+
 export async function vivo(url: string): Promise<boolean> {
   if (!isSafePublicHttpUrl(url)) return false;
   let u: URL; try { u = new URL(url); } catch { return false; }

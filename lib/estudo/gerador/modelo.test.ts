@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ErroGerador, gerarForte } from "./modelo";
+import { ErroGerador, gerarForte, gerarForteTexto } from "./modelo";
 
 const A = { timeoutMs: 1000, userId: "u1", fase: "esqueleto" };
 
@@ -31,5 +31,19 @@ describe("gerarForte", () => {
     expect(e).toBeInstanceOf(ErroGerador);
     expect(e.motivo).toBe("modelo");
     expect(gerar).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("gerarForteTexto", () => {
+  const a = { timeoutMs: 1000, userId: "u1", fase: "licao" };
+  it("Opus vazio → hf-pro responde; pede sem json e com os tokens dados", async () => {
+    const gerar = vi.fn(async (req: any) => ({ texto: req.model === "claude-opus" ? "  " : "## lição" }));
+    expect(await gerarForteTexto("s", "u", { ...a, maxOutputTokens: 7000 }, { gerar, env: {} })).toBe("## lição");
+    expect(gerar.mock.calls.map(([r]: any[]) => r.model)).toEqual(["claude-opus", "zaeon-hf-pro"]);
+    expect((gerar.mock.calls[1] as any[])[0]).toMatchObject({ maxOutputTokens: 7000, rota: "gateway" });
+    expect((gerar.mock.calls[1] as any[])[0].json).toBeUndefined();
+  });
+  it("todos falham → ErroGerador('modelo')", async () => {
+    await expect(gerarForteTexto("s", "u", a, { gerar: async () => { throw new Error("x"); }, env: {} })).rejects.toBeInstanceOf(ErroGerador);
   });
 });

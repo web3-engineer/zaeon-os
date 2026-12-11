@@ -69,7 +69,14 @@ export type FonteEstudo = {
   feitas?: string[];
   /** #926: "Concluí este passo ✓" (feito=true) ou desmarcar */
   marcarLicao?: (licaoId: string, feito: boolean) => Promise<boolean>;
+  /** o "+" da sala: cria um artefato (bloco de notas, lista, diagrama, código…) na lição; devolve o id, ou null */
+  criarArquivo?: (n: NovoArquivoSala) => Promise<string | null>;
+  /** o editor da sala: grava o conteúdo de um arquivo de texto/diagrama/código */
+  salvarConteudo?: (arquivoId: string, conteudo: string) => Promise<boolean>;
 };
+
+/** o que o "+" manda criar (POST /api/estudo/[id]/arquivos) */
+export type NovoArquivoSala = { noId: string; nome: string; tipo: "texto" | "diagrama" | "codigo"; conteudo: string; lang?: string };
 
 const TIPOS: TipoArquivo[] = ["texto", "diagrama", "aula", "codigo", "imagem", "documento"];
 const arvoreSegura = (x: unknown): NoEstudo[] => { try { return validarArvore(x); } catch { return []; } };
@@ -285,6 +292,21 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const apagarArquivo = useCallback((id: string) =>
     mudarArquivo(id, () => null, (rota) => fetch(`${rota}?arquivoId=${encodeURIComponent(id)}`, { method: "DELETE" })), [mudarArquivo]);
 
+  const salvarConteudo = useCallback((id: string, conteudo: string) =>
+    mudarArquivo(id, (a) => ({ ...a, conteudo }), (rota) => fetch(rota, { method: "PATCH", headers: JSON_H, body: JSON.stringify({ arquivoId: id, conteudo }) })), [mudarArquivo]);
+
+  const criarArquivo = useCallback(async (n: NovoArquivoSala): Promise<string | null> => {
+    const id = atual.current;
+    try {
+      const r = await fetch(`${url(id)}/arquivos`, { method: "POST", headers: JSON_H, body: JSON.stringify(n) });
+      if (!doAtual(id) || !r.ok) return null;
+      const d = await corpo(r);
+      await ler(true); // o arquivo novo (com o nome que o servidor deu) entra na árvore
+      return doAtual(id) && typeof d?.id === "string" ? d.id : null;
+    } catch { return null; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ler]);
+
   const renomearEstudo = useCallback(async (titulo: string) => {
     const id = atual.current, e = estudoRef.current, limpo = titulo.trim();
     if (!e || !limpo || !doAtual(id)) return false;
@@ -374,7 +396,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
 
   return {
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),
-    salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar,
+    salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar, criarArquivo, salvarConteudo,
     academico, curso, revisar, publicar, retirar, feitas, marcarLicao,
   };
 }

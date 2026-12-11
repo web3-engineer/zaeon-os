@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { estudoArtefatoOn } from "./flag";
-import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, lerDadosDoMapa, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, renomearEstudo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
+import { apagarArquivo, apagarEstudo, conteudoDoArquivo, criarArquivo, criarEstudo, editarConteudo, lerDadosDoMapa, lerEstudo, ligarConversa, listarEstudos, moverArquivo, renomearArquivo, renomearEstudo, salvarArvore, type ConteudoDb, type EstudoDb, type LigarDb } from "./server";
 
 /** db falso em memória (só o que o repositório usa) */
 function fake() {
@@ -139,6 +139,18 @@ describe("mover / renomear / apagar", () => {
     expect(await renomearArquivo(db, e.id, "ed", c.id, "novo.md")).toEqual({ ok: true, nome: "novo.md" });
     expect(await apagarArquivo(db, e.id, "dono", c.id)).toEqual({ ok: true });
     expect(arqs).toHaveLength(0);
+  });
+  it("editarConteudo: o editor salva texto; Studio/Pesquisa e aula não mudam por aqui", async () => {
+    const { db, e, arqs } = await cenario();
+    const c = await criarArquivo(db, novoArq(e.id));
+    if (!c.ok) throw new Error();
+    expect(await editarConteudo(db, e.id, "ed", c.id, "minhas notas")).toEqual({ ok: true });
+    expect(arqs[0].conteudo).toBe("minhas notas");
+    arqs[0].ref = { studio: "s1" };
+    expect(await editarConteudo(db, e.id, "ed", c.id, "x")).toEqual({ ok: false, motivo: "sem_permissao" });
+    arqs[0].ref = null; arqs[0].tipo = "aula";
+    expect(await editarConteudo(db, e.id, "ed", c.id, "x")).toEqual({ ok: false, motivo: "sem_permissao" });
+    expect(arqs[0].conteudo).toBe("minhas notas");
   });
 });
 

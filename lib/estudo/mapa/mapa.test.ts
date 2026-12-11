@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cortar, estadoAgregado, folhas, ID_RAIZ, mapaComPartes, mapaDaArvore, montarArvore, profundidade } from "./mapa";
-import type { MapaEstudo } from "./tipos";
+import { cortar, estadoAgregado, folhas, ID_RAIZ, mapaComPartes, mapaComTarefas, mapaDaArvore, montarArvore, profundidade } from "./mapa";
+import type { MapaEstudo, TarefaMapa } from "./tipos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 
 const no = (id: string, pai: string | null, peso = 1) => ({ id, pai, nome: id, tipo: "x", estado: "falta" as const, peso });
@@ -108,5 +108,39 @@ describe("mapaComPartes (fatia 2)", () => {
     const curta = arvore.slice(0, 2);
     const m = mapaComPartes(mapaDaArvore({ titulo: "T", arvore: curta }, [], {}), curta, gerado);
     expect(m.nos.find((n) => n.id === "parte-0")!.pai).toBe(ID_RAIZ);
+  });
+});
+
+describe("mapaComTarefas (fatia 3)", () => {
+  const arvore: NoEstudo[] = [
+    { id: "f1", tipo: "modulo", titulo: "Fundamento", filhos: [lic("a1")] },
+    { id: "f2", tipo: "modulo", titulo: "Prova de conceito", filhos: [lic("b1")] },
+    { id: "f3", tipo: "modulo", titulo: "Produto", filhos: [lic("c1")] },
+    { id: "f4", tipo: "modulo", titulo: "Final", filhos: [lic("d1")] },
+  ];
+  const tudoFeito = ["a1", "b1", "c1", "d1"];
+  const gerado = { partes: [{ nome: "Sensores ópticos", tipo: "peca", fase: 1, filhos: [] }] };
+  const base = () => mapaComPartes(mapaDaArvore({ titulo: "Robô", arvore }, tudoFeito, {}), arvore, gerado);
+  const t = (o: Partial<TarefaMapa>): TarefaMapa => ({ indice: 0, titulo: "T", final: false, estado: "aberta", recusada: false, ...o });
+
+  it("tarefa vai pra parte de mesmo nome (sem caixa/acento); provada deixa a parte feita e a borda é de quem fez", () => {
+    const m = mapaComTarefas(base(), arvore, [t({ titulo: "Calibrar", parte: "sensores OPTICOS ", estado: "provada", donoId: "u1" })]);
+    expect(m.nos.find((n) => n.id === "tarefa-0")).toMatchObject({ pai: "parte-0", tipo: "tarefa", estado: "feito", autorId: "u1" });
+    expect(m.nos.find((n) => n.id === "parte-0")!.estado).toBe("feito");
+    expect(m.nos.find((n) => n.id === ID_RAIZ)!.estado).toBe("feito");
+  });
+  it("sem parte (ou parte que não existe) vai pra fase Final; tarefa em andamento deixa Final e raiz 'agora'", () => {
+    const m = mapaComTarefas(base(), arvore, [t({ indice: 3, titulo: "Entrega final", final: true, estado: "pega" }), t({ indice: 1, parte: "Motor", estado: "aberta" })]);
+    expect(m.nos.find((n) => n.id === "tarefa-3")!.pai).toBe("f4");
+    expect(m.nos.find((n) => n.id === "tarefa-1")!.pai).toBe("f4");
+    expect(m.nos.find((n) => n.id === "f4")!.estado).toBe("agora");
+    expect(m.nos.find((n) => n.id === ID_RAIZ)!.estado).toBe("agora");
+  });
+  it("recusada aparece como falhou e sobe até a parte; sem tarefas o mapa não muda", () => {
+    const m = mapaComTarefas(base(), arvore, [t({ parte: "Sensores ópticos", estado: "pega", recusada: true })]);
+    expect(m.nos.find((n) => n.id === "tarefa-0")!.estado).toBe("falhou");
+    expect(m.nos.find((n) => n.id === "parte-0")!.estado).toBe("falhou");
+    const b = base();
+    expect(mapaComTarefas(b, arvore, [])).toBe(b);
   });
 });

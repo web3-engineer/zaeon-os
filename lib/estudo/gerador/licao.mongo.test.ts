@@ -7,13 +7,14 @@
  *   MONGO_TESTE_URL="mongodb://localhost:27999/zaeon_teste?directConnection=true" npx vitest run lib/estudo/gerador/licao.mongo.test.ts
  */
 import { afterAll, describe, expect, it } from "vitest";
-import { contarFalha, gerarLicao, retomarSeParada, type LicaoDb } from "./licao";
+import { contarFalha, gerarLicao, retomarSeParada, type GenTexto, type LicaoDb } from "./licao";
 import type { GenJson } from "@/lib/map/gatekeeper";
 
 const URL = process.env.MONGO_TESTE_URL;
-const texto = "Uma lição de verdade. ".repeat(15);
+const texto = ["Por que isso importa", "A ideia central", "Como funciona", "Exemplo resolvido"].map((t) => `## ${t}\n\n${"Uma lição de verdade. ".repeat(40)}`).join("\n\n");
 const quiz = Array.from({ length: 5 }, (_, i) => ({ pergunta: `P${i}?`, opcoes: ["a", "b"], certa: 0 }));
-const gen = (async () => ({ texto, quiz })) as unknown as GenJson;
+const gen = (async () => ({ quiz })) as unknown as GenJson;
+const escrever = (async () => texto) as unknown as GenTexto;
 
 describe.skipIf(!URL)("licao × Mongo real", () => {
   let prisma: any;
@@ -30,8 +31,8 @@ describe.skipIf(!URL)("licao × Mongo real", () => {
     const db = prisma as unknown as LicaoDb;
     expect(await retomarSeParada(db, id, { estado: "gerando", tocadaEm: 1 }, { agora: 10 ** 9, enfileirar: async () => "inline" })).toBe(true);
     expect(await retomarSeParada(db, id, { estado: "gerando", tocadaEm: 1 }, { agora: 10 ** 9, enfileirar: async () => "inline" })).toBe(false);
-    expect(await gerarLicao({ db, gen, avisar: async () => undefined }, id, "l1")).toBe("feita");
-    expect(await gerarLicao({ db, gen, avisar: async () => undefined }, id, "l1")).toBe("ja_tinha");
+    expect(await gerarLicao({ db, gen, escrever, avisar: async () => undefined }, id, "l1")).toBe("feita");
+    expect(await gerarLicao({ db, gen, escrever, avisar: async () => undefined }, id, "l1")).toBe("ja_tinha");
     await contarFalha(db, id, "l2", async () => undefined);
     const e = await prisma.estudo.findUnique({ where: { id } });
     expect(e.geracao).toMatchObject({ estado: "pronto", feitas: 1, falhas: 1, prontas: ["l1"], falharam: ["l2"] });

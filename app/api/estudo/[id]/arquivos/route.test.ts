@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({ userId: "u1" as string | null, s: {} as Record<str
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { user: { findMany: async () => [{ id: "p1", name: "Ana" }] } } }));
-vi.mock("@/lib/estudo/server", () => ({ prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
+vi.mock("@/lib/estudo/server", async (orig) => ({ ...(await orig<object>()), prismaDb: async () => ({}), ...Object.fromEntries(["papelNoEstudo","criarEstudo","listarEstudos","lerEstudo","salvarArvore","criarArquivo","moverArquivo","renomearArquivo","apagarArquivo","apagarEstudo","editarConteudo"].map((k) => [k, (...a: any[]) => m.s[k](...a)])) }));
 vi.mock("@/lib/estudo/convites", () => Object.fromEntries(["criarConviteEstudo","responderConviteEstudo","removerMembro","conviteDoUsuario"].map((k) => [k, (...a: any[]) => m.c[k](...a)])));
 beforeEach(() => { m.userId = "u1"; m.s = {}; m.c = {}; process.env.ESTUDO_ARTEFATO = "1"; });
 afterEach(() => { delete process.env.ESTUDO_ARTEFATO; });
@@ -63,5 +63,23 @@ describe("/api/estudo/[id]/arquivos", () => {
     expect((await DELETE(req("DELETE", undefined, "?arquivoId=a1"), ctx)).status).toBe(200);
     expect(m.s.apagarArquivo.mock.calls[0].slice(1)).toEqual(["e1", "u1", "a1"]);
     expect((await DELETE(req("DELETE"), ctx)).status).toBe(400);
+  });
+  it("POST do '+': diagrama e código (com a linguagem); tipo ou linguagem fora da lista = 400", async () => {
+    m.s.papelNoEstudo = vi.fn(async () => ({ papel: "editor" }));
+    m.s.criarArquivo = vi.fn(async () => ({ ok: true, id: "a9", novo: true }));
+    expect((await POST(req("POST", { noId: "l1", nome: "D.diagrama", tipo: "diagrama", conteudo: "x" }), ctx)).status).toBe(200);
+    expect(m.s.criarArquivo.mock.calls[0][1]).toMatchObject({ tipo: "diagrama" });
+    expect((await POST(req("POST", { noId: "l1", nome: "a.py", tipo: "codigo", lang: "python" }), ctx)).status).toBe(200);
+    expect(m.s.criarArquivo.mock.calls[1][1]).toMatchObject({ tipo: "codigo", lang: "python" });
+    expect((await POST(req("POST", { noId: "l1", nome: "a", tipo: "aula" }), ctx)).status).toBe(400);
+    expect((await POST(req("POST", { noId: "l1", nome: "a", tipo: "codigo", lang: "cobol" }), ctx)).status).toBe(400);
+  });
+  it("PATCH conteudo: salva pelo repositório; sem permissão = 403; grande demais = 400", async () => {
+    m.s.editarConteudo = vi.fn(async () => ({ ok: true }));
+    expect((await PATCH(req("PATCH", { arquivoId: "a1", conteudo: "notas" }), ctx)).status).toBe(200);
+    expect(m.s.editarConteudo).toHaveBeenCalledWith(expect.anything(), "e1", "u1", "a1", "notas");
+    m.s.editarConteudo = vi.fn(async () => ({ ok: false, motivo: "sem_permissao" }));
+    expect((await PATCH(req("PATCH", { arquivoId: "a1", conteudo: "x" }), ctx)).status).toBe(403);
+    expect((await PATCH(req("PATCH", { arquivoId: "a1", conteudo: "x".repeat(200_001) }), ctx)).status).toBe(400);
   });
 });

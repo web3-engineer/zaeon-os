@@ -13,7 +13,7 @@
  * Todo "Abrir" daqui sai com a origem "sala-estudo" (só a sala atende; o chat escondido ignora).
  */
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Pencil } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import DiagramView from "@/components/studio/DiagramView";
 import AulaView from "@/components/aula-interativa/AulaView";
@@ -22,7 +22,7 @@ import { blocoEmMarkdown } from "./blocoLegivel";
 import { MenuArquivo, type Destino } from "./MenuNo";
 import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
-import { C, hora } from "./estilo";
+import { C, MONO, hora } from "./estilo";
 import { nomeDeExibicao } from "@/lib/estudo/progressoAluno";
 
 /** linhas antigas sem ref.kind: o tipo do arquivo → o kind do Studio que abre ele (o inverso de tipoDoKind do salvar automático) */
@@ -50,18 +50,32 @@ type Comum = {
   onAbrirTcc?: (workId: string) => void;
 };
 
-export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edita, onRenomear, onApagar, destinos, onMover }: Comum & {
+/** o que a sala escreve à mão: texto (notas, lista, tabela), diagrama e código — sem ref pro Studio/Pesquisa */
+export const editavelNaSala = (a: Pick<ArquivoSala, "tipo" | "ref">) => (a.tipo === "texto" || a.tipo === "diagrama" || a.tipo === "codigo") && !a.ref?.studio && !a.ref?.research;
+
+export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edita, onRenomear, onApagar, destinos, onMover, onSalvar, editarJa }: Comum & {
   a: ArquivoSala; arvore: NoEstudo[];
   /** o menu do arquivo (renomear, mover, apagar) — a sala só passa para quem edita */
   onRenomear?: (nome: string) => void; onApagar?: () => void;
   destinos?: Destino[]; onMover?: (noId: string) => void;
+  /** grava o conteúdo editado (a sala só passa para quem edita) */
+  onSalvar?: (conteudo: string) => Promise<boolean>;
+  /** o arquivo acabou de nascer pelo "+": abre já no editor */
+  editarJa?: boolean;
 }) {
   const caminho = caminhoDo(arvore, a.noId);
+  const podeEditar = !!(edita && onSalvar && !fonte && editavelNaSala(a));
+  const [editando, setEditando] = useState(!!editarJa && podeEditar);
   return (
     <article className="mx-auto max-w-[760px] px-5 py-6 md:px-10 md:py-9">
       <p className="text-[12.5px]" style={{ color: C.suave }}>{caminho.length ? caminho.map((n) => n.titulo).join(" › ") : "Sem lugar"}</p>
       <div className="mt-1 flex items-start gap-2">
         <h2 className="min-w-0 flex-1 break-words text-[24px] font-semibold tracking-[-0.01em]" title={a.nome} style={{ fontWeight: 500 }}>{nomeDeExibicao(a.nome)}</h2>
+        {podeEditar && !editando && (
+          <button type="button" onClick={() => setEditando(true)} className="z-foco mt-1.5 flex items-center gap-1.5 rounded-[3px] border px-2 py-1 text-[12.5px]" style={{ borderColor: C.fio, color: C.tinta }}>
+            <Pencil className="h-3.5 w-3.5" aria-hidden /> Editar
+          </button>
+        )}
         {edita && onRenomear && onApagar && (
           <div className="pt-1.5"><MenuArquivo nome={a.nome} onRenomear={onRenomear} onApagar={onApagar} destinos={destinos} atual={a.noId} onMover={onMover} /></div>
         )}
@@ -69,11 +83,49 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edit
       {/* no curso comprado o arquivo é a cópia congelada: quem salvou e quando não dizem nada */}
       {!fonte && <p className="mt-1 text-[12px]" style={{ color: C.apagado }}>{autoria(a, eu)}</p>}
       <div className="mt-6 text-[15px] leading-[1.65]">
-        {(fonte || estudoId) && (a.ref?.studio || a.ref?.research)
+        {editando && onSalvar ? <Editor key={a.id} a={a} onSalvar={onSalvar} onFechar={() => setEditando(false)} />
+          : (fonte || estudoId) && (a.ref?.studio || a.ref?.research)
           ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
           : <Corpo a={a} onAbrirTcc={onAbrirTcc} />}
       </div>
     </article>
+  );
+}
+
+/** o editor da sala: markdown/mermaid/código cru num textarea; Ctrl/⌘+S salva, Esc cancela */
+function Editor({ a, onSalvar, onFechar }: { a: ArquivoSala; onSalvar: (conteudo: string) => Promise<boolean>; onFechar: () => void }) {
+  const [texto, setTexto] = useState(a.conteudo);
+  const [estado, setEstado] = useState<"" | "salvando" | "erro">("");
+  const mudou = texto !== a.conteudo;
+  const salvar = async () => {
+    if (estado === "salvando") return;
+    if (!mudou) { onFechar(); return; }
+    setEstado("salvando");
+    const ok = await onSalvar(texto);
+    if (ok) onFechar(); else setEstado("erro");
+  };
+  const dica = a.tipo === "diagrama" ? "Diagrama em mermaid (dentro do bloco ```mermaid)." : a.tipo === "codigo" ? `Código${a.lang ? ` ${a.lang}` : ""}.` : "Markdown: # título, - lista, - [ ] tarefa, **negrito**, | tabela |.";
+  return (
+    <div>
+      <label htmlFor={`editor-${a.id}`} className="text-[12.5px]" style={{ color: C.suave }}>{dica}</label>
+      <textarea
+        id={`editor-${a.id}`} autoFocus value={texto} spellCheck={a.tipo === "texto"}
+        onChange={(e) => { setTexto(e.target.value); if (estado === "erro") setEstado(""); }}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void salvar(); }
+          else if (e.key === "Escape" && !mudou) { e.preventDefault(); onFechar(); }
+        }}
+        className="mt-2 block min-h-[50vh] w-full resize-y rounded-[3px] border bg-transparent p-3 text-[14px] leading-relaxed outline-none"
+        style={{ borderColor: C.fio, color: C.tinta, fontFamily: a.tipo === "texto" ? undefined : MONO }}
+      />
+      <div className="mt-3 flex items-center gap-2">
+        <button type="button" onClick={() => void salvar()} disabled={estado === "salvando"} className="z-foco z-alvo rounded-[3px] px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60" style={{ background: C.ambar, color: C.sobre }}>
+          {estado === "salvando" ? "Salvando…" : "Salvar"}
+        </button>
+        <button type="button" onClick={onFechar} className="z-foco z-alvo rounded-[3px] px-3 py-1.5 text-[13px]" style={{ color: C.suave }}>{mudou ? "Descartar" : "Fechar"}</button>
+        <span role="status" className="text-[12.5px]" style={{ color: C.coral }}>{estado === "erro" ? "Não consegui salvar. Tente de novo." : ""}</span>
+      </div>
+    </div>
   );
 }
 
