@@ -9,7 +9,9 @@ export type AuraSource =
   // P3 · trilha com prova corrigida no servidor (lib/quest): módulo aprovado / trilha inteira
   | "quest_node" | "quest_completed"
   // P4 · estudo publicado com selo de autor verificado (lib/publicacao)
-  | "study_published";
+  | "study_published"
+  // fatia 3 do estudo do grupo: tarefa do projeto provada pelo Fiscal / projeto do grupo concluído (o selo)
+  | "estudo_entrega" | "estudo_projeto";
 
 export const AURA: Record<Exclude<AuraSource, "credential_verified" | "edu_link" | "legacy_xp" | "reversal">, number> = {
   node_learned: 5,      // nó vira "aprendido"
@@ -19,6 +21,8 @@ export const AURA: Record<Exclude<AuraSource, "credential_verified" | "edu_link"
   quest_node: 15,       // P3: módulo da trilha aprovado na prova do SERVIDOR (≈ "aplicado")
   quest_completed: 100, // P3: trilha inteira aprovada
   study_published: 50,  // P4: estudo publicado com selo (exame do Examiner aprovado)
+  estudo_entrega: 10,   // fatia 3: por ponto de peso da tarefa (o call site passa 10 × peso)
+  estudo_projeto: 30,   // fatia 3: a Entrega final provada, pra quem tinha tarefa provada
 };
 
 /**
@@ -41,7 +45,7 @@ export function auraDoNo(source: "node_learned" | "node_applied" | "node_validat
 export const daAtestado = (modo: ModoValidacaoAura): boolean => modo === "humana";
 
 /** Fontes de baixo rigor levam soft-cap diário (anti-grind de nós triviais). */
-export const SOFT_CAP_DIARIO: Partial<Record<AuraSource, number>> = { node_learned: 20 };
+export const SOFT_CAP_DIARIO: Partial<Record<AuraSource, number>> = { node_learned: 20, estudo_entrega: 10 };
 export function dentroDoCapDiario(source: AuraSource, concedidosHoje: number): boolean {
   const cap = SOFT_CAP_DIARIO[source];
   return cap === undefined || concedidosHoje < cap;
