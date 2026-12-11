@@ -85,3 +85,19 @@ export function mundo(o: { modelo?: CfgModelo; env?: Record<string, string | und
   };
   return { db, deps, fila, publicados, rodarFila, chamadas: m.chamadas, avancar: (ms: number) => { agora += ms; }, agora: () => agora };
 }
+
+/** Uma MemoryAPI de mentira: guarda as gavetas e filtra pelo escopo EXATO (tenant, ala, sala). */
+export function memoriaFake() {
+  const gavetas: import("@/lib/agent/memory").Drawer[] = [];
+  const leituras: import("@/lib/agent/memory").MemoryScope[] = [];
+  const api: import("@/lib/agent/memory").MemoryAPI = {
+    async wakeUp(scope, _hint, k = 8) {
+      leituras.push(scope);
+      return gavetas.filter((g) => g.userId === scope.userId && (!scope.wingKind || g.wing.kind === scope.wingKind) && (!scope.wingLabel || g.wing.label === scope.wingLabel) && (!scope.room || g.room === scope.room))
+        .slice(-k).map((g) => ({ ...g, score: 1 }));
+    },
+    async search() { return []; },
+    async write(ds) { gavetas.push(...ds); },
+  };
+  return { api, gavetas, leituras };
+}
