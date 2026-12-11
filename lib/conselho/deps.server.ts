@@ -87,10 +87,10 @@ async function onlineNoEstudo(estudoId: string): Promise<Set<string>> {
     const pusher = getPusher();
     if (!pusher) return new Set();
     const res = await pusher.get({ path: `/channels/${canalDoEstudo(estudoId)}/users` });
-    if (res.status !== 200) return new Set();
+    if (res.status !== 200) throw new Error(`presenca ${res.status}`);
     const body = (await res.json()) as { users?: { id: string }[] };
     return new Set((body.users ?? []).map((u) => String(u.id)));
-  } catch { return new Set(); }
+  } catch (e) { throw new Error(`presença indisponível: ${(e as Error)?.message ?? ""}`); } // quem chama trata como "não sei" (sem WhatsApp), nunca como "ninguém online"
 }
 
 let _ciclo: Promise<DepsCiclo> | null = null;

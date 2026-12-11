@@ -2343,6 +2343,7 @@ model ConselhoEstudo {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([estado]) // o tick varre os conselhos ativos
   @@map("conselho_estudos")
 }
 
@@ -2413,6 +2414,7 @@ model ConselhoContato {
 
   @@index([userId, createdAt])
   @@index([estudoId, userId, createdAt])
+  @@index([canal, createdAt]) // o tick conta os avisos "dono" dos últimos 2 dias
   @@map("conselho_contatos")
 }
 

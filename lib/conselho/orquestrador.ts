@@ -78,6 +78,15 @@ export function chamadasDeHoje(c: Pick<ConselhoRow, "chamadasHoje">, agora: numb
   return h && h.dia === diaDe(agora) && Number.isFinite(h.n) ? h.n : 0;
 }
 
+/**
+ * O contador do dia a gravar: relê o conselho NA HORA (outro processo — web inline × worker — pode ter somado enquanto este nó
+ * rodava) e soma o que este gastou. Não é atômico, mas a janela cai de minutos para milissegundos.
+ */
+export async function contadorDoDia(d: Pick<DepsOrq, "db">, estudoId: string, agora: number, gasto: number): Promise<ChamadasHoje> {
+  const fresco = await d.db.conselhoEstudo.findUnique({ where: { estudoId } }).catch(() => null);
+  return { dia: diaDe(agora), n: (fresco ? chamadasDeHoje(fresco, agora) : 0) + gasto };
+}
+
 function resumoDaArvore(e: EstudoRow): string {
   let arvore: ReturnType<typeof validarArvore> = [];
   try { arvore = validarArvore(e.arvore); } catch { /* vazia */ }
@@ -119,7 +128,7 @@ export async function montar(d: DepsOrq, estudoId: string): Promise<"sem_estudo"
         { buscar: d.buscar, gerar: async <T,>(system: string, user: string) => (await d.modelo.json({ tier: "forte", system, user, agentKey: PI, userId: estudo.ownerId, fase: "conselho-ficha" })) as T },
       );
     } catch (e) {
-      await d.db.conselhoEstudo.update({ where: { estudoId }, data: { estado: "falhou" } });
+      await d.db.conselhoEstudo.update({ where: { estudoId }, data: { estado: "falhou", chamadasHoje: await contadorDoDia(d, estudoId, d.agora(), 1) } }); // a tentativa custou: conta no dia
       throw e;
     }
     const refs = ficha.referencias.map((r) => referenciaPorId(r.refId)).filter((r): r is Referencia => !!r);
@@ -267,8 +276,12 @@ export async function rodarNo(d: DepsOrq, estudoId: string, ciclo: number, nivel
     const pauta = pautaDoNo(ref, nivel, ficha, livro, veto);
     const contexto = `${pauta.contexto.join("\n\n")}\n\n${corpoDaPauta(pauta)}`;
 
-    // opções: brainstorm no nível 3; do 4 em diante o PI propõe
-    const { opcoes, chamadas: chamadasOpcoes } = await gerarOpcoes({ nivel, membros: membros.map((m) => m.agentKey), seed: estudoId }, {
+    // opções: brainstorm no nível 3; do 4 em diante o PI propõe.
+    // O brainstorm custa 2 chamadas por membro e roda ANTES do debate: só participa quem cabe no que resta do dia
+    // (sobra 1 para o PI). Com menos de 2 participantes não há brainstorm: o nó espera o dia seguinte.
+    const cabemNoDia = Math.floor((tetoDia - hoje - 1) / 2);
+    if (nivel === 3 && membros.length >= 2 && cabemNoDia < 2) { await marcar({ estado: no.estado === "vetado" ? "vetado" : "aberto" }); return "teto_dia"; }
+    const { opcoes, chamadas: chamadasOpcoes } = await gerarOpcoes({ nivel, membros: membros.slice(0, nivel === 3 ? Math.max(cabemNoDia, 0) : membros.length).map((m) => m.agentKey), seed: estudoId }, {
       propor: (k, prompt) => d.modelo.json({ tier: "barato", system: system.get(k)!, user: `${contexto}\n\n${prompt}`, agentKey: k, userId: dono, fase: "conselho-ideia" }),
       ranquear: (k, prompt) => d.modelo.json({ tier: "barato", system: system.get(k)!, user: `${contexto}\n\n${prompt}`, agentKey: k, userId: dono, fase: "conselho-ranking" }),
       propostaDoPI: (prompt) => d.modelo.json({ tier: "forte", system: pi.system, user: `${contexto}\n\n${prompt}`, agentKey: PI, userId: dono, fase: "conselho-pi" }),
@@ -305,7 +318,7 @@ export async function rodarNo(d: DepsOrq, estudoId: string, ciclo: number, nivel
       + (estado === "humano" ? `\n\n> O conselho não chegou a um acordo (${placarEmTexto(r.apuracao.placar)}). A decisão deste nível fica com quem é dono do estudo.` : "");
     const ataArquivoId = await gravarAta(d, estudo, no, ata).catch((e) => { console.warn("[conselho] ata não gravada:", estudoId, (e as Error)?.message); return null; });
     const salvo = await marcar({ estado, registro, encerradaPor: r.encerradaPor, chamadas: gasto, ataArquivoId });
-    await d.db.conselhoEstudo.update({ where: { estudoId }, data: { nivelAtual: nivel, chamadasHoje: { dia: diaDe(agora), n: hoje + gasto } } });
+    await d.db.conselhoEstudo.update({ where: { estudoId }, data: { nivelAtual: nivel, chamadasHoje: await contadorDoDia(d, estudoId, agora, gasto) } });
     await d.memoria?.aoDecidir({ estudoId, donoId: dono, nivel, ciclo, resumo: r.reuniao.resumo, falas: r.reuniao.falas, registro: r.registro })
       .catch((e) => console.warn("[conselho] memória não gravada:", estudoId, (e as Error)?.message));
     await d.publicar(estudoId, EV_CONSELHO_NO, wireNo({ ...no, estado }, r.registro.escolhida)).catch(() => undefined);
@@ -320,7 +333,7 @@ export async function rodarNo(d: DepsOrq, estudoId: string, ciclo: number, nivel
     await fio;
     const motivo = `erro: ${((e as Error)?.message ?? "desconhecido").slice(0, 200)}`;
     await marcar({ estado: "falhou", encerradaPor: motivo, chamadas: gasto }).catch(() => undefined);
-    await d.db.conselhoEstudo.update({ where: { estudoId }, data: { chamadasHoje: { dia: diaDe(agora), n: hoje + gasto } } }).catch(() => undefined);
+    await d.db.conselhoEstudo.update({ where: { estudoId }, data: { chamadasHoje: await contadorDoDia(d, estudoId, agora, gasto) } }).catch(() => undefined);
     await d.publicar(estudoId, EV_CONSELHO_NO, wireNo({ ...no, estado: "falhou" })).catch(() => undefined);
     throw e;
   }
@@ -332,7 +345,25 @@ export function processarJob(d: DepsOrq, job: JobConselho): Promise<unknown> {
 }
 
 /** Nós que ficaram para trás (teto do dia, processo caiu, falha antiga): quem abre o painel ou o tick retoma. */
-export const RETOMAR_FALHA_MS = 10 * 60_000, RETOMAR_DEBATE_MS = 20 * 60_000;
+export const RETOMAR_FALHA_MS = 10 * 60_000, RETOMAR_DEBATE_MS = 20 * 60_000, MONTAR_POR_DIA = 5;
+
+/**
+ * Depois que o DONO decide um nó que o conselho deixou para ele: o Livro ganha a decisão, o próximo nível do lote
+ * anda e os gatilhos que ficaram esperando são reavaliados (igual a um nó decidido pelo conselho).
+ */
+export async function aposDecisaoDoDono(d: DepsOrq, estudoId: string, noId: string): Promise<void> {
+  if (!conselhoOn(d.env)) return;
+  const [no, estudo] = await Promise.all([d.db.conselhoNo.findUnique({ where: { id: noId } }), d.db.estudo.findUnique({ where: { id: estudoId } })]);
+  const r = no && registroDe(no);
+  if (!no || !estudo || no.estudoId !== estudoId || no.estado !== "decidido" || !r) return;
+  const escolhida = opcoesDe(no).find((x) => x.id === r.escolhida);
+  const porque = (r as { decididoPorHumano?: { motivo?: string } }).decididoPorHumano?.motivo ?? "";
+  const resumo = `O conselho não chegou a um acordo neste nível. Quem é dono do estudo decidiu${escolhida ? `: "${escolhida.titulo}"` : ""}. Motivo: ${porque}`.trim();
+  await d.memoria?.aoDecidir({ estudoId, donoId: estudo.ownerId, nivel: no.nivel, ciclo: no.ciclo, resumo, falas: [], registro: r })
+    .catch((e) => console.warn("[conselho] memória não gravada:", estudoId, (e as Error)?.message));
+  await retomarPendentes(d, estudoId);
+  await d.aoDecidir?.(estudoId, no).catch((e) => console.warn("[conselho] aoDecidir falhou:", estudoId, (e as Error)?.message));
+}
 export async function retomarPendentes(d: DepsOrq, estudoId: string): Promise<number> {
   if (!conselhoOn(d.env)) return 0;
   const c = await d.db.conselhoEstudo.findUnique({ where: { estudoId } });
@@ -340,6 +371,7 @@ export async function retomarPendentes(d: DepsOrq, estudoId: string): Promise<nu
   const agora = d.agora();
   if (c.estado === "montando" || c.estado === "falhou") {
     if (agora - new Date(c.updatedAt).getTime() < RETOMAR_FALHA_MS) return 0;
+    if (chamadasDeHoje(c, agora) >= MONTAR_POR_DIA) return 0; // montar que falha não é re-tentado sem fim a cada abertura do painel
     await d.enfileirar({ estudoId, tipo: "montar" });
     return 1;
   }

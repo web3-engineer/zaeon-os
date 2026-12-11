@@ -76,7 +76,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const [{ depsReais }, orq] = await Promise.all([import("@/lib/conselho/deps.server"), import("@/lib/conselho/orquestrador")]);
     const deps = await depsReais();
     if (acao === "veto") await orq.avancarArvore(deps, params.id, "veto", { nivel: r.nivel });
-    else await orq.retomarPendentes(deps, params.id);
+    else await orq.aposDecisaoDoDono(deps, params.id, alvo.noId); // Livro + próximo nível + gatilhos que esperavam
   })().catch((e) => console.warn("[conselho] não reabriu:", params.id, (e as Error)?.message));
   return NextResponse.json({ ok: true, ciclo: r.ciclo, nivel: r.nivel });
 }

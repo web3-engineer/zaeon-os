@@ -154,6 +154,8 @@ export type Retrato = {
 type Contexto = {
   estudo: Obj; conselho: ConselhoRow; arvore: NoEstudo[]; pessoas: string[]; nomes: Map<string, string>;
   padrinhos: PadrinhoRow[]; contatos: ContatoRow[]; nos: NoRow[]; tarefas: Obj[]; retratos: Retrato[];
+  /** a consulta de presença falhou: não se sabe quem está na sala — o WhatsApp não sai (A3), o recado vai pelo app */
+  semPresenca: boolean;
 };
 
 const JANELA_CONTATOS_MS = 21 * DIA;
@@ -168,6 +170,7 @@ export async function retratarEstudo(d: DepsCiclo, conselho: ConselhoRow, o: { g
   const pessoas = padrinhos.map((p) => p.userId);
   if (!pessoas.length) return null;
   const desde14 = new Date(agora - JANELA_CONTATOS_MS);
+  let semPresenca = false;
   const [gente, users, tarefas, arquivos, conversas, contatos, nos, links, online] = await Promise.all([
     d.db.estudoMembro.findMany({ where: { estudoId } }),
     d.db.user.findMany({ where: { id: { in: pessoas } }, select: { id: true, name: true, progressoEstudos: true } }),
@@ -177,7 +180,7 @@ export async function retratarEstudo(d: DepsCiclo, conselho: ConselhoRow, o: { g
     d.db.conselhoContato.findMany({ where: { estudoId, createdAt: { gte: desde14 } }, orderBy: { createdAt: "asc" } }),
     d.db.conselhoNo.findMany({ where: { estudoId }, orderBy: { nivel: "asc" } }),
     acompanharWhatsAppOn(env) ? d.db.whatsAppLink.findMany({ where: { userId: { in: pessoas } } }).catch(() => [] as Obj[]) : Promise.resolve([] as Obj[]),
-    d.online(estudoId).catch(() => new Set<string>()),
+    d.online(estudoId).catch(() => { semPresenca = true; return new Set<string>(); }),
   ]);
   // a escada não pode esquecer: quem não tem contato na janela traz o ÚLTIMO de antes (senão a pausa do degrau 4 se repetiria)
   for (const userId of pessoas) {
@@ -221,7 +224,7 @@ export async function retratarEstudo(d: DepsCiclo, conselho: ConselhoRow, o: { g
       tz: quiet.tz ?? "America/Sao_Paulo", licaoAtual: progressoNaArvore(arvore, progresso?.feitas ?? []).atual?.no.titulo ?? null, tarefa, ultimoContato: ultimo,
     });
   }
-  return { estudo, conselho, arvore, pessoas, nomes, padrinhos, contatos, nos, tarefas, retratos };
+  return { estudo, conselho, arvore, pessoas, nomes, padrinhos, contatos, nos, tarefas, retratos, semPresenca };
 }
 
 /** Os dados reais do recado: onde parou, a tarefa, o passo dela no último registro do conselho, a memória. */
@@ -297,6 +300,24 @@ async function colherRespostas(d: DepsCiclo, cx: Contexto): Promise<void> {
   }
 }
 
+/**
+ * Barato (2 leituras): o estudo foi apagado (o conselho órfão é encerrado e sai do tick) ou ninguém mexe nele nem abre a
+ * sala há 30 dias. Evita montar o retrato inteiro e a consulta de presença de cada estudo parado, a cada tick.
+ */
+async function dormindo(d: DepsCiclo, conselho: ConselhoRow, agora: number): Promise<boolean> {
+  const estudo = await d.db.estudo.findUnique({ where: { id: conselho.estudoId } }).catch(() => undefined);
+  if (estudo === undefined) return false; // leitura falhou: decide o caminho completo
+  if (!estudo) {
+    await (d.db as unknown as { conselhoEstudo: { update(a: unknown): Promise<unknown> } }).conselhoEstudo.update({ where: { estudoId: conselho.estudoId }, data: { estado: "encerrado" } }).catch(() => undefined);
+    return true;
+  }
+  const corte = agora - JANELA_ATIVIDADE_MS;
+  if ((ms(estudo.updatedAt) ?? 0) > corte || (ms(conselho.updatedAt) ?? 0) > corte) return false;
+  const padrinhos = await d.db.conselhoPadrinho.findMany({ where: { estudoId: conselho.estudoId } }).catch(() => null);
+  if (!padrinhos) return false;
+  return !padrinhos.some((p) => (ms(p.vistoEm) ?? 0) > corte || (ms(p.createdAt) ?? 0) > corte);
+}
+
 /** O tick. Barato: sem modelo (só no `seco`, que compõe o texto de UMA pessoa sem gravar nem mandar). */
 export async function rodarCiclo(d: DepsCiclo, o: { seco?: boolean; userId?: string } = {}): Promise<ResultadoCiclo> {
   const env = d.env ?? process.env, agora = d.agora();
@@ -305,6 +326,7 @@ export async function rodarCiclo(d: DepsCiclo, o: { seco?: boolean; userId?: str
   const conselhos = (await d.db.conselhoEstudo.findMany({ where: { estado: "ativo" } }));
   const enfileirados: ContatoFeito[] = []; // quem já ganhou um contato NESTE tick (o "1 por dia" soma os estudos)
   for (const conselho of conselhos) {
+    if (!o.seco && (await dormindo(d, conselho, agora))) continue;
     let cx = await retratarEstudo(d, conselho, { gravar: !o.seco }).catch((e) => { console.warn("[acompanhar] estudo pulado:", conselho.estudoId, (e as Error)?.message); return null; });
     if (!cx) continue;
     const vivo = Math.max(ms(cx.estudo.updatedAt) ?? 0, ms(conselho.updatedAt) ?? 0, ...cx.retratos.map((r) => r.estado.ultimoSinal ?? 0));
@@ -360,7 +382,7 @@ export async function fazerContato(d: DepsCiclo, job: JobContato): Promise<Resul
   const dados = await dadosDoRetrato(d, cx, r, r.degrau);
   const { texto } = await comporContato(dados, { modelo: d.modelo, persona: d.persona(agentKey), agentKey, userId: r.userId, outros: outrosDe(cx, r.userId) });
   let canal: Canal = r.canal ?? "dm";
-  if (canal === "whatsapp" && (!d.whatsapp || !acompanharWhatsAppOn(env))) canal = "dm";
+  if (canal === "whatsapp" && (!d.whatsapp || !acompanharWhatsAppOn(env) || cx.semPresenca)) canal = "dm"; // sem saber quem está na sala, WhatsApp não (A3)
   let contato: ContatoRow;
   try {
     contato = await d.db.conselhoContato.create({ data: {
@@ -376,7 +398,7 @@ export async function fazerContato(d: DepsCiclo, job: JobContato): Promise<Resul
       const w = await d.whatsapp!({ userId: r.userId, agentKey, texto, chave: job.chave, degrau: r.degrau });
       if (!w.sent) { // o WhatsApp recusou (silêncio, plano, sem vínculo…): o recado não se perde, vai in-app
         await d.dm({ userId: r.userId, agentKey, nome, avatar, texto });
-        await d.db.conselhoContato.updateMany({ where: { id: contato.id }, data: { canal: "dm" } });
+        await d.db.conselhoContato.updateMany({ where: { id: contato.id }, data: { canal: "dm", degrau: 1 } }); // não houve WhatsApp: a escada não sobe para "avisar o dono"
       }
     } else await d.dm({ userId: r.userId, agentKey, nome, avatar, texto });
   } catch (e) {

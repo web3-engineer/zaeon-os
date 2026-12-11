@@ -5,6 +5,7 @@
  * Cada frase passa pelo filtro de PII em CÓDIGO (./pii): sem nome, e-mail, telefone, link nem o título literal.
  * Não expiram. Uma vez por estudo (a marca fica no registro do último nó decidido).
  */
+import { emSerie } from "@/lib/canal/serial";
 import type { MemoryAPI } from "@/lib/agent/memory";
 import { getMemory } from "@/lib/agent/memory-provider";
 import { papelNoEstudo, type EstudoDb } from "@/lib/estudo/server";
@@ -54,10 +55,14 @@ export type DepsPadroes = {
 };
 export type ResultadoEnsinar =
   | { ok: true; gravados: number; descartados: number }
-  | { ok: false; motivo: "nao_existe" | "sem_permissao" | "nao_concluido" | "desligado" | "ja" };
+  | { ok: false; motivo: "nao_existe" | "sem_permissao" | "nao_concluido" | "desligado" | "ja" | "indisponivel" };
 
 /** "Ensinar a plataforma": só o dono, só com o estudo concluído, uma vez. */
-export async function ensinarPlataforma(d: DepsPadroes, estudoId: string, userId: string): Promise<ResultadoEnsinar> {
+export function ensinarPlataforma(d: DepsPadroes, estudoId: string, userId: string): Promise<ResultadoEnsinar> {
+  // um pedido por vez por estudo: dois cliques seguidos não gravam os padrões duas vezes
+  return emSerie(`conselho:ensinar:${estudoId}`, () => ensinar(d, estudoId, userId));
+}
+async function ensinar(d: DepsPadroes, estudoId: string, userId: string): Promise<ResultadoEnsinar> {
   const env = d.env ?? process.env;
   if (!conselhoOn(env)) return { ok: false, motivo: "nao_existe" };
   const r = await papelNoEstudo(d.db as unknown as EstudoDb, estudoId, userId);
@@ -75,10 +80,19 @@ export async function ensinarPlataforma(d: DepsPadroes, estudoId: string, userId
   if (!ultimo) return { ok: false, motivo: "nao_concluido" };
   if (decididos.some((n) => (registroDe(n) as { ensinado?: unknown } | null)?.ensinado)) return { ok: false, motivo: "ja" };
 
-  const gente = await (d.db as unknown as { estudoMembro: { findMany(a: unknown): Promise<{ userId: string }[]> } }).estudoMembro.findMany({ where: { estudoId } }).catch(() => []);
-  const ids = [...new Set([String(estudo.ownerId), ...gente.map((g) => g.userId)])];
-  const users = await (d.db as unknown as { user: { findMany(a: unknown): Promise<{ name?: string | null }[]> } }).user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }).catch(() => []);
-  const cx: ContextoPII = { nomes: users.map((u) => u.name), titulo: estudo.titulo };
+  // os nomes que o filtro precisa conhecer: quem é do estudo e quem JÁ FOI (tem linha de padrinho). Se a busca falha,
+  // o filtro ficaria cego: não ensina (nunca "passa tudo").
+  let cx: ContextoPII;
+  try {
+    const db = d.db as unknown as {
+      estudoMembro: { findMany(a: unknown): Promise<{ userId: string }[]> }; conselhoPadrinho: { findMany(a: unknown): Promise<{ userId: string }[]> };
+      user: { findMany(a: unknown): Promise<{ name?: string | null }[]> };
+    };
+    const [gente, antigos] = await Promise.all([db.estudoMembro.findMany({ where: { estudoId } }), db.conselhoPadrinho.findMany({ where: { estudoId } })]);
+    const ids = [...new Set([String(estudo.ownerId), ...gente.map((g) => g.userId), ...antigos.map((g) => g.userId)])];
+    const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+    cx = { nomes: users.map((u) => u.name), titulo: estudo.titulo };
+  } catch { return { ok: false, motivo: "indisponivel" }; }
 
   let bruto: unknown = null;
   try { bruto = await d.modelo.json({ tier: "barato", system: REGRAS_DO_PADRAO, user: materialDoEstudo(nos), agentKey: "zaeon", userId, fase: "conselho-padrao" }); } catch { bruto = null; }
@@ -88,7 +102,14 @@ export async function ensinarPlataforma(d: DepsPadroes, estudoId: string, userId
   const ref = referenciaPorId(c.refIds?.[0] ?? "") ?? referenciaDaFamilia("geral");
   const agora = d.agora(), mem = d.memory ? d.memory() : getMemory();
   // sem sourceRef e sem userId de gente: o padrão não aponta de volta para o estudo nem para quem o fez
-  await mem.write(aceitos.map((text) => ({ userId: sistema, wing: wingDaReferencia(ref.id), room: SALA_PADRAO, kind: "nota" as const, text, at: new Date(agora).toISOString(), meta: { origem: "conselho", tipo: "padrao" } })));
-  await d.db.conselhoNo.update({ where: { id: ultimo.id }, data: { registro: { ...registroDe(ultimo)!, ensinado: { por: userId, em: agora, n: aceitos.length } } } });
+  // a marca vai ANTES da gravação (um segundo pedido já encontra "ja"); se a gravação falhar, a marca sai e dá para tentar de novo
+  const antes = registroDe(ultimo)!;
+  await d.db.conselhoNo.update({ where: { id: ultimo.id }, data: { registro: { ...antes, ensinado: { por: userId, em: agora, n: aceitos.length } } } });
+  try {
+    await mem.write(aceitos.map((text) => ({ userId: sistema, wing: wingDaReferencia(ref.id), room: SALA_PADRAO, kind: "nota" as const, text, at: new Date(agora).toISOString(), meta: { origem: "conselho", tipo: "padrao" } })));
+  } catch (e) {
+    await d.db.conselhoNo.update({ where: { id: ultimo.id }, data: { registro: antes } }).catch(() => undefined);
+    throw e;
+  }
   return { ok: true, gravados: aceitos.length, descartados: descartados.length };
 }

@@ -304,7 +304,7 @@ describe("T-CIC: o tick do acompanhante", () => {
     w.db._t.links.push({ userId: LEITOR, verified: true, optIn: true, phone: "+5585999990000", quietHours: { start: 0, end: 0 } });
     const passo = async (ms: number) => { w.avancar(ms); w.jobs.length = 0; await rodarCiclo(w.ciclo, { userId: LEITOR }); for (const j of [...w.jobs]) await fazerContato(w.ciclo, j); };
     await passo(2 * DIA + HORA); await passo(2 * DIA);
-    expect(w.db._t.contatos.map((c: any) => [c.degrau, c.canal])).toEqual([[1, "dm"], [2, "dm"]]);
+    expect(w.db._t.contatos.map((c: any) => [c.degrau, c.canal])).toEqual([[1, "dm"], [1, "dm"]]); // sem WhatsApp entregue o contato é um recado pelo app: a escada não sobe para "avisar o dono"
     expect(w.dms).toHaveLength(2);
   });
   it("o job confere de novo: a pessoa voltou entre o tick e o job → 'mudou', nada é mandado", async () => {

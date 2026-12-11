@@ -22,6 +22,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (r.ok) return NextResponse.json(r);
   if (r.motivo === "desligado") return NextResponse.json({ error: "Os padrões da plataforma estão desligados." }, { status: 409 });
   if (r.motivo === "nao_concluido") return NextResponse.json({ error: "Só dá para ensinar a plataforma depois que o estudo for concluído." }, { status: 409 });
+  if (r.motivo === "indisponivel") return NextResponse.json({ error: "Não deu para conferir os nomes agora. Tente de novo em instantes." }, { status: 503 });
   if (r.motivo === "ja") return NextResponse.json({ error: "Este estudo já ensinou a plataforma." }, { status: 409 });
   return falhaEstudo(r.motivo);
 }
