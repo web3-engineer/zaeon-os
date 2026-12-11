@@ -1155,6 +1155,7 @@ model AgentProfile {
   whatsapp  String?                          // +5511999999999 (vira wa.me)
   instagram String?                          // handle, sem @
   facebook  String?                          // slug da página
+  comportamento String?                      // Conselho (C9): como o agente se comporta quando senta num conselho (≤ 800). Vazio = o padrão
   tetoTokensDia Int?                         // PR-A3: teto diário de tokens (ledger). null = sem teto. Só AGE com AGENT_TETO_ENFORCE=1 e origem "autonomo"
   updatedAt DateTime @updatedAt
 
@@ -2342,6 +2343,7 @@ model ConselhoEstudo {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([estado]) // o tick varre os conselhos ativos
   @@map("conselho_estudos")
 }
 
@@ -2412,6 +2414,7 @@ model ConselhoContato {
 
   @@index([userId, createdAt])
   @@index([estudoId, userId, createdAt])
+  @@index([canal, createdAt]) // o tick conta os avisos "dono" dos últimos 2 dias
   @@map("conselho_contatos")
 }
 

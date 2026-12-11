@@ -60,7 +60,7 @@ async function processar(job: JobConselho): Promise<unknown> {
       import("@/lib/conselho/acompanhar/ciclo"), import("@/lib/conselho/deps.server"), import("@/lib/canal/serial"),
     ]);
     const deps = await depsCicloReais();
-    return emSerie(`contato:${job.userId}`, () => fazerContato(deps, job)); // a mesma pessoa, um contato por vez (o "1 por dia" não corre)
+    return emSerie("conselho:contato", () => fazerContato(deps, job)); // um contato por vez no processo: o "1 por dia" de quem RECEBE (a pessoa ou o dono) não corre
   }
   const [{ processarJob }, { depsReais }, { emSerie }] = await Promise.all([
     import("@/lib/conselho/orquestrador"), import("@/lib/conselho/deps.server"), import("@/lib/canal/serial"),

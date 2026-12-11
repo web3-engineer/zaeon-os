@@ -69,6 +69,12 @@ export function depsReais(): Promise<DepsOrq> {
       // C6: o conselho ativo adota cada pessoa; cada nó decidido reavalia os gatilhos que ficaram esperando
       aoAtivar: async (estudoId) => { await (await import("./acompanhar/ciclo")).garantirPadrinhos(db as unknown as AcompanharDb, estudoId); },
       aoDecidir: async (estudoId) => { await (await import("./gatilhos")).reavaliarGatilhos(await depsReais(), estudoId); },
+      // C9: o comportamento que o dono da plataforma configurou por agente (AgentProfile.comportamento)
+      comportamentoDe: async (agentKeys) => {
+        const rows = (await (db as unknown as { agentProfile: { findMany(a: unknown): Promise<{ agentKey: string; comportamento?: string | null }[]> } }).agentProfile
+          .findMany({ where: { agentKey: { in: agentKeys } }, select: { agentKey: true, comportamento: true } }).catch(() => []));
+        return Object.fromEntries(rows.filter((r) => r.comportamento?.trim()).map((r) => [r.agentKey, r.comportamento!.trim()]));
+      },
     };
   })();
   return _deps;
@@ -81,10 +87,10 @@ async function onlineNoEstudo(estudoId: string): Promise<Set<string>> {
     const pusher = getPusher();
     if (!pusher) return new Set();
     const res = await pusher.get({ path: `/channels/${canalDoEstudo(estudoId)}/users` });
-    if (res.status !== 200) return new Set();
+    if (res.status !== 200) throw new Error(`presenca ${res.status}`);
     const body = (await res.json()) as { users?: { id: string }[] };
     return new Set((body.users ?? []).map((u) => String(u.id)));
-  } catch { return new Set(); }
+  } catch (e) { throw new Error(`presença indisponível: ${(e as Error)?.message ?? ""}`); } // quem chama trata como "não sei" (sem WhatsApp), nunca como "ninguém online"
 }
 
 let _ciclo: Promise<DepsCiclo> | null = null;
@@ -131,7 +137,7 @@ export async function responderNoFioReal(userId: string, texto: string, agora: D
   const { acompanharWhatsAppOn } = await import("./flag");
   if (!acompanharWhatsAppOn()) return null;
   const [{ responderNoFio }, d] = await Promise.all([import("./acompanhar/fio"), depsFioReais()]);
-  return responderNoFio({ ...d, agora: () => agora.getTime() }, { userId, texto });
+  return responderNoFio({ ...d, agora: () => agora.getTime() }, { userId, texto, canal: "whatsapp" }); // só um recado que FOI por WhatsApp abre fio no WhatsApp
 }
 /** DM com o padrinho: o bloco "Estudo que você acompanha" (só com fio aberto com ESSE agente). */
 export async function blocoDoFioNaDmReal(userId: string, agentKey: string): Promise<string> {

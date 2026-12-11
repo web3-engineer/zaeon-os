@@ -11,11 +11,12 @@
  * `conferirGatilhos` é o gancho de 1 linha da Sala (progresso e tarefa provada): reavalia tudo e pede ao
  * orquestrador os níveis alcançados. É idempotente — `niveisParaAbrir` nunca pula nem reabre.
  */
+import { gatilhosAutomaticos } from "./ciclo";
 import { validarArvore } from "@/lib/estudo/arvore";
 import { licoesEmOrdem, limparMapa } from "@/lib/estudo/progressoAluno";
 import { FASES } from "@/lib/estudo/gerador/tipos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
-import { GATILHOS_EM_ORDEM, gatilhoDoProgresso, type GatilhoArvore } from "./arvore";
+import { GATILHOS_EM_ORDEM, NO_MODULO_CONSELHO, gatilhoDoProgresso, type GatilhoArvore } from "./arvore";
 import { conselhoOn } from "./flag";
 import { avancarArvore, type DepsOrq } from "./orquestrador";
 
@@ -30,7 +31,7 @@ export function gatilhosDoIndividuo(licoes: number, feitas: number): GatilhoArvo
 
 /** As lições da fase "Prova de conceito": o módulo com esse título, ou o 2º módulo. */
 export function licoesDaFase2(arvore: NoEstudo[]): string[] {
-  const modulo = arvore.find((m) => m.titulo?.trim().toLowerCase() === FASES[1].toLowerCase()) ?? arvore.filter((m) => m.id !== "conselho-atas")[1];
+  const modulo = arvore.find((m) => m.titulo?.trim().toLowerCase() === FASES[1].toLowerCase()) ?? arvore.filter((m) => m.id !== NO_MODULO_CONSELHO)[1];
   return modulo ? licoesEmOrdem([modulo]).map((l) => l.no.id) : [];
 }
 
@@ -61,13 +62,16 @@ export async function reavaliarGatilhos(d: DepsOrq, estudoId: string): Promise<n
   const db = d.db as unknown as GatilhosDb;
   const estudo = await db.estudo.findUnique({ where: { id: estudoId } });
   if (!estudo) return [];
+  // C9: do ciclo 2 em diante os gatilhos da Sala já estão TODOS alcançados; quem anda é o dono (senão abriria ciclo sem fim)
+  const conselho = await d.db.conselhoEstudo.findUnique({ where: { estudoId } });
+  if (!conselho || !gatilhosAutomaticos(conselho.ciclo)) return [];
   let arvore: NoEstudo[] = [];
   try { arvore = validarArvore(estudo.arvore); } catch { arvore = []; }
   const [tarefas, gente] = await Promise.all([db.estudoTarefa.findMany({ where: { estudoId } }).catch(() => [] as Obj[]), db.estudoMembro.findMany({ where: { estudoId } }).catch(() => [])]);
   const pessoas = [...new Set([String(estudo.ownerId), ...gente.map((g) => g.userId)])];
   const users = await db.user.findMany({ where: { id: { in: pessoas } }, select: { id: true, progressoEstudos: true } }).catch(() => [] as Obj[]);
   const feitasDe = (userId: string) => limparMapa(users.find((u) => u.id === userId)?.progressoEstudos)[estudoId]?.feitas ?? [];
-  const ids = new Set(licoesEmOrdem(arvore).map((l) => l.no.id));
+  const ids = new Set(licoesEmOrdem(arvore.filter((m) => m.id !== NO_MODULO_CONSELHO)).map((l) => l.no.id)); // a lição "Atas" não é progresso de ninguém
   const alcancados = tarefas.length
     ? gatilhosDoGrupo({ arvore, mapa: estudo.mapa, tarefas: tarefas as never, feitasPorAlguem: pessoas.flatMap(feitasDe), concluido: !!estudo.concluidoEm })
     : gatilhosDoIndividuo(ids.size, feitasDe(String(estudo.ownerId)).filter((f) => ids.has(f)).length);

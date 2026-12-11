@@ -17,6 +17,7 @@ export function casa(row: Obj, where: Obj): boolean {
     if (v && typeof v === "object" && !(v instanceof Date)) {
       if ("in" in v) return (v.in as unknown[]).includes(atual);
       if ("not" in v) return atual !== v.not;
+      if ("isSet" in v) return (atual !== undefined) === v.isSet; // Mongo: campo ausente ≠ null
       let ok = true;
       if ("gte" in v) ok &&= atual != null && num(atual) >= num(v.gte);
       if ("gt" in v) ok &&= atual != null && num(atual) > num(v.gt);
@@ -26,7 +27,7 @@ export function casa(row: Obj, where: Obj): boolean {
       return ok;
     }
     if (v instanceof Date || atual instanceof Date) return atual instanceof Date && v instanceof Date && atual.getTime() === v.getTime();
-    return atual === v || (v === null && atual == null);
+    return atual === v; // como no Prisma/Mongo: `null` NÃO casa com campo ausente
   });
 }
 
@@ -101,6 +102,7 @@ export function conselhoDbEmMemoria(a: {
       findUnique: async ({ where }: Obj) => achar(t.conselhos, where)[0] ?? null,
       findMany: async ({ where }: Obj) => achar(t.conselhos, where ?? {}),
       create: async ({ data }: Obj) => criar("conselhoEstudo", t.conselhos, data, (r) => r.estudoId === data.estudoId),
+      count: async ({ where }: Obj) => achar(t.conselhos, where ?? {}).length,
       update: async ({ where, data }: Obj) => um("conselhoEstudo", t.conselhos, where, data),
     },
     conselhoNo: {
@@ -132,7 +134,7 @@ export function conselhoDbEmMemoria(a: {
     conselhoPadrinho: {
       findUnique: async ({ where }: Obj) => achar(t.padrinhos, where.estudoId_userId ?? where)[0] ?? null,
       findMany: async ({ where }: Obj) => achar(t.padrinhos, where ?? {}),
-      create: async ({ data }: Obj) => criar("conselhoPadrinho", t.padrinhos, { silenciado: false, vistoEm: null, ...data }, (r) => r.estudoId === data.estudoId && r.userId === data.userId),
+      create: async ({ data }: Obj) => criar("conselhoPadrinho", t.padrinhos, { silenciado: false, ...data }, (r) => r.estudoId === data.estudoId && r.userId === data.userId),
       update: async ({ where, data }: Obj) => um("conselhoPadrinho", t.padrinhos, where.estudoId_userId ?? where, data),
       updateMany: async ({ where, data }: Obj) => ({ count: mudar("conselhoPadrinho", t.padrinhos, where, data).length }),
     },
@@ -143,7 +145,7 @@ export function conselhoDbEmMemoria(a: {
       findUnique: async ({ where }: Obj) => achar(t.contatos, where)[0] ?? null,
       findFirst: async ({ where, orderBy }: Obj) => achar(t.contatos, where, orderBy)[0] ?? null,
       findMany: async ({ where, orderBy }: Obj) => achar(t.contatos, where ?? {}, orderBy),
-      create: async ({ data }: Obj) => criar("conselhoContato", t.contatos, { respondidoEm: null, fioAbertoAte: null, ...data }, (r) => r.chave === data.chave),
+      create: async ({ data }: Obj) => criar("conselhoContato", t.contatos, { ...data }, (r) => r.chave === data.chave),
       update: async ({ where, data }: Obj) => um("conselhoContato", t.contatos, where, data),
       updateMany: async ({ where, data }: Obj) => ({ count: mudar("conselhoContato", t.contatos, where, data).length }),
       count: async ({ where }: Obj) => achar(t.contatos, where).length,

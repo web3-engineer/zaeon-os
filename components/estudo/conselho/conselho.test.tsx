@@ -64,8 +64,9 @@ describe("T-VIS · o redutor (puro)", () => {
   });
   it("A6: o recado só entra para a pessoa a quem ele foi mandado", () => {
     const s = lido();
-    expect(reduzir(s, { t: "recado", p: { paraUserId: "outra-pessoa", agentKey: "nina", texto: "Segredo dela?" } }).padrinho?.ultimoRecado).toBeNull();
-    expect(reduzir(s, { t: "recado", p: { paraUserId: EU, agentKey: "nina", texto: "O que travou?" } }).padrinho?.ultimoRecado).toBe("O que travou?");
+    // o evento do canal (que todos da sala recebem) NÃO leva texto e nunca muda a tela sozinho
+    expect(reduzir(s, { t: "recado", p: { paraUserId: "outra-pessoa", agentKey: "nina", texto: "Segredo dela?" } as never }).padrinho?.ultimoRecado).toBeNull();
+    expect(reduzir(s, { t: "recado", p: { paraUserId: EU, agentKey: "nina" } })).toBe(s);
   });
   it("estado desconhecido vindo do fio não quebra (vira 'digitando')", () => {
     expect(reduzir(lido(), { t: "estado", p: { agentKey: "nina", estado: "voando" as never, frase: "" } }).agentes.nina.estado).toBe("digitando");
@@ -139,10 +140,13 @@ describe("T-VIS · o painel ligado (GET + eventos K5)", () => {
     expect(leituras()).toBe(1);
     w.emitir(EV_CONSELHO_NO, { noId: "n2", nivel: 2, ciclo: 1, estado: "decidido" });
     await waitFor(() => expect(leituras()).toBe(2));
+    // recado de OUTRA pessoa: nem relê; recado para mim: relê o MEU GET (o texto nunca passa pelo canal)
     w.emitir(EV_CONSELHO_RECADO, { paraUserId: "outra", agentKey: "nina", texto: "Recado de outra pessoa?" });
-    expect(container.querySelector("[data-recado]")).toBeNull();
-    w.emitir(EV_CONSELHO_RECADO, { paraUserId: EU, agentKey: "nina", texto: "O que travou: o conteúdo ou o tempo?" });
-    expect(container.querySelector("[data-recado]")!.textContent).toBe("O que travou: o conteúdo ou o tempo?");
+    expect(container.querySelector("[data-recado]")).toBeNull(); expect(leituras()).toBe(2);
+    f.mockImplementation(async () => new Response(JSON.stringify({ ...LEITURA, padrinho: { ...LEITURA.padrinho, ultimoRecado: "O que travou: o conteúdo ou o tempo?" } }), { status: 200 }));
+    w.emitir(EV_CONSELHO_RECADO, { paraUserId: EU, agentKey: "nina" });
+    await waitFor(() => expect(container.querySelector("[data-recado]")?.textContent).toBe("O que travou: o conteúdo ou o tempo?"));
+    expect(leituras()).toBe(3);
   });
   it("mostra o que ficou decidido, SÓ o passo da pessoa logada (nunca o dos outros) e onde está a ata", () => {
     const ver = vi.fn();
@@ -213,5 +217,32 @@ describe("a ata na Sala: origem 'conselho'", () => {
   it("o arquivo do servidor com origem 'conselho' continua 'conselho' (não vira 'chat')", () => {
     expect(arquivoDoServidor({ id: "a", noId: "conselho-atas", nome: "Ata", tipo: "texto", conteudo: "x", origem: "conselho", createdAt: "2026-12-10T10:00:00Z" }).origem).toBe("conselho");
     expect(arquivoDoServidor({ id: "a", origem: "qualquer" }).origem).toBe("chat");
+  });
+});
+
+describe("T-CIC2-3: Temporadas no painel", () => {
+  const base = (ciclo: number, nos: unknown[], papel = "dono") => ({ ...VAZIO, carregado: true, eu: "u1", papel, conselho: { estado: "ativo", ciclo, nivelAtual: 4, pi: { agentKey: "zaeon", nome: "Zaeon", avatar: null }, membros: [] }, nos }) as never;
+  const semBotao = (c: HTMLElement) => within(c).queryByRole("button", { name: /próximo nível|Abrir a Temporada/ });
+  const n = (ciclo: number, nivel: number, estado: string) => ({ ...NO(nivel, estado, estado === "decidido" ? { registro: REG } : {}), id: `c${ciclo}n${nivel}`, ciclo });
+  it("ciclo 2 aparece como 'Temporada 2'; o ciclo 1 não fala em temporada nem mostra o botão", async () => {
+    const PainelConselho = (await import("./PainelConselho")).default;
+    const um = render(<PainelConselho estado={base(1, [n(1, 1, "decidido")])} onAvancar={() => {}} />);
+    expect(um.container.textContent).toContain("Os sete níveis · ciclo 1"); expect(um.container.textContent).not.toContain("Temporada");
+    expect(semBotao(um.container)).toBeNull();
+    um.unmount();
+    const dois = render(<PainelConselho estado={base(2, [n(1, 7, "decidido"), n(2, 4, "decidido")])} onAvancar={() => {}} />);
+    expect(dois.container.textContent).toContain("Os sete níveis · Temporada 2");
+  });
+  it("o botão de avançar é só do dono, só com o ciclo parado; com o 7 decidido ele abre a próxima Temporada", async () => {
+    const PainelConselho = (await import("./PainelConselho")).default;
+    let cliques = 0;
+    const r = render(<PainelConselho estado={base(2, [n(2, 4, "decidido")])} onAvancar={() => { cliques++; }} />);
+    const b = within(r.container).getByRole("button", { name: "Chamar o conselho para o próximo nível" });
+    b.click(); expect(cliques).toBe(1);
+    r.unmount();
+    expect(semBotao(render(<PainelConselho estado={base(2, [n(2, 4, "decidido")], "editor")} onAvancar={() => {}} />).container)).toBeNull();
+    expect(semBotao(render(<PainelConselho estado={base(2, [n(2, 4, "debatendo")])} onAvancar={() => {}} />).container)).toBeNull();
+    const fim = render(<PainelConselho estado={base(2, [4, 5, 6, 7].map((k) => n(2, k, "decidido")))} onAvancar={() => {}} />);
+    expect(within(fim.container).getByRole("button", { name: "Abrir a Temporada 3" })).toBeTruthy();
   });
 });

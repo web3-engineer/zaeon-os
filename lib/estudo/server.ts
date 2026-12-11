@@ -46,6 +46,13 @@ export type EstudoDb = {
   cursoEstudo?: { updateMany(a: { where: { estudoId: string }; data: { status: "retirado" } }): Promise<unknown> };
   /** as revisões dos agentes saem junto com o estudo (o curso publicado guarda a própria cópia da prova) */
   estudoRevisao?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
+  /** o conselho do estudo (opcionais: bancos de teste antigos não têm): apagar o estudo leva as linhas dele */
+  conselhoEstudo?: { deleteMany(a: { where: { estudoId: string } }): Promise<{ count: number }> };
+  conselhoNo?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
+  conselhoFala?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
+  conselhoPadrinho?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
+  conselhoContato?: { deleteMany(a: { where: { estudoId: string } }): Promise<unknown> };
+  $runCommandRaw?(cmd: Record<string, unknown>): Promise<unknown>;
 };
 export const prismaDb = async () => (await import("@/src/lib/prisma")).prisma as unknown as EstudoDb;
 
@@ -280,8 +287,26 @@ export async function apagarEstudo(db: EstudoDb, estudoId: string, userId: strin
   await db.estudoRevisao?.deleteMany({ where: { estudoId } }); // nunca os arquivos/binários do curso
   await db.estudoMembro.deleteMany({ where: { estudoId } });
   await db.conviteEstudo.deleteMany({ where: { estudoId } });
+  await apagarConselhoDoEstudo(db, estudoId).catch((e) => console.warn("[estudo] conselho não apagado:", estudoId, (e as Error)?.message));
   await db.estudo.delete({ where: { id: estudoId } });
   return { ok: true };
+}
+
+/**
+ * O conselho vai junto com o estudo: nós, falas, padrinhos, contatos (um fio aberto não responde mais) e, só se havia
+ * conselho, as gavetas de memória que ele gravou (Livro, cadernos e o que as pessoas contaram ao padrinho). Os Padrões
+ * da plataforma ficam: não apontam para o estudo. Nunca derruba o apagar.
+ */
+export async function apagarConselhoDoEstudo(db: EstudoDb, estudoId: string): Promise<boolean> {
+  if (!/^[a-f0-9]{24}$/i.test(estudoId) || !db.conselhoEstudo) return false;
+  await db.conselhoContato?.deleteMany({ where: { estudoId } });
+  await db.conselhoPadrinho?.deleteMany({ where: { estudoId } });
+  await db.conselhoFala?.deleteMany({ where: { estudoId } });
+  await db.conselhoNo?.deleteMany({ where: { estudoId } });
+  const r = await db.conselhoEstudo.deleteMany({ where: { estudoId } });
+  if (!r?.count) return false;
+  await db.$runCommandRaw?.({ delete: "memory_drawers", deletes: [{ q: { sourceRef: estudoId, "meta.origem": "conselho" }, limit: 0 }] });
+  return true;
 }
 
 /** o db de ligarConversa: o do repositório + o update da conversa */

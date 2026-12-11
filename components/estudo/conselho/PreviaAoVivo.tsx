@@ -5,6 +5,27 @@
  */
 import { useEffect, useReducer, useState } from "react";
 import PainelConselho from "./PainelConselho";
+import EspacoDeConstrucao from "./EspacoDeConstrucao";
+import { ehBinario, materialDoArquivo, materialDoLink, linkDoConteudo, recusaDoBinario, type ItemMaterial } from "./useMaterial";
+
+/** "Seu espaço" da prévia: guarda só na memória da página (nada vai ao servidor) */
+function EspacoDaPrevia() {
+  const [itens, setItens] = useState<ItemMaterial[]>(() => [
+    { id: "a1", noId: "l1", nome: "Roteiro das entrevistas.md", tipo: "texto", criadoEm: Date.now() - 86_400_000, meu: true, link: null },
+    { id: "a2", noId: "l1", nome: "Artigo sobre caronas", tipo: "texto", criadoEm: Date.now() - 3_600_000, meu: true, link: { url: "https://exemplo.org/artigo", titulo: "Artigo sobre caronas", host: "exemplo.org" } },
+  ]);
+  const por = (nome: string, tipo: string, conteudo: string) => setItens((v) => [{ id: `p${v.length}${Date.now()}`, noId: "l1", nome, tipo, criadoEm: Date.now(), meu: true, link: linkDoConteudo(conteudo) }, ...v]);
+  return (
+    <EspacoDeConstrucao material={{
+      carregado: true, edita: true, itens, lugares: [{ id: "l1", titulo: "Ideias › Entender o problema" }, { id: "l2", titulo: "Prova de conceito › Primeira versão" }],
+      anexarArquivo: async (f) => {
+        if (ehBinario(f.name)) { const e = recusaDoBinario(f.name, f.size); if (e) return e; setItens((v) => [{ id: `b${v.length}${Date.now()}`, noId: "l1", nome: f.name, tipo: "texto", criadoEm: Date.now(), meu: true, link: null, anexo: { url: URL.createObjectURL(f), imagem: !/\.pdf$/i.test(f.name) } }, ...v]); return null; }
+        const m = materialDoArquivo(f.name, await f.text()); if (!m.ok) return m.erro; por(m.novo.nome, m.novo.tipo, m.novo.conteudo); return null; },
+      anexarLink: async (u, t) => { const m = materialDoLink(u, t); if (!m.ok) return m.erro; por(m.novo.nome, m.novo.tipo, m.novo.conteudo); return null; },
+      apagar: async (id) => { setItens((v) => v.filter((x) => x.id !== id)); return null; },
+    }} />
+  );
+}
 import { reduzir, VAZIO, type Acao, type Rosto } from "./useConselho";
 import { C } from "../estilo";
 
@@ -40,7 +61,7 @@ function roteiro(pi: Rosto, membros: Rosto[]): Acao[][] {
     { t: "voto", p: { noId: "n4", agentKey: m.agentKey, valor: i === 2 ? "ressalva" : "aprova" } },
   ]));
   passos.push([cala(membros[membros.length - 1])]);
-  passos.push([{ t: "recado", p: { paraUserId: EU, agentKey: membros[0].agentKey, texto: "Vi que você parou na Lição 2. O que travou: o conteúdo ou o tempo?" } }]);
+  passos.push([{ t: "recado-meu", texto: "Vi que você parou na Lição 2. O que travou: o conteúdo ou o tempo?" }]);
   passos.push([], []);
   return passos;
 }
@@ -67,7 +88,7 @@ export default function PreviaAoVivo({ pi, membros }: { pi: Rosto; membros: Rost
   useEffect(() => { if (volta) dispatch({ t: "leitura", d: { eu: EU, papel: "editor", conselho: { estado: "ativo", ciclo: 1, nivelAtual: 3, pi, membros }, nos: inicial().nos, padrinho: { ...membros[0], silenciado: false, ultimoRecado: null } } }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [volta]);
   return (
     <div data-previa-ao-vivo style={{ background: C.fundo, borderRadius: 18, border: `1px solid ${C.fio}`, height: 760, overflow: "hidden" }}>
-      <PainelConselho estado={estado} onFalarComPadrinho={async () => "Na prévia não há conversa: na sala, este botão abre as Mensagens com o padrinho."} onVerArquivos={() => undefined} />
+      <PainelConselho estado={estado} onFalarComPadrinho={async () => "Na prévia não há conversa: na sala, este botão abre as Mensagens com o padrinho."} onVerArquivos={() => undefined} onApagarCaderno={async () => null} espaco={<EspacoDaPrevia />} />
     </div>
   );
 }

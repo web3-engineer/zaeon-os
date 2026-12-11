@@ -49,6 +49,8 @@ export async function PATCH(req: Request, { params }: { params: { agentKey: stri
     if (v === undefined) return NextResponse.json({ error: erro }, { status: 400 });
     data[campo] = v;
   }
+  // Conselho (C9): como o agente se comporta num conselho de especialistas (texto livre do dono; vazio = o padrão)
+  if (b?.comportamento !== undefined) data.comportamento = typeof b.comportamento === "string" ? b.comportamento.trim().slice(0, 800) || null : null;
   if (typeof b?.ativo === "boolean") data.ativo = b.ativo;
   // PR-A3: teto diário de tokens — inteiro ≥ 0 ou null (sem teto). Ler ≠ agir: só AGENT_TETO_ENFORCE=1 freia.
   if (b?.tetoTokensDia !== undefined) {

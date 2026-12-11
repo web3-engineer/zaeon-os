@@ -22,7 +22,8 @@ const L = LIMITE_REVISAO;
 /** os arquivos da lição e das pastas abaixo dela, por id */
 export function arquivosDaLicao(licao: NoEstudo, arquivos: ArquivoRow[]): ArquivoRow[] {
   const ids = new Set(idsAbaixo(licao));
-  return arquivos.filter((a) => ids.has(a.noId)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // a ata do conselho (origem "conselho") mora na 1ª lição mas não é conteúdo dela: não muda o hash da revisão nem vai para o curso
+  return arquivos.filter((a) => ids.has(a.noId) && (a as { origem?: string }).origem !== "conselho").sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** JSON com chaves em ordem (estável) */
