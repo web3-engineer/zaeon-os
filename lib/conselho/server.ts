@@ -134,6 +134,9 @@ export async function vetar(
   const n = await db.conselhoNo.findUnique({ where: { id: noId } }).catch(() => null);
   if (!n || n.estudoId !== estudoId) return { ok: false, motivo: "nao_existe" };
   if (n.estado !== "decidido") return { ok: false, motivo: "conflito" };
+  // só o ciclo em curso reabre: vetar um nó de um ciclo que já fechou o deixaria "vetado" para sempre (ninguém o roda de novo)
+  const c = await db.conselhoEstudo.findUnique({ where: { estudoId } });
+  if (!c || n.ciclo !== c.ciclo) return { ok: false, motivo: "conflito" };
   const antigo = registroDe(n);
   const { vetados = [], ...limpo } = antigo ?? ({} as RegistroGuardado);
   const registro = { ...(antigo ?? {}), vetados: [...vetados, { motivo: texto, por: userId, em: agora, registro: antigo ? (limpo as Registro) : null }] };
@@ -166,9 +169,13 @@ export async function decidirComoDono(
  * ao padrinho). Os cadernos dos especialistas (salas "nivel-N", no tenant do dono) e o Livro do Estudo ficam.
  */
 export async function apagarMeuCaderno(
-  db: { memoryDrawer: { deleteMany(a: { where: Record<string, unknown> }): Promise<{ count: number }> } }, estudoId: string, userId: string,
+  db: { $runCommandRaw(cmd: Record<string, unknown>): Promise<unknown> }, estudoId: string, userId: string,
 ): Promise<number> {
   if (!/^[a-f0-9]{24}$/i.test(estudoId) || !/^[a-f0-9]{24}$/i.test(userId)) return 0;
-  const r = await db.memoryDrawer.deleteMany({ where: { userId, wingKind: "agente", wingLabel: { endsWith: `/estudo:${estudoId}` }, room: "acompanhamento" } });
-  return r.count;
+  // as gavetas são gravadas pelo driver com `userId` como TEXTO (lib/agent/memory.ts); o model do Prisma diz ObjectId e
+  // um `deleteMany` dele não acharia nada. Por isso o comando cru, aceitando as duas formas.
+  const r = (await db.$runCommandRaw({ delete: "memory_drawers", deletes: [{
+    q: { userId: { $in: [userId, { $oid: userId }] }, wingKind: "agente", room: "acompanhamento", wingLabel: { $regex: `/estudo:${estudoId}$` } }, limit: 0,
+  }] })) as { n?: number } | null;
+  return Number(r?.n) || 0;
 }

@@ -128,16 +128,19 @@ export async function garantirPadrinhos(db: AcompanharDb, estudoId: string, o: {
     if (!agentKey) continue;
     afilhados[agentKey] = (afilhados[agentKey] ?? 0) + 1;
     if (o.gravar === false) { out.push({ id: "", estudoId, userId, agentKey, silenciado: false, vistoEm: null, createdAt: new Date(0) }); continue; }
-    try { out.push(await db.conselhoPadrinho.create({ data: { estudoId, userId, agentKey } })); }
+    try { out.push(await db.conselhoPadrinho.create({ data: { estudoId, userId, agentKey, vistoEm: null } })); }
     catch (e) { if (!ehUnico(e)) throw e; }
   }
   return out;
 }
 
+/** Prisma no Mongo: `campo: null` NÃO casa com campo ausente — toda busca por "ainda não tem" passa por aqui. */
+export const semValor = (campo: string) => [{ [campo]: null }, { [campo]: { isSet: false } }];
+
 /** "Abriu a sala": grava `vistoEm` no máximo 1× por hora por pessoa por estudo. Sem padrinho ainda, não grava nada. */
 export async function marcarVisto(db: Pick<AcompanharDb, "conselhoPadrinho">, estudoId: string, userId: string, agora: number): Promise<boolean> {
   const limite = new Date(agora - VISTO_A_CADA_MS);
-  const r = await db.conselhoPadrinho.updateMany({ where: { estudoId, userId, OR: [{ vistoEm: null }, { vistoEm: { lt: limite } }] }, data: { vistoEm: new Date(agora) } });
+  const r = await db.conselhoPadrinho.updateMany({ where: { estudoId, userId, OR: [...semValor("vistoEm"), { vistoEm: { lt: limite } }] }, data: { vistoEm: new Date(agora) } });
   return r.count > 0;
 }
 
@@ -153,15 +156,18 @@ type Contexto = {
   padrinhos: PadrinhoRow[]; contatos: ContatoRow[]; nos: NoRow[]; tarefas: Obj[]; retratos: Retrato[];
 };
 
+const JANELA_CONTATOS_MS = 21 * DIA;
 /** Lê as fontes de um estudo e devolve o retrato de cada pessoa. Sem escrita quando `gravar` é false. */
 export async function retratarEstudo(d: DepsCiclo, conselho: ConselhoRow, o: { gravar: boolean }): Promise<Contexto | null> {
   const env = d.env ?? process.env, agora = d.agora(), estudoId = conselho.estudoId;
   const estudo = await d.db.estudo.findUnique({ where: { id: estudoId } });
   if (!estudo) return null;
-  const padrinhos = await garantirPadrinhos(d.db, estudoId, { gravar: o.gravar });
+  // quem SAIU do estudo continua com a linha do padrinho: só acompanha quem ainda é dono ou membro
+  const atuais = new Set([String(estudo.ownerId), ...(await d.db.estudoMembro.findMany({ where: { estudoId } })).map((g) => g.userId)]);
+  const padrinhos = (await garantirPadrinhos(d.db, estudoId, { gravar: o.gravar })).filter((p) => atuais.has(p.userId));
   const pessoas = padrinhos.map((p) => p.userId);
   if (!pessoas.length) return null;
-  const desde14 = new Date(agora - 21 * DIA);
+  const desde14 = new Date(agora - JANELA_CONTATOS_MS);
   const [gente, users, tarefas, arquivos, conversas, contatos, nos, links, online] = await Promise.all([
     d.db.estudoMembro.findMany({ where: { estudoId } }),
     d.db.user.findMany({ where: { id: { in: pessoas } }, select: { id: true, name: true, progressoEstudos: true } }),
@@ -173,6 +179,13 @@ export async function retratarEstudo(d: DepsCiclo, conselho: ConselhoRow, o: { g
     acompanharWhatsAppOn(env) ? d.db.whatsAppLink.findMany({ where: { userId: { in: pessoas } } }).catch(() => [] as Obj[]) : Promise.resolve([] as Obj[]),
     d.online(estudoId).catch(() => new Set<string>()),
   ]);
+  // a escada não pode esquecer: quem não tem contato na janela traz o ÚLTIMO de antes (senão a pausa do degrau 4 se repetiria)
+  for (const userId of pessoas) {
+    if (contatos.some((c) => c.userId === userId && c.canal !== "dono")) continue;
+    const [antigo] = (await d.db.conselhoContato.findMany({ where: { estudoId, userId, createdAt: { lt: desde14 } }, orderBy: { createdAt: "asc" } }).catch(() => [] as ContatoRow[])).filter((c) => c.canal !== "dono").slice(-1);
+    if (antigo) contatos.unshift(antigo);
+  }
+  contatos.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
   const arvore = arvoreDe(estudo);
   const nomes = new Map(users.map((u) => [String(u.id), String(u.name ?? "")]));
   const l = limiaresDe(env);
@@ -250,22 +263,20 @@ const contaNoDiaDela = (c: ContatoFeito) => c.kind !== "dono";
 async function cabe(d: DepsCiclo, cx: Contexto, r: Retrato, degrau: Degrau, extras: ContatoFeito[]): Promise<boolean> {
   const agora = d.agora();
   const feitos = [...(await feitosPara(d, r.userId, agora)), ...extras.filter((e) => e.userId === r.userId)];
-  const dela = orcamentoDe(feitos.filter(contaNoDiaDela), { userId: r.userId, estudoId: r.estudoId, agora, tz: r.tz });
   const semana = orcamentoDe(feitos, { userId: r.userId, estudoId: r.estudoId, agora, tz: r.tz }).contatosSemanaNoEstudo;
-  if (degrau !== 3) return cabeNoOrcamento({ contatosHoje: dela.contatosHoje, contatosSemanaNoEstudo: semana });
-  // degrau 3: quem recebe é o DONO — o dia que conta é o dele (o que já recebeu + os avisos "dono" de hoje nos estudos dele)
-  const dono = String(cx.estudo.ownerId);
-  const [doDono, avisos] = await Promise.all([
-    feitosPara(d, dono, agora),
+  // quem RECEBE: a pessoa, ou o dono no degrau 3. O dia de quem recebe soma o que chegou a ele + os avisos "dono" dos estudos DELE.
+  const quem = degrau === 3 ? String(cx.estudo.ownerId) : r.userId;
+  const [recebidos, avisos] = await Promise.all([
+    quem === r.userId ? Promise.resolve(feitos) : feitosPara(d, quem, agora),
     d.db.conselhoContato.findMany({ where: { canal: "dono", createdAt: { gte: new Date(agora - 2 * DIA) } } }),
   ]);
-  const estudosDoDono = new Set<string>([r.estudoId]);
-  for (const id of new Set(avisos.map((a) => a.estudoId))) if (id !== r.estudoId && String((await d.db.estudo.findUnique({ where: { id } }))?.ownerId) === dono) estudosDoDono.add(id);
-  const hojeDoDono = orcamentoDe([
-    ...doDono.filter(contaNoDiaDela), ...extras.filter((e) => e.userId === dono),
-    ...avisos.filter((a) => estudosDoDono.has(a.estudoId)).map((a) => ({ userId: dono, estudoId: a.estudoId, em: a.createdAt.getTime(), kind: "conselho:3" })),
-  ], { userId: dono, estudoId: r.estudoId, agora }).contatosHoje;
-  return cabeNoOrcamento({ contatosHoje: hojeDoDono, contatosSemanaNoEstudo: semana });
+  const estudosDele = new Set<string>(String(cx.estudo.ownerId) === quem ? [r.estudoId] : []);
+  for (const id of new Set(avisos.map((a) => a.estudoId))) if (!estudosDele.has(id) && String((await d.db.estudo.findUnique({ where: { id } }))?.ownerId) === quem) estudosDele.add(id);
+  const hoje = orcamentoDe([
+    ...recebidos.filter(contaNoDiaDela), ...(quem === r.userId ? [] : extras.filter((e) => e.userId === quem)),
+    ...avisos.filter((a) => estudosDele.has(a.estudoId)).map((a) => ({ userId: quem, estudoId: a.estudoId, em: a.createdAt.getTime(), kind: "conselho:3" })),
+  ], { userId: quem, estudoId: r.estudoId, agora, ...(quem === r.userId ? { tz: r.tz } : {}) }).contatosHoje;
+  return cabeNoOrcamento({ contatosHoje: hoje, contatosSemanaNoEstudo: semana });
 }
 
 /** A resposta pela DM: mensagem HUMANA na conversa com o padrinho depois do contato → `respondidoEm` + Caderno da pessoa. */
@@ -280,7 +291,7 @@ async function colherRespostas(d: DepsCiclo, cx: Contexto): Promise<void> {
     const msgs = await d.db.canalMensagem.findMany({ where: { canalId: canal.id, autorTipo: "humano", autorId: c.userId, createdAt: { gt: c.createdAt } }, orderBy: { createdAt: "asc" } }).catch(() => [] as Obj[]);
     if (!msgs.length) continue;
     const quando = new Date(ms(msgs[0].createdAt) ?? agora);
-    const u = await d.db.conselhoContato.updateMany({ where: { id: c.id, respondidoEm: null }, data: { respondidoEm: quando } });
+    const u = await d.db.conselhoContato.updateMany({ where: { id: c.id, OR: semValor("respondidoEm") }, data: { respondidoEm: quando } });
     c.respondidoEm = quando;
     if (u.count) await d.memoria?.anotarContato({ estudoId: c.estudoId, pessoaId: c.userId, padrinhoKey: c.agentKey, texto: msgs.map((m) => String(m.texto ?? "")).join("\n").slice(0, 2000) }).catch(() => undefined);
   }
@@ -353,13 +364,13 @@ export async function fazerContato(d: DepsCiclo, job: JobContato): Promise<Resul
   let contato: ContatoRow;
   try {
     contato = await d.db.conselhoContato.create({ data: {
-      estudoId: r.estudoId, userId: r.userId, agentKey, degrau: r.degrau, canal, chave: job.chave, texto,
+      estudoId: r.estudoId, userId: r.userId, agentKey, degrau: r.degrau, canal, chave: job.chave, texto, respondidoEm: null,
       fioAbertoAte: canal === "dono" || r.degrau === 4 ? null : new Date(agora + FIO_MS),
     } });
   } catch (e) { if (ehUnico(e)) return "ja"; throw e; }
 
   try {
-    if (canal === "board") await d.publicar(r.estudoId, EV_CONSELHO_RECADO, wireRecado(r.userId, agentKey, texto));
+    if (canal === "board") await d.publicar(r.estudoId, EV_CONSELHO_RECADO, wireRecado(r.userId, agentKey));
     else if (canal === "dono") await d.dm({ userId: String(cx.estudo.ownerId), agentKey, nome, avatar, texto });
     else if (canal === "whatsapp") {
       const w = await d.whatsapp!({ userId: r.userId, agentKey, texto, chave: job.chave, degrau: r.degrau });

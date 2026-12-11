@@ -137,7 +137,7 @@ export async function responderNoFioReal(userId: string, texto: string, agora: D
   const { acompanharWhatsAppOn } = await import("./flag");
   if (!acompanharWhatsAppOn()) return null;
   const [{ responderNoFio }, d] = await Promise.all([import("./acompanhar/fio"), depsFioReais()]);
-  return responderNoFio({ ...d, agora: () => agora.getTime() }, { userId, texto });
+  return responderNoFio({ ...d, agora: () => agora.getTime() }, { userId, texto, canal: "whatsapp" }); // só um recado que FOI por WhatsApp abre fio no WhatsApp
 }
 /** DM com o padrinho: o bloco "Estudo que você acompanha" (só com fio aberto com ESSE agente). */
 export async function blocoDoFioNaDmReal(userId: string, agentKey: string): Promise<string> {

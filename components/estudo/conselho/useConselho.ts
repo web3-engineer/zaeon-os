@@ -28,7 +28,7 @@ export const VAZIO: EstadoConselho = { carregado: false, eu: null, papel: null, 
 export type Acao =
   | { t: "leitura"; d: unknown } | { t: "estado"; p: WireEstado } | { t: "fala"; p: WireFala }
   | { t: "fala-inteira"; noId: string; quem: string; rodada: number; texto: string }
-  | { t: "voto"; p: WireVoto } | { t: "no"; p: WireNo } | { t: "recado"; p: WireRecado };
+  | { t: "voto"; p: WireVoto } | { t: "no"; p: WireNo } | { t: "recado"; p: WireRecado } | { t: "recado-meu"; texto: string };
 
 const rosto = (x: any): Rosto => ({
   agentKey: String(x?.agentKey ?? ""), nome: String(x?.nome ?? x?.agentKey ?? ""), avatar: typeof x?.avatar === "string" ? x.avatar : null,
@@ -75,9 +75,10 @@ export function reduzir(s: EstadoConselho, a: Acao): EstadoConselho {
       };
     }
     case "recado":
-      // A3/A6: o recado é de UMA pessoa; os outros navegadores da sala ignoram
-      if (!s.padrinho || !s.eu || a.p?.paraUserId !== s.eu || typeof a.p.texto !== "string") return s;
-      return { ...s, padrinho: { ...s.padrinho, ultimoRecado: a.p.texto } };
+      // A3/A6: o evento não leva o texto (o canal é de todos); quem recebe relê o próprio GET (ver o hook)
+      return s;
+    case "recado-meu": // só a prévia usa: na tela de verdade o texto vem do GET de quem recebe
+      return s.padrinho ? { ...s, padrinho: { ...s.padrinho, ultimoRecado: a.texto } } : s;
   }
 }
 
@@ -112,6 +113,8 @@ export function useConselho(estudoId: string | null, o: { ligado: boolean; assin
   const assinar = o.assinar ?? assinarPusher;
   const pedidos = useRef(new Set<string>());
   const ativo = !!estudoId && o.ligado;
+  const eu = useRef<string | null>(null);
+  eu.current = estado.eu;
 
   const recarregar = useCallback(async () => {
     if (!estudoId) return;
@@ -126,7 +129,7 @@ export function useConselho(estudoId: string | null, o: { ligado: boolean; assin
     return assinar(estudoId, (ev, x) => {
       if (ev === EV_CONSELHO_ESTADO) dispatch({ t: "estado", p: x as WireEstado });
       else if (ev === EV_CONSELHO_VOTO) dispatch({ t: "voto", p: x as WireVoto });
-      else if (ev === EV_CONSELHO_RECADO) dispatch({ t: "recado", p: x as WireRecado });
+      else if (ev === EV_CONSELHO_RECADO) { if ((x as WireRecado)?.paraUserId && (x as WireRecado).paraUserId === eu.current) void recarregar(); }
       else if (ev === EV_CONSELHO_NO) { dispatch({ t: "no", p: x as WireNo }); void recarregar(); }
       else if (ev === EV_CONSELHO_FALA) {
         const f = x as WireFala; dispatch({ t: "fala", p: f });

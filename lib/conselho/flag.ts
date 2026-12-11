@@ -24,3 +24,6 @@ export const rodadasDoConselho = (env: Env = process.env): number => inteiro(env
 export const tetoPorNo = (env: Env = process.env): number => inteiro(env.CONSELHO_TETO_CHAMADAS_NO, 30, 5, 200);
 /** L7: teto de chamadas por estudo por dia (padrão 120). */
 export const tetoPorEstudoDia = (env: Env = process.env): number => inteiro(env.CONSELHO_TETO_ESTUDO_DIA, 120, 5, 2000);
+
+/** Quantos conselhos NOVOS a mesma pessoa pode abrir por dia (cada um custa dezenas de chamadas de modelo). */
+export const CONSELHOS_POR_PESSOA_DIA = 5;

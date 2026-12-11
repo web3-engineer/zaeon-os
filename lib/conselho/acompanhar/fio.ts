@@ -5,6 +5,8 @@
  * Sem fio aberto → `null` (quem chamou segue o fluxo de sempre). O padrinho conversa e usa as ferramentas FECHADAS de
  * ./ferramentas — nunca faz a tarefa da pessoa (L1).
  */
+import { achadosDePII } from "../pii";
+import { semValor } from "./ciclo";
 import { validarArvore } from "@/lib/estudo/arvore";
 import { limparMapa, progressoNaArvore } from "@/lib/estudo/progressoAluno";
 import { extrairJson, obj, str } from "@/lib/reuniao/json";
@@ -35,9 +37,9 @@ export const RESPOSTA_MAX = 900, BLOCO_MAX = 1400;
 export const SEM_RESPOSTA = "Entendi. Me conta um pouco mais do que travou, para eu te dar um passo que caiba no seu tempo?";
 
 /** O fio aberto mais novo da pessoa (opcionalmente só com um padrinho). O aviso ao dono nunca abre fio. */
-export async function fioAberto(db: Pick<FioDb, "conselhoContato" | "conselhoPadrinho">, userId: string, agora: number, o: { agentKey?: string } = {}): Promise<ContatoRow | null> {
+export async function fioAberto(db: Pick<FioDb, "conselhoContato" | "conselhoPadrinho">, userId: string, agora: number, o: { agentKey?: string; canal?: string } = {}): Promise<ContatoRow | null> {
   const abertos = (await db.conselhoContato.findMany({ where: { userId, fioAbertoAte: { gt: new Date(agora) } }, orderBy: { createdAt: "asc" } }))
-    .filter((c) => c.canal !== "dono" && (!o.agentKey || c.agentKey === o.agentKey));
+    .filter((c) => c.canal !== "dono" && (!o.agentKey || c.agentKey === o.agentKey) && (!o.canal || c.canal === o.canal));
   for (const c of abertos.reverse()) {
     const [p] = await db.conselhoPadrinho.findMany({ where: { estudoId: c.estudoId, userId } });
     if (p && !p.silenciado) return c; // estudo silenciado: o fio não vale mais
@@ -86,15 +88,15 @@ export const REGRAS_DO_FIO = [
 export type RespostaDoFio = { texto: string; agentKey: string; estudoId: string; ferramenta: Ferramenta };
 
 /** A pessoa respondeu: com fio aberto, o PADRINHO responde. Sem fio (ou flag desligada) → null. */
-export async function responderNoFio(d: DepsFio, a: { userId: string; texto: string; agentKey?: string }): Promise<RespostaDoFio | null> {
+export async function responderNoFio(d: DepsFio, a: { userId: string; texto: string; agentKey?: string; canal?: string }): Promise<RespostaDoFio | null> {
   if (!acompanharOn(d.env ?? process.env)) return null;
   const agora = d.agora(), mensagem = String(a.texto ?? "").trim();
   if (!mensagem) return null;
-  const c = await fioAberto(d.db, a.userId, agora, { agentKey: a.agentKey });
+  const c = await fioAberto(d.db, a.userId, agora, { agentKey: a.agentKey, canal: a.canal });
   if (!c) return null;
   const alvo = { estudoId: c.estudoId, userId: a.userId, agentKey: c.agentKey, mensagem, agora };
   // respondeu: zera a escada (uma vez) e o que ela disse vai para o Caderno DELA
-  const u = await d.db.conselhoContato.updateMany({ where: { id: c.id, respondidoEm: null }, data: { respondidoEm: new Date(agora) } });
+  const u = await d.db.conselhoContato.updateMany({ where: { id: c.id, OR: semValor("respondidoEm") }, data: { respondidoEm: new Date(agora) } });
   if (u.count) await d.memoria?.anotarContato({ estudoId: c.estudoId, pessoaId: a.userId, padrinhoKey: c.agentKey, texto: mensagem }).catch(() => undefined);
   // pedidos que não dependem do modelo
   if (pedeSilencio(mensagem)) {
@@ -115,7 +117,9 @@ export async function responderNoFio(d: DepsFio, a: { userId: string; texto: str
   if (!resposta || (!v.ok && v.motivo !== "sem_pergunta" && v.motivo !== "longo")) resposta = SEM_RESPOSTA;
   // silenciar só pelas palavras DELA; o pedido de lembrete dela vale mesmo que o modelo não marque
   const pedida: Ferramenta = pedeLembrete(mensagem) ? "lembrar" : ehFerramenta(j.ferramenta) && j.ferramenta !== "silenciar" ? j.ferramenta : "explicar";
-  const r = await executarFerramenta(d, alvo, { ferramenta: pedida, passo: str(j.passo, 240), travou: str(j.travou, 300) });
+  // o que vai para o Livro (lido pelo conselho) ou volta para ela não pode citar outra pessoa do estudo (A6)
+  const limpo = (t: string) => (t && achadosDePII(t, { nomes: cx.outros }).length === 0 ? t : "");
+  const r = await executarFerramenta(d, alvo, { ferramenta: pedida, passo: limpo(str(j.passo, 240)), travou: limpo(str(j.travou, 300)) });
   const texto = [r.fixo ?? resposta, r.anexo].filter(Boolean).join("\n\n").slice(0, RESPOSTA_MAX + 300);
   return { texto, agentKey: c.agentKey, estudoId: c.estudoId, ferramenta: r.feita };
 }

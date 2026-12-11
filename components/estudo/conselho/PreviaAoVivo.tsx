@@ -40,7 +40,7 @@ function roteiro(pi: Rosto, membros: Rosto[]): Acao[][] {
     { t: "voto", p: { noId: "n4", agentKey: m.agentKey, valor: i === 2 ? "ressalva" : "aprova" } },
   ]));
   passos.push([cala(membros[membros.length - 1])]);
-  passos.push([{ t: "recado", p: { paraUserId: EU, agentKey: membros[0].agentKey, texto: "Vi que você parou na Lição 2. O que travou: o conteúdo ou o tempo?" } }]);
+  passos.push([{ t: "recado-meu", texto: "Vi que você parou na Lição 2. O que travou: o conteúdo ou o tempo?" }]);
   passos.push([], []);
   return passos;
 }

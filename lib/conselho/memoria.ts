@@ -96,7 +96,9 @@ export function memoriaDoConselho(o: { db: EstudoDb; memory?: () => MemoryAPI; a
     },
     async lerCaderno({ estudoId, donoId, agentKey }) {
       if (!(await dentro(estudoId, donoId))) return "";
-      return emTexto(await mem().wakeUp({ userId: donoId, wingKind: "agente", wingLabel: wingDoCaderno(agentKey, estudoId).label }, undefined, K_CADERNO));
+      // a ala é a mesma do Caderno da PESSOA com este padrinho (sala "acompanhamento", privada): só entram as salas dos níveis
+      const hits = await mem().wakeUp({ userId: donoId, wingKind: "agente", wingLabel: wingDoCaderno(agentKey, estudoId).label }, undefined, K_CADERNO + K_CADERNO_PESSOA);
+      return emTexto(hits.filter((h) => String(h.room ?? "").startsWith("nivel-")).slice(-K_CADERNO));
     },
     async aoDecidir(a) {
       // quem grava é o tenant do DONO de verdade — um `donoId` que não é o dono do estudo não escreve nada
@@ -108,7 +110,8 @@ export function memoriaDoConselho(o: { db: EstudoDb; memory?: () => MemoryAPI; a
       const dono = await donoDe(estudoId, pessoaId);
       if (!dono) return "";
       const [livro, caderno] = await Promise.all([
-        mem().wakeUp({ userId: dono, wingKind: "projeto", wingLabel: wingDoLivro(estudoId).label }, undefined, K_LIVRO_PADRINHO),
+        // as pendências (o que UMA pessoa pediu para levar ao conselho) são do conselho, nunca do padrinho de outra pessoa
+        mem().wakeUp({ userId: dono, wingKind: "projeto", wingLabel: wingDoLivro(estudoId).label }, undefined, K_LIVRO_PADRINHO + 4).then((hs) => hs.filter((h) => h.room !== SALA_PENDENCIAS).slice(-K_LIVRO_PADRINHO)),
         mem().wakeUp({ userId: pessoaId, wingKind: "agente", wingLabel: wingDoCaderno(padrinhoKey, estudoId).label, room: SALA_ACOMPANHAMENTO }, undefined, K_CADERNO_PESSOA),
       ]);
       return [livro.length ? `O que o conselho já decidiu:\n${emTexto(livro)}` : "", caderno.length ? `O que esta pessoa já contou a você:\n${caderno.map((c) => `- ${c.text}`).join("\n")}` : ""].filter(Boolean).join("\n\n");

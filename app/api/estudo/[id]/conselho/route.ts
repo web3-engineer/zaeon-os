@@ -47,6 +47,13 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!mesmaOrigem(req)) return semPermissao();
   const body = await req.json().catch(() => ({}));
   const db = await prismaConselho();
+  // A4: { silenciar: boolean } — a própria pessoa para (ou volta a receber) os recados DESTE estudo, sem depender do WhatsApp
+  if (typeof body?.silenciar === "boolean") {
+    const { papelNoEstudo } = await import("@/lib/estudo/server");
+    if (!(await papelNoEstudo(db as never, params.id, a.userId))) return naoExiste();
+    const r = await (db as unknown as { conselhoPadrinho: { updateMany(a: unknown): Promise<{ count: number }> } }).conselhoPadrinho.updateMany({ where: { estudoId: params.id, userId: a.userId }, data: { silenciado: body.silenciar } });
+    return NextResponse.json({ ok: true, silenciado: body.silenciar, mudou: r.count > 0 });
+  }
   // C9: { avancar: true } — o dono pede o próximo nível (do ciclo 2 em diante é o único jeito: os gatilhos da Sala já passaram)
   if (body?.avancar === true) {
     const [{ depsReais }, orq, { avancarPeloDono }, { papelNoEstudo }] = await Promise.all([import("@/lib/conselho/deps.server"), import("@/lib/conselho/orquestrador"), import("@/lib/conselho/ciclo"), import("@/lib/estudo/server")]);

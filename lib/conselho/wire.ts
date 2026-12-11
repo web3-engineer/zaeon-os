@@ -21,7 +21,7 @@ export type WireEstado = { agentKey: string; estado: EstadoAgente; noId?: string
 export type WireFala = { noId: string; nivel: number; quem: string; papel: string; rodada: number; texto: string; cortada?: true };
 export type WireVoto = { noId: string; agentKey: string; valor: ValorVoto };
 export type WireNo = { noId: string; nivel: number; ciclo: number; estado: string; escolhida?: string };
-export type WireRecado = { paraUserId: string; agentKey: string; texto: string };
+export type WireRecado = { paraUserId: string; agentKey: string };
 
 export const cortar = (texto: string, max = FALA_MAX): { texto: string; cortada: boolean } =>
   texto.length <= max ? { texto, cortada: false } : { texto: texto.slice(0, max - 1) + RETICENCIAS, cortada: true };
@@ -40,5 +40,5 @@ export const wireVoto = (noId: string, agentKey: string, valor: ValorVoto): Wire
 export const wireNo = (n: { id: string; nivel: number; ciclo: number; estado: string }, escolhida?: string | null): WireNo =>
   ({ noId: n.id, nivel: n.nivel, ciclo: n.ciclo, estado: n.estado, ...(escolhida ? { escolhida } : {}) });
 
-export const wireRecado = (paraUserId: string, agentKey: string, texto: string): WireRecado =>
-  ({ paraUserId, agentKey, texto: cortar(texto, 600).texto });
+/** A6: o canal é de TODOS da sala — o recado vai sem o texto; o navegador de quem recebe busca o dele pelo GET. */
+export const wireRecado = (paraUserId: string, agentKey: string): WireRecado => ({ paraUserId, agentKey });

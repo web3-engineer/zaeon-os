@@ -64,8 +64,9 @@ describe("T-VIS · o redutor (puro)", () => {
   });
   it("A6: o recado só entra para a pessoa a quem ele foi mandado", () => {
     const s = lido();
-    expect(reduzir(s, { t: "recado", p: { paraUserId: "outra-pessoa", agentKey: "nina", texto: "Segredo dela?" } }).padrinho?.ultimoRecado).toBeNull();
-    expect(reduzir(s, { t: "recado", p: { paraUserId: EU, agentKey: "nina", texto: "O que travou?" } }).padrinho?.ultimoRecado).toBe("O que travou?");
+    // o evento do canal (que todos da sala recebem) NÃO leva texto e nunca muda a tela sozinho
+    expect(reduzir(s, { t: "recado", p: { paraUserId: "outra-pessoa", agentKey: "nina", texto: "Segredo dela?" } as never }).padrinho?.ultimoRecado).toBeNull();
+    expect(reduzir(s, { t: "recado", p: { paraUserId: EU, agentKey: "nina" } })).toBe(s);
   });
   it("estado desconhecido vindo do fio não quebra (vira 'digitando')", () => {
     expect(reduzir(lido(), { t: "estado", p: { agentKey: "nina", estado: "voando" as never, frase: "" } }).agentes.nina.estado).toBe("digitando");
@@ -139,10 +140,13 @@ describe("T-VIS · o painel ligado (GET + eventos K5)", () => {
     expect(leituras()).toBe(1);
     w.emitir(EV_CONSELHO_NO, { noId: "n2", nivel: 2, ciclo: 1, estado: "decidido" });
     await waitFor(() => expect(leituras()).toBe(2));
+    // recado de OUTRA pessoa: nem relê; recado para mim: relê o MEU GET (o texto nunca passa pelo canal)
     w.emitir(EV_CONSELHO_RECADO, { paraUserId: "outra", agentKey: "nina", texto: "Recado de outra pessoa?" });
-    expect(container.querySelector("[data-recado]")).toBeNull();
-    w.emitir(EV_CONSELHO_RECADO, { paraUserId: EU, agentKey: "nina", texto: "O que travou: o conteúdo ou o tempo?" });
-    expect(container.querySelector("[data-recado]")!.textContent).toBe("O que travou: o conteúdo ou o tempo?");
+    expect(container.querySelector("[data-recado]")).toBeNull(); expect(leituras()).toBe(2);
+    f.mockImplementation(async () => new Response(JSON.stringify({ ...LEITURA, padrinho: { ...LEITURA.padrinho, ultimoRecado: "O que travou: o conteúdo ou o tempo?" } }), { status: 200 }));
+    w.emitir(EV_CONSELHO_RECADO, { paraUserId: EU, agentKey: "nina" });
+    await waitFor(() => expect(container.querySelector("[data-recado]")?.textContent).toBe("O que travou: o conteúdo ou o tempo?"));
+    expect(leituras()).toBe(3);
   });
   it("mostra o que ficou decidido, SÓ o passo da pessoa logada (nunca o dos outros) e onde está a ata", () => {
     const ver = vi.fn();

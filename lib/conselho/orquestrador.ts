@@ -23,7 +23,7 @@ import { ESPECIALISTAS, montarConselho } from "./especialistas";
 import { referenciaDaFamilia, referenciaPorId, type Referencia } from "./referencias";
 import { systemDoMembro, systemDoPI } from "./leis";
 import { garantirNoDoConselho, gerarOpcoes, niveisParaAbrir, pautaDoNo, primeiroNivel, ROTULO_NIVEL, nivelDe, type GatilhoArvore } from "./arvore";
-import { conselhoOn, rodadasDoConselho, tetoPorEstudoDia, tetoPorNo } from "./flag";
+import { conselhoOn, rodadasDoConselho, tetoPorEstudoDia, tetoPorNo, CONSELHOS_POR_PESSOA_DIA } from "./flag";
 import { EV_CONSELHO_ESTADO, EV_CONSELHO_FALA, EV_CONSELHO_NO, EV_CONSELHO_VOTO, wireEstado, wireFala, wireNo, wireVoto } from "./wire";
 import { ehUnico, fichaDe, membrosDe, opcoesDe, registroDe, type ChamadasHoje, type ConselhoDb, type ConselhoRow, type MembroGuardado, type NoRow, type RegistroGuardado } from "./server";
 import type { MemoriaConselho } from "./memoria";
@@ -96,12 +96,16 @@ export async function pessoasDoEstudo(db: ConselhoDb, e: EstudoRow): Promise<Pes
 }
 
 /** job "montar": a Ficha, as referências e quem senta. Idempotente: conselho já ativo só reabre o que falta. */
-export async function montar(d: DepsOrq, estudoId: string): Promise<"sem_estudo" | "desligado" | "ativo"> {
+export async function montar(d: DepsOrq, estudoId: string): Promise<"sem_estudo" | "desligado" | "ativo" | "teto_pessoa"> {
   if (!conselhoOn(d.env)) return "desligado";
   const estudo = await d.db.estudo.findUnique({ where: { id: estudoId } });
   if (!estudo) return "sem_estudo";
   let c = await d.db.conselhoEstudo.findUnique({ where: { estudoId } });
   if (!c) {
+    // teto por PESSOA: criar estudo é barato, um conselho não — o 6º estudo do dia fica sem conselho (não há nova tentativa)
+    const dele = await (d.db as unknown as { estudo: { findMany(a: unknown): Promise<{ id: string }[]> } }).estudo.findMany({ where: { ownerId: estudo.ownerId, createdAt: { gte: new Date(d.agora() - 24 * 3600_000) } }, select: { id: true } }).catch(() => []);
+    const abertos = dele.length ? await (d.db as unknown as { conselhoEstudo: { count(a: unknown): Promise<number> } }).conselhoEstudo.count({ where: { estudoId: { in: dele.map((e) => e.id) } } }).catch(() => 0) : 0;
+    if (abertos >= CONSELHOS_POR_PESSOA_DIA) return "teto_pessoa";
     try { c = await d.db.conselhoEstudo.create({ data: { estudoId, refIds: [], membros: [], ciclo: 1, nivelAtual: 0, estado: "montando" } }); }
     catch (e) { if (!ehUnico(e)) throw e; c = await d.db.conselhoEstudo.findUnique({ where: { estudoId } }); }
   }

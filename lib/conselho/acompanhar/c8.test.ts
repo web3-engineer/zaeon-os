@@ -200,9 +200,10 @@ describe("o degrau do WhatsApp (A2/A3) e a retenção", () => {
   });
   it("apagar o PRÓPRIO Caderno: só as gavetas dela, só deste estudo, só a sala do acompanhamento", async () => {
     const chamadas: any[] = [];
-    const db = { memoryDrawer: { deleteMany: async (a: any) => { chamadas.push(a); return { count: 3 }; } } };
+    const db = { $runCommandRaw: async (a: any) => { chamadas.push(a); return { n: 3, ok: 1 }; } };
     expect(await apagarMeuCaderno(db, E1, LEITOR)).toBe(3);
-    expect(chamadas).toEqual([{ where: { userId: LEITOR, wingKind: "agente", wingLabel: { endsWith: `/estudo:${E1}` }, room: "acompanhamento" } }]);
+    // pelo driver: as gavetas guardam `userId` como TEXTO (o deleteMany do Prisma filtraria por ObjectId e não acharia nada)
+    expect(chamadas).toEqual([{ delete: "memory_drawers", deletes: [{ q: { userId: { $in: [LEITOR, { $oid: LEITOR }] }, wingKind: "agente", room: "acompanhamento", wingLabel: { $regex: `/estudo:${E1}$` } }, limit: 0 }] }]);
     expect(await apagarMeuCaderno(db, "x", LEITOR)).toBe(0); expect(await apagarMeuCaderno(db, E1, "../y")).toBe(0);
     expect(chamadas).toHaveLength(1);
   });

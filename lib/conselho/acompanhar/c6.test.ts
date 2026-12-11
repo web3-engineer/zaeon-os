@@ -238,7 +238,7 @@ describe("T-CIC: o tick do acompanhante", () => {
     expect(await fazerContato(w.ciclo, w.jobs.find((j) => j.userId === LEITOR)!)).toBe("enviado");
     const recados = w.publicados.filter(([, ev]) => ev === EV_CONSELHO_RECADO);
     expect(recados).toHaveLength(1);
-    expect(recados[0][2]).toMatchObject({ paraUserId: LEITOR, texto: w.db._t.contatos[0].texto });
+    expect(recados[0][2]).toEqual({ paraUserId: LEITOR, agentKey: w.db._t.contatos[0].agentKey }); // A6: o canal é de todos — sem o texto
     expect(w.db._t.contatos[0].canal).toBe("board"); expect(zap).toBe(0); expect(w.dms).toEqual([]);
   });
   it("T-CIC-5: ?seco não grava nem manda — devolve o TEXTO; sem degrau agora, mostra o recado leve como hipotético", async () => {
