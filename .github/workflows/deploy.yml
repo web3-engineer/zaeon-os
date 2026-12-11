@@ -145,6 +145,10 @@ jobs:
           # A TRIPULAÇÃO DA NAVE (nota 5 acima do `script:`): e-mails separados por vírgula.
           # Variable e não Secret — não é credencial. Vazia = só o dono pilota, o default do código.
           NAVE_TRIPULACAO: ${{ vars.NAVE_TRIPULACAO || '' }}
+          # VIDEO DA LICAO (nota 7 acima do `script:`): a chave da YouTube Data API v3 que o gerador de
+          # estudos usa pra achar UM vídeo por lição (lib/estudo/gerador/video.ts). Secret: é credencial.
+          # Vazia = as lições saem sem vídeo, nada quebra.
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           # Workers de fundo (BullMQ). NÃO são features desligadas: sem eles o trabalho roda INLINE no
           # web, que é o que acontece hoje e funciona. Ligá-los no `web` faria o mesmo container
           # enfileirar E consumir — o desenho quer o serviço `worker` dedicado (perfil "worker" do
@@ -325,7 +329,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           command_timeout: 25m
-          envs: GOOGLE_CREDENTIALS_B64,GOOGLE_PROJECT_ID_VALUE,OCTA_CRON_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,HF_TOKEN,RESEND_API_KEY,EMAIL_FROM,HF_RESERVA,DISPAROS_HF,DISPAROS_HF_SEM_HISTORICO,LLM_PRIMARIO,HF_RESERVA_MODELOS,HF_PRIMARIO_MODELOS,HF_PRIMARIO_MODELOS_PRO,HF_IMAGEM,HF_IMAGEM_MODELOS,HF_IMAGEM_TIMEOUT_MS,HF_VOZ,HF_VOZ_F,HF_VOZ_M,HF_VOZ_TIMEOUT_MS,WITH_VOICE,DB_PUSH,DEPLOY_BRANCH,APP_URL,BETA_DOMAIN,ACME_EMAIL,NEXT_PUBLIC_ESCRITORIO_COWORK,NEXT_PUBLIC_AGENTS_ADMIN,NEXT_PUBLIC_AGENT_AVATARS,NEXT_PUBLIC_UNIFIED_RESEARCH_ROOM,NEXT_PUBLIC_MAP_HARNESS,NEXT_PUBLIC_LOUNGE_3D,NEXT_PUBLIC_CYBER_AVATAR_GLB,NEXT_PUBLIC_CYBER_LANDMARKS,NEXT_PUBLIC_AURA_ECONOMY,NEXT_PUBLIC_REALTIME,NEXT_PUBLIC_VOZ,NEXT_PUBLIC_PROJETOS,NEXT_PUBLIC_MENTORES_TAB,NEXT_PUBLIC_OCTA_CODE,NEXT_PUBLIC_OCTA_REA,MAP_HARNESS,ESTUDO_GATEKEEPER,AURA_ECONOMY,ESTUDO_ARTEFATO,ESTUDO_CURSO,ESTUDO_GERADOR,ESTUDO_GERADOR_POR_DIA,ESTUDO_GERADOR_MODELO,ESTUDO_QUEUE,ESTUDO_WORKER,ESTUDO_COLETIVO,FORUM_ESTUDOS,MENSAGENS,REVISAO_ROTEAMENTO,NEXT_PUBLIC_CHAT_UNICO,DOC_POR_SECAO,CHAT_UNICO,TCC_CROSS,NEXT_PUBLIC_TCC_CROSS,CHAT_BG,NEXT_PUBLIC_BLUEPRINT_PRATICO,BLUEPRINT_PRATICO,GITHUB_TOKEN_BLUEPRINT,NEXT_PUBLIC_VIDEO_DOC,VIDEO_DOC,NEXT_PUBLIC_REA_BLUEPRINT,REA_BLUEPRINT,HARNESS_CAPACIDADE,HARNESS_ACAO,HARNESS_VOLTAS_ACAO,PRO_PESADAS,HARNESS_ANEXO,HARNESS_SINTESE,HARNESS_GRAFICO,MCP_CONECTORES,PUSHER_APP_ID,PUSHER_SECRET,NEXT_PUBLIC_PUSHER_KEY,NEXT_PUBLIC_PUSHER_CLUSTER,RACIOCINIO_ELABORADO,AGENTIC_MODE,AGENTE_URL,AGENTE_ALLOW,SCHOLAR_WORKER,CANAL_WORKER,CHORES_WORKER,CANAL_QUEUE,LEITOR_PROXY_URL,LEITOR_ALLOW,LEITOR_MAX_BYTES,LEITOR_MAX_BYTES_BIN,VISAO_HARNESS,VISAO_CAMERA,OCTA_MODELOS_PREMIUM,OCTA_PREMIUM_BUDGET_USD,AGENTE_TOKEN,NAVE_TRIPULACAO
+          envs: GOOGLE_CREDENTIALS_B64,GOOGLE_PROJECT_ID_VALUE,OCTA_CRON_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,HF_TOKEN,RESEND_API_KEY,EMAIL_FROM,HF_RESERVA,DISPAROS_HF,DISPAROS_HF_SEM_HISTORICO,LLM_PRIMARIO,HF_RESERVA_MODELOS,HF_PRIMARIO_MODELOS,HF_PRIMARIO_MODELOS_PRO,HF_IMAGEM,HF_IMAGEM_MODELOS,HF_IMAGEM_TIMEOUT_MS,HF_VOZ,HF_VOZ_F,HF_VOZ_M,HF_VOZ_TIMEOUT_MS,WITH_VOICE,DB_PUSH,DEPLOY_BRANCH,APP_URL,BETA_DOMAIN,ACME_EMAIL,NEXT_PUBLIC_ESCRITORIO_COWORK,NEXT_PUBLIC_AGENTS_ADMIN,NEXT_PUBLIC_AGENT_AVATARS,NEXT_PUBLIC_UNIFIED_RESEARCH_ROOM,NEXT_PUBLIC_MAP_HARNESS,NEXT_PUBLIC_LOUNGE_3D,NEXT_PUBLIC_CYBER_AVATAR_GLB,NEXT_PUBLIC_CYBER_LANDMARKS,NEXT_PUBLIC_AURA_ECONOMY,NEXT_PUBLIC_REALTIME,NEXT_PUBLIC_VOZ,NEXT_PUBLIC_PROJETOS,NEXT_PUBLIC_MENTORES_TAB,NEXT_PUBLIC_OCTA_CODE,NEXT_PUBLIC_OCTA_REA,MAP_HARNESS,ESTUDO_GATEKEEPER,AURA_ECONOMY,ESTUDO_ARTEFATO,ESTUDO_CURSO,ESTUDO_GERADOR,ESTUDO_GERADOR_POR_DIA,ESTUDO_GERADOR_MODELO,ESTUDO_QUEUE,ESTUDO_WORKER,ESTUDO_COLETIVO,FORUM_ESTUDOS,MENSAGENS,REVISAO_ROTEAMENTO,NEXT_PUBLIC_CHAT_UNICO,DOC_POR_SECAO,CHAT_UNICO,TCC_CROSS,NEXT_PUBLIC_TCC_CROSS,CHAT_BG,NEXT_PUBLIC_BLUEPRINT_PRATICO,BLUEPRINT_PRATICO,GITHUB_TOKEN_BLUEPRINT,NEXT_PUBLIC_VIDEO_DOC,VIDEO_DOC,NEXT_PUBLIC_REA_BLUEPRINT,REA_BLUEPRINT,HARNESS_CAPACIDADE,HARNESS_ACAO,HARNESS_VOLTAS_ACAO,PRO_PESADAS,HARNESS_ANEXO,HARNESS_SINTESE,HARNESS_GRAFICO,MCP_CONECTORES,PUSHER_APP_ID,PUSHER_SECRET,NEXT_PUBLIC_PUSHER_KEY,NEXT_PUBLIC_PUSHER_CLUSTER,RACIOCINIO_ELABORADO,AGENTIC_MODE,AGENTE_URL,AGENTE_ALLOW,SCHOLAR_WORKER,CANAL_WORKER,CHORES_WORKER,CANAL_QUEUE,LEITOR_PROXY_URL,LEITOR_ALLOW,LEITOR_MAX_BYTES,LEITOR_MAX_BYTES_BIN,VISAO_HARNESS,VISAO_CAMERA,OCTA_MODELOS_PREMIUM,OCTA_PREMIUM_BUDGET_USD,AGENTE_TOKEN,NAVE_TRIPULACAO,YOUTUBE_API_KEY
           # ─────────────────────────────────────────────────────────────────────────────────────
           # O TETO DE 21.000 BYTES DO `script:`. Medido com o único juiz que existe (o push), porque
           # o parser do GitHub não tem substituto local: 20.581 bytes PASSA, 21.010 FALHA — e falhar
@@ -388,6 +392,14 @@ jobs:
           #     antigo) — senão o deploy fecha VERMELHO no fim. A impressão digital só é gravada quando o
           #     recreate aplicou, e ignora as GATEWAY_KEY_* (o gateway não as usa; 29 chaves novas no
           #     .env recriavam o gateway à toa).
+          #  7) YOUTUBE_API_KEY no .env.secrets — molde do token do agente (nota 1): grava SÓ COM VALOR e
+          #     por `.novo` + `mv`. NÃO entra no laço `for k in` (ele IMPRIME o que exporta). Sem a chave
+          #     o gerador de estudos escreve as lições sem vídeo; com ela, busca um vídeo embutível por
+          #     lição. O web e o worker leem do env_file, então o compose não precisa de linha nova.
+          #  8) PUSHER server-only (APP_ID + SECRET) — o comentário saiu do script pra dar lugar à nota 7
+          #     (o escalar tem teto). Mesmo molde do Resend: só grava com valor, porque linha vazia
+          #     APAGARIA a que já está no .env do VPS — e aí o tempo real cairia em vez de subir. O par
+          #     público (KEY/CLUSTER) não entra ali: é build-arg, vai pelo laço de flags.
           # ─────────────────────────────────────────────────────────────────────────────────────
           script: |
             set -euo pipefail
@@ -487,9 +499,15 @@ jobs:
               echo "→ Nave: Variable vazia — vale o .env do VPS (sem ela, só o dono pilota)"
             fi
 
-            # PUSHER server-only (APP_ID + SECRET). Mesmo molde do Resend: só grava com valor, porque
-            # linha vazia APAGARIA a que já está no .env do VPS — e aí o tempo real cairia em vez de
-            # subir. O par público (KEY/CLUSTER) não entra aqui: é build-arg, vai pelo laço de flags.
+            # YouTube (nota 7); abaixo, Pusher (nota 8).
+            if [ -n "${YOUTUBE_API_KEY:-}" ]; then
+              grep -vE '^YOUTUBE_API_KEY=' .env.secrets > .env.secrets.tmp || true
+              { cat .env.secrets.tmp; echo "YOUTUBE_API_KEY=${YOUTUBE_API_KEY}"; } > .env.secrets.novo
+              mv -f .env.secrets.novo .env.secrets
+              rm -f .env.secrets.tmp
+              echo "-> YouTube: chave gravada no .env.secrets"
+            fi
+
             if [ -n "${PUSHER_APP_ID:-}" ] && [ -n "${PUSHER_SECRET:-}" ]; then
               grep -vE '^(PUSHER_APP_ID|PUSHER_SECRET)=' .env.secrets > .env.secrets.tmp || true
               {
