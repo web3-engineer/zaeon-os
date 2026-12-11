@@ -27,5 +27,12 @@ export type RelacaoMapa = { de: string; para: string; rotulo?: string };
 
 export type MapaEstudo = { titulo: string; nos: NoMapa[]; relacoes: RelacaoMapa[] };
 
+/** fatia 3: o que o mapa recebe de cada tarefa do projeto do grupo (o estado vem de lib/estudo/tarefas/regras) */
+export type TarefaMapa = {
+  indice: number; titulo: string; parte?: string; final: boolean;
+  estado: "aberta" | "pega" | "entregue" | "aguardando" | "provada";
+  donoId?: string; donoNome?: string; recusada: boolean;
+};
+
 /** o mapa já em árvore, com o peso somado das folhas */
 export type NoArvore = NoMapa & { filhos: NoArvore[]; pesoTotal: number };

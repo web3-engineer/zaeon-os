@@ -2180,6 +2180,7 @@ model Estudo {
   dominio   String? // codigo | hardware | saude | pesquisa | projeto | geral
   mapa      Json? // { partes, tarefas } do esqueleto (lib/estudo/gerador/criar: MapaGerado)
   geracao   Json? // { estado, total, feitas, falhas, ordem, objetivos, prontas, falharam, tocadaEm } (lib/estudo/gerador/criar: Geracao)
+  concluidoEm DateTime? // fatia 3: a "Entrega final" foi provada (o projeto do grupo está pronto)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2196,6 +2197,50 @@ model EstudoGeracaoUso {
 
   @@index([userId, createdAt])
   @@map("estudo_geracao_usos")
+}
+
+// fatia 3: uma tarefa do projeto final do estudo do grupo (nasce de Estudo.mapa.tarefas na 1ª leitura).
+// aberta → pega → entregue → provada | aguardando (o dono decide); recusada = volta pra "pega" com o motivo em veredito.
+model EstudoTarefa {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId          String    @db.ObjectId
+  indice            Int // a posição em Estudo.mapa.tarefas (a chave da criação idempotente)
+  titulo            String
+  descricao         String
+  criterio          String
+  tipoProva         String
+  peso              Int
+  parte             String? // o nome da parte do mapa ligada
+  final             Boolean   @default(false) // a "Entrega final"
+  estado            String    @default("aberta") // aberta | pega | entregue | aguardando | provada
+  donoId            String?   @db.ObjectId
+  pegaEm            DateTime?
+  ultimaAtividadeEm DateTime?
+  prova             Json? // { links, texto, em } (lib/estudo/tarefas/regras: Prova)
+  veredito          Json? // { decisao, motivo, por, em, links? } (lib/estudo/tarefas/regras: Veredito)
+  perdas            Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([estudoId, indice])
+  @@index([estudoId, estado])
+  @@map("estudo_tarefas")
+}
+
+// fatia 3: os pontos de cada pessoa no estudo do grupo — IDEMPOTENTE (a mesma conquista nunca paga 2×)
+model EstudoPonto {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId  String   @db.ObjectId
+  userId    String   @db.ObjectId
+  fonte     String // tarefa | projeto
+  refId     String
+  pontos    Int
+  motivo    String
+  createdAt DateTime @default(now())
+
+  @@unique([estudoId, userId, fonte, refId])
+  @@index([estudoId])
+  @@map("estudo_pontos")
 }
 
 // o veredito da revisão dos agentes por lição (um por lição; o hash diz em que versão dos arquivos ele vale)
