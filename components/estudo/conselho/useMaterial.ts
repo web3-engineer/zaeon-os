@@ -7,18 +7,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { NO_MODULO_CONSELHO } from "@/lib/conselho/arvore";
+import { EXT_BINARIA, MAX_BYTES_ANEXO_IMAGEM, MAX_BYTES_ANEXO_PDF, anexoDoConteudo } from "@/lib/estudo/anexos";
 
 export const MAX_CONTEUDO = 200_000, MAX_NOME = 120;
 export type TipoMaterial = "texto" | "diagrama" | "codigo";
 export type NovoMaterial = { nome: string; tipo: TipoMaterial; conteudo: string; lang?: string };
-export type ItemMaterial = { id: string; noId: string; nome: string; tipo: string; lang?: string; criadoEm: number; meu: boolean; link: { url: string; titulo: string; host: string } | null };
+export type ItemMaterial = { id: string; noId: string; nome: string; tipo: string; lang?: string; criadoEm: number; meu: boolean; link: { url: string; titulo: string; host: string } | null;
+  /** PDF ou imagem que a pessoa subiu (os bytes moram no servidor) */
+  anexo?: { url: string; imagem: boolean } | null };
 export type Lugar = { id: string; titulo: string };
 
 const LANG_DA_EXT: Record<string, string> = { tsx: "tsx", ts: "tsx", jsx: "js", js: "js", mjs: "js", py: "python", html: "html", htm: "html", css: "css", sql: "sql" };
 const TEXTO = new Set(["txt", "md", "markdown", "csv", "tsv", "json", "yaml", "yml", "xml", "log", "tex", "bib", "srt"]);
 const CERCA: Record<string, string> = { csv: "csv", tsv: "tsv", json: "json", yaml: "yaml", yml: "yaml", xml: "xml" };
 /** o que o seletor de arquivo aceita */
-export const ACEITA = [...TEXTO, ...Object.keys(LANG_DA_EXT)].map((e) => `.${e}`).join(",");
+export const ACEITA = [...EXT_BINARIA, ...TEXTO, ...Object.keys(LANG_DA_EXT)].map((e) => `.${e}`).join(",");
+/** PDF ou imagem: vai inteiro para o servidor (não vira texto) */
+export const ehBinario = (nome: string) => EXT_BINARIA.has(ext(nome));
+/** PURO: o PDF/imagem cabe? devolve o recado de erro, ou null */
+export function recusaDoBinario(nome: string, bytes: number): string | null {
+  if (!bytes) return "Esse arquivo está vazio.";
+  if (ext(nome) === "pdf") return bytes > MAX_BYTES_ANEXO_PDF ? "Esse PDF é grande demais (o limite é 10 MB)." : null;
+  return bytes > MAX_BYTES_ANEXO_IMAGEM ? "Essa imagem é grande demais (o limite é 4 MB)." : null;
+}
 
 const ext = (nome: string) => (/\.([a-z0-9]+)$/i.exec(nome)?.[1] ?? "").toLowerCase();
 const cortarNome = (n: string) => n.trim().replace(/\s+/g, " ").slice(0, MAX_NOME);
@@ -27,7 +38,7 @@ const cortarNome = (n: string) => n.trim().replace(/\s+/g, " ").slice(0, MAX_NOM
 export function materialDoArquivo(nome: string, texto: string): { ok: true; novo: NovoMaterial } | { ok: false; erro: string } {
   const e = ext(nome), limpo = cortarNome(nome);
   if (!limpo) return { ok: false, erro: "Esse arquivo está sem nome." };
-  if (!TEXTO.has(e) && !LANG_DA_EXT[e]) return { ok: false, erro: "Por enquanto dá para anexar texto, Markdown, planilha CSV e código. PDF, imagem ou vídeo: guarde em um lugar seu e anexe o link." };
+  if (!TEXTO.has(e) && !LANG_DA_EXT[e]) return { ok: false, erro: "Dá para anexar PDF, imagem, texto, planilha CSV e código. Vídeo, Word ou outro formato: guarde em um lugar seu e anexe o link." };
   if (!texto.trim()) return { ok: false, erro: "Esse arquivo está vazio." };
   // eslint-disable-next-line no-control-regex
   if (/\u0000/.test(texto)) return { ok: false, erro: "Esse arquivo não é de texto. Se for PDF ou imagem, anexe o link." };
@@ -97,6 +108,7 @@ const FALHOU = "Não deu para guardar agora. Tente de novo.";
 export function useMaterial(estudoId: string, ligado = true): Material {
   const [s, setS] = useState<{ carregado: boolean; edita: boolean; itens: ItemMaterial[]; lugares: Lugar[] }>({ carregado: false, edita: false, itens: [], lugares: [] });
   const atual = useRef(estudoId); atual.current = estudoId;
+  const itensRef = useRef(s.itens); itensRef.current = s.itens;
   const base = `/api/estudo/${encodeURIComponent(estudoId)}`;
 
   const ler = useCallback(async () => {
@@ -114,6 +126,7 @@ export function useMaterial(estudoId: string, ligado = true): Material {
           ...(typeof a.lang === "string" && a.lang ? { lang: a.lang } : {}),
           criadoEm: Date.parse(String(a.createdAt)) || 0, meu: !!eu && a.autorId === eu,
           link: linkDoConteudo(typeof a.conteudo === "string" ? a.conteudo : ""),
+          anexo: anexoDoConteudo(typeof a.conteudo === "string" ? a.conteudo : ""),
         }))
         .sort((x: ItemMaterial, y: ItemMaterial) => y.criadoEm - x.criadoEm);
       setS({ carregado: true, edita: d.papel === "dono" || d.papel === "editor", itens, lugares: lugaresDaArvore(d.estudo.arvore) });
@@ -133,12 +146,28 @@ export function useMaterial(estudoId: string, ligado = true): Material {
   }, [base, ler]);
 
   const anexarArquivo = useCallback(async (arquivo: File, noId: string) => {
+    if (ehBinario(arquivo.name)) {
+      if (!noId) return "Este estudo ainda não tem uma lição onde guardar.";
+      const recusa = recusaDoBinario(arquivo.name, arquivo.size);
+      if (recusa) return recusa;
+      try {
+        const corpo = new FormData(); corpo.append("file", arquivo, arquivo.name); corpo.append("noId", noId);
+        const r = await fetch(`${base}/anexos`, { method: "POST", body: corpo });
+        if (!r.ok) {
+          if (r.status === 403) return "Só quem edita o estudo pode guardar coisas aqui.";
+          const d = r.status === 413 || r.status === 415 ? await r.json().catch(() => null) : null;
+          return typeof d?.error === "string" ? d.error : FALHOU;
+        }
+        await ler();
+        return null;
+      } catch { return FALHOU; }
+    }
     if (arquivo.size > 4 * MAX_CONTEUDO) return "Esse arquivo é grande demais (o limite é de umas 200 mil letras).";
     const texto = await arquivo.text().catch(() => null);
     if (texto === null) return "Não deu para ler esse arquivo.";
     const m = materialDoArquivo(arquivo.name, texto);
     return m.ok ? criar(m.novo, noId) : m.erro;
-  }, [criar]);
+  }, [criar, base, ler]);
 
   const anexarLink = useCallback(async (url: string, titulo: string, noId: string) => {
     const m = materialDoLink(url, titulo);
@@ -147,7 +176,9 @@ export function useMaterial(estudoId: string, ligado = true): Material {
 
   const apagar = useCallback(async (id: string) => {
     try {
-      const r = await fetch(`${base}/arquivos?arquivoId=${encodeURIComponent(id)}`, { method: "DELETE" });
+      // o anexo sai pela rota dele, que também apaga os bytes do disco
+      const anexo = itensRef.current.find((i) => i.id === id)?.anexo;
+      const r = await fetch(anexo ? anexo.url : `${base}/arquivos?arquivoId=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!r.ok) return "Não deu para apagar agora.";
       await ler();
       return null;

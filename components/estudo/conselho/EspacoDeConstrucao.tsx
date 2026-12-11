@@ -5,7 +5,7 @@
  * Sala. Fica SEPARADO dos cartões dos agentes: aqui só a pessoa cria (lei L1: nenhum agente faz a tarefa por ela).
  */
 import { useRef, useState } from "react";
-import { Check, ExternalLink, FileUp, Link2, Loader2, Trash2, X } from "lucide-react";
+import { Check, ExternalLink, FileText, FileUp, Image as IconeImagem, Link2, Loader2, Trash2, X } from "lucide-react";
 import type { TipoArquivo } from "@/lib/estudo/tipos";
 import { C, ICONE, LETRA } from "../estilo";
 import { ACEITA, type ItemMaterial, type Material } from "./useMaterial";
@@ -16,24 +16,29 @@ const ROTULO_TIPO: Record<string, string> = { texto: "Texto", diagrama: "Diagram
 function Cartao({ item, lugar, podeApagar, onAbrir, onApagar }: { item: ItemMaterial; lugar?: string; podeApagar: boolean; onAbrir?: () => void; onApagar: () => Promise<void> }) {
   const [confirma, setConfirma] = useState(false);
   const [saindo, setSaindo] = useState(false);
-  const Icone = item.link ? Link2 : ICONE[item.tipo as TipoArquivo] ?? ICONE.texto;
-  const cor = item.link ? C.verde : C.traco;
+  const anexo = item.anexo ?? null;
+  const Icone = anexo ? (anexo.imagem ? IconeImagem : FileText) : item.link ? Link2 : ICONE[item.tipo as TipoArquivo] ?? ICONE.texto;
+  const cor = anexo ? C.ambar : item.link ? C.verde : C.traco;
+  const fora = item.link?.url ?? anexo?.url;
   const corpo = (
     <>
-      <span className="grid h-9 w-9 flex-none place-items-center rounded-[6px]" style={{ background: "rgba(127,224,255,.08)", color: cor }}><Icone className="h-[18px] w-[18px]" aria-hidden /></span>
+      {anexo?.imagem
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={anexo.url} alt="" loading="lazy" className="h-9 w-9 flex-none rounded-[6px] object-cover" style={{ background: "rgba(127,224,255,.08)" }} />
+        : <span className="grid h-9 w-9 flex-none place-items-center rounded-[6px]" style={{ background: "rgba(127,224,255,.08)", color: cor }}><Icone className="h-[18px] w-[18px]" aria-hidden /></span>}
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[13.5px] font-semibold" style={{ color: C.tinta }}>{item.link ? item.link.titulo : item.nome}</span>
         <span className="block truncate text-[11.5px]" style={{ color: C.apagado }}>
-          {item.link ? item.link.host : ROTULO_TIPO[item.tipo] ?? "Arquivo"}{lugar ? ` · ${lugar}` : ""}{item.criadoEm ? ` · ${quando(item.criadoEm)}` : ""}
+          {anexo ? (anexo.imagem ? "Imagem" : "PDF") : item.link ? item.link.host : ROTULO_TIPO[item.tipo] ?? "Arquivo"}{lugar ? ` · ${lugar}` : ""}{item.criadoEm ? ` · ${quando(item.criadoEm)}` : ""}
         </span>
       </span>
-      {item.link && <ExternalLink className="h-3.5 w-3.5 flex-none" style={{ color: C.apagado }} aria-hidden />}
+      {fora && <ExternalLink className="h-3.5 w-3.5 flex-none" style={{ color: C.apagado }} aria-hidden />}
     </>
   );
   return (
-    <li data-material={item.link ? "link" : "arquivo"} className="flex items-stretch rounded-[8px] border" style={{ borderColor: C.linha, background: C.folha, opacity: saindo ? 0.5 : 1 }}>
-      {item.link
-        ? <a href={item.link.url} target="_blank" rel="noopener noreferrer nofollow" className="z-foco flex min-w-0 flex-1 items-center gap-2.5 rounded-l-[8px] p-2.5 no-underline" title={item.link.url}>{corpo}</a>
+    <li data-material={anexo ? "anexo" : item.link ? "link" : "arquivo"} className="flex items-stretch rounded-[8px] border" style={{ borderColor: C.linha, background: C.folha, opacity: saindo ? 0.5 : 1 }}>
+      {fora
+        ? <a href={fora} target="_blank" rel="noopener noreferrer nofollow" className="z-foco flex min-w-0 flex-1 items-center gap-2.5 rounded-l-[8px] p-2.5 no-underline" title={item.link ? fora : "Abrir em outra aba"}>{corpo}</a>
         : <button type="button" onClick={onAbrir} disabled={!onAbrir} className="z-foco flex min-w-0 flex-1 items-center gap-2.5 rounded-l-[8px] p-2.5" title="Abrir nos arquivos do estudo">{corpo}</button>}
       {podeApagar && (confirma
         ? (
@@ -104,7 +109,7 @@ export default function EspacoDeConstrucao({ material, onVerArquivos }: { materi
           <input ref={entrada} type="file" multiple accept={ACEITA} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ""; void mandarArquivos(l); }} />
           <button type="button" disabled={!noId || !!ocupado} onClick={() => entrada.current?.click()} className={botao} style={{ borderColor: C.fio, background: C.folha }}>
             <span className="grid h-11 w-11 flex-none place-items-center rounded-[10px]" style={{ background: "rgba(127,224,255,.12)", color: C.traco }}>{ocupado === "arquivo" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <FileUp className="h-5 w-5" aria-hidden />}</span>
-            <span><span className="block text-[14px] font-semibold">Anexar arquivo</span><span className="block text-[12px]" style={{ color: C.apagado }}>Clique ou solte aqui · texto, planilha CSV, código</span></span>
+            <span><span className="block text-[14px] font-semibold">Anexar arquivo</span><span className="block text-[12px]" style={{ color: C.apagado }}>Clique ou solte aqui · PDF, imagem, texto, código</span></span>
           </button>
           <button type="button" aria-expanded={linkAberto} disabled={!noId || !!ocupado} onClick={() => { setLinkAberto((v) => !v); setAviso(null); }} className={botao} style={{ borderColor: linkAberto ? C.verde : C.fio, background: C.folha }}>
             <span className="grid h-11 w-11 flex-none place-items-center rounded-[10px]" style={{ background: "rgba(125,255,176,.12)", color: C.verde }}><Link2 className="h-5 w-5" aria-hidden /></span>

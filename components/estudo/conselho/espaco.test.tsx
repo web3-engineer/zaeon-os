@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import EspacoDeConstrucao from "./EspacoDeConstrucao";
 import SeuPadrinho from "./SeuPadrinho";
 import PainelConselho, { PainelConselhoAberto } from "./PainelConselho";
-import { linkDoConteudo, lugaresDaArvore, materialDoArquivo, materialDoLink, urlLimpa, type ItemMaterial, type Material } from "./useMaterial";
+import { ehBinario, recusaDoBinario, useMaterial, linkDoConteudo, lugaresDaArvore, materialDoArquivo, materialDoLink, urlLimpa, type ItemMaterial, type Material } from "./useMaterial";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -19,8 +19,8 @@ describe("useMaterial · funções puras", () => {
     expect(materialDoArquivo("Notas.md", "# oi")).toEqual({ ok: true, novo: { nome: "Notas.md", tipo: "texto", conteudo: "# oi" } });
     expect(materialDoArquivo("calc.py", "print(1)")).toEqual({ ok: true, novo: { nome: "calc.py", tipo: "codigo", conteudo: "print(1)", lang: "python" } });
     expect(materialDoArquivo("dados.csv", "a,b\n1,2\n")).toMatchObject({ ok: true, novo: { tipo: "texto", conteudo: "```csv\na,b\n1,2\n```\n" } });
-    for (const [n, t] of [["foto.png", "x"], ["tese.pdf", "x"], ["vazio.txt", "  "], ["bin.txt", "a\u0000b"], ["grande.txt", "x".repeat(200_001)]]) expect(materialDoArquivo(n, t).ok).toBe(false);
-    expect(materialDoArquivo("tese.pdf", "x")).toMatchObject({ erro: expect.stringContaining("anexe o link") });
+    for (const [n, t] of [["video.mp4", "x"], ["tese.docx", "x"], ["vazio.txt", "  "], ["bin.txt", "a\u0000b"], ["grande.txt", "x".repeat(200_001)]]) expect(materialDoArquivo(n, t).ok).toBe(false);
+    expect(materialDoArquivo("tese.docx", "x")).toMatchObject({ erro: expect.stringContaining("anexe o link") });
   });
   it("link: só http(s) com domínio; aceita sem https://; javascript:, credenciais e espaço são recusados", () => {
     expect(urlLimpa("exemplo.org/a")?.href).toBe("https://exemplo.org/a");
@@ -157,5 +157,47 @@ describe("PainelConselho · agentes fixos, separados de onde a pessoa cria", () 
     fireEvent.change(screen.getByLabelText("Endereço do link"), { target: { value: "exemplo.org/a" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar/ }));
     await waitFor(() => expect(chamadas.find(([m, u]) => m === "POST" && u === "/api/estudo/e1/arquivos")?.[2]).toEqual({ nome: "exemplo.org", tipo: "texto", conteudo: "[exemplo.org](https://exemplo.org/a)\n", noId: "l1" }));
+  });
+});
+
+describe("PDF e imagem", () => {
+  it("puro: pdf/png/jpeg são binários, .md não; os tetos são 10 MB (PDF) e 4 MB (imagem)", () => {
+    expect([ehBinario("a.PDF"), ehBinario("f.jpeg"), ehBinario("n.md")]).toEqual([true, true, false]);
+    expect(recusaDoBinario("a.pdf", 10 * 1024 * 1024)).toBeNull();
+    expect(recusaDoBinario("a.pdf", 10 * 1024 * 1024 + 1)).toContain("10 MB");
+    expect(recusaDoBinario("f.png", 4 * 1024 * 1024 + 1)).toContain("4 MB");
+    expect(recusaDoBinario("f.png", 0)).toContain("vazio");
+  });
+  it("o cartão do anexo abre em outra aba; a imagem mostra a miniatura e o PDF diz que é PDF", () => {
+    const URL_ = "/api/estudo/" + "a".repeat(24) + "/anexos/eanx_" + "b".repeat(32);
+    render(<EspacoDeConstrucao material={material({ itens: [item({ id: "p", nome: "tese.pdf", anexo: { url: URL_ + ".pdf", imagem: false } }), item({ id: "i", nome: "foto.png", anexo: { url: URL_ + ".png", imagem: true } })] })} />);
+    const [pdf, img] = screen.getAllByRole("link");
+    expect(pdf.getAttribute("href")).toBe(URL_ + ".pdf"); expect(pdf.getAttribute("target")).toBe("_blank"); expect(pdf.textContent).toContain("PDF");
+    expect(img.querySelector("img")?.getAttribute("src")).toBe(URL_ + ".png");
+  });
+  it("ligado: o PDF vai em multipart para /anexos (com a lição); o texto continua indo por JSON; apagar o anexo usa a rota dele", async () => {
+    const E = "e".repeat(24), ARQ = `/api/estudo/${E}/anexos/eanx_${"b".repeat(32)}.pdf`;
+    const chamadas: [string, string, any][] = [];
+    let arquivos: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string, o?: RequestInit) => {
+      chamadas.push([o?.method ?? "GET", String(u), o?.body]);
+      if (o?.method === "POST" && String(u).endsWith("/anexos")) arquivos = [{ id: "x1", noId: "l1", nome: "tese.pdf", tipo: "texto", origem: "voce", autorId: "u1", conteudo: `[tese.pdf](${ARQ})\n`, createdAt: new Date().toISOString() }];
+      return new Response(JSON.stringify({ ok: true, estudo: { id: E, arvore: [] }, arquivos, papel: "editor", eu: "u1" }), { status: 200 });
+    }));
+    const { result } = renderHook(() => useMaterial(E));
+    await waitFor(() => expect(result.current.carregado).toBe(true));
+    const pdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], "tese.pdf", { type: "application/pdf" });
+    await act(async () => { expect(await result.current.anexarArquivo(pdf, "l1")).toBeNull(); });
+    const post = chamadas.find(([m, u]) => m === "POST" && u === `/api/estudo/${E}/anexos`)!;
+    expect(post[2]).toBeInstanceOf(FormData); expect((post[2] as FormData).get("noId")).toBe("l1"); expect(((post[2] as FormData).get("file") as File).name).toBe("tese.pdf");
+    expect(result.current.itens[0]).toMatchObject({ id: "x1", link: null, anexo: { url: ARQ, imagem: false } });
+    await act(async () => { await result.current.anexarArquivo(Object.assign(new File(["# oi"], "n.md"), { text: async () => "# oi" }), "l1"); });
+    expect(chamadas.some(([m, u, b]) => m === "POST" && u.endsWith("/arquivos") && typeof b === "string")).toBe(true);
+    await act(async () => { expect(await result.current.apagar("x1")).toBeNull(); });
+    expect(chamadas.some(([m, u]) => m === "DELETE" && u === ARQ)).toBe(true);
+    const grande = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "f.png");
+    const antes = chamadas.length;
+    await act(async () => { expect(await result.current.anexarArquivo(grande, "l1")).toContain("4 MB"); });
+    expect(chamadas.length).toBe(antes); // recusado antes de sair do navegador
   });
 });

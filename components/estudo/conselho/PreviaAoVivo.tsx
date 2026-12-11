@@ -6,7 +6,7 @@
 import { useEffect, useReducer, useState } from "react";
 import PainelConselho from "./PainelConselho";
 import EspacoDeConstrucao from "./EspacoDeConstrucao";
-import { materialDoArquivo, materialDoLink, linkDoConteudo, type ItemMaterial } from "./useMaterial";
+import { ehBinario, materialDoArquivo, materialDoLink, linkDoConteudo, recusaDoBinario, type ItemMaterial } from "./useMaterial";
 
 /** "Seu espaço" da prévia: guarda só na memória da página (nada vai ao servidor) */
 function EspacoDaPrevia() {
@@ -18,7 +18,9 @@ function EspacoDaPrevia() {
   return (
     <EspacoDeConstrucao material={{
       carregado: true, edita: true, itens, lugares: [{ id: "l1", titulo: "Ideias › Entender o problema" }, { id: "l2", titulo: "Prova de conceito › Primeira versão" }],
-      anexarArquivo: async (f) => { const m = materialDoArquivo(f.name, await f.text()); if (!m.ok) return m.erro; por(m.novo.nome, m.novo.tipo, m.novo.conteudo); return null; },
+      anexarArquivo: async (f) => {
+        if (ehBinario(f.name)) { const e = recusaDoBinario(f.name, f.size); if (e) return e; setItens((v) => [{ id: `b${v.length}${Date.now()}`, noId: "l1", nome: f.name, tipo: "texto", criadoEm: Date.now(), meu: true, link: null, anexo: { url: URL.createObjectURL(f), imagem: !/\.pdf$/i.test(f.name) } }, ...v]); return null; }
+        const m = materialDoArquivo(f.name, await f.text()); if (!m.ok) return m.erro; por(m.novo.nome, m.novo.tipo, m.novo.conteudo); return null; },
       anexarLink: async (u, t) => { const m = materialDoLink(u, t); if (!m.ok) return m.erro; por(m.novo.nome, m.novo.tipo, m.novo.conteudo); return null; },
       apagar: async (id) => { setItens((v) => v.filter((x) => x.id !== id)); return null; },
     }} />
