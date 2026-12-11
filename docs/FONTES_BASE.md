@@ -111,6 +111,13 @@ com o motivo registrado: custaram **73 chips em 25/08/2026** (`app/services/warm
 | Groq | termos lidos em 2026-10-07 | fallback 2 do pool (`openai/gpt-oss-20b`) | USAR — uma conta por provedor |
 | Zhipu (GLM) | termos lidos em 2026-10-07 | comentado/off (provedor fora de BR/EUA; decisão de política) | OFF |
 
+## 14. Conselho da Sala (motor de reunião, voto e brainstorm)
+| Fonte | Licença | O que usamos | Status |
+|---|---|---|---|
+| `zou-group/virtual-lab` (`run_meeting`, `prompts.py`, `SCIENTIFIC_CRITIC`) | MIT | o fluxo da reunião (PI + membros em ordem fixa, rodadas finitas, "pass", síntese do PI, crítico, ata em 5 seções) e os prompts, traduzidos para PT-BR | ADOTAR — portado em `lib/reuniao` |
+| `andrewvaughan/agent-council` | MIT (Andrew Vaughan) | o voto em três valores (Approve / Concern / Block → `aprova` / `ressalva` / `bloqueia`), o decision record por decisão, o tier de modelo e os papéis de especialista — **traduzidos e adaptados, não copiados verbatim** | ADOTAR o mecanismo — `lib/reuniao/{voto,registro}.ts`, `lib/conselho/especialistas.ts` |
+| `karpathy/llm-council` | referência | revisão cruzada anônima com ranking (só no brainstorm do nível 3) | REFERÊNCIA — re-implementado (`lib/conselho/brainstorm.ts`) |
+
 ## Alertas de licença (ler antes de codar)
 - **`human-skill-tree` (app) = AGPL-3.0** → copiar o código do app obrigaria abrir a Zaeon sob AGPL. **Só o padrão/estrutura + as `skills/` (MIT).** Nunca o código do app.
 - **`tambo`** → funciona, mas roda o loop/backend dele → **não acoplar**; usar como referência de API. Base de UI generativa preferida = `vercel/ai` (Apache-2.0) ou nativo.
