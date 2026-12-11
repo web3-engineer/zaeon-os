@@ -1,28 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { contarFalha, gerarLicao, normalizarConteudo, quizEmMarkdown, retomarSeParada, type ConteudoLicao, type LicaoDb } from "./licao";
+import { contarFalha, gerarLicao, quizEmMarkdown, retomarSeParada, type ConteudoLicao, type GenTexto, type LicaoDb } from "./licao";
 import type { Geracao } from "./criar";
 import type { GenJson } from "@/lib/map/gatekeeper";
 
-const texto = "Uma lição de verdade. ".repeat(15);
+const secao = (t: string) => `## ${t}\n\n${"Uma lição de verdade, com começo, meio e fim. ".repeat(14)}`;
+const md = (codigo = true) => ["Por que isso importa", "A ideia central", "Como funciona", "Exemplo resolvido", "Resumo"].map(secao).join("\n\n") +
+  "\n\n```mermaid\nflowchart LR\n  A --> B\n```\n" + (codigo ? "\n```tsx arquivo\nexport default () => <p>oi</p>;\n```\n" : "");
 const quiz = Array.from({ length: 5 }, (_, i) => ({ pergunta: `P${i + 1}?`, opcoes: ["a", "b", "c"], certa: i % 3 }));
-const bom = (): Record<string, unknown> => ({ texto, diagrama: "flowchart LR\n  A --> B", quiz, codigo: { lang: "tsx", fonte: "export default () => <p>oi</p>;" } });
-
-describe("normalizarConteudo", () => {
-  it("quiz com 4 perguntas → null", () => expect(normalizarConteudo({ ...bom(), quiz: quiz.slice(0, 4) })).toBeNull());
-  it("texto curto → null", () => expect(normalizarConteudo({ ...bom(), texto: "curto" })).toBeNull());
-  it("certa 7 com 3 opções → null", () => {
-    const q = quiz.map((x) => ({ ...x })); q[2].certa = 7;
-    expect(normalizarConteudo({ ...bom(), quiz: q })).toBeNull();
-  });
-  it("diagrama que não é mermaid é descartado, o resto passa", () => {
-    const c = normalizarConteudo({ ...bom(), diagrama: "olá" })!;
-    expect(c.diagrama).toBeUndefined();
-    expect(c.quiz).toHaveLength(5);
-  });
-  it("diagrama com cerca ```mermaid é aceito sem a cerca", () => {
-    expect(normalizarConteudo({ ...bom(), diagrama: "```mermaid\ngraph TD\n A-->B\n```" })!.diagrama).toBe("graph TD\n A-->B");
-  });
-});
+const bom = (): Record<string, unknown> => ({ quiz });
+/** a lição sai do `escrever` (markdown); o quiz, do `gen` (JSON) */
+const escrever = (() => vi.fn(async () => md()))() as unknown as GenTexto;
+const semEmbaralhar = () => 0.999;
 
 describe("quizEmMarkdown", () => {
   it("numera, letra as opções e esconde o gabarito", () => {
@@ -96,39 +84,52 @@ describe("gerarLicao", () => {
   it("grava texto, diagrama e quiz com as chaves ia:<noId>:…, origem ia; soma feitas; avisa", async () => {
     const { db, estudo, arquivos } = fake();
     const gen = vi.fn(async () => bom()) as unknown as GenJson;
+    const escreveu = vi.fn(async () => md(false));
     const avisar = vi.fn(async () => undefined);
-    expect(await gerarLicao({ db, gen, avisar }, "e1", "l1")).toBe("feita");
+    expect(await gerarLicao({ db, escrever: escreveu, rand: semEmbaralhar, gen, avisar }, "e1", "l1")).toBe("feita");
     expect(arquivos.map((a) => a.chave).sort()).toEqual(["ia:l1:diagrama", "ia:l1:quiz", "ia:l1:texto"]);
     expect(arquivos.every((a) => a.origem === "ia" && a.noId === "l1")).toBe(true);
     expect(arquivos.find((a) => a.chave === "ia:l1:diagrama").conteudo).toBe("```mermaid\nflowchart LR\n  A --> B\n```");
     expect(estudo.geracao).toMatchObject({ feitas: 1, estado: "gerando" });
     expect(avisar).toHaveBeenCalledWith("licao-pronta", { noId: "l1" });
-    expect((gen as any).mock.calls[0][1]).toContain("o1");
+    expect((escreveu.mock.calls[0] as unknown[])[1]).toContain("o1");
+    // o quiz sai do TEXTO pronto, frio
+    expect((gen as any).mock.calls[0][1]).toContain("## Exemplo resolvido");
+    expect((gen as any).mock.calls[0][2]).toMatchObject({ temperature: 0.2 });
+    // o texto não leva o diagrama nem o código
+    expect(arquivos.find((a) => a.chave === "ia:l1:texto").conteudo).not.toContain("```");
+  });
+  it("lição curta (o modelo resumiu) duas vezes: lança e não grava nada", async () => {
+    const { db, arquivos } = fake();
+    const curta = vi.fn(async () => "## Ideia\n\nCurta demais.");
+    await expect(gerarLicao({ db, escrever: curta as unknown as GenTexto, gen: (async () => bom()) as unknown as GenJson }, "e1", "l1")).rejects.toThrow();
+    expect(curta).toHaveBeenCalledTimes(2);
+    expect(arquivos).toHaveLength(0);
   });
   it("domínio código numa lição de Produto grava também o código", async () => {
     const { db, arquivos } = fake("codigo");
-    await gerarLicao({ db, gen: (async () => bom()) as unknown as GenJson }, "e1", "l2");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson }, "e1", "l2");
     const c = arquivos.find((a) => a.chave === "ia:l2:codigo");
     expect(c).toMatchObject({ tipo: "codigo", lang: "tsx", nome: "Exemplo.tsx" });
   });
   it("de novo → ja_tinha, sem modelo e sem somar", async () => {
     const { db, estudo } = fake();
     const gen = vi.fn(async () => bom()) as unknown as GenJson;
-    await gerarLicao({ db, gen }, "e1", "l1");
-    expect(await gerarLicao({ db, gen }, "e1", "l1")).toBe("ja_tinha");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen }, "e1", "l1");
+    expect(await gerarLicao({ db, escrever, rand: semEmbaralhar, gen }, "e1", "l1")).toBe("ja_tinha");
     expect(gen).toHaveBeenCalledTimes(1);
     expect(estudo.geracao.feitas).toBe(1);
   });
   it("a última lição fecha estado pronto", async () => {
     const { db, estudo } = fake();
     const gen = (async () => bom()) as unknown as GenJson;
-    await gerarLicao({ db, gen }, "e1", "l1");
-    await gerarLicao({ db, gen }, "e1", "l2");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen }, "e1", "l1");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen }, "e1", "l2");
     expect(estudo.geracao).toMatchObject({ feitas: 2, estado: "pronto" });
   });
   it("lixo duas vezes lança (a fila tenta de novo)", async () => {
     const { db, arquivos } = fake();
-    await expect(gerarLicao({ db, gen: (async () => ({})) as unknown as GenJson }, "e1", "l1")).rejects.toThrow();
+    await expect(gerarLicao({ db, escrever, rand: semEmbaralhar, gen: (async () => ({})) as unknown as GenJson }, "e1", "l1")).rejects.toThrow();
     expect(arquivos).toHaveLength(0);
   });
 });
@@ -136,7 +137,7 @@ describe("gerarLicao", () => {
 describe("contarFalha", () => {
   it("na última: pronto com falhas 1", async () => {
     const { db, estudo } = fake();
-    await gerarLicao({ db, gen: (async () => bom()) as unknown as GenJson }, "e1", "l1");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson }, "e1", "l1");
     await contarFalha(db, "e1", "l2");
     expect(estudo.geracao).toMatchObject({ feitas: 1, falhas: 1, estado: "pronto" });
     expect(estudo.geracao.falharam).toEqual(["l2"]);
@@ -149,23 +150,23 @@ describe("contagem à prova de repetição (revisão final)", () => {
     const { db, estudo } = fake("saude");
     const o = { falharComandos: 1 };
     (db as any).$runCommandRaw = (cmd: any) => mongoDeMentira(estudo, cmd, o);
-    await expect(gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1")).rejects.toThrow("mongo caiu");
-    expect(await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1")).toBe("ja_tinha");
+    await expect(gerarLicao({ db, escrever, rand: semEmbaralhar, gen, avisar: async () => undefined }, "e1", "l1")).rejects.toThrow("mongo caiu");
+    expect(await gerarLicao({ db, escrever, rand: semEmbaralhar, gen, avisar: async () => undefined }, "e1", "l1")).toBe("ja_tinha");
     expect(estudo.geracao).toMatchObject({ feitas: 1, prontas: ["l1"] });
   });
   it("a mesma lição contada duas vezes não soma duas vezes", async () => {
     const { db, estudo } = fake("saude");
-    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1");
-    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen, avisar: async () => undefined }, "e1", "l1");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen, avisar: async () => undefined }, "e1", "l1");
     await contarFalha(db, "e1", "l2", async () => undefined);
     await contarFalha(db, "e1", "l2", async () => undefined);
     expect(estudo.geracao).toMatchObject({ feitas: 1, falhas: 1, estado: "pronto" });
   });
   it("números no Extended JSON canônico ({ $numberInt }) ainda fecham o estudo", async () => {
     const { db, estudo } = fake("saude", { extJson: true });
-    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l1");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen, avisar: async () => undefined }, "e1", "l1");
     expect(estudo.geracao.estado).toBe("gerando");
-    await gerarLicao({ db, gen, avisar: async () => undefined }, "e1", "l2");
+    await gerarLicao({ db, escrever, rand: semEmbaralhar, gen, avisar: async () => undefined }, "e1", "l2");
     expect(estudo.geracao.estado).toBe("pronto");
   });
 });

@@ -33,7 +33,7 @@ import { EngrenagemCircuito, FioCircuito } from "./EngrenagemCircuito";
 import { BordaArrastavel, BotoesTamanho, usePaineisSala } from "./Paineis";
 import { ArvoreMini } from "./PaineisMini";
 import { TrilhoDaSala } from "./TrilhoDaSala";
-import { pedirAura, type ModeloArtefato } from "@/lib/estudo/artefatos";
+import { pedidoPraConversa, type ModeloArtefato } from "@/lib/estudo/artefatos";
 import { larguras, soltarArraste, MEIO_MIN, type Painel } from "@/lib/estudo/paineis";
 import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/engrenagens";
 import JanelasDeChat from "./JanelasDeChat";
@@ -641,7 +641,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const pedirNaConversa = (texto: string) => {
     setChatAberto(true);
     if (conversaMini) paineis.mudar("conversa", { tamanho: "normal" });
-    pedirAura(texto);
+    pedidoPraConversa(texto);
   };
   const maxDe = (p: Painel) => Math.max(0, salaW - MEIO_MIN - (p === "arvore" ? w.conversa : w.arvore));
   const borda = (p: Painel) => (

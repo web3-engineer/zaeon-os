@@ -40,14 +40,14 @@ export const EVT_PEDIR_AURA = "zaeon:estudo:pedir-aura";
 
 /**
  * o "Outra coisa" do "+" → a caixa da conversa da lição. A conversa pode estar fechada (ainda nem montou): o pedido
- * fica guardado até uma caixa pegar (pegarPedidoAura), e o evento avisa a caixa que já está na tela.
+ * fica guardado até uma caixa pegar (pegarPedidoDaSala), e o evento avisa a caixa que já está na tela.
  */
 let pendente: string | null = null;
-export function pedirAura(texto: string): void {
+export function pedidoPraConversa(texto: string): void {
   pendente = texto;
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVT_PEDIR_AURA));
 }
-export function pegarPedidoAura(): string | null {
+export function pegarPedidoDaSala(): string | null {
   const t = pendente;
   pendente = null;
   return t;

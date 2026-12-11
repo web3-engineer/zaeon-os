@@ -26,7 +26,7 @@ import { gerarArtefato } from "@/lib/studio/studioClient";
 import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
-import { EVT_PEDIR_AURA, pegarPedidoAura } from "@/lib/estudo/artefatos";
+import { EVT_PEDIR_AURA, pegarPedidoDaSala } from "@/lib/estudo/artefatos";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
 type ConversaDoEstudo = Conversa & { noId?: string };
@@ -361,7 +361,7 @@ function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; env
   enviarRef.current = onEnviar;
   useEffect(() => {
     if (travado || enviando) return;
-    const tomar = () => { const t = pegarPedidoAura(); if (t) enviarRef.current(t); };
+    const tomar = () => { const t = pegarPedidoDaSala(); if (t) enviarRef.current(t); };
     tomar();
     window.addEventListener(EVT_PEDIR_AURA, tomar);
     return () => window.removeEventListener(EVT_PEDIR_AURA, tomar);

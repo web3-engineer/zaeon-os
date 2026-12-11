@@ -1,6 +1,7 @@
 /**
  * lib/estudo/gerador/licao — o CONTEÚDO de uma lição do estudo gerado (o que a fila `estudo-gerar` faz, uma lição
- * por job): texto, diagrama, quiz de 5 e, no domínio código, um exemplo que roda. Os arquivos entram com chave
+ * por job): texto, diagrama, quiz de 5 e, no domínio código, um exemplo que roda. Duas chamadas: a lição em markdown
+ * (estrutura e regras em ./didatica) e o quiz em JSON a partir do texto pronto. Os arquivos entram com chave
  * `ia:<noId>:<tipo>` (dedupe: repetir o job não duplica) e o TEXTO é o último gravado — ele é a marca de "feita".
  * A contagem (`geracao.prontas/falharam`, e daí feitas/falhas/pronto) é idempotente: ver `marcar`.
  */
@@ -9,13 +10,14 @@ import { criarArquivo, type EstudoDb, type EstudoRow } from "@/lib/estudo/server
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { adaptadorDe } from "./adaptadores";
 import type { Geracao } from "./criar";
-import { ErroGerador, gerarForte } from "./modelo";
+import { ErroGerador, gerarForte, gerarForteTexto } from "./modelo";
+import { PROMPT_QUIZ, embaralharQuiz, licaoDoMarkdown, normalizarQuiz, promptDaLicao, type Quiz } from "./didatica";
 import { ehDominio } from "./tipos";
 
 export type ConteudoLicao = {
   texto: string;
   diagrama?: string;
-  quiz: { pergunta: string; opcoes: string[]; certa: number }[];
+  quiz: Quiz;
   codigo?: { lang: "tsx" | "python"; fonte: string };
 };
 
@@ -24,40 +26,13 @@ export type LicaoDb = Pick<EstudoDb, "estudo" | "estudoArquivo"> & {
 };
 type Avisar = (evento: string, dados: object) => Promise<void>;
 
-const MIN_TEXTO = 200, MAX_TEXTO = 20_000, MAX_CODIGO = 12_000, RESUMOS = 6;
-const MERMAID = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|gantt|pie|mindmap|journey|timeline)\b/;
+const RESUMOS = 6;
 const FASES_COM_CODIGO = new Set(["Prova de conceito", "Produto"]);
-
-const txt = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
-
-export function normalizarConteudo(raw: unknown): ConteudoLicao | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const texto = txt(r.texto).slice(0, MAX_TEXTO);
-  if (texto.length < MIN_TEXTO) return null;
-  if (!Array.isArray(r.quiz) || r.quiz.length !== 5) return null;
-  const quiz: ConteudoLicao["quiz"] = [];
-  for (const q of r.quiz as Record<string, unknown>[]) {
-    const pergunta = txt(q?.pergunta);
-    const opcoes = Array.isArray(q?.opcoes) ? (q.opcoes as unknown[]).map(txt) : [];
-    const certa = q?.certa;
-    if (!pergunta || opcoes.length < 2 || opcoes.length > 5 || opcoes.some((o) => !o)) return null;
-    if (typeof certa !== "number" || !Number.isInteger(certa) || certa < 0 || certa >= opcoes.length) return null;
-    quiz.push({ pergunta, opcoes, certa });
-  }
-  const out: ConteudoLicao = { texto, quiz };
-  const diagrama = txt(r.diagrama).replace(/^```(?:mermaid)?\s*\n?/i, "").replace(/\n?```\s*$/, "").trim();
-  if (MERMAID.test(diagrama)) out.diagrama = diagrama;
-  const c = r.codigo as Record<string, unknown> | undefined;
-  const fonte = txt(c?.fonte).slice(0, MAX_CODIGO);
-  if (fonte && (c?.lang === "tsx" || c?.lang === "python")) out.codigo = { lang: c.lang, fonte };
-  return out;
-}
 
 const LETRAS = "abcde";
 export function quizEmMarkdown(q: ConteudoLicao["quiz"]): string {
   const perguntas = q.map((x, i) => `${i + 1}. ${x.pergunta}\n${x.opcoes.map((o, j) => `   ${LETRAS[j]}) ${o}`).join("\n")}`).join("\n\n");
-  const gabarito = q.map((x, i) => `${i + 1}. ${LETRAS[x.certa]}`).join("\n");
+  const gabarito = q.map((x, i) => `${i + 1}. ${LETRAS[x.certa]}${x.porque ? ` — ${x.porque}` : ""}`).join("\n");
   return `# Quiz\n\n${perguntas}\n\n<details><summary>Gabarito</summary>\n\n${gabarito}\n\n</details>\n`;
 }
 
@@ -149,10 +124,10 @@ export async function contarFalha(db: LicaoDb, estudoId: string, noId: string, a
   } catch (e) { console.warn("[estudo-gerar] não contei a falha:", estudoId, noId, (e as Error)?.message); }
 }
 
-const ESQUEMA = 'Responda SOMENTE JSON: {"texto":"a lição em markdown (sem título de 1º nível)","diagrama":"só o código mermaid, ou vazio",' +
-  '"quiz":[{"pergunta":"...","opcoes":["...","..."],"certa":0}] (exatamente 5 perguntas, 2 a 5 opções, certa = índice da opção certa)';
+/** a lição em markdown (gerarForteTexto); o quiz em JSON (gerarForte) */
+export type GenTexto = (system: string, user: string, opts?: { temperature?: number; timeoutMs?: number; maxOutputTokens?: number }) => Promise<string>;
 
-export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; avisar?: Avisar }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
+export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
   const chave = (tipo: string) => `ia:${noId}:${tipo}`;
   // já feita (job repetido): só garante a contagem — o job anterior pode ter caído entre o texto e o contador
@@ -179,13 +154,23 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; avisar?: Av
   const titulos = new Map(arvore.flatMap((m) => m.filhos.map((l) => [l.id, l.titulo] as const)));
   const resumo = prontas.map((a) => `- ${titulos.get(a.noId) ?? ""}: ${String(a.conteudo ?? "").split("\n").find((l) => l.trim()) ?? ""}`).join("\n");
 
-  const system = `${ad.promptLicao}\n${ESQUEMA}${comCodigo ? ',"codigo":{"lang":"tsx ou python","fonte":"um exemplo curto e completo que roda no navegador"}' : ""}}`;
   const user = `Tema do estudo: ${estudo.titulo}\nFase: ${fase.titulo}\nLição: ${licao.titulo}${objetivos[noId] ? ` — ${objetivos[noId]}` : ""}\n\nA trilha inteira:\n${trilha}` +
     (resumo ? `\n\nO começo das lições já prontas:\n${resumo}` : "");
-  const gen: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 60_000, userId: estudo.ownerId, fase: "licao" }));
-  let c: ConteudoLicao | null = null;
-  for (let i = 0; i < 2 && !c; i++) c = normalizarConteudo(await gen<unknown>(system, user, { temperature: 0.5, timeoutMs: 60_000 }));
-  if (!c) throw new ErroGerador("formato");
+  const quem = { userId: estudo.ownerId };
+  const escrever: GenTexto = deps.escrever ?? ((s, u, o) => gerarForteTexto(s, u, { timeoutMs: o?.timeoutMs ?? 90_000, ...quem, fase: "licao", temperature: o?.temperature, maxOutputTokens: o?.maxOutputTokens }));
+  const gen: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 60_000, ...quem, fase: "quiz", temperature: o?.temperature, maxOutputTokens: 3_000 }));
+
+  // 1) a lição: markdown com a estrutura de professor (curta demais / sem seções = de novo)
+  const system = promptDaLicao(ad.promptLicao, comCodigo);
+  let l = null as ReturnType<typeof licaoDoMarkdown>;
+  for (let i = 0; i < 2 && !l; i++) l = licaoDoMarkdown(await escrever(system, user, { temperature: 0.5, timeoutMs: 90_000, maxOutputTokens: 8_000 }), comCodigo);
+  if (!l) throw new ErroGerador("formato");
+  // 2) o quiz, do texto que ficou (não do que o modelo "ia" escrever): frio, resolve antes de marcar a certa
+  const pedidoQuiz = `Lição "${licao.titulo}" (estudo: ${estudo.titulo}):\n\n${l.texto}`;
+  let quiz: Quiz | null = null;
+  for (let i = 0; i < 2 && !quiz; i++) quiz = normalizarQuiz(await gen<unknown>(PROMPT_QUIZ, pedidoQuiz, { temperature: 0.2, timeoutMs: 60_000 }));
+  if (!quiz) throw new ErroGerador("formato");
+  const c: ConteudoLicao = { ...l, quiz: embaralharQuiz(quiz, deps.rand) };
 
   const base = { estudoId, noId, origem: "ia" as const, autorId: estudo.ownerId };
   const edb = db as unknown as EstudoDb;

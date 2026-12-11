@@ -11,7 +11,7 @@ import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estud
 import type { ArquivoSala, CursoSala, FonteEstudo, NovoArquivoSala, RespostaRevisao } from "./useEstudo";
 import { C, ICONE, MONO } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
-import { EVT_PEDIR_AURA, pegarPedidoAura } from "@/lib/estudo/artefatos";
+import { EVT_PEDIR_AURA, pegarPedidoDaSala } from "@/lib/estudo/artefatos";
 
 /**
  * O estado "ajustar" da prévia, posto POR CIMA do estudo de mentira (o ESTUDO_EXEMPLO fica só com o que a árvore
@@ -124,7 +124,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
   enviarRef.current = enviar;
   useEffect(() => {
     if (pensando) return;
-    const tomar = () => { const t = pegarPedidoAura(); if (t) enviarRef.current(t); };
+    const tomar = () => { const t = pegarPedidoDaSala(); if (t) enviarRef.current(t); };
     tomar();
     window.addEventListener(EVT_PEDIR_AURA, tomar);
     return () => window.removeEventListener(EVT_PEDIR_AURA, tomar);
