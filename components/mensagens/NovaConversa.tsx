@@ -20,24 +20,42 @@ import { TXT, TXT_2, TXT_MUDO, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
 /** quantos de cada grupo aparecem sem busca (a janela não vira uma segunda lista inteira) */
 const SUGESTOES = 5;
 
+/** a resposta do convite; `canalId` quando já são contatos (a janela abre essa conversa) */
+export type ResultadoConvite = { ok: boolean; msg: string; canalId?: string };
+
 export const pareceEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
-export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, onFechar }: {
+export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, onAbrirCanal, onFechar }: {
   agentes: ItemLista[];
   conversas: ItemLista[];
   onAbrir: (item: ItemLista) => void;
-  onConvidar: (para: string) => Promise<{ ok: boolean; msg: string }>;
+  onConvidar: (para: string) => Promise<ResultadoConvite>;
+  /** já são contatos: abre a conversa que a rota devolveu (pode não estar na lista) */
+  onAbrirCanal?: (canalId: string, titulo: string) => void;
   onFechar: () => void;
 }) {
   const [busca, setBusca] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [resultado, setResultado] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [resultado, setResultado] = useState<ResultadoConvite | null>(null);
   const campo = useRef<HTMLInputElement>(null);
+  const janela = useRef<HTMLDivElement>(null);
+  const buscaAtual = useRef("");
+  buscaAtual.current = busca.trim();
   const tituloId = useId();
 
   useEffect(() => { campo.current?.focus(); }, []);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onFechar(); } };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); onFechar(); return; }
+      // #963: o Tab fica dentro da janela (não escapa para a lista escondida atrás dela)
+      if (e.key !== "Tab" || !janela.current) return;
+      const foco = [...janela.current.querySelectorAll<HTMLElement>("button:not([disabled]), input, [href], [tabindex]:not([tabindex='-1'])")];
+      if (!foco.length) return;
+      const [primeiro, ultimo] = [foco[0], foco[foco.length - 1]];
+      const dentro = janela.current.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === primeiro || !dentro)) { e.preventDefault(); ultimo.focus(); }
+      else if (!e.shiftKey && (document.activeElement === ultimo || !dentro)) { e.preventDefault(); primeiro.focus(); }
+    };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onFechar]);
@@ -51,7 +69,13 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
   const convidar = async () => {
     if (!podeConvidar || enviando) return;
     setEnviando(true); setResultado(null);
-    try { setResultado(await onConvidar(termo)); } finally { setEnviando(false); }
+    const pedido = termo;
+    try {
+      const r = await onConvidar(pedido);
+      if (buscaAtual.current !== pedido) return;   // #963: a busca mudou enquanto esperava — a resposta antiga não aparece
+      if (r.canalId && onAbrirCanal) { onAbrirCanal(r.canalId, pedido); onFechar(); return; }
+      setResultado(r);
+    } finally { setEnviando(false); }
   };
   const abrir = (i: ItemLista) => { onAbrir(i); onFechar(); };
 
@@ -73,7 +97,7 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
 
   return (
     <div className="absolute inset-0 z-20 flex items-start justify-center bg-slate-900/30 p-4 pt-[8vh] backdrop-blur-[2px] dark:bg-black/50" onClick={onFechar}>
-      <div role="dialog" aria-modal="true" aria-labelledby={tituloId} data-nova-conversa-janela=""
+      <div ref={janela} role="dialog" aria-modal="true" aria-labelledby={tituloId} data-nova-conversa-janela=""
         className={`flex max-h-[min(560px,calc(100%-2rem))] w-full max-w-[440px] flex-col rounded-3xl p-4 ${VIDRO_POPOVER_SOLIDO}`}
         onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-3">

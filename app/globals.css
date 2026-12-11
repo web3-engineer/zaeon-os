@@ -298,5 +298,11 @@ html:not(.dark) .z-tema {
   border-width: 1px;
   background-color: rgba(14, 94, 130, 0.55);
 }
-.dark *::-webkit-scrollbar-thumb { background-color: rgba(127, 224, 255, 0.26); }
+.dark::-webkit-scrollbar-thumb, .dark *::-webkit-scrollbar-thumb { background-color: rgba(127, 224, 255, 0.26); }
+.dark::-webkit-scrollbar-thumb:hover, .dark::-webkit-scrollbar-thumb:active,
 .dark *::-webkit-scrollbar-thumb:hover, .dark *::-webkit-scrollbar-thumb:active { background-color: rgba(127, 224, 255, 0.5); }
+/* Firefox (não tem ::-webkit-scrollbar): a barra fina dele, também onde o sistema usa a larga. Só no Firefox: no Chrome,
+   scrollbar-width desligaria o desenho acima. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; }
+}

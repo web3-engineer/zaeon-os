@@ -57,6 +57,7 @@ describe("#963 · a conversa", () => {
     const minha = screen.getByText("minha").closest("div.rounded-2xl")!;
     const dela = screen.getByText("dela").closest("div.rounded-2xl")!;
     expect(minha.className).toContain("bg-cyan-700");
+    expect(minha.className.split(" ")).toContain("text-white");   // a bolha renderizada, não só a constante
     expect(BOLHA_EU).toContain("text-white");
     expect(dela.className).not.toContain("bg-cyan-700");
     expect(screen.getByLabelText("lida").className).toContain("text-white");
@@ -134,7 +135,7 @@ describe("#963 · a 'Nova conversa'", () => {
     fireEvent.change(within(j).getByLabelText("Buscar pessoa ou digitar e-mail"), { target: { value: "carla@exemplo.test" } });
     expect(within(j).getByText("Convidar carla@exemplo.test")).toBeTruthy();
     fireEvent.click(within(j).getByRole("button", { name: "Convidar" }));
-    expect(await within(j).findByRole("status")).toBeTruthy();
+    expect((await within(j).findByRole("status")).textContent).toContain("Convite enviado para Carla");
     expect(convites).toEqual([{ para: "carla@exemplo.test" }]);
     expect(screen.getByRole("dialog")).toBeTruthy();   // não fecha: dá para ler a resposta
   });
@@ -144,7 +145,43 @@ describe("#963 · a 'Nova conversa'", () => {
     const j = await abrirJanela();
     fireEvent.change(within(j).getByLabelText("Buscar pessoa ou digitar e-mail"), { target: { value: "ninguem@exemplo.test" } });
     fireEvent.keyDown(within(j).getByLabelText("Buscar pessoa ou digitar e-mail"), { key: "Enter" });
-    expect((await within(j).findByRole("alert")).textContent).toContain("Ninguém com esse e-mail na Zaeon.");
+    const alerta = await within(j).findByRole("alert");
+    expect(alerta.textContent).toContain("Ninguém com esse e-mail na Zaeon.");
+    expect(alerta.className).toContain("text-rose-700");   // vermelho de verdade
+  });
+
+  it("já são contatos (fora da lista ou buscado pelo e-mail): abre a conversa que a rota devolveu", async () => {
+    respostaConvite = resp(200, { jaContatos: true, dmCanalId: CANAL_GI });
+    const j = await abrirJanela();
+    fireEvent.change(within(j).getByLabelText("Buscar pessoa ou digitar e-mail"), { target: { value: "giulia@exemplo.test" } });
+    fireEvent.click(within(j).getByRole("button", { name: "Convidar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.querySelector("header")?.textContent).toContain("Giulia"));
+  });
+
+  it("a busca mudou enquanto o convite esperava: a resposta antiga não aparece", async () => {
+    let soltar: (v: unknown) => void = () => {};
+    respostaConvite = new Promise((r) => { soltar = r; }) as any;
+    const j = await abrirJanela();
+    const campo = within(j).getByLabelText("Buscar pessoa ou digitar e-mail");
+    fireEvent.change(campo, { target: { value: "carla@exemplo.test" } });
+    fireEvent.click(within(j).getByRole("button", { name: "Convidar" }));
+    fireEvent.change(campo, { target: { value: "bia@exemplo.test" } });
+    soltar(resp(201, { convite: { pessoa: { nome: "Carla" } } }));
+    await waitFor(() => expect(within(j).getByRole("button", { name: "Convidar" })).toBeTruthy());
+    expect(within(j).queryByRole("status")).toBeNull();
+  });
+
+  it("o Tab não sai da janela", async () => {
+    const j = await abrirJanela();
+    const fechar = within(j).getByRole("button", { name: "Fechar" });
+    fechar.focus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(j.contains(document.activeElement)).toBe(true);
+    const focaveis = j.querySelectorAll<HTMLElement>("button:not([disabled]), input");
+    focaveis[focaveis.length - 1].focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(focaveis[0]);
   });
 
   it("reconhece um e-mail", () => {
@@ -157,7 +194,10 @@ describe("#963 · moldura e barra de rolagem (pelo código)", () => {
   const ler = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
   it("barra de rolagem da Zaeon no site todo: fina parada, grossa no hover, sem setinhas, nos dois temas", () => {
     const g = ler("app/globals.css");
+    expect(g).toMatch(/\*::-webkit-scrollbar \{ width: 10px; height: 10px; \}/);   // visível, não zero
     expect(g).toMatch(/\*::-webkit-scrollbar-button \{ display: none;/);
+    expect(g).toContain(".dark::-webkit-scrollbar-thumb, .dark *::-webkit-scrollbar-thumb {");   // a barra da página também
+    expect(g).toMatch(/@supports not selector\(::-webkit-scrollbar\) \{\s*\* \{ scrollbar-width: thin; \}/);   // Firefox
     expect(g).toMatch(/\*::-webkit-scrollbar-thumb \{[^}]*border: 3px solid transparent;[^}]*background-clip: padding-box;/);
     expect(g).toMatch(/\*::-webkit-scrollbar-thumb:hover[^{]*\{[^}]*border-width: 1px;/);
     expect(g).toContain(".dark *::-webkit-scrollbar-thumb {");
