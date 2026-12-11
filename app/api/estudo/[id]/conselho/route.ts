@@ -22,7 +22,14 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const roster = new Map(rosterBase().map((x) => [x.agentKey, x]));
   const { ESPECIALISTAS } = await import("@/lib/conselho/especialistas");
   const rosto = (agentKey: string) => ({ agentKey, nome: roster.get(agentKey)?.nome ?? agentKey, avatar: roster.get(agentKey)?.avatarPadrao ?? null });
+  // "seu padrinho" (C7): o da pessoa logada, com o último recado que ELA recebeu
+  const db = await prismaConselho();
+  const { padrinhoDe } = await import("@/lib/conselho/acompanhar/ciclo");
+  const meu = await padrinhoDe(db as never, params.id, a.userId).catch(() => null);
+  const papelDoPadrinho = meu ? visto.conselho?.membros.find((m) => m.agentKey === meu.agentKey)?.papel : undefined;
   return NextResponse.json({
+    eu: a.userId,
+    padrinho: meu ? { ...rosto(meu.agentKey), rotulo: papelDoPadrinho ? ESPECIALISTAS[papelDoPadrinho]?.rotulo ?? null : meu.agentKey === "zaeon" ? "Conduz a reunião" : null, silenciado: meu.silenciado, ultimoRecado: meu.ultimoRecado } : null,
     papel: visto.papel,
     conselho: visto.conselho && {
       ...visto.conselho,

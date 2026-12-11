@@ -3,6 +3,8 @@
 // como em produção; só a resposta do modelo é fixa (lib/conselho/exemplo.ts).
 import { conselhosDeExemplo } from "@/lib/conselho/exemplo";
 import { rosterBase } from "@/lib/agents/roster";
+import PreviaAoVivo from "@/components/estudo/conselho/PreviaAoVivo";
+import { CSS } from "@/components/estudo/estilo";
 
 export const dynamic = "force-static";
 
@@ -18,7 +20,17 @@ export default function PreviaConselho() {
         Três temas fixos, com a resposta de um modelo de mentira. Cada estudo é ligado a uma referência e ganha um conselho diferente.
         Quem conduz é sempre {pi?.nome ?? "Zaeon"}.
       </p>
-      <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", marginTop: 24 }}>
+      {/* C7: o painel da Sala com eventos simulados (o mesmo componente e o mesmo redutor; só o fio é de mentira) */}
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <h2 style={{ fontSize: 15, fontWeight: 600, marginTop: 24 }}>O painel na Sala de Estudos (eventos simulados)</h2>
+      <div style={{ marginTop: 10, maxWidth: 920 }}>
+        <PreviaAoVivo
+          pi={{ agentKey: "zaeon", nome: pi?.nome ?? "Zaeon", avatar: pi?.avatarPadrao ?? null }}
+          membros={conselhosDeExemplo()[0].membros.map((m) => ({ agentKey: m.agentKey, nome: roster.get(m.agentKey)?.nome ?? m.agentKey, avatar: roster.get(m.agentKey)?.avatarPadrao ?? null, papel: m.papel, rotulo: m.rotulo }))}
+        />
+      </div>
+      <h2 style={{ fontSize: 15, fontWeight: 600, marginTop: 28 }}>A Ficha e o conselho de cada tema</h2>
+      <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", marginTop: 10 }}>
         {conselhosDeExemplo().map((c) => (
           <section key={c.tema} data-conselho style={{ background: COR.cartao, border: `1px solid ${COR.borda}`, borderRadius: 18, padding: 20 }}>
             <h2 style={{ fontSize: 17, fontWeight: 600 }}>{c.tema}</h2>

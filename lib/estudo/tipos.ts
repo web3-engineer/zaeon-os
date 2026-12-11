@@ -31,8 +31,8 @@ export type Arquivo = {
   /** texto/diagrama/código: markdown (o diagrama é um bloco ```mermaid); aula: slides separados por "\n---\n"; imagem: SVG */
   conteudo: string;
   lang?: string;
-  /** quem criou: a conversa do estudo ("chat"), a pessoa ("voce") ou o gerador do estudo do grupo ("ia") */
-  origem: "chat" | "voce" | "ia";
+  /** quem criou: a conversa do estudo ("chat"), a pessoa ("voce"), o gerador do estudo do grupo ("ia") ou a ata do conselho ("conselho") */
+  origem: "chat" | "voce" | "ia" | "conselho";
   criadoEm: number;
   autorId?: string;
   /** vínculo com um documento do Studio (com o kind dele, que reabre do jeito certo) ou um trabalho da pesquisa */

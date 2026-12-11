@@ -27,6 +27,7 @@ import { pedirTexto } from "@/lib/ui/avisos";
 import SalaEstudo from "./SalaEstudo";
 import { MapaDoEstudoAberto } from "./mapa/MapaDoEstudo";
 import { PainelGrupoAberto } from "./grupo/PainelGrupo";
+import { GalhoConselhoAberto, PainelConselhoAberto } from "./conselho/PainelConselho";
 import CartaoMissao from "./CartaoMissao";
 import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
@@ -43,7 +44,7 @@ type Convite = { id: string; estudoId: string; papel: string; titulo: string; de
 /** #917: os mesmos nomes do Perfil e do pop-up ("como leitor / como editor"), não "(só leitura)" */
 export const papelDoConvite = (papel: string): string => (papel === "editor" ? "como editor" : "como leitor");
 type Aberto = { tipo: "estudo"; id: string } | null;
-type Vista = "arquivos" | "blueprint" | "doc" | "mapa-vivo" | "grupo";
+type Vista = "arquivos" | "blueprint" | "doc" | "mapa-vivo" | "grupo" | "conselho";
 
 const JSON_H = { "Content-Type": "application/json" };
 export const VAZIO = 'Nenhum estudo ainda. Peça no chat: "cria um estudo de …"';
@@ -113,6 +114,7 @@ export default function SalaEstudos() {
   // guardado pelo id: reabrir o MESMO estudo (o card "Abrir o estudo") não some com o botão Grupo — o SalaDados não
   // remonta e não avisa de novo que o estudo é do grupo
   const [grupoDe, setGrupoDe] = useState<string | null>(null);
+  const [conselhoDe, setConselhoDe] = useState<string | null>(null);
   const abrirNoMapa = useCallback((id: string) => { setGrupoDe(id); setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)); }, []);
 
   const abrir = useCallback((id: string) => {
@@ -232,6 +234,12 @@ export default function SalaEstudos() {
           {vista === "grupo" ? "Fechar" : "Grupo"}
         </button>
       )}
+      {/* C7: o Conselho de especialistas (só quando o servidor diz `recursos.conselho`; flag ESTUDO_CONSELHO) */}
+      {conselhoDe !== null && conselhoDe === aberto?.id && (
+        <button type="button" aria-pressed={vista === "conselho"} onClick={() => setVista(vista === "conselho" ? "arquivos" : "conselho")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "conselho" ? C.ambar : C.traco }}>
+          {vista === "conselho" ? "Fechar" : "Conselho"}
+        </button>
+      )}
       {/* no celular a 1ª linha é curta (375 px): "Mapa"; no computador, "Ver mapa" */}
       <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambar : C.traco }}>
         <span aria-hidden className="sm:hidden">{mapa ? "Fechar" : "Mapa"}</span>
@@ -242,7 +250,13 @@ export default function SalaEstudos() {
   const centro = vista === "doc" && doc ? (
     <div className="h-full bg-white dark:bg-[#070b14]"><DocumentoArtefato key={doc.artifactId} doc={doc} /></div>
   ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} onVoltar={() => setVista("arquivos")} />
-    : vista === "mapa-vivo" && aberto ? <div className="h-full" style={{ background: C.fundo }}><MapaDoEstudoAberto key={aberto.id} estudoId={aberto.id} /></div>
+    : vista === "mapa-vivo" && aberto ? (
+      <div className="flex h-full flex-col" style={{ background: C.fundo }}>
+        {conselhoDe === aberto.id && <GalhoConselhoAberto key={`g${aberto.id}`} estudoId={aberto.id} ligado />}
+        <div className="min-h-0 flex-1"><MapaDoEstudoAberto key={aberto.id} estudoId={aberto.id} /></div>
+      </div>
+    )
+    : vista === "conselho" && aberto ? <div className="h-full" style={{ background: C.fundo }}><PainelConselhoAberto key={aberto.id} estudoId={aberto.id} ligado={conselhoDe === aberto.id} onVerArquivos={() => setVista("arquivos")} /></div>
     : vista === "grupo" && aberto ? <div className="h-full" style={{ background: C.fundo }}><PainelGrupoAberto key={aberto.id} estudoId={aberto.id} /></div>
     : undefined;
 
@@ -259,6 +273,7 @@ export default function SalaEstudos() {
           estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
           onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas}
           onColetivo={() => abrirNoMapa(aberto.id)}
+          onConselho={() => setConselhoDe(aberto.id)}
         />
       </div>
     </div>

@@ -10,7 +10,7 @@
  * Peça 2 (ESTUDO_CURSO): a leitura traz `academico`, `curso` e, em cada lição, a revisão derivada (com os problemas
  *   quando é "ajustar"); revisar (POST .../revisao, uma lição por vez) e publicar/retirar (.../publicar) releem depois.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Papel } from "@/lib/cartolina/access";
 import { validarArvore } from "@/lib/estudo/arvore";
 import type { Arquivo, NoEstudo, Problema, StatusEstudo, TipoArquivo } from "@/lib/estudo/tipos";
@@ -61,6 +61,8 @@ export type FonteEstudo = {
   /** peça 2 (a prévia não tem): produção acadêmica? (pegajoso no servidor) e o curso publicado */
   academico?: boolean;
   curso?: CursoSala | null;
+  /** o que o servidor ligou para este estudo (flags de runtime; zero NEXT_PUBLIC): hoje, o Conselho */
+  recursos?: { conselho?: boolean };
   /** revisa com os agentes (só o dono); null = não deu (rede, limite de pedidos, sem permissão) */
   revisar?: (academico: boolean, noId?: string) => Promise<RespostaRevisao | null>;
   publicar?: (e: DadosPublicar) => Promise<RespostaPublicar>;
@@ -124,7 +126,7 @@ export function arquivoDoServidor(r: Record<string, any>): ArquivoSala {
     tipo: TIPOS.includes(r.tipo) ? r.tipo : "texto",
     conteudo: typeof r.conteudo === "string" ? r.conteudo : "",
     ...(typeof r.lang === "string" && r.lang ? { lang: r.lang } : {}),
-    origem: r.origem === "voce" ? "voce" : "chat",
+    origem: r.origem === "voce" ? "voce" : r.origem === "conselho" ? "conselho" : "chat",
     criadoEm: Date.parse(r.createdAt) || 0,
     ...(typeof r.autorId === "string" ? { autorId: r.autorId } : {}),
     ...(typeof r.autorNome === "string" && r.autorNome ? { autorNome: r.autorNome } : {}),
@@ -146,6 +148,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const [erro, setErro] = useState<FonteEstudo["erro"]>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [academico, setAcademico] = useState(false);
+  const [conselho, setConselho] = useState(false);
   const [curso, setCurso] = useState<CursoSala | null>(null);
   const [feitas, setFeitasState] = useState<string[]>([]);
   const feitasRef = useRef<string[]>([]);
@@ -191,6 +194,7 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       setPapel(d.papel === "dono" || d.papel === "editor" || d.papel === "leitor" ? d.papel : null);
       setEu(typeof d.eu === "string" ? d.eu : null);
       setAcademico(d.academico === true);
+      setConselho(d.recursos?.conselho === true);
       setCurso(cursoSeguro(d.curso));
       if (!marcando.current.get(id)) setFeitas(Array.isArray(d.feitas) ? d.feitas.filter((x: unknown): x is string => typeof x === "string") : []);
       setErro(null);
@@ -398,5 +402,6 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),
     salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar, criarArquivo, salvarConteudo,
     academico, curso, revisar, publicar, retirar, feitas, marcarLicao,
+    recursos: useMemo(() => (conselho ? { conselho: true } : {}), [conselho]),
   };
 }
