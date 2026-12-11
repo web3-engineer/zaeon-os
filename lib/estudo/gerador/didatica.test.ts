@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { consertarMermaid, embaralharQuiz, licaoDoMarkdown, normalizarQuiz, promptDaLicao } from "./didatica";
+import { avaliarLicao, consertarMermaid, diagramaValido, embaralharQuiz, licaoDoMarkdown, nomeDoArquivoDaLicao, normalizarQuiz, promptDaLicao, recadoDasFaltas } from "./didatica";
 
 const secao = (t: string) => `## ${t}\n\n${"Frase com conteúdo de verdade sobre o tema da lição. ".repeat(12)}`;
 const corpo = ["Por que isso importa", "A ideia central", "Como funciona", "Exemplo resolvido"].map(secao).join("\n\n");
 
 describe("licaoDoMarkdown", () => {
-  it("tira o diagrama e o código 'arquivo'; o trecho curto fica no texto", () => {
+  it("o desenho fica DENTRO do texto (consertado); o código 'arquivo' sai; o trecho curto fica", () => {
     const md = `${corpo}\n\n\`\`\`tsx\nconst x = 1;\n\`\`\`\n\n\`\`\`mermaid\nflowchart LR\n  A[ATP (sintase)] --> B\n\`\`\`\n\n\`\`\`tsx arquivo\nexport default () => <p>oi</p>;\n\`\`\``;
     const l = licaoDoMarkdown(md, true)!;
     expect(l.diagrama).toBe('flowchart LR\n  A["ATP (sintase)"] --> B');
     expect(l.codigo).toEqual({ lang: "tsx", fonte: "export default () => <p>oi</p>;" });
     expect(l.texto).toContain("const x = 1;");
-    expect(l.texto).not.toContain("mermaid");
+    expect(l.texto).toContain('```mermaid\nflowchart LR\n  A["ATP (sintase)"] --> B\n```');
     expect(l.texto).not.toContain("<p>oi</p>");
   });
   it("o mesmo exemplo colado inteiro no texto vira um aviso (só fica no arquivo)", () => {
@@ -74,4 +74,55 @@ describe("normalizarQuiz / embaralharQuiz", () => {
 it("o prompt da lição pede a estrutura de professor e o bloco 'arquivo' só com código", () => {
   expect(promptDaLicao("DOMINIO", true)).toMatch(/Exemplo resolvido[\s\S]*```tsx arquivo/);
   expect(promptDaLicao("DOMINIO", false)).not.toContain("arquivo");
+});
+
+describe("o método: avaliarLicao", () => {
+  const par = (n: number) => "Explicação corrida, em frases de professor, sobre como a coisa funciona de verdade. ".repeat(n);
+  const boa = `## Por que isso importa\n\n${par(12)}\n\n## A ideia central\n\n${par(20)}\n\n## Como funciona, passo a passo\n\n${par(20)}\n\n` +
+    "```mermaid\nflowchart LR\n  A[\"Entrada\"] --> B[\"Saída\"]\n```\n\n" + `## Exemplo resolvido\n\n${par(12)}\n\n## Resumo\n\n- um\n- dois\n\n## Pratique\n\nQuanto dá? E por quê? E se mudar? E depois?`;
+  it("lição com explicação, desenho dentro e exemplo passa", () => {
+    expect(avaliarLicao(boa)).toEqual([]);
+  });
+  it("sem desenho, sem exemplo e curta: diz cada falta", () => {
+    expect(avaliarLicao(`## A ideia central\n\n${par(10)}`)).toEqual(["curta", "sem_desenho", "sem_exemplo"]);
+  });
+  it("só lista e pergunta (pouca explicação) é recusada", () => {
+    const lista = Array.from({ length: 120 }, (_, i) => `- item ${i} com algumas palavras soltas aqui`).join("\n");
+    expect(avaliarLicao(boa.replace(par(20), lista).replace(par(20), lista))).toContain("pouca_explicacao");
+  });
+  it("perguntas ao leitor antes da explicação são recusadas; as do Pratique não contam", () => {
+    expect(avaliarLicao(boa.replace("## Por que isso importa\n\n", "## Por que isso importa\n\nO que é? Para que serve? Quem usa? Você sabe? "))).toContain("pergunta_cedo");
+    expect(avaliarLicao(boa)).not.toContain("pergunta_cedo");
+  });
+  it("o recado diz o que faltou", () => {
+    expect(recadoDasFaltas(["sem_desenho"])).toContain("mermaid");
+    expect(recadoDasFaltas(["curta", "sem_exemplo"])).toContain("Exemplo resolvido");
+  });
+});
+
+describe("diagramaValido", () => {
+  it("fluxo com seta e rótulos fechados abre", () => {
+    expect(diagramaValido('flowchart LR\n  A["x (y)"] --> B["z"]')).toBe(true);
+  });
+  it("vazio, sem seta, colchete aberto, aspas ímpares ou tipo estranho não abrem", () => {
+    expect(diagramaValido("flowchart LR")).toBe(false);
+    expect(diagramaValido('flowchart LR\n  A["x"]')).toBe(false);
+    expect(diagramaValido('flowchart LR\n  A["x" --> B')).toBe(false);
+    expect(diagramaValido('flowchart LR\n  A["x] --> B')).toBe(false);
+    expect(diagramaValido("desenho\n  A --> B")).toBe(false);
+  });
+  it("o desenho quebrado sai da lição em vez de virar erro na tela", () => {
+    const l = licaoDoMarkdown(`${corpo}\n\n\`\`\`mermaid\nflowchart LR\n  A["x --> B\n\`\`\``, false)!;
+    expect(l.diagrama).toBeUndefined();
+    expect(l.texto).not.toContain("mermaid");
+  });
+});
+
+describe("nomeDoArquivoDaLicao", () => {
+  it("leva o título da lição (nada de Diagrama.diagrama)", () => {
+    expect(nomeDoArquivoDaLicao("O que é um sensor")).toBe("O que é um sensor.md");
+    expect(nomeDoArquivoDaLicao("Leitura/escrita\nI2C.", "Quiz")).toBe("Quiz — Leitura escrita I2C.md");
+    expect(nomeDoArquivoDaLicao("", "Exemplo", ".tsx")).toBe("Exemplo — Lição.tsx");
+    expect(nomeDoArquivoDaLicao("x".repeat(300)).length).toBe(103);
+  });
 });
