@@ -286,7 +286,8 @@ export async function runChatTurn(
     const escopoCache = cache.escopoDoCache(surfaceLedger(surface ?? hctx.activeTab), mentor?.slug);
     // #764: pedido de IMAGEM nunca consulta o cache — "faça uma imagem do coração humano" tinha virado explicação antes
     // do #756, e o cache seguia servindo essa explicação (com diagrama) em vez de deixar o turno gerar a imagem
-    const usaCache = cache.cacheLigado() && !colada.fonte && (!escolhido || escolhido.id === MODELO_PADRAO) && cache.perguntaCacheavel(prompt) && !pedeImagem(prompt) && !querTrechos;
+    // #499 Parte 2: turno com anexo/imagem nunca usa nem grava o cache compartilhado (senão responderia sem ler o arquivo)
+    const usaCache = cache.cacheLigado() && !colada.fonte && !(params.anexos?.length) && !(params.imagens?.length) && (!escolhido || escolhido.id === MODELO_PADRAO) && cache.perguntaCacheavel(prompt) && !pedeImagem(prompt) && !querTrechos;
     const cacheP = usaCache
       ? Promise.all([import("@/lib/rag/pg"), import("@/lib/rag/embed")])
         .then(async ([{ ragPg }, { embedPerguntaCompartilhado }]) => cache.consultarCache(ragPg(), { pergunta: prompt, vetor: await embedPerguntaCompartilhado(objetivo), escopo: escopoCache }))

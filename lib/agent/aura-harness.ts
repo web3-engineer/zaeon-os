@@ -688,6 +688,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // caminho rápido jamais leria a página — "resume isso: <url>" tem 3 palavras e cairia em
       // `duvida_rapida`. Sobe um degrau SÓ quando a tool existe e há endereço público de verdade.
       if (r.mode === "quick" && temUrl(objective) && passosDeUrl(objective).length > 0) r = { ...r, mode: "elaborated" };
+      // #499 Parte 2: o mesmo vale para ANEXO no turno — uma pergunta curta ("qual o valor na p. 6?")
+      // cai em `quick` (`duvida_rapida`/`conversa`/`explicar_conceito` simples) e pularia `plan()`/`ler_anexo`.
+      if (r.mode === "quick" && r.intent !== "sobre_a_aura" && passosDeAnexo(c).length > 0) r = { ...r, mode: "elaborated" };
       rota = { intent: r.intent, mode: r.mode, via: r.via, ...(roteado !== objective ? { textoRoteado: roteado } : {}) };
       return r;
     },
