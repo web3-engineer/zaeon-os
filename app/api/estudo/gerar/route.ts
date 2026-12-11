@@ -8,6 +8,7 @@ import { gerarEsqueleto } from "@/lib/estudo/gerador/esqueleto";
 import { ErroGerador } from "@/lib/estudo/gerador/modelo";
 import { ehDominio } from "@/lib/estudo/gerador/tipos";
 import { enfileirarGeracao } from "@/lib/queue/estudoGerar";
+import { iniciarConselho } from "@/lib/conselho/orquestrador";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
     const esqueleto = await gerarEsqueleto(tema, dominio, { userId: a.userId });
     const { id, ordem } = await criarEstudoGerado(gdb, { userId: a.userId, tema, dominio, esqueleto, usoId });
     await enfileirarGeracao(id, ordem).catch((e) => console.warn("[estudo-gerar] não enfileirou:", id, (e as Error)?.message));
+    void iniciarConselho(id).catch((e) => console.warn("[conselho] não iniciou:", id, (e as Error)?.message)); // flag ESTUDO_CONSELHO; só enfileira
     return NextResponse.json({ ok: true, id, dominio, titulo: esqueleto.titulo });
   } catch (e) {
     await liberarGeracao(gdb, usoId);

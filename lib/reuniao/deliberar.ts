@@ -4,6 +4,7 @@
  * Chamadas de um comitê com R rodadas e M membros, sem bloqueio:
  *   (R+1)·(M+1) − M falas + R ledgers + M votos + 1 registro.
  * L5: ≥1 `bloqueia` com motivo abre UMA rodada extra (PI + membros) e revota; continuou → "bloqueio".
+ *     Sem orçamento para a rodada extra, o bloqueio também vai para o humano (nunca vira "decidido").
  * L7: o orçamento reserva M+1 chamadas para os votos e o registro; a discussão é o que encolhe.
  */
 import type { DepsReuniao, EncerradaPor, Fala, Membro, Mensagem, Orcamento, Pauta, ReuniaoResult } from "./tipos";
@@ -53,7 +54,8 @@ export async function deliberar(
   // 3. Bloqueio com motivo → 1 rodada extra, depois revota.
   if (apuracao.bloqueios.length && !d.cancelado?.()) {
     if (contar.restante() < 2 * M + 2) {
-      encerradaPor = "teto";
+      // sem orçamento para a rodada extra o bloqueio NÃO some: vai para o humano (L5 vence L7)
+      encerradaPor = "bloqueio";
     } else {
       rodadaExtra = true;
       const rodada = a.rodadas + 1;
