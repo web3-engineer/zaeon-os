@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Pencil } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
+import { videoDoConteudo } from "@/lib/estudo/gerador/video";
 import DiagramView from "@/components/studio/DiagramView";
 import AulaView from "@/components/aula-interativa/AulaView";
 import { abrirDocumento, KINDS_EM_ABA, ORIGEM_SALA_ESTUDO } from "@/lib/chat/documentos";
@@ -149,6 +150,8 @@ function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string
     );
   }
   if (a.tipo === "aula") return <Aula texto={a.conteudo} />;
+  const video = a.tipo === "texto" ? videoDoConteudo(a.conteudo) : null;
+  if (video) return <Video id={video.id} rotulo={video.rotulo} />;
   if (a.tipo === "imagem") return <img alt={a.nome} src={`data:image/svg+xml;utf8,${encodeURIComponent(a.conteudo)}`} className="w-full max-w-[560px]" />;
   return <ChatMarkdown text={comCerca(a)} />;
 }
@@ -254,5 +257,29 @@ export function Aula({ texto }: { texto: string }) {
         <button type="button" onClick={() => setI((x) => Math.min(slides.length - 1, x + 1))} disabled={i === slides.length - 1} aria-label="Próximo slide" className="z-foco rounded-[3px] border p-1.5 disabled:opacity-30" style={{ borderColor: C.fio }}><ChevronRight className="h-4 w-4" /></button>
       </div>
     </div>
+  );
+}
+
+/** o vídeo da lição (arquivo de uma linha só, apontando para o YouTube): toca aqui, sem cookies de rastreio, só depois do clique */
+function Video({ id, rotulo }: { id: string; rotulo: string }) {
+  const [tocar, setTocar] = useState(false);
+  return (
+    <figure className="w-full max-w-[720px]">
+      <div className="relative aspect-video w-full overflow-hidden rounded-[6px] bg-black">
+        {tocar ? (
+          <iframe title={rotulo} src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`} className="absolute inset-0 h-full w-full"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" />
+        ) : (
+          <button type="button" onClick={() => setTocar(true)} aria-label={`Assistir: ${rotulo}`} className="absolute inset-0 grid h-full w-full place-items-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img alt="" src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} className="absolute inset-0 h-full w-full object-cover opacity-80" />
+            <span aria-hidden className="relative grid h-14 w-14 place-items-center rounded-full bg-black/70 text-[22px] text-white">▶</span>
+          </button>
+        )}
+      </div>
+      <figcaption className="mt-2 text-[13px] opacity-80">
+        {rotulo} · <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer" className="underline">abrir no YouTube</a>
+      </figcaption>
+    </figure>
   );
 }
