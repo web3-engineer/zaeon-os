@@ -160,3 +160,15 @@ export async function decidirComoDono(
   await db.conselhoNo.update({ where: { id: noId }, data: { estado: "decidido", registro } });
   return { ok: true, ciclo: n.ciclo, nivel: n.nivel };
 }
+
+/**
+ * A pessoa apaga O PRÓPRIO Caderno deste estudo: as gavetas do tenant DELA, na sala "acompanhamento" (o que ela contou
+ * ao padrinho). Os cadernos dos especialistas (salas "nivel-N", no tenant do dono) e o Livro do Estudo ficam.
+ */
+export async function apagarMeuCaderno(
+  db: { memoryDrawer: { deleteMany(a: { where: Record<string, unknown> }): Promise<{ count: number }> } }, estudoId: string, userId: string,
+): Promise<number> {
+  if (!/^[a-f0-9]{24}$/i.test(estudoId) || !/^[a-f0-9]{24}$/i.test(userId)) return 0;
+  const r = await db.memoryDrawer.deleteMany({ where: { userId, wingKind: "agente", wingLabel: { endsWith: `/estudo:${estudoId}` }, room: "acompanhamento" } });
+  return r.count;
+}

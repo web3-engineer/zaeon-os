@@ -27,6 +27,8 @@ export type MemoriaConselho = {
   lerParaPadrinho(a: { estudoId: string; pessoaId: string; padrinhoKey: string }): Promise<string>;
   /** Contato respondido: o que a pessoa disse que travou e o combinado — no tenant DELA. */
   anotarContato(a: { estudoId: string; pessoaId: string; padrinhoKey: string; texto: string }): Promise<void>;
+  /** C8 (`levar_ao_conselho`): o que uma pessoa disse que travou entra no Livro, SEM o nome dela; a próxima reunião lê. */
+  anotarPendencia(a: { estudoId: string; pessoaId: string; texto: string }): Promise<void>;
 };
 
 export const GAVETA_MAX_BYTES = 4096;
@@ -52,7 +54,7 @@ export const wingDoLivro = (estudoId: string): Wing => ({ kind: "projeto", label
 export const wingDoCaderno = (agentKey: string, estudoId: string): Wing => ({ kind: "agente", label: `${agentKey}/estudo:${estudoId}` });
 export const wingDaReferencia = (refId: string): Wing => ({ kind: "agente", label: `ref:${refId}` });
 export const salaDoNivel = (nivel: number) => `nivel-${nivel}`;
-export const SALA_ACOMPANHAMENTO = "acompanhamento", SALA_PADRAO = "padrao";
+export const SALA_ACOMPANHAMENTO = "acompanhamento", SALA_PADRAO = "padrao", SALA_PENDENCIAS = "pendencias";
 
 /** Retenção (decisão 11.2 do plano): a gaveta do conselho carrega a data em que vence, +365 dias. */
 export const RETENCAO_MS = 365 * 24 * 3600_000;
@@ -115,6 +117,13 @@ export function memoriaDoConselho(o: { db: EstudoDb; memory?: () => MemoryAPI; a
       const t = cortarBytes(texto.trim());
       if (!t || !(await dentro(estudoId, pessoaId))) return;
       await mem().write([{ userId: pessoaId, wing: wingDoCaderno(padrinhoKey, estudoId), room: SALA_ACOMPANHAMENTO, kind: "mensagem", text: t, sourceRef: estudoId, at: new Date(agora()).toISOString(), meta: { origem: "conselho", expiraEm: expiraEm(agora()) } }]);
+    },
+    async anotarPendencia({ estudoId, pessoaId, texto }) {
+      const t = cortarBytes(texto.trim());
+      if (!t || !(await dentro(estudoId, pessoaId))) return;
+      const dono = await donoDe(estudoId, pessoaId);
+      if (!dono) return;
+      await mem().write([{ userId: dono, wing: wingDoLivro(estudoId), room: SALA_PENDENCIAS, kind: "nota", text: `Pendência trazida por uma pessoa do estudo: ${t}`, sourceRef: estudoId, at: new Date(agora()).toISOString(), meta: { origem: "conselho", expiraEm: expiraEm(agora()) } }]);
     },
   };
 }
