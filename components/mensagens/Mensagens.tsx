@@ -8,13 +8,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
-import { ConvidarForm } from "@/components/office/ConvitesEscritorio";
+import NovaConversa from "./NovaConversa";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
 import { consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
-import { TXT_2, TXT_MUDO, VIDRO_PAINEL, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
+import { TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
 
 const H = { "Content-Type": "application/json" };
 const POLL_LISTA_MS = 20_000;
@@ -113,6 +113,12 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     }
   }, []);
 
+  // ao fechar, o foco volta ao botão que abriu a janela
+  const fecharNova = useCallback(() => {
+    setConvidando(false);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-nova-conversa]")?.focus());
+  }, []);
+
   const mostrarLista = !celular || !aberta;
   const mostrarConversa = !celular || !!aberta;
 
@@ -151,16 +157,9 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
         </main>
       )}
       {erro && <p role="alert" className="absolute bottom-3 left-3 right-3 text-center text-[13px] text-red-600 dark:text-red-400">{erro}</p>}
+      {/* #963: a "Nova conversa" própria das Mensagens (antes: a caixa de convite do Escritório) */}
       {convidando && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/30 p-4" onClick={() => setConvidando(false)}>
-          <div className={`w-full max-w-md rounded-3xl p-5 ${VIDRO_POPOVER_SOLIDO}`} onClick={(e) => e.stopPropagation()}>
-            <p className={`mb-3 text-sm ${TXT_MUDO}`}>Convide pelo e-mail. Quando a pessoa aceitar, vocês conversam por aqui.</p>
-            <ConvidarForm onEnviar={enviarConvite} />
-            <div className="mt-3 flex justify-end">
-              <button type="button" onClick={() => setConvidando(false)} className={`min-h-[44px] px-4 text-sm font-semibold ${TXT_2}`}>Fechar</button>
-            </div>
-          </div>
-        </div>
+        <NovaConversa agentes={lista.agentes} conversas={lista.conversas} onAbrir={(i) => { void abrir(i); }} onConvidar={enviarConvite} onFechar={fecharNova} />
       )}
     </div>
   );

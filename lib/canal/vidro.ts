@@ -14,6 +14,21 @@ export const VIDRO_BOLHA = `${VIDRO_BASE} bg-white/70 dark:bg-white/[0.06] shado
 /** Minha bolha: o mesmo vidro, tingido (hierarquia sem bloco chapado). */
 export const VIDRO_BOLHA_MINHA = `${VIDRO_BASE} bg-blue-500/15 dark:bg-blue-400/[0.14] border-blue-300/60 dark:border-blue-300/25 shadow-[0_8px_24px_-12px_rgba(37,99,235,0.35),inset_0_1px_0_0_rgba(255,255,255,0.8)] dark:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.18)]`;
 
+/**
+ * #963: a MINHA bolha nas Mensagens — cor de destaque (o ciano da Zaeon), não só um vidro tingido: no escuro as duas
+ * bolhas ficavam quase iguais e só o lado dizia quem falou. Texto branco nos dois temas (cyan-700/800: ≥ 5,3:1).
+ * O Escritório segue com o VIDRO_BOLHA_MINHA.
+ */
+export const BOLHA_EU = "border border-cyan-700 bg-cyan-700 text-white shadow-[0_8px_24px_-12px_rgba(14,116,144,0.55)] dark:border-cyan-300/35 dark:bg-gradient-to-br dark:from-cyan-700 dark:to-cyan-800 dark:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.18)]";
+
+/** #963: a cor do avatar de quem não tem foto — fixa por pessoa (a mesma em toda tela), escolhida pelo id/nome */
+const CORES_AVATAR = ["bg-cyan-700", "bg-violet-600", "bg-emerald-700", "bg-amber-700", "bg-rose-700", "bg-sky-700", "bg-fuchsia-700", "bg-teal-700"] as const;
+export function corDoAvatar(chave: string): string {
+  let h = 0;
+  for (const ch of chave) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CORES_AVATAR[h % CORES_AVATAR.length];
+}
+
 /** Input fixo embaixo. */
 export const VIDRO_INPUT = `${VIDRO_BASE} bg-white/75 dark:bg-[#0b1020]/70 shadow-[0_-8px_30px_-16px_rgba(37,99,235,0.25),inset_0_1px_0_0_rgba(255,255,255,0.9)] dark:shadow-[0_-8px_30px_-16px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.2)]`;
 

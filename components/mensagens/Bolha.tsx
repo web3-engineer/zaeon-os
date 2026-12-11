@@ -1,7 +1,8 @@
 "use client";
 /**
- * Bolha — uma mensagem das Mensagens: a minha à direita (vidro tingido), a dos outros à esquerda com o avatar na
- * primeira de uma sequência; agente em markdown; hora sempre; ✓/✓✓ nas minhas (lib/mensagens/leitura `tique`).
+ * Bolha — uma mensagem das Mensagens: a minha à direita (#963: em ciano, a cor de destaque — antes era um vidro quase
+ * igual ao dos outros), a dos outros à esquerda no vidro, com o avatar na primeira de uma sequência; agente em markdown;
+ * hora sempre; ✓/✓✓ nas minhas (lib/mensagens/leitura `tique`).
  */
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import AgentAvatar from "@/components/agents/AgentAvatar";
@@ -9,7 +10,8 @@ import type { MensagemWire } from "@/lib/canal/wire";
 import type { Tique } from "@/lib/mensagens/leitura";
 import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
 import { estaEnviando } from "@/lib/canal/conexao";
-import { TXT, TXT_MUDO, VIDRO_BOLHA, VIDRO_BOLHA_MINHA } from "@/lib/canal/vidro";
+import { BOLHA_EU, TXT, TXT_MUDO, VIDRO_BOLHA } from "@/lib/canal/vidro";
+import AvatarPessoa from "./AvatarPessoa";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
@@ -29,24 +31,22 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
         <span className="w-8 shrink-0">
           {primeiraDaSequencia && (m.autorTipo === "agente"
             ? <AgentAvatar src={m.autorAvatar} nome={m.autorNome ?? m.autorId} size={32} agentId={m.autorId} />
-            : m.autorAvatar
-              ? <img src={m.autorAvatar} alt="" className="h-8 w-8 rounded-full object-cover" />
-              : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-600 dark:bg-white/10 dark:text-white/70">{m.autorNome?.[0]?.toUpperCase() ?? "?"}</span>)}
+            : <AvatarPessoa src={m.autorAvatar} nome={m.autorNome ?? "?"} chave={m.autorId} tam={32} />)}
         </span>
       )}
-      <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 ${minha ? `${VIDRO_BOLHA_MINHA} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md`} ${TXT}`}>
+      <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`}`}>
         {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
         <div className="break-words text-[15px] leading-relaxed">
           {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(m.texto)} /> : <span className="whitespace-pre-wrap">{m.texto}</span>}
         </div>
-        <div className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${TXT_MUDO}`}>
+        <div className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${minha ? "text-cyan-50/80" : TXT_MUDO}`}>
           <span>{hora(m.createdAt)}</span>
           {minha && (erro
-            ? <span className="text-red-500" aria-label="não enviada">!</span>
+            ? <span className="font-bold text-rose-200" aria-label="não enviada">!</span>
             : enviando
               ? <span aria-label="enviando">🕓</span>
               : tique === "lida"
-                ? <span className="text-cyan-500 dark:text-cyan-300" aria-label="lida">✓✓</span>
+                ? <span className="font-bold text-white" aria-label="lida">✓✓</span>
                 : tique === "enviada" ? <span aria-label="enviada">✓</span> : null)}
         </div>
       </div>
