@@ -5,7 +5,7 @@
  * também volta: useFecharNoVoltar). Tudo nos canais do Escritório (lib/mensagens/*, /api/mensagens).
  * `inicial` abre direto numa conversa (o P2 usa pra "Pedir um estudo" com a mensagem já escrita).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
 import NovaConversa, { type ResultadoConvite } from "./NovaConversa";
@@ -137,6 +137,32 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   // #963: no celular, o ◀ do Android (e o voltar do navegador) fecha a janela antes de sair da tela
   useFecharNoVoltar(celular && convidando, fecharNova);
 
+  // #963 PR 2: a conversa aberta com o que a lista sabe AGORA ("visto por último", silenciada) — a lista se atualiza a
+  // cada 20 s; o item guardado ao abrir ficaria parado
+  const abertaAtual = useMemo(() => {
+    if (!aberta) return null;
+    const fresca = [...lista.agentes, ...lista.conversas].find((i) => i.id === aberta.id);
+    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada } : aberta;
+  }, [aberta, lista]);
+
+  // #963 PR 2: silenciar/reativar — a lista muda na hora; se o servidor recusar, volta e avisa
+  const silenciar = useCallback(async (canalId: string, silenciada: boolean): Promise<boolean> => {
+    const marcar = (v: boolean) => {
+      const m = (xs: ItemLista[]) => xs.map((i) => (i.id === canalId ? { ...i, silenciada: v } : i));
+      setLista((l) => ({ agentes: m(l.agentes), conversas: m(l.conversas) }));
+    };
+    marcar(silenciada);
+    try {
+      const r = await fetch("/api/mensagens/silenciar", { method: "POST", headers: H, body: JSON.stringify({ canalId, silenciada }) });
+      if (!r.ok) throw new Error(`status ${r.status}`);
+      return true;
+    } catch (e) {
+      marcar(!silenciada);
+      setErro(mensagemDeErro(e, silenciada ? "não deu pra silenciar a conversa" : "não deu pra reativar as notificações"));
+      return false;
+    }
+  }, []);
+
   const mostrarLista = !celular || !aberta;
   const mostrarConversa = !celular || !!aberta;
 
@@ -158,10 +184,11 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
       )}
       {mostrarConversa && (
         <main className="h-full min-h-0 min-w-0 flex-1">
-          {aberta ? (
+          {abertaAtual ? (
             <Conversa
-              key={aberta.id}
-              item={aberta}
+              key={abertaAtual.id}
+              item={abertaAtual}
+              onSilenciar={(v) => silenciar(abertaAtual.id, v)}
               textoInicial={textoInicial}
               onVoltar={celular ? () => { setAberta(null); setTextoInicial(undefined); } : undefined}
               onLida={aoLer}

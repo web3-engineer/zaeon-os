@@ -5,7 +5,9 @@
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import type { ItemLista } from "@/lib/mensagens/lista";
+import { BellOff } from "lucide-react";
 import AvatarPessoa from "./AvatarPessoa";
+import { estaOnline } from "@/lib/mensagens/presenca";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_CHIP, VIDRO_INPUT } from "@/lib/canal/vidro";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -21,6 +23,11 @@ export function horaCurta(iso: string, agora = new Date()): string {
 }
 
 export const textoSelo = (n: number) => (n > 99 ? "99+" : String(n));
+
+/** #963 PR 2: a bolinha verde de "online" no canto da foto (só conversa com pessoa) */
+export function BolinhaOnline({ tam = 12 }: { tam?: number }) {
+  return <span data-online="" role="img" aria-label="online" className="absolute bottom-0 right-0 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0b1220]" style={{ width: tam, height: tam }} />;
+}
 
 /** #963: "Toque para conversar" era palavra de celular; "Conversar" serve no celular e no computador */
 export const CONVIDA_AGENTE = "Conversar";
@@ -42,10 +49,11 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
       aria-current={ativo ? "true" : undefined}
       className={`flex w-full min-h-[64px] items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${ativo ? "bg-blue-500/15 dark:bg-cyan-400/10" : "hover:bg-white/60 dark:hover:bg-white/[0.06]"}`}
     >
-      <span className="shrink-0">
+      <span className="relative shrink-0">
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} />
           : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} grupo={item.tipo === "grupo"} />}
+        {item.tipo === "pessoa" && estaOnline(item.vistoEm) && <BolinhaOnline />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
@@ -56,8 +64,9 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
           <span className={`truncate text-[13px] ${TXT_2}`}>
             {item.ultima ? `${item.tipo === "grupo" || item.ultima.autorNome === "Você" ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? CONVIDA_AGENTE : ""}
           </span>
+          {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
           {item.naoLidas > 0 && (
-            <span aria-label={`${item.naoLidas} não lidas`} className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">
+            <span aria-label={`${item.naoLidas} não lidas`} className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${item.silenciada ? "bg-slate-400/70 text-white dark:bg-white/25 dark:text-white" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>
               {textoSelo(item.naoLidas)}
             </span>
           )}
