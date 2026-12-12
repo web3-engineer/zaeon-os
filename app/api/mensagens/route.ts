@@ -29,8 +29,9 @@ export async function GET(req: Request) {
   if (!u) return json({ error: "Unauthorized" }, 401);
   // #963: cada pergunta (o selo, a cada minuto, em toda tela do Laboratório; a lista) diz "estou aqui"
   const pdb = prisma as unknown as PresencaDb;
-  // espera (no servidor da Vercel, o que fica solto depois da resposta pode não rodar); a batida nunca lança erro
-  await baterPresenca(pdb, u.id);
+  // espera (no servidor da Vercel, o que fica solto depois da resposta pode não rodar); a batida nunca lança erro.
+  // ?fundo=1: a aba está escondida (o selo continua perguntando) — isso não é "estou aqui"
+  if (new URL(req.url).searchParams.get("fundo") !== "1") await baterPresenca(pdb, u.id);
 
   const canais = semDuplicadas((await prisma.canal.findMany({
     where: { OR: [{ ownerId: u.id }, { membros: { has: u.id } }, { dmCom: u.id }] },
@@ -77,9 +78,7 @@ export async function GET(req: Request) {
     pessoas: gente,
   });
   // #963: o "visto por último" só de quem tem conversa privada comigo; o silêncio, de qualquer conversa
-  for (const c of lista.conversas) {
-    if (c.tipo === "pessoa") c.vistoEm = vistos.get(c.chave) ?? null;
-    if (c.id && silenciadas.has(c.id)) c.silenciada = true;
-  }
+  for (const c of lista.conversas) if (c.tipo === "pessoa") c.vistoEm = vistos.get(c.chave) ?? null;
+  for (const c of [...lista.agentes, ...lista.conversas]) if (c.id && silenciadas.has(c.id)) c.silenciada = true;
   return json(lista);
 }

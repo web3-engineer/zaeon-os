@@ -12,11 +12,16 @@
 export const BATIDA_MS = 60_000;
 export const ONLINE_MS = 3 * 60_000;
 
+/** relógio do aparelho atrasado em relação ao servidor: até isto "no futuro" ainda conta (mais que isso é data ruim) */
+const FOLGA_RELOGIO_MS = 60_000;
+
 /** visto há menos de ONLINE_MS */
 export function estaOnline(vistoEm: string | null | undefined, agora: number = Date.now()): boolean {
   if (!vistoEm) return false;
   const t = Date.parse(vistoEm);
-  return Number.isFinite(t) && agora - t < ONLINE_MS;
+  if (!Number.isFinite(t)) return false;
+  const passou = agora - t;
+  return passou > -FOLGA_RELOGIO_MS && passou < ONLINE_MS;
 }
 
 const hhmm = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });

@@ -36,7 +36,8 @@ vi.mock("@/lib/canal/server", () => ({
       findMany: async ({ where }: any) => st.leituras.filter((l: any) => l.userId === where.userId),
       count: async () => st.leituras.length,
       createMany: async () => ({}),
-      upsert: async (a: any) => { st.upserts.push(a); return {}; },
+      upsert: async (a: any) => { st.upserts.push(a); if (st.upsertBate) throw new Error("E11000 duplicate key"); return {}; },
+      update: async (a: any) => { st.updates.push(a); return {}; },
     },
     canalMensagem: {
       findFirst: async () => null,
@@ -62,7 +63,7 @@ const post = (fn: (r: Request) => Promise<Response>, body: unknown) => fn(new Re
 beforeEach(() => {
   vi.stubEnv("MENSAGENS", "1");
   Object.assign(st, {
-    user: user(EU), origemOk: true, batidas: [], criados: [], upserts: [],
+    user: user(EU), origemOk: true, batidas: [], criados: [], upserts: [], updates: [], upsertBate: false,
     users: [{ id: GI, vistoEm: t("2026-12-12T14:00:00Z") }],
     canais: [
       { id: DM_GI, ownerId: EU, titulo: "dm", acesso: "privado", membros: [], agentes: [], dmCom: GI, dmAgente: null, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-12-01T00:00:00Z") },
@@ -71,7 +72,8 @@ beforeEach(() => {
     ],
     leituras: [{ canalId: "5".repeat(24), userId: EU, lidoAte: t("2026-01-01T00:00:00Z"), silenciada: true }],
     msgs: [{ canalId: DM_GI }, { canalId: "5".repeat(24) }, { canalId: "5".repeat(24) }],
-    estudos: [{ id: E1, titulo: "Biologia", ownerId: EU }, { id: E2, titulo: "Química", ownerId: BIA }],
+    // o estudo em que entrei (E2) foi mexido DEPOIS do meu (E1): vem primeiro
+    estudos: [{ id: E1, titulo: "Biologia", ownerId: EU, updatedAt: t("2026-11-01T00:00:00Z") }, { id: E2, titulo: "Química", ownerId: BIA, updatedAt: t("2026-12-10T00:00:00Z") }],
     membros: [{ estudoId: E1, userId: GI }, { estudoId: E2, userId: EU }, { estudoId: E2, userId: AN }],
   });
 });
@@ -84,6 +86,9 @@ describe("lib/mensagens/presenca", () => {
     expect(estaOnline(new Date(agora - ONLINE_MS - 1000).toISOString(), agora)).toBe(false);
     expect(estaOnline(null, agora)).toBe(false);
     expect(estaOnline("lixo", agora)).toBe(false);
+    // relógio do aparelho um pouco atrasado: ainda online; muito no futuro: data ruim
+    expect(estaOnline(new Date(agora + 30_000).toISOString(), agora)).toBe(true);
+    expect(estaOnline(new Date(agora + ONLINE_MS).toISOString(), agora)).toBe(false);
     expect(textoVisto(null)).toBeNull();
     expect(textoVisto("lixo")).toBeNull();
   });
@@ -112,6 +117,18 @@ describe("GET /api/mensagens (#963 PR 2)", () => {
     expect(gi.silenciada).toBeUndefined();
     expect(an).toMatchObject({ vistoEm: null, silenciada: true });
   });
+  it("conversa com agente silenciada também volta marcada", async () => {
+    const AG = "6".repeat(24);
+    st.canais.push({ id: AG, ownerId: EU, titulo: "zaeon", acesso: "privado", membros: [], agentes: ["zaeon"], dmCom: null, dmAgente: "zaeon", createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-02T00:00:00Z") });
+    st.leituras.push({ canalId: AG, userId: EU, lidoAte: t("2026-01-01T00:00:00Z"), silenciada: true });
+    const j = await (await lista(new Request("http://x/api/mensagens"))).json();
+    expect(j.agentes.find((a: any) => a.id === AG)).toMatchObject({ silenciada: true });
+  });
+  it("aba escondida (?fundo=1): o selo responde, mas não conta como online", async () => {
+    const j = await (await lista(new Request("http://x/api/mensagens?resumo=2&fundo=1"))).json();
+    expect(j.naoLidas).toBe(1);
+    expect(st.batidas.length).toBe(0);
+  });
   it("o selo (?resumo=2) também bate, e a conversa silenciada fica fora da contagem", async () => {
     const j = await (await lista(new Request("http://x/api/mensagens?resumo=2"))).json();
     expect(st.batidas.length).toBe(1);
@@ -124,6 +141,14 @@ describe("POST /api/mensagens/silenciar", () => {
     const r = await post(silenciar, { canalId: DM_GI, silenciada: true });
     expect(r.status).toBe(200);
     expect(st.upserts[0]).toMatchObject({ where: { canalId_userId: { canalId: DM_GI, userId: EU } }, update: { silenciada: true }, create: { canalId: DM_GI, userId: EU, silenciada: true } });
+    // o cursor novo não marca nada como lido
+    expect(st.upserts[0].create.lidoAte.getTime()).toBe(0);
+  });
+  it("o cursor criado ao mesmo tempo por outro pedido (chave única): vira update, sem 500", async () => {
+    st.upsertBate = true;
+    const r = await post(silenciar, { canalId: DM_GI, silenciada: true });
+    expect(r.status).toBe(200);
+    expect(st.updates[0]).toEqual({ where: { canalId_userId: { canalId: DM_GI, userId: EU } }, data: { silenciada: true } });
   });
   it("conversa que não leio → 404; corpo ruim → 400; anônimo → 401; outra origem → 403; flag desligada → 404", async () => {
     expect((await post(silenciar, { canalId: GRUPO_ALHEIO, silenciada: true })).status).toBe(404);
@@ -153,7 +178,9 @@ describe("POST /api/mensagens/grupo", () => {
     expect((await post(grupo, { titulo: " ", membros: [GI] })).status).toBe(400);
     expect((await post(grupo, { titulo: "x", membros: [] })).status).toBe(400);
     const muitos = Array.from({ length: 31 }, (_, i) => i.toString(16).padStart(24, "0"));
-    expect((await post(grupo, { titulo: "x", membros: muitos })).status).toBe(400);
+    const r = await post(grupo, { titulo: "x", membros: muitos });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toBe("No máximo 30 pessoas.");   // o teto, não "não é contato"
     expect(st.criados.length).toBe(0);
   });
   it("anônimo → 401; outra origem → 403", async () => {
@@ -166,10 +193,16 @@ describe("GET /api/mensagens/pessoa — Estudam com você", () => {
   it("quem divide um estudo comigo (dono ou membro), uma vez cada, sem eu mesma, com o estudo em comum", async () => {
     const j = await (await estudam()).json();
     expect(j.pessoas).toEqual([
-      { userId: GI, nome: "Giulia", avatar: null, estudoId: E1, estudo: "Biologia" },
       { userId: BIA, nome: "Bia", avatar: null, estudoId: E2, estudo: "Química" },
       { userId: AN, nome: "Andressa", avatar: null, estudoId: E2, estudo: "Química" },
+      { userId: GI, nome: "Giulia", avatar: null, estudoId: E1, estudo: "Biologia" },
     ]);
+  });
+  it("quem está nos dois estudos fica com o mais recente, mesmo sendo o meu o mais novo", async () => {
+    st.estudos[0].updatedAt = t("2026-12-11T00:00:00Z");   // agora o meu (E1) é o mais novo
+    st.membros.push({ estudoId: E2, userId: GI });
+    const j = await (await estudam()).json();
+    expect(j.pessoas.map((p: any) => [p.userId, p.estudoId])).toEqual([[GI, E1], [BIA, E2], [AN, E2]]);
   });
   it("sem estudos → lista vazia; anônimo → 401", async () => {
     st.estudos = []; st.membros = [];

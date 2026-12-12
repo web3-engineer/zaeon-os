@@ -35,21 +35,30 @@ const msgs = [
 const resp = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
 let chamadas: { url: string; body: any }[] = [];
 let respostaSilenciar = resp(200, { ok: true });
+/** a rede cai DEPOIS de o servidor gravar o silêncio (a resposta se perde) */
+let redeCaiDepoisDeGravar = false, servidorGravou = false;
 
 beforeEach(() => {
-  chamadas = []; respostaSilenciar = resp(200, { ok: true });
+  chamadas = []; respostaSilenciar = resp(200, { ok: true }); redeCaiDepoisDeGravar = false; servidorGravou = false;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     chamadas.push({ url: u, body });
-    if (u === "/api/mensagens/silenciar") return respostaSilenciar;
+    if (u === "/api/mensagens/silenciar") {
+      if (redeCaiDepoisDeGravar) { servidorGravou = true; throw new TypeError("Failed to fetch"); }
+      return respostaSilenciar;
+    }
     if (u === "/api/mensagens/grupo") return resp(201, { item: { id: GRUPO, tipo: "grupo", chave: GRUPO, titulo: body.titulo, avatar: null, ultima: null, naoLidas: 0 } });
     if (u === "/api/mensagens/pessoa" && init?.method === "POST") return resp(200, { item: { id: "7".repeat(24), tipo: "pessoa", chave: BIA, titulo: "Bia", avatar: null, ultima: null, naoLidas: 0 } });
     if (u === "/api/mensagens/pessoa") return resp(200, { pessoas: [
       { userId: BIA, nome: "Bia", avatar: null, estudoId: ESTUDO, estudo: "Biologia vegetal" },
       { userId: GI, nome: "Giulia", avatar: null, estudoId: ESTUDO, estudo: "Biologia vegetal" },   // já é contato: não repete
     ] });
-    if (u.startsWith("/api/mensagens")) return resp(200, lista());
+    if (u.startsWith("/api/mensagens")) {
+      const l = lista();
+      if (servidorGravou) l.conversas[0] = { ...l.conversas[0], silenciada: true } as (typeof l.conversas)[number];
+      return resp(200, l);
+    }
     if (u.includes("/lida")) return resp(200, { leituras: [] });
     if (u.startsWith("/api/canal/")) return resp(200, { eu: { id: EU, nome: "Eu", avatar: null }, mensagens: msgs });
     return resp(404, {});
@@ -152,6 +161,16 @@ describe("#963 PR 2 · ações do topo (item 11)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Silenciar conversa/ }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Giulia/, current: true }).querySelector("[data-silenciada]")).toBeNull();
+  });
+  it("a rede caiu mas o servidor gravou: relê a lista e fica silenciada, sem aviso de erro", async () => {
+    redeCaiDepoisDeGravar = true;
+    await abrirConversa("Giulia");
+    const antes = chamadas.filter((c) => c.url === "/api/mensagens").length;
+    fireEvent.click(screen.getByRole("button", { name: "Mais opções" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Silenciar conversa/ }));
+    await waitFor(() => expect(chamadas.filter((c) => c.url === "/api/mensagens").length).toBeGreaterThan(antes));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Giulia/, current: true }).querySelector("[data-silenciada]")).toBeTruthy());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

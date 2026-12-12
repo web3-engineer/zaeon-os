@@ -23,11 +23,14 @@ export async function POST(req: Request) {
   if (!isObjectId(canalId) || typeof b?.silenciada !== "boolean") return json({ error: "Inválido" }, 400);
   const canal = await prisma.canal.findUnique({ where: { id: canalId } });
   if (!canal || !podeLer(canal, u.id)) return json({ error: "Not found" }, 404);
-  // sem cursor ainda: nasce "lido agora" (quem silencia já viu a conversa)
-  await prisma.canalLeitura.upsert({
-    where: { canalId_userId: { canalId, userId: u.id } },
-    create: { canalId, userId: u.id, lidoAte: new Date(), silenciada: b.silenciada },
-    update: { silenciada: b.silenciada },
-  });
+  // sem cursor ainda: nasce no começo dos tempos (= "sem cursor": o que não foi lido continua não lido; silenciar não
+  // marca nada como lido). Duas gravações ao mesmo tempo (o "lida" da conversa que acabou de abrir) podem bater na chave
+  // única (canalId, userId): a que perdeu vira um update.
+  const where = { canalId_userId: { canalId, userId: u.id } };
+  try {
+    await prisma.canalLeitura.upsert({ where, create: { canalId, userId: u.id, lidoAte: new Date(0), silenciada: b.silenciada }, update: { silenciada: b.silenciada } });
+  } catch {
+    await prisma.canalLeitura.update({ where, data: { silenciada: b.silenciada } });
+  }
   return json({ ok: true, silenciada: b.silenciada });
 }

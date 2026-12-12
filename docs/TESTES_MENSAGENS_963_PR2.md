@@ -109,3 +109,19 @@ Rodada no Windows em 12/12: 1079 arquivos passaram, 29 falharam e 4 foram pulado
 - **Esconder o "visto por último":** não há opção para isso, como existe no WhatsApp. Se quiserem, é um card novo.
 - **Busca:** fica nas mensagens já carregadas; não procura no histórico inteiro.
 - **Tela:** não há prévia local; a primeira olhada de verdade é depois do deploy.
+
+## Revisão do Sourcery (#965)
+Corrigido, com teste:
+- **Silenciar não marca nada como lido:** o cursor novo nasce sem leitura. Se outro pedido criar o mesmo cursor ao mesmo tempo, o silêncio vira um update, sem erro 500.
+- **Rede caiu:** se a rede cai no meio do silenciar, a tela relê a lista em vez de desfazer às cegas.
+- **Lista atrasada:** uma lista que saiu antes de gravar não desfaz o silêncio.
+- **Agente silenciado:** a conversa com o agente silenciada volta marcada na lista.
+- **Sala de Estudo:** conversa silenciada não abre a barra de chat sozinha. O número continua.
+- **Aba escondida:** a aba escondida pergunta o selo com `?fundo=1` e não conta como online.
+- **Relógio adiantado:** um "visto" muito no futuro não aparece como online. Até 1 minuto de folga continua online.
+- **"Estudam com você":**
+  - os meus estudos e os em que entrei ficam juntos, o mais recente primeiro;
+  - a leitura de matrículas tem teto, e os membros de cada estudo são separados numa passada só.
+- **Teste do teto de 30 pessoas:** confere a mensagem do teto.
+
+Ficou de fora: grupo duplicado se a resposta se perder (o botão já trava enquanto cria) e contatos além das 50 conversas mais recentes no "Criar grupo".
