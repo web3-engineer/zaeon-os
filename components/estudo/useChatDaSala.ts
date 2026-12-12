@@ -59,6 +59,7 @@ export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void
   const [janelas, setJanelas] = useState<Janela[]>(() => lerJanelas(safeGet(CHAVE_JANELAS)));
   const [erro, setErro] = useState<string | null>(null);
   const janelasRef = useRef(janelas); janelasRef.current = janelas;
+  const itensRef = useRef(itens); itensRef.current = itens;
   const euRef = useRef(eu); euRef.current = eu;
   /** quando o selo de cada pessoa mudou aqui (lida, fechada, mensagem ao vivo): a releitura que saiu ANTES não o desfaz */
   const tocadoEm = useRef<Record<string, number>>({});
@@ -129,7 +130,8 @@ export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void
           const velho = (u: string) => (tocadoEm.current[u] ?? 0) > saiu;
           setNaoLidas((atual) => Object.fromEntries(minhas.map((c) => [c.chave, velho(c.chave) ? (atual[c.chave] ?? 0) : c.naoLidas])));
           // tem mensagem não lida de alguém sem janela: a barra dela aparece minimizada (no 1º load também)
-          const com = minhas.filter((c) => c.naoLidas > (fechadaCom.current[c.chave] ?? 0) && !velho(c.chave)).map((c) => c.chave);
+          // #963 PR 2: conversa silenciada não abre barra sozinha (o selo continua, como na lista das Mensagens)
+          const com = minhas.filter((c) => !c.silenciada && c.naoLidas > (fechadaCom.current[c.chave] ?? 0) && !velho(c.chave)).map((c) => c.chave);
           if (com.length) setJanelas((js) => com.reduce(avisarJanela, js));
         })
         .catch(() => undefined);
@@ -178,7 +180,7 @@ export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void
           tocar(userId!);
           delete fechadaCom.current[userId!];
           setNaoLidas((n) => ({ ...n, [userId!]: (n[userId!] ?? 0) + 1 }));
-          setJanelas((js) => avisarJanela(js, userId!));
+          if (!itensRef.current[userId!]?.silenciada) setJanelas((js) => avisarJanela(js, userId!));
         });
       }
     }).catch(() => undefined);

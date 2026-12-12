@@ -347,9 +347,10 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
   onResponder: (c: Convite, aceitar: boolean) => void;
   onRecarregar: () => void;
 }) {
-  // na sidebar principal: as cores dela (vidro escuro), como a lista dos estudos da SalaEstudo
-  const tinta = naSidebar ? "rgba(255,255,255,.75)" : C.tinta;
-  const suave = naSidebar ? "rgba(255,255,255,.45)" : C.suave;
+  // na sidebar principal: as cores dela, que seguem o tema (#963 item 15: era branco fixo — no tema claro, branco
+  // sobre o vidro claro, quase invisível). As variáveis estão em app/globals.css.
+  const tinta = naSidebar ? "var(--lateral-tinta)" : C.tinta;
+  const suave = naSidebar ? "var(--lateral-suave)" : C.suave;
   const grupos = estudos ? agruparPorDia(estudos, (e) => Date.parse(e.updatedAt)) : [];
   // #926: "Continuar de onde parou" — só na lista grande, e só com um estudo começado e não terminado.
   // #930: sem nenhum, "Pronto para começar" com o estudo mais recente que já tem lições
@@ -372,8 +373,10 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
     const alvo = e.currentTarget.closest('[role="tablist"]')?.querySelector<HTMLButtonElement>(`#aba-lista-${nova}`);
     setTimeout(() => alvo?.focus(), 0);
   };
+  // #963 item 15: na sidebar, `z-tema` faz o âmbar do estudo aberto e dos convites seguir o tema (fora dela era o
+  // âmbar claro do escuro, sumido no vidro claro)
   return (
-    <div className={naSidebar ? "pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
+    <div className={naSidebar ? "z-tema pb-1 pl-2 pr-1" : ""} style={{ fontFamily: LETRA, color: tinta }}>
       {convites.length > 0 && (
         <section role="region" aria-label="Convites" className="mb-3 rounded-[4px] border p-2" style={{ borderColor: "rgba(255,211,107,.35)", background: "rgba(255,211,107,.06)" }}>
           <h2 className="px-1 pb-1 text-[12px] font-semibold" style={{ color: C.ambarTexto }}>Convites</h2>

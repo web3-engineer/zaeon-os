@@ -31,6 +31,7 @@ model User {
   onboardingComplete  Boolean   @default(false)
   tourDone            Boolean   @default(false)   // tour guiado da Zaeon (onboarding) — visível no dashboard
   toursVistos         Json?     // #629: os tutoriais/dicas do laboratório que a pessoa já viu ["sala","escritorio","dica:perfil",…] (lib/onboarding/vistosConta) — vale em qualquer navegador
+  vistoEm             DateTime? // #963: a última vez que a pessoa apareceu no Laboratório (lib/mensagens/presenca) — "online" e "visto por último" nas Mensagens. Opcional, sem índice: não precisa de db push
   progressoEstudos    Json?     // #926: o progresso da pessoa em cada estudo { [estudoId]: { feitas: [licaoId…], em } } (lib/estudo/progressoAluno) — campo opcional, sem índice: não precisa de db push
   cyberNasceuEm       DateTime? // 1ª entrada no CYBERESPAÇO: vazio = nunca entrou → nasce num tubo de ensaio (lib/cyber/onboarding)
   cyberPerfil         Json?     // o que a pessoa contou pra Zaeon na capela (nome, situação, área, foco, o que quer estudar, objetivo — lib/cyber/conversaZaeon): memória dos agentes e base da gamificação
@@ -1375,6 +1376,7 @@ model CanalLeitura {
   canalId   String   @db.ObjectId
   userId    String   @db.ObjectId
   lidoAte   DateTime
+  silenciada Boolean? // #963: a pessoa silenciou esta conversa (fora do selo de não lidas). Opcional: sem db push
   updatedAt DateTime @updatedAt
 
   @@unique([canalId, userId])

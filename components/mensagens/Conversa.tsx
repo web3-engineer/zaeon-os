@@ -7,12 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PusherClient from "pusher-js";
-import { Paperclip } from "lucide-react";
+import { Bell, BellOff, MoreVertical, Paperclip, Search, UserRound, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
 import AvatarPessoa from "./AvatarPessoa";
-import { ESMAECER_BORDAS } from "./ListaConversas";
+import { BolinhaOnline, casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
+import { estaOnline, textoVisto } from "@/lib/mensagens/presenca";
+import { abrirPerfil } from "@/lib/perfil/eventos";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { tique } from "@/lib/mensagens/leitura";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
@@ -23,7 +25,7 @@ import { deveAvisarDigitando, TTL_DIGITANDO_MS } from "@/lib/canal/presenca";
 import { estaAtivo, normalizarEstado } from "@/lib/canal/estadoAgente";
 import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
-import { TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA, VIDRO_INPUT } from "@/lib/canal/vidro";
+import { TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA, VIDRO_INPUT, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
 
 const H = { "Content-Type": "application/json" };
 const POLL_SEM_PUSHER_MS = 5_000;
@@ -32,16 +34,24 @@ const POLL_SEM_PUSHER_MS = 5_000;
  * #963: o que aparece embaixo do nome. Na conversa a dois, "digitando…" (o nome já está logo acima — antes saía
  * "Fulano está digitando…" embaixo de "Fulano"); no grupo, quem está digitando.
  */
-export function textoDoStatus(tipo: ItemLista["tipo"], agenteDigitando: boolean, pessoaDigitando: string | null): string {
+export function textoDoStatus(tipo: ItemLista["tipo"], agenteDigitando: boolean, pessoaDigitando: string | null, vistoEm?: string | null, agora: Date = new Date()): string {
   if (agenteDigitando) return "digitando…";
   if (pessoaDigitando) return tipo === "grupo" ? `${pessoaDigitando} está digitando…` : "digitando…";
+  // #963 PR 2: a pessoa também tem "online" / "visto por último" (lib/mensagens/presenca)
+  if (tipo === "pessoa") return estaOnline(vistoEm, agora.getTime()) ? "online" : textoVisto(vistoEm, agora) ?? "";
   return tipo === "agente" ? "online" : tipo === "grupo" ? "grupo" : "";
 }
+
+/** #963 PR 2: a busca dentro da conversa — as mensagens que têm o termo (sem acento, sem maiúscula); sem termo, todas */
+export const filtrarMensagens = (msgs: readonly MensagemWire[], termo: string): MensagemWire[] =>
+  termo.trim() ? msgs.filter((m) => m.autorTipo !== "sistema" && casaBusca(m.texto, termo)) : [...msgs];
+
+const BOTAO_TOPO = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10";
 const ESPERA_LIDA_MS = 1_500;
 
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
 
-export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, semCabecalho = false }: {
+export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, semCabecalho = false }: {
   item: ItemLista & { id: string };
   /** celular: volta pra lista */
   onVoltar?: () => void;
@@ -50,9 +60,24 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   onLida: (canalId: string) => void;
   /** chegou/saiu mensagem → a lista recarrega a prévia */
   onMudou: () => void;
+  /** #963 PR 2: o menu do topo silencia/reativa (true = deu certo) */
+  onSilenciar?: (silenciada: boolean) => Promise<boolean>;
   /** dentro de uma janelinha que já tem a barra com o nome (a Sala de Estudo): sem o cabeçalho, só o "digitando…" */
   semCabecalho?: boolean;
 }) {
+  // #963 PR 2: buscar na conversa e o menu (silenciar)
+  const [buscando, setBuscando] = useState(false);
+  const [termo, setTermo] = useState("");
+  const [menuAberto, setMenuAberto] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuAberto) return;
+    const fora = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuAberto(false); };
+    document.addEventListener("mousedown", fora); window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fora); window.removeEventListener("keydown", esc); };
+  }, [menuAberto]);
+  const fecharBusca = () => { setBuscando(false); setTermo(""); };
   const id = item.id;
   const [msgs, setMsgs] = useState<MensagemWire[]>([]);
   const [eu, setEu] = useState<Detalhe["eu"] | null>(null);
@@ -202,8 +227,10 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   // ── derivados
   const agenteRespondeuEm = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1)?.createdAt ?? null, [msgs]);
-  const grupos = useMemo(() => agruparPorDia(msgs, new Date()), [msgs]);
-  const status = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null);
+  const visiveis = useMemo(() => filtrarMensagens(msgs, buscando ? termo : ""), [msgs, buscando, termo]);
+  const grupos = useMemo(() => agruparPorDia(visiveis, new Date()), [visiveis]);
+  const status = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
+  const online = item.tipo === "pessoa" && estaOnline(item.vistoEm);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -214,12 +241,47 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         )}
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={40} agentId={item.chave} />
-          : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} grupo={item.tipo === "grupo"} />}
-        <div className="min-w-0">
+          : <span className="relative shrink-0"><AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} grupo={item.tipo === "grupo"} />{online && <BolinhaOnline tam={11} />}</span>}
+        <div className="min-w-0 flex-1">
           <div className={`truncate font-semibold ${TXT}`}>{item.titulo}</div>
-          {status && <div className={`text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>}
+          {status && <div data-status="" className={`truncate text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : online ? "text-emerald-700 dark:text-emerald-300" : TXT_MUDO}`}>{status}</div>}
+        </div>
+        {/* #963 PR 2 (item 11): buscar, ver perfil e o menu */}
+        <div className={`flex shrink-0 items-center gap-0.5 ${TXT_2}`}>
+          <button type="button" onClick={() => (buscando ? fecharBusca() : setBuscando(true))} aria-label="Buscar na conversa" title="Buscar na conversa" aria-pressed={buscando} className={BOTAO_TOPO}>
+            <Search className="h-[18px] w-[18px]" />
+          </button>
+          {item.tipo === "pessoa" && (
+            <button type="button" onClick={() => abrirPerfil(item.chave)} aria-label={`Ver o perfil de ${item.titulo}`} title="Ver perfil" className={BOTAO_TOPO}>
+              <UserRound className="h-[18px] w-[18px]" />
+            </button>
+          )}
+          {onSilenciar && (
+            <div ref={menuRef} className="relative">
+              <button type="button" onClick={() => setMenuAberto((v) => !v)} aria-label="Mais opções" title="Mais opções" aria-haspopup="menu" aria-expanded={menuAberto} className={BOTAO_TOPO}>
+                <MoreVertical className="h-[18px] w-[18px]" />
+              </button>
+              {menuAberto && (
+                <div role="menu" className={`absolute right-0 top-full z-30 mt-1 w-[220px] rounded-2xl p-1.5 ${VIDRO_POPOVER_SOLIDO}`}>
+                  <button type="button" role="menuitem" autoFocus className={`flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`}
+                    onClick={async () => { setMenuAberto(false); await onSilenciar(!item.silenciada); }}>
+                    {item.silenciada ? <><Bell className="h-4 w-4" /> Reativar notificações</> : <><BellOff className="h-4 w-4" /> Silenciar conversa</>}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
+      )}
+
+      {buscando && !semCabecalho && (
+        <div data-busca-conversa="" className="flex shrink-0 items-center gap-2 border-b border-white/40 px-3 py-2 dark:border-white/10">
+          <input autoFocus value={termo} onChange={(e) => setTermo(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") fecharBusca(); }}
+            placeholder="Buscar nesta conversa" aria-label="Buscar nesta conversa" className={`h-9 min-w-0 flex-1 rounded-full px-3.5 text-[13px] outline-none ${VIDRO_INPUT}`} />
+          {termo.trim() && <span role="status" className={`shrink-0 text-[12px] ${TXT_MUDO}`}>{visiveis.length ? `${visiveis.length} ${visiveis.length === 1 ? "mensagem" : "mensagens"}` : "Nada encontrado"}</span>}
+          <button type="button" onClick={fecharBusca} aria-label="Fechar a busca" className={`${BOTAO_TOPO} h-9 w-9 ${TXT_2}`}><X className="h-4 w-4" /></button>
+        </div>
       )}
 
       <div ref={listaRef} data-conversa-rolagem="" className="min-h-0 flex-1 overflow-y-auto px-3 py-2" style={ESMAECER_BORDAS}>
