@@ -55,6 +55,16 @@ const BARRAS_DE_ROLAGEM = `
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 `;
+/**
+ * #963: tela baixa no computador (o notebook de 1366×768 com o navegador aberto fica com ~630 px): o Laboratório sobe
+ * (84 px em vez de 100 do topo) e desce até 24 px do pé — o quadro ganha altura e a barra lateral acompanha.
+ */
+// (as classes ficam escritas por inteiro no JSX — o Tailwind só gera o que lê literalmente: [@media(min-width:768px)_and_(max-height:720px)])
+/** #963: o pé da lista da barra lateral esmaece (em vez de cortar um ícone ao meio) */
+const ESMAECER_PE = {
+  WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%)",
+  maskImage: "linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%)",
+} as const;
 const RAMO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[26vh] overflow-y-auto custom-scrollbar";
 
 /**
@@ -2811,7 +2821,7 @@ export default function HomeworkPage({
       ref={raizDoLab}
       className={`relative transition-all duration-500 overflow-hidden flex font-sans w-full bg-slate-100 dark:bg-skfundo
             ${isEmbedded ? "h-full" : "h-screen h-[100dvh]"}
-            ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]") : "pt-[68px] md:pt-[100px]") : ""}
+            ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]") : `pt-[68px] md:pt-[100px] [@media(min-width:768px)_and_(max-height:720px)]:!pt-[84px]`) : ""}
         `}
     >
       {/* NOTIFICAÇÃO FLUTUANTE (TOAST) */}
@@ -2865,14 +2875,17 @@ export default function HomeworkPage({
             bg-gradient-to-b from-sky-100/90 to-blue-200/80 border-blue-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]
             dark:from-transparent dark:to-transparent dark:border-white/10 dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.6)]
             ${celular ? "dark:bg-skgaveta/[0.96] bg-sky-50" : "dark:bg-skvidro/55"}
-            ${isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : "top-[100px] h-[calc(100vh-140px)]"}`}
+            ${isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
         >
           {/* Conteúdo com LARGURA FIXA: a sidebar só recorta (54 ↔ 264 px) — nada se reorganiza no meio da animação.
               DESCANSADA (o trilho): cada ícone na sua pill, os rótulos somem; ABERTA: as pills se esticam com o nome. */}
           <div className="h-full flex flex-col" style={{ width: SIDEBAR_ABERTA - 2 }}>
           {/* #938: sem `title` nos botões da barra — a caixinha cinza do navegador ficava fora do design da Zaeon, e o nome
               já aparece escrito (passar o mouse abre a barra; no celular ela está sempre aberta). Quem lê tela ouve o nome. */}
-          <div ref={listaDaBarra} className="flex-1 min-h-0 flex flex-col gap-3 px-[7px] overflow-y-auto overflow-x-hidden no-scrollbar">
+          {/* #963: numa tela baixa (o notebook, 1366×768) a lista não cabia e o último ícone (o Perfil, com o número das
+              notificações) saía cortado ao meio, com a linha passando nele: os vãos encolhem e o pé esmaece — quando
+              ainda não couber, dá para ver que a lista rola */}
+          <div ref={listaDaBarra} data-lista-barra="" className={`flex-1 min-h-0 flex flex-col gap-3 [@media(min-width:768px)_and_(max-height:720px)]:gap-2 px-[7px] overflow-y-auto overflow-x-hidden no-scrollbar`} style={ESMAECER_PE}>
             {/* O CHAT tem a aba dele: a FOTO e o NOME do agente (o nome brilha enquanto a resposta é processada), com as
                 conversas embaixo. Depois a "Sala de Estudos" (o board). O "Marketplace" (a vitrine, destacado) mora no pé da
                 lista, acima do Perfil. Sem pills no topo da sala — tudo aqui. */}
@@ -3143,7 +3156,7 @@ export default function HomeworkPage({
         className={`flex-1 flex flex-col h-full overflow-hidden ${barraCelular
           // celular: largura toda e o pé livre pra barra de baixo (60px + a área segura do iPhone)
           ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" || activeTab === "mensagens" ? "" : "px-3"}`
-          : `${(activeTab === "sala-de-estudos" || activeTab === "pesquisa") ? "px-6 pb-10" : activeTab === "escritorio" || activeTab === "mensagens" ? "px-4 pt-4 pb-4" : "p-6"} gap-6`}`}
+          : `${(activeTab === "sala-de-estudos" || activeTab === "pesquisa") ? `px-6 pb-10 [@media(min-width:768px)_and_(max-height:720px)]:!pb-6` : activeTab === "mensagens" ? `px-4 pb-10 [@media(min-width:768px)_and_(max-height:720px)]:!pb-6` : activeTab === "escritorio" ? "px-4 pt-4 pb-4" : "p-6"} gap-6`}`}
       >
         {/* CABEÇALHO — oculto na Sala de Estudos: a barra do Omega assume o topo,
                     alinhada à borda superior da sidebar */}

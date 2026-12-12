@@ -5,6 +5,7 @@
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import type { ItemLista } from "@/lib/mensagens/lista";
+import AvatarPessoa from "./AvatarPessoa";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_CHIP, VIDRO_INPUT } from "@/lib/canal/vidro";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -21,8 +22,19 @@ export function horaCurta(iso: string, agora = new Date()): string {
 
 export const textoSelo = (n: number) => (n > 99 ? "99+" : String(n));
 
+/** #963: "Toque para conversar" era palavra de celular; "Conversar" serve no celular e no computador */
+export const CONVIDA_AGENTE = "Conversar";
+
+/**
+ * #963: a lista esmaece no topo e no pé em vez de cortar seco embaixo da busca (o item pela metade parecia defeito).
+ * Também usada na conversa aberta.
+ */
+export const ESMAECER_BORDAS = {
+  WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent 100%)",
+  maskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent 100%)",
+} as const;
+
 function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAbrir: () => void }) {
-  const inicial = item.titulo.trim()[0]?.toUpperCase() ?? "?";
   return (
     <button
       type="button"
@@ -33,9 +45,7 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
       <span className="shrink-0">
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} />
-          : item.avatar
-            ? <img src={item.avatar} alt="" className="h-11 w-11 rounded-full object-cover" />
-            : <span className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-slate-600 dark:bg-white/10 dark:text-white/70">{item.tipo === "grupo" ? "#" : inicial}</span>}
+          : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} grupo={item.tipo === "grupo"} />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
@@ -44,7 +54,7 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
         </span>
         <span className="flex items-center justify-between gap-2">
           <span className={`truncate text-[13px] ${TXT_2}`}>
-            {item.ultima ? `${item.tipo === "grupo" || item.ultima.autorNome === "Você" ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? "Toque para conversar" : ""}
+            {item.ultima ? `${item.tipo === "grupo" || item.ultima.autorNome === "Você" ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? CONVIDA_AGENTE : ""}
           </span>
           {item.naoLidas > 0 && (
             <span aria-label={`${item.naoLidas} não lidas`} className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">
@@ -81,14 +91,14 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
           className={`w-full rounded-full px-4 py-2.5 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      <div data-lista-conversas="" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={ESMAECER_BORDAS}>
         {ags.length > 0 && <h3 className={`px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`}>Seus agentes</h3>}
         {ags.map((a) => <Linha key={`a:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
         <h3 className={`px-3 pb-1 pt-4 text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`}>Conversas</h3>
         {cvs.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} />)}
         {!cvs.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Convide alguém pelo e-mail.</p>}
         <div className="px-1 pt-3">
-          <button type="button" onClick={onNova} className={`w-full min-h-[44px] rounded-full px-4 text-sm font-semibold ${VIDRO_CHIP} ${TXT}`}>+ Nova conversa</button>
+          <button type="button" data-nova-conversa="" onClick={onNova} className={`w-full min-h-[44px] rounded-full px-4 text-sm font-semibold ${VIDRO_CHIP} ${TXT}`}>+ Nova conversa</button>
         </div>
       </div>
     </div>

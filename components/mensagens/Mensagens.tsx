@@ -8,17 +8,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
-import { ConvidarForm } from "@/components/office/ConvitesEscritorio";
+import NovaConversa, { type ResultadoConvite } from "./NovaConversa";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
 import { consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
-import { TXT_2, TXT_MUDO, VIDRO_PAINEL, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
+import { TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
 
 const H = { "Content-Type": "application/json" };
 const POLL_LISTA_MS = 20_000;
 const ESPERA_RECARREGAR_MS = 1_500;
+const PRAZO_CONVITE_MS = 15_000;
 type Lista = { agentes: ItemLista[]; conversas: ItemLista[] };
 
 export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; canalId?: string; texto?: string } }) {
@@ -101,17 +102,40 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   }, [carregar]);
   useEffect(() => () => { if (mudouRef.current) clearTimeout(mudouRef.current); }, []);
 
-  const enviarConvite = useCallback(async (para: string): Promise<{ ok: boolean; msg: string }> => {
+  // #963: com prazo (um pedido parado deixava o "Convidando…" para sempre) e, se já são contatos, devolve a conversa
+  // para a janela abrir — ela pode estar fora da lista (a lista traz as mais recentes) ou ter sido buscada pelo e-mail
+  const enviarConvite = useCallback(async (para: string): Promise<ResultadoConvite> => {
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), PRAZO_CONVITE_MS);
     try {
-      const r = await fetch("/api/canal/convites", { method: "POST", headers: H, body: JSON.stringify({ para }) });
+      const r = await fetch("/api/canal/convites", { method: "POST", headers: H, body: JSON.stringify({ para }), signal: ctrl.signal });
       const j = await r.json().catch(() => ({}));
       if (r.status === 201) return { ok: true, msg: `Convite enviado para ${j?.convite?.pessoa?.nome || para}. A conversa aparece aqui quando aceitar.` };
-      if (r.ok && j?.jaContatos) return { ok: true, msg: "Vocês já são contatos — a conversa está na lista." };
+      if (r.ok && j?.jaContatos) return { ok: true, msg: "Vocês já são contatos — abrindo a conversa.", canalId: typeof j.dmCanalId === "string" ? j.dmCanalId : undefined };
       return { ok: false, msg: j?.error || `Não deu pra convidar (${r.status}).` };
     } catch (e) {
+      if (ctrl.signal.aborted) return { ok: false, msg: "O convite demorou demais para responder. Tente de novo." };
       return { ok: false, msg: mensagemDeErro(e, "o convite não foi enviado") };
+    } finally {
+      clearTimeout(prazo);
     }
   }, []);
+
+  // #963: abrir uma conversa pelo id (a do "já são contatos"): a da lista, se estiver nela; senão, recarrega e procura
+  const abrirPorId = useCallback(async (canalId: string, titulo: string) => {
+    const achar = (l: Lista | null) => l && [...l.agentes, ...l.conversas].find((i) => i.id === canalId);
+    const item = achar(lista) ?? achar(await carregar());
+    void abrir(item ?? { id: canalId, tipo: "pessoa", chave: canalId, titulo, avatar: null, ultima: null, naoLidas: 0 });
+  }, [lista, carregar, abrir]);
+
+  // ao fechar, o foco volta ao botão que abriu a janela
+  const fecharNova = useCallback(() => {
+    setConvidando(false);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-nova-conversa]")?.focus());
+  }, []);
+
+  // #963: no celular, o ◀ do Android (e o voltar do navegador) fecha a janela antes de sair da tela
+  useFecharNoVoltar(celular && convidando, fecharNova);
 
   const mostrarLista = !celular || !aberta;
   const mostrarConversa = !celular || !!aberta;
@@ -151,16 +175,9 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
         </main>
       )}
       {erro && <p role="alert" className="absolute bottom-3 left-3 right-3 text-center text-[13px] text-red-600 dark:text-red-400">{erro}</p>}
+      {/* #963: a "Nova conversa" própria das Mensagens (antes: a caixa de convite do Escritório) */}
       {convidando && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/30 p-4" onClick={() => setConvidando(false)}>
-          <div className={`w-full max-w-md rounded-3xl p-5 ${VIDRO_POPOVER_SOLIDO}`} onClick={(e) => e.stopPropagation()}>
-            <p className={`mb-3 text-sm ${TXT_MUDO}`}>Convide pelo e-mail. Quando a pessoa aceitar, vocês conversam por aqui.</p>
-            <ConvidarForm onEnviar={enviarConvite} />
-            <div className="mt-3 flex justify-end">
-              <button type="button" onClick={() => setConvidando(false)} className={`min-h-[44px] px-4 text-sm font-semibold ${TXT_2}`}>Fechar</button>
-            </div>
-          </div>
-        </div>
+        <NovaConversa agentes={lista.agentes} conversas={lista.conversas} onAbrir={(i) => { void abrir(i); }} onConvidar={enviarConvite} onAbrirCanal={(id, t) => { void abrirPorId(id, t); }} onFechar={fecharNova} />
       )}
     </div>
   );

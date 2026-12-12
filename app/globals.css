@@ -280,3 +280,29 @@ html:not(.dark) .z-tema {
   --zb-tool-primario: rgba(14, 116, 144, 0.1);
   --zb-tool-primario-borda: rgba(14, 116, 144, 0.7);
 }
+
+/* #963 — a barra de rolagem da Zaeon, para o site todo (Chrome, Edge, Safari): fina quando parada e mais grossa com o
+   mouse por cima (como no GitHub), sem setinhas, na cor do tema. O truque: a barra reserva 10px, mas o puxador tem uma
+   borda transparente de 3px (background-clip) e aparece com 4px; no hover a borda vira 1px e ele engorda.
+   Firefox: fica a barra fina dele (que já faz isso sozinha). Quem tem a própria (.custom-scrollbar, a Sala) segue igual. */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(14, 94, 130, 0.32);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:active {
+  border-width: 1px;
+  background-color: rgba(14, 94, 130, 0.55);
+}
+.dark::-webkit-scrollbar-thumb, .dark *::-webkit-scrollbar-thumb { background-color: rgba(127, 224, 255, 0.26); }
+.dark::-webkit-scrollbar-thumb:hover, .dark::-webkit-scrollbar-thumb:active,
+.dark *::-webkit-scrollbar-thumb:hover, .dark *::-webkit-scrollbar-thumb:active { background-color: rgba(127, 224, 255, 0.5); }
+/* Firefox (não tem ::-webkit-scrollbar): a barra fina dele, também onde o sistema usa a larga. Só no Firefox: no Chrome,
+   scrollbar-width desligaria o desenho acima. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; }
+}

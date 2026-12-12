@@ -7,9 +7,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PusherClient from "pusher-js";
+import { Paperclip } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
+import AvatarPessoa from "./AvatarPessoa";
+import { ESMAECER_BORDAS } from "./ListaConversas";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { tique } from "@/lib/mensagens/leitura";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
@@ -24,6 +27,16 @@ import { TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA, VIDRO_INPUT } from "@/lib/canal/vidr
 
 const H = { "Content-Type": "application/json" };
 const POLL_SEM_PUSHER_MS = 5_000;
+
+/**
+ * #963: o que aparece embaixo do nome. Na conversa a dois, "digitando…" (o nome já está logo acima — antes saía
+ * "Fulano está digitando…" embaixo de "Fulano"); no grupo, quem está digitando.
+ */
+export function textoDoStatus(tipo: ItemLista["tipo"], agenteDigitando: boolean, pessoaDigitando: string | null): string {
+  if (agenteDigitando) return "digitando…";
+  if (pessoaDigitando) return tipo === "grupo" ? `${pessoaDigitando} está digitando…` : "digitando…";
+  return tipo === "agente" ? "online" : tipo === "grupo" ? "grupo" : "";
+}
 const ESPERA_LIDA_MS = 1_500;
 
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
@@ -130,7 +143,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [pessoaDigitando]);
 
   // ── rolar pro fim e marcar como lida (aberta, visível e no fim)
-  useEffect(() => { fimRef.current?.scrollIntoView?.({ block: "end" }); }, [msgs.length, agenteDigitando]);
+  const pessoaEstaDigitando = !!pessoaDigitando;
+  useEffect(() => { fimRef.current?.scrollIntoView?.({ block: "end" }); }, [msgs.length, agenteDigitando, pessoaEstaDigitando]);
   useEffect(() => {
     if (carregando || !msgs.length) return;
     const t = setTimeout(() => {
@@ -189,7 +203,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // ── derivados
   const agenteRespondeuEm = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1)?.createdAt ?? null, [msgs]);
   const grupos = useMemo(() => agruparPorDia(msgs, new Date()), [msgs]);
-  const status = agenteDigitando ? "digitando…" : pessoaDigitando ? `${pessoaDigitando.nome} está digitando…` : item.tipo === "agente" ? "online" : item.tipo === "grupo" ? "grupo" : "";
+  const status = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -200,7 +214,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         )}
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={40} agentId={item.chave} />
-          : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-slate-600 dark:bg-white/10 dark:text-white/70">{item.tipo === "grupo" ? "#" : item.titulo[0]?.toUpperCase()}</span>}
+          : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} grupo={item.tipo === "grupo"} />}
         <div className="min-w-0">
           <div className={`truncate font-semibold ${TXT}`}>{item.titulo}</div>
           {status && <div className={`text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>}
@@ -208,14 +222,15 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       </header>
       )}
 
-      <div ref={listaRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+      <div ref={listaRef} data-conversa-rolagem="" className="min-h-0 flex-1 overflow-y-auto px-3 py-2" style={ESMAECER_BORDAS}>
         {carregando && <p className={`py-6 text-center text-sm ${TXT_MUDO}`}>Abrindo a conversa…</p>}
         {!carregando && !msgs.length && (
           <p className={`py-6 text-center text-sm ${TXT_2}`}>{item.tipo === "agente" ? `Diga oi para ${item.titulo}.` : "Nenhuma mensagem ainda."}</p>
         )}
         {grupos.map((g) => (
           <section key={g.dia}>
-            <div className="my-3 flex justify-center"><span className={`rounded-full px-3 py-1 text-[11px] ${VIDRO_BOLHA} ${TXT_2}`}>{g.dia}</span></div>
+            {/* #963: o dia gruda no topo enquanto a conversa rola (como no WhatsApp), em vez de sair cortado por baixo do cabeçalho */}
+            <div data-dia="" className="sticky top-2 z-10 my-3 flex justify-center"><span className={`rounded-full px-3 py-1 text-[11px] ${VIDRO_BOLHA} ${TXT_2}`}>{g.dia}</span></div>
             {g.msgs.map((m, i) => {
               if (m.autorTipo === "sistema") return <p key={m.id} className={`my-2 text-center text-[12px] ${TXT_MUDO}`}>{m.texto}</p>;
               const anterior = g.msgs[i - 1];
@@ -228,8 +243,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             })}
           </section>
         ))}
-        {agenteDigitando && (
-          <div className="mt-3 flex items-end gap-2"><span className="w-8" /><span className={`rounded-2xl rounded-bl-md px-3.5 py-2.5 ${VIDRO_BOLHA}`}><TresPontos /></span></div>
+        {/* #963: os três pontinhos também quando é uma PESSOA digitando — no fim da conversa, onde a gente está olhando */}
+        {(agenteDigitando || pessoaDigitando) && (
+          <div data-digitando-bolha="" className="mt-3 flex items-end gap-2"><span className="w-8" /><span className={`rounded-2xl rounded-bl-md px-3.5 py-2.5 ${VIDRO_BOLHA}`}><TresPontos /></span></div>
         )}
         <div ref={fimRef} />
       </div>
@@ -246,7 +262,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         onSubmit={(e) => { e.preventDefault(); void enviar(); }}
       >
         <input ref={arquivoRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
-        <button type="button" onClick={() => arquivoRef.current?.click()} aria-label="Anexar PDF" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${TXT_2}`}>📎</button>
+        <button type="button" onClick={() => arquivoRef.current?.click()} aria-label="Anexar PDF" title="Anexar PDF"
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]`}><Paperclip className="h-[18px] w-[18px]" aria-hidden /></button>
         <textarea
           value={texto}
           onChange={(e) => aoDigitar(e.target.value)}
