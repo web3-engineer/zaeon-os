@@ -306,3 +306,7 @@ html:not(.dark) .z-tema {
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; }
 }
+
+/* #963 item 15: o texto das listas da barra lateral do Laboratório (os estudos), no claro e no escuro */
+:root { --lateral-tinta: rgba(15, 23, 42, 0.82); --lateral-suave: rgba(15, 23, 42, 0.55); }
+.dark { --lateral-tinta: rgba(255, 255, 255, 0.75); --lateral-suave: rgba(255, 255, 255, 0.45); }

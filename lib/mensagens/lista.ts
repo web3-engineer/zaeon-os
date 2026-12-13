@@ -14,6 +14,10 @@ export type ItemLista = {
   avatar: string | null;
   ultima: { texto: string; em: string; autorNome: string } | null;
   naoLidas: number;
+  /** #963: conversa com pessoa — a última vez que ela apareceu (ISO; null = nunca). Ausente nos outros tipos. */
+  vistoEm?: string | null;
+  /** #963: eu silenciei esta conversa (não conta no selo) */
+  silenciada?: boolean;
 };
 export type CanalLinha = { id: string; ownerId: string; titulo: string; dmCom: string | null; dmAgente: string | null; createdAt: Date; updatedAt: Date };
 export type UltimaLinha = { autorTipo: string; autorId: string; texto: string; createdAt: Date };

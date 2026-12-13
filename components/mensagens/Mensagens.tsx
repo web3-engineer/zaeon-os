@@ -5,7 +5,7 @@
  * também volta: useFecharNoVoltar). Tudo nos canais do Escritório (lib/mensagens/*, /api/mensagens).
  * `inicial` abre direto numa conversa (o P2 usa pra "Pedir um estudo" com a mensagem já escrita).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
 import NovaConversa, { type ResultadoConvite } from "./NovaConversa";
@@ -40,12 +40,19 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const [convidando, setConvidando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  // #963 PR 2: o silêncio que a pessoa acabou de mudar vale mais que uma lista que saiu ANTES de o servidor gravar
+  // (confirmadoEm null = ainda gravando)
+  const silencioLocal = useRef(new Map<string, { v: boolean; confirmadoEm: number | null }>());
   const carregar = useCallback(async () => {
+    const saiu = Date.now();
     const r = await fetch("/api/mensagens").catch(() => null);
     if (!r?.ok) return null;
     const j = (await r.json()) as Lista;
-    setLista(j);
-    return j;
+    for (const [id, s] of [...silencioLocal.current]) if (s.confirmadoEm !== null && s.confirmadoEm < saiu) silencioLocal.current.delete(id);
+    const comLocal = (xs: ItemLista[]) => xs.map((i) => { const s = i.id ? silencioLocal.current.get(i.id) : undefined; return s ? { ...i, silenciada: s.v } : i; });
+    const final = silencioLocal.current.size ? { ...j, agentes: comLocal(j.agentes), conversas: comLocal(j.conversas) } : j;
+    setLista(final);
+    return final;
   }, []);
 
   useEffect(() => {
@@ -137,6 +144,46 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   // #963: no celular, o ◀ do Android (e o voltar do navegador) fecha a janela antes de sair da tela
   useFecharNoVoltar(celular && convidando, fecharNova);
 
+  // #963 PR 2: a conversa aberta com o que a lista sabe AGORA ("visto por último", silenciada) — a lista se atualiza a
+  // cada 20 s; o item guardado ao abrir ficaria parado
+  const abertaAtual = useMemo(() => {
+    if (!aberta) return null;
+    const fresca = [...lista.agentes, ...lista.conversas].find((i) => i.id === aberta.id);
+    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada } : aberta;
+  }, [aberta, lista]);
+
+  // #963 PR 2: silenciar/reativar — a lista muda na hora; se o servidor recusar, volta e avisa. Se a REDE cair, não se
+  // sabe se gravou: relê a lista e só avisa se não ficou como a pessoa pediu
+  const silenciar = useCallback(async (canalId: string, silenciada: boolean): Promise<boolean> => {
+    const marcar = (v: boolean) => {
+      const m = (xs: ItemLista[]) => xs.map((i) => (i.id === canalId ? { ...i, silenciada: v } : i));
+      setLista((l) => ({ agentes: m(l.agentes), conversas: m(l.conversas) }));
+    };
+    const falhou = (e: unknown) => setErro(mensagemDeErro(e, silenciada ? "não deu pra silenciar a conversa" : "não deu pra reativar as notificações"));
+    silencioLocal.current.set(canalId, { v: silenciada, confirmadoEm: null });
+    marcar(silenciada);
+    let r: Response;
+    try {
+      r = await fetch("/api/mensagens/silenciar", { method: "POST", headers: H, body: JSON.stringify({ canalId, silenciada }) });
+    } catch (e) {
+      silencioLocal.current.delete(canalId);
+      const l = await carregar();
+      const agora = l && [...l.agentes, ...l.conversas].find((i) => i.id === canalId);
+      if (agora && !!agora.silenciada === silenciada) return true;
+      if (!l) marcar(!silenciada);
+      falhou(e);
+      return false;
+    }
+    if (!r.ok) {
+      silencioLocal.current.delete(canalId);
+      marcar(!silenciada);
+      falhou(new Error(`status ${r.status}`));
+      return false;
+    }
+    silencioLocal.current.set(canalId, { v: silenciada, confirmadoEm: Date.now() });
+    return true;
+  }, [carregar]);
+
   const mostrarLista = !celular || !aberta;
   const mostrarConversa = !celular || !!aberta;
 
@@ -158,10 +205,11 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
       )}
       {mostrarConversa && (
         <main className="h-full min-h-0 min-w-0 flex-1">
-          {aberta ? (
+          {abertaAtual ? (
             <Conversa
-              key={aberta.id}
-              item={aberta}
+              key={abertaAtual.id}
+              item={abertaAtual}
+              onSilenciar={(v) => silenciar(abertaAtual.id, v)}
               textoInicial={textoInicial}
               onVoltar={celular ? () => { setAberta(null); setTextoInicial(undefined); } : undefined}
               onLida={aoLer}
