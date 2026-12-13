@@ -61,3 +61,10 @@
 www.zaeon.com.br {
 	redir https://zaeon.com.br{uri} permanent
 }
+
+# ── Sites de outros projetos neste servidor ───────────────────────────────────
+# Um arquivo .caddy por site em /opt/caddy-sites no VPS (montado em /etc/caddy/sites pelo
+# docker-compose.beta.yml), fora do repositório: o git reset --hard do deploy não apaga.
+# Pasta vazia ou ausente: o import não acha nada e o Caddy sobe igual (caddy validate ok).
+# Não repita aqui um host que já está num desses arquivos (ambiguous site definition derruba o Caddy).
+import /etc/caddy/sites/*.caddy
