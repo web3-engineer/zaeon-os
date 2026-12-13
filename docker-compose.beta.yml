@@ -804,6 +804,8 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:-admin@zaeon.space}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Sites de outros projetos no mesmo VPS (ver o fim do Caddyfile). Pasta, não arquivo: sem a armadilha do inode.
+      - /opt/caddy-sites:/etc/caddy/sites:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [web]
