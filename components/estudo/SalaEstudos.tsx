@@ -15,7 +15,7 @@
  * e ignora essa origem (lib/chat/documentos).
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, Files, Map as IconeMapa, Network, Plus, Users, X } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
 import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
@@ -24,7 +24,7 @@ import { daSalaDoEstudo, EVT_ABRIR_DOC, marcarCliqueNaSalaEstudo, ROTULO_DOC, ty
 import { agruparPorDia } from "@/lib/chat/threads";
 import { tempoRelativo } from "@/lib/canal/sino";
 import { pedirTexto } from "@/lib/ui/avisos";
-import SalaEstudo from "./SalaEstudo";
+import SalaEstudo, { type VistaLado } from "./SalaEstudo";
 import { MapaDoEstudoAberto } from "./mapa/MapaDoEstudo";
 import { PainelGrupoAberto } from "./grupo/PainelGrupo";
 import { GalhoConselhoAberto, PainelConselhoAberto } from "./conselho/PainelConselho";
@@ -225,29 +225,24 @@ export default function SalaEstudos() {
           </button>
         </span>
       )}
-      {/* o MAPA VIVO do estudo (2026-12-09): o estudo inteiro desenhado no estilo que a pessoa escolhe */}
-      <button type="button" aria-pressed={vista === "mapa-vivo"} onClick={() => setVista(vista === "mapa-vivo" ? "arquivos" : "mapa-vivo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "mapa-vivo" ? C.ambarTexto : C.traco }}>
-        {vista === "mapa-vivo" ? "Fechar" : "Mapa vivo"}
-      </button>
-      {/* fatia 3: o placar e as tarefas do projeto do grupo (só no estudo do grupo, com o gerador ligado) */}
-      {grupoDe !== null && grupoDe === aberto?.id && gerador && (
-        <button type="button" aria-pressed={vista === "grupo"} onClick={() => setVista(vista === "grupo" ? "arquivos" : "grupo")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "grupo" ? C.ambarTexto : C.traco }}>
-          {vista === "grupo" ? "Fechar" : "Grupo"}
-        </button>
-      )}
-      {/* C7: o Conselho de especialistas (só quando o servidor diz `recursos.conselho`; flag ESTUDO_CONSELHO) */}
-      {conselhoDe !== null && conselhoDe === aberto?.id && (
-        <button type="button" aria-pressed={vista === "conselho"} onClick={() => setVista(vista === "conselho" ? "arquivos" : "conselho")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: vista === "conselho" ? C.ambar : C.traco }}>
-          {vista === "conselho" ? "Fechar" : "Conselho"}
-        </button>
-      )}
-      {/* no celular a 1ª linha é curta (375 px): "Mapa"; no computador, "Ver mapa" */}
-      <button type="button" aria-pressed={mapa} aria-label={mapa ? "Fechar o mapa" : "Ver mapa"} onClick={() => setVista(mapa ? "arquivos" : "blueprint")} className="z-foco z-alvo shrink-0 rounded-[3px] px-2 py-1 text-[13px]" style={{ color: mapa ? C.ambarTexto : C.traco }}>
-        <span aria-hidden className="sm:hidden">{mapa ? "Fechar" : "Mapa"}</span>
-        <span aria-hidden className="hidden sm:inline">{mapa ? "Fechar o mapa" : "Ver mapa"}</span>
-      </button>
     </span>
   );
+  // dez/2026 (pedido do Martinez): os jeitos de ver o estudo saíram do cabeçalho e moram no topo do lado esquerdo, só
+  // o ícone (o nome vai na dica). Clicar na vista ativa volta aos arquivos. O Conselho fica no FIM da árvore.
+  const trocar = (v: Vista) => setVista((atual) => (atual === v && v !== "arquivos" ? "arquivos" : v));
+  const vistasLado: VistaLado[] = [
+    { id: "arquivos", rotulo: "Arquivos", Icone: Files, ativa: vista === "arquivos", onClick: () => trocar("arquivos") },
+    // o MAPA VIVO do estudo (2026-12-09): o estudo inteiro desenhado no estilo que a pessoa escolhe
+    { id: "mapa-vivo", rotulo: "Mapa vivo", Icone: Network, ativa: vista === "mapa-vivo", onClick: () => trocar("mapa-vivo") },
+    // a prancha do blueprint da conversa aberta
+    { id: "blueprint", rotulo: "Mapa da conversa", Icone: IconeMapa, ativa: mapa, onClick: () => trocar("blueprint") },
+    // fatia 3: o placar e as tarefas do projeto do grupo (só no estudo do grupo, com o gerador ligado)
+    ...(grupoDe !== null && grupoDe === aberto?.id && gerador
+      ? [{ id: "grupo", rotulo: "Grupo", Icone: Users, ativa: vista === "grupo", onClick: () => trocar("grupo") }] : []),
+  ];
+  // C7: o Conselho de especialistas (só quando o servidor diz `recursos.conselho`; flag ESTUDO_CONSELHO)
+  const conselhoLado = conselhoDe !== null && conselhoDe === aberto?.id
+    ? { ativo: vista === "conselho", onClick: () => trocar("conselho") } : null;
   const centro = vista === "doc" && doc ? (
     <div className="h-full bg-white dark:bg-[#070b14]"><DocumentoArtefato key={doc.artifactId} doc={doc} /></div>
   ) : vista === "blueprint" ? <BlueprintDaConversa scopeId={conversa} onVoltar={() => setVista("arquivos")} />
@@ -272,7 +267,7 @@ export default function SalaEstudos() {
       <div className="min-h-0 flex-1">
         <SalaEstudo
           estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
-          onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas}
+          onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas} vistasLado={vistasLado} conselhoLado={conselhoLado}
           onColetivo={() => abrirNoMapa(aberto.id)}
           onConselho={() => setConselhoDe(aberto.id)}
         />

@@ -26,7 +26,7 @@ import { gerarArtefato } from "@/lib/studio/studioClient";
 import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
-import { EVT_PEDIR_AURA, pegarPedidoDaSala } from "@/lib/estudo/artefatos";
+import { EVT_PEDIR_AURA, EVT_RASCUNHO_AURA, pegarPedidoDaSala, pegarRascunhoDaSala } from "@/lib/estudo/artefatos";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
 type ConversaDoEstudo = Conversa & { noId?: string };
@@ -366,11 +366,23 @@ function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; env
     window.addEventListener(EVT_PEDIR_AURA, tomar);
     return () => window.removeEventListener(EVT_PEDIR_AURA, tomar);
   }, [travado, enviando]);
+  // dez/2026: a dúvida de dentro do texto chega como a pergunta começada ("Sobre “X”: "); a pessoa termina de escrever
+  const caixaRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const tomar = () => {
+      const t = pegarRascunhoDaSala(); if (!t) return;
+      setTexto(t);
+      setTimeout(() => { const el = caixaRef.current; if (el) { el.focus(); el.setSelectionRange(t.length, t.length); } }, 0);
+    };
+    tomar();
+    window.addEventListener(EVT_RASCUNHO_AURA, tomar);
+    return () => window.removeEventListener(EVT_RASCUNHO_AURA, tomar);
+  }, []);
   return (
     <form onSubmit={(e) => { e.preventDefault(); mandar(); }} className="shrink-0 border-t p-3" style={{ borderColor: C.linha }}>
       <div className="flex items-end gap-2 rounded-[4px] border px-2.5 py-2" style={{ borderColor: C.fio, opacity: travado ? 0.55 : 1 }}>
         <textarea
-          value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem" disabled={travado}
+          ref={caixaRef} value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem" disabled={travado}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); mandar(); } }}
           placeholder={travado ? "Escolha onde salvar primeiro" : exemplo}
           className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"

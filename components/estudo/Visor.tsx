@@ -13,7 +13,8 @@
  * Todo "Abrir" daqui sai com a origem "sala-estudo" (só a sala atende; o chat escondido ignora).
  */
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Pencil } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, HelpCircle, Pencil } from "lucide-react";
+import { secoesDoMarkdown } from "@/lib/estudo/secoes";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import { videoDoConteudo } from "@/lib/estudo/gerador/video";
 import DiagramView from "@/components/studio/DiagramView";
@@ -50,12 +51,14 @@ type Comum = {
   edita?: boolean;
   eu?: string | null;
   onAbrirTcc?: (workId: string) => void;
+  /** dez/2026: a dúvida sai de dentro do texto — o botãozinho depois de cada parte chama isto com o assunto dela */
+  onDuvida?: (assunto: string) => void;
 };
 
 /** o que a sala escreve à mão: texto (notas, lista, tabela), diagrama e código — sem ref pro Studio/Pesquisa */
 export const editavelNaSala = (a: Pick<ArquivoSala, "tipo" | "ref">) => (a.tipo === "texto" || a.tipo === "diagrama" || a.tipo === "codigo") && !a.ref?.studio && !a.ref?.research;
 
-export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edita, onRenomear, onApagar, destinos, onMover, onSalvar, editarJa }: Comum & {
+export default function Visor({ a, arvore, eu, onAbrirTcc, onDuvida, estudoId, fonte, edita, onRenomear, onApagar, destinos, onMover, onSalvar, editarJa }: Comum & {
   a: ArquivoSala; arvore: NoEstudo[];
   /** o menu do arquivo (renomear, mover, apagar) — a sala só passa para quem edita */
   onRenomear?: (nome: string) => void; onApagar?: () => void;
@@ -88,7 +91,7 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, estudoId, fonte, edit
         {editando && onSalvar ? <Editor key={a.id} a={a} onSalvar={onSalvar} onFechar={() => setEditando(false)} />
           : (fonte || estudoId) && (a.ref?.studio || a.ref?.research)
           ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
-          : <Corpo a={a} onAbrirTcc={onAbrirTcc} />}
+          : <Corpo a={a} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} />}
       </div>
     </article>
   );
@@ -133,7 +136,7 @@ function Editor({ a, onSalvar, onFechar }: { a: ArquivoSala; onSalvar: (conteudo
 
 const abrirNaSala = (d: Omit<Parameters<typeof abrirDocumento>[0], "sala" | "origem">) => abrirDocumento({ sala: "estudos", ...d, origem: ORIGEM_SALA_ESTUDO });
 
-function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string) => void }) {
+function Corpo({ a, onAbrirTcc, onDuvida }: { a: ArquivoSala; onAbrirTcc?: (workId: string) => void; onDuvida?: (assunto: string) => void }) {
   const research = a.ref?.research, studio = a.ref?.studio;
   if (research) {
     return <Abrir texto="Este arquivo é um trabalho da pesquisa. Ele abre no editor do trabalho." onClick={() => onAbrirTcc?.(research)} />;
@@ -154,7 +157,33 @@ function Corpo({ a, onAbrirTcc }: { a: ArquivoSala; onAbrirTcc?: (workId: string
   const video = a.tipo === "texto" ? videoDoConteudo(a.conteudo) : null;
   if (video) return <Video id={video.id} rotulo={video.rotulo} />;
   if (a.tipo === "imagem") return <img alt={a.nome} src={`data:image/svg+xml;utf8,${encodeURIComponent(a.conteudo)}`} className="w-full max-w-[560px]" />;
+  if (onDuvida && a.tipo === "texto") return <TextoComDuvidas texto={a.conteudo} nome={nomeDeExibicao(a.nome)} onDuvida={onDuvida} />;
   return <ChatMarkdown text={comCerca(a)} />;
+}
+
+/** o texto da lição em partes (os "## "): cada parte termina com o botãozinho de dúvida sobre ela */
+function TextoComDuvidas({ texto, nome, onDuvida }: { texto: string; nome: string; onDuvida: (assunto: string) => void }) {
+  const secoes = secoesDoMarkdown(texto);
+  if (!secoes.length) return <ChatMarkdown text={texto} />;
+  return (
+    <div>
+      {secoes.map((s, i) => {
+        const assunto = s.titulo ?? nome;
+        return (
+          <section key={i} className="mb-2">
+            <ChatMarkdown text={s.texto} />
+            <div className="mt-1 flex justify-end">
+              <button type="button" onClick={() => onDuvida(assunto)} aria-label={`Tirar dúvida sobre ${assunto}`} title="Perguntar sobre esta parte"
+                className="z-foco z-alvo inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+                style={{ borderColor: C.linha, color: C.traco }}>
+                <HelpCircle className="h-3.5 w-3.5" aria-hidden /> Dúvida
+              </button>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
 type Lido =

@@ -15,7 +15,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import {
-  ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, CircleDashed, Users, Plus, Inbox, AlertTriangle,
+  ChevronDown, ChevronRight, Folder, FolderOpen, MessageSquare, X, PanelLeft, BadgeCheck, Bot, CircleDashed, Users, Plus, Inbox, AlertTriangle, Landmark,
+  type LucideIcon,
 } from "lucide-react";
 import { podeAdministrar, podeEscrever } from "@/lib/cartolina/access";
 import { adicionarNo, idsDosNos, moverEntreIrmaos, primeiraLicao, removerNo, renomearNo } from "@/lib/estudo/arvore";
@@ -33,7 +34,7 @@ import { EngrenagemCircuito, FioCircuito } from "./EngrenagemCircuito";
 import { BordaArrastavel, BotoesTamanho, usePaineisSala } from "./Paineis";
 import { ArvoreMini } from "./PaineisMini";
 import { TrilhoDaSala } from "./TrilhoDaSala";
-import { pedidoPraConversa, type ModeloArtefato } from "@/lib/estudo/artefatos";
+import { pedidoPraConversa, rascunhoDaDuvida, rascunhoPraConversa, type ModeloArtefato } from "@/lib/estudo/artefatos";
 import { larguras, soltarArraste, MEIO_MIN, type Painel } from "@/lib/estudo/paineis";
 import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/engrenagens";
 import JanelasDeChat from "./JanelasDeChat";
@@ -151,13 +152,20 @@ type Comum = {
   onEstudoMudou?: () => void;
   /** #930: o "← Estudos" de quem abriu a sala, no começo do cabeçalho (um cabeçalho só, numa linha) */
   voltar?: ReactNode;
-  /** #930: "Ver mapa" e o documento aberto, no fim do cabeçalho */
+  /** #930: o documento aberto, no fim do cabeçalho */
   vistas?: ReactNode;
+  /** dez/2026: os jeitos de ver o estudo (arquivos, mapa vivo, mapa, grupo) — ícones no topo do lado esquerdo */
+  vistasLado?: VistaLado[];
+  /** dez/2026: o Conselho mora no FIM da árvore (lado esquerdo), não no cabeçalho */
+  conselhoLado?: { ativo: boolean; onClick: () => void } | null;
   /** fatia 2: o estudo lido é do GRUPO (gerado): quem abriu a sala o mostra no "Mapa vivo" (chamado uma vez) */
   onColetivo?: () => void;
   /** o servidor ligou o Conselho para este estudo (`recursos.conselho`): quem monta a sala ganha a vista "Conselho" */
   onConselho?: () => void;
 };
+/** um jeito de ver o estudo: só o ícone na tela (o nome vai no aria-label e na dica) */
+export type VistaLado = { id: string; rotulo: string; Icone: LucideIcon; ativa: boolean; onClick: () => void };
+
 type Props =
   | (Comum & {
       estudoId: string; estudo?: undefined; arvoreNaSidebar?: undefined; /** clicar em outro estudo da lista */ onAbrirOutro?: (id: string) => void;
@@ -170,7 +178,7 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, onColetivo, onConselho }: Comum & {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, vistasLado, conselhoLado, onColetivo, onConselho }: Comum & {
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
@@ -190,7 +198,7 @@ function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiv
   return (
     <Sala
       chat={chat} fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
-      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou} voltar={voltar} vistas={vistas}
+      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou} voltar={voltar} vistas={vistas} vistasLado={vistasLado} conselhoLado={conselhoLado}
       conversa={(c) => (
         <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
       )}
@@ -216,7 +224,7 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar, chatPrevia }
 
 type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
 
-function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas }: Comum & {
+function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, vistasLado, conselhoLado }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -526,9 +534,16 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                 <button type="button" aria-expanded={aberto} aria-label={aberto ? `Fechar ${n.titulo}` : `Abrir ${n.titulo}`} onClick={() => alternar(n.id)} className="z-foco z-icone grid h-6 w-6 shrink-0 place-items-center rounded-[3px]" style={{ color: C.apagado }}>
                   {aberto ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                 </button>
-                {n.tipo !== "pasta" && <MarcaLicao estado={estado} sentido={sentido} tipo={n.tipo === "modulo" ? "modulo" : "licao"} />}
+                {n.tipo === "licao" && fonte.marcarLicao ? (
+                  <button type="button" onClick={() => marcarOuDesmarcar(n.id)} aria-pressed={estado === "feita"}
+                    aria-label={estado === "feita" ? `Passo feito: ${n.titulo} (desmarcar)` : `Marcar como feito: ${n.titulo}`}
+                    title={estado === "feita" ? "Feito — clique para desmarcar" : "Marcar como feito"}
+                    className="z-foco z-icone grid shrink-0 place-items-center rounded-[3px]">
+                    <MarcaLicao estado={estado} sentido={sentido} />
+                  </button>
+                ) : n.tipo !== "pasta" && <MarcaLicao estado={estado} sentido={sentido} tipo={n.tipo === "modulo" ? "modulo" : "licao"} />}
                 <button
-                  type="button" aria-label={n.titulo} onClick={() => { escolherLicao(n); if (!aberto) alternar(n.id); }}
+                  type="button" aria-label={n.titulo} aria-current={ehLicaoAtual ? "step" : undefined} onClick={() => { escolherLicao(n); if (!aberto) alternar(n.id); }}
                   className="z-foco z-alvo flex min-w-0 flex-1 items-center gap-2 rounded-[3px] py-1 pr-2 text-left"
                   style={{ color: n.tipo === "modulo" ? C.tinta : ehLicaoAtual ? C.ambarTexto : C.suave }}
                 >
@@ -564,30 +579,27 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     );
   }
 
-  // #926: a lição escolhida (só quando a fonte guarda progresso). dez/2026: o botão "Concluí este passo ✓" saiu — o passo
-  // se marca numa caixa discreta ao lado do nome (marcar leva ao próximo; desmarcar é clicar de novo)
-  const licaoAtual = ordem.find((l) => l.no.id === licao) ?? null;
-  const feita = !!licaoAtual && feitasSet.has(licaoAtual.no.id);
-  const barraDaLicao = licaoAtual && fonte.marcarLicao ? (
-    <div className="z-barra-fina flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-2 md:px-6 [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.linha }}>
-      <label className="flex min-w-0 cursor-pointer items-center gap-2 text-[13px]" style={{ color: C.suave }}>
-        <input type="checkbox" checked={feita} aria-label={feita ? "Passo feito (desmarcar)" : "Marcar passo como feito"}
-          onChange={() => void (feita ? fonte.marcarLicao!(licaoAtual.no.id, false) : concluir(licaoAtual.no.id))}
-          className="z-foco h-3.5 w-3.5 shrink-0 cursor-pointer" style={{ accentColor: C.verde }} />
-        <span className="min-w-0 truncate">Passo <span className="tabular-nums">{licaoAtual.numero}</span> · <span style={{ color: C.tinta }}>{licaoAtual.no.titulo}</span></span>
-      </label>
-      {boa && <span role="status" className="text-[13px] font-semibold" style={{ color: C.verde }}>{boa}</span>}
-      {/* #930: no celular o "Tirar dúvida" ocupa a linha toda; ele abre a conversa (ela começa fechada) */}
-      <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
-        {!chatAberto && (
-          <button type="button" onClick={() => setChatAberto(true)} className="z-foco z-alvo flex-1 rounded-[3px] border px-3 py-1.5 text-[13px] font-semibold sm:flex-none [@media(max-height:500px)_and_(pointer:coarse)]:py-1" style={{ borderColor: C.traco, color: C.traco }}>Tirar dúvida</button>
-        )}
-      </div>
-    </div>
-  ) : null;
+  // dez/2026 (pedido do Martinez): a barra "Passo N · título" do lado direito saiu — repetia o passo já destacado na
+  // árvore. Marcar como feito é clicar na engrenagem da lição (na árvore); a dúvida sai de dentro do texto (Visor).
+  const marcarOuDesmarcar = (id: string) => {
+    if (!fonte.marcarLicao) return;
+    if (feitasSet.has(id)) void fonte.marcarLicao(id, false); else void concluir(id);
+  };
 
   const painelArvore = (
     <nav aria-label="Árvore do estudo" className="h-full overflow-y-auto px-3 py-4">
+      {/* dez/2026: os jeitos de ver o estudo moram aqui, só com o ícone (o nome aparece na dica) */}
+      {vistasLado && vistasLado.length > 1 && (
+        <div role="toolbar" aria-label="Como ver o estudo" className="mb-3 flex items-center gap-1 px-1">
+          {vistasLado.map((v) => (
+            <button key={v.id} type="button" onClick={() => { v.onClick(); setArvoreMovel(false); }} aria-pressed={v.ativa} aria-label={v.rotulo} title={v.rotulo}
+              className="z-foco z-alvo grid h-8 w-8 place-items-center rounded-[4px] border"
+              style={{ borderColor: v.ativa ? C.ambar : C.linha, color: v.ativa ? C.ambarTexto : C.traco, background: v.ativa ? "rgba(255,211,107,.08)" : undefined }}>
+              <v.Icone className="h-4 w-4" aria-hidden />
+            </button>
+          ))}
+        </div>
+      )}
       {prog.licoes > 0 && fonte.marcarLicao && (
         <p aria-label="Legenda: feita, agora, depois" className="mb-2 flex items-center gap-1.5 px-1 text-[12px]" style={{ color: C.apagado }}>
           <EngrenagemCircuito estado="feita" tam={11} /><span aria-hidden>feita</span>
@@ -603,6 +615,14 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           <Plus className="h-3.5 w-3.5" aria-hidden /> Novo módulo
         </button>
       ))}
+      {/* dez/2026: o Conselho fica no FIM do estudo (é o passo de levar o estudo ao mundo), no lado esquerdo */}
+      {conselhoLado && (
+        <button type="button" onClick={() => { conselhoLado.onClick(); setArvoreMovel(false); }} aria-pressed={conselhoLado.ativo}
+          className="z-foco z-alvo mt-2 flex w-full items-center gap-2 rounded-[3px] border-t px-1.5 pb-1 pt-3 text-left text-[13px] font-semibold"
+          style={{ borderColor: C.linha, color: conselhoLado.ativo ? C.ambarTexto : C.traco }}>
+          <Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden /> Conselho
+        </button>
+      )}
       {semLugar.length > 0 && (
         <section role="region" aria-label="Sem lugar" className="mt-4 border-t pt-3" style={{ borderColor: C.linha }}>
           <h3 className="flex items-center gap-1.5 px-1 text-[12.5px] font-semibold" style={{ color: C.suave }}><Inbox className="h-3.5 w-3.5" aria-hidden /> Sem lugar</h3>
@@ -652,6 +672,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     revelar(lugarDeCriar);
     setNoEditor(id);
     abrir(id);
+  };
+  // dez/2026: a dúvida de dentro do texto abre a conversa com a pergunta começada pelo assunto
+  const duvidaNoTexto = (assunto: string) => {
+    setChatAberto(true);
+    if (conversaMini) paineis.mudar("conversa", { tamanho: "normal" });
+    rascunhoPraConversa(rascunhoDaDuvida(assunto));
   };
   const pedirNaConversa = (texto: string) => {
     setChatAberto(true);
@@ -716,7 +742,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         </h1>
         {/* #926: o MEU progresso (lições que marquei como feitas), não a revisão do conteúdo */}
         {prog.licoes > 0 && (
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div role="img" aria-label={`${prog.feitas} de ${prog.licoes} ${prog.licoes === 1 ? "passo feito" : "passos feitos"}`} className="flex shrink-0 items-center gap-2.5">
             {prog.licoes > MAX_TRACINHOS ? (
               // muitas lições: barra contínua, que não empurra os botões (#896 item 08)
               <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: "rgba(127,224,255,.16)" }}>
@@ -727,7 +753,6 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
                 {Array.from({ length: prog.licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < prog.feitas ? C.verde : "rgba(127,224,255,.16)" }} />)}
               </div>
             )}
-            <span className="text-[12.5px]" style={{ color: C.suave }}>{prog.feitas} de {prog.licoes} {prog.licoes === 1 ? "passo" : "passos"}</span>
           </div>
         )}
         </div>
@@ -750,8 +775,8 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
               <Users className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Compartilhar</span>
             </button>
           )}
-          {/* #930: no celular, com um passo escolhido, a conversa abre pelo "Tirar dúvida" do passo (um botão só) */}
-          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo ${barraDaLicao ? "hidden" : "flex"} items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden`} style={{ borderColor: C.fio, color: chatAberto ? C.ambarTexto : C.tinta }} aria-pressed={chatAberto}>
+          {/* no celular a conversa abre por aqui (no computador, pelo ✦ da barra vertical ou pela dúvida dentro do texto) */}
+          <button type="button" onClick={() => setChatAberto((v) => !v)} className={`z-foco z-alvo flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-[13px] md:hidden`} style={{ borderColor: C.fio, color: chatAberto ? C.ambarTexto : C.tinta }} aria-pressed={chatAberto}>
             <MessageSquare className="h-4 w-4" /> Conversa
           </button>
         </div>
@@ -765,6 +790,10 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
 
       {doOutro && (
         <div role="status" className="border-b px-4 py-2 text-[13px] md:px-6" style={{ borderColor: C.linha, color: C.ambarTexto }}>{doOutro.texto}</div>
+      )}
+      {/* marcou um passo pela engrenagem: o "Boa! Próximo…" aparece embaixo, sem barra fixa no topo */}
+      {boa && !apagandoArq && (
+        <div role="status" className="fixed bottom-5 left-1/2 z-50 max-w-[calc(100%-24px)] -translate-x-1/2 truncate rounded-[4px] border px-4 py-2.5 text-[13px] font-semibold shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" style={{ borderColor: C.verde, background: C.folha, color: C.verde }}>{boa}</div>
       )}
       {apagandoArq && (
         <div role="status" className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-4 rounded-[4px] border px-4 py-2.5 text-[13px] shadow-[0_12px_32px_-12px_rgba(0,0,0,.7)]" style={{ borderColor: C.ambar, background: C.folha, color: C.tinta }}>
@@ -806,7 +835,6 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         {/* arquivo aberto */}
         {/* #947: era um <main> dentro do <main> do laboratório (só pode haver um); a área do arquivo é uma região com nome */}
         <section aria-label="Arquivo aberto" className="flex min-w-0 flex-1 flex-col">
-          {barraDaLicao}
           {abertos.length > 0 && (
             <div role="tablist" className="z-barra-fina flex overflow-x-auto border-b" style={{ borderColor: C.linha }}>
               {abertos.map((id) => {
@@ -843,6 +871,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
             {centro ? centro : arquivoAtivo ? (
               <Visor
                 a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} estudoId={ligada ? estudo.id : undefined} edita={edita}
+                onDuvida={ligada ? duvidaNoTexto : undefined}
                 onRenomear={edita ? (nome) => void fonte.renomearArquivo(arquivoAtivo.id, nome) : undefined}
                 onApagar={edita ? () => apagarArquivo(arquivoAtivo) : undefined}
                 destinos={edita ? destinos : undefined}

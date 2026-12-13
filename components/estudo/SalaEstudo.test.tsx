@@ -50,8 +50,8 @@ const abrirSala = async () => {
   // #930: a sala agora chega com o arquivo do passo já aberto e a conversa fechada. Estes testes (de antes) partem
   // do jeito antigo — nenhuma aba e a conversa aberta —; o jeito novo tem os testes dele no fim do arquivo
   for (const b of screen.queryAllByRole("button", { name: /^Fechar .+\.\w+$/ })) fireEvent.click(b);
-  const duvida = screen.queryByRole("button", { name: "Tirar dúvida" });
-  if (duvida) fireEvent.click(duvida);
+  // dez/2026: o "Tirar dúvida" do topo saiu; a conversa abre pelo botão Conversa
+  if (!screen.queryByTestId("conversa")) fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
   await waitFor(() => expect(screen.getAllByText("A1")).toHaveLength(1));
 };
 
@@ -160,8 +160,8 @@ describe("SalaEstudo ligada aos dados", () => {
     rerender(<SalaEstudo estudoId="e2" />);
     await screen.findByRole("heading", { name: "Física" });
     expect(screen.queryByRole("tab")).toBeNull();
-    // #930: a conversa começa fechada; o "Tirar dúvida" do passo abre ela, na lição do estudo novo
-    fireEvent.click(screen.getByRole("button", { name: "Tirar dúvida" }));
+    // #930: a conversa começa fechada; o botão Conversa abre ela, na lição do estudo novo
+    fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
     expect(screen.getByTestId("conversa").dataset.no).toBe("n2");
   });
 
@@ -460,10 +460,12 @@ describe("#926 — o meu progresso na sala", () => {
   it("o topo conta os passos feitos e a sala abre na 1ª lição que falta", async () => {
     servidorProgresso(ARVORE, ["l1"]);
     render(<SalaEstudo estudoId="e1" />);
-    expect(await screen.findByText("1 de 2 passos")).toBeTruthy();
+    // dez/2026: só a barrinha (o "1 de 2" fica para o leitor de tela) e o passo não se repete fora da árvore
+    expect(await screen.findByRole("img", { name: "1 de 2 passos feitos" })).toBeTruthy();
+    expect(screen.queryByText(/de 2 passos/)).toBeNull();
     expect(screen.queryByText(/lições revisadas/)).toBeNull();
-    // a barra do passo: a lição que falta (Coluna) aparece também fora da árvore
-    await waitFor(() => expect(screen.getAllByText("Coluna").length).toBeGreaterThan(1));
+    expect(screen.queryByText(/^Passo \d/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tirar dúvida" })).toBeNull();
     expect(screen.getByLabelText("Legenda: feita, agora, depois")).toBeTruthy();
     // a engrenagem diz o estado pela cor (e gira); o leitor de tela lê o estado em texto
     expect(screen.getAllByText("(feita)").length).toBeGreaterThan(0);
@@ -471,39 +473,42 @@ describe("#926 — o meu progresso na sala", () => {
     expect(document.querySelector('[data-engrenagem="feita"] .z-gira-feita')).not.toBeNull();
     expect(document.querySelector('[data-engrenagem="agora"] .z-gira-agora')).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Concluí este passo/ })).toBeNull(); // dez/2026: o botão saiu
-    expect((screen.getByRole("checkbox", { name: "Marcar passo como feito" }) as HTMLInputElement).checked).toBe(false);
+    // marcar é pela engrenagem da lição, na árvore
+    expect(screen.getByRole("button", { name: "Marcar como feito: Coluna" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Passo feito: Crânio (desmarcar)" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("marcar o passo grava na conta e, sem mais lições, avisa que terminou", async () => {
     const chamadas = servidorProgresso(ARVORE, ["l1"]);
     render(<SalaEstudo estudoId="e1" />);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Marcar passo como feito" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Marcar como feito: Coluna" }));
     await waitFor(() => expect(chamadas.find((c) => c.metodo === "POST")?.corpo).toEqual({ licaoId: "l2", feito: true }));
     expect(await screen.findByText("Você terminou todas as lições deste estudo.")).toBeTruthy();
-    expect(screen.getByText("2 de 2 passos")).toBeTruthy();
-    // e dá para desfazer, na mesma caixa
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Passo feito (desmarcar)" }));
+    expect(screen.getByRole("img", { name: "2 de 2 passos feitos" })).toBeTruthy();
+    // e dá para desfazer, na mesma engrenagem
+    fireEvent.click(await screen.findByRole("button", { name: "Passo feito: Coluna (desmarcar)" }));
     await waitFor(() => expect(chamadas.filter((c) => c.metodo === "POST").at(-1)?.corpo).toEqual({ licaoId: "l2", feito: false }));
-    expect(await screen.findByText("1 de 2 passos")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "1 de 2 passos feitos" })).toBeTruthy();
   });
 
   it("concluir um passo com outro faltando leva para o próximo", async () => {
     servidorProgresso(ARVORE, []);
     render(<SalaEstudo estudoId="e1" />);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Marcar passo como feito" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Marcar como feito: Crânio" }));
     expect(await screen.findByText("Boa! Próximo: 1.2 Coluna")).toBeTruthy();
-    // e a sala foi mesmo para a Coluna (não só o aviso)
-    await waitFor(() => expect(screen.getAllByText((_, el) => el?.tagName === "SPAN" && /^Passo 1\.2 · Coluna$/.test(el.textContent ?? "")).length).toBeGreaterThan(0));
+    // e a sala foi mesmo para a Coluna (não só o aviso): ela fica destacada na árvore
+    await waitFor(() => expect(screen.getByRole("button", { name: "Coluna" }).getAttribute("aria-current")).toBe("step"));
+    expect(screen.getByRole("button", { name: "Crânio" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("se o servidor não guarda, volta atrás e avisa", async () => {
     servidorProgresso(ARVORE, []);
     render(<SalaEstudo estudoId="e1" />);
-    const botao = await screen.findByRole("checkbox", { name: "Marcar passo como feito" });
+    const botao = await screen.findByRole("button", { name: "Marcar como feito: Crânio" });
     vi.mocked(globalThis.fetch).mockImplementationOnce(async () => ok({ erro: "x" }, 500));
     fireEvent.click(botao);
     expect(await screen.findByText("Não consegui guardar o seu progresso agora. Tente de novo.")).toBeTruthy();
-    expect(screen.getByText("0 de 2 passos")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "0 de 2 passos feitos" })).toBeTruthy();
   });
 
   it("estudo sem lição: um caminho só — criar a 1ª (e o módulo)", async () => {
@@ -560,15 +565,18 @@ describe("#930 — a sala igual ao desenho", () => {
   }
   const naColuna = (id: string, o: object = {}) => arq(id, { noId: "l2", ...o });
 
-  it("a conversa começa fechada; o Tirar dúvida do passo abre ela", async () => {
-    servidor930(ARVORE, []);
+  it("a conversa começa fechada; a dúvida de DENTRO do texto abre ela com a pergunta começada", async () => {
+    servidor930(ARVORE, [], [arq("a1", { conteudo: "Abertura.\n\n## Perceptron\nUm neurônio.\n\n## Backprop\nA regra da cadeia." })]);
+    const artefatos = await import("@/lib/estudo/artefatos");
+    const rascunho = vi.spyOn(artefatos, "rascunhoPraConversa");
     render(<SalaEstudo estudoId="e1" />);
-    const duvida = await screen.findByRole("button", { name: "Tirar dúvida" });
+    // um botãozinho depois de cada parte do texto (a abertura usa o nome do arquivo)
+    const duvida = await screen.findByRole("button", { name: "Tirar dúvida sobre Backprop" });
+    expect(screen.getByRole("button", { name: "Tirar dúvida sobre Perceptron" })).toBeTruthy();
     expect(screen.queryByTestId("conversa")).toBeNull();
     fireEvent.click(duvida);
     expect(screen.getByTestId("conversa")).toBeTruthy();
-    // aberta, o botão sai (um botão só para a conversa)
-    expect(screen.queryByRole("button", { name: "Tirar dúvida" })).toBeNull();
+    expect(rascunho).toHaveBeenCalledWith("Sobre “Backprop”: ");
   });
 
   it("o arquivo do passo de agora já abre no meio (sem 'Escolha um arquivo')", async () => {
@@ -583,7 +591,7 @@ describe("#930 — a sala igual ao desenho", () => {
     servidor930(ARVORE, [], [arq("a1"), naColuna("c1")]);
     render(<SalaEstudo estudoId="e1" />);
     expect((await screen.findByRole("tab", { name: "A1" })).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Marcar passo como feito" }));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar como feito: Crânio" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: "C1" }).getAttribute("aria-selected")).toBe("true"));
   });
 
@@ -601,17 +609,33 @@ describe("#930 — a sala igual ao desenho", () => {
   it("sem arquivo nenhum, a dica de arrastar não aparece", async () => {
     servidor930(ARVORE, []);
     render(<SalaEstudo estudoId="e1" />);
-    await screen.findByRole("button", { name: "Tirar dúvida" });
+    await screen.findByRole("button", { name: "Marcar como feito: Crânio" });
     expect(screen.queryByText(/Arraste um arquivo/)).toBeNull();
   });
 
-  it("o Voltar e o Ver mapa de quem abriu a sala entram no cabeçalho dela (um cabeçalho só)", async () => {
+  it("o Voltar fica no cabeçalho; as vistas (só ícone) e o Conselho (no fim) ficam no lado esquerdo", async () => {
     servidor930(ARVORE, []);
-    render(<SalaEstudo estudoId="e1" voltar={<button type="button">← Estudos</button>} vistas={<button type="button">Ver mapa</button>} />);
+    const mapaVivo = vi.fn(), conselho = vi.fn();
+    const { Files, Network } = await import("lucide-react");
+    render(<SalaEstudo estudoId="e1" voltar={<button type="button">← Estudos</button>}
+      vistasLado={[{ id: "arquivos", rotulo: "Arquivos", Icone: Files, ativa: true, onClick: () => {} }, { id: "mapa-vivo", rotulo: "Mapa vivo", Icone: Network, ativa: false, onClick: mapaVivo }]}
+      conselhoLado={{ ativo: false, onClick: conselho }} />);
     const topo = (await screen.findByRole("heading", { name: "Anatomia" })).closest("header")!;
     expect(within(topo).getByRole("button", { name: "← Estudos" })).toBeTruthy();
-    expect(within(topo).getByRole("button", { name: "Ver mapa" })).toBeTruthy();
-    expect(within(topo).getByText("0 de 2 passos")).toBeTruthy();
+    expect(within(topo).getByRole("img", { name: "0 de 2 passos feitos" })).toBeTruthy();
+    expect(within(topo).queryByRole("button", { name: "Mapa vivo" })).toBeNull();
+    expect(within(topo).queryByRole("button", { name: "Conselho" })).toBeNull();
+    const arvore = screen.getAllByRole("navigation", { name: "Árvore do estudo" })[0]!;
+    const barra = within(arvore).getByRole("toolbar", { name: "Como ver o estudo" });
+    const vivo = within(barra).getByRole("button", { name: "Mapa vivo" });
+    expect(vivo.textContent).toBe(""); // só o ícone
+    fireEvent.click(vivo);
+    expect(mapaVivo).toHaveBeenCalled();
+    // o Conselho é o último item da árvore
+    const cons = within(arvore).getByRole("button", { name: "Conselho" });
+    expect(cons.compareDocumentPosition(within(arvore).getByRole("button", { name: "Coluna" })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    fireEvent.click(cons);
+    expect(conselho).toHaveBeenCalled();
   });
 });
 
