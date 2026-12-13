@@ -6,6 +6,7 @@
 import type { GenJson } from "@/lib/map/gatekeeper";
 import { adaptadorDe } from "./adaptadores";
 import { ErroGerador, gerarForte } from "./modelo";
+import { ehIntroducao } from "./didatica";
 import { FASES, type Adaptador, type Dominio, type TipoProva } from "./tipos";
 
 export type LicaoGerada = { titulo: string; objetivo: string };
@@ -13,8 +14,9 @@ export type ParteGerada = { nome: string; tipo: string; fase: 1 | 2 | 3; filhos:
 export type TarefaGerada = { titulo: string; descricao: string; criterio: string; tipoProva: TipoProva; peso: 1 | 2 | 3; parte?: string };
 export type Esqueleto = { titulo: string; fases: { titulo: string; licoes: LicaoGerada[] }[]; partes: ParteGerada[]; tarefas: TarefaGerada[] };
 
-const MAX_TITULO = 120, MAX_TEXTO = 400, MAX_LICOES = 5, MAX_PARTES = 12, MAX_FILHOS = 8, MAX_TAREFAS = 12;
+const MAX_TITULO = 120, MAX_TEXTO = 400, MAX_LICOES = 6, MAX_PARTES = 12, MAX_FILHOS = 8, MAX_TAREFAS = 12;
 export const ENTREGA_FINAL = "Entrega final";
+export const INTRO_OBJETIVO = "O panorama do estudo: do que trata, por que importa, a história, o mapa das fases, os pré-requisitos e o vocabulário.";
 
 const txt = (x: unknown, max: number): string => (typeof x === "string" ? x.trim().slice(0, max) : "");
 const lista = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter((i) => i && typeof i === "object") : []);
@@ -33,6 +35,13 @@ export function normalizarEsqueleto(raw: unknown, ad: Adaptador, tema: string): 
     if (licoes.length < 2) return null;
     fases.push({ titulo: FASES[i], licoes });
   }
+  // dez/2026: todo estudo começa pela INTRODUÇÃO (o capítulo 1: história, mapa da trilha, vocabulário, leituras de base).
+  // Se o modelo não pôs, entra aqui, na frente do Fundamento; se pôs em outro lugar da fase, sobe para o 1º lugar.
+  const titulo = txt(r.titulo, MAX_TITULO) || tema.trim().slice(0, MAX_TITULO);
+  const f0 = fases[0]!.licoes;
+  const i = f0.findIndex((l) => ehIntroducao(l.titulo));
+  if (i > 0) f0.unshift(...f0.splice(i, 1));
+  else if (i < 0) f0.unshift({ titulo: `Introdução: ${titulo}`.slice(0, MAX_TITULO), objetivo: INTRO_OBJETIVO });
   const tipoParte = (t: unknown, padrao: string) => (typeof t === "string" && ad.tiposDeParte.includes(t) ? t : padrao);
   const partes: ParteGerada[] = lista(r.partes).map((p) => ({
     nome: txt(p.nome, MAX_TITULO),
@@ -50,7 +59,7 @@ export function normalizarEsqueleto(raw: unknown, ad: Adaptador, tema: string): 
     .filter((t) => t.titulo && t.titulo.toLowerCase() !== ENTREGA_FINAL.toLowerCase())
     .slice(0, MAX_TAREFAS);
   tarefas.push({ titulo: ENTREGA_FINAL, descricao: "O projeto do grupo pronto, com a prova final.", criterio: "A prova final deste tipo de projeto, aceita pelo Fiscal.", tipoProva: ad.provaFinal, peso: 3 });
-  return { titulo: txt(r.titulo, MAX_TITULO) || tema.trim().slice(0, MAX_TITULO), fases, partes, tarefas };
+  return { titulo, fases, partes, tarefas };
 }
 
 const ESQUEMA = 'Responda SOMENTE JSON: {"titulo":"...","fases":[{"titulo":"...","licoes":[{"titulo":"...","objetivo":"..."}]}],' +

@@ -11,7 +11,8 @@ import type { NoEstudo } from "@/lib/estudo/tipos";
 import { adaptadorDe } from "./adaptadores";
 import type { Geracao } from "./criar";
 import { ErroGerador, gerarForte, gerarForteTexto } from "./modelo";
-import { PROMPT_QUIZ, avaliarLicao, embaralharQuiz, licaoDoMarkdown, nomeDoArquivoDaLicao, normalizarQuiz, promptDaLicao, recadoDasFaltas, type Quiz } from "./didatica";
+import { PROMPT_QUIZ, avaliarLicao, ehIntroducao, embaralharQuiz, licaoDoMarkdown, nomeDoArquivoDaLicao, normalizarQuiz, promptDaIntroducao, promptDaLicao, recadoDasFaltas, type Quiz } from "./didatica";
+import { buscarFontes, fontesNoPedido, secaoDeReferencias, semReferenciasDoModelo, type Fonte } from "./referencias";
 import type { VideoAchado } from "./video";
 import { ehDominio } from "./tipos";
 
@@ -75,8 +76,8 @@ async function marcar(db: LicaoDb, estudoId: string, noId: string, lista: "pront
   return { estado, total, feitas, falhas, prontas, falharam, ordem: listaMongo(bruto.ordem), objetivos: {} };
 }
 
-/** sem notícia de nenhuma lição há este tempo, o estudo "gerando" é dado como parado (o processo caiu) */
-export const PARADA_MS = 10 * 60_000;
+/** sem notícia de nenhuma lição há este tempo, o estudo "gerando" é dado como parado (o processo caiu). dez/2026: 15 min — a lição agora é um capítulo (busca de fontes + até 3 escritas de 150 s) */
+export const PARADA_MS = 15 * 60_000;
 
 /**
  * a geração parou (o web reiniciou no meio do inline, um job sumiu): quem abre o estudo a retoma. Só UMA leitura
@@ -128,7 +129,8 @@ export async function contarFalha(db: LicaoDb, estudoId: string, noId: string, a
 /** a lição em markdown (gerarForteTexto); o quiz em JSON (gerarForte) */
 export type GenTexto = (system: string, user: string, opts?: { temperature?: number; timeoutMs?: number; maxOutputTokens?: number }) => Promise<string>;
 
-export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number; video?: (busca: string) => Promise<VideoAchado | null> }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
+export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number; video?: (busca: string) => Promise<VideoAchado | null>;
+  /** as fontes reais da lição (padrão: a busca acadêmica de lib/scholar); [] = sem citação */ fontes?: (licao: string, tema: string, dominio?: string) => Promise<Fonte[]> }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
   const chave = (tipo: string) => `ia:${noId}:${tipo}`;
   // já feita (job repetido): só garante a contagem — o job anterior pode ter caído entre o texto e o contador
@@ -141,7 +143,9 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const licao = fase?.filhos.find((l) => l.id === noId);
   if (!fase || !licao) throw new Error(`lição ${noId} não está no estudo ${estudoId}`);
   const ad = adaptadorDe(ehDominio(estudo.dominio) ? estudo.dominio : "geral");
-  const comCodigo = ad.codigoRoda && FASES_COM_CODIGO.has(fase.titulo);
+  // dez/2026: a 1ª lição da trilha é a INTRODUÇÃO do estudo (o capítulo 1: história, mapa, vocabulário), com prompt próprio
+  const introducao = arvore[0]?.filhos[0]?.id === noId && ehIntroducao(licao.titulo);
+  const comCodigo = !introducao && ad.codigoRoda && FASES_COM_CODIGO.has(fase.titulo);
 
   // o contexto: a trilha inteira (com os objetivos) e o começo das lições já prontas antes desta
   const objetivos = geracao?.objetivos ?? {};
@@ -155,27 +159,36 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const titulos = new Map(arvore.flatMap((m) => m.filhos.map((l) => [l.id, l.titulo] as const)));
   const resumo = prontas.map((a) => `- ${titulos.get(a.noId) ?? ""}: ${String(a.conteudo ?? "").split("\n").find((l) => l.trim()) ?? ""}`).join("\n");
 
+  // dez/2026 (o molde do STORM): as fontes reais vêm ANTES da escrita; o modelo cita pelo número e o código monta as Referências
+  const fontes = await (deps.fontes ?? buscarFontes)(licao.titulo, estudo.titulo, estudo.dominio ?? undefined).catch(() => [] as Fonte[]);
   const user = `Tema do estudo: ${estudo.titulo}\nFase: ${fase.titulo}\nLição: ${licao.titulo}${objetivos[noId] ? ` — ${objetivos[noId]}` : ""}\n\nA trilha inteira:\n${trilha}` +
-    (resumo ? `\n\nO começo das lições já prontas:\n${resumo}` : "");
+    (resumo ? `\n\nO começo das lições já prontas:\n${resumo}` : "") +
+    (fontes.length ? `\n\n${fontesNoPedido(fontes)}` : "\n\n(A busca acadêmica não achou fontes para esta lição: não cite números e não invente referências.)");
   const quem = { userId: estudo.ownerId };
   const escrever: GenTexto = deps.escrever ?? ((s, u, o) => gerarForteTexto(s, u, { timeoutMs: o?.timeoutMs ?? 90_000, ...quem, fase: "licao", temperature: o?.temperature, maxOutputTokens: o?.maxOutputTokens }));
   const gen: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 60_000, ...quem, fase: "quiz", temperature: o?.temperature, maxOutputTokens: 3_000 }));
 
   // 1) a lição: markdown com a estrutura de professor (curta demais / sem seções = de novo)
-  const system = promptDaLicao(ad.promptLicao, comCodigo);
+  const system = introducao ? promptDaIntroducao(ad.promptLicao) : promptDaLicao(ad.promptLicao, comCodigo);
+  const avaliar = (t: string) => avaliarLicao(t, { fontes: fontes.length, introducao });
   // O MÉTODO (./didatica): a lição só passa se for explicação de verdade, com o desenho dentro e exemplo resolvido.
   // O que falta volta para o modelo na tentativa seguinte, dito com todas as letras. Na 3ª, a melhor que tiver corpo serve.
   let l = null as ReturnType<typeof licaoDoMarkdown>;
   let recado = "";
   for (let i = 0; i < 3; i++) {
-    const tentativa = licaoDoMarkdown(await escrever(system, recado ? `${user}\n\n${recado}` : user, { temperature: 0.5, timeoutMs: 90_000, maxOutputTokens: 9_000 }), comCodigo);
+    // o capítulo é longo (1.800–2.800 palavras): mais tokens e mais tempo que a lição curta de antes
+    const tentativa = licaoDoMarkdown(await escrever(system, recado ? `${user}\n\n${recado}` : user, { temperature: 0.5, timeoutMs: 150_000, maxOutputTokens: 16_000 }), comCodigo);
     if (!tentativa) { recado = recadoDasFaltas(["curta"]); continue; }
-    const faltas = avaliarLicao(tentativa.texto);
-    if (!l || faltas.length < avaliarLicao(l.texto).length) l = tentativa;
+    tentativa.texto = semReferenciasDoModelo(tentativa.texto);
+    const faltas = avaliar(tentativa.texto);
+    if (!l || faltas.length < avaliar(l.texto).length) l = tentativa;
     if (!faltas.length) break;
     recado = recadoDasFaltas(faltas);
   }
   if (!l) throw new ErroGerador("formato");
+  // as Referências (as citadas, na numeração do texto) e o "Para ir além", escritas aqui a partir do que a busca achou
+  const refs = secaoDeReferencias(l.texto, fontes);
+  if (refs) l = { ...l, texto: `${l.texto}\n\n${refs}` };
   // 2) o quiz, do texto que ficou (não do que o modelo "ia" escrever): frio, resolve antes de marcar a certa
   const pedidoQuiz = `Lição "${licao.titulo}" (estudo: ${estudo.titulo}):\n\n${l.texto}`;
   let quiz: Quiz | null = null;

@@ -22,7 +22,10 @@ export function adaptador(d: DefAdaptador): Adaptador {
     promptEsqueleto:
       `Você traça um ESTUDO DE GRUPO completo (domínio: ${d.rotulo}). O grupo aprende e, juntos, constroem um projeto final com prova.\n` +
       `As 4 fases são fixas, nesta ordem:\n${fases}\n` +
-      `Cada fase tem de 2 a 5 lições (título curto + objetivo de 1 linha, em português, sem numeração).\n` +
+      `Cada fase tem de 3 a 6 lições (título curto + objetivo de 1 linha, em português, sem numeração). A 1ª lição do Fundamento é ` +
+      `"Introdução: <o tema>" (o panorama do estudo). Depois dela, o Fundamento cobre a teoria de base COMPLETA (conceitos, notação, ` +
+      `os clássicos da área), sem pular passo; a Prova de conceito testa a ideia central na menor versão que funciona; o Produto ` +
+      `leva ao uso real (qualidade, escala, avaliação); o Final integra, avalia e mostra o trabalho.\n` +
       `As PARTES do projeto: ${d.partes} Use só estes tipos de parte: ${d.tiposDeParte.join(", ")}. Cada parte pertence à fase 1 (Prova de conceito), 2 (Produto) ou 3 (Final).\n` +
       `As TAREFAS dividem o projeto final entre as pessoas: título, descrição, critério de prova verificável, tipo de prova (${d.tiposDeProva.join(", ")}), peso 1 a 3 e a parte ligada.\n` +
       `Nada genérico: cada lição e cada tarefa é deste tema, não de qualquer tema.`,

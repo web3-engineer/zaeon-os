@@ -4,8 +4,10 @@ import type { Geracao } from "./criar";
 import type { GenJson } from "@/lib/map/gatekeeper";
 
 vi.mock("./video", async (orig) => ({ ...(await orig<typeof import("./video")>()), buscarVideoDaLicao: async () => null }));
+// a busca acadêmica de verdade não roda no teste: sem `fontes` injetadas, a lição sai sem citação
+vi.mock("./referencias", async (orig) => ({ ...(await orig<typeof import("./referencias")>()), buscarFontes: async () => [] }));
 
-const secao = (t: string) => `## ${t}\n\n${"Uma lição de verdade, com começo, meio e fim. ".repeat(20)}`;
+const secao = (t: string) => `## ${t}\n\n${"Uma lição de verdade, com começo, meio e fim. ".repeat(30)}`;
 const md = (codigo = true) => ["Por que isso importa", "A ideia central", "Como funciona"].map(secao).join("\n\n") +
   "\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n" + ["Exemplo resolvido", "Resumo"].map(secao).join("\n\n") + "\n" + (codigo ? "\n```tsx arquivo\nexport default () => <p>oi</p>;\n```\n" : "");
 const quiz = Array.from({ length: 5 }, (_, i) => ({ pergunta: `P${i + 1}?`, opcoes: ["a", "b", "c"], certa: i % 3 }));
@@ -103,6 +105,31 @@ describe("gerarLicao", () => {
     const texto = arquivos.find((a) => a.chave === "ia:l1:texto").conteudo as string;
     expect(texto).toContain("```mermaid\nflowchart LR\n  A --> B\n```");
     expect(texto.indexOf("```mermaid")).toBeLessThan(texto.indexOf("## Exemplo resolvido"));
+  });
+  it("com fontes: o pedido leva a lista numerada, a lição sem citação volta, e as Referências são montadas pelo código", async () => {
+    const { db, arquivos } = fake();
+    const FONTES = [1, 2, 3, 4].map((n) => ({ n, titulo: `Artigo ${n}`, autores: [`Autora ${n}`], ano: 2020 + n, doi: `10.1/${n}` }));
+    const comCitacao = md(false).replace("## Resumo", "## O que a literatura diz\n\nOs estudos mostram o efeito [1] e a variação [2, 3].\n\n## Resumo") +
+      "\n\n## Referências\n\n1. Inventada (1999). Livro que não existe.";
+    const escreveu = vi.fn().mockResolvedValueOnce(md(false)).mockResolvedValue(comCitacao);
+    await gerarLicao({ db, escrever: escreveu as unknown as GenTexto, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson, fontes: async () => FONTES }, "e1", "l1");
+    expect((escreveu.mock.calls[0] as unknown[])[1]).toContain("[3] Autora 3 (2023). Artigo 3.");
+    expect(escreveu).toHaveBeenCalledTimes(2);
+    expect((escreveu.mock.calls[1] as unknown[])[1]).toContain("faltou citar as fontes");
+    const texto = arquivos.find((a) => a.chave === "ia:l1:texto").conteudo as string;
+    expect(texto).not.toContain("Livro que não existe"); // a lista do modelo sai
+    expect(texto).toMatch(/## Referências\n\n1\. Autora 1 \(2021\)\. \*\*Artigo 1\*\*\. https:\/\/doi\.org\/10\.1\/1\n2\. /);
+    expect(texto).toContain("## Para ir além\n\n- Autora 4 (2024)");
+  });
+  it("a 1ª lição chamada Introdução usa o molde da introdução (história, mapa, vocabulário)", async () => {
+    const { db, estudo } = fake();
+    (estudo.arvore as any)[0].filhos[0].titulo = "Introdução: o tema";
+    const escreveu = vi.fn(async () => md(false));
+    await gerarLicao({ db, escrever: escreveu as unknown as GenTexto, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson }, "e1", "l1");
+    const system = (escreveu.mock.calls[0] as unknown[])[0] as string;
+    expect(system).toContain("## Um pouco de história");
+    expect(system).toContain("## Vocabulário essencial");
+    expect((escreveu.mock.calls[0] as unknown[])[1]).toContain("não invente referências");
   });
   it("lição sem desenho: pede de novo dizendo o que faltou e grava a que passou", async () => {
     const { db, arquivos } = fake();
@@ -205,9 +232,9 @@ describe("contagem à prova de repetição (revisão final)", () => {
 
 describe("retomarSeParada", () => {
   const agora = 10_000_000;
-  it("parada há mais de 10 min: reserva (tocadaEm = agora) e põe na fila só as que faltam", async () => {
+  it("parada há mais de 15 min: reserva (tocadaEm = agora) e põe na fila só as que faltam", async () => {
     const { db, estudo } = fake();
-    Object.assign(estudo.geracao, { tocadaEm: agora - 11 * 60_000, prontas: ["l1"], falharam: [] });
+    Object.assign(estudo.geracao, { tocadaEm: agora - 16 * 60_000, prontas: ["l1"], falharam: [] });
     const enfileirar = vi.fn(async () => "inline" as const);
     expect(await retomarSeParada(db, "e1", estudo.geracao, { agora, enfileirar })).toBe(true);
     expect(enfileirar).toHaveBeenCalledWith("e1", ["l2"]);
