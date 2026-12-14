@@ -31,9 +31,10 @@ import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { motivoDoErro, resumoDoEnvio, type ErroEnvio } from "@/lib/rag/minhaBase";
 import { ehArquivoTexto, semExtensao } from "@/lib/rag/textoArquivo";
 import { ehArquivoDocx, ehDocAntigo, EXTENSOES_DOCX } from "@/lib/rag/docx";
+import { calcularHashDataUrl } from "@/lib/chat/anexoCliente";
 import type { ItemLote } from "@/lib/chat/loteAnexos";
 
-export type AnexoChat = { id: string; nome: string; dataUrl: string };
+export type AnexoChat = { id: string; nome: string; dataUrl: string; hash?: string };
 /** Um PDF subindo pra "Minha base" (a bandeja acima do composer). */
 export type EnvioBase = { chave: string; nome: string; estado: EstadoEnvio; erro?: ErroEnvio };
 /** Quanto a bandeja fica depois que o lote termina. */
@@ -107,7 +108,22 @@ export function useAnexoChat(
   const oRef = useRef(o);
   oRef.current = o;
 
-  const fixar = (a: AnexoChat | null) => { anexoRef.current = a; setAnexo(a); };
+  const prepararHash = (a: AnexoChat | null) => {
+    if (!a || a.hash || a.id.startsWith("img-")) return;
+    void calcularHashDataUrl(a.dataUrl).then((hash) => {
+      if (!hash) return;
+      if (anexoRef.current?.id === a.id && anexoRef.current?.dataUrl === a.dataUrl) {
+        const comHash = { ...anexoRef.current, hash };
+        anexoRef.current = comHash;
+        setAnexo(comHash);
+      }
+    });
+  };
+  const fixar = (a: AnexoChat | null) => {
+    anexoRef.current = a;
+    setAnexo(a);
+    prepararHash(a);
+  };
 
   // Vários PDFs: os chips 📚 da conversa (só nome — o conteúdo vem da base).
   const [lote, setLote] = useState<ItemLote[]>([]);
@@ -147,7 +163,18 @@ export function useAnexoChat(
   const fixarNa = (conversa: string | null, a: AnexoChat) => {
     guardar(conversa, a);
     if (conversa === conversaRef.current) { fixar(a); return; }
-    if (conversa) porConversa.current.set(conversa, { anexo: a, lote: porConversa.current.get(conversa)?.lote ?? [] });
+    if (conversa) {
+      porConversa.current.set(conversa, { anexo: a, lote: porConversa.current.get(conversa)?.lote ?? [] });
+      if (!a.hash && !a.id.startsWith("img-")) {
+        void calcularHashDataUrl(a.dataUrl).then((hash) => {
+          if (!hash) return;
+          const slot = porConversa.current.get(conversa);
+          if (slot?.anexo?.id === a.id && slot.anexo.dataUrl === a.dataUrl) {
+            porConversa.current.set(conversa, { ...slot, anexo: { ...slot.anexo, hash } });
+          }
+        });
+      }
+    }
   };
 
   // Minha base: a bandeja de envios e uma versão que sobe a cada lote terminado (a lista "Minha base" se recarrega).

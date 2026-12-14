@@ -10,14 +10,15 @@ import { separarProgresso, faseCorrente, modeloDoTurno, previaDoTurno } from "@/
 import { parseStructuredStream } from "@/lib/agent/structured-client";
 import { STUDIO_SENTINEL } from "@/lib/agent/chat-turn-wire";
 import { esperarTurno, TURNO_HEADER } from "@/lib/chat/turnoRetomavel";
+import { fetchChatComAnexo, type AnexoParaEnvio } from "@/lib/chat/anexoCliente";
 
 /**
  * `agente`: QUEM responde (lib/agents/chatAgentes). Ausente = "aura", que era o único valor possível
- * antes — o corpo trazia `agent: "aura"` LITERAL, e por isso a escolha do seletor nunca chegava ao
+ * antes — o corpo trazia `agent` literal, e por isso a escolha do seletor nunca chegava ao
  * servidor: ele caía em DEFAULT_AGENT_ID e todo turno era a Aura. O nome do campo no fio continua
  * `agent` (é o que a rota lê desde sempre); aqui ele tem nome em português como o resto do módulo.
  */
-export type AuraPedido = Record<string, unknown> & { prompt: string; agente?: string };
+export type AuraPedido = Record<string, unknown> & { prompt: string; agente?: string; anexo?: AnexoParaEnvio | null };
 
 export type AuraCallbacks = {
   /** O turno foi pro worker (CHAT_BG): guarde o id pra reengatar se a pessoa sair. */
@@ -76,15 +77,20 @@ export async function pedirAura(pedido: AuraPedido, cb: AuraCallbacks = {}): Pro
   const f = cb.fetch ?? fetch;
   let r: Response;
   try {
-    r = await f("/api/ai/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      // `agente` (o seletor) tem precedência; `agent` cru de chamador antigo continua valendo; e só
-      // na falta das duas é a Aura. Sobrescrever um `agent` explícito seria trocar o agente de quem
-      // já pedia outro, em silêncio. `agente: undefined` não vai no fio: JSON.stringify o descarta.
-      body: JSON.stringify({ ...pedido, agent: pedido.agente ?? pedido.agent ?? "aura", agente: undefined, stream: true }),
-      signal: cb.signal,
-    });
+    const corpoBase = { ...pedido, agent: pedido.agente ?? pedido.agent ?? "aura", agente: undefined, anexo: undefined, stream: true };
+    if (pedido.anexo) {
+      r = await fetchChatComAnexo(f, corpoBase, pedido.anexo, cb.signal);
+    } else {
+      r = await f("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // `agente` (o seletor) tem precedência; `agent` cru de chamador antigo continua valendo; e só
+        // na falta das duas é a Aura. Sobrescrever um `agent` explícito seria trocar o agente de quem
+        // já pedia outro, em silêncio. `agente: undefined` não vai no fio: JSON.stringify o descarta.
+        body: JSON.stringify(corpoBase),
+        signal: cb.signal,
+      });
+    }
   } catch {
     return { ok: false, motivo: "rede" };
   }

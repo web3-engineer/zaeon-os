@@ -480,17 +480,13 @@ function ChatDaConta({
     }
 
     try {
-      const r = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt, agent: "aura", surface: "pesquisa", history, stream: true,
-          systemContext: SYS(wt) + contextoDaSub() + contextoDoLote(loteRef.current) + (lendo ? ` O aluno anexou o arquivo "${lendo.nome}" (vai junto nesta mensagem): leia o CONTEÚDO dele e responda com base nele, citando a página/seção quando der.` : ""),
-          ...(lendo ? { fileData: lendo.dataUrl } : {}),
-          // Memória por conversa: o grafo/cartolina é o da ABA ativa e o nó lembra de qual resposta veio.
-          agentContext: { activeTab: "pesquisa", cartolinaScopeId: abaAtivaRef.current ?? undefined, cartolinaMsgId: asstId },
-        }),
-      });
+      const { fetchChatComAnexo } = await import("@/lib/chat/anexoCliente");
+      const r = await fetchChatComAnexo(fetch, {
+        prompt, agent: "aura", surface: "pesquisa", history, stream: true,
+        systemContext: SYS(wt) + contextoDaSub() + contextoDoLote(loteRef.current) + (lendo ? ` O aluno anexou o arquivo "${lendo.nome}" (vai junto nesta mensagem): leia o CONTEÚDO dele e responda com base nele, citando a página/seção quando der.` : ""),
+        // Memória por conversa: o grafo/cartolina é o da ABA ativa e o nó lembra de qual resposta veio.
+        agentContext: { activeTab: "pesquisa", cartolinaScopeId: abaAtivaRef.current ?? undefined, cartolinaMsgId: asstId },
+      }, lendo);
       if (!r.ok || !r.body) { patch("Não consegui responder agora. Tente de novo."); return; }
 
       const reader = r.body.getReader();

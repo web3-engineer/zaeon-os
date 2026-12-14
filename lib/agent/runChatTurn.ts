@@ -33,6 +33,7 @@ import { sinteseLigada } from "@/lib/agent/sintese-flag";
 import { graficoLigado } from "@/lib/agent/graficosDoTurno";
 import { MODELO_PADRAO, modeloDoId, nomeDoModeloServido, viaGateway } from "@/lib/chat/modelos";
 import { podeProNasPesadas } from "@/lib/ai/proNasPesadas";
+import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
 import { podeClaudeNoChat } from "@/lib/chat/premiumChat";
 import { markRunning, saveDone, saveError } from "@/lib/agent/chat-turn-store";
 import type { Wing } from "@/lib/agent/memory";
@@ -228,6 +229,13 @@ export async function runChatTurn(
       toolsDoAgente: toolsPermitidas(habilidades),
     };
     let escolhido = modeloDoId(params.modelo);
+    // #499 Parte 3: `ler_anexo` consulta `ctx.modelo` para ajustar o teto de leitura à janela real do modelo.
+    const reservaHf = await import("@/lib/llm/reservaHf").catch(() => null);
+    hctx.modelo = escolhido?.provedor === "google"
+      ? (escolhido.vertex ?? GEMINI_MODEL_FLASH)
+      : reservaHf?.hfPrimario?.()
+        ? "openai/gpt-oss-120b"
+        : GEMINI_MODEL_FLASH;
     // `taskId` = o TURNO: todas as chamadas de modelo deste turno ficam ligadas no TokenLedger (o console Zaeon Hermes
     // agrupa por ele pra medir a saúde do chat — quantos turnos caíram na reserva, quanto cada fase levou).
     const ledgerTurno = { agentKey: mentor?.slug ?? agente, mentorSlug: mentor?.slug ?? null, userId: userId ?? null, surface: surfaceLedger(surface ?? hctx.activeTab), scopeId: typeof ac.cartolinaScopeId === "string" ? ac.cartolinaScopeId : null, taskId: turnId ?? params.tarefaId ?? novoIdDeTarefa() };

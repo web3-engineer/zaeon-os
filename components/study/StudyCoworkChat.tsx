@@ -1339,7 +1339,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         },
         mentor: activeMentor ?? undefined,   // slug do mentor ativo → Aura com a voz da área
         modelo: modeloRef.current,           // o servidor só aceita ids do catálogo (lib/chat/modelos)
-        ...(lendo ? { fileData: lendo.dataUrl } : {}),
+        ...(lendo ? { anexo: lendo } : {}),
       }, {
         onModelo: (nome) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, modelo: nome } : m))); },
         // CHAT_BG: o turno roda no worker; o id fica na mensagem pra reengatar se o aluno sair.

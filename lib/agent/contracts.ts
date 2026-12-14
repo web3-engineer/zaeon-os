@@ -24,7 +24,7 @@ export function academicModeForSurface(surface?: string | null): AcademicMode {
 
 // ─────────────────────────── Saída estruturada (§8.2) ───────────────────────────
 
-export type Source = { title: string; url?: string; authors?: string; year?: number };
+export type Source = { title: string; url?: string; authors?: string; year?: number; page?: number };
 /** #873: "peca" = peça jurídica (petição, contrato, parecer…) — lib/documento/pecaJuridica */
 export type WorkKind = "estudo" | "pesquisa" | "artigo" | "tcc" | "relatorio" | "aula" | "peca";
 
