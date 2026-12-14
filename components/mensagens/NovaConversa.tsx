@@ -278,7 +278,8 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
 
         <div className={`mt-2 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-[12px] dark:border-white/10 ${TXT_MUDO}`}>
           <span>O convite chega no sino da pessoa.</span>
-          <span><kbd className="rounded border border-slate-300 px-1 font-sans text-[11px] dark:border-white/20">Esc</kbd> fecha</span>
+          {/* #968: celular e tablet sem teclado não têm Esc — a dica só aparece com mouse */}
+          <span data-dica-esc="" className="hidden md:inline [@media(hover:none)]:hidden"><kbd className="rounded border border-slate-300 px-1 font-sans text-[11px] dark:border-white/20">Esc</kbd> fecha</span>
         </div>
         </>)}
       </div>

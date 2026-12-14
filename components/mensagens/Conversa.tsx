@@ -11,10 +11,11 @@ import { Bell, BellOff, MoreVertical, Paperclip, Search, UserRound, X } from "lu
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
-import AvatarPessoa from "./AvatarPessoa";
+import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { BolinhaOnline, casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
 import { estaOnline, textoVisto } from "@/lib/mensagens/presenca";
 import { abrirPerfil } from "@/lib/perfil/eventos";
+import { lembrarConversaAberta } from "@/lib/mensagens/abrirConversa";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { tique } from "@/lib/mensagens/leitura";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
@@ -241,7 +242,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         )}
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={40} agentId={item.chave} />
-          : <span className="relative shrink-0"><AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} grupo={item.tipo === "grupo"} />{online && <BolinhaOnline tam={11} />}</span>}
+          : <span className="relative shrink-0">{item.tipo === "grupo" ? <AvatarGrupo membros={item.membros} nome={item.titulo} chave={item.chave} tam={40} /> : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} />}{online && <BolinhaOnline tam={11} />}</span>}
         <div className="min-w-0 flex-1">
           <div className={`truncate font-semibold ${TXT}`}>{item.titulo}</div>
           {status && <div data-status="" className={`truncate text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : online ? "text-emerald-700 dark:text-emerald-300" : TXT_MUDO}`}>{status}</div>}
@@ -252,7 +253,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             <Search className="h-[18px] w-[18px]" />
           </button>
           {item.tipo === "pessoa" && (
-            <button type="button" onClick={() => abrirPerfil(item.chave)} aria-label={`Ver o perfil de ${item.titulo}`} title="Ver perfil" className={BOTAO_TOPO}>
+            <button type="button" onClick={() => { lembrarConversaAberta(item.id); abrirPerfil(item.chave); }} aria-label={`Ver o perfil de ${item.titulo}`} title="Ver perfil" className={BOTAO_TOPO}>
               <UserRound className="h-[18px] w-[18px]" />
             </button>
           )}

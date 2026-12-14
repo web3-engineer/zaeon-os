@@ -1,14 +1,18 @@
 "use client";
 /**
- * ListaConversas — a coluna da esquerda das Mensagens: busca, "Seus agentes", "Conversas" e "+ Nova conversa".
+ * ListaConversas — a coluna da esquerda das Mensagens: busca com o lápis de "Nova conversa", "Seus agentes", "Conversas".
  * Cada linha: avatar, nome, prévia da última mensagem, hora e o selo de não lidas (lib/mensagens/lista).
+ * #968: os agentes viraram uma fileira de fotos (11 agentes em linhas empurravam as pessoas para fora da tela);
+ * a conversa com agente que já tem mensagem aparece embaixo, em "Agentes com conversa". O lápis fica ao lado da busca,
+ * fora da rolagem (no fim da lista ele só aparecia rolando).
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import type { ItemLista } from "@/lib/mensagens/lista";
-import { BellOff } from "lucide-react";
-import AvatarPessoa from "./AvatarPessoa";
+import { BellOff, SquarePen } from "lucide-react";
+import { useState } from "react";
+import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
-import { TXT, TXT_2, TXT_MUDO, VIDRO_CHIP, VIDRO_INPUT } from "@/lib/canal/vidro";
+import { TXT, TXT_2, TXT_MUDO, VIDRO_INPUT } from "@/lib/canal/vidro";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 export const casaBusca = (titulo: string, busca: string) => !busca.trim() || semAcento(titulo).includes(semAcento(busca.trim()));
@@ -29,8 +33,13 @@ export function BolinhaOnline({ tam = 12 }: { tam?: number }) {
   return <span data-online="" role="img" aria-label="online" className="absolute bottom-0 right-0 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0b1220]" style={{ width: tam, height: tam }} />;
 }
 
-/** #963: "Toque para conversar" era palavra de celular; "Conversar" serve no celular e no computador */
+/** #963: "Toque para conversar" era palavra de celular. #968: no lugar do "Conversar", o papel do agente */
 export const CONVIDA_AGENTE = "Conversar";
+
+/** #968: a fileira mostra estes agentes; o resto aparece no "ver todos" (ou rolando a fileira para o lado) */
+export const AGENTES_NA_FILEIRA = 5;
+
+const TITULO_SECAO = `text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`;
 
 /**
  * #963: a lista esmaece no topo e no pé em vez de cortar seco embaixo da busca (o item pela metade parecia defeito).
@@ -52,7 +61,9 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
       <span className="relative shrink-0">
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} />
-          : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} grupo={item.tipo === "grupo"} />}
+          : item.tipo === "grupo"
+            ? <AvatarGrupo membros={item.membros} nome={item.titulo} chave={item.chave} tam={44} />
+            : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} />}
         {item.tipo === "pessoa" && estaOnline(item.vistoEm) && <BolinhaOnline />}
       </span>
       <span className="min-w-0 flex-1">
@@ -62,7 +73,7 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
         </span>
         <span className="flex items-center justify-between gap-2">
           <span className={`truncate text-[13px] ${TXT_2}`}>
-            {item.ultima ? `${item.tipo === "grupo" || item.ultima.autorNome === "Você" ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? CONVIDA_AGENTE : ""}
+            {item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
           </span>
           {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
           {item.naoLidas > 0 && (
@@ -72,6 +83,23 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
           )}
         </span>
       </span>
+    </button>
+  );
+}
+
+/** #968: um agente na fileira — a foto, o nome embaixo e o número de não lidas no canto */
+function AgenteNaFileira({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAbrir: () => void }) {
+  const rotulo = `${item.titulo}${item.papel ? ` — ${item.papel}` : ""}${item.naoLidas ? `, ${item.naoLidas} não lidas` : ""}`;
+  return (
+    <button type="button" onClick={onAbrir} aria-label={rotulo} title={item.papel ?? item.titulo} aria-current={ativo ? "true" : undefined}
+      className="group flex w-[60px] shrink-0 snap-start flex-col items-center gap-1 rounded-2xl py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+      <span className={`relative rounded-full p-[2px] transition-colors ${ativo ? "bg-blue-500 dark:bg-cyan-300" : "bg-blue-300/50 group-hover:bg-blue-400/70 dark:bg-cyan-300/30 dark:group-hover:bg-cyan-300/60"}`}>
+        <span className="block rounded-full bg-white dark:bg-[#0b1220]"><AgentAvatar src={item.avatar} nome={item.titulo} size={46} agentId={item.chave} /></span>
+        {item.naoLidas > 0 && (
+          <span aria-hidden className={`absolute -right-1 -top-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ring-2 ring-white dark:ring-[#0b1220] ${item.silenciada ? "bg-slate-400 text-white dark:bg-white/30" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>{textoSelo(item.naoLidas)}</span>
+        )}
+      </span>
+      <span aria-hidden className={`w-full truncate text-center text-[11px] ${ativo ? "font-semibold text-blue-700 dark:text-cyan-200" : TXT_2}`}>{item.titulo}</span>
     </button>
   );
 }
@@ -86,29 +114,54 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
   onAbrir: (item: ItemLista) => void;
   onNova: () => void;
 }) {
+  const [todos, setTodos] = useState(false);
   const ags = agentes.filter((a) => casaBusca(a.titulo, busca));
   const cvs = conversas.filter((c) => casaBusca(c.titulo, busca));
+  // a conversa com agente que já tem mensagem também fica embaixo, com a prévia e a hora
+  const agsComConversa = ags.filter((a) => a.id && a.ultima);
   const ativo = (i: ItemLista) => (i.id ? i.id === ativoId : i.chave === ativoChave);
+  const sobra = ags.length > AGENTES_NA_FILEIRA;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="p-3">
+      <div className="flex items-center gap-2 p-3">
         <input
           value={busca}
           onChange={(e) => onBusca(e.target.value)}
           placeholder="Buscar conversa"
           aria-label="Buscar conversa"
-          className={`w-full rounded-full px-4 py-2.5 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
+          className={`min-w-0 flex-1 rounded-full px-4 py-2.5 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
         />
+        <button type="button" data-nova-conversa="" onClick={onNova} aria-label="Nova conversa" title="Nova conversa"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-cyan-700 bg-cyan-700 text-white shadow-[0_8px_20px_-10px_rgba(14,116,144,0.7)] transition-colors hover:bg-cyan-800 dark:border-cyan-300/40 dark:bg-cyan-700 dark:hover:bg-cyan-600">
+          <SquarePen className="h-[18px] w-[18px]" />
+        </button>
       </div>
       <div data-lista-conversas="" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={ESMAECER_BORDAS}>
-        {ags.length > 0 && <h3 className={`px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`}>Seus agentes</h3>}
-        {ags.map((a) => <Linha key={`a:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
-        <h3 className={`px-3 pb-1 pt-4 text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`}>Conversas</h3>
+        {ags.length > 0 && (
+          <section aria-label="Seus agentes">
+            <div className="flex items-center justify-between px-3 pb-1 pt-2">
+              <h3 className={TITULO_SECAO}>Seus agentes</h3>
+              {sobra && (
+                <button type="button" onClick={() => setTodos((v) => !v)} aria-expanded={todos}
+                  className="rounded-full px-2 py-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-cyan-300">
+                  {todos ? "ver menos" : "ver todos"}
+                </button>
+              )}
+            </div>
+            <div data-fileira-agentes="" className={`flex gap-1 px-1 pb-1 ${todos ? "flex-wrap" : "snap-x overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"}`}>
+              {ags.map((a) => <AgenteNaFileira key={`a:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
+            </div>
+          </section>
+        )}
+        <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Conversas</h3>
         {cvs.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} />)}
-        {!cvs.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Convide alguém pelo e-mail.</p>}
-        <div className="px-1 pt-3">
-          <button type="button" data-nova-conversa="" onClick={onNova} className={`w-full min-h-[44px] rounded-full px-4 text-sm font-semibold ${VIDRO_CHIP} ${TXT}`}>+ Nova conversa</button>
-        </div>
+        {!cvs.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Use o lápis para começar uma conversa.</p>}
+        {agsComConversa.length > 0 && (
+          <>
+            <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Agentes com conversa</h3>
+            {agsComConversa.map((a) => <Linha key={`ac:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
+          </>
+        )}
       </div>
     </div>
   );

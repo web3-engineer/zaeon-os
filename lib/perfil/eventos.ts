@@ -14,3 +14,8 @@ export function idDoEvento(e: unknown): string | null {
   const id = (e as { detail?: { userId?: unknown } } | null)?.detail?.userId;
   return typeof id === "string" && /^[a-f0-9]{24}$/i.test(id) ? id : null;
 }
+
+/** #968: o voltar do perfil diz para onde volta — a aba de onde o perfil foi aberto. */
+export function rotuloVoltarDoPerfil(aba: string): string {
+  return aba === "mensagens" ? "Voltar às Mensagens" : "Voltar ao escritório";
+}
