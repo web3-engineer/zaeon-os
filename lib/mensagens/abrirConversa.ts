@@ -2,13 +2,20 @@
  * lib/mensagens/abrirConversa.ts — abrir uma conversa das Mensagens a partir de OUTRA tela (ex.: "Pedir um estudo" no
  * Marketplace, P2). A aba Mensagens monta depois da troca (dynamic import), então o pedido espera no sessionStorage e a
  * tela o CONSOME (uma vez só) quando monta.
+ * #968: também guarda a conversa que estava aberta quando a pessoa foi "Ver o perfil", para o voltar reabrir a mesma.
  */
 const CHAVE = "zaeon.mensagens.abrir";
-export type AberturaPendente = { agentKey: string; texto?: string };
+export type AberturaPendente = { agentKey: string; canalId?: undefined; texto?: string } | { canalId: string; agentKey?: undefined; texto?: undefined };
 
-export function pedirAberturaDeConversa(p: AberturaPendente): void {
+export function pedirAberturaDeConversa(p: { agentKey: string; texto?: string }): void {
   try { sessionStorage.setItem(CHAVE, JSON.stringify(p)); } catch { /* modo privado: abre a aba sem o texto */ }
   window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "mensagens" }));
+}
+
+/** #968: guarda a conversa aberta (sem trocar de aba); a próxima vez que as Mensagens montarem, ela reabre. */
+export function lembrarConversaAberta(canalId: string): void {
+  if (!/^[a-f0-9]{24}$/i.test(canalId)) return;
+  try { sessionStorage.setItem(CHAVE, JSON.stringify({ canalId })); } catch { /* modo privado: volta com a lista */ }
 }
 
 export function consumirAberturaPendente(): AberturaPendente | null {
@@ -17,6 +24,7 @@ export function consumirAberturaPendente(): AberturaPendente | null {
   if (!bruto) return null;
   try {
     const j = JSON.parse(bruto);
+    if (j && typeof j.canalId === "string" && /^[a-f0-9]{24}$/i.test(j.canalId)) return { canalId: j.canalId };
     if (!j || typeof j.agentKey !== "string" || !j.agentKey) return null;
     return { agentKey: j.agentKey, ...(typeof j.texto === "string" ? { texto: j.texto.slice(0, 500) } : {}) };
   } catch {

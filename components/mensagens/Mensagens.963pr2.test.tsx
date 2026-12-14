@@ -177,7 +177,7 @@ describe("#963 PR 2 · ações do topo (item 11)", () => {
 describe("#963 PR 2 · Nova conversa: Estudam com você e Criar grupo", () => {
   const abrirJanela = async () => {
     render(<Mensagens />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Nova conversa" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
     return screen.getByRole("dialog", { name: "Nova conversa" });
   };
 

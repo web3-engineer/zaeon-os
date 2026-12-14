@@ -16,7 +16,7 @@ import { prisma, sessaoUsuario, agentesDoCanal, pessoas } from "@/lib/canal/serv
 import { podeLer } from "@/lib/canal/gate";
 import { exigirMensagens } from "@/lib/mensagens/flags";
 import { filtroNaoLidas } from "@/lib/mensagens/leitura";
-import { montarLista, semDuplicadas, type UltimaLinha } from "@/lib/mensagens/lista";
+import { montarLista, membrosDaFoto, semDuplicadas, type UltimaLinha } from "@/lib/mensagens/lista";
 import { baterPresenca, vistosDe, type PresencaDb } from "@/lib/mensagens/presenca";
 
 export const MAX_CONVERSAS = 50;
@@ -67,11 +67,13 @@ export async function GET(req: Request) {
   for (const p of porCanal) if (p.ultima) ultimas.set(p.id, p.ultima);
   const outros = canais.flatMap((c) => (c.dmCom ? [c.ownerId === u.id ? c.dmCom : c.ownerId] : []));
   const autores = [...ultimas.values()].filter((m) => m.autorTipo !== "agente").map((m) => m.autorId);
-  const [agentes, gente, vistos] = await Promise.all([agentesDoCanal(u.id), pessoas([...outros, ...autores]), vistosDe(pdb, outros)]);
+  // #968: a foto do grupo — até 2 membros de cada grupo
+  const daFoto = canais.flatMap((c) => (c.dmCom || c.dmAgente ? [] : membrosDaFoto(c, u.id)));
+  const [agentes, gente, vistos] = await Promise.all([agentesDoCanal(u.id), pessoas([...outros, ...autores, ...daFoto]), vistosDe(pdb, outros)]);
 
   const lista = montarLista({
     eu: u.id,
-    canais: canais.map((c) => ({ id: c.id, ownerId: c.ownerId, titulo: c.titulo, dmCom: c.dmCom ?? null, dmAgente: c.dmAgente ?? null, createdAt: c.createdAt, updatedAt: c.updatedAt })),
+    canais: canais.map((c) => ({ id: c.id, ownerId: c.ownerId, titulo: c.titulo, dmCom: c.dmCom ?? null, dmAgente: c.dmAgente ?? null, createdAt: c.createdAt, updatedAt: c.updatedAt, membros: c.membros ?? [] })),
     ultimas,
     naoLidas: new Map(porCanal.map((p) => [p.id, p.naoLidas])),
     agentes,

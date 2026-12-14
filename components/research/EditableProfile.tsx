@@ -81,11 +81,13 @@ function SkillBar({ name, kind, value }: { name: string; kind: "pos" | "neg"; va
   );
 }
 
-export default function EditableProfile({ visitante = null, onVoltar }: {
+export default function EditableProfile({ visitante = null, onVoltar, rotuloVoltar = "Voltar ao escritório" }: {
   /** #427: id de OUTRA pessoa → perfil dela, só leitura e sem cérebros. */
   visitante?: string | null;
-  /** volta pra onde veio (o escritório). */
+  /** volta pra onde veio (o escritório ou as Mensagens). */
   onVoltar?: () => void;
+  /** #968: o texto do voltar diz para onde volta */
+  rotuloVoltar?: string;
 } = {}) {
   const [data, setData] = useState<ProfileData | null>(null);
   const [auraVisitante, setAuraVisitante] = useState<AuraVisitante | null>(null);
@@ -183,7 +185,7 @@ export default function EditableProfile({ visitante = null, onVoltar }: {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center p-6">
         <p role="alert" className="text-[13px] text-slate-600 dark:text-white/70">Não deu pra abrir esse perfil. Só dá pra ver o perfil de quem divide um escritório com você.</p>
-        {onVoltar && <button type="button" onClick={onVoltar} className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-[12px] font-bold text-cyan-600 dark:text-cyan-300 hover:underline"><ArrowLeft size={13} /> Voltar ao escritório</button>}
+        {onVoltar && <button type="button" onClick={onVoltar} className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-[12px] font-bold text-cyan-600 dark:text-cyan-300 hover:underline"><ArrowLeft size={13} /> {rotuloVoltar}</button>}
       </div>
     );
   }
@@ -195,12 +197,12 @@ export default function EditableProfile({ visitante = null, onVoltar }: {
   return (
     <div className="w-full h-full overflow-y-auto custom-scrollbar p-1">
       <div className="max-w-5xl xl:max-w-7xl pb-10">
-        {/* Editar (sem título de módulo) — no perfil de outra pessoa (#427): "Voltar ao escritório" */}
+        {/* Editar (sem título de módulo) — no perfil de outra pessoa (#427): o voltar (#968: diz para onde) */}
         <div className={`flex ${somenteLeitura ? "justify-start" : "justify-end"} mb-1`}>
           {somenteLeitura ? (
             onVoltar && (
               <button type="button" onClick={onVoltar} className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-[12px] font-bold text-cyan-600 dark:text-cyan-300 hover:underline">
-                <ArrowLeft size={13} /> Voltar ao escritório
+                <ArrowLeft size={13} /> {rotuloVoltar}
               </button>
             )
           ) : (

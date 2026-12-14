@@ -88,9 +88,12 @@ describe("#963 · a conversa", () => {
     expect(screen.getByRole("button", { name: "Anexar PDF" }).querySelector("svg")).not.toBeNull();
   });
 
-  it("agente sem conversa diz 'Conversar' (nada de 'Toque' no computador)", async () => {
+  // #968: o agente sem conversa fica só na fileira de fotos (o 'Conversar' das linhas virou o papel do agente)
+  it("agente sem conversa fica na fileira de fotos (nada de 'Toque' nem 'Conversar' em linha)", async () => {
     render(<Mensagens />);
-    expect(await screen.findByText(CONVIDA_AGENTE)).toBeTruthy();
+    const aura = await screen.findByRole("button", { name: /^Aura/ });
+    expect(aura.closest("[data-fileira-agentes]")).not.toBeNull();
+    expect(screen.queryByText(CONVIDA_AGENTE)).toBeNull();
     expect(screen.queryByText(/Toque para conversar/)).toBeNull();
   });
 });
@@ -98,7 +101,7 @@ describe("#963 · a conversa", () => {
 describe("#963 · a 'Nova conversa'", () => {
   const abrirJanela = async () => {
     render(<Mensagens />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Nova conversa" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
     return screen.getByRole("dialog", { name: "Nova conversa" });
   };
 
@@ -123,11 +126,11 @@ describe("#963 · a 'Nova conversa'", () => {
     let j = await abrirJanela();
     fireEvent.click(within(j).getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "+ Nova conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
     j = screen.getByRole("dialog");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "+ Nova conversa" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Nova conversa" })));
   });
 
   it("e-mail de quem não está na lista: 'Convidar …' e a resposta aparece ali mesmo", async () => {

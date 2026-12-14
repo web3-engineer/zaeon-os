@@ -245,7 +245,7 @@ const CHAT_UNICO = chatUnicoOn();
 
 import NewsPanel from "@/components/research/NewsPanel";
 import ProfilePanel from "@/components/research/ProfilePanel";
-import { EVT_VER_PERFIL, idDoEvento } from "@/lib/perfil/eventos";
+import { EVT_VER_PERFIL, idDoEvento, rotuloVoltarDoPerfil } from "@/lib/perfil/eventos";
 import { EVT_ABRIR_PROJETO } from "@/lib/octa/ideNav";
 import EditableProfile from "@/components/research/EditableProfile";
 import MiniTourToast from "@/components/research/MiniTourToast";
@@ -826,6 +826,10 @@ export default function HomeworkPage({
   }, [activeTab, mensagensResumo]);
   // #427: perfil de OUTRA pessoa aberto pelo "Ver perfil" do escritório (null = o seu)
   const [perfilVisitado, setPerfilVisitado] = useState<string | null>(null);
+  // #968: de onde o perfil foi aberto (Mensagens ou Escritório) — o voltar leva de volta pra lá
+  const [abaDoPerfil, setAbaDoPerfil] = useState<LabTab>("escritorio");
+  const abaAtualRef = useRef<LabTab>(activeTab);
+  abaAtualRef.current = activeTab;
   // Sub-aba da Sala de Pesquisa unificada. Sem pedido explícito → a última usada → Chat.
   const [subTab, setSubTab] = useState<ResearchSubTab>(() => {
     if (initialNav.subTab) return initialNav.subTab;
@@ -1809,7 +1813,11 @@ export default function HomeworkPage({
   }, []);
   // #427: "Ver perfil" no escritório → aba Perfil com o perfil daquela pessoa (só leitura, sem cérebros)
   useEffect(() => {
-    const onVerPerfil = (e: Event) => { const id = idDoEvento(e); if (!id) return; setPerfilVisitado(id); setActiveTab("profile"); };
+    const onVerPerfil = (e: Event) => {
+      const id = idDoEvento(e); if (!id) return;
+      if (abaAtualRef.current !== "profile") setAbaDoPerfil(abaAtualRef.current === "mensagens" ? "mensagens" : "escritorio");
+      setPerfilVisitado(id); setActiveTab("profile");
+    };
     window.addEventListener(EVT_VER_PERFIL, onVerPerfil);
     return () => window.removeEventListener(EVT_VER_PERFIL, onVerPerfil);
   }, [setActiveTab]);
@@ -3580,7 +3588,7 @@ export default function HomeworkPage({
 
           {activeTab === "profile" && (
             <div className="w-full h-full overflow-hidden">
-              <EditableProfile visitante={perfilVisitado} onVoltar={() => { setPerfilVisitado(null); setActiveTab("escritorio"); }} />
+              <EditableProfile visitante={perfilVisitado} rotuloVoltar={rotuloVoltarDoPerfil(abaDoPerfil)} onVoltar={() => { setPerfilVisitado(null); setActiveTab(abaDoPerfil); }} />
             </div>
           )}
         </div>
