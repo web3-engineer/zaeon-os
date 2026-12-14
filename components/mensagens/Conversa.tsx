@@ -4,10 +4,11 @@
  * e o campo de mensagem (Enter envia, Shift+Enter quebra a linha, 📎 PDF). Usa as MESMAS rotas do Escritório
  * (/api/canal/[id], /mensagem, /digitando) e o mesmo canal ao vivo (Pusher `private-canal-<id>`); sem Pusher configurado
  * a conversa se atualiza a cada poucos segundos. Ao ler (aberta e no fim), grava o cursor (POST /lida).
+ * #968 PR 2: conversa vazia que convida (sugestões do agente, "Dizer oi"), a linha "N mensagens novas" e o fixar no menu.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PusherClient from "pusher-js";
-import { Bell, BellOff, MoreVertical, Paperclip, Search, UserRound, X } from "lucide-react";
+import { Bell, BellOff, ChevronLeft, MoreVertical, Paperclip, Pin, PinOff, Search, UserRound, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
@@ -16,8 +17,9 @@ import { BolinhaOnline, casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
 import { estaOnline, textoVisto } from "@/lib/mensagens/presenca";
 import { abrirPerfil } from "@/lib/perfil/eventos";
 import { lembrarConversaAberta } from "@/lib/mensagens/abrirConversa";
-import type { ItemLista } from "@/lib/mensagens/lista";
-import { tique } from "@/lib/mensagens/leitura";
+import { textoDoGrupo, type ItemLista } from "@/lib/mensagens/lista";
+import { primeiraNova, textoNovas, tique } from "@/lib/mensagens/leitura";
+import { apresentacaoDoAgente, sugestoesDoAgente, TEXTO_DIZER_OI, textoPessoaSemConversa } from "@/lib/mensagens/conversaVazia";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
 import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, type MensagemWire } from "@/lib/canal/wire";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
@@ -52,7 +54,7 @@ const ESPERA_LIDA_MS = 1_500;
 
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
 
-export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, semCabecalho = false }: {
+export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, onFixar, semCabecalho = false }: {
   item: ItemLista & { id: string };
   /** celular: volta pra lista */
   onVoltar?: () => void;
@@ -63,6 +65,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   onMudou: () => void;
   /** #963 PR 2: o menu do topo silencia/reativa (true = deu certo) */
   onSilenciar?: (silenciada: boolean) => Promise<boolean>;
+  /** #968 PR 2: o menu do topo fixa/desafixa no topo da lista (true = deu certo) */
+  onFixar?: (fixada: boolean) => Promise<boolean>;
   /** dentro de uma janelinha que já tem a barra com o nome (a Sala de Estudo): sem o cabeçalho, só o "digitando…" */
   semCabecalho?: boolean;
 }) {
@@ -86,6 +90,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [erro, setErro] = useState<string | null>(null);
   const [falhou, setFalhou] = useState<Set<string>>(new Set());
   const [texto, setTexto] = useState(textoInicial ?? "");
+  // #968 PR 2 (item 11): as não lidas de quando a conversa abriu — a linha "N mensagens novas" fica parada ali (a lista
+  // zera o número logo depois de ler); some quando eu respondo
+  const [novasAoAbrir, setNovasAoAbrir] = useState(item.naoLidas);
   const [outroLidoAte, setOutroLidoAte] = useState<string | null>(null);
   const [agenteDigitando, setAgenteDigitando] = useState(false);
   const [pessoaDigitando, setPessoaDigitando] = useState<{ nome: string; ate: number } | null>(null);
@@ -185,13 +192,15 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   // ── enviar
   const subindo = anexos.some((a) => a.estado === "na_fila" || a.estado === "enviando");
-  const enviar = useCallback(async () => {
-    const guardados = anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
-    const t = mensagemComAnexos(texto.trim(), guardados).trim();
-    if (!t || subindo || !euId) return;
+  // `direto`: o texto de uma sugestão ou do "Dizer oi" (#968) — vai sem mexer no que está escrito no campo
+  const enviar = useCallback(async (direto?: string) => {
+    const guardados = direto ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
+    const t = (direto ?? mensagemComAnexos(texto.trim(), guardados)).trim();
+    if (!t || (!direto && subindo) || !euId) return;
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
     const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null };
-    setMsgs((m) => [...m, temp]); setTexto(""); setAnexos([]); setErro(null);
+    setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
+    if (!direto) { setTexto(""); setAnexos([]); }
     if (item.tipo === "agente") setAgenteDigitando(true);
     try {
       const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto: t }) });
@@ -230,15 +239,22 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const agenteRespondeuEm = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1)?.createdAt ?? null, [msgs]);
   const visiveis = useMemo(() => filtrarMensagens(msgs, buscando ? termo : ""), [msgs, buscando, termo]);
   const grupos = useMemo(() => agruparPorDia(visiveis, new Date()), [visiveis]);
-  const status = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
+  const statusBase = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
+  // #968 PR 2: no topo, o agente diz o que faz (no lugar do "online" de sempre) e o grupo diz quem está nele; o
+  // "digitando…" continua valendo mais. Na janelinha da Sala de Estudos (semCabecalho) fica como era.
+  const status = semCabecalho || agenteDigitando || pessoaDigitando ? statusBase
+    : item.tipo === "agente" ? item.papel ?? statusBase
+    : item.tipo === "grupo" ? textoDoGrupo(item.membros, item.pessoasNoGrupo)
+    : statusBase;
   const online = item.tipo === "pessoa" && estaOnline(item.vistoEm);
+  const inicioNovas = useMemo(() => (buscando || !euId ? null : primeiraNova(msgs, euId, novasAoAbrir)), [msgs, euId, novasAoAbrir, buscando]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {semCabecalho ? (status && <div className={`shrink-0 px-3 pt-1.5 text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>) : (
       <header className="flex min-h-[60px] items-center gap-3 border-b border-white/40 px-3 py-2 dark:border-white/10">
         {onVoltar && (
-          <button type="button" onClick={onVoltar} aria-label="Voltar" className={`flex h-11 w-11 items-center justify-center rounded-full text-xl ${TXT}`}>‹</button>
+          <button type="button" onClick={onVoltar} aria-label="Voltar" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`}><ChevronLeft className="h-6 w-6" aria-hidden /></button>
         )}
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={40} agentId={item.chave} />
@@ -268,6 +284,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                     onClick={async () => { setMenuAberto(false); await onSilenciar(!item.silenciada); }}>
                     {item.silenciada ? <><Bell className="h-4 w-4" /> Reativar notificações</> : <><BellOff className="h-4 w-4" /> Silenciar conversa</>}
                   </button>
+                  {onFixar && (
+                    <button type="button" role="menuitem" className={`flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`}
+                      onClick={async () => { setMenuAberto(false); await onFixar(!item.fixada); }}>
+                      {item.fixada ? <><PinOff className="h-4 w-4" /> Desafixar</> : <><Pin className="h-4 w-4" /> Fixar conversa</>}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -287,8 +309,32 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
       <div ref={listaRef} data-conversa-rolagem="" className="min-h-0 flex-1 overflow-y-auto px-3 py-2" style={ESMAECER_BORDAS}>
         {carregando && <p className={`py-6 text-center text-sm ${TXT_MUDO}`}>Abrindo a conversa…</p>}
-        {!carregando && !msgs.length && (
-          <p className={`py-6 text-center text-sm ${TXT_2}`}>{item.tipo === "agente" ? `Diga oi para ${item.titulo}.` : "Nenhuma mensagem ainda."}</p>
+        {!carregando && !msgs.length && !erro && (
+          item.tipo === "agente" ? (
+            // #968 PR 2 (item 9): o agente se apresenta e sugere por onde começar — tocar numa sugestão envia
+            <div data-vazia-agente="" className={`flex flex-col items-center gap-2 text-center ${semCabecalho ? "py-4" : "py-8"}`}>
+              <AgentAvatar src={item.avatar} nome={item.titulo} size={semCabecalho ? 56 : 88} agentId={item.chave} />
+              <h3 className={`mt-1 ${semCabecalho ? "text-base" : "text-lg"} font-bold ${TXT}`}>{apresentacaoDoAgente(item.titulo)}</h3>
+              {item.papel && <p className={`max-w-[360px] text-sm ${TXT_2}`}>{item.papel}. Por onde começamos?</p>}
+              <div className="mt-2 flex w-full max-w-[360px] flex-col gap-2">
+                {sugestoesDoAgente(item.titulo).map((s) => (
+                  <button key={s} type="button" data-sugestao="" disabled={!euId} onClick={() => { void enviar(s); }}
+                    className={`min-h-[44px] rounded-2xl border border-cyan-700/30 px-4 py-2 text-left text-sm font-medium transition-colors hover:bg-cyan-700/10 disabled:opacity-50 dark:border-cyan-300/30 dark:hover:bg-cyan-300/10 ${TXT}`}>{s}</button>
+                ))}
+              </div>
+            </div>
+          ) : item.tipo === "pessoa" ? (
+            // #968 PR 2 (item 10): a pessoa e um botão para quebrar o gelo
+            <div data-vazia-pessoa="" className={`flex flex-col items-center gap-2 text-center ${semCabecalho ? "py-4" : "py-8"}`}>
+              {/* na janelinha da Sala de Estudos (semCabecalho) tudo menor */}
+              <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={semCabecalho ? 56 : 88} />
+              <h3 className={`mt-1 ${semCabecalho ? "text-base" : "text-lg"} font-bold ${TXT}`}>{textoPessoaSemConversa(item.titulo)}</h3>
+              <button type="button" disabled={!euId} onClick={() => { void enviar(TEXTO_DIZER_OI); }}
+                className="mt-2 flex min-h-[44px] items-center rounded-full bg-cyan-700 px-6 text-sm font-semibold text-white transition-colors hover:bg-cyan-800 disabled:opacity-50 dark:hover:bg-cyan-600">Dizer oi</button>
+            </div>
+          ) : (
+            <p className={`py-6 text-center text-sm ${TXT_2}`}>Nenhuma mensagem ainda.</p>
+          )
         )}
         {grupos.map((g) => (
           <section key={g.dia}>
@@ -297,11 +343,21 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             {g.msgs.map((m, i) => {
               if (m.autorTipo === "sistema") return <p key={m.id} className={`my-2 text-center text-[12px] ${TXT_MUDO}`}>{m.texto}</p>;
               const anterior = g.msgs[i - 1];
-              const primeira = !anterior || anterior.autorId !== m.autorId || anterior.autorTipo === "sistema";
+              const primeira = !anterior || anterior.autorId !== m.autorId || anterior.autorTipo === "sistema" || m.id === inicioNovas;
               const minha = m.autorId === euId;
               return (
-                <Bolha key={m.id} m={m} minha={minha} primeiraDaSequencia={primeira} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
-                  tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm }) : null} />
+                <Fragment key={m.id}>
+                  {m.id === inicioNovas && (
+                    // #968 PR 2 (item 11): onde começam as que eu ainda não tinha lido
+                    <div data-novas="" role="separator" aria-label={textoNovas(novasAoAbrir)} className="my-3 flex items-center gap-3">
+                      <span className="h-px flex-1 bg-cyan-700/30 dark:bg-cyan-300/30" />
+                      <span className="rounded-full bg-cyan-700/10 px-3 py-1 text-[11px] font-bold text-cyan-800 dark:bg-cyan-300/10 dark:text-cyan-200">{textoNovas(novasAoAbrir)}</span>
+                      <span className="h-px flex-1 bg-cyan-700/30 dark:bg-cyan-300/30" />
+                    </div>
+                  )}
+                  <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
+                    tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm }) : null} />
+                </Fragment>
               );
             })}
           </section>

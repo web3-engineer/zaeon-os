@@ -101,7 +101,7 @@ describe("#963 · a conversa", () => {
 describe("#963 · a 'Nova conversa'", () => {
   const abrirJanela = async () => {
     render(<Mensagens />);
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Nova conversa" }))[0]);
     return screen.getByRole("dialog", { name: "Nova conversa" });
   };
 
@@ -126,11 +126,11 @@ describe("#963 · a 'Nova conversa'", () => {
     let j = await abrirJanela();
     fireEvent.click(within(j).getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Nova conversa" })[0]);
     j = screen.getByRole("dialog");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Nova conversa" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "Nova conversa" })[0]));
   });
 
   it("e-mail de quem não está na lista: 'Convidar …' e a resposta aparece ali mesmo", async () => {

@@ -1377,6 +1377,7 @@ model CanalLeitura {
   userId    String   @db.ObjectId
   lidoAte   DateTime
   silenciada Boolean? // #963: a pessoa silenciou esta conversa (fora do selo de não lidas). Opcional: sem db push
+  fixada    Boolean? // #968: a pessoa fixou esta conversa no topo da lista (no máximo 5). Opcional: sem db push
   updatedAt DateTime @updatedAt
 
   @@unique([canalId, userId])

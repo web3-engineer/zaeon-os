@@ -14,7 +14,8 @@ import { useIsMobile } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
 import { consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
-import { TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
+import { TXT, TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
+import { MessagesSquare, SquarePen } from "lucide-react";
 
 const H = { "Content-Type": "application/json" };
 const POLL_LISTA_MS = 20_000;
@@ -40,17 +41,21 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const [convidando, setConvidando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // #963 PR 2: o silêncio que a pessoa acabou de mudar vale mais que uma lista que saiu ANTES de o servidor gravar
-  // (confirmadoEm null = ainda gravando)
-  const silencioLocal = useRef(new Map<string, { v: boolean; confirmadoEm: number | null }>());
+  // #963 PR 2: o silêncio (e, #968, o fixar) que a pessoa acabou de mudar vale mais que uma lista que saiu ANTES de o
+  // servidor gravar (confirmadoEm null = ainda gravando). Chave: "campo:canalId".
+  const marcasLocais = useRef(new Map<string, { v: boolean; confirmadoEm: number | null }>());
   const carregar = useCallback(async () => {
     const saiu = Date.now();
     const r = await fetch("/api/mensagens").catch(() => null);
     if (!r?.ok) return null;
     const j = (await r.json()) as Lista;
-    for (const [id, s] of [...silencioLocal.current]) if (s.confirmadoEm !== null && s.confirmadoEm < saiu) silencioLocal.current.delete(id);
-    const comLocal = (xs: ItemLista[]) => xs.map((i) => { const s = i.id ? silencioLocal.current.get(i.id) : undefined; return s ? { ...i, silenciada: s.v } : i; });
-    const final = silencioLocal.current.size ? { ...j, agentes: comLocal(j.agentes), conversas: comLocal(j.conversas) } : j;
+    for (const [k, s] of [...marcasLocais.current]) if (s.confirmadoEm !== null && s.confirmadoEm < saiu) marcasLocais.current.delete(k);
+    const comLocal = (xs: ItemLista[]) => xs.map((i) => {
+      if (!i.id) return i;
+      const s = marcasLocais.current.get(`silenciada:${i.id}`), f = marcasLocais.current.get(`fixada:${i.id}`);
+      return s || f ? { ...i, ...(s ? { silenciada: s.v } : {}), ...(f ? { fixada: f.v } : {}) } : i;
+    });
+    const final = marcasLocais.current.size ? { ...j, agentes: comLocal(j.agentes), conversas: comLocal(j.conversas) } : j;
     setLista(final);
     return final;
   }, []);
@@ -149,40 +154,50 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const abertaAtual = useMemo(() => {
     if (!aberta) return null;
     const fresca = [...lista.agentes, ...lista.conversas].find((i) => i.id === aberta.id);
-    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada } : aberta;
+    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada, fixada: fresca.fixada } : aberta;
   }, [aberta, lista]);
 
-  // #963 PR 2: silenciar/reativar — a lista muda na hora; se o servidor recusar, volta e avisa. Se a REDE cair, não se
-  // sabe se gravou: relê a lista e só avisa se não ficou como a pessoa pediu
-  const silenciar = useCallback(async (canalId: string, silenciada: boolean): Promise<boolean> => {
-    const marcar = (v: boolean) => {
-      const m = (xs: ItemLista[]) => xs.map((i) => (i.id === canalId ? { ...i, silenciada: v } : i));
+  // #963 PR 2: silenciar/reativar e (#968) fixar/desafixar — a lista muda na hora; se o servidor recusar, volta e avisa
+  // (o limite de 5 fixadas vem com o texto do servidor). Se a REDE cair, não se sabe se gravou: relê a lista e só avisa
+  // se não ficou como a pessoa pediu
+  const marcar = useCallback(async (campo: "silenciada" | "fixada", canalId: string, v: boolean): Promise<boolean> => {
+    const chave = `${campo}:${canalId}`;
+    const aplicar = (x: boolean) => {
+      const m = (xs: ItemLista[]) => xs.map((i) => (i.id === canalId ? { ...i, [campo]: x } : i));
       setLista((l) => ({ agentes: m(l.agentes), conversas: m(l.conversas) }));
     };
-    const falhou = (e: unknown) => setErro(mensagemDeErro(e, silenciada ? "não deu pra silenciar a conversa" : "não deu pra reativar as notificações"));
-    silencioLocal.current.set(canalId, { v: silenciada, confirmadoEm: null });
-    marcar(silenciada);
+    const padrao = campo === "silenciada"
+      ? (v ? "não deu pra silenciar a conversa" : "não deu pra reativar as notificações")
+      : (v ? "não deu pra fixar a conversa" : "não deu pra desafixar a conversa");
+    const falhou = (e: unknown) => setErro(mensagemDeErro(e, padrao));
+    marcasLocais.current.set(chave, { v, confirmadoEm: null });
+    aplicar(v);
     let r: Response;
     try {
-      r = await fetch("/api/mensagens/silenciar", { method: "POST", headers: H, body: JSON.stringify({ canalId, silenciada }) });
+      r = await fetch(campo === "silenciada" ? "/api/mensagens/silenciar" : "/api/mensagens/fixar", { method: "POST", headers: H, body: JSON.stringify({ canalId, [campo]: v }) });
     } catch (e) {
-      silencioLocal.current.delete(canalId);
+      marcasLocais.current.delete(chave);
       const l = await carregar();
       const agora = l && [...l.agentes, ...l.conversas].find((i) => i.id === canalId);
-      if (agora && !!agora.silenciada === silenciada) return true;
-      if (!l) marcar(!silenciada);
+      if (agora && !!agora[campo] === v) return true;
+      if (!l) aplicar(!v);
       falhou(e);
       return false;
     }
     if (!r.ok) {
-      silencioLocal.current.delete(canalId);
-      marcar(!silenciada);
-      falhou(new Error(`status ${r.status}`));
+      marcasLocais.current.delete(chave);
+      aplicar(!v);
+      const j = r.status === 409 ? await r.json().catch(() => null) : null;
+      if (typeof j?.error === "string") setErro(j.error);
+      else falhou(new Error(`status ${r.status}`));
       return false;
     }
-    silencioLocal.current.set(canalId, { v: silenciada, confirmadoEm: Date.now() });
+    marcasLocais.current.set(chave, { v, confirmadoEm: Date.now() });
     return true;
   }, [carregar]);
+
+  // #968 PR 2 (item 8): "Falar com a Aura" nas boas-vindas
+  const aura = lista.agentes.find((a) => a.chave === "aura");
 
   const mostrarLista = !celular || !aberta;
   const mostrarConversa = !celular || !!aberta;
@@ -209,15 +224,35 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
             <Conversa
               key={abertaAtual.id}
               item={abertaAtual}
-              onSilenciar={(v) => silenciar(abertaAtual.id, v)}
+              onSilenciar={(v) => marcar("silenciada", abertaAtual.id, v)}
+              onFixar={(v) => marcar("fixada", abertaAtual.id, v)}
               textoInicial={textoInicial}
               onVoltar={celular ? () => { setAberta(null); setTextoInicial(undefined); } : undefined}
               onLida={aoLer}
               onMudou={aoMudar}
             />
           ) : (
-            <div className="flex h-full items-center justify-center p-8 text-center">
-              <p className={`text-sm ${TXT_2}`}>{abrindo ? "Abrindo a conversa…" : "Escolha uma conversa — com um agente ou com alguém."}</p>
+            <div data-boas-vindas="" className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+              {abrindo ? <p className={`text-sm ${TXT_2}`}>Abrindo a conversa…</p> : (
+                <>
+                  {/* #968 PR 2 (item 8): explica onde a pessoa está e oferece o próximo passo */}
+                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-cyan-700/10 text-cyan-700 dark:bg-cyan-300/10 dark:text-cyan-300"><MessagesSquare className="h-8 w-8" aria-hidden /></span>
+                  <h2 className={`text-lg font-bold ${TXT}`}>Suas conversas moram aqui</h2>
+                  <p className={`max-w-[340px] text-sm ${TXT_2}`}>Fale com os seus agentes ou com colegas. Escolha alguém na lista ou comece uma conversa nova.</p>
+                  <div className="mt-1 flex flex-wrap justify-center gap-2">
+                    <button type="button" onClick={() => setConvidando(true)}
+                      className="flex min-h-[44px] items-center gap-2 rounded-full bg-cyan-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-cyan-800 dark:hover:bg-cyan-600">
+                      <SquarePen className="h-4 w-4" aria-hidden /> Nova conversa
+                    </button>
+                    {aura && (
+                      <button type="button" onClick={() => { void abrir(aura); }}
+                        className={`flex min-h-[44px] items-center rounded-full border border-cyan-700/40 px-5 text-sm font-semibold transition-colors hover:bg-cyan-700/10 dark:border-cyan-300/40 dark:hover:bg-cyan-300/10 ${TXT}`}>
+                        Falar com a Aura
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </main>

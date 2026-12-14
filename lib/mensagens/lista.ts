@@ -21,10 +21,14 @@ export type ItemLista = {
   vistoEm?: string | null;
   /** #963: eu silenciei esta conversa (não conta no selo) */
   silenciada?: boolean;
+  /** #968: eu fixei esta conversa no topo de "Conversas" */
+  fixada?: boolean;
   /** #968: agente — o que ele faz ("Estudos, pesquisa e conversa"), no lugar do "Conversar" */
   papel?: string;
   /** #968: grupo — até 2 membros (fora eu) para a foto empilhada */
   membros?: { chave: string; nome: string; avatar: string | null }[];
+  /** #968 PR 2: grupo — quantas pessoas estão nele, contando eu (o topo da conversa diz "Você, Fulana e mais 2") */
+  pessoasNoGrupo?: number;
 };
 export type CanalLinha = { id: string; ownerId: string; titulo: string; dmCom: string | null; dmAgente: string | null; createdAt: Date; updatedAt: Date; membros?: readonly string[] };
 export type UltimaLinha = { autorTipo: string; autorId: string; texto: string; createdAt: Date };
@@ -33,11 +37,38 @@ export type PessoaLinha = { nome: string; avatar: string | null };
 
 export const PREVIA_MAX = 120;
 
+/** #968: no máximo 5 conversas fixadas (a rota recusa a 6ª com este texto) */
+export const MAX_FIXADAS = 5;
+export const TEXTO_LIMITE_FIXADAS = `Você já fixou ${MAX_FIXADAS} conversas. Desafixe uma para fixar esta.`;
+
+const quandoFoi = (i: ItemLista) => (i.ultima ? Date.parse(i.ultima.em) : 0);
+
+/**
+ * #968: a seção "Conversas" com as fixadas no topo (entre elas, a mais recente primeiro). Uma conversa com agente
+ * fixada sobe para cá e sai de "Agentes com conversa". As outras mantêm a ordem que já tinham.
+ */
+export function separarFixadas(conversas: readonly ItemLista[], agentesComConversa: readonly ItemLista[]): { conversas: ItemLista[]; agentes: ItemLista[] } {
+  const fixadas = [...conversas, ...agentesComConversa].filter((i) => i.fixada).sort((a, b) => quandoFoi(b) - quandoFoi(a));
+  return { conversas: [...fixadas, ...conversas.filter((i) => !i.fixada)], agentes: agentesComConversa.filter((i) => !i.fixada) };
+}
+
 /** #968: o papel curto do agente — o do seletor do chat, senão a área do crachá, senão a frase da persona (sem ponto). */
 export function papelDoAgente(a: AgenteLinha): string {
   const doChat = AGENTES_CHAT.find((x) => x.id === a.agentKey)?.papel;
   const frase = (doChat || a.area?.trim() || a.bio?.trim() || "").replace(/\.$/, "");
   return frase || "Agente da Zaeon";
+}
+
+/**
+ * #968 PR 2: o que o topo do grupo diz embaixo do nome — quem está nele, começando por mim: "Você e Giulia",
+ * "Você, Giulia e Rafa", "Você, Giulia, Rafa e mais 2". Sem ninguém além de mim (ou sem saber): "grupo".
+ */
+export function textoDoGrupo(membros: readonly { nome: string }[] | undefined, pessoasNoGrupo?: number): string {
+  const nomes = (membros ?? []).map((m) => m.nome);
+  if (!nomes.length) return "grupo";
+  const resto = Math.max(0, (pessoasNoGrupo ?? nomes.length + 1) - 1 - nomes.length);
+  const partes = ["Você", ...nomes, ...(resto ? [`mais ${resto}`] : [])];
+  return `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}`;
 }
 
 /** #968: até 2 pessoas de um grupo (o dono e os membros, fora eu), na ordem em que entraram — para a foto empilhada. */
@@ -111,7 +142,8 @@ export function montarLista(e: {
       return { c, item: { id: c.id, tipo: "pessoa" as const, chave: outro, titulo: p?.nome ?? "Alguém", avatar: p?.avatar ?? null, ultima: ultimaDe(c.id), naoLidas: e.naoLidas.get(c.id) ?? 0 } };
     }
     const membros = membrosDaFoto(c, e.eu).map((id) => ({ chave: id, nome: e.pessoas.get(id)?.nome ?? "Alguém", avatar: e.pessoas.get(id)?.avatar ?? null }));
-    return { c, item: { id: c.id, tipo: "grupo" as const, chave: c.id, titulo: c.titulo, avatar: null, ultima: ultimaDe(c.id), naoLidas: e.naoLidas.get(c.id) ?? 0, membros } };
+    const pessoasNoGrupo = new Set([c.ownerId, ...(c.membros ?? []), e.eu]).size;
+    return { c, item: { id: c.id, tipo: "grupo" as const, chave: c.id, titulo: c.titulo, avatar: null, ultima: ultimaDe(c.id), naoLidas: e.naoLidas.get(c.id) ?? 0, membros, pessoasNoGrupo } };
   });
   conversas.sort((x, y) => quando(y.item, y.c) - quando(x.item, x.c));
 
