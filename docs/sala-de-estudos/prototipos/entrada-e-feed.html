@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sala de Estudos — Play, card e feed</title>
+<style>
+  body{margin:0;padding:28px 32px;background:#1c1c1e;color:#f2f2f2;font-family:system-ui,-apple-system,sans-serif}
+  h2{margin:0 0 6px;font-size:22px} .subtitle{margin:0 0 6px;color:#aaa;line-height:1.5;max-width:1100px}
+  .mock-button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:8px 14px;font:600 13px system-ui;cursor:pointer}
+  .section p{color:#ccc;line-height:1.6}
+</style></head><body>
+<!-- Protótipo descartável (HTML/SVG puro) — referência visual e de movimento para a Sala de Estudos.
+     Leia docs/SALA_DE_ESTUDOS.md antes. Nada aqui é código de produto. -->
+<h2>Sala de Estudos — o pedaço vira o card, e o estudo é um feed</h2>
+<p class="subtitle">Dê Play: o anel se desmonta e o pedaço da lição vira o card do título. Embaixo dele, o feed do estudo. Role até o fim: o card volta a ser pedaço, o anel remonta mostrando quanto falta e desmonta na próxima. Clique no card para voltar ao anel.</p>
+
+<div style="display:flex;gap:10px;margin:10px 0 14px;flex-wrap:wrap">
+  <button class="mock-button" onclick="reiniciar()">↻ do começo</button>
+</div>
+
+<style>
+  #feed::-webkit-scrollbar{width:6px} #feed::-webkit-scrollbar-thumb{background:rgba(127,224,255,.2);border-radius:3px}
+  .post{border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(127,224,255,.12);padding:16px 18px;font-family:system-ui,-apple-system,sans-serif;font-size:14.5px;line-height:1.65;color:rgba(232,246,255,.9);opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s}
+  .post.in{opacity:1;transform:none}
+  .post p{margin:0 0 10px} .post p:last-child{margin:0}
+  .post h4{margin:0 0 8px;font-size:15.5px;color:#e8f6ff}
+  .de{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:rgba(232,246,255,.4);margin-bottom:8px}
+  .opc{display:block;width:100%;text-align:left;margin-top:8px;padding:9px 12px;border-radius:10px;border:1px solid rgba(127,224,255,.2);background:rgba(127,224,255,.04);color:#e8f6ff;font:inherit;cursor:pointer}
+  .opc.certa{border-color:#5fe0a0;background:rgba(95,224,160,.12)} .opc.errada{border-color:#ff7a7a;background:rgba(255,122,122,.1)}
+</style>
+
+<div id="sala" style="position:relative;height:700px;border-radius:14px;overflow:hidden;background:#0a2036;font-family:'JetBrains Mono',ui-monospace,monospace;color:#e8f6ff;border:1px solid rgba(127,224,255,.18)">
+  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(127,224,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(127,224,255,.05) 1px,transparent 1px);background-size:26px 26px"></div>
+  <div style="position:absolute;left:0;top:0;bottom:0;width:44px;border-right:1px solid rgba(127,224,255,.12);display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:14px;color:rgba(232,246,255,.5);font-size:13px;z-index:5;background:#0a2036">
+    <span>»</span><span id="g1">⚙</span><span id="g2">⚙</span><span id="g3">⚙</span><span id="g4">⚙</span>
+  </div>
+  <div style="position:absolute;left:60px;right:16px;top:12px;display:flex;justify-content:space-between;font-size:13px;color:rgba(232,246,255,.6);z-index:6">
+    <span>← Estudos</span><span id="faltam" style="opacity:0;transition:opacity .5s;color:rgba(232,246,255,.8)"></span><span style="color:#7fe0ff">Grupo</span>
+  </div>
+  <svg id="mapa" viewBox="0 0 640 640" preserveAspectRatio="xMidYMid meet" style="position:absolute;left:44px;top:10px;width:calc(100% - 44px);height:calc(100% - 20px);overflow:visible"></svg>
+
+  <!-- o card (o pedaço transformado) + o feed -->
+  <div id="card" onclick="voltar()" title="voltar ao anel" style="position:absolute;left:calc(50% + 22px);top:44px;width:min(600px,76%);transform:translateX(-50%);opacity:0;pointer-events:none;z-index:4;border-radius:14px;padding:16px 20px;cursor:pointer;font-family:system-ui,-apple-system,sans-serif;font-size:22px;font-weight:700;display:flex;align-items:center;gap:12px">
+    <span id="cardTitulo" style="flex:1"></span><span style="font-size:13px;opacity:.55;font-weight:400">⟲</span>
+  </div>
+  <div id="feed" style="position:absolute;left:calc(50% + 22px);transform:translateX(-50%);top:118px;bottom:0;width:min(600px,76%);overflow-y:auto;opacity:0;pointer-events:none;transition:opacity .5s;z-index:3;padding-bottom:40px">
+    <div id="posts" style="display:grid;gap:14px"></div>
+  </div>
+
+  <div id="musica" style="position:absolute;left:58px;bottom:14px;z-index:6;opacity:0;transition:opacity .6s;font-size:11.5px;color:rgba(232,246,255,.7);display:flex;gap:8px;align-items:center;padding:6px 12px;border-radius:999px;border:1px solid rgba(127,224,255,.2);background:rgba(7,26,44,.85)">♪ Rádio Zaeon <span style="opacity:.4">·</span> <span style="color:#1ed760">conectar Spotify</span></div>
+  <button id="olho" onclick="legenda()" title="o que as cores querem dizer" style="position:absolute;right:18px;bottom:16px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(127,224,255,.35);background:rgba(7,26,44,.85);color:#7fe0ff;cursor:pointer;z-index:6;transition:opacity .4s">👁</button>
+  <div id="leg" style="display:none;position:absolute;right:60px;bottom:14px;padding:8px 12px;border-radius:10px;background:rgba(7,26,44,.95);border:1px solid rgba(127,224,255,.25);font-size:11.5px;line-height:1.7;z-index:6"></div>
+</div>
+
+<script>
+const FASES = [
+  { n: 1, nome: "Fundamento", cor: [127,224,255], licoes: [["Introdução",0],["Redes Neurais",0],["Backpropagation",1],["Otimização",0],["Arquiteturas",1]] },
+  { n: 2, nome: "Prova de conceito", cor: [138,124,255], licoes: [["O problema",0],["Modelo mínimo",2],["Treino e avaliação",1]] },
+  { n: 4, nome: "Final", cor: [255,190,92], licoes: [["Deploy",1],["Demo",0],["Relatório",1]] },
+  { n: 3, nome: "Produto", cor: [229,95,190], licoes: [["Código limpo",0],["Testes",1],["Escala e dados",2],["Monitoramento",0]] },
+];
+const CX = 320, CY = 320, R0 = 78, R1 = 138, R2 = 212, R3 = 258;
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("mapa"), sala = document.getElementById("sala");
+const $ = (id) => document.getElementById(id);
+const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const rgba = (c, o) => `rgba(${c[0]},${c[1]},${c[2]},${o})`;
+const rad = (d) => (d * Math.PI) / 180;
+const pt = (r, a) => [CX + Math.cos(a) * r, CY + Math.sin(a) * r];
+function arco(r1, r2, a, b) {
+  const g = b - a > Math.PI ? 1 : 0, [x1, y1] = pt(r1, a), [x2, y2] = pt(r2, a), [x3, y3] = pt(r2, b), [x4, y4] = pt(r1, b);
+  return `M${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 ${g} 1 ${x3} ${y3} L${x4} ${y4} A${r1} ${r1} 0 ${g} 0 ${x1} ${y1}Z`;
+}
+const total = FASES.reduce((s, f) => s + f.licoes.length, 0), g0 = 360 / total, F = (n) => FASES.find((f) => f.n === n);
+const sB = F(1).licoes.length * g0, sT = F(4).licoes.length * g0, lado = (360 - sB - sT) / 2;
+Object.assign(F(1), { ini: 90 - sB / 2, span: sB }); Object.assign(F(4), { ini: 270 - sT / 2, span: sT });
+Object.assign(F(2), { ini: 90 + sB / 2, span: lado }); Object.assign(F(3), { ini: 270 + sT / 2, span: lado });
+const ORDEM = []; [1, 2, 3, 4].forEach((n) => F(n).licoes.forEach((l, i) => ORDEM.push({ f: F(n), i, nome: l[0], partes: l[1] })));
+let atual = 0, pecas = {}, fases = [], timers = [], obs = null, ocupado = false;
+const espera = (ms) => new Promise((r) => timers.push(setTimeout(r, ms)));
+const limpar = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; if (obs) { obs.disconnect(); obs = null; } };
+function legenda() {
+  const L = $("leg");
+  L.innerHTML = [1, 2, 3, 4].map((n) => `<div><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${rgba(F(n).cor, .9)};margin-right:6px"></i>Nível ${n} · ${F(n).nome}</div>`).join("") +
+    `<div>✓ mais claro = já estudado</div><div><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff;margin-right:6px"></i>você está aqui</div>`;
+  L.style.display = L.style.display === "none" ? "block" : "none";
+}
+
+// ---------- o anel ----------
+function desenhar() {
+  svg.innerHTML = ""; pecas = {}; fases = [];
+  const defs = el("defs", {}); defs.innerHTML = `<filter id="brilho"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`; svg.appendChild(defs);
+  FASES.forEach((f) => {
+    const a0 = rad(f.ini), a1 = rad(f.ini + f.span), meio = rad(f.ini + f.span / 2), gr = f.span / f.licoes.length;
+    const gf = el("g", {}); gf.dataset.dx = Math.cos(meio) * 120; gf.dataset.dy = Math.sin(meio) * 120; gf.dataset.n = f.n;
+    gf.appendChild(el("path", { d: arco(R0 + 4, R1 - 2, a0 + .008, a1 - .008), fill: rgba(f.cor, .22), stroke: rgba(f.cor, .95), "stroke-width": 1.2 }));
+    const [tx, ty] = pt((R0 + R1) / 2 + 2, meio); const t = el("text", { x: tx, y: ty + 3, "font-size": 8.5, "text-anchor": "middle", fill: "#e8f6ff" }); t.textContent = f.nome; gf.appendChild(t);
+    svg.appendChild(gf); fases.push(gf);
+    f.licoes.forEach(([nome, partes], li) => {
+      const b = a0 + rad(li * gr), e = b + rad(gr), m = (b + e) / 2;
+      const k = ORDEM.findIndex((o) => o.f === f && o.i === li), feita = k < atual;
+      const gl = el("g", { style: "cursor:pointer" }); gl.dataset.m = m;
+      const p = el("path", { d: arco(R1 + 2, R2, b + .008, e - .008), fill: rgba(f.cor, feita ? .72 : .34), stroke: rgba(f.cor, 1), "stroke-width": 1 });
+      gl.appendChild(p);
+      for (let q = 0; q < partes; q++) {
+        const pb = b + ((e - b) / partes) * q, pe = pb + (e - b) / partes;
+        gl.appendChild(el("path", { d: arco(R2 + 3, R3, pb + .01, pe - .01), fill: rgba(f.cor, .14), stroke: rgba(f.cor, .7), "stroke-width": .9 }));
+      }
+      const rr = partes ? R3 : R2, [lx, ly] = pt(rr + 9, m), c = Math.cos(m);
+      const lt = el("text", { x: lx, y: ly + 3, "font-size": 8, "text-anchor": c > .2 ? "start" : c < -.2 ? "end" : "middle", fill: "rgba(232,246,255,.8)" }); lt.textContent = (feita ? "✓ " : "") + (nome.length > 16 ? nome.slice(0, 15) + "…" : nome); gl.appendChild(lt);
+      gl.onmouseenter = () => { if (ocupado) return; gl.style.transition = "transform .3s"; gl.style.transform = `translate(${Math.cos(m) * 6}px,${Math.sin(m) * 6}px)`; p.setAttribute("stroke-width", 2); };
+      gl.onmouseleave = () => { if (ocupado) return; gl.style.transform = "translate(0px,0px)"; p.setAttribute("stroke-width", 1); };
+      const [cx, cy] = pt((R1 + R2) / 2, m); gl.dataset.cx = cx; gl.dataset.cy = cy;
+      svg.appendChild(gl); pecas[k] = gl;
+    });
+  });
+  const c = el("g", { id: "centro", style: "cursor:pointer" });
+  c.appendChild(el("circle", { cx: CX, cy: CY, r: R0 - 2, fill: "#0b2540", stroke: "rgba(127,224,255,.7)", "stroke-width": 1.4 }));
+  const pulso = el("circle", { cx: CX, cy: CY - 14, r: 25, fill: "rgba(127,224,255,.12)", stroke: "#7fe0ff", "stroke-width": 1.8, filter: "url(#brilho)" });
+  pulso.innerHTML = `<animate attributeName="r" values="25;28;25" dur="2.4s" repeatCount="indefinite"/>`; c.appendChild(pulso);
+  c.appendChild(el("path", { d: `M${CX - 8} ${CY - 27} L${CX + 14} ${CY - 14} L${CX - 8} ${CY - 1} Z`, fill: "#e8f6ff" }));
+  const t1 = el("text", { x: CX, y: CY + 28, "font-size": 11, "text-anchor": "middle", fill: "#e8f6ff", "font-weight": 600 }); t1.textContent = "Deep Learning"; c.appendChild(t1);
+  const t2 = el("text", { x: CX, y: CY + 42, "font-size": 7.5, "text-anchor": "middle", fill: "#7fe0ff" }); t2.textContent = atual === 0 ? "Tudo pronto? Vamos estudar." : "Continuar de onde parou"; c.appendChild(t2);
+  c.onclick = () => estudar();
+  svg.appendChild(c);
+  const o = pecas[atual], vx = +o.dataset.cx, vy = +o.dataset.cy;
+  const v = el("g", { id: "voce", filter: "url(#brilho)", style: "pointer-events:none" });
+  v.innerHTML = `<circle cx="${vx}" cy="${vy}" r="4.5" fill="#fff"/><circle cx="${vx}" cy="${vy}" r="4.5" fill="none" stroke="#fff" stroke-width="1.4"><animate attributeName="r" values="4.5;13" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="1.6s" repeatCount="indefinite"/></circle>`;
+  svg.appendChild(v);
+}
+// montar: as peças chegam de fora e se juntam; "fica" já está no lugar (é o card que acabou de voltar)
+function montar(rapido, fica = -1) {
+  desenhar();
+  [...fases, ...Object.entries(pecas).map(([k, g]) => (g.dataset.k = k, g))].forEach((g) => {
+    if (g.dataset.k !== undefined && +g.dataset.k === fica) return;
+    const m = g.dataset.m !== undefined ? +g.dataset.m : null;
+    const [dx, dy] = m !== null ? [Math.cos(m) * 90, Math.sin(m) * 90] : [+g.dataset.dx, +g.dataset.dy];
+    g.style.transition = "none"; g.style.opacity = 0; g.style.transform = `translate(${dx}px,${dy}px)`;
+  });
+  [$("centro"), $("voce")].forEach((g) => { g.style.transition = "none"; g.style.opacity = 0; });
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    let atraso = 100;
+    [1, 2, 3, 4].forEach((n) => {
+      const gf = fases.find((g) => +g.dataset.n === n);
+      timers.push(setTimeout(() => { gf.style.transition = "transform 1s cubic-bezier(.2,.85,.25,1.15), opacity .5s"; gf.style.opacity = 1; gf.style.transform = "translate(0px,0px)"; $("g" + n).style.color = rgba(F(n).cor, 1); }, atraso));
+      ORDEM.forEach((o, k) => { if (o.f.n !== n || k === fica) return; const g = pecas[k];
+        timers.push(setTimeout(() => { g.style.transition = "transform .85s cubic-bezier(.2,.9,.25,1.2), opacity .45s"; g.style.opacity = 1; g.style.transform = "translate(0px,0px)"; }, atraso + 160 + o.i * (rapido ? 45 : 100))); });
+      atraso += rapido ? 240 : 480;
+    });
+    timers.push(setTimeout(() => { ["centro", "voce"].forEach((id) => { $(id).style.transition = "opacity .6s"; $(id).style.opacity = 1; }); }, rapido ? 500 : 80));
+  }));
+}
+// desmontar: tudo voa pra fora, menos a peça "fica"
+function desmontar(fica) {
+  Object.entries(pecas).forEach(([k, g]) => { if (+k === fica) return; const m = +g.dataset.m;
+    g.style.transition = `transform .9s cubic-bezier(.5,0,.75,0) ${Math.random() * .2}s, opacity .7s ease ${Math.random() * .2}s`;
+    g.style.transform = `translate(${Math.cos(m) * 260}px,${Math.sin(m) * 260}px) rotate(${(Math.random() - .5) * 40}deg)`; g.style.opacity = 0; });
+  fases.forEach((g) => { g.style.transition = "transform .8s cubic-bezier(.5,0,.75,0), opacity .6s"; g.style.transform = `translate(${+g.dataset.dx * 1.8}px,${+g.dataset.dy * 1.8}px)`; g.style.opacity = 0; });
+  ["centro", "voce"].forEach((id) => { $(id).style.transition = "opacity .35s"; $(id).style.opacity = 0; });
+}
+
+// ---------- o pedaço <-> o card (FLIP) ----------
+const rel = (r) => { const s = sala.getBoundingClientRect(); return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }; };
+function cardDeVolta(peca) { // a transformação que leva o card até o tamanho/posição do pedaço
+  const card = $("card"); card.style.transition = "none"; card.style.transform = "translateX(-50%)";
+  const a = rel(card.getBoundingClientRect()), b = rel(peca.querySelector("path").getBoundingClientRect());
+  const dx = b.x + b.w / 2 - (a.x + a.w / 2), dy = b.y + b.h / 2 - (a.y + a.h / 2);
+  return `translateX(-50%) translate(${dx}px,${dy}px) scale(${b.w / a.w},${b.h / a.h})`;
+}
+async function viraCard() {
+  const o = ORDEM[atual], peca = pecas[atual], card = $("card");
+  $("cardTitulo").textContent = o.nome === "Introdução" ? "Introdução: Deep Learning" : o.nome;
+  card.style.background = `linear-gradient(135deg, ${rgba(o.f.cor, .28)}, ${rgba(o.f.cor, .1)})`;
+  card.style.border = `1px solid ${rgba(o.f.cor, .9)}`; card.style.color = "#fff";
+  const de = cardDeVolta(peca);
+  card.style.transform = de; card.style.opacity = 1; card.style.color = "transparent";
+  peca.style.transition = "opacity .2s"; peca.style.opacity = 0;
+  card.getBoundingClientRect();
+  card.style.transition = "transform .9s cubic-bezier(.25,.9,.3,1), color .4s .6s, border-radius .9s";
+  card.style.transform = "translateX(-50%)"; card.style.color = "#fff"; card.style.pointerEvents = "auto";
+  await espera(700);
+}
+async function viraPedaco() {
+  const card = $("card"), peca = pecas[atual];
+  card.style.pointerEvents = "none";
+  const para = cardDeVolta(peca);
+  card.style.transform = "translateX(-50%)"; card.getBoundingClientRect();
+  card.style.transition = "transform .8s cubic-bezier(.6,0,.4,1), color .2s";
+  card.style.color = "transparent"; card.style.transform = para;
+  await espera(800);
+  card.style.transition = "opacity .25s"; card.style.opacity = 0;
+}
+
+// ---------- o feed ----------
+const esquema = (cor, nos) => `<svg viewBox="0 0 520 90" style="width:100%;display:block;margin-top:6px">${nos.map((n, i) => {
+  const x = 10 + i * (500 / nos.length), w = 500 / nos.length - 24;
+  return `<rect x="${x}" y="22" width="${w}" height="46" rx="9" fill="${rgba(cor, .12)}" stroke="${rgba(cor, .8)}"/><text x="${x + w / 2}" y="49" text-anchor="middle" font-size="12" fill="#e8f6ff" font-family="system-ui">${n}</text>` +
+    (i < nos.length - 1 ? `<path d="M${x + w + 3} 45 L${x + w + 19} 45" stroke="${rgba(cor, .8)}" stroke-width="1.5" marker-end="url(#seta)"/>` : "");
+}).join("")}<defs><marker id="seta" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${rgba(cor, .9)}"/></marker></defs></svg>`;
+function pergunta(q, ops, certa) {
+  return `<div class="de">pergunta rápida</div><h4>${q}</h4>` + ops.map((t, i) => `<button class="opc" onclick="this.parentNode.querySelectorAll('.opc').forEach((b,j)=>b.classList.add(j===${certa}?'certa':(b===this?'errada':'')))">${t}</button>`).join("");
+}
+function postsDe(o) {
+  const cor = o.f.cor;
+  if (o.nome === "Introdução") return [
+    `<div class="de">Aura</div><p>Deep Learning é aprender com exemplos usando redes de muitas camadas. Em vez de escrever as regras à mão, você mostra milhares de casos e a rede ajusta sozinha os seus pesos até acertar.</p><p>Cada camada aprende algo um pouco mais abstrato que a anterior: numa foto, primeiro bordas, depois formas, depois "é um gato".</p>`,
+    `<div class="de">aula em vídeo · 2 min</div><div style="height:180px;border-radius:10px;background:linear-gradient(135deg,${rgba(cor, .22)},rgba(138,124,255,.14));display:flex;align-items:center;justify-content:center;font-size:34px">▶</div>`,
+    `<div class="de">esquema</div><h4>O caminho de um exemplo pela rede</h4>${esquema(cor, ["Entrada", "Camadas", "Saída", "Erro → ajusta pesos"])}`,
+    `<div class="de">Aura</div><h4>Por que funciona agora</h4><p>A ideia é antiga. O que mudou foi ter muitos dados rotulados e placas de vídeo capazes de fazer bilhões de contas por segundo — isso tornou viável treinar redes profundas.</p>`,
+    pergunta("O que a rede ajusta durante o treino?", ["As regras escritas à mão", "Os pesos das conexões", "Os dados de entrada"], 1),
+    `<div class="de">você adicionou</div><p>📎 <b>Deep learning</b> — LeCun, Bengio e Hinton (Nature, 2015). "Bom resumo pra reler depois."</p>`,
+  ];
+  return [
+    `<div class="de">Aura</div><h4>${o.nome}</h4><p>O texto desta parte do estudo, gerado para o seu nível, com exemplos do tema e as referências no fim.</p>`,
+    `<div class="de">esquema</div>${esquema(cor, ["Ideia", "Mecanismo", "Exemplo"])}`,
+    pergunta(`Qual frase resume melhor "${o.nome}"?`, ["Opção A", "Opção B", "Opção C"], 0),
+  ];
+}
+async function abrirFeed() {
+  const feed = $("feed"), posts = $("posts"), o = ORDEM[atual];
+  feed.scrollTop = 0;
+  posts.innerHTML = postsDe(o).map((h) => `<div class="post">${h}</div>`).join("") +
+    `<div class="post" style="border-style:dashed;text-align:center;color:rgba(232,246,255,.55);cursor:text">+ adicionar ao feed — link, nota, imagem</div>` +
+    `<div id="fim" style="height:120px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(232,246,255,.4)">continue rolando ↓</div>`;
+  feed.style.opacity = 1; feed.style.pointerEvents = "auto";
+  [...posts.querySelectorAll(".post")].forEach((p, i) => timers.push(setTimeout(() => p.classList.add("in"), 120 + i * 110)));
+  // chegou no fim desta parte: segue sozinho pra próxima
+  obs = new IntersectionObserver((es) => { if (es[0].isIntersecting && !ocupado) proxima(); }, { root: feed, threshold: 1 });
+  timers.push(setTimeout(() => obs && obs.observe($("fim")), 800));
+}
+function fecharFeed() { const feed = $("feed"); feed.style.opacity = 0; feed.style.pointerEvents = "none"; if (obs) { obs.disconnect(); obs = null; } }
+
+// ---------- os fluxos ----------
+async function estudar() {
+  if (ocupado) return; ocupado = true; limpar(); $("leg").style.display = "none";
+  $("olho").style.opacity = 0; $("faltam").style.opacity = 0;
+  desmontar(atual);
+  await espera(300);
+  await viraCard();
+  $("musica").style.opacity = 1;
+  await abrirFeed();
+  ocupado = false;
+}
+async function voltar() {
+  if (ocupado) return; ocupado = true; limpar();
+  fecharFeed(); $("musica").style.opacity = 0;
+  await viraPedaco();
+  montar(true, atual); pecas[atual].style.opacity = 1;
+  $("olho").style.opacity = 1;
+  ocupado = false;
+}
+async function proxima() {
+  if (ocupado || atual >= ORDEM.length - 1) return; ocupado = true; limpar();
+  fecharFeed();
+  await viraPedaco();
+  const feita = atual; atual += 1;
+  montar(true, feita); pecas[feita].style.opacity = 1;
+  $("faltam").textContent = `${atual} de ${ORDEM.length} feitas · faltam ${ORDEM.length - atual}`; $("faltam").style.opacity = 1;
+  await espera(2300);
+  ocupado = false;
+  estudar();
+}
+function reiniciar() {
+  limpar(); ocupado = false; atual = 0; fecharFeed();
+  $("card").style.opacity = 0; $("card").style.pointerEvents = "none"; $("musica").style.opacity = 0; $("faltam").style.opacity = 0; $("olho").style.opacity = 1;
+  montar(false);
+}
+montar(false);
+</script>
+
+</body></html>

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sala de Estudos — estéticas por domínio</title>
+<style>
+  body{margin:0;padding:28px 32px;background:#1c1c1e;color:#f2f2f2;font-family:system-ui,-apple-system,sans-serif}
+  h2{margin:0 0 6px;font-size:22px} .subtitle{margin:0 0 6px;color:#aaa;line-height:1.5;max-width:1100px}
+  .mock-button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:8px 14px;font:600 13px system-ui;cursor:pointer}
+  .section p{color:#ccc;line-height:1.6}
+</style></head><body>
+<!-- Protótipo descartável (HTML/SVG puro) — referência visual e de movimento para a Sala de Estudos.
+     Leia docs/SALA_DE_ESTUDOS.md antes. Nada aqui é código de produto. -->
+<h2>Organograma de anéis — um conceito por tipo de estudo (v8)</h2>
+<p class="subtitle">Agora muda a forma das peças, o centro, a entrada e o movimento — não só as cores. A ordem é a mesma em todos: começa embaixo (Introdução, com você) e o objetivo fica em cima. Troque de aba para ver cada um se montar.</p>
+
+<div id="abas" style="display:flex;gap:8px;margin:10px 0 14px;flex-wrap:wrap"></div>
+
+<div id="sala" style="position:relative;height:700px;border-radius:14px;overflow:hidden">
+  <div id="fundo" style="position:absolute;inset:0"></div>
+  <div id="side" style="position:absolute;left:0;top:0;bottom:0;width:44px;display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:14px;font-size:13px;z-index:2">
+    <span>»</span><span id="g1">⚙</span><span id="g2">⚙</span><span id="g3">⚙</span><span id="g4">⚙</span>
+  </div>
+  <div id="topo" style="position:absolute;left:60px;right:16px;top:12px;display:flex;justify-content:space-between;font-size:13px;z-index:2">
+    <span>← Estudos</span><span id="grupo">Grupo</span>
+  </div>
+  <svg id="mapa" viewBox="0 0 640 640" preserveAspectRatio="xMidYMid meet" style="position:absolute;left:44px;top:6px;width:calc(100% - 44px);height:calc(100% - 12px);overflow:visible"></svg>
+  <button id="olho" style="position:absolute;right:18px;bottom:16px;width:32px;height:32px;border-radius:50%;cursor:pointer;z-index:3;background:transparent">👁</button>
+</div>
+<div class="section" style="margin-top:14px"><p id="nota"></p></div>
+
+<script>
+const NOMES_FASE = { 1: "Fundamento", 2: "Prova de conceito", 3: "Produto", 4: "Final" };
+const ESTUDOS = {
+  codigo:   { titulo: "Deep Learning", l: [["Introdução","Redes Neurais","Backpropagation","Otimização","Arquiteturas"],["O problema","Modelo mínimo","Treino e avaliação"],["Código limpo","Testes","Escala e dados","Monitoramento"],["Deploy","Demo","Relatório"]] },
+  hardware: { titulo: "Drone com Arduino", l: [["Introdução","Eletrônica básica","Motores e ESC","Sensores (IMU)","Controle PID"],["Protótipo na bancada","Primeiro voo","Ajuste fino"],["Chassi final","Bateria","Telemetria","Segurança"],["Montagem final","Voo de teste","Relatório"]] },
+  saude:    { titulo: "Farmacologia cardiovascular", l: [["Introdução","Fisiologia do coração","Receptores","Anti-hipertensivos","Antiarrítmicos"],["Caso clínico","Escolha do fármaco","Interações"],["Protocolo","Doses e ajustes","Efeitos adversos","Acompanhamento"],["Discussão","Apresentação","Relatório"]] },
+  pesquisa: { titulo: "Revolução Francesa", l: [["Introdução","Antigo Regime","Iluminismo","Crise fiscal","1789"],["Pergunta de pesquisa","Fontes primárias","Historiografia"],["Argumento","Análise das fontes","Escrita","Revisão"],["Ensaio final","Apresentação","Referências"]] },
+  projeto:  { titulo: "Abrir uma cafeteria", l: [["Introdução","Mercado","Público","Finanças","Localização"],["Teste do cardápio","Feira de rua","Os números"],["Marca","Fornecedores","Equipe","Operação"],["Plano final","Pitch","Abertura"]] },
+  geral:    { titulo: "Fotografia", l: [["Introdução","Luz","Composição","Exposição","Lentes"],["Primeiro ensaio","Edição","Crítica"],["Estilo","Retrato","Paisagem","Portfólio"],["Seleção","Exposição","Publicar"]] },
+};
+const PARTES = [[0,0,1,0,1],[0,2,1],[0,1,2,0],[1,0,1]];
+const CX = 320, CY = 320, R0 = 84, R1 = 142, R2 = 250, R3 = 276;
+const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("mapa"), $ = (id) => document.getElementById(id);
+const el = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const rad = (d) => (d * Math.PI) / 180, pt = (r, a) => [CX + Math.cos(a) * r, CY + Math.sin(a) * r];
+const hexA = (h, o) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${o})`; };
+// ponto no "sistema da peça": x ao longo do raio, y de lado; m = ângulo do meio
+const L = (x, y, m) => [CX + x * Math.cos(m) - y * Math.sin(m), CY + x * Math.sin(m) + y * Math.cos(m)].map((v) => v.toFixed(1)).join(" ");
+
+// ---------- as formas das peças ----------
+const FORMAS = {
+  arco(r1, r2, a, b) {
+    const g = b - a > Math.PI ? 1 : 0, [x1, y1] = pt(r1, a), [x2, y2] = pt(r2, a), [x3, y3] = pt(r2, b), [x4, y4] = pt(r1, b);
+    return `M${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 ${g} 1 ${x3} ${y3} L${x4} ${y4} A${r1} ${r1} 0 ${g} 0 ${x1} ${y1}Z`;
+  },
+  // chip: cantos de fora cortados
+  chip(r1, r2, a, b) {
+    const c = Math.min(12, (r2 - r1) * .25), d = c / r2, [x1, y1] = pt(r1, a), [x2, y2] = pt(r2 - c, a), [x3, y3] = pt(r2, a + d), [x4, y4] = pt(r2, b - d), [x5, y5] = pt(r2 - c, b), [x6, y6] = pt(r1, b);
+    return `M${x1} ${y1} L${x2} ${y2} L${x3} ${y3} A${r2} ${r2} 0 0 1 ${x4} ${y4} L${x5} ${y5} L${x6} ${y6} A${r1} ${r1} 0 0 0 ${x1} ${y1}Z`;
+  },
+  // cápsula: um comprimido deitado no raio
+  capsula(r1, r2, a, b) {
+    const m = (a + b) / 2, w = Math.min((b - a) * r1 * .86, 50), rr = Math.min(w / 2, 16), h = w / 2;
+    return `M${L(r1 + rr, -h, m)} L${L(r2 - rr, -h, m)} A${rr} ${rr} 0 0 1 ${L(r2, -h + rr, m)} L${L(r2, h - rr, m)} A${rr} ${rr} 0 0 1 ${L(r2 - rr, h, m)} L${L(r1 + rr, h, m)} A${rr} ${rr} 0 0 1 ${L(r1, h - rr, m)} L${L(r1, -h + rr, m)} A${rr} ${rr} 0 0 1 ${L(r1 + rr, -h, m)}Z`;
+  },
+  // faceta: lados retos (anel poligonal)
+  faceta(r1, r2, a, b) { const [x1, y1] = pt(r1, a), [x2, y2] = pt(r2, a), [x3, y3] = pt(r2, b), [x4, y4] = pt(r1, b); return `M${x1} ${y1} L${x2} ${y2} L${x3} ${y3} L${x4} ${y4}Z`; },
+  // vários lados retos (para as fases, que são largas)
+  facetas(r1, r2, a, b) {
+    const k = Math.max(1, Math.round((b - a) / rad(22))), fora = [], dentro = [];
+    for (let i = 0; i <= k; i++) { const t = a + (b - a) * i / k; fora.push(pt(r2, t)); dentro.push(pt(r1, t)); }
+    return "M" + [...fora, ...dentro.reverse()].map(([x, y]) => `${x} ${y}`).join(" L") + "Z";
+  },
+  // pétala
+  petala(r1, r2, a, b) {
+    const m = (a + b) / 2, len = r2 - r1, w = (b - a) * (r1 + len * .7) * 1.05;
+    return `M${L(r1, 0, m)} C${L(r1 + len * .3, -w * .62, m)} ${L(r2 + 6, -w * .5, m)} ${L(r2, 0, m)} C${L(r2 + 6, w * .5, m)} ${L(r1 + len * .3, w * .62, m)} ${L(r1, 0, m)}Z`;
+  },
+};
+
+// ---------- os conceitos ----------
+const TEMAS = {
+  codigo: { aba: "Tecnologia", nota: "O de hoje: fundo azul, neon, letra mono, grade. Peças em arco.",
+    bg: "#0a2036", fundo: "background-image:linear-gradient(rgba(127,224,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(127,224,255,.05) 1px,transparent 1px);background-size:26px 26px",
+    fonte: "'JetBrains Mono',ui-monospace,monospace", texto: "#eaf6ff", sub: "rgba(234,246,255,.55)", linha: "rgba(127,224,255,.16)",
+    cores: { 1: "#7fe0ff", 2: "#8a7cff", 3: "#e55fbe", 4: "#ffbe5c" }, fill: .3, traco: 1.1, gap: .006, rotulo: () => "#fff", centro: "#0b2540", play: "#7fe0ff", voce: "#fff", peso: 700,
+    forma: "arco", formaFase: "arco", entrada: "voa" },
+  hardware: { aba: "Hardware", nota: "Cada lição é um chip (cantos cortados, pinos). O centro é um processador. Trilhas de cobre em volta com sinais correndo por elas.",
+    bg: "radial-gradient(900px 600px at 50% 50%,#1a201c 0%,#0e120f 75%)", fundo: "background-image:radial-gradient(rgba(217,139,74,.12) 1px,transparent 1.5px);background-size:18px 18px",
+    fonte: "'IBM Plex Mono',ui-monospace,monospace", texto: "#f1e6d6", sub: "rgba(241,230,214,.5)", linha: "rgba(217,139,74,.2)",
+    cores: { 1: "#d98b4a", 2: "#6fcf8e", 3: "#9fb3c8", 4: "#f2c84b" }, fill: .18, traco: 1.6, gap: .014, rotulo: () => "#fff7ec", centro: "#141a16", play: "#f2c84b", voce: "#f2c84b", peso: 700,
+    forma: "chip", formaFase: "chip", entrada: "voa", pinos: true, centroForma: "chip" },
+  saude: { aba: "Saúde", nota: "Abre com um pulso só; o pulso sai e o anel entra. Cada lição é uma cápsula, o centro respira como um núcleo de célula. Claro, limpo, letra arredondada.",
+    bg: "radial-gradient(900px 600px at 50% 50%,#ffffff 0%,#eef7f5 80%)", fundo: "background-image:radial-gradient(rgba(42,157,143,.1) 1px,transparent 1.5px);background-size:22px 22px",
+    fonte: "ui-rounded,'SF Pro Rounded',system-ui,sans-serif", texto: "#173b39", sub: "rgba(23,59,57,.55)", linha: "rgba(42,157,143,.18)",
+    cores: { 1: "#2a9d8f", 2: "#4d96c9", 3: "#e76f51", 4: "#d9a13b" }, fill: .14, traco: 1.5, gap: .02, rotulo: (n) => ({ 1: "#0f5a52", 2: "#1d4f78", 3: "#8f3720", 4: "#7a5512" })[n], centro: "#ffffff", play: "#2a9d8f", voce: "#e76f51", peso: 700, sombra: true,
+    forma: "capsula", formaFase: "arco", entrada: "cresce", respira: true, intro: "pulso" },
+  pesquisa: { aba: "Humanas e pesquisa", nota: "Papel branco-gelo. Um astrolábio desenhado a tinta: traço tremido de pena, peças hachuradas como gravura, o aro de fora gira devagar. As peças entram sendo desenhadas.",
+    bg: "radial-gradient(900px 600px at 50% 50%,#fbfbf9 0%,#f1f2ef 90%)", fundo: "background-image:repeating-linear-gradient(0deg,rgba(60,60,50,.018) 0 1px,transparent 1px 5px),repeating-linear-gradient(90deg,rgba(60,60,50,.012) 0 1px,transparent 1px 7px)",
+    fonte: "Georgia,'Iowan Old Style','Times New Roman',serif", texto: "#2b2118", sub: "rgba(43,33,24,.55)", linha: "rgba(90,60,30,.2)",
+    cores: { 1: "#8c2f39", 2: "#b7791f", 3: "#5c6b3a", 4: "#2f4a6d" }, fill: .06, traco: 1.2, tracoCor: "rgba(43,33,24,.8)", gap: .004, rotulo: (n) => ({ 1: "#6e1f29", 2: "#7d520f", 3: "#3f4a26", 4: "#1f3450" })[n], centro: "#fbfbf9", play: "#8c2f39", voce: "#8c2f39", peso: 700, italico: true,
+    forma: "arco", formaFase: "arco", entrada: "tinta", hachura: true, tremido: true },
+  projeto: { aba: "Projeto e negócios", nota: "Bauhaus: anel de lados retos, cores chapadas, contorno preto grosso, letra pesada em caixa alta. As peças entram como carimbo; as formas do fundo flutuam.",
+    bg: "#f1ede6", fundo: "",
+    fonte: "'Helvetica Neue',Arial,sans-serif", texto: "#1a1a1a", sub: "rgba(26,26,26,.55)", linha: "rgba(26,26,26,.15)",
+    cores: { 1: "#d7263d", 2: "#1b4b9b", 3: "#f4c430", 4: "#1a1a1a" }, fill: .92, faseFill: .92, traco: 2.6, tracoCor: "#1a1a1a", gap: 0, rotulo: (n) => (n === 3 ? "#1a1a1a" : "#fff"), centro: "#f1ede6", play: "#d7263d", voce: "#f4c430", peso: 800, caixaAlta: true,
+    forma: "faceta", formaFase: "facetas", entrada: "carimbo" },
+  geral: { aba: "Geral", nota: "Uma flor: cada lição é uma pétala que balança de leve. Gradiente suave, cores pastel, letra simples.",
+    bg: "linear-gradient(135deg,#fdf2f8 0%,#eef2ff 50%,#fff7ed 100%)", fundo: "",
+    fonte: "system-ui,-apple-system,sans-serif", texto: "#2e2a4a", sub: "rgba(46,42,74,.55)", linha: "rgba(46,42,74,.12)",
+    cores: { 1: "#8b7cf6", 2: "#f59e7b", 3: "#5cc9a7", 4: "#60a5fa" }, fill: .32, traco: 2, tracoCor: "#ffffff", gap: 0, rotulo: () => "#2e2a4a", centro: "#ffffff", play: "#8b7cf6", voce: "#2e2a4a", peso: 700, sombra: true,
+    forma: "petala", formaFase: "arco", entrada: "cresce", balanca: true },
+};
+
+// ---------- enfeites e movimentos de cada conceito ----------
+const ENFEITES = {
+  codigo: () => `<circle cx="320" cy="320" r="292" fill="none" stroke="rgba(127,224,255,.18)" stroke-dasharray="2 7"/>`,
+  hardware: () => { let s = `<circle cx="320" cy="320" r="284" fill="none" stroke="rgba(217,139,74,.35)" stroke-width="1.2"/>`;
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2 + .09, [x1, y1] = pt(284, a), r2 = 300 + (i % 3) * 7, [x2, y2] = pt(r2, a), x3 = x2 + (Math.cos(a) > 0 ? 26 : -26);
+      const d = `M${x1} ${y1} L${x2} ${y2} L${x3} ${y2}`;
+      s += `<path d="${d}" fill="none" stroke="rgba(217,139,74,.5)" stroke-width="1.3"/><circle cx="${x3}" cy="${y2}" r="3" fill="#0e120f" stroke="rgba(217,139,74,.8)" stroke-width="1.3"/>`;
+      s += `<circle r="2.2" fill="#f2c84b"><animateMotion dur="${2 + (i % 4) * .6}s" begin="${(i % 5) * .4}s" repeatCount="indefinite" path="${d}"/></circle>`; }
+    return s; },
+  saude: () => ``,
+  pesquisa: () => { let s = `<g><animateTransform attributeName="transform" type="rotate" from="0 320 320" to="360 320 320" dur="240s" repeatCount="indefinite"/><circle cx="320" cy="320" r="284" fill="none" stroke="rgba(43,33,24,.6)" filter="url(#tinta)"/><circle cx="320" cy="320" r="300" fill="none" stroke="rgba(43,33,24,.45)" filter="url(#tinta)"/>`;
+    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, [x1, y1] = pt(284, a), [x2, y2] = pt(i % 6 ? 290 : 298, a); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(43,33,24,.5)" stroke-width=".8"/>`; }
+    const [sx, sy] = pt(312, rad(-90)); s += `<path d="M${sx} ${sy - 9} L${sx + 4} ${sy} L${sx} ${sy + 9} L${sx - 4} ${sy}Z" fill="#8c2f39"/></g>`;
+    [["I", 90], ["II", 180], ["III", 0], ["IV", 270]].forEach(([t, d]) => { const [x, y] = pt(316, rad(d)); s += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" font-family="Georgia,serif" font-style="italic" fill="rgba(43,33,24,.75)">${t}</text>`; });
+    return s; },
+  projeto: () => `<circle cx="70" cy="90" r="60" fill="#f4c430" opacity=".55"><animateTransform attributeName="transform" type="translate" values="0 0;10 14;0 0" dur="7s" repeatCount="indefinite"/></circle>
+    <rect x="520" y="500" width="110" height="110" fill="#1b4b9b" opacity=".3"><animateTransform attributeName="transform" type="rotate" values="0 575 555;8 575 555;0 575 555" dur="9s" repeatCount="indefinite"/></rect>
+    <path d="M540 30 L620 160 L460 160 Z" fill="#d7263d" opacity=".3"><animateTransform attributeName="transform" type="translate" values="0 0;-12 8;0 0" dur="8s" repeatCount="indefinite"/></path>
+    <rect x="30" y="520" width="140" height="22" fill="#1a1a1a" opacity=".8"/>`,
+  geral: () => `<circle cx="110" cy="130" r="90" fill="#f9a8d4" opacity=".35" filter="url(#blur)"><animateTransform attributeName="transform" type="translate" values="0 0;20 10;0 0" dur="10s" repeatCount="indefinite"/></circle><circle cx="540" cy="530" r="110" fill="#a5b4fc" opacity=".35" filter="url(#blur)"><animateTransform attributeName="transform" type="translate" values="0 0;-16 -12;0 0" dur="12s" repeatCount="indefinite"/></circle>`,
+};
+
+function linhas(s) {
+  if (s.length <= 13) return [s];
+  const p = s.replace(/-(?=\S)/g, "- ").split(" "); let a = "";
+  while (p.length && (a + " " + p[0]).trim().length <= 13) a = (a + (a.endsWith("-") ? "" : " ") + p.shift()).trim();
+  if (!a) a = p.shift();
+  return [a, p.join(" ").replace(/- /g, "-")].filter(Boolean);
+}
+const encolhe = (ls, base) => base * Math.min(1, 13.5 / Math.max(...ls.map((x) => x.length)));
+
+let TEMA = "codigo", timers = [];
+function montar() {
+  timers.forEach(clearTimeout); timers = [];
+  const T = TEMAS[TEMA], E = ESTUDOS[TEMA], forma = FORMAS[T.forma], formaFase = FORMAS[T.formaFase];
+  const sala = $("sala"); sala.style.background = T.bg; sala.style.fontFamily = T.fonte; sala.style.color = T.texto; sala.style.border = `1px solid ${T.linha}`;
+  $("fundo").setAttribute("style", "position:absolute;inset:0;" + T.fundo);
+  $("side").style.borderRight = `1px solid ${T.linha}`; $("side").style.color = T.sub; $("topo").style.color = T.sub; $("grupo").style.color = T.cores[1];
+  $("olho").style.border = `1px solid ${T.linha}`; $("olho").style.color = T.texto;
+  $("nota").innerHTML = `<b>${T.aba}:</b> ${T.nota}`;
+  [1, 2, 3, 4].forEach((n) => ($("g" + n).style.color = T.sub));
+  svg.innerHTML = "";
+  const defs = el("defs"); defs.innerHTML = `<filter id="sombra" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#000" flood-opacity=".12"/></filter>
+    <filter id="blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="30"/></filter>
+    <filter id="tinta"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>` +
+    [1, 2, 3, 4].map((n) => `<pattern id="h${n}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(${[35, -35, 60, 0][n - 1]})"><rect width="6" height="6" fill="${hexA(T.cores[n], .07)}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${hexA(T.cores[n], .45)}" stroke-width="1"/></pattern>`).join("");
+  svg.appendChild(defs);
+  const orn = el("g", { opacity: 0 }); orn.style.transition = "opacity 1.2s"; orn.innerHTML = ENFEITES[TEMA](); svg.appendChild(orn);
+  const qt = { 1: 5, 2: 3, 3: 4, 4: 3 }, g0 = 360 / 15, sB = qt[1] * g0, sT = qt[4] * g0, lado = (360 - sB - sT) / 2;
+  const ini = { 1: 90 - sB / 2, 4: 270 - sT / 2, 2: 90 + sB / 2, 3: 270 + sT / 2 }, span = { 1: sB, 4: sT, 2: lado, 3: lado };
+  const anel = el("g", { filter: T.sombra ? "url(#sombra)" : "" }); svg.appendChild(anel);
+  // como cada peça entra
+  const prepara = (g, m, cx, cy) => {
+    g.style.opacity = 0;
+    if (T.entrada === "voa") g.style.transform = `translate(${Math.cos(m) * 90}px,${Math.sin(m) * 90}px)`;
+    if (T.entrada === "carimbo") { g.style.transformOrigin = `${cx}px ${cy}px`; g.style.transform = "scale(1.5)"; }
+    if (T.entrada === "cresce") { g.style.transformOrigin = `${CX}px ${CY}px`; g.style.transform = "scale(.55)"; }
+  };
+  const entra = (g, quando) => timers.push(setTimeout(() => {
+    g.style.transition = T.entrada === "carimbo" ? "transform .35s cubic-bezier(.5,0,.6,1.6), opacity .2s" : T.entrada === "tinta" ? "opacity .9s" : "transform .9s cubic-bezier(.2,.9,.25,1.2), opacity .5s";
+    g.style.opacity = 1; g.style.transform = "none";
+    if (T.entrada === "tinta") g.querySelectorAll("path.corpo").forEach((p) => { const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; p.getBoundingClientRect(); p.style.transition = "stroke-dashoffset 1.4s ease"; p.style.strokeDashoffset = 0; });
+  }, quando));
+  const preenche = (n, o) => (T.hachura ? `url(#h${n})` : hexA(T.cores[n], o));
+  let atraso = T.intro ? 1900 : 150, voce = null;
+  if (T.intro === "pulso") {
+    const d = "M150 320 L250 320 L266 320 L280 270 L298 372 L314 296 L328 320 L490 320";
+    const pul = el("path", { d, fill: "none", stroke: T.cores[3], "stroke-width": 2.8, "stroke-linejoin": "round", "stroke-linecap": "round" });
+    svg.appendChild(pul); const len = pul.getTotalLength();
+    pul.style.strokeDasharray = len; pul.style.strokeDashoffset = len; pul.getBoundingClientRect();
+    pul.style.transition = "stroke-dashoffset 1.1s ease-out"; pul.style.strokeDashoffset = 0;
+    timers.push(setTimeout(() => { pul.style.transition = "opacity .5s"; pul.style.opacity = 0; }, 1350));
+    timers.push(setTimeout(() => pul.remove(), 1900));
+  }
+  [1, 2, 3, 4].forEach((n) => {
+    const cor = T.cores[n], stroke = T.tracoCor || cor, a0 = rad(ini[n]), a1 = rad(ini[n] + span[n]), meio = (a0 + a1) / 2, gr = (a1 - a0) / qt[n];
+    const gf = el("g");
+    gf.appendChild(el("path", { class: "corpo", d: formaFase(R0 + 4, R1 - 4, a0 + T.gap, a1 - T.gap), fill: preenche(n, T.faseFill ?? T.fill * .75), stroke, "stroke-width": T.traco, filter: T.tremido ? "url(#tinta)" : "" }));
+    const [tx, ty] = pt((R0 + R1) / 2, meio), fn = T.caixaAlta ? NOMES_FASE[n].toUpperCase() : NOMES_FASE[n], fl = n === 2 ? fn.split(/ (?=de|DE)/) : [fn];
+    const ft = el("text", { x: tx, y: ty + 4, "font-size": n === 2 || n === 3 ? (T.caixaAlta ? 8 : 10) : 11.5, "text-anchor": "middle", fill: T.rotulo(n), "font-weight": T.peso, "font-style": T.italico ? "italic" : "normal" });
+    fl.forEach((s, k) => { const ts = el("tspan", { x: tx, dy: k === 0 ? (fl.length === 2 ? -3 : 0) : 13 }); ts.textContent = s; ft.appendChild(ts); }); gf.appendChild(ft);
+    anel.appendChild(gf); prepara(gf, meio, tx, ty); entra(gf, atraso);
+    timers.push(setTimeout(() => ($("g" + n).style.color = cor), atraso));
+    E.l[n - 1].forEach((nome, i) => {
+      const b = a0 + gr * i, e = b + gr, m = (b + e) / 2, [cx, cy] = pt((R1 + R2) / 2, m);
+      const gl = el("g", { style: "cursor:pointer" }), mexe = el("g");
+      if (T.balanca) mexe.innerHTML = `<animateTransform attributeName="transform" type="rotate" values="-1.6 ${pt(R1, m).join(" ")};1.6 ${pt(R1, m).join(" ")};-1.6 ${pt(R1, m).join(" ")}" dur="${4 + (i % 3)}s" repeatCount="indefinite"/>`;
+      const p = el("path", { class: "corpo", d: forma(R1 + 3, R2, b + T.gap, e - T.gap), fill: preenche(n, T.fill), stroke, "stroke-width": T.traco, filter: T.tremido ? "url(#tinta)" : "" });
+      mexe.appendChild(p);
+      const np = PARTES[n - 1][i];
+      for (let q = 0; q < np; q++) { const pb = b + ((e - b) / np) * q, pe = pb + (e - b) / np;
+        if (T.forma === "petala" || T.forma === "capsula") { const [ox, oy] = pt(R2 + 17, (pb + pe) / 2); mexe.appendChild(el("circle", { cx: ox, cy: oy, r: 7, fill: preenche(n, T.fill * 1.4), stroke, "stroke-width": T.traco * .8 })); continue; }
+        mexe.appendChild(el("path", { d: forma(R2 + 6, R3, pb + .014, pe - .014), fill: preenche(n, T.fill * .6), stroke, "stroke-width": T.traco * .7, opacity: .85, filter: T.tremido ? "url(#tinta)" : "" })); }
+      if (T.pinos && !np) for (let q = 1; q <= 3; q++) { const aq = b + (e - b) * q / 4, [px1, py1] = pt(R2 + 1, aq), [px2, py2] = pt(R2 + 9, aq); mexe.appendChild(el("line", { x1: px1, y1: py1, x2: px2, y2: py2, stroke: cor, "stroke-width": 2, "stroke-linecap": "square" })); }
+      let deg = (m * 180) / Math.PI; if (Math.cos(m) < -0.001) deg += 180;
+      const [lx, ly] = pt((R1 + R2) / 2 + 2, m), ls = linhas(T.caixaAlta ? nome.toUpperCase() : nome);
+      const t = el("text", { x: lx, y: ly, "font-size": encolhe(ls, T.caixaAlta ? 9.5 : 10.5), "text-anchor": "middle", fill: T.rotulo(n), "font-weight": T.peso, "font-style": T.italico ? "italic" : "normal", transform: `rotate(${deg} ${lx} ${ly})`, "letter-spacing": T.caixaAlta ? ".04em" : "0" });
+      ls.forEach((s, k) => { const ts = el("tspan", { x: lx, dy: k === 0 ? (ls.length === 2 ? -2 : 4) : 12 }); ts.textContent = s; t.appendChild(ts); });
+      mexe.appendChild(t); gl.appendChild(mexe);
+      gl.onmouseenter = () => { p.setAttribute("stroke-width", T.traco + 1.4); mexe.style.transition = "transform .3s"; mexe.style.transform = `translate(${Math.cos(m) * 7}px,${Math.sin(m) * 7}px)`; };
+      gl.onmouseleave = () => { p.setAttribute("stroke-width", T.traco); mexe.style.transform = "none"; };
+      anel.appendChild(gl); prepara(gl, m, cx, cy); entra(gl, atraso + 200 + i * 110);
+      if (n === 1 && i === 0) voce = pt(R2 - 10, m);
+    });
+    atraso += 500;
+  });
+  timers.push(setTimeout(() => (orn.style.opacity = 1), atraso - 200));
+  // o centro
+  const c = el("g", { style: "cursor:pointer", filter: T.sombra ? "url(#sombra)" : "" }); c.style.opacity = 0; c.style.transition = "opacity .7s";
+  if (T.centroForma === "chip") {
+    const s = 56; c.appendChild(el("rect", { x: CX - s, y: CY - s, width: 2 * s, height: 2 * s, rx: 8, fill: T.centro, stroke: T.play, "stroke-width": 1.6 }));
+    for (let i = 0; i < 6; i++) { const o = -s + 14 + i * ((2 * s - 28) / 5); [[CX + o, CY - s, CX + o, CY - s - 7], [CX + o, CY + s, CX + o, CY + s + 7], [CX - s, CY + o, CX - s - 7, CY + o], [CX + s, CY + o, CX + s + 7, CY + o]].forEach(([a, b2, c2, d]) => c.appendChild(el("line", { x1: a, y1: b2, x2: c2, y2: d, stroke: T.play, "stroke-width": 2 }))); }
+  } else {
+    const nuc = el("circle", { cx: CX, cy: CY, r: R0 - 2, fill: T.centro, stroke: T.tracoCor || T.play, "stroke-width": T.traco, filter: T.tremido ? "url(#tinta)" : "" });
+    if (T.respira) nuc.innerHTML = `<animate attributeName="r" values="${R0 - 4};${R0};${R0 - 4}" dur="3.4s" repeatCount="indefinite"/>`;
+    c.appendChild(nuc);
+    if (T.tremido) c.appendChild(el("circle", { cx: CX, cy: CY, r: R0 - 8, fill: "none", stroke: "rgba(43,33,24,.4)", "stroke-width": .8, filter: "url(#tinta)" }));
+  }
+  const pul = el("circle", { cx: CX, cy: CY - 16, r: 25, fill: hexA(T.play, .14), stroke: T.play, "stroke-width": 2 });
+  pul.innerHTML = `<animate attributeName="r" values="25;28;25" dur="2.4s" repeatCount="indefinite"/>`; c.appendChild(pul);
+  c.appendChild(el("path", { d: `M${CX - 8} ${CY - 29} L${CX + 14} ${CY - 16} L${CX - 8} ${CY - 3} Z`, fill: T.play }));
+  const tl = linhas(E.titulo), t1 = el("text", { x: CX, y: CY + 24, "font-size": 12, "text-anchor": "middle", fill: T.texto, "font-weight": T.peso, "font-style": T.italico ? "italic" : "normal" });
+  tl.forEach((s, k) => { const ts = el("tspan", { x: CX, dy: k ? 14 : 0 }); ts.textContent = T.caixaAlta ? s.toUpperCase() : s; t1.appendChild(ts); }); c.appendChild(t1);
+  const t2 = el("text", { x: CX, y: CY + (tl.length > 1 ? 52 : 40), "font-size": 8, "text-anchor": "middle", fill: T.sub }); t2.textContent = "Tudo pronto? Vamos estudar."; c.appendChild(t2);
+  svg.appendChild(c); timers.push(setTimeout(() => (c.style.opacity = 1), T.intro ? 1750 : 80));
+  timers.push(setTimeout(() => {
+    const v = el("g", { style: "pointer-events:none" });
+    v.innerHTML = `<circle cx="${voce[0]}" cy="${voce[1]}" r="4.5" fill="${T.voce}"/><circle cx="${voce[0]}" cy="${voce[1]}" r="4.5" fill="none" stroke="${T.voce}" stroke-width="1.4"><animate attributeName="r" values="4.5;13" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="1.6s" repeatCount="indefinite"/></circle>`;
+    svg.appendChild(v);
+  }, atraso + 300));
+  [...document.querySelectorAll("#abas button")].forEach((b) => (b.style.outline = b.dataset.t === TEMA ? "2px solid #7fe0ff" : "none"));
+}
+Object.entries(TEMAS).forEach(([k, T]) => { const b = document.createElement("button"); b.className = "mock-button"; b.dataset.t = k; b.textContent = T.aba; b.onclick = () => { TEMA = k; montar(); }; $("abas").appendChild(b); });
+montar();
+</script>
+
+</body></html>
