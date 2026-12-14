@@ -34,7 +34,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
             : <AvatarPessoa src={m.autorAvatar} nome={m.autorNome ?? "?"} chave={m.autorId} tam={32} />)}
         </span>
       )}
-      <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`}`}>
+      {/* #972: até 78% da conversa, mas no máximo 640px — em tela grande a linha passava de 150 letras */}
+      <div data-balao="" className={`max-w-[min(78%,640px)] rounded-2xl px-3.5 py-2 ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`}`}>
         {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
         <div className="break-words text-[15px] leading-relaxed">
           {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(m.texto)} /> : <span className="whitespace-pre-wrap">{m.texto}</span>}

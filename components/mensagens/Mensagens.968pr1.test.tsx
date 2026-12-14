@@ -239,13 +239,13 @@ describe("#968 · 7. a foto do grupo", () => {
     expect(grupo.textContent).not.toContain("#");
   });
 
-  it("grupo com menos de 2 membros continua com o '#'", async () => {
+  it("grupo com 1 membro: a foto dele com o ícone de grupo no canto (#972: no lugar do '#')", async () => {
     const l = lista();
     l.conversas[1] = { ...l.conversas[1], membros: [{ chave: GI, nome: "Giulia", avatar: null }] } as (typeof l.conversas)[number];
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).startsWith("/api/mensagens") ? resp(200, l) : resp(404, {}))));
     render(<Mensagens />);
     const grupo = await achaLinha("zaeon explica");
-    expect(grupo.querySelector("[data-avatar-grupo]")).toBeNull();
-    expect(grupo.textContent).toContain("#");
+    expect(grupo.querySelector("[data-avatar-grupo] [data-icone-grupo]")).not.toBeNull();
+    expect(grupo.textContent).not.toContain("#");
   });
 });
