@@ -6,6 +6,8 @@
  * a conversa com agente que já tem mensagem aparece embaixo, em "Agentes com conversa". O lápis fica ao lado da busca,
  * fora da rolagem (no fim da lista ele só aparecia rolando).
  * #968 PR 2: conversa com mensagem nova em negrito (nome e prévia) e as fixadas no topo de "Conversas", com o alfinete.
+ * #972: esqueleto enquanto a lista carrega (antes dizia "Ninguém ainda"), fileira sem branco embaixo das fotos, agente
+ * marcado num lugar só, "ver todos (N)" e alfinete na cor da Zaeon, lápis da altura da busca.
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
@@ -64,7 +66,7 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} />
           : item.tipo === "grupo"
-            ? <AvatarGrupo membros={item.membros} nome={item.titulo} chave={item.chave} tam={44} />
+            ? <AvatarGrupo membros={item.membros} agentes={item.agentesNoGrupo} tam={44} />
             : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} />}
         {item.tipo === "pessoa" && estaOnline(item.vistoEm) && <BolinhaOnline />}
       </span>
@@ -77,7 +79,7 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
           <span data-previa="" className={`truncate text-[13px] ${nova ? `font-semibold ${TXT}` : TXT_2}`}>
             {item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
           </span>
-          {item.fixada && <Pin data-fixada="" aria-label="fixada" className={`h-3.5 w-3.5 shrink-0 rotate-45 ${TXT_MUDO}`} />}
+          {item.fixada && <Pin data-fixada="" aria-label="fixada" className="h-3.5 w-3.5 shrink-0 rotate-45 fill-current text-cyan-700 dark:text-cyan-300" />}
           {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
           {item.naoLidas > 0 && (
             <span aria-label={`${item.naoLidas} não lidas`} className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${item.silenciada ? "bg-slate-400/70 text-white dark:bg-white/25 dark:text-white" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>
@@ -97,7 +99,8 @@ function AgenteNaFileira({ item, ativo, onAbrir }: { item: ItemLista; ativo: boo
     <button type="button" onClick={onAbrir} aria-label={rotulo} title={item.papel ?? item.titulo} aria-current={ativo ? "true" : undefined}
       className="group flex w-full min-w-0 flex-col items-center gap-1 rounded-2xl py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
       <span className={`relative rounded-full p-[2px] transition-colors ${ativo ? "bg-blue-500 dark:bg-cyan-300" : "bg-blue-300/50 group-hover:bg-blue-400/70 dark:bg-cyan-300/30 dark:group-hover:bg-cyan-300/60"}`}>
-        <span className="block rounded-full bg-white dark:bg-[#0b1220]"><AgentAvatar src={item.avatar} nome={item.titulo} size={46} agentId={item.chave} /></span>
+        {/* #972: flex, não block — a foto é inline e o block deixava o espaço da linha do texto embaixo dela (7px de branco) */}
+        <span data-moldura-foto="" className="flex rounded-full bg-white dark:bg-[#0b1220]"><AgentAvatar src={item.avatar} nome={item.titulo} size={46} agentId={item.chave} /></span>
         {item.naoLidas > 0 && (
           <span aria-hidden className={`absolute -right-1 -top-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ring-2 ring-white dark:ring-[#0b1220] ${item.silenciada ? "bg-slate-400 text-white dark:bg-white/30" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>{textoSelo(item.naoLidas)}</span>
         )}
@@ -107,7 +110,29 @@ function AgenteNaFileira({ item, ativo, onAbrir }: { item: ItemLista; ativo: boo
   );
 }
 
-export default function ListaConversas({ agentes, conversas, busca, onBusca, ativoId, ativoChave, onAbrir, onNova }: {
+/** #972: o desenho da lista enquanto ela carrega — a fileira e 3 linhas, piscando devagar */
+function Esqueleto() {
+  const bloco = "rounded-full bg-slate-900/[0.07] dark:bg-white/[0.08]";
+  return (
+    <div data-carregando="" role="status" aria-label="Carregando as conversas" className="animate-pulse motion-reduce:animate-none">
+      <div className={`mx-3 mb-3 mt-3 h-2.5 w-24 ${bloco}`} />
+      <div className="grid grid-cols-5 gap-1 px-1 pb-1">
+        {Array.from({ length: AGENTES_NA_FILEIRA }, (_, i) => (
+          <div key={i} className="flex flex-col items-center gap-1.5 py-1.5"><div className={`h-[50px] w-[50px] ${bloco}`} /><div className={`h-2 w-9 ${bloco}`} /></div>
+        ))}
+      </div>
+      <div className={`mx-3 mb-2 mt-5 h-2.5 w-20 ${bloco}`} />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex items-center gap-3 px-3 py-2.5">
+          <div className={`h-11 w-11 shrink-0 ${bloco}`} />
+          <div className="flex-1 space-y-2"><div className={`h-3 w-2/5 ${bloco}`} /><div className={`h-2.5 w-4/5 ${bloco}`} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function ListaConversas({ agentes, conversas, busca, onBusca, ativoId, ativoChave, onAbrir, onNova, carregando = false }: {
   agentes: ItemLista[];
   conversas: ItemLista[];
   busca: string;
@@ -116,6 +141,8 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
   ativoChave: string | null;
   onAbrir: (item: ItemLista) => void;
   onNova: () => void;
+  /** #972: a primeira lista ainda não chegou do servidor */
+  carregando?: boolean;
 }) {
   const [todos, setTodos] = useState(false);
   const ags = agentes.filter((a) => casaBusca(a.titulo, busca));
@@ -124,6 +151,8 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
   // #968 PR 2: as fixadas sobem para o topo de "Conversas" (a de agente sai de "Agentes com conversa")
   const { conversas: cvsOrdem, agentes: agsComConversa } = separarFixadas(cvs, ags.filter((a) => a.id && a.ultima));
   const ativo = (i: ItemLista) => (i.id ? i.id === ativoId : i.chave === ativoChave);
+  // #972: o agente com conversa fica marcado só embaixo (em "Agentes com conversa" ou nas fixadas), não também na fileira
+  const ativoNaFileira = (a: ItemLista) => ativo(a) && !(a.id && a.ultima);
   const sobra = !busca && ags.length > AGENTES_NA_FILEIRA;
   // #968 PR 2: a fileira fechada mostra só os 5 primeiros, inteiros (rolando para o lado, a 5ª ou a 6ª foto saía
   // cortada na borda). Os outros ficam no "ver todos", que avisa se algum deles tem mensagem nova.
@@ -137,14 +166,15 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
           onChange={(e) => onBusca(e.target.value)}
           placeholder="Buscar conversa"
           aria-label="Buscar conversa"
-          className={`min-w-0 flex-1 rounded-full px-4 py-2.5 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
+          className={`h-10 min-w-0 flex-1 rounded-full px-4 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
         />
         <button type="button" data-nova-conversa="" onClick={onNova} aria-label="Nova conversa" title="Nova conversa"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-cyan-700 bg-cyan-700 text-white shadow-[0_8px_20px_-10px_rgba(14,116,144,0.7)] transition-colors hover:bg-cyan-800 dark:border-cyan-300/40 dark:bg-cyan-700 dark:hover:bg-cyan-600">
-          <SquarePen className="h-[18px] w-[18px]" />
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-cyan-700 bg-cyan-700 text-white shadow-[0_8px_20px_-10px_rgba(14,116,144,0.7)] transition-colors hover:bg-cyan-800 dark:border-cyan-300/40 dark:bg-cyan-700 dark:hover:bg-cyan-600">
+          <SquarePen className="h-[17px] w-[17px]" />
         </button>
       </div>
       <div data-lista-conversas="" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={ESMAECER_BORDAS}>
+        {carregando ? <Esqueleto /> : <>
         {ags.length > 0 && (
           <section aria-label="Seus agentes">
             <div className="flex items-center justify-between px-3 pb-1 pt-2">
@@ -152,14 +182,14 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
               {sobra && (
                 <button type="button" onClick={() => setTodos((v) => !v)} aria-expanded={todos}
                   aria-label={todos ? "ver menos" : `ver todos os ${ags.length} agentes${novasEscondidas ? `, ${novasEscondidas} não lidas` : ""}`}
-                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-cyan-300">
-                  {todos ? "ver menos" : "ver todos"}
+                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold text-cyan-700 hover:underline dark:text-cyan-300">
+                  {todos ? "ver menos" : `ver todos (${ags.length})`}
                   {novasEscondidas > 0 && <span data-novas-escondidas="" aria-hidden className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">{textoSelo(novasEscondidas)}</span>}
                 </button>
               )}
             </div>
             <div data-fileira-agentes="" className="grid grid-cols-5 gap-1 px-1 pb-1">
-              {naFileira.map((a) => <AgenteNaFileira key={`a:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
+              {naFileira.map((a) => <AgenteNaFileira key={`a:${a.chave}`} item={a} ativo={ativoNaFileira(a)} onAbrir={() => onAbrir(a)} />)}
             </div>
           </section>
         )}
@@ -172,6 +202,7 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
             {agsComConversa.map((a) => <Linha key={`ac:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
           </>
         )}
+        </>}
       </div>
     </div>
   );

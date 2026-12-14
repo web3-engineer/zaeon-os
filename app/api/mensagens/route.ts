@@ -75,7 +75,7 @@ export async function GET(req: Request) {
 
   const lista = montarLista({
     eu: u.id,
-    canais: canais.map((c) => ({ id: c.id, ownerId: c.ownerId, titulo: c.titulo, dmCom: c.dmCom ?? null, dmAgente: c.dmAgente ?? null, createdAt: c.createdAt, updatedAt: c.updatedAt, membros: c.membros ?? [] })),
+    canais: canais.map((c) => ({ id: c.id, ownerId: c.ownerId, titulo: c.titulo, dmCom: c.dmCom ?? null, dmAgente: c.dmAgente ?? null, createdAt: c.createdAt, updatedAt: c.updatedAt, membros: c.membros ?? [], agentes: c.agentes ?? [] })),
     ultimas,
     naoLidas: new Map(porCanal.map((p) => [p.id, p.naoLidas])),
     agentes,

@@ -216,7 +216,7 @@ describe("#963 · moldura e barra de rolagem (pelo código)", () => {
   });
   it("o dia gruda no topo da conversa; a lista e a conversa esmaecem nas bordas", () => {
     const c = ler("components/mensagens/Conversa.tsx");
-    expect(c).toContain('data-dia="" className="sticky top-2');
+    expect(c).toContain('data-dia="" className="pointer-events-none sticky top-2');
     expect(c).toContain("style={ESMAECER_BORDAS}");
     expect(ler("components/mensagens/ListaConversas.tsx")).toContain('data-lista-conversas="" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={ESMAECER_BORDAS}');
   });

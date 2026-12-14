@@ -18,7 +18,8 @@ import { X, Search, UserPlus, Users, ChevronLeft, Check } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
-import type { ItemLista } from "@/lib/mensagens/lista";
+import { textoDoGrupo, type ItemLista } from "@/lib/mensagens/lista";
+import { estaOnline, textoVisto } from "@/lib/mensagens/presenca";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
 
 /** quantos de cada grupo aparecem sem busca (a janela não vira uma segunda lista inteira) */
@@ -138,16 +139,20 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
   const titulo3 = (t: string) => <h3 className={`px-2.5 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`}>{t}</h3>;
   const avisoErro = aviso && <p role="alert" className="mt-2 rounded-xl bg-rose-500/10 px-3 py-2 text-[13px] text-rose-700 ring-1 ring-inset ring-rose-600/25 dark:text-rose-300">{aviso}</p>;
 
+  // #972: embaixo do nome, o que ajuda a escolher — no lugar de "Contato" e "Grupo", que não diziam nada
+  const subtitulo = (i: ItemLista) => i.tipo === "agente" ? i.papel ?? "Agente da Zaeon"
+    : i.tipo === "grupo" ? textoDoGrupo(i.membros, i.pessoasNoGrupo, i.agentesNoGrupo)
+    : estaOnline(i.vistoEm) ? "online" : textoVisto(i.vistoEm) ?? "Conversa privada";
   const linha = (i: ItemLista) => (
     <li key={`${i.tipo}:${i.id ?? i.chave}`}>
       <button type="button" onClick={() => abrir(i)}
         className="group flex w-full min-h-[52px] items-center gap-3 rounded-2xl px-2.5 py-1.5 text-left hover:bg-cyan-500/10 focus-visible:bg-cyan-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60">
         {i.tipo === "agente"
           ? <AgentAvatar src={i.avatar} nome={i.titulo} size={38} agentId={i.chave} />
-          : i.tipo === "grupo" ? <AvatarGrupo membros={i.membros} nome={i.titulo} chave={i.chave} tam={38} /> : <AvatarPessoa src={i.avatar} nome={i.titulo} chave={i.chave} tam={38} />}
+          : i.tipo === "grupo" ? <AvatarGrupo membros={i.membros} agentes={i.agentesNoGrupo} tam={38} /> : <AvatarPessoa src={i.avatar} nome={i.titulo} chave={i.chave} tam={38} />}
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[14px] font-semibold ${TXT}`}>{i.titulo}</span>
-          <span className={`block truncate text-[12px] ${TXT_MUDO}`}>{i.tipo === "agente" ? i.papel ?? "Agente da Zaeon" : i.tipo === "grupo" ? "Grupo" : "Contato"}</span>
+          <span data-subtitulo="" className={`block truncate text-[12px] ${i.tipo === "pessoa" && estaOnline(i.vistoEm) ? "text-emerald-700 dark:text-emerald-300" : TXT_MUDO}`}>{subtitulo(i)}</span>
         </span>
         <span className="text-[12px] font-semibold text-cyan-700 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-cyan-300">Conversar</span>
       </button>

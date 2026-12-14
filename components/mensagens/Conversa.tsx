@@ -237,6 +237,10 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   // ── derivados
   const agenteRespondeuEm = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1)?.createdAt ?? null, [msgs]);
+  // #972: o agente digitando já leu o que eu mandei — ✓✓ desde já (antes o ✓✓ só vinha com a resposta)
+  const agenteLeuEm = agenteDigitando ? new Date().toISOString() : agenteRespondeuEm;
+  // #972: quem está digitando aparece com a foto ao lado dos três pontinhos, como nas mensagens (antes ficava o vazio)
+  const ultimoAgente = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1) ?? null, [msgs]);
   const visiveis = useMemo(() => filtrarMensagens(msgs, buscando ? termo : ""), [msgs, buscando, termo]);
   const grupos = useMemo(() => agruparPorDia(visiveis, new Date()), [visiveis]);
   const statusBase = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
@@ -244,7 +248,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // "digitando…" continua valendo mais. Na janelinha da Sala de Estudos (semCabecalho) fica como era.
   const status = semCabecalho || agenteDigitando || pessoaDigitando ? statusBase
     : item.tipo === "agente" ? item.papel ?? statusBase
-    : item.tipo === "grupo" ? textoDoGrupo(item.membros, item.pessoasNoGrupo)
+    : item.tipo === "grupo" ? textoDoGrupo(item.membros, item.pessoasNoGrupo, item.agentesNoGrupo)
     : statusBase;
   const online = item.tipo === "pessoa" && estaOnline(item.vistoEm);
   const inicioNovas = useMemo(() => (buscando || !euId ? null : primeiraNova(msgs, euId, novasAoAbrir)), [msgs, euId, novasAoAbrir, buscando]);
@@ -258,7 +262,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         )}
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={40} agentId={item.chave} />
-          : <span className="relative shrink-0">{item.tipo === "grupo" ? <AvatarGrupo membros={item.membros} nome={item.titulo} chave={item.chave} tam={40} /> : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} />}{online && <BolinhaOnline tam={11} />}</span>}
+          : <span className="relative shrink-0">{item.tipo === "grupo" ? <AvatarGrupo membros={item.membros} agentes={item.agentesNoGrupo} tam={40} /> : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={40} />}{online && <BolinhaOnline tam={11} />}</span>}
         <div className="min-w-0 flex-1">
           <div className={`truncate font-semibold ${TXT}`}>{item.titulo}</div>
           {status && <div data-status="" className={`truncate text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : online ? "text-emerald-700 dark:text-emerald-300" : TXT_MUDO}`}>{status}</div>}
@@ -339,7 +343,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         {grupos.map((g) => (
           <section key={g.dia}>
             {/* #963: o dia gruda no topo enquanto a conversa rola (como no WhatsApp), em vez de sair cortado por baixo do cabeçalho */}
-            <div data-dia="" className="sticky top-2 z-10 my-3 flex justify-center"><span className={`rounded-full px-3 py-1 text-[11px] ${VIDRO_BOLHA} ${TXT_2}`}>{g.dia}</span></div>
+            {/* #972: fundo sólido com sombra — parado no alto ao rolar, o vidro deixava a letra da mensagem aparecer por baixo */}
+            <div data-dia="" className="pointer-events-none sticky top-2 z-10 my-3 flex justify-center"><span data-selo-dia="" className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-slate-600 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.25)] ring-1 ring-slate-900/[0.06] dark:bg-[#1a2540] dark:text-slate-300 dark:shadow-[0_2px_10px_-2px_rgba(0,0,0,0.7)] dark:ring-white/10">{g.dia}</span></div>
             {g.msgs.map((m, i) => {
               if (m.autorTipo === "sistema") return <p key={m.id} className={`my-2 text-center text-[12px] ${TXT_MUDO}`}>{m.texto}</p>;
               const anterior = g.msgs[i - 1];
@@ -356,7 +361,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                     </div>
                   )}
                   <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
-                    tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm }) : null} />
+                    tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null} />
                 </Fragment>
               );
             })}
@@ -364,7 +369,17 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         ))}
         {/* #963: os três pontinhos também quando é uma PESSOA digitando — no fim da conversa, onde a gente está olhando */}
         {(agenteDigitando || pessoaDigitando) && (
-          <div data-digitando-bolha="" className="mt-3 flex items-end gap-2"><span className="w-8" /><span className={`rounded-2xl rounded-bl-md px-3.5 py-2.5 ${VIDRO_BOLHA}`}><TresPontos /></span></div>
+          <div data-digitando-bolha="" className="mt-3 flex items-end gap-2">
+            <span data-foto-digitando="" className="flex w-8 shrink-0">
+              {agenteDigitando
+                ? item.tipo === "agente"
+                  ? <AgentAvatar src={item.avatar} nome={item.titulo} size={32} agentId={item.chave} />
+                  : ultimoAgente && <AgentAvatar src={ultimoAgente.autorAvatar} nome={ultimoAgente.autorNome ?? ultimoAgente.autorId} size={32} agentId={ultimoAgente.autorId} />
+                : item.tipo === "pessoa"
+                  ? <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={32} />
+                  : pessoaDigitando && <AvatarPessoa src={null} nome={pessoaDigitando.nome} chave={pessoaDigitando.nome} tam={32} />}
+            </span>
+            <span className={`rounded-2xl rounded-bl-md px-3.5 py-2.5 ${VIDRO_BOLHA}`}><TresPontos /></span></div>
         )}
         <div ref={fimRef} />
       </div>

@@ -26,8 +26,14 @@ type Lista = { agentes: ItemLista[]; conversas: ItemLista[] };
 export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; canalId?: string; texto?: string } }) {
   const celular = useIsMobile();
   const [lista, setLista] = useState<Lista>({ agentes: [], conversas: [] });
+  // #972: até a primeira resposta a lista mostra o esqueleto (antes dizia "Ninguém ainda" por até 7s no celular)
+  const [carregou, setCarregou] = useState(false);
   const [busca, setBusca] = useState("");
   const [aberta, setAberta] = useState<(ItemLista & { id: string }) | null>(null);
+  // #972: a conversa aberta não mostra número de não lidas. A lista recarrega 1,5s depois de chegar mensagem e o
+  // "li" (POST /lida) sai também em 1,5s: se a lista perguntava antes, o servidor ainda contava 1 e o selo voltava.
+  const abertaIdRef = useRef<string | null>(null);
+  useEffect(() => { abertaIdRef.current = aberta?.id ?? null; }, [aberta?.id]);
   const [abrindo, setAbrindo] = useState<string | null>(null);
   // de onde abrir: a prop OU o pedido de outra tela (P2: "Pedir um estudo" no Marketplace), consumido ao montar
   const [pedido, setPedido] = useState<{ agentKey?: string; canalId?: string; texto?: string } | undefined>(inicial);
@@ -55,13 +61,20 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
       const s = marcasLocais.current.get(`silenciada:${i.id}`), f = marcasLocais.current.get(`fixada:${i.id}`);
       return s || f ? { ...i, ...(s ? { silenciada: s.v } : {}), ...(f ? { fixada: f.v } : {}) } : i;
     });
-    const final = marcasLocais.current.size ? { ...j, agentes: comLocal(j.agentes), conversas: comLocal(j.conversas) } : j;
+    const comMarcas = marcasLocais.current.size ? { ...j, agentes: comLocal(j.agentes), conversas: comLocal(j.conversas) } : j;
+    // só monta uma lista nova se a aberta tiver número para zerar (a mesma lista de volta não faz a tela redesenhar)
+    const abertaId = abertaIdRef.current;
+    const temNaAberta = (xs: ItemLista[]) => !!abertaId && xs.some((i) => i.id === abertaId && i.naoLidas > 0);
+    const semAberta = (xs: ItemLista[]) => xs.map((i) => (i.id === abertaId && i.naoLidas ? { ...i, naoLidas: 0 } : i));
+    const final = temNaAberta(comMarcas.agentes) || temNaAberta(comMarcas.conversas)
+      ? { ...comMarcas, agentes: semAberta(comMarcas.agentes), conversas: semAberta(comMarcas.conversas) }
+      : comMarcas;
     setLista(final);
     return final;
   }, []);
 
   useEffect(() => {
-    void carregar();
+    void carregar().finally(() => setCarregou(true));
     const t = setInterval(() => { if (document.visibilityState !== "hidden") void carregar(); }, POLL_LISTA_MS);
     return () => clearInterval(t);
   }, [carregar]);
@@ -215,6 +228,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
             ativoChave={abrindo}
             onAbrir={(i) => { void abrir(i); }}
             onNova={() => setConvidando(true)}
+            carregando={!carregou}
           />
         </aside>
       )}
@@ -244,6 +258,8 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
                       className="flex min-h-[44px] items-center gap-2 rounded-full bg-cyan-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-cyan-800 dark:hover:bg-cyan-600">
                       <SquarePen className="h-4 w-4" aria-hidden /> Nova conversa
                     </button>
+                    {/* #972: enquanto carrega, o lugar do botão fica guardado (ele não "pula" para dentro depois) */}
+                    {!aura && !carregou && <span aria-hidden data-lugar-aura="" className="invisible flex min-h-[44px] items-center rounded-full border px-5 text-sm font-semibold">Falar com a Aura</span>}
                     {aura && (
                       <button type="button" onClick={() => { void abrir(aura); }}
                         className={`flex min-h-[44px] items-center rounded-full border border-cyan-700/40 px-5 text-sm font-semibold transition-colors hover:bg-cyan-700/10 dark:border-cyan-300/40 dark:hover:bg-cyan-300/10 ${TXT}`}>

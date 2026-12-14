@@ -29,8 +29,10 @@ export type ItemLista = {
   membros?: { chave: string; nome: string; avatar: string | null }[];
   /** #968 PR 2: grupo — quantas pessoas estão nele, contando eu (o topo da conversa diz "Você, Fulana e mais 2") */
   pessoasNoGrupo?: number;
+  /** #972: grupo — os agentes que estão nele (Canal.agentes), para a foto e para o "Você, Giulia e Zaeon" do topo */
+  agentesNoGrupo?: { chave: string; nome: string; avatar: string | null }[];
 };
-export type CanalLinha = { id: string; ownerId: string; titulo: string; dmCom: string | null; dmAgente: string | null; createdAt: Date; updatedAt: Date; membros?: readonly string[] };
+export type CanalLinha = { id: string; ownerId: string; titulo: string; dmCom: string | null; dmAgente: string | null; createdAt: Date; updatedAt: Date; membros?: readonly string[]; agentes?: readonly string[] };
 export type UltimaLinha = { autorTipo: string; autorId: string; texto: string; createdAt: Date };
 export type AgenteLinha = { agentKey: string; nome: string; avatarUrl: string | null; area?: string | null; bio?: string | null };
 export type PessoaLinha = { nome: string; avatar: string | null };
@@ -59,16 +61,31 @@ export function papelDoAgente(a: AgenteLinha): string {
   return frase || "Agente da Zaeon";
 }
 
+/** #972: o topo do grupo mostra no máximo estes nomes além do "Você"; o resto vira "mais N" */
+export const NOMES_NO_TOPO = 3;
+
 /**
  * #968 PR 2: o que o topo do grupo diz embaixo do nome — quem está nele, começando por mim: "Você e Giulia",
  * "Você, Giulia e Rafa", "Você, Giulia, Rafa e mais 2". Sem ninguém além de mim (ou sem saber): "grupo".
+ * #972: os agentes do grupo também contam, depois das pessoas ("Você, Giulia e Zaeon").
  */
-export function textoDoGrupo(membros: readonly { nome: string }[] | undefined, pessoasNoGrupo?: number): string {
-  const nomes = (membros ?? []).map((m) => m.nome);
+export function textoDoGrupo(membros: readonly { nome: string }[] | undefined, pessoasNoGrupo?: number, agentes?: readonly { nome: string }[]): string {
+  const pessoas = (membros ?? []).map((m) => m.nome);
+  const ags = (agentes ?? []).map((a) => a.nome);
+  const nomes = [...pessoas, ...ags].slice(0, NOMES_NO_TOPO);
   if (!nomes.length) return "grupo";
-  const resto = Math.max(0, (pessoasNoGrupo ?? nomes.length + 1) - 1 - nomes.length);
+  const outrasPessoas = Math.max(pessoas.length, (pessoasNoGrupo ?? pessoas.length + 1) - 1);
+  const resto = Math.max(0, outrasPessoas + ags.length - nomes.length);
   const partes = ["Você", ...nomes, ...(resto ? [`mais ${resto}`] : [])];
   return `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}`;
+}
+
+/**
+ * #972: a prévia do aviso de entrada fica curta — "Fulana entrou na conversa". O aviso inteiro ("… aceitou o convite e
+ * entrou na conversa") ocupava a linha toda e cortava antes do que importa. Na conversa aberta o aviso segue inteiro.
+ */
+export function previaDoAviso(texto: string): string {
+  return texto.replace(/ aceitou o convite e entrou na conversa$/, " entrou na conversa");
 }
 
 /** #968: até 2 pessoas de um grupo (o dono e os membros, fora eu), na ordem em que entraram — para a foto empilhada. */
@@ -105,7 +122,7 @@ export function montarLista(e: {
       : u.autorId === e.eu ? "Você"
       : u.autorTipo === "agente" ? nomeAgente.get(u.autorId)?.nome ?? u.autorId
       : e.pessoas.get(u.autorId)?.nome ?? "Alguém";
-    return { texto: previa(u.texto), em: u.createdAt.toISOString(), autorNome };
+    return { texto: previa(autorNome ? u.texto : previaDoAviso(u.texto)), em: u.createdAt.toISOString(), autorNome };
   };
   const quando = (i: ItemLista, c?: CanalLinha) => (i.ultima ? Date.parse(i.ultima.em) : c ? c.updatedAt.getTime() : 0);
 
@@ -127,10 +144,11 @@ export function montarLista(e: {
     };
     return { item, c, ordem };
   });
+  // #972: ordem FIXA — a Aura primeiro e depois a ordem dos agentes. Antes ia pela conversa mais recente: as fotos da
+  // fileira trocavam de lugar a cada mensagem e o agente pouco usado sumia no "ver todos". A conversa com o agente
+  // continua embaixo, em "Agentes com conversa", pela mais recente.
   linhasAgente.sort((x, y) => {
     if (x.item.chave === "aura" || y.item.chave === "aura") return x.item.chave === "aura" ? -1 : 1;
-    if (!!x.c !== !!y.c) return x.c ? -1 : 1;
-    if (x.c && y.c) return quando(y.item, y.c) - quando(x.item, x.c);
     return x.ordem - y.ordem;
   });
 
@@ -143,7 +161,12 @@ export function montarLista(e: {
     }
     const membros = membrosDaFoto(c, e.eu).map((id) => ({ chave: id, nome: e.pessoas.get(id)?.nome ?? "Alguém", avatar: e.pessoas.get(id)?.avatar ?? null }));
     const pessoasNoGrupo = new Set([c.ownerId, ...(c.membros ?? []), e.eu]).size;
-    return { c, item: { id: c.id, tipo: "grupo" as const, chave: c.id, titulo: c.titulo, avatar: null, ultima: ultimaDe(c.id), naoLidas: e.naoLidas.get(c.id) ?? 0, membros, pessoasNoGrupo } };
+    // #972: só os agentes que a pessoa conhece (com nome e foto); uma chave solta não vira nome no topo
+    const agentesNoGrupo = [...new Set(c.agentes ?? [])].flatMap((k) => {
+      const a = nomeAgente.get(k);
+      return a ? [{ chave: k, nome: a.nome, avatar: a.avatarUrl ?? null }] : [];
+    });
+    return { c, item: { id: c.id, tipo: "grupo" as const, chave: c.id, titulo: c.titulo, avatar: null, ultima: ultimaDe(c.id), naoLidas: e.naoLidas.get(c.id) ?? 0, membros, pessoasNoGrupo, agentesNoGrupo } };
   });
   conversas.sort((x, y) => quando(y.item, y.c) - quando(x.item, x.c));
 
