@@ -48,6 +48,8 @@ export async function GET(req: Request) {
   const lidoAte = new Map(leituras.map((l) => [l.canalId, l.lidoAte]));
   // #963: silenciada = fora do selo; na lista ela continua, com o número apagado
   const silenciadas = new Set(leituras.filter((l) => (l as { silenciada?: boolean | null }).silenciada).map((l) => l.canalId));
+  // #968: fixada = no topo de "Conversas"
+  const fixadas = new Set(leituras.filter((l) => (l as { fixada?: boolean | null }).fixada).map((l) => l.canalId));
   const contar = (canalId: string) => prisma.canalMensagem.count({ where: filtroNaoLidas(canalId, u.id, lidoAte.get(canalId) ?? null) });
 
   if (new URL(req.url).searchParams.get("resumo")) {
@@ -79,8 +81,11 @@ export async function GET(req: Request) {
     agentes,
     pessoas: gente,
   });
-  // #963: o "visto por último" só de quem tem conversa privada comigo; o silêncio, de qualquer conversa
+  // #963: o "visto por último" só de quem tem conversa privada comigo; o silêncio (e, #968, o fixar), de qualquer conversa
   for (const c of lista.conversas) if (c.tipo === "pessoa") c.vistoEm = vistos.get(c.chave) ?? null;
-  for (const c of [...lista.agentes, ...lista.conversas]) if (c.id && silenciadas.has(c.id)) c.silenciada = true;
+  for (const c of [...lista.agentes, ...lista.conversas]) {
+    if (c.id && silenciadas.has(c.id)) c.silenciada = true;
+    if (c.id && fixadas.has(c.id)) c.fixada = true;
+  }
   return json(lista);
 }

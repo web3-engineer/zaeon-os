@@ -5,10 +5,11 @@
  * #968: os agentes viraram uma fileira de fotos (11 agentes em linhas empurravam as pessoas para fora da tela);
  * a conversa com agente que já tem mensagem aparece embaixo, em "Agentes com conversa". O lápis fica ao lado da busca,
  * fora da rolagem (no fim da lista ele só aparecia rolando).
+ * #968 PR 2: conversa com mensagem nova em negrito (nome e prévia) e as fixadas no topo de "Conversas", com o alfinete.
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
-import type { ItemLista } from "@/lib/mensagens/lista";
-import { BellOff, SquarePen } from "lucide-react";
+import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
+import { BellOff, Pin, SquarePen } from "lucide-react";
 import { useState } from "react";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
@@ -36,7 +37,7 @@ export function BolinhaOnline({ tam = 12 }: { tam?: number }) {
 /** #963: "Toque para conversar" era palavra de celular. #968: no lugar do "Conversar", o papel do agente */
 export const CONVIDA_AGENTE = "Conversar";
 
-/** #968: a fileira mostra estes agentes; o resto aparece no "ver todos" (ou rolando a fileira para o lado) */
+/** #968: a fileira mostra estes agentes, inteiros; o resto aparece no "ver todos" */
 export const AGENTES_NA_FILEIRA = 5;
 
 const TITULO_SECAO = `text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`;
@@ -51,6 +52,7 @@ export const ESMAECER_BORDAS = {
 } as const;
 
 function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAbrir: () => void }) {
+  const nova = item.naoLidas > 0;
   return (
     <button
       type="button"
@@ -68,13 +70,14 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={`truncate font-semibold ${TXT}`}>{item.titulo}</span>
+          <span className={`truncate ${nova ? "font-extrabold" : "font-semibold"} ${TXT}`}>{item.titulo}</span>
           {item.ultima && <span className={`shrink-0 text-[11px] ${item.naoLidas ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{horaCurta(item.ultima.em)}</span>}
         </span>
         <span className="flex items-center justify-between gap-2">
-          <span className={`truncate text-[13px] ${TXT_2}`}>
+          <span data-previa="" className={`truncate text-[13px] ${nova ? `font-semibold ${TXT}` : TXT_2}`}>
             {item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
           </span>
+          {item.fixada && <Pin data-fixada="" aria-label="fixada" className={`h-3.5 w-3.5 shrink-0 rotate-45 ${TXT_MUDO}`} />}
           {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
           {item.naoLidas > 0 && (
             <span aria-label={`${item.naoLidas} não lidas`} className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${item.silenciada ? "bg-slate-400/70 text-white dark:bg-white/25 dark:text-white" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>
@@ -92,7 +95,7 @@ function AgenteNaFileira({ item, ativo, onAbrir }: { item: ItemLista; ativo: boo
   const rotulo = `${item.titulo}${item.papel ? ` — ${item.papel}` : ""}${item.naoLidas ? `, ${item.naoLidas} não lidas` : ""}`;
   return (
     <button type="button" onClick={onAbrir} aria-label={rotulo} title={item.papel ?? item.titulo} aria-current={ativo ? "true" : undefined}
-      className="group flex w-[60px] shrink-0 snap-start flex-col items-center gap-1 rounded-2xl py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
+      className="group flex w-full min-w-0 flex-col items-center gap-1 rounded-2xl py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
       <span className={`relative rounded-full p-[2px] transition-colors ${ativo ? "bg-blue-500 dark:bg-cyan-300" : "bg-blue-300/50 group-hover:bg-blue-400/70 dark:bg-cyan-300/30 dark:group-hover:bg-cyan-300/60"}`}>
         <span className="block rounded-full bg-white dark:bg-[#0b1220]"><AgentAvatar src={item.avatar} nome={item.titulo} size={46} agentId={item.chave} /></span>
         {item.naoLidas > 0 && (
@@ -118,9 +121,14 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
   const ags = agentes.filter((a) => casaBusca(a.titulo, busca));
   const cvs = conversas.filter((c) => casaBusca(c.titulo, busca));
   // a conversa com agente que já tem mensagem também fica embaixo, com a prévia e a hora
-  const agsComConversa = ags.filter((a) => a.id && a.ultima);
+  // #968 PR 2: as fixadas sobem para o topo de "Conversas" (a de agente sai de "Agentes com conversa")
+  const { conversas: cvsOrdem, agentes: agsComConversa } = separarFixadas(cvs, ags.filter((a) => a.id && a.ultima));
   const ativo = (i: ItemLista) => (i.id ? i.id === ativoId : i.chave === ativoChave);
-  const sobra = ags.length > AGENTES_NA_FILEIRA;
+  const sobra = !busca && ags.length > AGENTES_NA_FILEIRA;
+  // #968 PR 2: a fileira fechada mostra só os 5 primeiros, inteiros (rolando para o lado, a 5ª ou a 6ª foto saía
+  // cortada na borda). Os outros ficam no "ver todos", que avisa se algum deles tem mensagem nova.
+  const naFileira = sobra && !todos ? ags.slice(0, AGENTES_NA_FILEIRA) : ags;
+  const novasEscondidas = sobra && !todos ? ags.slice(AGENTES_NA_FILEIRA).reduce((s, a) => s + (a.silenciada ? 0 : a.naoLidas), 0) : 0;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 p-3">
@@ -143,19 +151,21 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
               <h3 className={TITULO_SECAO}>Seus agentes</h3>
               {sobra && (
                 <button type="button" onClick={() => setTodos((v) => !v)} aria-expanded={todos}
-                  className="rounded-full px-2 py-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-cyan-300">
+                  aria-label={todos ? "ver menos" : `ver todos os ${ags.length} agentes${novasEscondidas ? `, ${novasEscondidas} não lidas` : ""}`}
+                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold text-blue-700 hover:underline dark:text-cyan-300">
                   {todos ? "ver menos" : "ver todos"}
+                  {novasEscondidas > 0 && <span data-novas-escondidas="" aria-hidden className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">{textoSelo(novasEscondidas)}</span>}
                 </button>
               )}
             </div>
-            <div data-fileira-agentes="" className={`flex gap-1 px-1 pb-1 ${todos ? "flex-wrap" : "snap-x overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"}`}>
-              {ags.map((a) => <AgenteNaFileira key={`a:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
+            <div data-fileira-agentes="" className="grid grid-cols-5 gap-1 px-1 pb-1">
+              {naFileira.map((a) => <AgenteNaFileira key={`a:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
             </div>
           </section>
         )}
         <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Conversas</h3>
-        {cvs.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} />)}
-        {!cvs.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Use o lápis para começar uma conversa.</p>}
+        {cvsOrdem.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} />)}
+        {!cvsOrdem.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Use o lápis para começar uma conversa.</p>}
         {agsComConversa.length > 0 && (
           <>
             <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Agentes com conversa</h3>

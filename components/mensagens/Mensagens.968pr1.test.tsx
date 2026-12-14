@@ -137,7 +137,7 @@ describe("#968 · 2. aviso do sistema na prévia", () => {
 describe("#968 · 3. a dica 'Esc fecha'", () => {
   it("só aparece com mouse: escondida no celular e em tela de toque", async () => {
     render(<Mensagens />);
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Nova conversa" }))[0]);
     const dica = document.querySelector("[data-dica-esc]")!;
     expect(dica.textContent).toBe("Esc fecha");
     expect(dica.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:inline", "[@media(hover:none)]:hidden"]));
@@ -147,7 +147,7 @@ describe("#968 · 3. a dica 'Esc fecha'", () => {
 describe("#968 · 4 e 5. a lista nova", () => {
   it("o lápis de Nova conversa fica ao lado da busca, fora da rolagem", async () => {
     render(<Mensagens />);
-    const lapis = await screen.findByRole("button", { name: "Nova conversa" });
+    const lapis = (await screen.findAllByRole("button", { name: "Nova conversa" }))[0];
     expect(lapis.closest("[data-lista-conversas]")).toBeNull();
     expect(lapis.parentElement!.querySelector('input[aria-label="Buscar conversa"]')).not.toBeNull();
     expect(screen.queryByText("+ Nova conversa")).toBeNull();
@@ -155,16 +155,18 @@ describe("#968 · 4 e 5. a lista nova", () => {
     expect(screen.getByRole("dialog", { name: "Nova conversa" })).toBeTruthy();
   });
 
-  it("os agentes ficam numa fileira de fotos; 'ver todos' abre a fileira em várias linhas", async () => {
+  // #968 PR 2: a fileira fechada mostra só os 5 primeiros, inteiros (antes rolava para o lado e a foto da borda saía cortada)
+  it("os agentes ficam numa fileira de 5 fotos inteiras; 'ver todos' mostra todos", async () => {
     render(<Mensagens />);
     const fileira = await achaFileira();
-    expect(within(fileira).getAllByRole("button")).toHaveLength(7);
-    expect(fileira.className).toContain("overflow-x-auto");
     expect(7).toBeGreaterThan(AGENTES_NA_FILEIRA);
-    const verTodos = screen.getByRole("button", { name: "ver todos" });
+    expect(within(fileira).getAllByRole("button")).toHaveLength(AGENTES_NA_FILEIRA);
+    expect(fileira.className).toContain("grid-cols-5");
+    expect(fileira.className).not.toContain("overflow-x-auto");
+    const verTodos = screen.getByRole("button", { name: /^ver todos os 7 agentes/ });
     expect(verTodos.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(verTodos);
-    expect(fileira.className).toContain("flex-wrap");
+    expect(within(fileira).getAllByRole("button")).toHaveLength(7);
     expect(screen.getByRole("button", { name: "ver menos" }).getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -180,7 +182,7 @@ describe("#968 · 4 e 5. a lista nova", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).startsWith("/api/mensagens") ? resp(200, { ...lista(), agentes: lista().agentes.slice(0, 3) }) : resp(404, {}))));
     render(<Mensagens />);
     await waitFor(() => expect(document.querySelector("[data-fileira-agentes]")).not.toBeNull());
-    expect(screen.queryByRole("button", { name: "ver todos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^ver todos/ })).toBeNull();
   });
 
   it("as conversas com pessoas vêm antes dos agentes com conversa", async () => {

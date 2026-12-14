@@ -16,7 +16,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { X, Search, UserPlus, Users, ChevronLeft, Check } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
-import AvatarPessoa from "./AvatarPessoa";
+import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
@@ -86,6 +86,8 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
 
   const termo = busca.trim();
   const pessoas = conversas.filter((c) => casaBusca(c.titulo, termo)).slice(0, termo ? undefined : SUGESTOES);
+  const soPessoas = pessoas.filter((c) => c.tipo === "pessoa");
+  const grupos = pessoas.filter((c) => c.tipo === "grupo");
   const ags = agentes.filter((a) => casaBusca(a.titulo, termo)).slice(0, termo ? undefined : SUGESTOES);
   // quem estuda comigo e ainda não tem conversa comigo (os que têm já aparecem em "Seus contatos")
   const contatos = conversas.filter((c) => c.tipo === "pessoa");
@@ -142,10 +144,10 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
         className="group flex w-full min-h-[52px] items-center gap-3 rounded-2xl px-2.5 py-1.5 text-left hover:bg-cyan-500/10 focus-visible:bg-cyan-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60">
         {i.tipo === "agente"
           ? <AgentAvatar src={i.avatar} nome={i.titulo} size={38} agentId={i.chave} />
-          : <AvatarPessoa src={i.avatar} nome={i.titulo} chave={i.chave} tam={38} grupo={i.tipo === "grupo"} />}
+          : i.tipo === "grupo" ? <AvatarGrupo membros={i.membros} nome={i.titulo} chave={i.chave} tam={38} /> : <AvatarPessoa src={i.avatar} nome={i.titulo} chave={i.chave} tam={38} />}
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[14px] font-semibold ${TXT}`}>{i.titulo}</span>
-          <span className={`block truncate text-[12px] ${TXT_MUDO}`}>{i.tipo === "agente" ? "Agente da Zaeon" : i.tipo === "grupo" ? "Grupo" : "Contato"}</span>
+          <span className={`block truncate text-[12px] ${TXT_MUDO}`}>{i.tipo === "agente" ? i.papel ?? "Agente da Zaeon" : i.tipo === "grupo" ? "Grupo" : "Contato"}</span>
         </span>
         <span className="text-[12px] font-semibold text-cyan-700 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-cyan-300">Conversar</span>
       </button>
@@ -225,9 +227,14 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
               <span className={`text-[14px] font-semibold ${TXT}`}>Criar grupo</span>
             </button>
           )}
-          {pessoas.length > 0 && <>
-            <h3 className={`px-2.5 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wider ${TXT_MUDO}`}>{termo ? "Conversas" : "Seus contatos"}</h3>
-            <ul>{pessoas.map(linha)}</ul>
+          {/* #968 PR 2: grupo não é contato — cada um na sua seção */}
+          {soPessoas.length > 0 && <>
+            {titulo3("Seus contatos")}
+            <ul>{soPessoas.map(linha)}</ul>
+          </>}
+          {grupos.length > 0 && <>
+            {titulo3("Grupos")}
+            <ul>{grupos.map(linha)}</ul>
           </>}
           {colegas.length > 0 && <>
             {titulo3("Estudam com você")}

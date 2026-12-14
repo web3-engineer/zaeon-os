@@ -78,9 +78,9 @@ describe("#963 PR 2 · online e visto por último (item 10)", () => {
     const base = new Date(2026, 11, 12, 15, 0);
     const iso = (d: Date) => d.toISOString();
     expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 12, 14, 58)), base)).toBe("online");
-    expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 12, 14, 5)), base)).toBe("visto por último hoje às 14:05");
-    expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 11, 9, 12)), base)).toBe("visto por último ontem às 09:12");
-    expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 3, 10, 0)), base)).toBe("visto por último em 03/12");
+    expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 12, 14, 5)), base)).toBe("visto hoje às 14:05");
+    expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 11, 9, 12)), base)).toBe("visto ontem às 09:12");
+    expect(textoDoStatus("pessoa", false, null, iso(new Date(2026, 11, 3, 10, 0)), base)).toBe("visto em 03/12");
     expect(textoDoStatus("pessoa", false, null, null, base)).toBe("");
     expect(textoDoStatus("pessoa", false, "Giulia", iso(base), base)).toBe("digitando…");   // digitando vence
   });
@@ -100,7 +100,7 @@ describe("#963 PR 2 · online e visto por último (item 10)", () => {
   it("quem saiu há tempo: 'visto por último' no topo, sem bolinha", async () => {
     const topo = await abrirConversa("Andressa");
     expect(topo.querySelector("[data-online]")).toBeNull();
-    expect(topo.querySelector("[data-status]")!.textContent).toMatch(/^visto por último em \d{2}\/\d{2}$/);
+    expect(topo.querySelector("[data-status]")!.textContent).toMatch(/^visto em \d{2}\/\d{2}$/);
   });
 });
 
@@ -177,7 +177,7 @@ describe("#963 PR 2 · ações do topo (item 11)", () => {
 describe("#963 PR 2 · Nova conversa: Estudam com você e Criar grupo", () => {
   const abrirJanela = async () => {
     render(<Mensagens />);
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Nova conversa" }))[0]);
     return screen.getByRole("dialog", { name: "Nova conversa" });
   };
 

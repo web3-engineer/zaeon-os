@@ -27,15 +27,16 @@ export function estaOnline(vistoEm: string | null | undefined, agora: number = D
 const hhmm = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const mesmoDia = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/** "visto por último hoje às 14:05" | "… ontem às 09:12" | "… em 03/12" ; null = nunca visto (ou data ruim) */
+/** "visto hoje às 14:05" | "visto ontem às 09:12" | "visto em 03/12" ; null = nunca visto (ou data ruim). #968 PR 2: sem o
+ * "por último" — no topo da conversa no celular o texto saía cortado ("visto por últim…") */
 export function textoVisto(vistoEm: string | null | undefined, agora: Date = new Date()): string | null {
   if (!vistoEm) return null;
   const d = new Date(vistoEm);
   if (!Number.isFinite(d.getTime())) return null;
-  if (mesmoDia(d, agora)) return `visto por último hoje às ${hhmm(d)}`;
+  if (mesmoDia(d, agora)) return `visto hoje às ${hhmm(d)}`;
   const ontem = new Date(agora); ontem.setDate(agora.getDate() - 1);
-  if (mesmoDia(d, ontem)) return `visto por último ontem às ${hhmm(d)}`;
-  return `visto por último em ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`;
+  if (mesmoDia(d, ontem)) return `visto ontem às ${hhmm(d)}`;
+  return `visto em ${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}`;
 }
 
 /** o pedaço do Prisma que a presença usa (injetável nos testes) */
