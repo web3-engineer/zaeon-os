@@ -83,3 +83,6 @@ Rodada no Windows em 13/12: 1080 arquivos passaram, 29 falharam e 4 foram pulado
 ## Não coberto aqui
 - A tela no navegador: não há prévia local. Conferir no deploy, nos temas claro e escuro e no celular.
 - Conversa fora das 50 mais recentes: o voltar do perfil reabre a lista, sem a conversa aberta.
+
+## CI
+- **Fork (giu8550/zaeon-os#106):** build-test passou em 13m00s.
