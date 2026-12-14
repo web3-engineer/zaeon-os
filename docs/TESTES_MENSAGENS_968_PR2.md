@@ -111,6 +111,9 @@ Nas janelinhas de chat da Sala de Estudos o topo continua como era (só o "digit
 - Nenhuma falha nas Mensagens, no perfil, na Sala de Estudos ou no coletivo. São as mesmas falhas conhecidas de Windows, Docker, vitrine e agentes, e o número voltou ao da PR 1 (29 arquivos). Os 3 arquivos a mais da 1ª rodada não se repetiram; pelo jeito foram por tempo.
 - O snapshot da `ArvoreNeuronal` mudou de novo e foi restaurado.
 
+## CI
+- **Fork:** PR giu8550/zaeon-os#107 aberta em 14/12 (commit 1837c282), com Auto-fix ligado. CI `build-test` passou em 11m55s (run 49253910295, 09:25→09:37 UTC).
+
 ## Para testar depois do deploy
 1. **Boas-vindas:** no computador, Mensagens sem conversa aberta mostra "Suas conversas moram aqui" e os 2 botões. "Falar com a Aura" abre a Aura.
 2. **Agente sem mensagens:** abrir um agente sem conversa mostra a apresentação e 3 sugestões; tocar numa envia.
