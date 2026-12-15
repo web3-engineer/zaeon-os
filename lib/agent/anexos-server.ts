@@ -11,10 +11,13 @@ import {
   anexoUtil,
   marcasDePagina,
   paginasDeParagrafos,
+  paginasSemTextoDe,
   ultimaPaginaLida,
   type AnexoDoTurno,
 } from "@/lib/agent/anexos";
 import { anexosCache, ehHashAnexoValido, hashBytesSha256 } from "@/lib/agent/anexos-cache";
+import { visaoDisponivel } from "@/lib/ai/descreverImagem";
+import { contarPaginasPdf } from "@/lib/pdf/renderPagina";
 import { docxParaMarkdown, ehArquivoDocx } from "@/lib/rag/docx";
 
 type Peça = { mime: string; bytes: Uint8Array };
@@ -75,6 +78,8 @@ export type OpcoesExtracaoAnexo = {
   semCache?: boolean;
   cache?: typeof anexosCache;
   extrairPdf?: typeof textoDoPdf;
+  contarPaginas?: (bytes: Uint8Array) => Promise<number>;
+  visaoAtiva?: boolean;
 };
 
 /**
@@ -115,11 +120,32 @@ export async function anexosDoFileData(
   }
 
   if (!ehPdf(peca.mime)) return [];   // imagem e companhia: caminho legado
+  if (cache) await cache.setPdfBytes(hash, peca.bytes, opts.userId);
   const ler = opts.extrairPdf ?? textoDoPdf;
   const { texto, paginas, paragrafos } = await ler(peca.bytes).catch(() => ({ texto: "", paginas: 0, paragrafos: [] }));
   const paginasTexto = paginasDeParagrafos(paragrafos);
-  const a = anexoDe({ id: "a1", nome, tipo: peca.mime, texto, paginas, paginasTexto, hash });
-  if (!anexoUtil(a)) return [];
+  const paginasSemTexto = paginas > 0 ? paginasSemTextoDe(paginas, paginasTexto) : [];
+  const a = anexoDe({ id: "a1", nome, tipo: peca.mime, texto, paginas, paginasTexto, paginasSemTexto, hash });
+  if (!anexoUtil(a)) {
+    const comVisao = opts.visaoAtiva ?? visaoDisponivel();
+    if (!comVisao) return [];
+    const nPaginas = paginas || await (opts.contarPaginas ?? contarPaginasPdf)(peca.bytes).catch(() => 0);
+    if (nPaginas < 1) return [];
+    const semTexto = Array.from({ length: Math.min(nPaginas, 50) }, (_, i) => i + 1);
+    const escaneado = anexoDe({
+      id: "a1",
+      nome,
+      tipo: peca.mime,
+      texto: `[PDF escaneado (${nPaginas} ${nPaginas === 1 ? "página" : "páginas"}) sem texto extraível — use ver_pagina_anexo para ler visualmente]`,
+      paginas: nPaginas,
+      paginasSemTexto: semTexto,
+      escaneado: true,
+      hash,
+    });
+    const outEsc = [escaneado];
+    if (cache) await cache.set(hash, outEsc, opts.userId);
+    return outEsc;
+  }
   // onde cada página começa no texto FINAL (documento inteiro): é o que dá "p. N" ao trecho do anexo (lib/trechos)
   const marcas = marcasDePagina(a.texto, paragrafos);
   // se o texto excedeu até o teto indexado (raro, >2M chars), preserva ateAPagina no aviso

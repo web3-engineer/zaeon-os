@@ -25,7 +25,7 @@ import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
-import { buscarAnexoDef, lerAnexoDef, listarAnexosDef } from "@/lib/agent/toolsAnexo";
+import { buscarAnexoDef, lerAnexoDef, listarAnexosDef, verPaginaAnexoDef } from "@/lib/agent/toolsAnexo";
 
 // ───────────────────────────── contratos do runtime (§11.2) ─────────────────────────────
 export type ToolRuntime = "ts" | "python" | "mcp";
@@ -481,8 +481,8 @@ registrarBaixarParaBase();
 // Leitor: o host é fixo no código, só o ID vem da conversa (ver lib/agent/toolsVideo).
 registerTool(descreverVideoDef);
 
-// Anexo (F3 + #499 Parte 3): registradas SEMPRE — quem decide é `disponivelNoTurno`, não o boot.
-[listarAnexosDef, lerAnexoDef, buscarAnexoDef].forEach(registerTool);
+// Anexo (F3 + #499 Partes 3 e 4): registradas SEMPRE — quem decide é `disponivelNoTurno`, não o boot.
+[listarAnexosDef, lerAnexoDef, buscarAnexoDef, verPaginaAnexoDef].forEach(registerTool);
 
 // Básicas do dia a dia (calcular/converter/data_hora): PURAS — zero rede, zero configuração de
 // servidor de que dependam, então registradas SEM condição, como as demais tools de raciocínio.

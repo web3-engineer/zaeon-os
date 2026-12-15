@@ -81,8 +81,61 @@ export function criarCacheAnexos(opts: OpcoesCacheAnexo = {}) {
   };
 
   const arquivoDisco = (k: string) => (dir ? path.join(dir, `${k}.json`) : null);
+  const arquivoPdfDisco = (k: string) => (dir ? path.join(dir, `${k}.pdf`) : null);
+
+  const memBytes = new Map<string, { bytes: Uint8Array; em: number }>();
+  let bytesAtuais = 0;
+  const MAX_BYTES_MEM = 48_000_000;
+  const MAX_ENTRADAS_BYTES = 16;
 
   return {
+    async setPdfBytes(hash: string, bytes: Uint8Array, userId?: string | null): Promise<void> {
+      if (!ehHashAnexoValido(hash) || !bytes?.length) return;
+      const k = chaveComEscopo(hash, userId);
+      const prev = memBytes.get(k);
+      if (prev) { bytesAtuais -= prev.bytes.byteLength; memBytes.delete(k); }
+      const copia = new Uint8Array(bytes);
+      memBytes.set(k, { bytes: copia, em: agora() });
+      bytesAtuais += copia.byteLength;
+      while (memBytes.size > MAX_ENTRADAS_BYTES || (bytesAtuais > MAX_BYTES_MEM && memBytes.size > 1)) {
+        const maisAntigo = memBytes.keys().next().value;
+        if (!maisAntigo) break;
+        const p = memBytes.get(maisAntigo);
+        if (p) bytesAtuais -= p.bytes.byteLength;
+        memBytes.delete(maisAntigo);
+      }
+      const arq = arquivoPdfDisco(k);
+      if (!arq || !dir) return;
+      try {
+        await mkdir(dir, { recursive: true });
+        const tmp = `${arq}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+        await writeFile(tmp, copia);
+        await rename(tmp, arq);
+      } catch { /* fallback L1 apenas */ }
+    },
+
+    async getPdfBytes(hash: string, userId?: string | null): Promise<Uint8Array | null> {
+      if (!ehHashAnexoValido(hash)) return null;
+      const k = chaveComEscopo(hash, userId);
+      const hit = memBytes.get(k);
+      if (hit) {
+        if (agora() - hit.em <= ttlMs) return hit.bytes;
+        bytesAtuais -= hit.bytes.byteLength;
+        memBytes.delete(k);
+      }
+      const arq = arquivoPdfDisco(k);
+      if (!arq) return null;
+      try {
+        const buf = await readFile(arq);
+        if (!buf.length) return null;
+        const bytes = new Uint8Array(buf);
+        memBytes.set(k, { bytes, em: agora() });
+        bytesAtuais += bytes.byteLength;
+        return bytes;
+      } catch {
+        return null;
+      }
+    },
     async get(hash: string, userId?: string | null): Promise<AnexoDoTurno[] | null> {
       if (!ehHashAnexoValido(hash)) return null;
       const k = chaveComEscopo(hash, userId);
@@ -131,7 +184,9 @@ export function criarCacheAnexos(opts: OpcoesCacheAnexo = {}) {
 
     limparMem() {
       mem.clear();
+      memBytes.clear();
       charsAtuais = 0;
+      bytesAtuais = 0;
     },
   };
 }

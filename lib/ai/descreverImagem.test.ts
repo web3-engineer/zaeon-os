@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { descreverImagem, visaoDisponivel, MIMES_IMAGEM, PERGUNTA_PADRAO, type GenMultimodal } from "@/lib/ai/descreverImagem";
+import {
+  descreverImagem,
+  genHfMultimodal,
+  modelosVisaoHf,
+  visaoDisponivel,
+  visaoHfLigada,
+  MIMES_IMAGEM,
+  PERGUNTA_PADRAO,
+  type GenMultimodal,
+} from "@/lib/ai/descreverImagem";
 
 const img = { dataB64: "AAAA", mime: "image/png" };
 const genOk: GenMultimodal = async () => "uma placa escrita PARE";
@@ -37,10 +46,33 @@ describe("descreverImagem · chamada", () => {
 });
 
 describe("visaoDisponivel", () => {
-  it("true com GOOGLE_CREDENTIALS ou as três vars discretas; false sem credencial", () => {
+  it("true com GOOGLE_CREDENTIALS, três vars Vertex ou HF_TOKEN; false sem credencial", () => {
     expect(visaoDisponivel({ GOOGLE_CREDENTIALS: "{}" })).toBe(true);
     expect(visaoDisponivel({ GOOGLE_PROJECT_ID: "p", GOOGLE_CLIENT_EMAIL: "e", GOOGLE_PRIVATE_KEY: "k" })).toBe(true);
+    expect(visaoDisponivel({ HF_TOKEN: "hf_teste" })).toBe(true);
+    expect(visaoDisponivel({ HF_TOKEN: "hf_teste", VISAO_HF: "0" })).toBe(false);
     expect(visaoDisponivel({ GOOGLE_PROJECT_ID: "p" })).toBe(false);
     expect(visaoDisponivel({})).toBe(false);
+  });
+
+  it("genHfMultimodal envia imagem em base64 para o router do HF sem Google", async () => {
+    expect(visaoHfLigada({ HF_TOKEN: "hf_1" })).toBe(true);
+    expect(modelosVisaoHf({ VISAO_HF_MODELO: "Qwen/Qwen2.5-VL-7B-Instruct" })).toEqual(["Qwen/Qwen2.5-VL-7B-Instruct"]);
+
+    let payload: any = null;
+    const f = async (_u: any, init: any) => {
+      payload = JSON.parse(init.body);
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Gráfico com pico em 42%" } }] }), { status: 200 });
+    };
+    const out = await genHfMultimodal(
+      "sys",
+      [{ inlineData: { mimeType: "image/png", data: "AAAA" } }, { text: "leia o gráfico" }],
+      { env: { HF_TOKEN: "hf_1" }, fetch: f as any },
+    );
+    expect(out).toBe("Gráfico com pico em 42%");
+    expect(payload.messages[1].content[0]).toEqual({
+      type: "image_url",
+      image_url: { url: "data:image/png;base64,AAAA" },
+    });
   });
 });

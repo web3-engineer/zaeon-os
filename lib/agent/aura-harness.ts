@@ -27,7 +27,13 @@ import type { RotaDoTurno } from "@/lib/agent/router";
 import { temUrl, urlsDoTexto } from "@/lib/agent/urls";
 import { ehUrlDeArquivo } from "@/lib/agent/toolsWeb";
 import { ehUrlDeVideo } from "@/lib/agent/video";
-import { MAX_ANEXOS_NO_PLANO, tetoDeLeituraDoModelo } from "@/lib/agent/anexos";
+import {
+  MAX_ANEXOS_NO_PLANO,
+  paginasMencionadasNaPergunta,
+  perguntaPedeVisaoPagina,
+  tetoDeLeituraDoModelo,
+} from "@/lib/agent/anexos";
+import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { anexosDoCtx } from "@/lib/agent/toolsAnexo";
 import { anexosEmJogo, blocoDaSintese, docsDaBaseEmJogo, lerSintese, promptDaSintese, sinteseUtil, type DocEmJogo } from "@/lib/agent/sintese";
 import { sinteseLigada } from "@/lib/agent/sintese-flag";
@@ -309,19 +315,40 @@ const isGatherTool = (t: string) => t === "memory_search" || t === "literature_s
  * com a F2 DESLIGADA (sem ela ninguém mais pediria `ler_anexo`). Com a F2 ligada, o modelo pode
  * pedir a continuação (`de`) ou um segundo arquivo.
  */
-export function passosDeAnexo(ctx: unknown, pergunta?: string): Step[] {
+export function passosDeAnexo(ctx: unknown, pergunta?: string, opts: { visao?: boolean } = {}): Step[] {
   const anexos = anexosDoCtx(ctx);
   if (!anexos.length) return [];
   const teto = tetoDeLeituraDoModelo((ctx as { modelo?: string } | undefined)?.modelo);
-  const leituras: Step[] = anexos
-    .slice(0, MAX_ANEXOS_NO_PLANO)
-    .map((a) => ({ tool: "ler_anexo", args: { anexo: a.id } }));
   const q = String(pergunta ?? "").trim();
+  const podeVer = opts.visao ?? visaoDisponivel();
+  const pagsPedidas = q ? [...paginasMencionadasNaPergunta(q)] : [];
+  const pedeVisual = q ? perguntaPedeVisaoPagina(q) : false;
+
+  const steps: Step[] = [];
+  for (const a of anexos.slice(0, MAX_ANEXOS_NO_PLANO)) {
+    if (a.escaneado) {
+      steps.push({ tool: "ver_pagina_anexo", args: { anexo: a.id, ...(q ? { pergunta: q } : {}) } });
+      continue;
+    }
+    steps.push({ tool: "ler_anexo", args: { anexo: a.id } });
+    const temPagSemTextoPedida = pagsPedidas.some((p) => a.paginasSemTexto?.includes(p));
+    if (podeVer && a.hash && (pedeVisual || temPagSemTextoPedida)) {
+      steps.push({
+        tool: "ver_pagina_anexo",
+        args: {
+          anexo: a.id,
+          ...(pagsPedidas.length === 1 ? { pagina: pagsPedidas[0] } : {}),
+          ...(q ? { pergunta: q } : {}),
+        },
+      });
+    }
+  }
+
   const precisaBuscar = q.length > 0 && anexos.some(
-    (a) => a.texto.length > teto || (a.paginasTexto?.length ?? 0) > 8 || (a.paginas ?? 0) > 8,
+    (a) => !a.escaneado && (a.texto.length > teto || (a.paginasTexto?.length ?? 0) > 8 || (a.paginas ?? 0) > 8),
   );
-  if (precisaBuscar) leituras.push({ tool: "buscar_no_anexo", args: { pergunta: q } });
-  return leituras;
+  if (precisaBuscar) steps.push({ tool: "buscar_no_anexo", args: { pergunta: q } });
+  return steps;
 }
 
 export function passosDeUrl(objetivo: string): Step[] {

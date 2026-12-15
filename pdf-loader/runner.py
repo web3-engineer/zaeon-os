@@ -23,9 +23,13 @@ def main() -> int:
         sanitize=True,          # remove texto oculto / prompt-injection (NBR de segurança)
         image_output="off",     # não embute imagens — só precisamos de bbox/tipo dos blocos
     )
-    # Hybrid (OCR/SmolVLM/fórmulas) fica DESLIGADO nesta VPS (RAM). Só liga via flag.
+    # Hybrid (OCR/SmolVLM/fórmulas) é opcional (PDF_LOADER_HYBRID=1); se falhar por RAM/modelo, cai pro FAST.
     if hybrid:
-        kwargs["hybrid"] = "docling-fast"
+        try:
+            opendataloader_pdf.convert(**{**kwargs, "hybrid": "docling-fast"})
+            return 0
+        except Exception:
+            pass
 
     opendataloader_pdf.convert(**kwargs)
     return 0
