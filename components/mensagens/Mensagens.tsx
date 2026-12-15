@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
 import NovaConversa, { type ResultadoConvite } from "./NovaConversa";
+import Aviso from "./Aviso";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
@@ -46,6 +47,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   useEffect(() => { if (pedido?.texto) setTextoInicial(pedido.texto); }, [pedido]);
   const [convidando, setConvidando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const fecharErro = useCallback(() => setErro(null), []);
 
   // #963 PR 2: o silêncio (e, #968, o fixar) que a pessoa acabou de mudar vale mais que uma lista que saiu ANTES de o
   // servidor gravar (confirmadoEm null = ainda gravando). Chave: "campo:canalId".
@@ -273,7 +275,12 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
           )}
         </main>
       )}
-      {erro && <p role="alert" className="absolute bottom-3 left-3 right-3 text-center text-[13px] text-red-600 dark:text-red-400">{erro}</p>}
+      {/* #978 (item 5): com fundo, acima da caixa de mensagem (antes ficava por cima dela, só o texto vermelho) e some sozinho */}
+      {erro && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-[84px] z-40 flex justify-center">
+          <Aviso texto={erro} onFechar={fecharErro} className="pointer-events-auto w-full max-w-[440px]" />
+        </div>
+      )}
       {/* #963: a "Nova conversa" própria das Mensagens (antes: a caixa de convite do Escritório) */}
       {convidando && (
         <NovaConversa agentes={lista.agentes} conversas={lista.conversas} onAbrir={(i) => { void abrir(i); }} onConvidar={enviarConvite} onAbrirCanal={(id, t) => { void abrirPorId(id, t); }} onFechar={fecharNova} />

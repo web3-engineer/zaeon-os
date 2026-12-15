@@ -15,6 +15,7 @@ import { BellOff, Pin, SquarePen } from "lucide-react";
 import { useState } from "react";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
+import { useRascunhos } from "@/lib/mensagens/rascunho";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_INPUT } from "@/lib/canal/vidro";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -53,7 +54,7 @@ export const ESMAECER_BORDAS = {
   maskImage: "linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent 100%)",
 } as const;
 
-function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAbrir: () => void }) {
+function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boolean; onAbrir: () => void; rascunho?: string }) {
   const nova = item.naoLidas > 0;
   return (
     <button
@@ -77,7 +78,9 @@ function Linha({ item, ativo, onAbrir }: { item: ItemLista; ativo: boolean; onAb
         </span>
         <span className="flex items-center justify-between gap-2">
           <span data-previa="" className={`truncate text-[13px] ${nova ? `font-semibold ${TXT}` : TXT_2}`}>
-            {item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
+            {/* #978 (item 2): o que ficou meio escrito aparece no lugar da prévia (não na conversa aberta, onde ele está à vista) */}
+            {rascunho && !ativo ? <><span data-rascunho="" className="font-semibold text-cyan-700 dark:text-cyan-300">Rascunho: </span>{rascunho}</>
+              : item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
           </span>
           {item.fixada && <Pin data-fixada="" aria-label="fixada" className="h-3.5 w-3.5 shrink-0 rotate-45 fill-current text-cyan-700 dark:text-cyan-300" />}
           {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
@@ -145,6 +148,7 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
   carregando?: boolean;
 }) {
   const [todos, setTodos] = useState(false);
+  const rascunhos = useRascunhos();
   const ags = agentes.filter((a) => casaBusca(a.titulo, busca));
   const cvs = conversas.filter((c) => casaBusca(c.titulo, busca));
   // a conversa com agente que já tem mensagem também fica embaixo, com a prévia e a hora
@@ -194,12 +198,12 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
           </section>
         )}
         <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Conversas</h3>
-        {cvsOrdem.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} />)}
+        {cvsOrdem.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} rascunho={c.id ? rascunhos.get(c.id) : undefined} />)}
         {!cvsOrdem.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Use o lápis para começar uma conversa.</p>}
         {agsComConversa.length > 0 && (
           <>
             <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Agentes com conversa</h3>
-            {agsComConversa.map((a) => <Linha key={`ac:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} />)}
+            {agsComConversa.map((a) => <Linha key={`ac:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} rascunho={a.id ? rascunhos.get(a.id) : undefined} />)}
           </>
         )}
         </>}

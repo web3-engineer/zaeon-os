@@ -227,6 +227,7 @@ import { instalarMonitorIA } from "@/lib/ui/monitorIA";
 import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
 import { useMensagensResumo, abaMensagensBarrada } from "@/lib/mensagens/useMensagensResumo";
+import { useTituloComNaoLidas } from "@/lib/mensagens/tituloAba";
 import { textoSelo } from "@/components/mensagens/ListaConversas";
 import SeloNotificacoes from "@/components/notificacoes/SeloNotificacoes";
 import { useNotificacoes } from "@/components/notificacoes/NotificacoesProvider";
@@ -818,6 +819,8 @@ export default function HomeworkPage({
   })();
   const [activeTab, setActiveTabRaw] = useState<LabTab>(initialNav.tab);
   const mensagensResumo = useMensagensResumo();
+  // #978 (item 4): "(2) Zaeon" no título da aba quando há mensagens não lidas
+  useTituloComNaoLidas(mensagensResumo.naoLidas);
   // #914: o número de notificações novas (amizades e convites) — selo no botão Perfil
   const { contador: notificacoesNovas } = useNotificacoes();
   // ?tab=mensagens (link, aba lembrada) com a flag desligada → volta pra Sala de Estudos em vez de uma tela vazia
