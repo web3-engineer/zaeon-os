@@ -46,6 +46,9 @@ export type TrechoEmPapel = {
   /** 3 = responde direto · 2 = sustenta · 1 = relacionado */
   relevancia: 1 | 2 | 3;
   publico?: boolean;
+  /** #499 Parte 5: bbox [x0, y0, x1, y1] na página (quando extraído via pdf-loader) e url opcional */
+  bbox?: [number, number, number, number];
+  pdfUrl?: string;
   /** onde a folha entra no texto da resposta: depois do parágrafo `paragrafo` (0-based) do `campo` */
   ancora?: { campo: "nucleo" | "desenvolvimento"; paragrafo: number };
 };

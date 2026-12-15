@@ -43,12 +43,22 @@ export const ehPdf = (mime: string) => mime === "application/pdf";
  * markdown) e, sem o serviço, o texto cru do pdf.js. "" quando não deu nada — e aí quem chama manda
  * o turno pro caminho legado, porque PDF escaneado só o multimodal lê.
  */
-export async function textoDoPdf(bytes: Uint8Array): Promise<{ texto: string; paginas: number; paragrafos: { page?: number; text?: string }[] }> {
+export async function textoDoPdf(bytes: Uint8Array): Promise<{
+  texto: string;
+  paginas: number;
+  paragrafos: { page?: number; text?: string }[];
+  blocos: { page: number; bbox: [number, number, number, number]; text: string }[];
+}> {
   // a MESMA skill de leitura da base (lib/pdf/ler): pdf-loader → reserva pdf.js por linha/parágrafo → "" se escaneado
   const { lerPdf } = await import("@/lib/pdf/ler");
   const r = await lerPdf(bytes);
-  if (!r.ok) return { texto: "", paginas: 0, paragrafos: [] };
-  return { texto: r.markdown.trim(), paginas: r.paginas || paginasDe(r.paragraphs), paragrafos: r.paragraphs };
+  if (!r.ok) return { texto: "", paginas: 0, paragrafos: [], blocos: [] };
+  const blocos = (r.blocks ?? [])
+    .filter((b): b is { type: any; page: number; bbox: [number, number, number, number]; text: string } =>
+      typeof b?.page === "number" && b.page >= 1 && Array.isArray(b.bbox) && b.bbox.length === 4 && String(b?.text ?? "").trim().length > 0,
+    )
+    .map((b) => ({ page: b.page, bbox: b.bbox, text: b.text.trim() }));
+  return { texto: r.markdown.trim(), paginas: r.paginas || paginasDe(r.paragraphs), paragrafos: r.paragraphs, blocos };
 }
 
 /** `page` é opcional no `Paragraph` do pdf.js — daí o `?? 0` em vez de confiar no tipo. */
@@ -77,7 +87,12 @@ export type OpcoesExtracaoAnexo = {
   /** Permite desabilitar cache em testes unitários que exercitam extração direta. */
   semCache?: boolean;
   cache?: typeof anexosCache;
-  extrairPdf?: typeof textoDoPdf;
+  extrairPdf?: (bytes: Uint8Array) => Promise<{
+    texto: string;
+    paginas: number;
+    paragrafos: { page?: number; text?: string }[];
+    blocos?: { page: number; bbox: [number, number, number, number]; text: string }[];
+  }>;
   contarPaginas?: (bytes: Uint8Array) => Promise<number>;
   visaoAtiva?: boolean;
 };
@@ -122,10 +137,12 @@ export async function anexosDoFileData(
   if (!ehPdf(peca.mime)) return [];   // imagem e companhia: caminho legado
   if (cache) await cache.setPdfBytes(hash, peca.bytes, opts.userId);
   const ler = opts.extrairPdf ?? textoDoPdf;
-  const { texto, paginas, paragrafos } = await ler(peca.bytes).catch(() => ({ texto: "", paginas: 0, paragrafos: [] }));
+  const { texto, paginas, paragrafos, blocos } = await ler(peca.bytes).catch(() => ({
+    texto: "", paginas: 0, paragrafos: [], blocos: [],
+  }));
   const paginasTexto = paginasDeParagrafos(paragrafos);
   const paginasSemTexto = paginas > 0 ? paginasSemTextoDe(paginas, paginasTexto) : [];
-  const a = anexoDe({ id: "a1", nome, tipo: peca.mime, texto, paginas, paginasTexto, paginasSemTexto, hash });
+  const a = anexoDe({ id: "a1", nome, tipo: peca.mime, texto, paginas, paginasTexto, paginasSemTexto, blocos, hash });
   if (!anexoUtil(a)) {
     const comVisao = opts.visaoAtiva ?? visaoDisponivel();
     if (!comVisao) return [];

@@ -300,7 +300,7 @@ export function useAnexoChat(
   };
 
   return {
-    anexo, anexoRef, tirar: () => { fixar(null); guardar(conversaRef.current, null); oRef.current.focar(); }, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase,
+    anexo, anexoRef, filesRef, tirar: () => { fixar(null); guardar(conversaRef.current, null); oRef.current.focar(); }, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase,
     lote, loteRef,
     /** tira um arquivo do foco da conversa (segue na base); sem id = limpa o lote (conversa nova) */
     tirarDoLote: (id?: string) => fixarLote(id ? loteRef.current.filter((a) => a.id !== id) : []),
