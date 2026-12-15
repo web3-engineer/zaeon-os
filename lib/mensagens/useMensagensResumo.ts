@@ -8,6 +8,14 @@
 import { useEffect, useRef, useState } from "react";
 
 export const INTERVALO_RESUMO_MS = 60_000;
+/**
+ * #978 (item 3): uma conversa acabou de ser lida (o POST /lida deu certo) → o selo da sidebar pergunta de novo na hora.
+ * Antes só perguntava a cada minuto, e o "1" ficava até 60 s depois de a lista já ter zerado.
+ */
+export const EV_MENSAGENS_LIDAS = "zaeon:mensagens-lidas";
+export const avisarQueLeu = (): void => {
+  try { window.dispatchEvent(new Event(EV_MENSAGENS_LIDAS)); } catch { /* ignore */ }
+};
 
 export type ResumoMensagens = { ligado: boolean; naoLidas: number; /** já sabe se a flag está ligada (200 ou 404) */ pronto: boolean };
 
@@ -37,7 +45,8 @@ export function useMensagensResumo(): ResumoMensagens {
     const t = setInterval(() => { void perguntar(); }, INTERVALO_RESUMO_MS);
     const foco = () => { void perguntar(); };
     window.addEventListener("focus", foco);
-    return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", foco); };
+    window.addEventListener(EV_MENSAGENS_LIDAS, foco);
+    return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", foco); window.removeEventListener(EV_MENSAGENS_LIDAS, foco); };
   }, []);
 
   return estado;

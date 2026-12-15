@@ -5,13 +5,18 @@
  * (/api/canal/[id], /mensagem, /digitando) e o mesmo canal ao vivo (Pusher `private-canal-<id>`); sem Pusher configurado
  * a conversa se atualiza a cada poucos segundos. Ao ler (aberta e no fim), grava o cursor (POST /lida).
  * #968 PR 2: conversa vazia que convida (sugestões do agente, "Dizer oi"), a linha "N mensagens novas" e o fixar no menu.
+ * #978: não puxa para o fim quem está lendo lá em cima (botão "↓ N novas"), guarda o rascunho, avisa a sidebar ao ler,
+ * avisos com fundo que somem sozinhos e o botão de emoji.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PusherClient from "pusher-js";
-import { Bell, BellOff, ChevronLeft, MoreVertical, Paperclip, Pin, PinOff, Search, UserRound, X } from "lucide-react";
+import { ArrowDown, Bell, BellOff, ChevronLeft, MoreVertical, Paperclip, Pin, PinOff, Search, Smile, UserRound, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
+import Aviso from "./Aviso";
+import { guardarRascunho, lerRascunho } from "@/lib/mensagens/rascunho";
+import { avisarQueLeu } from "@/lib/mensagens/useMensagensResumo";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { BolinhaOnline, casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
 import { estaOnline, textoVisto } from "@/lib/mensagens/presenca";
@@ -51,6 +56,12 @@ export const filtrarMensagens = (msgs: readonly MensagemWire[], termo: string): 
 
 const BOTAO_TOPO = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10";
 const ESPERA_LIDA_MS = 1_500;
+/** #978: a quantos px do fim ainda conta como "no fim" (rola sozinho e marca como lida) */
+export const PERTO_DO_FIM_PX = 80;
+/** #978 (item 6): os emojis mais usados — sem biblioteca nova */
+export const EMOJIS = ["😀", "😂", "😊", "😍", "🤔", "😅", "😢", "😮", "👍", "👎", "👏", "🙏", "💪", "🙌", "🔥", "✨", "❤️", "💡", "✅", "❌", "❓", "📚", "📝", "🎉"];
+/** #978 (item 1): o texto do botão que leva ao fim — "1 nova", "3 novas" (sem novas, só a seta) */
+export const textoNovasAbaixo = (n: number) => (n === 1 ? "1 nova" : `${n > 99 ? "99+" : n} novas`);
 
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
 
@@ -88,8 +99,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [eu, setEu] = useState<Detalhe["eu"] | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  // #978 (item 5): o erro de abrir a conversa fica (sem ele, a tela vazia não explicaria nada); os outros somem sozinhos
+  const [erroAoAbrir, setErroAoAbrir] = useState(false);
+  const fecharErro = useCallback(() => setErro(null), []);
   const [falhou, setFalhou] = useState<Set<string>>(new Set());
-  const [texto, setTexto] = useState(textoInicial ?? "");
+  // #978 (item 2): o rascunho desta conversa volta (o texto pedido por outra tela — "Pedir um estudo" — vale mais)
+  const [texto, setTexto] = useState(() => textoInicial ?? lerRascunho(item.id));
   // #968 PR 2 (item 11): as não lidas de quando a conversa abriu — a linha "N mensagens novas" fica parada ali (a lista
   // zera o número logo depois de ler); some quando eu respondo
   const [novasAoAbrir, setNovasAoAbrir] = useState(item.naoLidas);
@@ -98,6 +113,15 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [pessoaDigitando, setPessoaDigitando] = useState<{ nome: string; ate: number } | null>(null);
   const [anexos, setAnexos] = useState<{ chave: string; nome: string; estado: EstadoEnvio }[]>([]);
   const fimRef = useRef<HTMLDivElement>(null);
+  const campoRef = useRef<HTMLTextAreaElement>(null);
+  // #978 (item 1): quem está lendo lá em cima não é puxado para o fim; as que chegam nesse meio-tempo viram "↓ N novas"
+  const [noFim, setNoFim] = useState(true);
+  const noFimRef = useRef(true);
+  const [novasAbaixo, setNovasAbaixo] = useState(0);
+  const qtdAntes = useRef(0);
+  // #978 (item 6): emojis
+  const [emojisAbertos, setEmojisAbertos] = useState(false);
+  const emojisRef = useRef<HTMLDivElement>(null);
   const listaRef = useRef<HTMLDivElement>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
   const ultimoDigitando = useRef<number | null>(null);
@@ -124,7 +148,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   useEffect(() => {
     let vivo = true;
-    setCarregando(true); setErro(null); setMsgs([]); setOutroLidoAte(null);
+    setCarregando(true); setErro(null); setErroAoAbrir(false); setMsgs([]); setOutroLidoAte(null);
     (async () => {
       try {
         const r = await fetch(`/api/canal/${id}`);
@@ -137,7 +161,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           if (vivo && l?.leituras?.[0]) setOutroLidoAte(l.leituras[0].lidoAte);
         }
       } catch (e) {
-        if (vivo) setErro(mensagemDeErro(e, "não deu pra abrir a conversa"));
+        if (vivo) { setErro(mensagemDeErro(e, "não deu pra abrir a conversa")); setErroAoAbrir(true); }
       } finally {
         if (vivo) setCarregando(false);
       }
@@ -177,18 +201,42 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   // ── rolar pro fim e marcar como lida (aberta, visível e no fim)
   const pessoaEstaDigitando = !!pessoaDigitando;
-  useEffect(() => { fimRef.current?.scrollIntoView?.({ block: "end" }); }, [msgs.length, agenteDigitando, pessoaEstaDigitando]);
+  const aoRolar = () => {
+    const el = listaRef.current;
+    if (!el) return;
+    const fim = el.scrollHeight - el.scrollTop - el.clientHeight <= PERTO_DO_FIM_PX;
+    if (fim !== noFimRef.current) { noFimRef.current = fim; setNoFim(fim); }
+    if (fim) setNovasAbaixo(0);
+  };
+  const irParaOFim = () => {
+    fimRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
+    noFimRef.current = true; setNoFim(true); setNovasAbaixo(0);
+  };
+  useEffect(() => {
+    const antes = qtdAntes.current;
+    qtdAntes.current = msgs.length;
+    const chegaram = msgs.slice(antes);
+    // no fim, abrindo a conversa, ou fui eu que mandei: vai para o fim (como antes)
+    if (noFimRef.current || antes === 0 || chegaram.some((m) => m.autorId === euIdRef.current)) {
+      fimRef.current?.scrollIntoView?.({ block: "end" });
+      return;
+    }
+    const deOutros = chegaram.filter((m) => m.autorTipo !== "sistema" && m.autorId !== euIdRef.current).length;
+    if (deOutros) setNovasAbaixo((n) => n + deOutros);
+  }, [msgs, agenteDigitando, pessoaEstaDigitando]);
   useEffect(() => {
     if (carregando || !msgs.length) return;
     const t = setTimeout(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       const el = listaRef.current;
-      if (el && el.scrollHeight - el.scrollTop - el.clientHeight > 80) return;   // lendo lá em cima
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight > PERTO_DO_FIM_PX) return;   // lendo lá em cima
       onLida(id);
-      void fetch(`/api/canal/${id}/lida`, { method: "POST" }).catch(() => undefined);
+      // #978 (item 3): gravou → o selo da sidebar pergunta de novo na hora (antes esperava até 1 minuto)
+      void fetch(`/api/canal/${id}/lida`, { method: "POST" }).then((r) => { if (r.ok) avisarQueLeu(); }).catch(() => undefined);
     }, ESPERA_LIDA_MS);
     return () => clearTimeout(t);
-  }, [id, msgs.length, carregando, onLida]);
+    // noFim: voltou ao fim depois de ler lá em cima → marca como lida também
+  }, [id, msgs.length, carregando, onLida, noFim]);
 
   // ── enviar
   const subindo = anexos.some((a) => a.estado === "na_fila" || a.estado === "enviando");
@@ -200,7 +248,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
     const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
-    if (!direto) { setTexto(""); setAnexos([]); }
+    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); }
     if (item.tipo === "agente") setAgenteDigitando(true);
     try {
       const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto: t }) });
@@ -217,12 +265,28 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   const aoDigitar = (v: string) => {
     setTexto(v);
+    guardarRascunho(id, v);
     const agora = Date.now();
     if (item.tipo !== "agente" && deveAvisarDigitando(ultimoDigitando.current, agora, v)) {
       ultimoDigitando.current = agora;
       void fetch(`/api/canal/${id}/digitando`, { method: "POST" }).catch(() => undefined);
     }
   };
+
+  // #978 (item 6): o emoji entra onde o cursor está; a janelinha fecha clicando fora ou com Esc
+  const porEmoji = (e: string) => {
+    const el = campoRef.current;
+    const ini = el?.selectionStart ?? texto.length, fim = el?.selectionEnd ?? texto.length;
+    aoDigitar(texto.slice(0, ini) + e + texto.slice(fim));
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange?.(ini + e.length, ini + e.length); });
+  };
+  useEffect(() => {
+    if (!emojisAbertos) return;
+    const fora = (e: MouseEvent) => { if (!emojisRef.current?.contains(e.target as Node)) setEmojisAbertos(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setEmojisAbertos(false); };
+    document.addEventListener("mousedown", fora); window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fora); window.removeEventListener("keydown", esc); };
+  }, [emojisAbertos]);
 
   const anexar = async (lista: File[]) => {
     const { pdfs, recusados } = separarArquivos(lista);
@@ -311,7 +375,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         </div>
       )}
 
-      <div ref={listaRef} data-conversa-rolagem="" className="min-h-0 flex-1 overflow-y-auto px-3 py-2" style={ESMAECER_BORDAS}>
+      <div className="relative min-h-0 flex-1">
+      <div ref={listaRef} data-conversa-rolagem="" onScroll={aoRolar} className="h-full overflow-y-auto px-3 py-2" style={ESMAECER_BORDAS}>
         {carregando && <p className={`py-6 text-center text-sm ${TXT_MUDO}`}>Abrindo a conversa…</p>}
         {!carregando && !msgs.length && !erro && (
           item.tipo === "agente" ? (
@@ -383,22 +448,45 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         )}
         <div ref={fimRef} />
       </div>
+      {/* #978 (item 1): lendo lá em cima — a seta leva ao fim e conta as que chegaram */}
+      {!noFim && (
+        <button type="button" data-ir-fim="" onClick={irParaOFim} aria-label={novasAbaixo ? `Ir para o fim: ${textoNovasAbaixo(novasAbaixo)}` : "Ir para o fim"}
+          className="absolute bottom-3 right-3 z-20 flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-white px-2.5 text-[12px] font-semibold text-cyan-800 shadow-[0_4px_14px_-4px_rgba(15,23,42,0.35)] ring-1 ring-slate-900/[0.08] transition-colors hover:bg-slate-50 dark:bg-[#1a2540] dark:text-cyan-200 dark:shadow-[0_4px_14px_-4px_rgba(0,0,0,0.7)] dark:ring-white/10 dark:hover:bg-[#22304f]">
+          {novasAbaixo > 0 && <span>{textoNovasAbaixo(novasAbaixo)}</span>}
+          <ArrowDown className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+      </div>
 
-      {erro && <p role="alert" className="px-4 pb-1 text-[13px] text-red-600 dark:text-red-400">{erro}</p>}
+      {erro && <Aviso texto={erro} onFechar={fecharErro} fixo={erroAoAbrir} className="mx-3 mb-1 mt-2" />}
       {anexos.length > 0 && (
         <div className={`flex flex-wrap gap-2 px-4 pb-1 text-[12px] ${TXT_2}`}>
           {anexos.map((a) => <span key={a.chave}>📎 {a.nome} · {a.estado === "guardado" ? "pronto" : a.estado === "erro" ? "não subiu" : "subindo…"}</span>)}
         </div>
       )}
       <form
-        className="flex items-end gap-2 px-3 pt-2"
+        className="relative flex items-end gap-2 px-3 pt-2"
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
         onSubmit={(e) => { e.preventDefault(); void enviar(); }}
       >
         <input ref={arquivoRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <button type="button" onClick={() => arquivoRef.current?.click()} aria-label="Anexar PDF" title="Anexar PDF"
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]`}><Paperclip className="h-[18px] w-[18px]" aria-hidden /></button>
+        {/* na janelinha da Sala de Estudos (320px) o campo ficaria com 140px — ali o emoji fica com o teclado do aparelho */}
+        {!semCabecalho && <div ref={emojisRef} className="shrink-0">
+          <button type="button" onClick={() => setEmojisAbertos((v) => !v)} aria-label="Emojis" title="Emojis" aria-haspopup="dialog" aria-expanded={emojisAbertos}
+            className={`flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]`}><Smile className="h-[18px] w-[18px]" aria-hidden /></button>
+          {emojisAbertos && (
+            <div role="dialog" aria-label="Emojis" data-emojis="" className={`absolute bottom-full left-3 z-30 mb-2 grid grid-cols-6 gap-0.5 rounded-2xl p-2 ${VIDRO_POPOVER_SOLIDO}`}>
+              {EMOJIS.map((e) => (
+                <button key={e} type="button" onClick={() => porEmoji(e)} aria-label={`Pôr ${e}`}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl text-[22px] transition-colors hover:bg-black/5 dark:hover:bg-white/10">{e}</button>
+              ))}
+            </div>
+          )}
+        </div>}
         <textarea
+          ref={campoRef}
           value={texto}
           onChange={(e) => aoDigitar(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); } }}
