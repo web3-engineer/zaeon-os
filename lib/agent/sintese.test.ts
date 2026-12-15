@@ -145,4 +145,25 @@ describe("montando os documentos em jogo", () => {
     expect(docsDaBaseEmJogo([])).toEqual([]);
     expect(anexosEmJogo([])).toEqual([]);
   });
+
+  it("#499 Parte 6 · anexosEmJogo puxa trechos com [p. N] de páginas avançadas e prompt pede citação de página", async () => {
+    const { anexoDe, paginasDeParagrafos } = await import("@/lib/agent/anexos");
+    const pags = Array.from({ length: 40 }, (_, i) => ({
+      page: i + 1,
+      text: i + 1 === 37 ? "O protocolo beta adota coeficiente kappa igual a 0,88." : `Seção regular página ${i + 1}.`,
+    }));
+    const a = anexoDe({
+      id: "a1",
+      nome: "ensaio-beta.pdf",
+      tipo: "application/pdf",
+      texto: pags.map((p) => p.text).join("\n\n"),
+      paginas: 40,
+      paginasTexto: paginasDeParagrafos(pags),
+    });
+    const docs = anexosEmJogo([a], { pergunta: "qual é o coeficiente kappa?" });
+    expect(docs[0]!.extratos[0]).toContain("[p. 37]");
+    expect(docs[0]!.extratos[0]).toContain("0,88");
+    const prompt = promptDaSintese({ objetivo: "comparar coeficiente kappa", docs });
+    expect(prompt.sys).toMatch(/CITE o título E a página/);
+  });
 });

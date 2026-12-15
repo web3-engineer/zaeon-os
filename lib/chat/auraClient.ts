@@ -18,7 +18,11 @@ import { fetchChatComAnexo, type AnexoParaEnvio } from "@/lib/chat/anexoCliente"
  * servidor: ele caía em DEFAULT_AGENT_ID e todo turno era a Aura. O nome do campo no fio continua
  * `agent` (é o que a rota lê desde sempre); aqui ele tem nome em português como o resto do módulo.
  */
-export type AuraPedido = Record<string, unknown> & { prompt: string; agente?: string; anexo?: AnexoParaEnvio | null };
+export type AuraPedido = Record<string, unknown> & {
+  prompt: string;
+  agente?: string;
+  anexo?: AnexoParaEnvio | readonly AnexoParaEnvio[] | null;
+};
 
 export type AuraCallbacks = {
   /** O turno foi pro worker (CHAT_BG): guarde o id pra reengatar se a pessoa sair. */

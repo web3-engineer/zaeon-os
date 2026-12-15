@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHARS_ANEXO } from "@/lib/agent/anexos";
 import { criarCacheAnexos, ehHashAnexoValido, hashBytesSha256 } from "@/lib/agent/anexos-cache";
-import { anexosDoCachePorHash, anexosDoFileData } from "@/lib/agent/anexos-server";
+import { anexosDoCachePorHash, anexosDoFileData, resolverAnexosDaRequisicao } from "@/lib/agent/anexos-server";
 
 const dirsCriados: string[] = [];
 const tempDir = () => {
@@ -104,6 +104,41 @@ describe("#499 Parte 3 · cache por hash (extrair uma vez por conteúdo)", () =>
     expect(out[0]!.paginasSemTexto).toEqual([1, 2, 3]);
     const bytes = await cache.getPdfBytes(out[0]!.hash!, "u42");
     expect(bytes).not.toBeNull();
+  });
+
+  it("#499 Parte 6 · resolverAnexosDaRequisicao extrai vários PDFs por hash e acusa cacheMiss quando faltar hash", async () => {
+    const cache = criarCacheAnexos({ dir: tempDir() });
+    const d1 = `data:application/pdf;base64,${Buffer.from("%PDF-1.4 docA").toString("base64")}`;
+    const d2 = `data:application/pdf;base64,${Buffer.from("%PDF-1.4 docB").toString("base64")}`;
+    const extrair = vi.fn(async (b: Uint8Array) => {
+      const s = Buffer.from(b).toString();
+      const corpo = s.includes("docA") ? `DocA ${"a ".repeat(260)}` : `DocB ${"b ".repeat(260)}`;
+      return { texto: corpo, paginas: 2, paragrafos: [{ page: 1, text: corpo }] };
+    });
+
+    const primeiro = await resolverAnexosDaRequisicao(
+      [{ fileData: d1, anexoNome: "um.pdf" }, { fileData: d2, anexoNome: "dois.pdf" }],
+      { userId: "u7", cache, extrairPdf: extrair },
+    );
+    expect(primeiro.cacheMiss).toBe(false);
+    expect(primeiro.anexos.map((a) => [a.id, a.nome])).toEqual([["a1", "um.pdf"], ["a2", "dois.pdf"]]);
+    expect(extrair).toHaveBeenCalledTimes(2);
+
+    // 2º turno enviando apenas hashes → 0 chamadas de extração
+    const segundo = await resolverAnexosDaRequisicao(
+      [
+        { anexoId: primeiro.anexos[0]!.hash, anexoNome: "um.pdf" },
+        { anexoId: primeiro.anexos[1]!.hash, anexoNome: "dois.pdf" },
+      ],
+      { userId: "u7", cache, extrairPdf: extrair },
+    );
+    expect(segundo.cacheMiss).toBe(false);
+    expect(segundo.anexos.map((a) => [a.id, a.nome])).toEqual([["a1", "um.pdf"], ["a2", "dois.pdf"]]);
+    expect(extrair).toHaveBeenCalledTimes(2);
+
+    // Hash desconhecido sem fileData sinaliza cacheMiss (HTTP 410 na rota)
+    const miss = await resolverAnexosDaRequisicao([{ anexoId: "f".repeat(64), anexoNome: "x.pdf" }], { userId: "u7", cache });
+    expect(miss.cacheMiss).toBe(true);
   });
 });
 

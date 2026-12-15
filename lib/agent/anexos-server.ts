@@ -73,13 +73,59 @@ function aplicarNome(anexos: readonly AnexoDoTurno[], nome?: string): AnexoDoTur
 /** #499 Parte 3: recupera um anexo já extraído pelo hash (quando o cliente omite `fileData` após o 1º turno). */
 export async function anexosDoCachePorHash(
   hash: string,
-  opts: { userId?: string | null; nome?: string; cache?: typeof anexosCache } = {},
+  opts: { userId?: string | null; nome?: string; id?: string; cache?: typeof anexosCache } = {},
 ): Promise<AnexoDoTurno[] | null> {
   if (!ehHashAnexoValido(hash)) return null;
   const cache = opts.cache ?? anexosCache;
   const hit = await cache.get(hash, opts.userId);
   if (!hit?.length) return null;
-  return aplicarNome(hit, opts.nome);
+  const comNome = aplicarNome(hit, opts.nome);
+  return opts.id ? comNome.map((a) => ({ ...a, id: opts.id! })) : comNome;
+}
+
+export type ItemAnexoRequisicao = {
+  fileData?: string;
+  anexoId?: string;
+  anexoNome?: string;
+};
+
+/**
+ * #499 Parte 6: extrai (ou lê do cache por hash) VÁRIOS arquivos pelo mesmo pipeline completo da
+ * Parte 3, atribuindo ids estáveis `a1`, `a2`, `a3`... em ordem. Retorna `cacheMiss: true` se algum
+ * `anexoId` sem `fileData` não estiver em cache para que o cliente reenvie em `410`.
+ */
+export async function resolverAnexosDaRequisicao(
+  itens: readonly ItemAnexoRequisicao[],
+  opts: OpcoesExtracaoAnexo = {},
+): Promise<{ anexos: AnexoDoTurno[]; cacheMiss: boolean }> {
+  const validos = itens.filter((x) => x && (typeof x.fileData === "string" && x.fileData.trim() || typeof x.anexoId === "string" && x.anexoId.trim()));
+  if (!validos.length) return { anexos: [], cacheMiss: false };
+
+  let cacheMiss = false;
+  const extraidos = await Promise.all(
+    validos.map(async (item, idx) => {
+      const id = `a${idx + 1}`;
+      const nome = typeof item.anexoNome === "string" && item.anexoNome.trim() ? item.anexoNome.trim() : `documento-${idx + 1}`;
+      if (typeof item.fileData === "string" && item.fileData.trim()) {
+        const res = await anexosDoFileData(item.fileData, nome, opts).catch(() => [] as AnexoDoTurno[]);
+        return res.map((a) => ({ ...a, id }));
+      }
+      if (typeof item.anexoId === "string" && item.anexoId.trim()) {
+        const hit = await anexosDoCachePorHash(item.anexoId, { ...opts, nome, id }).catch(() => null);
+        if (!hit?.length) {
+          cacheMiss = true;
+          return [];
+        }
+        return hit;
+      }
+      return [];
+    }),
+  );
+
+  const anexos = extraidos
+    .flat()
+    .map((a, idx) => ({ ...a, id: `a${idx + 1}` }));
+  return { anexos, cacheMiss };
 }
 
 export type OpcoesExtracaoAnexo = {

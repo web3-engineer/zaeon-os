@@ -146,4 +146,35 @@ describe("#499 Parte 3 · cliente manda anexoId depois do 1º turno (e reenvia f
     expect(envios[3].fileData).toBe(pdf.dataUrl);
     expect(r3).toEqual({ ok: true, limpo: "ok", turnId: null, modelo: null });
   });
+
+  it("#499 Parte 6 · vários anexos usam `anexos: [...]` com protocolo por hash e retry 410", async () => {
+    const { limparAnexosConfirmados } = await import("@/lib/chat/anexoCliente");
+    limparAnexosConfirmados();
+
+    const p1 = { id: "pdf-1", nome: "a.pdf", dataUrl: "data:application/pdf;base64,QQ==", hash: "1".repeat(64) };
+    const p2 = { id: "pdf-2", nome: "b.pdf", dataUrl: "data:application/pdf;base64,Qg==", hash: "2".repeat(64) };
+    const envios: any[] = [];
+    const f = vi.fn(async (_u: any, init: any) => {
+      envios.push(JSON.parse(init.body));
+      if (envios.length === 3) return new Response("miss", { status: 410 });
+      return new Response("ok", { status: 200 });
+    });
+
+    await pedirAura({ prompt: "comparar", anexo: [p1, p2] }, { fetch: f as any });
+    await pedirAura({ prompt: "divergem?", anexo: [p1, p2] }, { fetch: f as any });
+    await pedirAura({ prompt: "recheck", anexo: [p1, p2] }, { fetch: f as any });
+
+    expect(envios[0].anexos).toEqual([
+      { fileData: p1.dataUrl, anexoNome: "a.pdf" },
+      { fileData: p2.dataUrl, anexoNome: "b.pdf" },
+    ]);
+    expect(envios[1].anexos).toEqual([
+      { anexoId: p1.hash, anexoNome: "a.pdf" },
+      { anexoId: p2.hash, anexoNome: "b.pdf" },
+    ]);
+    expect(envios[3].anexos).toEqual([
+      { fileData: p1.dataUrl, anexoNome: "a.pdf" },
+      { fileData: p2.dataUrl, anexoNome: "b.pdf" },
+    ]);
+  });
 });

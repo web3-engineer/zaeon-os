@@ -125,22 +125,24 @@ export function useAnexoChat(
     prepararHash(a);
   };
 
-  // Vários PDFs: os chips 📚 da conversa (só nome — o conteúdo vem da base).
+  // Vários PDFs: os chips 📚 da conversa (só nome — o conteúdo vem da base e, no #499 P6, pelos dados completos em cache).
   const [lote, setLote] = useState<ItemLote[]>([]);
   const loteRef = useRef<ItemLote[]>([]);
+  const anexosLoteRef = useRef<AnexoChat[]>([]);
   const fixarLote = (l: ItemLote[]) => { loteRef.current = l; setLote(l); };
 
   // #873 PR 3: o anexo e o lote de CADA conversa (só na memória da aba do navegador — o PDF é grande demais pra guardar)
   const conversaRef = useRef(o.conversa ?? null);
-  const porConversa = useRef(new Map<string, { anexo: AnexoChat | null; lote: ItemLote[] }>());
+  const porConversa = useRef(new Map<string, { anexo: AnexoChat | null; lote: ItemLote[]; anexosLote?: AnexoChat[] }>());
   useEffect(() => {
     const nova = o.conversa ?? null;
     const antes = conversaRef.current;
     if (nova === antes) return;
-    if (antes) porConversa.current.set(antes, { anexo: anexoRef.current, lote: loteRef.current });
+    if (antes) porConversa.current.set(antes, { anexo: anexoRef.current, lote: loteRef.current, anexosLote: anexosLoteRef.current });
     conversaRef.current = nova;
     const dela = nova ? porConversa.current.get(nova) : undefined;
     fixar(dela?.anexo ?? null);
+    anexosLoteRef.current = dela?.anexosLote ?? [];
     fixarLote(dela?.lote ?? []);
     if (!dela) void restaurar(nova);
   }, [o.conversa]);
@@ -238,15 +240,40 @@ export function useAnexoChat(
       } else {
         // vários (ou mais um sobre um lote, ou um arquivo de texto): a conversa segue pela base, com um chip por
         // arquivo. O chip de leitura inteira sai (faria o turno ler só ele) e entra no lote.
-        const antes = anexoRef.current && !anexoRef.current.id.startsWith("img-") ? [{ id: anexoRef.current.id, nome: anexoRef.current.nome }] : [];
+        const anexoAnterior = anexoRef.current && !anexoRef.current.id.startsWith("img-") ? anexoRef.current : null;
+        const antes = anexoAnterior ? [{ id: anexoAnterior.id, nome: anexoAnterior.nome }] : [];
         const novos = docs.map((f, i) => ({ id: ids[i], nome: nomeLimpo(f) }));
         fixar(null);
         guardar(conversaRef.current, null);
         fixarLote([...antes, ...loteRef.current, ...novos].filter((a, i, l) => l.findIndex((b) => b.nome === a.nome) === i));
+        // #499 Parte 6: guarda bytes/hashes dos PDFs/DOCXs do lote para comparar documentos pelo mesmo caminho da Parte 3
+        void (async () => {
+          const extras: AnexoChat[] = [];
+          for (let i = 0; i < docs.length; i++) {
+            const f = docs[i]!;
+            if (!ehPdf(f) && !ehDocx(f)) continue;
+            const dataUrl = await blobParaDataUrl(f);
+            if (!dataUrl) continue;
+            const hash = (await calcularHashDataUrl(dataUrl)) ?? undefined;
+            extras.push({ id: ids[i]!, nome: nomeLimpo(f), dataUrl, ...(hash ? { hash } : {}) });
+          }
+          const combinados = [
+            ...(anexoAnterior ? [anexoAnterior] : []),
+            ...anexosLoteRef.current,
+            ...extras,
+          ].filter((a, i, l) => l.findIndex((b) => b.nome === a.nome) === i);
+          if (conversaRef.current === daConversa) {
+            anexosLoteRef.current = combinados;
+          } else if (daConversa) {
+            const slot = porConversa.current.get(daConversa);
+            if (slot) porConversa.current.set(daConversa, { ...slot, anexosLote: combinados });
+          }
+        })();
         void guardarNaBase(docs, false).then(async (r) => {
           if (r !== "nao_logado") return;
           // Sem sessão não há base. Com PDF, cai no comportamento antigo (a IA lê o primeiro);
           // só com texto, não há para onde cair — então a Aura DIZ, em vez de engolir o arquivo.
+          anexosLoteRef.current = [];
           fixarLote([]);
           if (!(await lerPrimeiroPdf())) oRef.current.aoGuardar?.(`Não guardei seus arquivos: ${motivoDoErro("nao_logado")}.`);
         });
@@ -301,9 +328,12 @@ export function useAnexoChat(
 
   return {
     anexo, anexoRef, filesRef, tirar: () => { fixar(null); guardar(conversaRef.current, null); oRef.current.focar(); }, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase,
-    lote, loteRef,
+    lote, loteRef, anexosLoteRef,
     /** tira um arquivo do foco da conversa (segue na base); sem id = limpa o lote (conversa nova) */
-    tirarDoLote: (id?: string) => fixarLote(id ? loteRef.current.filter((a) => a.id !== id) : []),
+    tirarDoLote: (id?: string) => {
+      anexosLoteRef.current = id ? anexosLoteRef.current.filter((a) => a.id !== id) : [];
+      fixarLote(id ? loteRef.current.filter((a) => a.id !== id) : []);
+    },
   };
 }
 

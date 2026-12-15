@@ -82,39 +82,68 @@ export function camposAnexoParaEnvio(
 }
 
 /**
- * Helper único pro fetch de `/api/ai/chat` com anexo: no 1º turno manda `fileData` (e confirma o
- * hash se der `2xx`); nos seguintes manda só `{ anexoId, anexoNome }`; se o cache do servidor
- * tiver expirado (HTTP `410`), invalida e reenvia `fileData` uma vez automaticamente.
+ * Helper único pro fetch de `/api/ai/chat` com 1 ou vários anexos (#499 Partes 3 e 6):
+ *   - 1 anexo: manda `fileData` no 1º turno e só `{ anexoId, anexoNome }` nos seguintes;
+ *   - 2+ anexos: manda `anexos: [...]` pelo mesmo protocolo por hash;
+ *   - HTTP `410` (`anexo_cache_miss`): invalida hashes e reenvia `fileData` uma vez automaticamente.
  */
 export async function fetchChatComAnexo(
   fetcher: typeof fetch,
   corpoBase: Record<string, unknown>,
-  anexo: AnexoParaEnvio | null | undefined,
+  anexoOuLista: AnexoParaEnvio | readonly AnexoParaEnvio[] | null | undefined,
   signal?: AbortSignal,
 ): Promise<Response> {
-  const enviar = async (campos: Record<string, string>) =>
+  const lista = Array.isArray(anexoOuLista)
+    ? anexoOuLista.filter((a): a is AnexoParaEnvio => Boolean(a?.dataUrl))
+    : anexoOuLista && (anexoOuLista as AnexoParaEnvio).dataUrl
+      ? [anexoOuLista as AnexoParaEnvio]
+      : [];
+
+  const enviar = async (extra: Record<string, unknown>) =>
     fetcher("/api/ai/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...corpoBase, ...campos }),
+      body: JSON.stringify({ ...corpoBase, ...extra }),
       signal,
     });
 
-  if (!anexo?.dataUrl) return enviar({});
+  if (!lista.length) return enviar({});
 
-  const ehImagem = Boolean(anexo.id?.startsWith("img-") || /^data:image\//i.test(anexo.dataUrl));
-  const hash = (!ehImagem && (anexo.hash ?? (await calcularHashDataUrl(anexo.dataUrl)))) || undefined;
-  const comHash: AnexoParaEnvio = { ...anexo, hash };
-  const campos = camposAnexoParaEnvio(comHash);
-  const res = await enviar(campos);
+  const comHashes = await Promise.all(
+    lista.map(async (a) => {
+      const ehImg = Boolean(a.id?.startsWith("img-") || /^data:image\//i.test(a.dataUrl));
+      const hash = (!ehImg && (a.hash ?? (await calcularHashDataUrl(a.dataUrl)))) || undefined;
+      return { item: { ...a, hash }, ehImg };
+    }),
+  );
 
-  if (res.status === 410 && campos.anexoId) {
-    invalidarAnexoNoServidor(hash);
-    const retry = await enviar(camposAnexoParaEnvio(comHash, { forcarBytes: true }));
-    if (retry.ok && !ehImagem) confirmarAnexoNoServidor(hash);
-    return retry;
+  // Caso clássico de 1 anexo (mantém formato exato de fio `fileData` / `anexoId`)
+  if (comHashes.length === 1) {
+    const { item, ehImg } = comHashes[0]!;
+    const campos = camposAnexoParaEnvio(item);
+    const res = await enviar(campos);
+    if (res.status === 410 && campos.anexoId) {
+      invalidarAnexoNoServidor(item.hash);
+      const retry = await enviar(camposAnexoParaEnvio(item, { forcarBytes: true }));
+      if (retry.ok && !ehImg) confirmarAnexoNoServidor(item.hash);
+      return retry;
+    }
+    if (res.ok && !ehImg) confirmarAnexoNoServidor(item.hash);
+    return res;
   }
 
-  if (res.ok && !ehImagem) confirmarAnexoNoServidor(hash);
+  // Multi-documento (#499 Parte 6): cada arquivo segue o mesmo protocolo por hash
+  const payloadLista = (forcarBytes: boolean) =>
+    comHashes.map(({ item }) => camposAnexoParaEnvio(item, { forcarBytes }));
+  const iniciais = payloadLista(false);
+  const mandouPorId = iniciais.some((c) => Boolean(c.anexoId));
+  const res = await enviar({ anexos: iniciais });
+  if (res.status === 410 && mandouPorId) {
+    for (const { item } of comHashes) invalidarAnexoNoServidor(item.hash);
+    const retry = await enviar({ anexos: payloadLista(true) });
+    if (retry.ok) for (const { item, ehImg } of comHashes) if (!ehImg) confirmarAnexoNoServidor(item.hash);
+    return retry;
+  }
+  if (res.ok) for (const { item, ehImg } of comHashes) if (!ehImg) confirmarAnexoNoServidor(item.hash);
   return res;
 }

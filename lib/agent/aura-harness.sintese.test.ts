@@ -4,9 +4,9 @@ vi.mock("@/lib/agent/router", () => ({
   classify: vi.fn(async () => ({ intent: "explicar_conceito", mode: "elaborated", academicMode: "flexible" }) as any),
 }));
 
-import { buildHarnessDeps } from "@/lib/agent/aura-harness";
+import { buildHarnessDeps, passosDeAnexo } from "@/lib/agent/aura-harness";
 import { sinteseLigada } from "@/lib/agent/sintese-flag";
-import { anexoDe } from "@/lib/agent/anexos";
+import { anexoDe, paginasDeParagrafos } from "@/lib/agent/anexos";
 import { INTENTS } from "@/lib/agent/contracts";
 import { runTrajectoryTraced, type TrajectoryState } from "@/lib/agent/trajectory";
 import { runToolByName, type ToolContext } from "@/lib/agent/runtime";
@@ -51,7 +51,7 @@ const chamadaDaSintese = (g: ReturnType<typeof gen>) =>
 /** Só as tools de anexo rodam de verdade; as de busca são dublê (senão o plano sai pra internet). */
 const soAnexoDeVerdade = () =>
   vi.fn(async (name: string, args: any, c: any, o: any) =>
-    name === "ler_anexo" || name === "listar_anexos" ? runToolByName(name, args, c, o) : ({ ok: true, findings: [], provenance: {} } as any));
+    name === "ler_anexo" || name === "listar_anexos" || name === "buscar_no_anexo" ? runToolByName(name, args, c, o) : ({ ok: true, findings: [], provenance: {} } as any));
 
 const comFlag = async (v: string | undefined, fn: () => Promise<void>) => {
   const antes = process.env.HARNESS_SINTESE;
@@ -182,5 +182,58 @@ describe("LIGADA · os freios", () => {
         expect(await buildHarnessDeps(ctxComDocs(2), { genJson: gen(lixo), retryDelayMs: 0 }).reason(stFor()), String(lixo)).toBe("");
       }
     });
+  });
+});
+
+describe("#499 Parte 6 · comparar 2+ anexos grandes pelo mesmo caminho da Parte 3", () => {
+  it("passosDeAnexo dispara buscar_no_anexo POR DOCUMENTO e a síntese compara páginas avançadas dos dois arquivos", async () => {
+    const fazerDoc = (id: string, nome: string, pgAlvo: number, fato: string) => {
+      const pags = Array.from({ length: 45 }, (_, i) => ({
+        page: i + 1,
+        text: i + 1 === pgAlvo ? fato : `Trecho introdutório regular da página ${i + 1}.`,
+      }));
+      return anexoDe({
+        id,
+        nome,
+        tipo: "application/pdf",
+        texto: pags.map((p) => p.text).join("\n\n"),
+        paginas: 45,
+        paginasTexto: paginasDeParagrafos(pags),
+      });
+    };
+
+    const docA = fazerDoc("a1", "laudo-2024.pdf", 12, "No laudo 2024, o limite térmico permitido é 65 °C.");
+    const docB = fazerDoc("a2", "norma-2026.pdf", 37, "Na norma 2026, o limite térmico permitido caiu para 50 °C.");
+    const ctx = { ...base, anexos: [docA, docB] } as ToolContext;
+
+    const steps = passosDeAnexo(ctx, "compare o limite térmico");
+    expect(steps).toEqual([
+      { tool: "ler_anexo", args: { anexo: "a1" } },
+      { tool: "ler_anexo", args: { anexo: "a2" } },
+      { tool: "buscar_no_anexo", args: { pergunta: "compare o limite térmico", anexo: "a1" } },
+      { tool: "buscar_no_anexo", args: { pergunta: "compare o limite térmico", anexo: "a2" } },
+    ]);
+
+    const genJson = gen({
+      comum: ["Ambos definem um limite térmico máximo (laudo-2024.pdf, p. 12; norma-2026.pdf, p. 37)"],
+      divergem: ["laudo-2024.pdf (p. 12) permite 65 °C, enquanto norma-2026.pdf (p. 37) reduz para 50 °C"],
+      lacunas: [],
+      porDocumento: [
+        { titulo: "laudo-2024.pdf", diz: "Fixa limite de 65 °C na p. 12." },
+        { titulo: "norma-2026.pdf", diz: "Reduz o limite para 50 °C na p. 37." },
+      ],
+    });
+    const runToolImpl = soAnexoDeVerdade();
+    const { state } = await runTrajectoryTraced(
+      "compare o limite térmico entre os dois PDFs",
+      ctx,
+      buildHarnessDeps(ctx, { genJson, runToolImpl, retryDelayMs: 0 }),
+    );
+    const sinteseCall = chamadaDaSintese(genJson);
+    expect(sinteseCall).toBeDefined();
+    expect(String(sinteseCall![1])).toContain("[p. 12]");
+    expect(String(sinteseCall![1])).toContain("[p. 37]");
+    expect(state.reasoning).toContain("laudo-2024.pdf (p. 12)");
+    expect(state.reasoning).toContain("norma-2026.pdf (p. 37)");
   });
 });

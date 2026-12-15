@@ -488,7 +488,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const colunaRef = useRef<HTMLDivElement>(null);
   const sendRefA = useRef<(t: string) => void>(() => {});
   const focarComposer = () => requestAnimationFrame(() => colunaRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
-  const { anexo, anexoRef, filesRef: bibliotecaFilesRef, tirar: tirarAnexo, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase, lote, loteRef, tirarDoLote } = useAnexoChat("estudos", {
+  const { anexo, anexoRef, filesRef: bibliotecaFilesRef, tirar: tirarAnexo, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase, lote, loteRef, anexosLoteRef, tirarDoLote } = useAnexoChat("estudos", {
     focar: focarComposer,
     perguntar: (t) => sendRefA.current(t),
     aceitaBiblioteca: true,
@@ -1367,7 +1367,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         },
         mentor: activeMentor ?? undefined,   // slug do mentor ativo → Aura com a voz da área
         modelo: modeloRef.current,           // o servidor só aceita ids do catálogo (lib/chat/modelos)
-        ...(lendo ? { anexo: lendo } : {}),
+        ...(lendo ? { anexo: lendo } : anexosLoteRef.current.length ? { anexo: anexosLoteRef.current } : {}),
       }, {
         onModelo: (nome) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, modelo: nome } : m))); },
         // CHAT_BG: o turno roda no worker; o id fica na mensagem pra reengatar se o aluno sair.
