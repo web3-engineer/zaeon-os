@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Check, Copy, FileText } from "lucide-react";
 import type { TrechoEmPapel } from "@/lib/agent/contracts";
+import { despacharFontePdf, extrairPaginaInicial } from "@/lib/chat/irParaFontePdf";
 import { ROTULO_RELEVANCIA, textoParaCopiar } from "@/lib/trechos/folhas";
 import "@/components/trechos/folha.css";
 
@@ -37,6 +38,19 @@ export function FolhaDePapel({ trecho, indice = 0, animar = true }: { trecho: Tr
     } catch { /* sem permissão de área de transferência: nada a fazer */ }
   };
 
+  const pagInicial = extrairPaginaInicial(trecho.paginas);
+  const abrirNaPagina = () => {
+    if (!pagInicial) return;
+    despacharFontePdf({
+      titulo: trecho.titulo,
+      documentoId: trecho.documentoId,
+      pdfUrl: trecho.pdfUrl,
+      page: pagInicial,
+      citacao: trecho.citacao,
+      bbox: trecho.bbox,
+    });
+  };
+
   let w = 0;
   return (
     <motion.figure
@@ -51,11 +65,26 @@ export function FolhaDePapel({ trecho, indice = 0, animar = true }: { trecho: Tr
     >
       <span aria-hidden className="folha-fita" />
 
-      {/* cabeçalho: de onde é a folha */}
+      {/* cabeçalho: de onde é a folha (clique abre o PDF na página exata com destaque) */}
       <figcaption className="folha-mao mb-1 flex flex-wrap items-center gap-x-2 text-[19px] leading-[30px] text-[#5a3d1e]">
-        <FileText aria-hidden className="h-4 w-4 shrink-0 opacity-70" />
-        <span className="min-w-0 break-words sm:truncate">{trecho.titulo}</span>
-        {trecho.paginas && <span className="shrink-0 opacity-80">· p. {trecho.paginas}</span>}
+        {pagInicial ? (
+          <button
+            type="button"
+            onClick={abrirNaPagina}
+            title={`Abrir PDF na página ${pagInicial}`}
+            className="inline-flex min-w-0 items-center gap-x-2 rounded px-1 -mx-1 text-left hover:bg-black/5 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f5f9e]"
+          >
+            <FileText aria-hidden className="h-4 w-4 shrink-0 opacity-70" />
+            <span className="min-w-0 break-words sm:truncate">{trecho.titulo}</span>
+            <span className="shrink-0 opacity-85">· p. {trecho.paginas}</span>
+          </button>
+        ) : (
+          <>
+            <FileText aria-hidden className="h-4 w-4 shrink-0 opacity-70" />
+            <span className="min-w-0 break-words sm:truncate">{trecho.titulo}</span>
+            {trecho.paginas && <span className="shrink-0 opacity-80">· p. {trecho.paginas}</span>}
+          </>
+        )}
         <span className="folha-carimbo ml-auto shrink-0" style={{ color: COR_CARIMBO[trecho.relevancia] }}>
           {ROTULO_RELEVANCIA[trecho.relevancia]}
         </span>

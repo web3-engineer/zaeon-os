@@ -196,12 +196,16 @@ export async function runChatTurn(
      */
     const { pedeTrechos } = await import("@/lib/trechos/achar");
     const trechosMod = await import("@/lib/trechos/server");
-    const querTrechos = !!userId && trechosMod.trechosEmPapelLigado() && pedeTrechos(prompt);
+    const temAnexoTexto = (params.anexos ?? []).some((a) => !a.escaneado);
+    // #499 Parte 5: com `TRECHOS_EM_PAPEL` ligado (padrão ON), verifica trechos literais quando a pergunta
+    // pede passagens do material OU quando há documento com texto anexado ao turno.
+    const querTrechos = trechosMod.trechosEmPapelLigado()
+      && ((!!userId && pedeTrechos(prompt)) || (temAnexoTexto && !pedeImagem(prompt) && prompt.trim().length > 0));
     const trechosPromise: Promise<import("@/lib/agent/contracts").TrechoEmPapel[]> = querTrechos
       ? (async () => {
           narrar(serializarProgresso({ fase: "gather", rotulo: "Procurando os trechos no seu material" }));
           const areas = (await import("@/lib/rag/areas")).areasDoTurno(cap.area ?? mentor?.slug);
-          const r = await trechosMod.acharTrechosDaPessoa({ userId: userId!, pergunta: objetivo, areas, ledger: { taskId: turnId ?? null }, anexos: params.anexos ?? [] });
+          const r = await trechosMod.acharTrechosDaPessoa({ userId: userId ?? null, pergunta: objetivo, areas, ledger: { taskId: turnId ?? null }, anexos: params.anexos ?? [] });
           console.info("[trechos]", JSON.stringify({ achados: r.trechos.length, ...r.relatorio }));
           if (r.trechos.length) narrar(serializarProgresso({ fase: "gather", rotulo: `${r.trechos.length} ${r.trechos.length === 1 ? "trecho achado" : "trechos achados"} no seu material` }));
           return r.trechos;

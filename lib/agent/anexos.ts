@@ -22,6 +22,7 @@
 import { normalizar, normalizarComMapa } from "@/lib/trechos/literal";
 
 export type PaginaDoAnexo = { pagina: number; texto: string };
+export type BlocoBbox = { page: number; bbox: [number, number, number, number]; text: string };
 
 export type AnexoDoTurno = {
   /** estável dentro do turno (`a1`, `a2`…): é o que o modelo usa pra pedir um específico */
@@ -36,6 +37,8 @@ export type AnexoDoTurno = {
   escaneado?: boolean;
   /** #499 Parte 4: páginas 1-based cujo texto extraído é insuficiente (< 40 chars). */
   paginasSemTexto?: number[];
+  /** #499 Parte 5: blocos estruturados com bounding box vindos do pdf-loader (pra destaque ao clicar na citação). */
+  blocos?: BlocoBbox[];
   /**
    * #499 Parte 3: texto preservado POR PÁGINA para o documento inteiro (sem corte em 40 páginas),
    * permitindo buscar por assunto/página com `buscar_no_anexo` e citar `p. N` mesmo após a p. 40.
@@ -133,6 +136,7 @@ export function anexoDe(i: {
   hash?: string;
   escaneado?: boolean;
   paginasSemTexto?: number[];
+  blocos?: BlocoBbox[];
 }): AnexoDoTurno {
   const inteiro = String(i.texto ?? "").trim();
   const temIndice = Array.isArray(i.paginasTexto) && i.paginasTexto.length > 0;
@@ -143,6 +147,9 @@ export function anexoDe(i: {
         .filter((p) => Number(p?.pagina) >= 1 && String(p?.texto ?? "").trim().length > 0)
         .map((p) => ({ pagina: Math.floor(p.pagina), texto: String(p.texto).trim() }))
     : undefined;
+  const blocos = Array.isArray(i.blocos)
+    ? i.blocos.filter((b) => Number(b?.page) >= 1 && Array.isArray(b?.bbox) && b.bbox.length === 4 && String(b?.text ?? "").trim().length > 0)
+    : undefined;
   return {
     id: i.id,
     nome: String(i.nome ?? "arquivo").slice(0, 160),
@@ -152,6 +159,7 @@ export function anexoDe(i: {
     ...(i.hash ? { hash: i.hash } : {}),
     ...(i.escaneado ? { escaneado: true } : {}),
     ...(i.paginasSemTexto?.length ? { paginasSemTexto: [...i.paginasSemTexto] } : {}),
+    ...(blocos?.length ? { blocos } : {}),
     ...(paginasTexto?.length ? { paginasTexto } : {}),
     ...(texto.length < inteiro.length ? { cortado: { total: inteiro.length } } : {}),
   };
@@ -650,4 +658,43 @@ export function paginaNoOffset(marcas: readonly [number, number][] | undefined, 
     pag = p;
   }
   return pag;
+}
+
+/**
+ * #499 Parte 5: casa uma citação literal verificada com o bloco correspondente do pdf-loader
+ * (mesma página + substring ou maior sobreposição de palavras) para destacar o bbox no leitor.
+ */
+export function acharBboxDoTrecho(
+  citacao: string,
+  pagina: number,
+  blocos?: readonly BlocoBbox[],
+): [number, number, number, number] | undefined {
+  if (!blocos?.length) return undefined;
+  const citNorm = normalizar(citacao).replace(/\s+/g, " ").trim();
+  if (citNorm.length < 8) return undefined;
+  const candidatos = pagina > 0 ? blocos.filter((b) => b.page === pagina) : [...blocos];
+  if (!candidatos.length) return undefined;
+
+  const amostragem = citNorm.slice(0, 48);
+  for (const b of candidatos) {
+    const bn = normalizar(b.text).replace(/\s+/g, " ").trim();
+    if (bn.includes(amostragem) || citNorm.includes(bn.slice(0, 48))) return b.bbox;
+  }
+
+  const palavras = new Set(citNorm.split(/\s+/).filter((w) => w.length >= 3));
+  if (!palavras.size) return undefined;
+  let melhor: BlocoBbox | undefined;
+  let melhorTaxa = 0;
+  for (const b of candidatos) {
+    const bWords = normalizar(b.text).split(/\s+/).filter((w) => w.length >= 3);
+    if (!bWords.length) continue;
+    let hits = 0;
+    for (const w of bWords) if (palavras.has(w)) hits++;
+    const taxa = hits / Math.min(palavras.size, bWords.length);
+    if (taxa > melhorTaxa) {
+      melhorTaxa = taxa;
+      melhor = b;
+    }
+  }
+  return melhorTaxa >= 0.4 ? melhor?.bbox : undefined;
 }
