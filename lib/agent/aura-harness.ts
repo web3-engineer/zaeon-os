@@ -344,10 +344,19 @@ export function passosDeAnexo(ctx: unknown, pergunta?: string, opts: { visao?: b
     }
   }
 
-  const precisaBuscar = q.length > 0 && anexos.some(
-    (a) => !a.escaneado && (a.texto.length > teto || (a.paginasTexto?.length ?? 0) > 8 || (a.paginas ?? 0) > 8),
-  );
-  if (precisaBuscar) steps.push({ tool: "buscar_no_anexo", args: { pergunta: q } });
+  const multi = anexos.length >= 2;
+  const alvosBusca = anexos
+    .slice(0, MAX_ANEXOS_NO_PLANO)
+    .filter((a) => !a.escaneado && (a.texto.length > teto || (a.paginasTexto?.length ?? 0) > 8 || (a.paginas ?? 0) > 8));
+
+  if (q.length > 0 && alvosBusca.length) {
+    if (multi) {
+      // #499 Parte 6: em comparação multi-documento, cada arquivo recebe sua própria busca por página
+      for (const a of alvosBusca) steps.push({ tool: "buscar_no_anexo", args: { pergunta: q, anexo: a.id } });
+    } else {
+      steps.push({ tool: "buscar_no_anexo", args: { pergunta: q } });
+    }
+  }
   return steps;
 }
 
@@ -673,9 +682,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
    * os da base, agrupados por documento pelo turno (`ctx.docsDaBase`). É a lista que decide se a
    * fase `reason` vira síntese cruzada.
    */
-  const docsEmJogo = (): DocEmJogo[] => [
-    ...anexosEmJogo(anexosDoCtx(ctx)),
-    ...docsDaBaseEmJogo(((ctx as { docsDaBase?: { titulo: string; trechos: { texto: string }[] }[] }).docsDaBase) ?? []),
+  const docsEmJogo = (st?: Pick<TrajectoryState, "objective" | "evidence">): DocEmJogo[] => [
+    ...anexosEmJogo(anexosDoCtx(ctx), { pergunta: st?.objective, evidencia: st?.evidence }),
+    ...docsDaBaseEmJogo(((ctx as { docsDaBase?: { titulo: string; trechos: { texto: string; paginaIni?: number }[] }[] }).docsDaBase) ?? []),
   ];
   /** Sintetizar só com a flag E com 2+ documentos: com um documento, a `reason` não ajudava (eval de out/2026). */
   const vaiSintetizar = (): boolean => sinteseLigada() && valeSintetizar(docsEmJogo());
@@ -828,7 +837,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // achado da fase é que a `reason` não melhorava a resposta de UM documento (eval de out/2026,
       // por isso ela está desligada abaixo) — com vários, é exatamente o que faltava.
       if (vaiSintetizar()) {
-        const docs = docsEmJogo();
+        const docs = docsEmJogo(st);
         const { sys, user } = promptDaSintese({ objetivo: st.objective, docs });
         try {
           const bruto = await genJson<unknown>(sys, user, {

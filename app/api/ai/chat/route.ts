@@ -132,7 +132,7 @@ export async function POST(req: Request) {
         const rl = await guard(req, "ai-chat", "ai-heavy");
         if (!rl.ok) return rl.response;
         // 🔥 NOVO: Recebendo userData + history + agentContext do frontend
-        const { prompt, agent, systemContext: rawSystemContext, fileData, anexoId, anexoNome, userData, voiceMode, history, agentContext, cacheName, stream, surface, mentor, mentorId, modelo: modeloPedido } = await req.json();
+        const { prompt, agent, systemContext: rawSystemContext, fileData, anexoId, anexoNome, anexos: rawAnexos, userData, voiceMode, history, agentContext, cacheName, stream, surface, mentor, mentorId, modelo: modeloPedido } = await req.json();
         // Modelo escolhido no composer: só ids do catálogo (lib/chat/modelos) — nome solto do cliente é ignorado.
         const { modeloDoId } = await import("@/lib/chat/modelos");
         const modelo = modeloDoId(modeloPedido)?.id;
@@ -344,15 +344,18 @@ export async function POST(req: Request) {
         if (stream === true && ehAgenteDeConversa) {
             const { anexoNoHarnessLigado } = await import("@/lib/agent/anexos");
             if (anexoNoHarnessLigado()) {
-                const { anexosDoFileData, anexosDoCachePorHash } = await import("@/lib/agent/anexos-server");
-                if (fileData && typeof fileData === "string") {
-                    anexos = await anexosDoFileData(fileData, nomeAnexo ?? "documento", { userId: authenticatedUserId }).catch(() => []);
-                } else if (typeof anexoId === "string" && anexoId.trim()) {
-                    const hit = await anexosDoCachePorHash(anexoId, { userId: authenticatedUserId, nome: nomeAnexo }).catch(() => null);
-                    if (!hit?.length) {
+                const { resolverAnexosDaRequisicao } = await import("@/lib/agent/anexos-server");
+                const listaAnexos = Array.isArray(rawAnexos) && rawAnexos.length
+                    ? rawAnexos
+                    : (fileData && typeof fileData === "string") || (typeof anexoId === "string" && anexoId.trim())
+                        ? [{ ...(fileData ? { fileData } : {}), ...(anexoId ? { anexoId } : {}), ...(nomeAnexo ? { anexoNome: nomeAnexo } : {}) }]
+                        : [];
+                if (listaAnexos.length) {
+                    const resolvido = await resolverAnexosDaRequisicao(listaAnexos, { userId: authenticatedUserId });
+                    if (resolvido.cacheMiss) {
                         return NextResponse.json({ error: "anexo_cache_miss", code: "anexo_cache_miss" }, { status: 410 });
                     }
-                    anexos = hit;
+                    anexos = resolvido.anexos;
                 }
             }
         }

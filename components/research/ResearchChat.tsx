@@ -256,7 +256,7 @@ function ChatDaConta({
   const focarComposer = () => requestAnimationFrame(() => rootRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   const sendRef = useRef<(t?: string) => void>(() => {});
   // 📎 / soltar arquivo na conversa: a IA lê o PDF (não abre o leitor). ▶ da biblioteca também chega aqui.
-  const { anexo, anexoRef, tirar: tirarAnexo, anexarArquivos, soltar, arrastando, envios, versaoBase, lote, loteRef, tirarDoLote } = useAnexoChat("pesquisa", {
+  const { anexo, anexoRef, tirar: tirarAnexo, anexarArquivos, soltar, arrastando, envios, versaoBase, lote, loteRef, anexosLoteRef, tirarDoLote } = useAnexoChat("pesquisa", {
     focar: focarComposer,
     perguntar: (t) => { onAtivar?.(); sendRef.current(t); },
     conversa: abaAtiva,
@@ -486,7 +486,7 @@ function ChatDaConta({
         systemContext: SYS(wt) + contextoDaSub() + contextoDoLote(loteRef.current) + (lendo ? ` O aluno anexou o arquivo "${lendo.nome}" (vai junto nesta mensagem): leia o CONTEÚDO dele e responda com base nele, citando a página/seção quando der.` : ""),
         // Memória por conversa: o grafo/cartolina é o da ABA ativa e o nó lembra de qual resposta veio.
         agentContext: { activeTab: "pesquisa", cartolinaScopeId: abaAtivaRef.current ?? undefined, cartolinaMsgId: asstId },
-      }, lendo);
+      }, lendo ? lendo : anexosLoteRef.current.length ? anexosLoteRef.current : null);
       if (!r.ok || !r.body) { patch("Não consegui responder agora. Tente de novo."); return; }
 
       const reader = r.body.getReader();
