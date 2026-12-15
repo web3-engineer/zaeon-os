@@ -32,6 +32,10 @@ export type AnexoDoTurno = {
   paginas?: number;
   /** SHA-256 hex do conteúdo original quando extraído/identificado (chave do cache por hash). */
   hash?: string;
+  /** #499 Parte 4: PDF sem camada de texto legível — lido visualmente via `ver_pagina_anexo`. */
+  escaneado?: boolean;
+  /** #499 Parte 4: páginas 1-based cujo texto extraído é insuficiente (< 40 chars). */
+  paginasSemTexto?: number[];
   /**
    * #499 Parte 3: texto preservado POR PÁGINA para o documento inteiro (sem corte em 40 páginas),
    * permitindo buscar por assunto/página com `buscar_no_anexo` e citar `p. N` mesmo após a p. 40.
@@ -127,6 +131,8 @@ export function anexoDe(i: {
   paginas?: number;
   paginasTexto?: PaginaDoAnexo[];
   hash?: string;
+  escaneado?: boolean;
+  paginasSemTexto?: number[];
 }): AnexoDoTurno {
   const inteiro = String(i.texto ?? "").trim();
   const temIndice = Array.isArray(i.paginasTexto) && i.paginasTexto.length > 0;
@@ -144,6 +150,8 @@ export function anexoDe(i: {
     texto,
     ...(i.paginas ? { paginas: i.paginas } : {}),
     ...(i.hash ? { hash: i.hash } : {}),
+    ...(i.escaneado ? { escaneado: true } : {}),
+    ...(i.paginasSemTexto?.length ? { paginasSemTexto: [...i.paginasSemTexto] } : {}),
     ...(paginasTexto?.length ? { paginasTexto } : {}),
     ...(texto.length < inteiro.length ? { cortado: { total: inteiro.length } } : {}),
   };
@@ -580,6 +588,58 @@ export function marcasDePagina(texto: string, paragrafos: readonly { page?: numb
     out.push([mapa[i]!, pag]);
   }
   return out;
+}
+
+// ───────────────────────────── visão de páginas (#499 Parte 4) ─────────────────────────────
+
+const MIN_CHARS_PAGINA_TEXTO = 40;
+const RE_FIGURA_OU_TABELA = /\b(figuras?|gr[aá]ficos?|tabelas?|quadros?|imagens?|fotos?|desenhos?|diagramas?|esquemas?|mapas?|ilustra[cç][oõ]es?|escanead[ao]s?)\b/i;
+
+/** Detecta páginas `1..paginasTotais` sem texto legível suficiente (< 40 caracteres). */
+export function paginasSemTextoDe(paginasTotais: number, paginasTexto: readonly PaginaDoAnexo[]): number[] {
+  const total = Math.min(500, Math.max(0, Math.floor(Number(paginasTotais) || 0)));
+  if (!total) return [];
+  const porPag = new Map<number, number>();
+  for (const p of paginasTexto) porPag.set(p.pagina, String(p.texto ?? "").trim().length);
+  const out: number[] = [];
+  for (let p = 1; p <= total; p++) {
+    if ((porPag.get(p) ?? 0) < MIN_CHARS_PAGINA_TEXTO) out.push(p);
+  }
+  return out;
+}
+
+/** A pergunta pede inspeção visual de figura, gráfico, tabela ou página escaneada? */
+export function perguntaPedeVisaoPagina(pergunta: string): boolean {
+  return RE_FIGURA_OU_TABELA.test(normalizar(pergunta));
+}
+
+/**
+ * Escolhe até `maxPaginas` (1-based) para inspeção visual com VLM:
+ *   1. páginas citadas na pergunta (`p. N`);
+ *   2. páginas sem texto extraído (`paginasSemTexto`);
+ *   3. se perguntou sobre gráfico/figura/tabela, as páginas mais relevantes na busca;
+ *   4. fallback: `[1]`.
+ */
+export function paginasAlvoVisao(a: AnexoDoTurno, pergunta: string, maxPaginas = 3): number[] {
+  const cap = Math.min(Math.max(1, Math.floor(maxPaginas)), 5);
+  const limitePag = Math.max(a.paginas ?? 0, a.paginasTexto?.length ?? 0, ...(a.paginasSemTexto ?? []), 1);
+  const vistas = new Set<number>();
+  const add = (p: number) => {
+    const n = Math.floor(p);
+    if (n >= 1 && n <= limitePag && !vistas.has(n) && vistas.size < cap) vistas.add(n);
+  };
+
+  for (const p of paginasMencionadasNaPergunta(pergunta)) add(p);
+  if (a.escaneado || perguntaPedeVisaoPagina(pergunta) || !vistas.size) {
+    for (const p of a.paginasSemTexto ?? []) add(p);
+  }
+  if (vistas.size < cap && !a.escaneado && perguntaPedeVisaoPagina(pergunta) && pergunta.trim()) {
+    for (const hit of buscarNoAnexo([a], pergunta, { topK: cap })) {
+      if (hit.pagina > 0) add(hit.pagina);
+    }
+  }
+  if (!vistas.size) add(1);
+  return [...vistas];
 }
 
 /** A página de um deslocamento do texto (0 = desconhecida). */

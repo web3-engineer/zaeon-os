@@ -232,3 +232,35 @@ describe("#499 Parte 3 · documento longo (150 páginas) planeja buscar_no_anexo
     expect(prompt).toContain("77,4 unidades");
   });
 });
+
+describe("#499 Parte 4 · passosDeAnexo aciona ver_pagina_anexo para escaneado e pergunta sobre gráfico/figura", () => {
+  it("PDF escaneado planeja ver_pagina_anexo; pergunta sobre gráfico com visão ativa acrescenta ver_pagina_anexo", () => {
+    const escaneado = anexoDe({
+      id: "a1",
+      nome: "scan.pdf",
+      tipo: "application/pdf",
+      texto: "[PDF escaneado]",
+      paginas: 2,
+      paginasSemTexto: [1, 2],
+      escaneado: true,
+      hash: "e".repeat(64),
+    });
+    expect(passosDeAnexo({ ...semAnexo, anexos: [escaneado] }, "leia essa folha", { visao: true })).toEqual([
+      { tool: "ver_pagina_anexo", args: { anexo: "a1", pergunta: "leia essa folha" } },
+    ]);
+
+    const comGrafico = anexoDe({
+      id: "a1",
+      nome: "relatorio.pdf",
+      tipo: "application/pdf",
+      texto: "Relatório com análise completa e gráfico na página 3.",
+      paginas: 4,
+      paginasTexto: [{ pagina: 1, texto: "Introdução." }, { pagina: 3, texto: "Gráfico de barras." }],
+      hash: "f".repeat(64),
+    });
+    expect(passosDeAnexo({ ...semAnexo, anexos: [comGrafico] }, "o que mostra o gráfico na p. 3?", { visao: true })).toEqual([
+      { tool: "ler_anexo", args: { anexo: "a1" } },
+      { tool: "ver_pagina_anexo", args: { anexo: "a1", pagina: 3, pergunta: "o que mostra o gráfico na p. 3?" } },
+    ]);
+  });
+});

@@ -84,5 +84,26 @@ describe("#499 Parte 3 · cache por hash (extrair uma vez por conteúdo)", () =>
     expect(a3![0]!.nome).toBe("manual-renomeado.pdf");
     expect(a3![0]!.paginasTexto![119]!.texto).toContain("K-499");
   });
+
+  it("PDF escaneado sem texto entra com escaneado: true quando visão está ativa e preserva bytes em cache", async () => {
+    const fakeScan = Buffer.from("%PDF-1.4\nscan-only").toString("base64");
+    const dataUrl = `data:application/pdf;base64,${fakeScan}`;
+    const cache = criarCacheAnexos({ dir: tempDir() });
+
+    const out = await anexosDoFileData(dataUrl, "scan.pdf", {
+      userId: "u42",
+      cache,
+      extrairPdf: async () => ({ texto: "", paginas: 0, paragrafos: [] }),
+      contarPaginas: async () => 3,
+      visaoAtiva: true,
+    });
+
+    expect(out).toHaveLength(1);
+    expect(out[0]!.escaneado).toBe(true);
+    expect(out[0]!.paginas).toBe(3);
+    expect(out[0]!.paginasSemTexto).toEqual([1, 2, 3]);
+    const bytes = await cache.getPdfBytes(out[0]!.hash!, "u42");
+    expect(bytes).not.toBeNull();
+  });
 });
 

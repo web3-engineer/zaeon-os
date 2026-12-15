@@ -18,10 +18,14 @@ import {
   chunksDoAnexo,
   claimDoTrecho,
   inventarioDosAnexos,
+  paginasAlvoVisao,
   tetoDeLeituraDoModelo,
   trechoDoAnexo,
   type AnexoDoTurno,
 } from "@/lib/agent/anexos";
+import { anexosCache } from "@/lib/agent/anexos-cache";
+import { descreverImagem, type VisaoOut } from "@/lib/ai/descreverImagem";
+import { renderPaginaPdf, type PaginaRenderizada } from "@/lib/pdf/renderPagina";
 import { embedLocalLigado, embedRag, type EmbedRag } from "@/lib/rag/embed";
 // SÓ TIPOS do runtime (é ele que importa este módulo pra registrar): um import de valor fecharia ciclo.
 import type { ToolDef, ToolResult } from "@/lib/agent/runtime";
@@ -219,4 +223,92 @@ export const buscarAnexoDef: ToolDef = {
     },
   },
   run: (args, ctx) => executarBuscaNoAnexo(args, ctx),
+};
+
+const temPdfParaVer = (ctx: unknown) =>
+  anexosDoCtx(ctx).some((a) => a.tipo === "application/pdf" || a.escaneado || (a.paginas ?? 0) > 0);
+
+/**
+ * Núcleo testável do `ver_pagina_anexo`: obtém bytes do PDF pelo hash em cache, renderiza a(s)
+ * página(s) alvo como PNG e envia para visão multimodal (HF Vision por padrão, fallback Vertex).
+ */
+export async function executarVerPaginaAnexo(
+  args: Record<string, unknown>,
+  ctx: unknown,
+  deps: {
+    obterPdfBytes?: (hash: string, userId?: string | null) => Promise<Uint8Array | null>;
+    renderizar?: (pdfBytes: Uint8Array, pagina: number) => Promise<PaginaRenderizada>;
+    descrever?: (img: { mime: string; dataB64: string }, pergunta: string) => Promise<VisaoOut>;
+  } = {},
+): Promise<ToolResult> {
+  const anexos = anexosDoCtx(ctx);
+  if (!anexos.length) return falha("nenhum arquivo anexado a esta conversa", "sem_anexo");
+  const ref = typeof args?.anexo === "string" ? args.anexo : "";
+  const a = acharAnexo(anexos, ref);
+  if (!a) return falha(`não há anexo "${ref}" nesta conversa`, "anexo_desconhecido");
+  if (!a.hash) return falha(`os bytes de "${a.nome}" não estão em cache para renderizar a página`, "sem_bytes_pdf");
+
+  const userId = (ctx as { userId?: string | null } | undefined)?.userId ?? null;
+  const pdfBytes = await (deps.obterPdfBytes ?? ((h, u) => anexosCache.getPdfBytes(h, u)))(a.hash, userId);
+  if (!pdfBytes?.length) return falha(`os bytes de "${a.nome}" expiraram do cache — reanexe se precisar ver a página`, "pdf_cache_miss");
+
+  const pergunta = String(args?.pergunta ?? args?.query ?? "").trim()
+    || "Transcreva e descreva todo conteúdo visual, gráficos, tabelas e texto legível desta página.";
+  const pagExplicita = Number(args?.pagina);
+  const paginas = Number.isFinite(pagExplicita) && pagExplicita >= 1
+    ? [Math.floor(pagExplicita)]
+    : paginasAlvoVisao(a, pergunta, 3);
+
+  const renderFn = deps.renderizar ?? ((b: Uint8Array, p: number) => renderPaginaPdf(b, p));
+  const descrFn = deps.descrever ?? ((img: { mime: string; dataB64: string }, q: string) => descreverImagem(img, q));
+
+  const findings: NonNullable<ToolResult["findings"]> = [];
+  let ultimoErro = "visao_falhou";
+  for (const pag of paginas) {
+    const ren = await renderFn(pdfBytes, pag);
+    if (!ren.ok) { ultimoErro = ren.erro; continue; }
+    const vis = await descrFn({ mime: ren.mime, dataB64: ren.dataB64 }, `${pergunta} (Página ${pag} de "${a.nome}")`);
+    if (!vis.ok) { ultimoErro = vis.erro; continue; }
+    findings.push({
+      claim: `Anexo ${a.id} "${a.nome}" (leitura visual · p. ${pag}):\n${vis.texto}`,
+      source: { title: a.nome, page: pag },
+      confidence: "alta",
+    });
+  }
+
+  if (!findings.length) {
+    return falha(`não consegui ler visualmente "${a.nome}": ${ultimoErro}`, "visao_pagina_falhou");
+  }
+  return {
+    ok: true,
+    findings,
+    provenance: { toolsUsed: ["ver_pagina_anexo"], at: agora() },
+  };
+}
+
+/**
+ * `ver_pagina_anexo` (#499 Parte 4) — renderiza página(s) do PDF em imagem e usa modelo de visão
+ * do Hugging Face (ou fallback Vertex) para ler páginas escaneadas, gráficos, figuras e tabelas.
+ */
+export const verPaginaAnexoDef: ToolDef = {
+  name: "ver_pagina_anexo",
+  runtime: "ts",
+  risk: "read",
+  minPlan: "free",
+  timeoutMs: 45_000,
+  disponivelNoTurno: temPdfParaVer,
+  schema: {
+    name: "ver_pagina_anexo",
+    description: "Renderiza uma ou mais páginas do PDF anexado como imagem e lê visualmente figuras, gráficos, tabelas desenhadas ou páginas escaneadas.",
+    parameters: {
+      type: "OBJECT" as any,
+      properties: {
+        anexo: { type: "STRING" as any, description: "o id (a1, a2…) ou nome do PDF; vazio = o primeiro" },
+        pagina: { type: "INTEGER" as any, description: "número da página (1-based) a inspecionar; se omitido, escolhe pela pergunta/páginas sem texto" },
+        pergunta: { type: "STRING" as any, description: "o que observar na página (ex.: valores do gráfico, texto escaneado, tabela)" },
+      },
+      required: [],
+    },
+  },
+  run: (args, ctx) => executarVerPaginaAnexo(args, ctx),
 };

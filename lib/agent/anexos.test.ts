@@ -13,7 +13,10 @@ import {
   claimDoTrecho,
   cortarTexto,
   inventarioDosAnexos,
+  paginasAlvoVisao,
   paginasDeParagrafos,
+  paginasSemTextoDe,
+  perguntaPedeVisaoPagina,
   tetoDeLeituraDoModelo,
   trechoDoAnexo,
   type AnexoDoTurno,
@@ -251,5 +254,35 @@ describe("#499 Parte 3 · documento inteiro por página + buscarNoAnexo + teto d
       ]),
     });
     expect(hits[0]!.pagina).toBe(2);
+  });
+});
+
+describe("#499 Parte 4 · detecção de páginas sem texto, figuras/tabelas e seleção visual", () => {
+  it("paginasSemTextoDe identifica páginas sem texto útil e perguntaPedeVisaoPagina detecta gráficos/figuras", () => {
+    const pags = [
+      { pagina: 1, texto: "Página 1 com bastante conteúdo textual para análise de dados." },
+      { pagina: 3, texto: "Página 3 com discussão detalhada dos resultados." },
+    ];
+    expect(paginasSemTextoDe(3, pags)).toEqual([2]);
+    expect(perguntaPedeVisaoPagina("o que mostra o gráfico da p. 2?")).toBe(true);
+    expect(perguntaPedeVisaoPagina("qual o autor do artigo?")).toBe(false);
+  });
+
+  it("paginasAlvoVisao prioriza página citada, páginas sem texto e relevância visual", () => {
+    const a = anexoDe({
+      id: "a1",
+      nome: "ensaio.pdf",
+      tipo: "application/pdf",
+      texto: "p1",
+      paginas: 5,
+      paginasTexto: [
+        { pagina: 1, texto: "Introdução ao tema." },
+        { pagina: 4, texto: "Gráfico comparativo de vazão por hora." },
+      ],
+      paginasSemTexto: [2, 3],
+      hash: "c".repeat(64),
+    });
+    expect(paginasAlvoVisao(a, "veja o gráfico da p. 4")).toEqual([4, 2, 3]);
+    expect(paginasAlvoVisao(a, "leia as páginas escaneadas")).toEqual([2, 3, 1]);
   });
 });
