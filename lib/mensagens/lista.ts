@@ -23,6 +23,8 @@ export type ItemLista = {
   silenciada?: boolean;
   /** #968: eu fixei esta conversa no topo de "Conversas" */
   fixada?: boolean;
+  /** #978 PR 2: eu arquivei esta conversa (fica em "Arquivadas" até chegar mensagem nova) */
+  arquivada?: boolean;
   /** #968: agente — o que ele faz ("Estudos, pesquisa e conversa"), no lugar do "Conversar" */
   papel?: string;
   /** #968: grupo — até 2 membros (fora eu) para a foto empilhada */

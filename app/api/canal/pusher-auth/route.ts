@@ -5,6 +5,7 @@
  *     quem pôs foto própria passava do limite do Pusher e a pessoa não aparecia online; a tela pega a foto da lista
  *     de pessoas que já tem.
  *   - `private-canal-<id>` (#468) → as mensagens, digitando, agenda. Antes o canal era público.
+ *   - `private-mensagens-<userId>` (#978 PR 2) → "chegou mensagem para você" (lib/mensagens/aoVivo). Só a própria pessoa.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ import { prisma, sessaoUsuario, exigirFlag } from "@/lib/canal/server";
 import { podeLer } from "@/lib/canal/gate";
 import { canalIdDePresence, canalIdDePrivado } from "@/lib/canal/realtime";
 import { getPusher } from "@/lib/collab/realtime";
+import { userIdDoCanalDaPessoa } from "@/lib/mensagens/aoVivo";
 
 export async function POST(req: Request) {
   const off = exigirFlag(); if (off) return off;
@@ -29,6 +31,14 @@ export async function POST(req: Request) {
     socketId = p.get("socket_id") ?? ""; channel = p.get("channel_name") ?? "";
   }
   if (!/^[\d.]+$/.test(socketId)) return NextResponse.json({ error: "socket_id inválido" }, { status: 400 });
+  // #978 PR 2 (item 13): o canal de cada pessoa — só ela entra (nem precisa olhar conversa nenhuma)
+  const dono = userIdDoCanalDaPessoa(channel);
+  if (dono) {
+    if (dono !== u.id) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const p = getPusher();
+    if (!p) return NextResponse.json({ error: "realtime desligado" }, { status: 503 });
+    return NextResponse.json(p.authorizeChannel(socketId, channel));
+  }
   const presenca = canalIdDePresence(channel);
   const canalId = presenca ?? canalIdDePrivado(channel);
   if (!canalId) return NextResponse.json({ error: "canal inválido" }, { status: 400 });

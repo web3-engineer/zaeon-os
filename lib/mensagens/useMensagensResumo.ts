@@ -6,6 +6,8 @@
  * minuto e quando a janela volta ao foco.
  */
 import { useEffect, useRef, useState } from "react";
+import PusherClient from "pusher-js";
+import { canalDaPessoa, EV_CHEGOU, EV_CHEGOU_JANELA } from "@/lib/mensagens/aoVivo";
 
 export const INTERVALO_RESUMO_MS = 60_000;
 /**
@@ -13,8 +15,15 @@ export const INTERVALO_RESUMO_MS = 60_000;
  * Antes só perguntava a cada minuto, e o "1" ficava até 60 s depois de a lista já ter zerado.
  */
 export const EV_MENSAGENS_LIDAS = "zaeon:mensagens-lidas";
-export const avisarQueLeu = (): void => {
-  try { window.dispatchEvent(new Event(EV_MENSAGENS_LIDAS)); } catch { /* ignore */ }
+/**
+ * #978 PR 2 (item 12): com `lidas`, o selo tira esse número NA HORA (otimista, como no WhatsApp) e não pergunta ao
+ * servidor — o cursor ainda não foi gravado, e a resposta traria o número antigo de volta. Sem `lidas` (o POST /lida
+ * deu certo), pergunta de novo e fica o número do servidor.
+ */
+export const avisarQueLeu = (lidas?: number): void => {
+  try {
+    window.dispatchEvent(lidas === undefined ? new Event(EV_MENSAGENS_LIDAS) : new CustomEvent(EV_MENSAGENS_LIDAS, { detail: { lidas } }));
+  } catch { /* ignore */ }
 };
 
 export type ResumoMensagens = { ligado: boolean; naoLidas: number; /** já sabe se a flag está ligada (200 ou 404) */ pronto: boolean };
@@ -25,6 +34,9 @@ export const abaMensagensBarrada = (aba: string, r: Pick<ResumoMensagens, "ligad
 export function useMensagensResumo(): ResumoMensagens {
   const [estado, setEstado] = useState<ResumoMensagens>({ ligado: false, naoLidas: 0, pronto: false });
   const desligada = useRef(false);
+  /** #978 PR 2 (item 13): quem sou eu (vem no resumo) — para entrar no meu canal ao vivo */
+  const [eu, setEu] = useState<string | null>(null);
+  const perguntarRef = useRef<() => Promise<void>>(async () => undefined);
 
   useEffect(() => {
     let vivo = true;
@@ -40,14 +52,37 @@ export function useMensagensResumo(): ResumoMensagens {
       if (!vivo) return;
       if (j?.ligado === false) { desligada.current = true; setEstado({ ligado: false, naoLidas: 0, pronto: true }); return; }
       setEstado({ ligado: true, naoLidas: Number(j?.naoLidas) || 0, pronto: true });
+      if (typeof j?.eu === "string") setEu(j.eu);
     };
+    perguntarRef.current = perguntar;
     void perguntar();
     const t = setInterval(() => { void perguntar(); }, INTERVALO_RESUMO_MS);
     const foco = () => { void perguntar(); };
+    const leu = (e: Event) => {
+      const lidas = (e as CustomEvent<{ lidas?: number } | null>).detail?.lidas;
+      if (typeof lidas !== "number") { void perguntar(); return; }
+      if (lidas > 0) setEstado((s) => (s.ligado ? { ...s, naoLidas: Math.max(0, s.naoLidas - lidas) } : s));
+    };
     window.addEventListener("focus", foco);
-    window.addEventListener(EV_MENSAGENS_LIDAS, foco);
-    return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", foco); window.removeEventListener(EV_MENSAGENS_LIDAS, foco); };
+    window.addEventListener(EV_MENSAGENS_LIDAS, leu);
+    return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", foco); window.removeEventListener(EV_MENSAGENS_LIDAS, leu); };
   }, []);
+
+  // #978 PR 2 (item 13): chegou mensagem numa conversa minha → o selo pergunta na hora e a lista (se aberta) recarrega.
+  // Sem as chaves do Pusher, fica no intervalo de sempre.
+  useEffect(() => {
+    const key = process.env.NEXT_PUBLIC_PUSHER_KEY, cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
+    if (!eu || !key || !cluster) return;
+    let p: PusherClient | null = null;
+    try {
+      p = new PusherClient(key, { cluster, channelAuthorization: { endpoint: "/api/canal/pusher-auth", transport: "ajax" } });
+      p.subscribe(canalDaPessoa(eu)).bind(EV_CHEGOU, () => {
+        void perguntarRef.current();
+        try { window.dispatchEvent(new Event(EV_CHEGOU_JANELA)); } catch { /* ignore */ }
+      });
+    } catch { /* sem tempo real: fica o intervalo */ }
+    return () => { try { p?.unsubscribe(canalDaPessoa(eu)); p?.disconnect(); } catch { /* ignore */ } };
+  }, [eu]);
 
   return estado;
 }

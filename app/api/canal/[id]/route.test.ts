@@ -16,6 +16,7 @@ vi.mock("@/lib/canal/server", () => ({
   agentesDoCanal: async () => [],
   agentesPublicos: (l: any[]) => l,
   paraWire: (m: any) => m,
+  comRespostas: async (_r: unknown, wires: unknown[]) => wires,
   pessoas: async (ids: string[]) => new Map([...new Set(ids)].map((id) => [id, { id, nome: id, avatar: null }])),
   prisma: {
     canal: {
@@ -29,8 +30,10 @@ vi.mock("@/lib/canal/server", () => ({
         return r;
       },
     },
+    // #978 PR 2 (item 10): o "apagar conversa" de quem abre
+    canalLeitura: { findUnique: async () => (state as any).leitura ?? null },
     canalMensagem: {
-      findMany: async () => [],
+      findMany: async (a: any) => { (state as any).buscas = [...((state as any).buscas ?? []), a.where]; return [...((state as any).historico ?? [])].reverse(); },
       create: async ({ data }: any) => { const r = { id: `m${state.criadas.length + 1}`, createdAt: new Date("2026-10-16T10:00:00Z"), ...data }; state.criadas.push(r); return r; },
     },
     user: {
@@ -198,5 +201,32 @@ describe("canal/[id] · Mensagens (P1): conversa 1:1 com agente (dmAgente)", () 
     state.canal = { ...dmAg };
     expect((await patch(body)).status).toBe(400);
     expect(state.atualizado).toBeNull();
+  });
+});
+
+describe("canal/[id] · #978 PR 2: o que eu apaguei não volta ao abrir", () => {
+  beforeEach(() => { (state as any).leitura = null; (state as any).buscas = []; (state as any).historico = []; });
+  const abrir = (desde?: string) => GET(new Request(`http://x${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`), ctx);
+  const m = (id: string, iso: string, o: object = {}) => ({ id, canalId: CANAL, autorTipo: "humano", autorId: B, texto: id, mencoes: [], createdAt: new Date(iso), ...o });
+
+  it("apagar para mim (item 9): a mensagem não vem para quem apagou; para o outro continua", async () => {
+    state.canal = dm;
+    (state as any).historico = [m("m1", "2026-12-01T10:00:00Z", { apagadaPara: [A] }), m("m2", "2026-12-01T11:00:00Z")];
+    state.user = user(A);
+    expect((await (await abrir()).json()).mensagens.map((x: any) => x.id)).toEqual(["m2"]);
+    state.user = user(B);
+    expect((await (await abrir()).json()).mensagens.map((x: any) => x.id)).toEqual(["m1", "m2"]);
+  });
+
+  it("apagar conversa (item 10): só busca depois do apagadaAte (o mais novo entre ele e o 'desde')", async () => {
+    state.canal = dm; state.user = user(A);
+    const ate = new Date("2026-12-05T00:00:00Z");
+    (state as any).leitura = { apagadaAte: ate };
+    await abrir();
+    expect((state as any).buscas.at(-1).createdAt).toEqual({ gt: ate });
+    await abrir("2026-12-06T00:00:00Z");
+    expect((state as any).buscas.at(-1).createdAt).toEqual({ gt: new Date("2026-12-06T00:00:00Z") });
+    await abrir("2026-12-01T00:00:00Z");
+    expect((state as any).buscas.at(-1).createdAt).toEqual({ gt: ate });
   });
 });

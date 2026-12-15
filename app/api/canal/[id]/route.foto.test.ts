@@ -18,10 +18,12 @@ vi.mock("@/lib/canal/server", () => {
     agentesDoCanal: async () => [],
     agentesPublicos: (l: any[]) => l,
     // como o paraWire de verdade: a foto da pessoa vai na mensagem (o route é que tira a data:)
+    comRespostas: async (_r: unknown, wires: unknown[]) => wires,
     paraWire: (m: any, gente: Map<string, any>) => ({ ...m, createdAt: new Date(m.createdAt).toISOString(), autorNome: gente.get(m.autorId)?.nome ?? "Alguém", autorAvatar: gente.get(m.autorId)?.avatar ?? null }),
     pessoas: async (ids: string[]) => { state.pessoasPedidas.push(ids); return new Map([...new Set(ids)].map((id) => [id, { id, nome: id, avatar: FOTO }])); },
     prisma: {
       canal: { findUnique: async () => ({ id: CANAL, ownerId: A, titulo: "t", acesso: "turma", membros: [B], agentes: [], cartolinaId: null, dmCom: null }) },
+      canalLeitura: { findUnique: async () => null },
       canalMensagem: {
         findMany: async (a: any) => {
           state.pedidos.push(a);

@@ -43,4 +43,14 @@ export type MensagemWire = {
   /** identidade pra UI não precisar resolver: nome + avatar do autor. */
   autorNome?: string | null;
   autorAvatar?: string | null;
+  /** #978 PR 2: esta é uma resposta — o trecho da mensagem respondida (apagada = "Mensagem apagada") */
+  respondeA?: { id: string; autorNome: string; texto: string; apagada?: boolean } | null;
+  /** #978 PR 2: reações, na ordem de lib/mensagens/acoes REACOES (quem = userIds) */
+  reacoes?: { emoji: string; quem: string[] }[];
+  /** #978 PR 2: a autora editou */
+  editada?: boolean;
+  /** #978 PR 2: apagada para todos — texto vazio, a tela mostra "Mensagem apagada" */
+  apagada?: boolean;
 };
+/** #978 PR 2: uma mensagem mudou (editada, apagada para todos, reação) — payload: a MensagemWire nova inteira */
+export const EV_MENSAGEM_MUDOU = "mensagem-mudou";

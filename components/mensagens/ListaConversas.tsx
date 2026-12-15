@@ -11,7 +11,7 @@
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
-import { BellOff, Pin, SquarePen } from "lucide-react";
+import { Archive, BellOff, ChevronDown, Pin, SquarePen } from "lucide-react";
 import { useState } from "react";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
@@ -77,12 +77,13 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
           {item.ultima && <span className={`shrink-0 text-[11px] ${item.naoLidas ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{horaCurta(item.ultima.em)}</span>}
         </span>
         <span className="flex items-center justify-between gap-2">
-          <span data-previa="" className={`truncate text-[13px] ${nova ? `font-semibold ${TXT}` : TXT_2}`}>
+          <span data-previa="" className={`min-w-0 flex-1 truncate text-[13px] ${nova ? `font-semibold ${TXT}` : TXT_2}`}>
             {/* #978 (item 2): o que ficou meio escrito aparece no lugar da prévia (não na conversa aberta, onde ele está à vista) */}
             {rascunho && !ativo ? <><span data-rascunho="" className="font-semibold text-cyan-700 dark:text-cyan-300">Rascunho: </span>{rascunho}</>
               : item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
           </span>
-          {item.fixada && <Pin data-fixada="" aria-label="fixada" className="h-3.5 w-3.5 shrink-0 rotate-45 fill-current text-cyan-700 dark:text-cyan-300" />}
+          {/* #978 PR 2 (item 11): como no Telegram — com mensagem nova, o número fica no lugar do 📌 (nada anda de lugar) */}
+          {item.fixada && !(item.naoLidas > 0) && <Pin data-fixada="" aria-label="fixada" className="h-3.5 w-3.5 shrink-0 rotate-45 fill-current text-cyan-700 dark:text-cyan-300" />}
           {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
           {item.naoLidas > 0 && (
             <span aria-label={`${item.naoLidas} não lidas`} className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${item.silenciada ? "bg-slate-400/70 text-white dark:bg-white/25 dark:text-white" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>
@@ -135,9 +136,11 @@ function Esqueleto() {
   );
 }
 
-export default function ListaConversas({ agentes, conversas, busca, onBusca, ativoId, ativoChave, onAbrir, onNova, carregando = false }: {
+export default function ListaConversas({ agentes, conversas, arquivadas = [], busca, onBusca, ativoId, ativoChave, onAbrir, onNova, carregando = false }: {
   agentes: ItemLista[];
   conversas: ItemLista[];
+  /** #978 PR 2 (item 10): as que eu arquivei — embaixo, num grupo que abre e fecha */
+  arquivadas?: ItemLista[];
   busca: string;
   onBusca: (v: string) => void;
   ativoId: string | null;
@@ -148,12 +151,14 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
   carregando?: boolean;
 }) {
   const [todos, setTodos] = useState(false);
+  const [verArquivadas, setVerArquivadas] = useState(false);
+  const arqs = arquivadas.filter((c) => casaBusca(c.titulo, busca));
   const rascunhos = useRascunhos();
   const ags = agentes.filter((a) => casaBusca(a.titulo, busca));
   const cvs = conversas.filter((c) => casaBusca(c.titulo, busca));
   // a conversa com agente que já tem mensagem também fica embaixo, com a prévia e a hora
   // #968 PR 2: as fixadas sobem para o topo de "Conversas" (a de agente sai de "Agentes com conversa")
-  const { conversas: cvsOrdem, agentes: agsComConversa } = separarFixadas(cvs, ags.filter((a) => a.id && a.ultima));
+  const { conversas: cvsOrdem, agentes: agsComConversa } = separarFixadas(cvs, ags.filter((a) => a.id && a.ultima && !a.arquivada));
   const ativo = (i: ItemLista) => (i.id ? i.id === ativoId : i.chave === ativoChave);
   // #972: o agente com conversa fica marcado só embaixo (em "Agentes com conversa" ou nas fixadas), não também na fileira
   const ativoNaFileira = (a: ItemLista) => ativo(a) && !(a.id && a.ultima);
@@ -205,6 +210,18 @@ export default function ListaConversas({ agentes, conversas, busca, onBusca, ati
             <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Agentes com conversa</h3>
             {agsComConversa.map((a) => <Linha key={`ac:${a.chave}`} item={a} ativo={ativo(a)} onAbrir={() => onAbrir(a)} rascunho={a.id ? rascunhos.get(a.id) : undefined} />)}
           </>
+        )}
+        {/* #978 PR 2 (item 10): as arquivadas ficam fechadas embaixo; buscando, abrem sozinhas */}
+        {arqs.length > 0 && (
+          <section aria-label="Arquivadas" data-arquivadas="">
+            <button type="button" onClick={() => setVerArquivadas((v) => !v)} aria-expanded={verArquivadas || !!busca}
+              className={`mt-3 flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left hover:bg-black/5 dark:hover:bg-white/[0.06] ${TITULO_SECAO}`}>
+              <Archive className="h-3.5 w-3.5" aria-hidden />
+              <span className="flex-1">Arquivadas ({arqs.length})</span>
+              <ChevronDown className={`h-4 w-4 transition-transform ${verArquivadas || busca ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {(verArquivadas || !!busca) && arqs.map((c) => <Linha key={`arq:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} rascunho={c.id ? rascunhos.get(c.id) : undefined} />)}
+          </section>
         )}
         </>}
       </div>

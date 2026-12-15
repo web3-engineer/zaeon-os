@@ -2,6 +2,7 @@
  * lib/canal/server.ts — helpers SERVER das rotas /api/canal (sessão, roster do canal, wire).
  * Prisma singleton; nada de UI. Flag: todas as rotas chamam `exigirFlag()` primeiro.
  */
+import { lerReacoes, reacoesParaWire, previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
@@ -69,7 +70,11 @@ export async function pessoas(ids: string[]): Promise<Map<string, Pessoa>> {
   return new Map(rows.map((r) => [r.id, { id: r.id, nome: r.name || "Alguém", avatar: r.image ?? null }]));
 }
 
-type MsgRow = { id: string; canalId: string; autorTipo: string; autorId: string; texto: string; mencoes: string[]; createdAt: Date };
+type MsgRow = {
+  id: string; canalId: string; autorTipo: string; autorId: string; texto: string; mencoes: string[]; createdAt: Date;
+  // #978 PR 2 (opcionais: as linhas antigas não têm)
+  reacoes?: unknown; editadaEm?: Date | null; apagadaEm?: Date | null; respondeA?: string | null;
+};
 export function paraWire(m: MsgRow, gente: Map<string, Pessoa>, agentes: AgentView[]): MensagemWire {
   const ag = m.autorTipo === "agente" ? agentes.find((a) => a.agentKey === m.autorId) : null;
   // humano e "sistema" (#423: o aviso "fulano entrou") apontam pra uma pessoa
@@ -79,7 +84,46 @@ export function paraWire(m: MsgRow, gente: Map<string, Pessoa>, agentes: AgentVi
     texto: m.texto, mencoes: m.mencoes ?? [], createdAt: new Date(m.createdAt).toISOString(),
     autorNome: ag?.nome ?? p?.nome ?? (m.autorTipo === "agente" ? m.autorId : "Alguém"),
     autorAvatar: ag?.avatarUrl ?? p?.avatar ?? null,
+    ...extrasDaMensagem(m),
   };
+}
+
+/** #978 PR 2: apagada (sem o texto), editada e reações — só quando existem (as mensagens antigas saem iguais a antes) */
+function extrasDaMensagem(m: MsgRow): Partial<MensagemWire> {
+  const x: Partial<MensagemWire> = {};
+  if (m.apagadaEm) { x.apagada = true; x.texto = ""; x.mencoes = []; return x; }
+  if (m.editadaEm) x.editada = true;
+  const r = reacoesParaWire(lerReacoes(m.reacoes));
+  if (r.length) x.reacoes = r;
+  return x;
+}
+
+/**
+ * #978 PR 2: põe em cada resposta o trecho da mensagem respondida. As que não estão nesta página são buscadas de uma
+ * vez (só da mesma conversa).
+ */
+export async function comRespostas(rows: readonly MsgRow[], wires: MensagemWire[], gente: Map<string, Pessoa>, agentes: AgentView[]): Promise<MensagemWire[]> {
+  const ids = [...new Set(rows.map((r) => r.respondeA).filter((x): x is string => !!x && isObjectId(x)))];
+  if (!ids.length) return wires;
+  const aqui = new Map(rows.map((r) => [r.id, r]));
+  const faltam = ids.filter((id) => !aqui.has(id));
+  const canalId = rows[0]!.canalId;
+  const buscadas = faltam.length
+    ? await prisma.canalMensagem.findMany({ where: { id: { in: faltam }, canalId } }).catch(() => [])
+    : [];
+  for (const b of buscadas) aqui.set(b.id, b as MsgRow);
+  const quemFalta = buscadas.filter((b) => b.autorTipo !== "agente" && !gente.has(b.autorId)).map((b) => b.autorId);
+  const maisGente = quemFalta.length ? await pessoas(quemFalta) : new Map<string, Pessoa>();
+  return wires.map((w, i) => {
+    const alvo = rows[i]?.respondeA ? aqui.get(rows[i]!.respondeA!) : undefined;
+    if (!rows[i]?.respondeA) return w;
+    if (!alvo) return { ...w, respondeA: { id: rows[i]!.respondeA!, autorNome: "", texto: TEXTO_APAGADA, apagada: true } };
+    const ag = alvo.autorTipo === "agente" ? agentes.find((a) => a.agentKey === alvo.autorId) : null;
+    const nome = ag?.nome ?? gente.get(alvo.autorId)?.nome ?? maisGente.get(alvo.autorId)?.nome ?? (alvo.autorTipo === "agente" ? alvo.autorId : "Alguém");
+    return { ...w, respondeA: alvo.apagadaEm
+      ? { id: alvo.id, autorNome: nome, texto: TEXTO_APAGADA, apagada: true }
+      : { id: alvo.id, autorNome: nome, texto: previaDaResposta(alvo.texto) } };
+  });
 }
 
 export const agentesPublicos = (list: AgentView[]) => list.map(publicView);

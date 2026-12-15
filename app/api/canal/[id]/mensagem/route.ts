@@ -18,6 +18,8 @@ import { montarAliases, parseMentions } from "@/lib/canal/mention";
 import { resolverAlvos, estaForaDaConversa, agentesPorRecencia } from "@/lib/canal/alvo";
 import { humanosNoCanal } from "@/lib/canal/convite";
 import { EV_DIGITANDO, EV_MENSAGEM, publicarPusher, type MensagemWire } from "@/lib/canal/realtime";
+import { avisarQueChegou } from "@/lib/mensagens/aoVivo.server";
+import { previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { dispararTurnos, depsReais } from "@/lib/canal/queue";
 import { pedidoDeChore } from "@/lib/chore/triagem";
 import { saidasDaMensagem, textoDespedida, textoSaiu, textoVoltou, agentesDepois } from "@/lib/canal/dispensa";
@@ -32,6 +34,12 @@ import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 import { coletivoOn } from "@/lib/coletivo/flag";
 
 export const MAX_TEXTO = 4000;
+
+/** #978 PR 2: o trecho da mensagem respondida que vai junto com a resposta */
+function trechoRespondido(m: { id: string; autorTipo: string; autorId: string; texto: string; apagadaEm?: Date | null }, agentes: { agentKey: string; nome: string }[], gente: { id: string; nome: string }[]) {
+  const nome = m.autorTipo === "agente" ? agentes.find((a) => a.agentKey === m.autorId)?.nome ?? m.autorId : gente.find((p) => p.id === m.autorId)?.nome ?? "Alguém";
+  return m.apagadaEm ? { id: m.id, autorNome: nome, texto: TEXTO_APAGADA, apagada: true } : { id: m.id, autorNome: nome, texto: previaDaResposta(m.texto) };
+}
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const off = exigirFlag(); if (off) return off;
@@ -93,7 +101,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const dmAgente = canal.dmAgente ?? null;
   const { dispensadas, respondem, chamados, voltando } = dmAgente ? respostaNoDmAgente(dmAgente, disponiveis) : base;
 
-  const row = await prisma.canalMensagem.create({ data: { canalId: canal.id, autorTipo: "humano", autorId: u.id, texto, mencoes } });
+  // #978 PR 2 (item 7): resposta a uma mensagem — só desta conversa (id de outra conversa é ignorado)
+  const respondida = isObjectId(body?.respondeA)
+    ? await prisma.canalMensagem.findFirst({ where: { id: body.respondeA, canalId: canal.id } }).catch(() => null)
+    : null;
+  const row = await prisma.canalMensagem.create({ data: { canalId: canal.id, autorTipo: "humano", autorId: u.id, texto, mencoes, ...(respondida ? { respondeA: respondida.id } : {}) } });
   // agente convocado passa a "estar" no canal (aparece na barra pra todo mundo); #440: a dispensada SAI da barra
   // #443: grava SEM apagar o que outra mensagem gravou ao mesmo tempo (lib/canal/atomico)
   const agentesNoCanal = (await atualizarAgentes(prisma as unknown as DbAtomico, canal.id, chamados, dispensadas).catch(() => null))
@@ -103,8 +115,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const wire: MensagemWire = {
     id: row.id, canalId: row.canalId, autorTipo: "humano", autorId: u.id, texto, mencoes,
     createdAt: row.createdAt.toISOString(), autorNome: u.name || "Alguém", autorAvatar: u.image ?? null,
+    ...(respondida ? { respondeA: trechoRespondido(respondida, agentes, gente) } : {}),
   };
   await publicarPusher(canal.id, EV_MENSAGEM, wire);
+  // #978 PR 2 (item 13): a lista e o selo de quem está na conversa (com ela fechada) ficam sabendo na hora
+  await avisarQueChegou(canal, u.id);
 
   // ESTUDO COLETIVO: canal da turma de uma sala com teste coletivo aberto → a mensagem pode ser o "pronto" ou a resposta
   // da vez (lib/coletivo/coletivo). Atendida lá = nenhum agente roda turno (a IA não atropela o teste).
