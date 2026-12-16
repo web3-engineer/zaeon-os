@@ -16,6 +16,7 @@ import { useState } from "react";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
 import { useRascunhos } from "@/lib/mensagens/rascunho";
+import { textoLegivel } from "@/lib/mensagens/emojisAgentes";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_INPUT } from "@/lib/canal/vidro";
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -79,8 +80,8 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
         <span className="flex items-center justify-between gap-2">
           <span data-previa="" className={`min-w-0 flex-1 truncate text-[13px] ${nova ? `font-semibold ${TXT}` : TXT_2}`}>
             {/* #978 (item 2): o que ficou meio escrito aparece no lugar da prévia (não na conversa aberta, onde ele está à vista) */}
-            {rascunho && !ativo ? <><span data-rascunho="" className="font-semibold text-cyan-700 dark:text-cyan-300">Rascunho: </span>{rascunho}</>
-              : item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${item.ultima.texto}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
+            {rascunho && !ativo ? <><span data-rascunho="" className="font-semibold text-cyan-700 dark:text-cyan-300">Rascunho: </span>{textoLegivel(rascunho)}</>
+              : item.ultima ? `${item.ultima.autorNome && (item.tipo === "grupo" || item.ultima.autorNome === "Você") ? `${item.ultima.autorNome}: ` : ""}${textoLegivel(item.ultima.texto)}` : item.tipo === "agente" ? item.papel ?? CONVIDA_AGENTE : ""}
           </span>
           {/* #978 PR 2 (item 11): como no Telegram — com mensagem nova, o número fica no lugar do 📌 (nada anda de lugar) */}
           {item.fixada && !(item.naoLidas > 0) && <Pin data-fixada="" aria-label="fixada" className="h-3.5 w-3.5 shrink-0 rotate-45 fill-current text-cyan-700 dark:text-cyan-300" />}

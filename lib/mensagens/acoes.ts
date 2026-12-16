@@ -8,9 +8,13 @@
  *   - apagar para todos: só a minha, até PRAZO_APAGAR_TODOS_MS — fica "Mensagem apagada" no lugar.
  * Nada sai do banco de verdade: apagar só MARCA (apagadaEm / apagadaPara). Reverter o código não perde dado.
  */
+import { EMOJIS_AGENTES, ehEmojiAgente } from "./emojisAgentes";
+
 export const REACOES = ["👍", "❤️", "😂", "✅", "❓"] as const;
-export type Reacao = (typeof REACOES)[number];
-export const ehReacao = (v: unknown): v is Reacao => typeof v === "string" && (REACOES as readonly string[]).includes(v);
+/** #981: além dos 5 de sempre, as figurinhas dos agentes (código sem os dois-pontos, ex.: "aura-adorei") */
+export type Reacao = (typeof REACOES)[number] | (string & {});
+const TODAS_REACOES: readonly string[] = [...REACOES, ...EMOJIS_AGENTES.map((e) => e.codigo)];
+export const ehReacao = (v: unknown): v is Reacao => typeof v === "string" && ((REACOES as readonly string[]).includes(v) || ehEmojiAgente(v));
 
 export const PRAZO_EDITAR_MS = 15 * 60_000;
 export const PRAZO_APAGAR_TODOS_MS = 24 * 60 * 60_000;
@@ -20,7 +24,7 @@ export const RESPOSTA_PREVIA_MAX = 120;
 export const MAX_TEXTO_MENSAGEM = 4000;
 
 /** o que vem do banco (Json) → { emoji: [userIds] }, só com emojis da lista e ids sem repetir */
-export type Reacoes = Partial<Record<Reacao, string[]>>;
+export type Reacoes = Partial<Record<string, string[]>>;
 export function lerReacoes(v: unknown): Reacoes {
   const r: Reacoes = {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return r;
@@ -36,7 +40,7 @@ export function lerReacoes(v: unknown): Reacoes {
 export function alternarReacao(atual: Reacoes, emoji: Reacao, eu: string): Reacoes {
   const tinha = atual[emoji]?.includes(eu) ?? false;
   const r: Reacoes = {};
-  for (const k of REACOES) {
+  for (const k of TODAS_REACOES) {
     const ids = (atual[k] ?? []).filter((id) => id !== eu);
     if (k === emoji && !tinha) ids.push(eu);
     if (ids.length) r[k] = ids;
@@ -46,7 +50,7 @@ export function alternarReacao(atual: Reacoes, emoji: Reacao, eu: string): Reaco
 
 /** para a tela: na ordem da lista, só as que têm alguém */
 export function reacoesParaWire(r: Reacoes): { emoji: Reacao; quem: string[] }[] {
-  return REACOES.flatMap((k) => (r[k]?.length ? [{ emoji: k, quem: r[k]! }] : []));
+  return TODAS_REACOES.flatMap((k) => (r[k]?.length ? [{ emoji: k, quem: r[k]! }] : []));
 }
 
 type MsgAcao = { autorTipo: string; autorId: string; createdAt: Date | string; apagadaEm?: Date | string | null };
