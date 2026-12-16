@@ -435,7 +435,7 @@ describe("POST /api/canal/[id]/mensagem · responder (#978 PR 2, item 7)", () =>
     expect(r.status).toBe(201);
     expect(state.criadas[0].respondeA).toBe(ORIG);
     const j = await r.json();
-    expect(j.mensagem.respondeA).toEqual({ id: ORIG, autorNome: "Martinez", texto: "qual é a prova de amanhã?" });
+    expect(j.mensagem.respondeA).toEqual({ id: ORIG, autorId: B, autorNome: "Martinez", texto: "qual é a prova de amanhã?" });
     const pub = state.publicados.find(([, ev]) => ev === "mensagem");
     expect(pub?.[2].respondeA?.id).toBe(ORIG);
   });
@@ -453,6 +453,6 @@ describe("POST /api/canal/[id]/mensagem · responder (#978 PR 2, item 7)", () =>
   it("respondida apagada para todos: o trecho diz 'Mensagem apagada'", async () => {
     state.historico[0].apagadaEm = new Date();
     const j = await (await responder(ORIG)).json();
-    expect(j.mensagem.respondeA).toEqual({ id: ORIG, autorNome: "Martinez", texto: "Mensagem apagada", apagada: true });
+    expect(j.mensagem.respondeA).toEqual({ id: ORIG, autorId: B, autorNome: "Martinez", texto: "Mensagem apagada", apagada: true });
   });
 });

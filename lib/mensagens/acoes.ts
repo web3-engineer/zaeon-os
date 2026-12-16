@@ -73,7 +73,7 @@ export function escondidaNaLista(e: { arquivada?: boolean; naoLidas: number; apa
 }
 
 // ── na tela (Conversa)
-type MsgTela = { id: string; autorAvatar?: string | null; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorNome: string; texto: string; apagada?: boolean } | null };
+type MsgTela = { id: string; autorAvatar?: string | null; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null };
 
 /** a mensagem mudou (editada, apagada para todos, reação): troca pela nova. A foto que veio vazia no aviso fica a de antes;
  * quem respondia a uma mensagem que foi apagada passa a mostrar "Mensagem apagada" no trecho. */

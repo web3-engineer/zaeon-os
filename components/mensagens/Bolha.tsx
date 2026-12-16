@@ -7,8 +7,10 @@
  * e o menu de ações (botão ao passar o mouse; no celular, segurar a mensagem; no computador, também o botão direito).
  * #981: as figurinhas dos agentes no texto, no trecho respondido e nas reações (./Figurinha).
  * #983: a mensagem que é só figurinha aparece solta, grande e sem balão, com a hora num selinho no canto (como no WhatsApp).
+ * #983 PR 2: o menu de ações não fica mais aqui embaixo (empurrava as mensagens) — a Conversa abre ele flutuando por cima;
+ * a citação de uma mensagem minha mostra "Você".
  */
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import { Ban, ChevronDown } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import AgentAvatar from "@/components/agents/AgentAvatar";
@@ -26,7 +28,7 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
 export const SEGURAR_MS = 450;
 
-export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tique, erro, eu = null, menu, onAbrirMenu, onReagir, onIrPara, destacada = false }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onReagir, onIrPara, destacada = false }: {
   m: MensagemWire;
   minha: boolean;
   primeiraDaSequencia: boolean;
@@ -36,8 +38,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
   erro?: boolean;
   /** #978 PR 2: quem sou eu (as minhas reações ficam marcadas) */
   eu?: string | null;
-  /** #978 PR 2: o menu de ações aberto nesta mensagem (aparece embaixo dela) */
-  menu?: ReactNode;
+  /** #983 PR 2: o menu de ações desta mensagem está aberto (a Conversa desenha ele flutuando) */
+  menuAberto?: boolean;
   /** #978 PR 2: sem isto a mensagem não tem ações (enviando, falhou) */
   onAbrirMenu?: () => void;
   onReagir?: (emoji: string) => void;
@@ -58,10 +60,12 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
   const solta = soltas.length > 0;
   // no balão ciano (a minha) o trecho respondido é claro; nos outros casos, o do vidro
   const citacaoClara = minha && !solta;
+  // #983 PR 2 (achado A): a citação de uma mensagem minha mostra "Você", não o meu nome
+  const citado = m.respondeA ? (eu && m.respondeA.autorId === eu ? "Você" : m.respondeA.autorNome) : "";
   const citacao = m.respondeA && (
-    <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${m.respondeA.autorNome || "alguém"}`}
+    <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${citado || "alguém"}`}
       className={`mb-1 block w-full min-w-[120px] rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] leading-snug ${citacaoClara ? "border-white/80 bg-white/15 text-white" : `border-cyan-600 bg-cyan-700/[0.07] dark:border-cyan-300 dark:bg-white/[0.06] ${solta ? `${VIDRO_BOLHA} ${TXT}` : ""}`}`}>
-      {m.respondeA.autorNome && <span className={`block font-semibold ${citacaoClara ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{m.respondeA.autorNome}</span>}
+      {citado && <span className={`block font-semibold ${citacaoClara ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{citado}</span>}
       <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
     </button>
   );
@@ -117,8 +121,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
           </div>
           )}
           {onAbrirMenu && (
-            <button type="button" data-acoes-mensagem="" onClick={onAbrirMenu} aria-label="Ações da mensagem" title="Responder, reagir…" aria-haspopup="menu" aria-expanded={!!menu}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 group-hover/msg:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:hidden ${menu ? "opacity-100" : ""} ${TXT_2}`}>
+            <button type="button" data-acoes-mensagem="" onClick={onAbrirMenu} aria-label="Ações da mensagem" title="Responder, reagir…" aria-haspopup="menu" aria-expanded={menuAberto}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 group-hover/msg:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:hidden ${menuAberto ? "opacity-100" : ""} ${TXT_2}`}>
               <ChevronDown className="h-4 w-4" aria-hidden />
             </button>
           )}
@@ -138,7 +142,6 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
             })}
           </div>
         )}
-        {menu}
       </div>
     </div>
   );

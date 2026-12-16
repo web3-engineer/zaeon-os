@@ -121,8 +121,8 @@ export async function comRespostas(rows: readonly MsgRow[], wires: MensagemWire[
     const ag = alvo.autorTipo === "agente" ? agentes.find((a) => a.agentKey === alvo.autorId) : null;
     const nome = ag?.nome ?? gente.get(alvo.autorId)?.nome ?? maisGente.get(alvo.autorId)?.nome ?? (alvo.autorTipo === "agente" ? alvo.autorId : "Alguém");
     return { ...w, respondeA: alvo.apagadaEm
-      ? { id: alvo.id, autorNome: nome, texto: TEXTO_APAGADA, apagada: true }
-      : { id: alvo.id, autorNome: nome, texto: previaDaResposta(alvo.texto) } };
+      ? { id: alvo.id, autorId: alvo.autorId, autorNome: nome, texto: TEXTO_APAGADA, apagada: true }
+      : { id: alvo.id, autorId: alvo.autorId, autorNome: nome, texto: previaDaResposta(alvo.texto) } };
   });
 }
 
