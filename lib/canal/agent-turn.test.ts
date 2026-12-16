@@ -43,10 +43,11 @@ describe("agent-turn · helpers puros", () => {
       { role: "user", text: "Alguém: sem nome" },
     ]);
   });
-  it("#981 · o agente lê a figurinha como texto ([Aura: adorei]), não o código", () => {
+  it("#981/#983 · o agente lê a figurinha explícita ([figurinha da Aura: adorei]), não o código", () => {
     const h = montarHistorico([msg({ autorId: A, texto: "passei :aura-adorei:" })], "aura", new Map([[A, "Ana"]]));
-    expect(h).toEqual([{ role: "user", text: "Ana: passei [Aura: adorei]" }]);
-    expect(montarObjetivo([msg({ texto: ":caio-pensando:" })], "aura", null, new Map())).toBe("[Caio: pensando]");
+    expect(h).toEqual([{ role: "user", text: "Ana: passei [figurinha da Aura: adorei]" }]);
+    expect(montarObjetivo([msg({ texto: ":caio-pensando:" })], "aura", null, new Map())).toBe("[figurinha do Caio: pensando]");
+    expect(montarObjetivo([msg({ texto: ":zaeon-brava: @Aura qual figurinha eu te mandei?" })], "aura", null, new Map([["aura", "aura"]]))).toContain("[figurinha da Zaeon: brava]");
   });
   it("#423 · montarHistorico: o aviso 'fulano entrou' vai como aviso do canal, não como fala da pessoa", () => {
     const h = montarHistorico([msg({ autorTipo: "sistema", autorId: A, texto: "Ana entrou no escritório" })], "aura", new Map([[A, "Ana"]]));

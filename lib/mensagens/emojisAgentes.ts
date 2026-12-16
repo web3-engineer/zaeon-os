@@ -6,14 +6,22 @@
  * - No texto, a figurinha é um código curto entre dois-pontos: `:aura-adorei:`. Só os códigos desta lista viram imagem;
  *   qualquer outro texto entre dois-pontos continua texto.
  * - Na reação, o código vai sem os dois-pontos (`aura-adorei`), junto com os 5 emojis de sempre (lib/mensagens/acoes).
- * - Onde só cabe texto (prévia da lista, notificação, copiar, o que o agente lê), o código vira "[Aura: adorei]".
+ * - Onde só cabe texto (prévia da lista, notificação, copiar), o código vira "[Aura: adorei]".
+ *
+ * #983: os agentes saíram dos emojis e viraram FIGURINHAS (como no WhatsApp e no Telegram).
+ * - A janelinha do 🙂 tem a aba Figurinhas: tocou, enviou. A mensagem é só o código (`:aura-adorei:`) e aparece solta,
+ *   grande e sem balão (`figurinhasSoltas`), com a versão maior da arte (`srcGrande`, 192×192, rosto e ombros).
+ * - Não dá mais para pôr o código no meio do texto nem reagir com a cara de um agente; o que já foi mandado assim continua
+ *   aparecendo (a figurinha pequena no texto e no chip da reação).
+ * - Para a IA o texto é explícito (`textoParaIA`): "[figurinha da Aura: adorei]" — com só "[Aura: adorei]" a Aura não
+ *   sabia que tinha recebido uma figurinha (achado J da #981).
  */
 export const AGENTES_EMOJI = [
-  { id: "aura", nome: "Aura" },
-  { id: "nina", nome: "Nina" },
-  { id: "caio", nome: "Caio" },
-  { id: "teo", nome: "Téo" },
-  { id: "zaeon", nome: "Zaeon" },
+  { id: "aura", nome: "Aura", de: "da" },
+  { id: "nina", nome: "Nina", de: "da" },
+  { id: "caio", nome: "Caio", de: "do" },
+  { id: "teo", nome: "Téo", de: "do" },
+  { id: "zaeon", nome: "Zaeon", de: "da" },
 ] as const;
 
 const CARAS = [
@@ -23,15 +31,25 @@ const CARAS = [
   { id: "mandou-bem", nome: "mandou bem" },
 ] as const;
 
-export type EmojiAgente = { codigo: string; agente: string; nomeAgente: string; cara: string; rotulo: string; src: string };
+export type EmojiAgente = {
+  codigo: string; agente: string; nomeAgente: string; cara: string; rotulo: string;
+  /** 96×96, só o rosto: no meio do texto e no chip da reação (mensagens antigas) */
+  src: string;
+  /** #983: 192×192, rosto e ombros: a figurinha solta */
+  srcGrande: string;
+  /** #983: o que a IA lê — "figurinha da Aura: adorei" */
+  paraIA: string;
+};
 
-const fazer = (agente: { id: string; nome: string }, cara: { id: string; nome: string }): EmojiAgente => ({
+const fazer = (agente: { id: string; nome: string; de: string }, cara: { id: string; nome: string }): EmojiAgente => ({
   codigo: `${agente.id}-${cara.id}`,
   agente: agente.id,
   nomeAgente: agente.nome,
   cara: cara.nome,
   rotulo: `${agente.nome}: ${cara.nome}`,
   src: `/emojis/agentes/${agente.id}-${cara.id}.webp`,
+  srcGrande: `/emojis/agentes/grande/${agente.id}-${cara.id}.webp`,
+  paraIA: `figurinha ${agente.de} ${agente.nome}: ${cara.nome}`,
 });
 
 /** na ordem da janelinha: por agente, e a Zaeon brava no fim da Zaeon */
@@ -83,4 +101,15 @@ export function soFigurinhas(texto: string): boolean {
 /** onde só cabe texto: `:aura-adorei:` → "[Aura: adorei]" */
 export function textoLegivel(texto: string): string {
   return partesDoTexto(texto).map((p) => (p.tipo === "texto" ? p.texto : `[${p.emoji.rotulo}]`)).join("");
+}
+
+/** #983: a mensagem é só figurinha (1 a 3 — as de antes podiam ter até 3)? A tela mostra solta, grande e sem balão. */
+export function figurinhasSoltas(texto: string): EmojiAgente[] {
+  if (!soFigurinhas(texto)) return [];
+  return partesDoTexto(texto).flatMap((p) => (p.tipo === "figurinha" ? [p.emoji] : []));
+}
+
+/** #983: o que a IA lê — `:aura-adorei:` → "[figurinha da Aura: adorei]" */
+export function textoParaIA(texto: string): string {
+  return partesDoTexto(texto).map((p) => (p.tipo === "texto" ? p.texto : `[${p.emoji.paraIA}]`)).join("");
 }

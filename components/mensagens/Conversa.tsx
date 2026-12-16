@@ -10,7 +10,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PusherClient from "pusher-js";
-import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, ChevronLeft, Copy, MoreVertical, Plus, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, ChevronLeft, Copy, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
@@ -27,7 +27,7 @@ import { primeiraNova, textoNovas, tique } from "@/lib/mensagens/leitura";
 import { apresentacaoDoAgente, sugestoesDoAgente, TEXTO_DIZER_OI, textoPessoaSemConversa } from "@/lib/mensagens/conversaVazia";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
 import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, EV_MENSAGEM_MUDOU, type MensagemWire } from "@/lib/canal/wire";
-import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, textoLegivel } from "@/lib/mensagens/emojisAgentes";
+import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
 import { Figurinha } from "./Figurinha";
 import { REACOES, ehReacao, podeApagarParaTodos, podeEditar, previaDaResposta, reagirNaTela, trocarMensagem } from "@/lib/mensagens/acoes";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
@@ -141,10 +141,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // #978 PR 2 (itens 7–9): o menu de uma mensagem (id), a pergunta "apagar?", responder e editar
   const [menuMsg, setMenuMsg] = useState<string | null>(null);
   const [confirmaApagar, setConfirmaApagar] = useState(false);
-  // #981: o "+" do menu mostra as figurinhas dos agentes para reagir
-  const [maisReacoes, setMaisReacoes] = useState(false);
-  // #981: a janelinha do 🙂 tem duas abas — os emojis de sempre e as figurinhas dos agentes
-  const [abaEmojis, setAbaEmojis] = useState<"emojis" | "agentes">("emojis");
+  // #981/#983: a janelinha do 🙂 tem duas abas — os emojis de sempre e as figurinhas dos agentes (tocou, enviou)
+  const [abaEmojis, setAbaEmojis] = useState<"emojis" | "figurinhas">("emojis");
   const menuMsgRef = useRef<HTMLDivElement>(null);
   const [respondendo, setRespondendo] = useState<MensagemWire | null>(null);
   const [editando, setEditando] = useState<{ m: MensagemWire; antes: string } | null>(null);
@@ -282,8 +280,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [id, msgs.length, carregando, onLida, noFim]);
 
   // ── #978 PR 2 (itens 7–9): ações na mensagem
-  const fecharMenuMsg = useCallback(() => { setMenuMsg(null); setConfirmaApagar(false); setMaisReacoes(false); }, []);
-  useEffect(() => { setMaisReacoes(false); }, [menuMsg]);
+  const fecharMenuMsg = useCallback(() => { setMenuMsg(null); setConfirmaApagar(false); }, []);
   useEffect(() => {
     if (!menuMsg) return;
     const fora = (e: MouseEvent | TouchEvent) => { if (!menuMsgRef.current?.contains(e.target as Node)) fecharMenuMsg(); };
@@ -392,25 +389,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                       className={`flex h-9 w-9 items-center justify-center rounded-full text-[19px] transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${ja ? MARCADA : ""}`}>{e}</button>
                   );
                 })}
-                {/* #981: as figurinhas dos agentes */}
-                <button type="button" onClick={() => setMaisReacoes((v) => !v)} aria-label={maisReacoes ? "Esconder as figurinhas dos agentes" : "Reagir com uma figurinha dos agentes"} aria-expanded={maisReacoes}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${maisReacoes ? MARCADA : ""} ${TXT_2}`}><Plus className={`h-[18px] w-[18px] transition-transform ${maisReacoes ? "rotate-45" : ""}`} aria-hidden /></button>
-              </div>
-            )}
-            {!m.apagada && maisReacoes && (
-              <div role="group" aria-label="Figurinhas dos agentes" data-figurinhas-reacao="" className="mb-1 grid grid-cols-5 justify-items-center gap-0.5 border-b border-slate-900/[0.06] px-0.5 pb-1.5 dark:border-white/10">
-                {EMOJIS_AGENTES.map((e) => {
-                  const ja = jaReagi(m, e.codigo);
-                  return (
-                    <button key={e.codigo} type="button" onClick={() => void reagir(m, e.codigo)} aria-label={ja ? `Tirar a reação ${e.rotulo}` : `Reagir com ${e.rotulo}`} aria-pressed={ja} title={e.rotulo}
-                      className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${ja ? MARCADA : ""}`}><Figurinha emoji={e} tam={32} /></button>
-                  );
-                })}
               </div>
             )}
             {!m.apagada && <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => responder(m)}><Reply className="h-4 w-4" aria-hidden /> Responder</button>}
             {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
-            {minha && !!euId && podeEditar(meuWire, euId, agora) && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => comecarEdicao(m)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>}
+            {/* #983: figurinha não se edita */}
+            {minha && !!euId && podeEditar(meuWire, euId, agora) && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => comecarEdicao(m)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>}
             <button type="button" role="menuitem" autoFocus={!!m.apagada} className={ITEM_MENU_PERIGO} onClick={() => setConfirmaApagar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Apagar</button>
           </>
         )}
@@ -421,18 +405,20 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // ── enviar
   const subindo = anexos.some((a) => a.estado === "na_fila" || a.estado === "enviando");
   // `direto`: o texto de uma sugestão ou do "Dizer oi" (#968) — vai sem mexer no que está escrito no campo
-  const enviar = useCallback(async (direto?: string) => {
+  // `figurinha` (#983): o `direto` é uma figurinha — também não mexe no campo, mas pode ser a resposta a uma mensagem
+  const enviar = useCallback(async (direto?: string, figurinha = false) => {
     if (!direto && editando) { void salvarEdicao(); return; }
     const guardados = direto ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
     const t = (direto ?? mensagemComAnexos(texto.trim(), guardados)).trim();
     if (!t || (!direto && subindo) || !euId) return;
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
     // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
-    const resp = direto ? null : respondendo;
+    const resp = direto && !figurinha ? null : respondendo;
     const respondeA = resp ? { id: resp.id, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
     const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}) };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
     if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); }
+    if (figurinha) setRespondendo(null);
     if (item.tipo === "agente") setAgenteDigitando(true);
     try {
       const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(resp ? { texto: t, respondeA: resp.id } : { texto: t }) });
@@ -458,6 +444,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     }
   };
 
+  // #983: tocou na figurinha, enviou (a janelinha fecha; o que estava escrito no campo continua lá)
+  const mandarFigurinha = (e: EmojiAgente) => { setEmojisAbertos(false); void enviar(codigoNoTexto(e), true); };
   // #978 (item 6): o emoji entra onde o cursor está; a janelinha fecha clicando fora ou com Esc
   const porEmoji = (e: string) => {
     const el = campoRef.current;
@@ -698,9 +686,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             className={`flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]`}><Smile className="h-[18px] w-[18px]" aria-hidden /></button>
           {emojisAbertos && (
             <div role="dialog" aria-label="Emojis" data-emojis="" className={`absolute bottom-full left-3 z-30 mb-2 w-[308px] max-w-[calc(100vw-24px)] rounded-2xl p-2 ${VIDRO_POPOVER_SOLIDO}`}>
-              {/* #981: duas abas — os emojis de sempre e as figurinhas dos agentes */}
+              {/* #981/#983: duas abas — os emojis de sempre e as figurinhas dos agentes (tocou, enviou) */}
               <div role="tablist" aria-label="Tipo de emoji" className="mb-1.5 grid grid-cols-2 gap-1 rounded-xl bg-slate-900/[0.05] p-1 dark:bg-white/[0.06]">
-                {([["emojis", "Emojis"], ["agentes", "Agentes"]] as const).map(([k, rot]) => (
+                {([["emojis", "Emojis"], ["figurinhas", "Figurinhas"]] as const).map(([k, rot]) => (
                   <button key={k} type="button" role="tab" aria-selected={abaEmojis === k} onClick={() => setAbaEmojis(k)}
                     className={`h-9 rounded-lg text-[13px] font-semibold transition-colors ${abaEmojis === k ? "bg-white text-cyan-800 shadow-sm dark:bg-cyan-400/20 dark:text-cyan-100" : `${TXT_2} hover:bg-black/5 dark:hover:bg-white/10`}`}>{rot}</button>
                 ))}
@@ -713,16 +701,21 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                   ))}
                 </div>
               ) : (
-                <div role="tabpanel" aria-label="Figurinhas dos agentes" data-figurinhas="" className="max-h-[min(300px,45vh)] space-y-1 overflow-y-auto pr-0.5">
-                  {AGENTES_EMOJI.map((a) => (
-                    <div key={a.id} role="group" aria-label={a.nome} className="flex items-center gap-1">
-                      <span className={`w-[52px] shrink-0 truncate text-[11px] font-semibold ${TXT_2}`}>{a.nome}</span>
-                      {EMOJIS_AGENTES.filter((e) => e.agente === a.id).map((e) => (
-                        <button key={e.codigo} type="button" onClick={() => porEmoji(codigoNoTexto(e))} aria-label={`Pôr ${e.rotulo}`} title={e.rotulo}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-black/5 dark:hover:bg-white/10"><Figurinha emoji={e} tam={36} /></button>
-                      ))}
+                <div role="tabpanel" aria-label="Figurinhas dos agentes" data-figurinhas="" className="max-h-[min(340px,50vh)] space-y-2 overflow-y-auto overflow-x-hidden pr-0.5">
+                  {editando ? (
+                    <p className={`px-2 py-6 text-center text-[13px] ${TXT_2}`}>Termine de editar a mensagem para mandar uma figurinha.</p>
+                  ) : AGENTES_EMOJI.map((a) => (
+                    <div key={a.id} role="group" aria-label={a.nome}>
+                      <p className={`px-1 pb-0.5 text-[11px] font-semibold ${TXT_2}`}>{a.nome}</p>
+                      <div className="grid grid-cols-4 justify-items-center gap-1">
+                        {EMOJIS_AGENTES.filter((e) => e.agente === a.id).map((e) => (
+                          <button key={e.codigo} type="button" onClick={() => mandarFigurinha(e)} aria-label={`Mandar a figurinha ${e.rotulo}`} title={e.rotulo}
+                            className="flex h-[68px] w-[68px] items-center justify-center rounded-xl transition-colors hover:bg-black/5 dark:hover:bg-white/10"><Figurinha emoji={e} tam={60} grande /></button>
+                        ))}
+                      </div>
                     </div>
                   ))}
+                  {!editando && <p className={`pb-0.5 pt-1 text-center text-[11px] ${TXT_MUDO}`}>Toque para enviar</p>}
                 </div>
               )}
             </div>

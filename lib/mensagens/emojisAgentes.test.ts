@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { EMOJIS_AGENTES, codigoNoTexto, ehEmojiAgente, emojiAgente, partesDoTexto, soFigurinhas, temFigurinha, textoLegivel } from "./emojisAgentes";
+import { EMOJIS_AGENTES, codigoNoTexto, ehEmojiAgente, emojiAgente, figurinhasSoltas, partesDoTexto, soFigurinhas, temFigurinha, textoLegivel, textoParaIA } from "./emojisAgentes";
 import { alternarReacao, ehReacao, lerReacoes, reacoesParaWire } from "./acoes";
 
 describe("#981 — figurinhas dos agentes", () => {
@@ -64,5 +64,35 @@ describe("#981 — figurinhas dos agentes", () => {
     expect(lerReacoes({ "caio-adorei": ["u1"], "pizza": ["u2"], "👍": ["u3"] })).toEqual({ "caio-adorei": ["u1"], "👍": ["u3"] });
     // a ordem: os 5 de sempre primeiro, depois as figurinhas
     expect(reacoesParaWire({ "nina-pensando": ["a"], "❓": ["b"] }).map((x) => x.emoji)).toEqual(["❓", "nina-pensando"]);
+  });
+});
+
+describe("#983 — figurinhas soltas e a IA", () => {
+  it("as 21 figurinhas grandes existem, 192×192, com fundo transparente e menos de 16 KB", () => {
+    for (const e of EMOJIS_AGENTES) {
+      expect(e.srcGrande).toBe(`/emojis/agentes/grande/${e.codigo}.webp`);
+      const b = fs.readFileSync(path.join(process.cwd(), "public", e.srcGrande));
+      expect(b.subarray(12, 16).toString()).toBe("VP8X");
+      expect(b[20] & 0x10).toBe(0x10);
+      expect(1 + b.readUIntLE(24, 3)).toBe(192);
+      expect(1 + b.readUIntLE(27, 3)).toBe(192);
+      expect(b.length).toBeLessThan(16 * 1024);
+    }
+  });
+
+  it("figurinhasSoltas: só quando a mensagem é só figurinha (1 a 3)", () => {
+    expect(figurinhasSoltas(":aura-adorei:").map((e) => e.codigo)).toEqual(["aura-adorei"]);
+    expect(figurinhasSoltas(" :zaeon-brava: :teo-pensando: ").map((e) => e.codigo)).toEqual(["zaeon-brava", "teo-pensando"]);
+    expect(figurinhasSoltas("passei :aura-adorei:")).toEqual([]);
+    expect(figurinhasSoltas(":pizza:")).toEqual([]);
+    expect(figurinhasSoltas(":aura-adorei: :aura-adorei: :aura-adorei: :aura-adorei:")).toEqual([]);
+  });
+
+  it("textoParaIA: a IA lê que é uma figurinha, com o artigo certo", () => {
+    expect(textoParaIA(":aura-adorei:")).toBe("[figurinha da Aura: adorei]");
+    expect(textoParaIA("oi :caio-mandou-bem: e :teo-nao-entendi:")).toBe("oi [figurinha do Caio: mandou bem] e [figurinha do Téo: não entendi]");
+    expect(textoParaIA("10:30: :pizza:")).toBe("10:30: :pizza:");
+    // a prévia e o copiar continuam curtos
+    expect(textoLegivel(":aura-adorei:")).toBe("[Aura: adorei]");
   });
 });

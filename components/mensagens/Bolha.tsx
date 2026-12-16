@@ -6,6 +6,7 @@
  * #978 PR 2: o trecho da mensagem respondida no alto, "editada" ao lado da hora, "Mensagem apagada", as reações embaixo
  * e o menu de ações (botão ao passar o mouse; no celular, segurar a mensagem; no computador, também o botão direito).
  * #981: as figurinhas dos agentes no texto, no trecho respondido e nas reações (./Figurinha).
+ * #983: a mensagem que é só figurinha aparece solta, grande e sem balão, com a hora num selinho no canto (como no WhatsApp).
  */
 import { useRef, type ReactNode } from "react";
 import { Ban, ChevronDown } from "lucide-react";
@@ -18,7 +19,8 @@ import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
 import { estaEnviando } from "@/lib/canal/conexao";
 import { BOLHA_EU, TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA } from "@/lib/canal/vidro";
 import AvatarPessoa from "./AvatarPessoa";
-import { ReacaoVisual, TextoComFigurinhas, TextoInline, nomeDaReacao } from "./Figurinha";
+import { FigurinhaSolta, ReacaoVisual, TextoComFigurinhas, TextoInline, nomeDaReacao } from "./Figurinha";
+import { figurinhasSoltas } from "@/lib/mensagens/emojisAgentes";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
@@ -51,6 +53,31 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
     onTouchStart: () => { soltar(); segurando.current = setTimeout(() => { segurando.current = null; onAbrirMenu(); }, SEGURAR_MS); },
     onTouchEnd: soltar, onTouchMove: soltar, onTouchCancel: soltar,
   } : {};
+  // #983: só figurinha (de uma pessoa, não apagada) → solta, sem balão
+  const soltas = !m.apagada && m.autorTipo !== "agente" ? figurinhasSoltas(m.texto) : [];
+  const solta = soltas.length > 0;
+  // no balão ciano (a minha) o trecho respondido é claro; nos outros casos, o do vidro
+  const citacaoClara = minha && !solta;
+  const citacao = m.respondeA && (
+    <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${m.respondeA.autorNome || "alguém"}`}
+      className={`mb-1 block w-full min-w-[120px] rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] leading-snug ${citacaoClara ? "border-white/80 bg-white/15 text-white" : `border-cyan-600 bg-cyan-700/[0.07] dark:border-cyan-300 dark:bg-white/[0.06] ${solta ? `${VIDRO_BOLHA} ${TXT}` : ""}`}`}>
+      {m.respondeA.autorNome && <span className={`block font-semibold ${citacaoClara ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{m.respondeA.autorNome}</span>}
+      <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
+    </button>
+  );
+  const marcas = (
+    <>
+      {m.editada && !m.apagada && <span data-editada="">editada</span>}
+      <span>{hora(m.createdAt)}</span>
+      {minha && (erro
+        ? <span className={`font-bold ${solta ? "text-rose-600 dark:text-rose-300" : "text-rose-200"}`} aria-label="não enviada">!</span>
+        : enviando
+          ? <span aria-label="enviando">🕓</span>
+          : tique === "lida"
+            ? <span className={`font-bold ${solta ? "text-cyan-700 dark:text-cyan-300" : "text-white"}`} aria-label="lida">✓✓</span>
+            : tique === "enviada" ? <span aria-label="enviada">✓</span> : null)}
+    </>
+  );
   return (
     <div data-msg-id={m.id} className={`flex items-end gap-2 ${minha ? "justify-end" : "justify-start"} ${primeiraDaSequencia ? "mt-3" : "mt-1"}`}>
       {!minha && (
@@ -63,15 +90,20 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
       {/* #972: até 78% da conversa, mas no máximo 640px — em tela grande a linha passava de 150 letras */}
       <div data-balao="" className={`flex max-w-[min(78%,640px)] flex-col ${minha ? "items-end" : "items-start"}`}>
         <div className={`group/msg flex max-w-full items-center gap-1 ${minha ? "flex-row-reverse" : ""}`}>
+          {solta ? (
+            <div {...acoes} data-solta="" className={`relative min-w-0 rounded-2xl transition-shadow ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "[-webkit-touch-callout:none]" : ""}`}>
+              {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
+              {citacao}
+              <FigurinhaSolta emojis={soltas} />
+              {/* a hora num selinho por cima do canto, legível nos dois temas */}
+              <div className="absolute bottom-1 right-1 flex items-center gap-1 rounded-full bg-white/90 px-1.5 py-px text-[11px] text-slate-600 shadow-sm ring-1 ring-slate-900/10 dark:bg-slate-900/80 dark:text-slate-200 dark:ring-white/10">
+                {marcas}
+              </div>
+            </div>
+          ) : (
           <div {...acoes} className={`min-w-0 rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none]" : ""}`}>
             {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
-            {m.respondeA && (
-              <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${m.respondeA.autorNome || "alguém"}`}
-                className={`mb-1 block w-full min-w-[120px] rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] leading-snug ${minha ? "border-white/80 bg-white/15 text-white" : "border-cyan-600 bg-cyan-700/[0.07] dark:border-cyan-300 dark:bg-white/[0.06]"}`}>
-                {m.respondeA.autorNome && <span className={`block font-semibold ${minha ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{m.respondeA.autorNome}</span>}
-                <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
-              </button>
-            )}
+            {citacao}
             {m.apagada ? (
               <div data-apagada="" className={`flex items-center gap-1.5 text-[14px] italic ${minha ? "text-cyan-50/90" : TXT_2}`}><Ban className="h-3.5 w-3.5" aria-hidden />{TEXTO_APAGADA}</div>
             ) : (
@@ -80,17 +112,10 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
               </div>
             )}
             <div className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${minha ? "text-cyan-50/80" : TXT_MUDO}`}>
-              {m.editada && !m.apagada && <span data-editada="">editada</span>}
-              <span>{hora(m.createdAt)}</span>
-              {minha && (erro
-                ? <span className="font-bold text-rose-200" aria-label="não enviada">!</span>
-                : enviando
-                  ? <span aria-label="enviando">🕓</span>
-                  : tique === "lida"
-                    ? <span className="font-bold text-white" aria-label="lida">✓✓</span>
-                    : tique === "enviada" ? <span aria-label="enviada">✓</span> : null)}
+              {marcas}
             </div>
           </div>
+          )}
           {onAbrirMenu && (
             <button type="button" data-acoes-mensagem="" onClick={onAbrirMenu} aria-label="Ações da mensagem" title="Responder, reagir…" aria-haspopup="menu" aria-expanded={!!menu}
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 group-hover/msg:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:hidden ${menu ? "opacity-100" : ""} ${TXT_2}`}>
