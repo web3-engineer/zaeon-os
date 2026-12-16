@@ -1364,6 +1364,12 @@ model CanalMensagem {
   texto     String
   mencoes   String[] @default([])            // agentKeys mencionados (@)
   createdAt DateTime @default(now())
+  // #978 PR 2 — ações na mensagem. Todos opcionais: sem db push, e reverter o código não perde nada.
+  respondeA   String?   @db.ObjectId        // resposta a esta mensagem (da mesma conversa)
+  reacoes     Json?                         // { "👍": [userId, …], … } — uma reação por pessoa (lib/mensagens/acoes)
+  editadaEm   DateTime?                     // a autora editou (a tela mostra "editada")
+  apagadaEm   DateTime?                     // apagada para todos: a tela mostra "Mensagem apagada"; o texto fica no banco
+  apagadaPara String[]  @default([])        // apagada só para estas pessoas (some só da tela delas)
 
   @@index([canalId, createdAt])
   @@map("canal_mensagens")
@@ -1378,6 +1384,8 @@ model CanalLeitura {
   lidoAte   DateTime
   silenciada Boolean? // #963: a pessoa silenciou esta conversa (fora do selo de não lidas). Opcional: sem db push
   fixada    Boolean? // #968: a pessoa fixou esta conversa no topo da lista (no máximo 5). Opcional: sem db push
+  arquivada Boolean? // #978 PR 2: a pessoa arquivou (sai da lista; volta se chegar mensagem nova). Opcional: sem db push
+  apagadaAte DateTime? // #978 PR 2: "apagar conversa" só para ela — não vê nada até aqui. Opcional: sem db push
   updatedAt DateTime @updatedAt
 
   @@unique([canalId, userId])

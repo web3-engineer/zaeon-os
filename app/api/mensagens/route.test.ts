@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const A = "a".repeat(24), B = "b".repeat(24);
-const state: { user: any; canais: any[]; msgs: any[]; leituras: any[]; criados: any[]; apagados: string[]; findFirsts: number } = { user: null, canais: [], msgs: [], leituras: [], criados: [], apagados: [], findFirsts: 0 };
+const state: { user: any; canais: any[]; msgs: any[]; leituras: any[]; criados: any[]; apagados: string[]; findFirsts: number; groupBys: number } = { user: null, canais: [], msgs: [], leituras: [], criados: [], apagados: [], findFirsts: 0, groupBys: 0 };
 
 vi.mock("@/lib/canal/server", () => ({
   sessaoUsuario: async () => state.user,
@@ -27,6 +27,8 @@ vi.mock("@/lib/canal/server", () => ({
     canalMensagem: {
       findFirst: async ({ where }: any) => (state.findFirsts++, state.msgs).filter((m) => m.canalId === where.canalId).sort((x, y) => y.createdAt - x.createdAt)[0] ?? null,
       count: async ({ where }: any) => state.msgs.filter((m) => m.canalId === where.canalId && m.autorId !== where.autorId.not && m.autorTipo !== "sistema" && (!where.createdAt || m.createdAt > where.createdAt.gt)).length,
+      // #978 PR 2: as não lidas de todas as conversas numa consulta só (OR de um filtro por conversa)
+      groupBy: async ({ where }: any) => (state.groupBys++, where.OR).map((w: any) => ({ canalId: w.canalId, _count: { _all: state.msgs.filter((m) => m.canalId === w.canalId && m.autorId !== w.autorId.not && m.autorTipo !== "sistema" && (!w.createdAt || m.createdAt > w.createdAt.gt)).length } })).filter((r: any) => r._count._all > 0),
     },
   },
 }));
@@ -41,7 +43,7 @@ const t = (iso: string) => new Date(iso);
 
 beforeEach(() => {
   vi.stubEnv("MENSAGENS", "1");
-  state.user = user(A); state.criados = []; state.apagados = []; state.findFirsts = 0;
+  state.user = user(A); state.criados = []; state.apagados = []; state.findFirsts = 0; state.groupBys = 0;
   // um cursor em OUTRA conversa = a pessoa já usou as Mensagens (não é a primeira vez)
   state.leituras = [{ canalId: "outro", userId: A, lidoAte: t("2026-01-01T00:00:00Z") }];
   state.canais = [
@@ -84,15 +86,28 @@ describe("GET /api/mensagens", () => {
     expect((await (await get()).json()).conversas[0].naoLidas).toBe(1);
   });
   it("?resumo=2 → só o total de não lidas, sem buscar a última mensagem de cada conversa", async () => {
-    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 2 });
+    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 2, eu: A });
     expect(state.findFirsts).toBe(0);
+  });
+  it("#978 PR 2 (item 14): as não lidas de todas as conversas saem numa consulta só, e a resposta diz o tempo de cada parte", async () => {
+    state.canais.push({ id: "p2", ownerId: B, titulo: "dm2", acesso: "privado", membros: [], agentes: [], dmCom: A, dmAgente: null, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-28T09:00:00Z") });
+    state.msgs.push({ canalId: "p2", autorTipo: "humano", autorId: B, texto: "e aí", createdAt: t("2026-11-28T09:00:00Z") });
+    const r = await get("?resumo=2");
+    expect(await r.json()).toEqual({ naoLidas: 3, eu: A });
+    expect(state.groupBys).toBe(1);
+    expect(r.headers.get("Server-Timing")).toMatch(/sessao;dur=\d+, canais;dur=\d+, leituras;dur=\d+, contagem;dur=\d+/);
+    state.groupBys = 0;
+    const l = await get();
+    expect((await l.json()).conversas.map((c: any) => [c.id, c.naoLidas])).toEqual([["p1", 2], ["p2", 1]]);
+    expect(state.groupBys).toBe(1);
+    expect(l.headers.get("Server-Timing")).toMatch(/ultimas;dur=\d+, nomes;dur=\d+$/);
   });
   it("primeira vez nas Mensagens (nenhum cursor): o histórico antigo NÃO vira não lido — os cursores nascem agora", async () => {
     state.leituras = [];
     const j = await (await get()).json();
     expect(j.conversas[0].naoLidas).toBe(0);
     expect(state.leituras.map((l) => [l.canalId, l.userId])).toEqual([["p1", A]]);
-    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 0 });
+    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 0, eu: A });
   });
   it("conversa de agente duplicada (corrida entre abas): a escondida não conta no selo", async () => {
     state.canais.push(
@@ -100,7 +115,7 @@ describe("GET /api/mensagens", () => {
       { id: "ag2", ownerId: A, titulo: "Aura", acesso: "privado", membros: [], agentes: ["aura"], dmCom: null, dmAgente: "aura", createdAt: t("2026-11-02T00:00:00Z"), updatedAt: t("2026-11-02T00:00:00Z") },
     );
     state.msgs.push({ canalId: "ag2", autorTipo: "agente", autorId: "aura", texto: "oi", createdAt: t("2026-11-28T12:00:00Z") });
-    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 2 });
+    expect(await (await get("?resumo=2")).json()).toEqual({ naoLidas: 2, eu: A });
   });
 });
 

@@ -42,6 +42,7 @@ vi.mock("@/lib/canal/server", () => ({
     canalMensagem: {
       findFirst: async () => null,
       count: async ({ where }: any) => st.msgs.filter((m: any) => m.canalId === where.canalId).length,
+      groupBy: async ({ where }: any) => where.OR.map((w: any) => ({ canalId: w.canalId, _count: { _all: st.msgs.filter((m: any) => m.canalId === w.canalId).length } })),
     },
     estudo: {
       findMany: async ({ where }: any) => where.ownerId ? st.estudos.filter((e: any) => e.ownerId === where.ownerId) : st.estudos.filter((e: any) => where.id.in.includes(e.id)),

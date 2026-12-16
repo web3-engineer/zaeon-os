@@ -62,3 +62,19 @@ describe("pusher-auth · #468 online sem a foto", () => {
     expect(JSON.stringify(data).length).toBeLessThan(500);
   });
 });
+
+describe("pusher-auth · #978 PR 2 canal de cada pessoa (chegou mensagem)", () => {
+  it("a pessoa assina o PRÓPRIO canal", async () => {
+    const r = await auth(`private-mensagens-${B}`);
+    expect(r.status).toBe(200);
+    expect(state.chamadas).toEqual([{ socketId: "123.456", channel: `private-mensagens-${B}`, data: undefined }]);
+  });
+  it("ninguém assina o canal de outra pessoa", async () => {
+    expect((await auth(`private-mensagens-${A}`)).status).toBe(403);
+    expect(state.chamadas).toEqual([]);
+  });
+  it("sem sessão → 401", async () => {
+    state.user = null;
+    expect((await auth(`private-mensagens-${B}`)).status).toBe(401);
+  });
+});

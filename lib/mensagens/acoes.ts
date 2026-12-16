@@ -1,0 +1,90 @@
+/**
+ * lib/mensagens/acoes.ts — #978 PR 2: responder, reagir, editar e apagar mensagens; apagar e arquivar conversas. PURO.
+ *
+ * Regras (como no WhatsApp):
+ *   - reação: uma por pessoa em cada mensagem; a mesma de novo tira; outra troca;
+ *   - editar: só a minha mensagem de texto, até PRAZO_EDITAR_MS depois de enviar;
+ *   - apagar para mim: qualquer mensagem (some só da minha tela);
+ *   - apagar para todos: só a minha, até PRAZO_APAGAR_TODOS_MS — fica "Mensagem apagada" no lugar.
+ * Nada sai do banco de verdade: apagar só MARCA (apagadaEm / apagadaPara). Reverter o código não perde dado.
+ */
+export const REACOES = ["👍", "❤️", "😂", "✅", "❓"] as const;
+export type Reacao = (typeof REACOES)[number];
+export const ehReacao = (v: unknown): v is Reacao => typeof v === "string" && (REACOES as readonly string[]).includes(v);
+
+export const PRAZO_EDITAR_MS = 15 * 60_000;
+export const PRAZO_APAGAR_TODOS_MS = 24 * 60 * 60_000;
+export const TEXTO_APAGADA = "Mensagem apagada";
+export const RESPOSTA_PREVIA_MAX = 120;
+/** o mesmo limite do POST /api/canal/[id]/mensagem (MAX_TEXTO) */
+export const MAX_TEXTO_MENSAGEM = 4000;
+
+/** o que vem do banco (Json) → { emoji: [userIds] }, só com emojis da lista e ids sem repetir */
+export type Reacoes = Partial<Record<Reacao, string[]>>;
+export function lerReacoes(v: unknown): Reacoes {
+  const r: Reacoes = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return r;
+  for (const [k, ids] of Object.entries(v as Record<string, unknown>)) {
+    if (!ehReacao(k) || !Array.isArray(ids)) continue;
+    const ok = [...new Set(ids.filter((x): x is string => typeof x === "string" && x.length > 0))];
+    if (ok.length) r[k] = ok;
+  }
+  return r;
+}
+
+/** eu reajo com `emoji`: a mesma de novo tira; outra troca (uma reação por pessoa) */
+export function alternarReacao(atual: Reacoes, emoji: Reacao, eu: string): Reacoes {
+  const tinha = atual[emoji]?.includes(eu) ?? false;
+  const r: Reacoes = {};
+  for (const k of REACOES) {
+    const ids = (atual[k] ?? []).filter((id) => id !== eu);
+    if (k === emoji && !tinha) ids.push(eu);
+    if (ids.length) r[k] = ids;
+  }
+  return r;
+}
+
+/** para a tela: na ordem da lista, só as que têm alguém */
+export function reacoesParaWire(r: Reacoes): { emoji: Reacao; quem: string[] }[] {
+  return REACOES.flatMap((k) => (r[k]?.length ? [{ emoji: k, quem: r[k]! }] : []));
+}
+
+type MsgAcao = { autorTipo: string; autorId: string; createdAt: Date | string; apagadaEm?: Date | string | null };
+const idade = (m: MsgAcao, agora: number) => agora - new Date(m.createdAt).getTime();
+const minhaDeTexto = (m: MsgAcao, eu: string) => m.autorTipo === "humano" && m.autorId === eu && !m.apagadaEm;
+
+export const podeEditar = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && idade(m, agora) <= PRAZO_EDITAR_MS;
+export const podeApagarParaTodos = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && idade(m, agora) <= PRAZO_APAGAR_TODOS_MS;
+
+/** o trecho da mensagem respondida (uma linha só) */
+export const previaDaResposta = (texto: string): string => texto.replace(/\s+/g, " ").trim().slice(0, RESPOSTA_PREVIA_MAX);
+
+/**
+ * A lista das Mensagens (#978 PR 2, item 10): conversa arquivada some da lista — volta sozinha se chegar mensagem nova
+ * (não lida). Conversa apagada para mim some até chegar mensagem depois do "apagar".
+ */
+export function escondidaNaLista(e: { arquivada?: boolean; naoLidas: number; apagadaAte?: Date | null; ultimaEm?: Date | null }): boolean {
+  if (e.apagadaAte && (!e.ultimaEm || e.ultimaEm.getTime() <= e.apagadaAte.getTime())) return true;
+  return !!e.arquivada && e.naoLidas === 0;
+}
+
+// ── na tela (Conversa)
+type MsgTela = { id: string; autorAvatar?: string | null; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorNome: string; texto: string; apagada?: boolean } | null };
+
+/** a mensagem mudou (editada, apagada para todos, reação): troca pela nova. A foto que veio vazia no aviso fica a de antes;
+ * quem respondia a uma mensagem que foi apagada passa a mostrar "Mensagem apagada" no trecho. */
+export function trocarMensagem<M extends MsgTela>(lista: readonly M[], nova: M): M[] {
+  return lista.map((m) => {
+    if (m.id === nova.id) return { ...nova, autorAvatar: nova.autorAvatar ?? m.autorAvatar ?? null };
+    if (nova.apagada && m.respondeA?.id === nova.id && !m.respondeA.apagada) return { ...m, respondeA: { ...m.respondeA, texto: TEXTO_APAGADA, apagada: true } };
+    return m;
+  });
+}
+
+/** eu reajo na tela, antes de o servidor responder (otimista) */
+export function reagirNaTela<M extends MsgTela>(m: M, emoji: Reacao, eu: string): M {
+  const atual: Reacoes = {};
+  for (const r of m.reacoes ?? []) if (ehReacao(r.emoji)) atual[r.emoji] = r.quem;
+  const r = reacoesParaWire(alternarReacao(atual, emoji, eu));
+  return { ...m, reacoes: r.length ? r : undefined };
+}

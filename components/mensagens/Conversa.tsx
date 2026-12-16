@@ -10,7 +10,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PusherClient from "pusher-js";
-import { ArrowDown, Bell, BellOff, ChevronLeft, MoreVertical, Paperclip, Pin, PinOff, Search, Smile, UserRound, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, ChevronLeft, Copy, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
@@ -26,7 +26,8 @@ import { textoDoGrupo, type ItemLista } from "@/lib/mensagens/lista";
 import { primeiraNova, textoNovas, tique } from "@/lib/mensagens/leitura";
 import { apresentacaoDoAgente, sugestoesDoAgente, TEXTO_DIZER_OI, textoPessoaSemConversa } from "@/lib/mensagens/conversaVazia";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
-import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, type MensagemWire } from "@/lib/canal/wire";
+import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, EV_MENSAGEM_MUDOU, type MensagemWire } from "@/lib/canal/wire";
+import { REACOES, ehReacao, podeApagarParaTodos, podeEditar, previaDaResposta, reagirNaTela, trocarMensagem } from "@/lib/mensagens/acoes";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
 import { chegouAoVivo, confirmarEnviada, mensagemDeErro, PREFIXO_ENVIANDO } from "@/lib/canal/conexao";
 import { deveAvisarDigitando, TTL_DIGITANDO_MS } from "@/lib/canal/presenca";
@@ -65,7 +66,11 @@ export const textoNovasAbaixo = (n: number) => (n === 1 ? "1 nova" : `${n > 99 ?
 
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
 
-export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, onFixar, semCabecalho = false }: {
+/** #978 PR 2: o item do menu da mensagem e do menu do topo */
+const ITEM_MENU = `flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`;
+const ITEM_MENU_PERIGO = "flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10";
+
+export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, onFixar, onArquivar, onApagarConversa, semCabecalho = false }: {
   item: ItemLista & { id: string };
   /** celular: volta pra lista */
   onVoltar?: () => void;
@@ -78,6 +83,10 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   onSilenciar?: (silenciada: boolean) => Promise<boolean>;
   /** #968 PR 2: o menu do topo fixa/desafixa no topo da lista (true = deu certo) */
   onFixar?: (fixada: boolean) => Promise<boolean>;
+  /** #978 PR 2 (item 10): arquivar/desarquivar (true = deu certo) */
+  onArquivar?: (arquivada: boolean) => Promise<boolean>;
+  /** #978 PR 2 (item 10): apagar a conversa só para mim (true = deu certo) */
+  onApagarConversa?: () => Promise<boolean>;
   /** dentro de uma janelinha que já tem a barra com o nome (a Sala de Estudo): sem o cabeçalho, só o "digitando…" */
   semCabecalho?: boolean;
 }) {
@@ -85,9 +94,11 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [buscando, setBuscando] = useState(false);
   const [termo, setTermo] = useState("");
   const [menuAberto, setMenuAberto] = useState(false);
+  // #978 PR 2 (item 10): o menu do topo pergunta antes de apagar a conversa
+  const [confirmaConversa, setConfirmaConversa] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!menuAberto) return;
+    if (!menuAberto) { setConfirmaConversa(false); return; }
     const fora = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuAberto(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuAberto(false); };
     document.addEventListener("mousedown", fora); window.addEventListener("keydown", esc);
@@ -123,6 +134,13 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [emojisAbertos, setEmojisAbertos] = useState(false);
   const emojisRef = useRef<HTMLDivElement>(null);
   const listaRef = useRef<HTMLDivElement>(null);
+  // #978 PR 2 (itens 7–9): o menu de uma mensagem (id), a pergunta "apagar?", responder e editar
+  const [menuMsg, setMenuMsg] = useState<string | null>(null);
+  const [confirmaApagar, setConfirmaApagar] = useState(false);
+  const menuMsgRef = useRef<HTMLDivElement>(null);
+  const [respondendo, setRespondendo] = useState<MensagemWire | null>(null);
+  const [editando, setEditando] = useState<{ m: MensagemWire; antes: string } | null>(null);
+  const [destacada, setDestacada] = useState<string | null>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
   const ultimoDigitando = useRef<number | null>(null);
   const msgsRef = useRef<MensagemWire[]>([]);
@@ -144,6 +162,14 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       for (const m of j.mensagens ?? []) out = chegouAoVivo(out, m, j.eu?.id ?? null);
       return out;
     });
+  }, [id]);
+
+  // #978 PR 2: uma mensagem antiga mudou e o aviso veio sem ela (grande demais) → baixa a conversa de novo
+  const recarregarTudo = useCallback(async () => {
+    const r = await fetch(`/api/canal/${id}`).catch(() => null);
+    if (!r?.ok) return;
+    const j = (await r.json()) as Detalhe;
+    setMsgs((atual) => [...(j.mensagens ?? []), ...atual.filter((m) => m.id.startsWith(PREFIXO_ENVIANDO))]);
   }, [id]);
 
   useEffect(() => {
@@ -184,13 +210,19 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       if (m.autorTipo === "agente") setAgenteDigitando(false);
       onMudou();
     });
+    // #978 PR 2: uma mensagem foi editada, apagada para todos ou ganhou reação → troca na hora
+    ch.bind(EV_MENSAGEM_MUDOU, (m: AvisoMensagem) => {
+      if (m.cortada) { void recarregarTudo(); return; }
+      setMsgs((atual) => trocarMensagem(atual, m));
+      onMudou();
+    });
     ch.bind(EV_DIGITANDO, (d: { estado: string }) => setAgenteDigitando(estaAtivo(normalizarEstado(d.estado))));
     ch.bind(EV_HUMANO_DIGITANDO, (d: { userId: string; nome: string }) => {
       if (d?.userId && d.userId !== euIdRef.current) setPessoaDigitando({ nome: d.nome || "Alguém", ate: Date.now() + TTL_DIGITANDO_MS });
     });
     ch.bind(EV_LIDA, (d: { userId: string; lidoAte: string }) => { if (d?.userId && d.userId !== euIdRef.current) setOutroLidoAte(d.lidoAte); });
     return () => { try { p.unsubscribe(canalChannel(id)); p.disconnect(); } catch { /* ignore */ } };
-  }, [id, atualizarDesde, onMudou]);
+  }, [id, atualizarDesde, recarregarTudo, onMudou]);
 
   // "digitando…" de pessoa some sozinho
   useEffect(() => {
@@ -226,32 +258,160 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [msgs, agenteDigitando, pessoaEstaDigitando]);
   useEffect(() => {
     if (carregando || !msgs.length) return;
+    const escondida = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    const lendoEmCima = () => { const el = listaRef.current; return !!el && el.scrollHeight - el.scrollTop - el.clientHeight > PERTO_DO_FIM_PX; };
+    // #978 PR 2 (item 12): a TELA zera na hora (lista, selo da barra lateral e título da aba, como no WhatsApp); só o
+    // aviso ao servidor espera ESPERA_LIDA_MS — quem só passou o olho não grava o cursor
+    if (!escondida() && !lendoEmCima()) onLida(id);
     const t = setTimeout(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      const el = listaRef.current;
-      if (el && el.scrollHeight - el.scrollTop - el.clientHeight > PERTO_DO_FIM_PX) return;   // lendo lá em cima
+      if (escondida() || lendoEmCima()) return;
       onLida(id);
-      // #978 (item 3): gravou → o selo da sidebar pergunta de novo na hora (antes esperava até 1 minuto)
+      // #978 (item 3): gravou → o selo da sidebar pergunta de novo e fica o número do servidor
       void fetch(`/api/canal/${id}/lida`, { method: "POST" }).then((r) => { if (r.ok) avisarQueLeu(); }).catch(() => undefined);
     }, ESPERA_LIDA_MS);
     return () => clearTimeout(t);
     // noFim: voltou ao fim depois de ler lá em cima → marca como lida também
   }, [id, msgs.length, carregando, onLida, noFim]);
 
+  // ── #978 PR 2 (itens 7–9): ações na mensagem
+  const fecharMenuMsg = useCallback(() => { setMenuMsg(null); setConfirmaApagar(false); }, []);
+  useEffect(() => {
+    if (!menuMsg) return;
+    const fora = (e: MouseEvent | TouchEvent) => { if (!menuMsgRef.current?.contains(e.target as Node)) fecharMenuMsg(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") fecharMenuMsg(); };
+    // o menu abre embaixo da mensagem: se ela está no fim, rola só o necessário para ele aparecer inteiro
+    requestAnimationFrame(() => menuMsgRef.current?.scrollIntoView?.({ block: "nearest" }));
+    document.addEventListener("mousedown", fora); document.addEventListener("touchstart", fora); window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fora); document.removeEventListener("touchstart", fora); window.removeEventListener("keydown", esc); };
+  }, [menuMsg, fecharMenuMsg]);
+  const focarCampo = () => requestAnimationFrame(() => campoRef.current?.focus());
+
+  const responder = (m: MensagemWire) => { fecharMenuMsg(); setEditando(null); setRespondendo(m); focarCampo(); };
+  const comecarEdicao = (m: MensagemWire) => {
+    fecharMenuMsg(); setRespondendo(null);
+    setEditando({ m, antes: editando ? editando.antes : texto });
+    setTexto(m.texto); focarCampo();
+  };
+  const cancelarEdicao = useCallback(() => { setEditando((ed) => { if (ed) setTexto(ed.antes); return null; }); }, []);
+  const salvarEdicao = useCallback(async () => {
+    if (!editando) return;
+    const novo = texto.trim();
+    if (!novo) return;
+    const { m, antes } = editando;
+    setEditando(null); setTexto(antes);
+    if (novo === m.texto) return;
+    setMsgs((xs) => trocarMensagem(xs, { ...m, texto: novo, editada: true }));
+    try {
+      const r = await fetch(`/api/canal/${id}/mensagem/${m.id}`, { method: "PATCH", headers: H, body: JSON.stringify({ texto: novo }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
+      setMsgs((xs) => trocarMensagem(xs, j.mensagem as MensagemWire));
+      onMudou();
+    } catch (e) {
+      setMsgs((xs) => trocarMensagem(xs, m));
+      setErro(mensagemDeErro(e, "não deu pra editar a mensagem"));
+    }
+  }, [editando, texto, id, onMudou]);
+
+  const reagir = async (m: MensagemWire, emoji: string) => {
+    fecharMenuMsg();
+    if (!euId || !ehReacao(emoji)) return;
+    setMsgs((xs) => xs.map((x) => (x.id === m.id ? reagirNaTela(x, emoji, euId) : x)));
+    try {
+      const r = await fetch(`/api/canal/${id}/mensagem/${m.id}/reacao`, { method: "POST", headers: H, body: JSON.stringify({ emoji }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
+      setMsgs((xs) => trocarMensagem(xs, j.mensagem as MensagemWire));
+    } catch (e) {
+      setMsgs((xs) => trocarMensagem(xs, m));
+      setErro(mensagemDeErro(e, "não deu pra reagir"));
+    }
+  };
+
+  const apagar = async (m: MensagemWire, para: "mim" | "todos") => {
+    fecharMenuMsg();
+    if (respondendo?.id === m.id) setRespondendo(null);
+    if (editando?.m.id === m.id) cancelarEdicao();
+    const antes = msgsRef.current;
+    setMsgs((xs) => (para === "mim" ? xs.filter((x) => x.id !== m.id) : trocarMensagem(xs, { ...m, apagada: true, texto: "", reacoes: undefined })));
+    try {
+      const r = await fetch(`/api/canal/${id}/mensagem/${m.id}?para=${para}`, { method: "DELETE", headers: H });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error || `status ${r.status}`);
+      if (j?.mensagem) setMsgs((xs) => trocarMensagem(xs, j.mensagem as MensagemWire));
+      onMudou();
+    } catch (e) {
+      setMsgs(antes);
+      setErro(mensagemDeErro(e, "não deu pra apagar a mensagem"));
+    }
+  };
+
+  const copiar = (m: MensagemWire) => { fecharMenuMsg(); void navigator.clipboard?.writeText(m.texto).catch(() => undefined); };
+
+  // tocar no trecho respondido: leva até a original e pisca a borda
+  const irPara = (alvo: string) => {
+    const el = listaRef.current?.querySelector<HTMLElement>(`[data-msg-id="${alvo}"]`);
+    if (!el) { setErro("A mensagem respondida é mais antiga do que as que estão na tela."); return; }
+    el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    setDestacada(alvo);
+    setTimeout(() => setDestacada((d) => (d === alvo ? null : d)), 1600);
+  };
+
+  const menuDaMensagem = (m: MensagemWire, minha: boolean) => {
+    const agora = Date.now();
+    const meuWire = { autorTipo: m.autorTipo, autorId: m.autorId, createdAt: m.createdAt, apagadaEm: m.apagada ? m.createdAt : null };
+    const todos = !!euId && podeApagarParaTodos(meuWire, euId, agora);
+    return (
+      <div ref={menuMsgRef} role="menu" aria-label="Ações da mensagem" data-menu-mensagem=""
+        className={`z-20 mt-1 w-[248px] max-w-[calc(100vw-48px)] rounded-2xl p-1.5 ${VIDRO_POPOVER_SOLIDO} ${minha ? "self-end" : "self-start"}`}>
+        {confirmaApagar ? (
+          <div data-confirma-apagar="">
+            <p className={`px-2.5 pb-1 pt-1.5 text-[13px] font-semibold ${TXT}`}>Apagar mensagem?</p>
+            {todos && <button type="button" role="menuitem" autoFocus className={ITEM_MENU_PERIGO} onClick={() => void apagar(m, "todos")}><Trash2 className="h-4 w-4" aria-hidden /> Apagar para todos</button>}
+            <button type="button" role="menuitem" autoFocus={!todos} className={ITEM_MENU_PERIGO} onClick={() => void apagar(m, "mim")}><Trash2 className="h-4 w-4" aria-hidden /> Apagar para mim</button>
+            <button type="button" role="menuitem" className={ITEM_MENU} onClick={fecharMenuMsg}><X className="h-4 w-4" aria-hidden /> Cancelar</button>
+          </div>
+        ) : (
+          <>
+            {!m.apagada && (
+              <div role="group" aria-label="Reagir" className="mb-1 flex justify-between border-b border-slate-900/[0.06] px-0.5 pb-1.5 dark:border-white/10">
+                {REACOES.map((e) => {
+                  const ja = !!euId && !!m.reacoes?.some((r) => r.emoji === e && r.quem.includes(euId));
+                  return (
+                    <button key={e} type="button" onClick={() => void reagir(m, e)} aria-label={ja ? `Tirar a reação ${e}` : `Reagir com ${e}`} aria-pressed={ja}
+                      className={`flex h-10 w-10 items-center justify-center rounded-full text-[20px] transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${ja ? "bg-cyan-700/10 ring-1 ring-cyan-600/40 dark:bg-cyan-300/15 dark:ring-cyan-300/40" : ""}`}>{e}</button>
+                  );
+                })}
+              </div>
+            )}
+            {!m.apagada && <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => responder(m)}><Reply className="h-4 w-4" aria-hidden /> Responder</button>}
+            {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
+            {minha && !!euId && podeEditar(meuWire, euId, agora) && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => comecarEdicao(m)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>}
+            <button type="button" role="menuitem" autoFocus={!!m.apagada} className={ITEM_MENU_PERIGO} onClick={() => setConfirmaApagar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Apagar</button>
+          </>
+        )}
+      </div>
+    );
+  };
+
   // ── enviar
   const subindo = anexos.some((a) => a.estado === "na_fila" || a.estado === "enviando");
   // `direto`: o texto de uma sugestão ou do "Dizer oi" (#968) — vai sem mexer no que está escrito no campo
   const enviar = useCallback(async (direto?: string) => {
+    if (!direto && editando) { void salvarEdicao(); return; }
     const guardados = direto ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
     const t = (direto ?? mensagemComAnexos(texto.trim(), guardados)).trim();
     if (!t || (!direto && subindo) || !euId) return;
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
-    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null };
+    // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
+    const resp = direto ? null : respondendo;
+    const respondeA = resp ? { id: resp.id, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
+    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}) };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
-    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); }
+    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); }
     if (item.tipo === "agente") setAgenteDigitando(true);
     try {
-      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto: t }) });
+      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(resp ? { texto: t, respondeA: resp.id } : { texto: t }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
       setMsgs((m) => confirmarEnviada(m, tempId, j.mensagem as MensagemWire));
@@ -261,11 +421,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       setAgenteDigitando(false);
       setErro(mensagemDeErro(e, "a mensagem não foi enviada"));
     }
-  }, [anexos, texto, subindo, euId, eu, id, item.tipo, onMudou]);
+  }, [anexos, texto, subindo, euId, eu, id, item.tipo, onMudou, respondendo, editando, salvarEdicao]);
 
   const aoDigitar = (v: string) => {
     setTexto(v);
-    guardarRascunho(id, v);
+    // #978 PR 2: o texto em edição não vira rascunho (o rascunho de antes volta ao terminar)
+    if (!editando) guardarRascunho(id, v);
     const agora = Date.now();
     if (item.tipo !== "agente" && deveAvisarDigitando(ultimoDigitando.current, agora, v)) {
       ultimoDigitando.current = agora;
@@ -358,6 +519,22 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                       {item.fixada ? <><PinOff className="h-4 w-4" /> Desafixar</> : <><Pin className="h-4 w-4" /> Fixar conversa</>}
                     </button>
                   )}
+                  {onArquivar && (
+                    <button type="button" role="menuitem" className={ITEM_MENU}
+                      onClick={async () => { setMenuAberto(false); await onArquivar(!item.arquivada); }}>
+                      {item.arquivada ? <><ArchiveRestore className="h-4 w-4" /> Desarquivar</> : <><Archive className="h-4 w-4" /> Arquivar conversa</>}
+                    </button>
+                  )}
+                  {onApagarConversa && (confirmaConversa ? (
+                    <div data-confirma-conversa="" className="mt-1 border-t border-slate-900/[0.06] pt-1 dark:border-white/10">
+                      <p className={`px-2.5 pb-1 pt-1 text-[12px] ${TXT_2}`}>Apagar a conversa{item.tipo === "grupo" ? "" : ` com ${item.titulo}`}? Some só para você.</p>
+                      <button type="button" role="menuitem" autoFocus className={ITEM_MENU_PERIGO}
+                        onClick={async () => { setMenuAberto(false); await onApagarConversa(); }}><Trash2 className="h-4 w-4" /> Apagar</button>
+                      <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => setConfirmaConversa(false)}><X className="h-4 w-4" /> Cancelar</button>
+                    </div>
+                  ) : (
+                    <button type="button" role="menuitem" className={ITEM_MENU_PERIGO} onClick={() => setConfirmaConversa(true)}><Trash2 className="h-4 w-4" /> Apagar conversa</button>
+                  ))}
                 </div>
               )}
             </div>
@@ -426,7 +603,11 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                     </div>
                   )}
                   <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
-                    tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null} />
+                    tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null}
+                    eu={euId} destacada={destacada === m.id} onIrPara={irPara}
+                    onAbrirMenu={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : () => { setConfirmaApagar(false); setMenuMsg((x) => (x === m.id ? null : m.id)); }}
+                    onReagir={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : (e) => void reagir(m, e)}
+                    menu={menuMsg === m.id ? menuDaMensagem(m, minha) : undefined} />
                 </Fragment>
               );
             })}
@@ -464,6 +645,21 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           {anexos.map((a) => <span key={a.chave}>📎 {a.nome} · {a.estado === "guardado" ? "pronto" : a.estado === "erro" ? "não subiu" : "subindo…"}</span>)}
         </div>
       )}
+      {/* #978 PR 2: respondendo a uma mensagem / editando a minha — o aviso fica em cima do campo, com o X para desistir */}
+      {(respondendo || editando) && (
+        <div data-respondendo={respondendo ? "" : undefined} data-editando={editando ? "" : undefined}
+          className="mx-3 mt-2 flex items-center gap-2 rounded-2xl border-l-4 border-cyan-600 bg-cyan-700/[0.06] py-1.5 pl-3 pr-1 dark:border-cyan-300 dark:bg-white/[0.06]">
+          {editando ? <Pencil className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden /> : <Reply className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden />}
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-semibold text-cyan-800 dark:text-cyan-200">
+              {editando ? "Editando mensagem" : `Respondendo a ${respondendo!.autorId === euId ? "você" : respondendo!.autorNome ?? "alguém"}`}
+            </p>
+            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta((editando?.m ?? respondendo!).texto)}</p>
+          </div>
+          <button type="button" onClick={() => (editando ? cancelarEdicao() : setRespondendo(null))} aria-label={editando ? "Cancelar a edição" : "Cancelar a resposta"}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10 ${TXT_2}`}><X className="h-4 w-4" aria-hidden /></button>
+        </div>
+      )}
       <form
         className="relative flex items-end gap-2 px-3 pt-2"
         style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
@@ -489,13 +685,16 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           ref={campoRef}
           value={texto}
           onChange={(e) => aoDigitar(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); } }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); }
+            else if (e.key === "Escape" && (editando || respondendo)) { e.preventDefault(); if (editando) cancelarEdicao(); else setRespondendo(null); }
+          }}
           rows={1}
           placeholder="Mensagem"
           aria-label="Mensagem"
           className={`max-h-40 min-h-[44px] flex-1 resize-none rounded-3xl px-4 py-2.5 text-[15px] outline-none ${VIDRO_INPUT} ${TXT}`}
         />
-        <button type="submit" disabled={(!texto.trim() && !anexos.some((a) => a.estado === "guardado")) || subindo} aria-label="Enviar"
+        <button type="submit" disabled={(!texto.trim() && !anexos.some((a) => a.estado === "guardado")) || subindo} aria-label={editando ? "Salvar a edição" : "Enviar"}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white disabled:opacity-40 dark:bg-cyan-400 dark:text-slate-900">➤</button>
       </form>
     </div>

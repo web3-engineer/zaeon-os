@@ -5,7 +5,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { prisma, sessaoUsuario, exigirFlag, isObjectId, agentesDoCanal, pessoas, paraWire, agentesPublicos } from "@/lib/canal/server";
+import { prisma, sessaoUsuario, exigirFlag, isObjectId, agentesDoCanal, pessoas, paraWire, agentesPublicos, comRespostas } from "@/lib/canal/server";
 import { podeLer, podeGerir, normalizarAcesso } from "@/lib/canal/gate";
 import { isAgentKey } from "@/lib/agents/roster";
 import { anunciarEntrada } from "@/lib/canal/presenca";
@@ -26,18 +26,23 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   // só quem escreveu essas mensagens (as outras a tela já tem)
   const desde = new Date(new URL(req.url).searchParams.get("desde") ?? "");
   const parcial = !Number.isNaN(+desde);
+  // #978 PR 2 (item 10): "apagar conversa" só para mim — não vejo nada até `apagadaAte`
+  const minha = await prisma.canalLeitura.findUnique({ where: { canalId_userId: { canalId: canal.id, userId: u.id } }, select: { apagadaAte: true } }).catch(() => null);
+  const corte = [parcial ? desde : null, minha?.apagadaAte ?? null].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   const [desc, agentes] = await Promise.all([
-    prisma.canalMensagem.findMany({ where: { canalId: canal.id, ...(parcial ? { createdAt: { gt: desde } } : {}) }, orderBy: { createdAt: "desc" }, take: 60 }),
+    prisma.canalMensagem.findMany({ where: { canalId: canal.id, ...(corte ? { createdAt: { gt: corte } } : {}) }, orderBy: { createdAt: "desc" }, take: 60 }),
     agentesDoCanal(u.id, canal.agentes),
   ]);
-  const msgs = [...desc].reverse();
+  // #978 PR 2 (item 9): "apagar para mim" — some só da minha tela
+  const msgs = [...desc].reverse().filter((m) => !(m.apagadaPara ?? []).includes(u.id));
   const autores = msgs.filter((m) => m.autorTipo !== "agente").map((m) => m.autorId); // humano e o aviso "fulano entrou" (#423)
   const gente = await pessoas(parcial ? autores : [canal.ownerId, ...canal.membros, ...(canal.dmCom ? [canal.dmCom] : []), ...autores]);
   return NextResponse.json({
     canal: { ...canal, souDono: canal.ownerId === u.id },
     eu: { id: u.id, nome: u.name || "Você", avatar: u.image ?? null },
     // #645: a foto guardada inteira vai uma vez só (em `pessoas`/`eu`), não em cada mensagem
-    mensagens: msgs.map((m) => semFotoEmbutida(paraWire(m, gente, agentes))),
+    // #978 PR 2 (item 7): cada resposta leva o trecho da mensagem respondida
+    mensagens: (await comRespostas(msgs, msgs.map((m) => paraWire(m, gente, agentes)), gente, agentes)).map(semFotoEmbutida),
     agentes: agentesPublicos(agentes),
     pessoas: [...gente.values()],
     ...(parcial ? { parcial: true } : {}),

@@ -367,6 +367,8 @@ export async function executarTurno(input: TurnoInput, deps: TurnoDeps): Promise
       createdAt: new Date(row.createdAt).toISOString(), autorNome: agente.nome, autorAvatar: agente.avatarUrl,
     };
     await publicar(canal.id, EV_MENSAGEM, wire);
+    // #978 PR 2 (item 13): a resposta do agente também avisa a lista e o selo de quem está na conversa (só com o Pusher de verdade)
+    if (!deps.publicar) void import("@/lib/mensagens/aoVivo.server").then((m) => m.avisarQueChegou(canal, null)).catch(() => undefined);
     void registrarUso(prisma, agente.agentKey, input.userId);
     // #396 (B): a resposta marcou um colega → ele responde sozinho em seguida (limite e regras em lib/canal/encadear).
     // Roda como "autonomo" pro teto de uso valer; um erro aqui nunca derruba a resposta que já saiu.

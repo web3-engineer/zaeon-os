@@ -33,7 +33,7 @@ vi.mock("@/lib/canal/server", () => ({
       upsert: async (a: any) => { st.upserts.push(a); if (st.upsertBate) throw new Error("E11000 duplicate key"); return {}; },
       update: async (a: any) => { st.updates.push(a); return {}; },
     },
-    canalMensagem: { findFirst: async () => null, count: async () => 0 },
+    canalMensagem: { findFirst: async () => null, count: async () => 0, groupBy: async () => [] },
   },
 }));
 

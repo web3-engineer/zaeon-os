@@ -19,6 +19,7 @@ vi.mock("@/lib/canal/server", () => ({
     canalMensagem: {
       findFirst: async () => ({ autorTipo: "sistema", autorId: "", texto: "Giulia aceitou o convite e entrou na conversa", createdAt: t("2026-12-01T00:00:00Z") }),
       count: async () => 0,
+      groupBy: async () => [],
     },
   },
 }));

@@ -14,15 +14,21 @@ import type { ItemLista } from "@/lib/mensagens/lista";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
+import { avisarQueLeu } from "@/lib/mensagens/useMensagensResumo";
+import { EV_CHEGOU_JANELA } from "@/lib/mensagens/aoVivo";
 import { consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
+import { guardarRascunho } from "@/lib/mensagens/rascunho";
 import { TXT, TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
 import { MessagesSquare, SquarePen } from "lucide-react";
 
 const H = { "Content-Type": "application/json" };
 const POLL_LISTA_MS = 20_000;
 const ESPERA_RECARREGAR_MS = 1_500;
+/** #978 PR 2 (item 13): mensagem chegou numa conversa fechada → a lista recarrega quase na hora */
+const ESPERA_CHEGOU_MS = 300;
 const PRAZO_CONVITE_MS = 15_000;
-type Lista = { agentes: ItemLista[]; conversas: ItemLista[] };
+/** #978 PR 2: `arquivadas` — as conversas que eu arquivei (a lista as mostra embaixo, fechadas) */
+type Lista = { agentes: ItemLista[]; conversas: ItemLista[]; arquivadas?: ItemLista[] };
 
 export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; canalId?: string; texto?: string } }) {
   const celular = useIsMobile();
@@ -117,7 +123,13 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const fecharNoCelular = useCallback(() => setAberta(null), []);
   useFecharNoVoltar(celular && !!aberta, fecharNoCelular);
 
+  // #978 PR 2 (item 12): a lista de agora, para saber quantas não lidas a conversa tinha ao ler (sem efeito dentro do setState)
+  const listaAgora = useRef(lista);
+  listaAgora.current = lista;
   const aoLer = useCallback((canalId: string) => {
+    const it = [...listaAgora.current.agentes, ...listaAgora.current.conversas].find((i) => i.id === canalId);
+    // o selo da barra lateral e o título da aba caem junto com a lista (a silenciada já não conta no selo)
+    if (it && it.naoLidas > 0 && !it.silenciada) avisarQueLeu(it.naoLidas);
     const zera = (xs: ItemLista[]) => xs.map((i) => (i.id === canalId ? { ...i, naoLidas: 0 } : i));
     setLista((l) => ({ agentes: zera(l.agentes), conversas: zera(l.conversas) }));
   }, []);
@@ -128,6 +140,16 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     mudouRef.current = setTimeout(() => { mudouRef.current = null; void carregar(); }, ESPERA_RECARREGAR_MS);
   }, [carregar]);
   useEffect(() => () => { if (mudouRef.current) clearTimeout(mudouRef.current); }, []);
+  // #978 PR 2 (item 13): o selo ouviu "chegou mensagem" no canal ao vivo da pessoa → a lista recarrega na hora
+  //    (espera curta: várias mensagens seguidas viram uma consulta só)
+  useEffect(() => {
+    const chegou = () => {
+      if (mudouRef.current) clearTimeout(mudouRef.current);
+      mudouRef.current = setTimeout(() => { mudouRef.current = null; void carregar(); }, ESPERA_CHEGOU_MS);
+    };
+    window.addEventListener(EV_CHEGOU_JANELA, chegou);
+    return () => window.removeEventListener(EV_CHEGOU_JANELA, chegou);
+  }, [carregar]);
 
   // #963: com prazo (um pedido parado deixava o "Convidando…" para sempre) e, se já são contatos, devolve a conversa
   // para a janela abrir — ela pode estar fora da lista (a lista traz as mais recentes) ou ter sido buscada pelo e-mail
@@ -168,8 +190,8 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   // cada 20 s; o item guardado ao abrir ficaria parado
   const abertaAtual = useMemo(() => {
     if (!aberta) return null;
-    const fresca = [...lista.agentes, ...lista.conversas].find((i) => i.id === aberta.id);
-    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada, fixada: fresca.fixada } : aberta;
+    const fresca = [...lista.agentes, ...lista.conversas, ...(lista.arquivadas ?? [])].find((i) => i.id === aberta.id);
+    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada, fixada: fresca.fixada, arquivada: fresca.arquivada } : aberta;
   }, [aberta, lista]);
 
   // #963 PR 2: silenciar/reativar e (#968) fixar/desafixar — a lista muda na hora; se o servidor recusar, volta e avisa
@@ -211,6 +233,51 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     return true;
   }, [carregar]);
 
+  // #978 PR 2 (item 10): arquivar/desarquivar — a conversa muda de lugar na hora; se o servidor recusar, volta e avisa
+  const arquivar = useCallback(async (canalId: string, v: boolean): Promise<boolean> => {
+    const antes = listaAgora.current;
+    setLista((l) => {
+      const todas = [...l.agentes, ...l.conversas, ...(l.arquivadas ?? [])];
+      const it = todas.find((i) => i.id === canalId);
+      if (!it) return l;
+      const mudada = { ...it, arquivada: v, ...(v ? { fixada: false } : {}) };
+      const agentes = l.agentes.map((i) => (i.id === canalId ? mudada : i));
+      const conversas = v ? l.conversas.filter((i) => i.id !== canalId) : it.tipo === "agente" ? l.conversas : [mudada, ...l.conversas.filter((i) => i.id !== canalId)];
+      const arquivadas = v ? [mudada, ...(l.arquivadas ?? []).filter((i) => i.id !== canalId)] : (l.arquivadas ?? []).filter((i) => i.id !== canalId);
+      return { agentes, conversas, arquivadas };
+    });
+    try {
+      const r = await fetch("/api/mensagens/arquivar", { method: "POST", headers: H, body: JSON.stringify({ canalId, arquivada: v }) });
+      if (!r.ok) throw new Error(`status ${r.status}`);
+      void carregar();
+      return true;
+    } catch (e) {
+      setLista(antes);
+      setErro(mensagemDeErro(e, v ? "não deu pra arquivar a conversa" : "não deu pra desarquivar a conversa"));
+      return false;
+    }
+  }, [carregar]);
+
+  // #978 PR 2 (item 10): apagar a conversa SÓ PARA MIM — fecha, some da lista e o selo cai junto
+  const apagarConversa = useCallback(async (canalId: string): Promise<boolean> => {
+    try {
+      const r = await fetch("/api/mensagens/apagar", { method: "POST", headers: H, body: JSON.stringify({ canalId }) });
+      if (!r.ok) throw new Error(`status ${r.status}`);
+    } catch (e) {
+      setErro(mensagemDeErro(e, "não deu pra apagar a conversa"));
+      return false;
+    }
+    const l = listaAgora.current;
+    const it = [...l.agentes, ...l.conversas, ...(l.arquivadas ?? [])].find((i) => i.id === canalId);
+    if (it && it.naoLidas > 0 && !it.silenciada) avisarQueLeu(it.naoLidas);
+    guardarRascunho(canalId, "");
+    setAberta((a) => (a?.id === canalId ? null : a));
+    const limpa = (i: ItemLista) => (i.id === canalId ? { ...i, ultima: null, naoLidas: 0, fixada: false, arquivada: false } : i);
+    setLista((x) => ({ agentes: x.agentes.map(limpa), conversas: x.conversas.filter((i) => i.id !== canalId), arquivadas: (x.arquivadas ?? []).filter((i) => i.id !== canalId) }));
+    void carregar();
+    return true;
+  }, [carregar]);
+
   // #968 PR 2 (item 8): "Falar com a Aura" nas boas-vindas
   const aura = lista.agentes.find((a) => a.chave === "aura");
 
@@ -224,6 +291,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
           <ListaConversas
             agentes={lista.agentes}
             conversas={lista.conversas}
+            arquivadas={lista.arquivadas}
             busca={busca}
             onBusca={setBusca}
             ativoId={aberta?.id ?? null}
@@ -242,6 +310,8 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
               item={abertaAtual}
               onSilenciar={(v) => marcar("silenciada", abertaAtual.id, v)}
               onFixar={(v) => marcar("fixada", abertaAtual.id, v)}
+              onArquivar={(v) => arquivar(abertaAtual.id, v)}
+              onApagarConversa={() => apagarConversa(abertaAtual.id)}
               textoInicial={textoInicial}
               onVoltar={celular ? () => { setAberta(null); setTextoInicial(undefined); } : undefined}
               onLida={aoLer}

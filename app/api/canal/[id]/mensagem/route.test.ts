@@ -22,6 +22,8 @@ vi.mock("@/lib/canal/server", () => {
         create: async ({ data }: any) => { const r = { id: "m1", createdAt: new Date("2026-09-01T00:00:00Z"), ...data }; state.criadas.push(r); return r; },
         // histórico em ordem DESC (mais recente primeiro), como a rota pede
         findMany: async () => [...state.historico].reverse(),
+        // #978 PR 2 (item 7): a mensagem respondida — só da mesma conversa
+        findFirst: async ({ where }: any) => state.historico.find((m: any) => m.id === where.id && (m.canalId ?? CANAL) === where.canalId) ?? null,
       },
     },
     sessaoUsuario: async () => state.user,
@@ -35,6 +37,9 @@ vi.mock("@/lib/canal/realtime", async () => {
   const real = await vi.importActual<typeof import("@/lib/canal/realtime")>("@/lib/canal/realtime");
   return { ...real, publicarPusher: async (c: string, ev: string, p: unknown) => { state.publicados.push([c, ev, p]); } };
 });
+// #978 PR 2 (item 13): o "chegou" para quem está na conversa
+const chegou: any[] = [];
+vi.mock("@/lib/mensagens/aoVivo.server", () => ({ avisarQueChegou: async (c: any, autor: string | null) => { chegou.push([c.id, autor]); } }));
 vi.mock("@/lib/canal/queue", () => ({
   dispararTurnos: async (jobs: any[]) => { state.disparos.push(...jobs); return jobs.map(() => "inline"); },
   depsReais: async () => ({}),
@@ -398,5 +403,56 @@ describe("POST /api/canal/[id]/mensagem · #560 'explica você' e 'vocês duas'"
   it("'vocês duas podem ir' com as duas → as duas saem", async () => {
     const j = await (await POST(req("vocês duas podem ir"), { params: { id: CANAL } })).json();
     expect([...j.dispensadas].sort()).toEqual(["aura", "medicina"]);
+  });
+});
+
+describe("POST /api/canal/[id]/mensagem · #978 PR 2 'chegou' ao vivo", () => {
+  it("mensagem gravada → avisa as pessoas da conversa (menos quem escreveu); recusada → não avisa", async () => {
+    chegou.length = 0;
+    state.canal = canal("privado"); state.user = user(B);
+    expect((await POST(req("oi"), { params: { id: CANAL } })).status).toBe(201);
+    expect(chegou).toEqual([[CANAL, B]]);
+    state.user = user(C);
+    expect((await POST(req("oi"), { params: { id: CANAL } })).status).toBe(403);
+    expect(chegou).toHaveLength(1);
+  });
+});
+
+describe("POST /api/canal/[id]/mensagem · responder (#978 PR 2, item 7)", () => {
+  const ORIG = "7".repeat(24), DE_OUTRA = "6".repeat(24);
+  beforeEach(() => {
+    state.criadas = []; state.disparos = []; state.publicados = [];
+    state.historico = [
+      { id: ORIG, canalId: CANAL, autorTipo: "humano", autorId: B, texto: "  qual é a prova\n de amanhã? ", createdAt: new Date("2026-08-31T00:00:00Z"), mencoes: [] },
+      { id: DE_OUTRA, canalId: "5".repeat(24), autorTipo: "humano", autorId: B, texto: "segredo", createdAt: new Date("2026-08-31T00:00:00Z"), mencoes: [] },
+    ];
+    state.canal = canal("privado"); state.user = user(A);
+  });
+  const responder = (respondeA: string) => POST(new Request("http://x", { method: "POST", body: JSON.stringify({ texto: "é a de bio", respondeA }), headers: { "content-type": "application/json" } }), { params: { id: CANAL } });
+
+  it("grava respondeA e devolve (e publica) o trecho da respondida com o nome de quem escreveu", async () => {
+    const r = await responder(ORIG);
+    expect(r.status).toBe(201);
+    expect(state.criadas[0].respondeA).toBe(ORIG);
+    const j = await r.json();
+    expect(j.mensagem.respondeA).toEqual({ id: ORIG, autorNome: "Martinez", texto: "qual é a prova de amanhã?" });
+    const pub = state.publicados.find(([, ev]) => ev === "mensagem");
+    expect(pub?.[2].respondeA?.id).toBe(ORIG);
+  });
+
+  it("mensagem de OUTRA conversa (ou id inválido) é ignorada: a resposta vira mensagem comum, sem vazar o texto", async () => {
+    for (const id of [DE_OUTRA, "nope"]) {
+      state.criadas = [];
+      const r = await responder(id);
+      expect(r.status).toBe(201);
+      expect(state.criadas[0].respondeA).toBeUndefined();
+      expect((await r.json()).mensagem.respondeA).toBeUndefined();
+    }
+  });
+
+  it("respondida apagada para todos: o trecho diz 'Mensagem apagada'", async () => {
+    state.historico[0].apagadaEm = new Date();
+    const j = await (await responder(ORIG)).json();
+    expect(j.mensagem.respondeA).toEqual({ id: ORIG, autorNome: "Martinez", texto: "Mensagem apagada", apagada: true });
   });
 });
