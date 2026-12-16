@@ -25,6 +25,7 @@ import { agentesDasSalas } from "@/lib/canal/agentesSalas";
 import { escopoDaMemoria, SUPERFICIE_ESCRITORIO } from "@/lib/canal/memoria";
 import { lerPedido, INSTRUCAO_PEDIDO_VAGO } from "@/lib/canal/pedidoVago";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
+import { textoLegivel } from "@/lib/mensagens/emojisAgentes";
 
 export const N_CONTEXTO = 30;
 
@@ -125,7 +126,7 @@ export function montarHistorico(msgs: MsgRow[], agentKey: string, nomes: Map<str
     if (m.autorTipo === "sistema") return { role: "user" as const, text: `[aviso do canal]: ${m.texto}` };
     const nome = nomes.get(m.autorId) ?? (m.autorTipo === "agente" ? m.autorId : "Alguém");
     const rotulo = m.autorTipo === "agente" ? `[agente ${nome}]` : nome;
-    return { role: "user" as const, text: `${rotulo}: ${m.texto}` };
+    return { role: "user" as const, text: `${rotulo}: ${textoLegivel(m.texto)}` }; // #981: o agente lê "[Aura: adorei]", não o código
   });
 }
 
@@ -136,8 +137,8 @@ export function montarObjetivo(msgs: MsgRow[], agentKey: string, mensagemId: str
   const meMenciona = [...humanas].reverse().find((m) => (m.mencoes ?? []).includes(agentKey));
   const alvo = porId ?? meMenciona ?? humanas[humanas.length - 1];
   if (!alvo) return "";
-  const limpo = semMencoes(alvo.texto, aliases);
-  return limpo || alvo.texto.trim();
+  const limpo = textoLegivel(semMencoes(alvo.texto, aliases));
+  return limpo || textoLegivel(alvo.texto).trim();
 }
 
 /** #635: o que o agente do canal NÃO consegue fazer — nunca prometer; dizer o que a pessoa pode fazer. */

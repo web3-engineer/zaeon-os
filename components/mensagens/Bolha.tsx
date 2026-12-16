@@ -5,6 +5,7 @@
  * hora sempre; ✓/✓✓ nas minhas (lib/mensagens/leitura `tique`).
  * #978 PR 2: o trecho da mensagem respondida no alto, "editada" ao lado da hora, "Mensagem apagada", as reações embaixo
  * e o menu de ações (botão ao passar o mouse; no celular, segurar a mensagem; no computador, também o botão direito).
+ * #981: as figurinhas dos agentes no texto, no trecho respondido e nas reações (./Figurinha).
  */
 import { useRef, type ReactNode } from "react";
 import { Ban, ChevronDown } from "lucide-react";
@@ -17,6 +18,7 @@ import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
 import { estaEnviando } from "@/lib/canal/conexao";
 import { BOLHA_EU, TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA } from "@/lib/canal/vidro";
 import AvatarPessoa from "./AvatarPessoa";
+import { ReacaoVisual, TextoComFigurinhas, TextoInline, nomeDaReacao } from "./Figurinha";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
@@ -67,14 +69,14 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
               <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${m.respondeA.autorNome || "alguém"}`}
                 className={`mb-1 block w-full min-w-[120px] rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] leading-snug ${minha ? "border-white/80 bg-white/15 text-white" : "border-cyan-600 bg-cyan-700/[0.07] dark:border-cyan-300 dark:bg-white/[0.06]"}`}>
                 {m.respondeA.autorNome && <span className={`block font-semibold ${minha ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{m.respondeA.autorNome}</span>}
-                <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}>{m.respondeA.texto}</span>
+                <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
               </button>
             )}
             {m.apagada ? (
               <div data-apagada="" className={`flex items-center gap-1.5 text-[14px] italic ${minha ? "text-cyan-50/90" : TXT_2}`}><Ban className="h-3.5 w-3.5" aria-hidden />{TEXTO_APAGADA}</div>
             ) : (
               <div className="break-words text-[15px] leading-relaxed">
-                {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(m.texto)} /> : <span className="whitespace-pre-wrap">{m.texto}</span>}
+                {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(m.texto)} /> : <TextoComFigurinhas texto={m.texto} />}
               </div>
             )}
             <div className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${minha ? "text-cyan-50/80" : TXT_MUDO}`}>
@@ -102,9 +104,9 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
               const minhaReacao = !!eu && r.quem.includes(eu);
               return (
                 <button key={r.emoji} type="button" onClick={() => onReagir?.(r.emoji)} disabled={!onReagir} aria-pressed={minhaReacao}
-                  aria-label={`${r.emoji} ${r.quem.length}${minhaReacao ? ", você reagiu (tocar tira)" : ""}`}
+                  aria-label={`${nomeDaReacao(r.emoji)} ${r.quem.length}${minhaReacao ? ", você reagiu (tocar tira)" : ""}`}
                   className={`flex h-7 items-center gap-1 rounded-full px-2 text-[14px] shadow-sm ring-1 transition-colors ${minhaReacao ? "bg-cyan-50 ring-cyan-600/50 dark:bg-cyan-400/15 dark:ring-cyan-300/50" : "bg-white ring-slate-900/10 hover:bg-slate-50 dark:bg-[#1a2540] dark:ring-white/10 dark:hover:bg-[#22304f]"}`}>
-                  <span aria-hidden>{r.emoji}</span>
+                  <ReacaoVisual emoji={r.emoji} />
                   {r.quem.length > 1 && <span aria-hidden className={`text-[11px] font-semibold ${TXT_2}`}>{r.quem.length}</span>}
                 </button>
               );

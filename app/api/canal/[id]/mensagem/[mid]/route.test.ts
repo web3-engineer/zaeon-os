@@ -128,6 +128,12 @@ describe("POST reacao (item 8)", () => {
     expect((await (await reagir("❤️")).json()).mensagem.reacoes).toBeUndefined();
     expect(st.publicados.every(([, ev]: any) => ev === "mensagem-mudou")).toBe(true);
   });
+  it("#981 · figurinha dos agentes: aceita o código da lista (sem os dois-pontos)", async () => {
+    st.user = user(B);
+    expect((await (await reagir("zaeon-brava")).json()).mensagem.reacoes).toEqual([{ emoji: "zaeon-brava", quem: [B] }]);
+    expect((await reagir(":aura-adorei:")).status).toBe(400);
+    expect((await reagir("aura-xyz")).status).toBe(400);
+  });
   it("emoji fora da lista ou mensagem apagada: 400", async () => {
     expect((await reagir("🐍")).status).toBe(400);
     st.msgs[0].apagadaEm = new Date();
