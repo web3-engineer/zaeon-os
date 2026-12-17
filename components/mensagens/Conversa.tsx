@@ -28,7 +28,7 @@ import { primeiraNova, textoNovas, tique } from "@/lib/mensagens/leitura";
 import { apresentacaoDoAgente, sugestoesDoAgente, TEXTO_DIZER_OI, textoPessoaSemConversa } from "@/lib/mensagens/conversaVazia";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
 import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, EV_MENSAGEM_MUDOU, type MensagemWire } from "@/lib/canal/wire";
-import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
+import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoDaPrevia, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
 import { Figurinha } from "./Figurinha";
 import { REACOES, ehReacao, podeApagarParaTodos, podeEditar, previaDaResposta, reagirNaTela, trocarMensagem } from "@/lib/mensagens/acoes";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
@@ -442,7 +442,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
               </div>
             )}
             {!m.apagada && <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => responder(m)}><Reply className="h-4 w-4" aria-hidden /> Responder</button>}
-            {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
+            {/* #983 PR 2 (achado L): figurinha não tem texto para copiar */}
+            {!m.apagada && m.texto && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
             {/* #983: figurinha não se edita */}
             {minha && !!euId && podeEditar(meuWire, euId, agora) && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => comecarEdicao(m)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>}
             <button type="button" role="menuitem" autoFocus={!!m.apagada} className={ITEM_MENU_PERIGO} onClick={() => setConfirmaApagar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Apagar</button>
@@ -743,7 +744,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             <p className="text-[12px] font-semibold text-cyan-800 dark:text-cyan-200">
               {editando ? "Editando mensagem" : `Respondendo a ${respondendo!.autorId === euId ? "você" : respondendo!.autorNome ?? "alguém"}`}
             </p>
-            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta(textoLegivel((editando?.m ?? respondendo!).texto))}</p>
+            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta(textoDaPrevia((editando?.m ?? respondendo!).texto))}</p>
           </div>
           <button type="button" onClick={() => (editando ? cancelarEdicao() : setRespondendo(null))} aria-label={editando ? "Cancelar a edição" : "Cancelar a resposta"}
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10 ${TXT_2}`}><X className="h-4 w-4" aria-hidden /></button>

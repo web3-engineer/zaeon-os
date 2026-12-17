@@ -45,7 +45,7 @@ import AgendaBandeja from "./AgendaBandeja";
 import { VIDRO_PAINEL, VIDRO_BOLHA, VIDRO_BOLHA_MINHA, VIDRO_INPUT, VIDRO_POPOVER_SOLIDO, VIDRO_CHIP, TXT, TXT_2, TXT_MUDO, TOQUE } from "@/lib/canal/vidro";
 import { useNotificacoesSO } from "./useNotificacoesSO";
 import { TextoComFigurinhas, TextoInline } from "@/components/mensagens/Figurinha";
-import { soFigurinhas, textoLegivel } from "@/lib/mensagens/emojisAgentes";
+import { soFigurinhas, textoDaPrevia } from "@/lib/mensagens/emojisAgentes";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
 import { useIsMobile } from "@/lib/ui/useIsMobile";
@@ -447,7 +447,7 @@ export default function CoworkingCanal({ agenteInicial = null }: { agenteInicial
     notificar({
       canalId, prioridade,
       titulo: m.autorNome || (m.autorTipo === "agente" ? m.autorId : "Alguém"),
-      corpo: (() => { const t = m.cortada ? "Mensagem nova" : textoLegivel(m.texto); return canal && !aberto ? `${canal.titulo} · ${t}` : t; })(),
+      corpo: (() => { const t = m.cortada ? "Mensagem nova" : textoDaPrevia(m.texto); return canal && !aberto ? `${canal.titulo} · ${t}` : t; })(),
       onClick: () => { setAtivoId(canalId); try { window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "escritorio" })); } catch { /* ignore */ } },
     });
   }, [notificar, atualizarDesde]);

@@ -171,3 +171,25 @@ describe("#983 PR 2 · acabamentos", () => {
     expect(dia.dataset.escondido).toBe("");
   });
 });
+
+describe("#983 PR 2 · achados do teste em produção (K e L)", () => {
+  it("K: na lista, a última mensagem que é só figurinha aparece como Figurinha (não o código nem [Aura: adorei])", async () => {
+    st.previa = ":aura-adorei:";
+    render(<Mensagens />);
+    const item = await screen.findByRole("button", { name: /Giulia/ });
+    expect(item.textContent).toContain("Figurinha");
+    expect(item.textContent).not.toContain("adorei");
+  });
+
+  it("L: o menu de uma figurinha não tem Copiar texto (o de uma mensagem com texto tem)", async () => {
+    st.msgs.push(msg("4".repeat(24), EU, ":aura-adorei:", 1));
+    await abrirGiulia();
+    const solta = document.querySelector("[data-solta]")!.closest("[data-msg-id]") as HTMLElement;
+    fireEvent.click(within(solta).getByRole("button", { name: "Ações da mensagem" }));
+    const menu = screen.getByRole("menu", { name: "Ações da mensagem" });
+    expect(within(menu).queryByRole("menuitem", { name: /Copiar texto/ })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: /Editar/ })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(within(abrirMenu("acho que bio")).getByRole("menuitem", { name: /Copiar texto/ })).toBeTruthy();
+  });
+});

@@ -56,7 +56,8 @@ describe("#868 — pedido sem assunto", () => {
   it("o turno do canal não busca na base com pedido sem assunto e passa a instrução quando é vago", () => {
     const src = readFileSync("lib/canal/agent-turn.ts", "utf8");
     expect(src).toMatch(/const pedido = lerPedido\(objective\)/);
-    expect(src).toMatch(/pedido\.semAssunto \? null : await import\("@\/lib\/rag\/turno"\)/);
+    // #983 PR 2: só figurinha também não busca (`pedido.semAssunto || soFigurinha`)
+    expect(src).toMatch(/pedido\.semAssunto(?: \|\| soFigurinha)? \? null : await import\("@\/lib\/rag\/turno"\)/);
     // a instrução vai primeiro: o harness corta o systemContext em 4000 caracteres
     expect(src).toMatch(/systemContext = \[pedido\.vago \? INSTRUCAO_PEDIDO_VAGO : "", identidade,/);
   });

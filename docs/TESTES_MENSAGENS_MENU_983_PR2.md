@@ -21,11 +21,26 @@ Branch: `983-menu-acabamentos`, feita **em cima da PR 1** (`983-figurinhas`, 85e
    - **C. Copiar texto:** aparece um aviso rápido **"Copiado"** (2 s), no meio, embaixo da conversa. Se o navegador não deixar copiar, aparece "Não deu para copiar. Selecione o texto e copie pelo teclado.". Antes, não acontecia nada.
    - **Selo do dia ("Hoje"):** enquanto a conversa rola, ele gruda no alto como antes. Uns 1,5 s depois de parar, o selo grudado some (como no WhatsApp) e não fica mais em cima do texto da primeira mensagem. Os selos que estão no lugar normal, entre as mensagens, não somem.
 
+3. **Achados do teste da PR 1 em produção** (anotados em `docs/TESTES_MENSAGENS_FIGURINHAS_983.md`)
+   - **K. Prévia da figurinha:** na lista de conversas, na notificação do Escritório e na barra "Respondendo a…", uma mensagem que é só figurinha aparece como **"Figurinha"** (ou "Figurinhas"), em vez de "[Aura: adorei]". Função nova: `textoDaPrevia` (`lib/mensagens/emojisAgentes.ts`).
+   - **L. Copiar texto:** o menu de uma figurinha não tem mais "Copiar texto", porque não há texto para copiar (e já não tinha "Editar").
+   - **M. A IA pesquisando a figurinha:** no teste, a Aura respondeu à "Zaeon brava" colando um trecho de busca na web sem relação nenhuma. Agora, quando a mensagem é **só figurinha**, o turno do agente:
+     - não busca na base de conhecimento;
+     - é roteado como **conversa rápida**, um modo que nunca chega na fase de busca;
+     - recebe a instrução de responder em 1 ou 2 frases, sem pesquisar nem listar "Próximos passos".
+     - Figurinha **junto com uma pergunta** continua igual (busca e roteamento normais).
+     - O harness da IA **não mudou**: só o roteamento desse turno é trocado, em `lib/canal/agent-turn.ts`.
+
 ## Para o `@web3-engineer`
 - **Sem mudança no banco e sem rota nova.**
+- `gerarComHarness` (`lib/canal/agent-turn.ts`) passou a ser exportada, só para o teste do achado M.
 - O trecho respondido (`respondeA`) ganhou o campo `autorId`, que é opcional. As telas antigas ignoram esse campo.
 
 ## Testes automáticos
+- **Achados K, L e M:**
+  - `Mensagens.983pr2.test.tsx`: +2 testes (K na lista; L no menu). Agora são 10.
+  - `lib/canal/agent-turn.983.test.ts` (novo, 3 testes): reconhece só figurinha; só figurinha não busca, vira conversa rápida e leva a instrução; figurinha com pergunta segue normal.
+  - `emojisAgentes.test.ts`: +1 teste (`textoDaPrevia`). Agora são 10.
 - **Novo: `components/mensagens/Mensagens.983pr2.test.tsx`** (8 testes)
   1. O menu fica fora da conversa (direto no `body`), fixo na tela.
   2. Perto do fim, ele abre para cima. Numa área de 100 a 500px, com a bolha entre 440 e 480px e o menu com 200px, o topo fica em 236px e o menu não passa de 492px. Ele fica alinhado pela direita na minha mensagem.
@@ -42,6 +57,12 @@ Branch: `983-menu-acabamentos`, feita **em cima da PR 1** (`983-figurinhas`, 85e
   - tsc: sem erro.
   - **Área, arquivo por arquivo** (58 arquivos: `components/mensagens`, `lib/mensagens`, `lib/canal` e as rotas do canal): todos passaram, menos os 2 acima, que foram corrigidos.
   - **Suíte completa** (381 s): fora os 2 arquivos acima (já corrigidos), falharam **os mesmos 28 arquivos** da PR 1 e da #981, as falhas conhecidas do Windows. Nenhum deles usa código desta PR. O snapshot da `ArvoreNeuronal` foi devolvido como estava.
+
+- **Rodada depois de K, L e M:**
+  - tsc: sem erro.
+  - **Área, arquivo por arquivo** (67 arquivos: `components/mensagens`, `components/office`, `lib/mensagens`, `lib/canal` e as rotas do canal): 66 passaram.
+    - Falhou o `lib/canal/pedidoVago.test.ts` (#868). Ele lê o código procurando o trecho exato `pedido.semAssunto ? null`, que agora é `pedido.semAssunto || soFigurinha ? null`. O teste passou a aceitar as duas formas e voltou a passar: 25/25.
+  - **Suíte completa** (388 s): fora esse, falharam **os mesmos 28 arquivos** conhecidos do Windows. Nenhum deles usa código desta PR.
 
 ## Não coberto aqui
 - Sem prévia local: a posição real do menu (notebook e celular, nos dois temas), o "Copiado" e o selo sumindo só vão ser conferidos em produção.

@@ -25,7 +25,7 @@ import { agentesDasSalas } from "@/lib/canal/agentesSalas";
 import { escopoDaMemoria, SUPERFICIE_ESCRITORIO } from "@/lib/canal/memoria";
 import { lerPedido, INSTRUCAO_PEDIDO_VAGO } from "@/lib/canal/pedidoVago";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
-import { textoParaIA } from "@/lib/mensagens/emojisAgentes";
+import { soFigurinhaParaIA, textoParaIA } from "@/lib/mensagens/emojisAgentes";
 
 export const N_CONTEXTO = 30;
 
@@ -197,7 +197,12 @@ export function blocoCanal(
 
 // ───────────────────────────── gerar (default = harness) ─────────────────────────────
 
-const gerarComHarness: Gerar = async ({ agente, objective, history, canal, userId, onFase, memoria, memoriaDe }) => {
+/** #983 PR 2 (achado M): a pessoa mandou SÓ uma figurinha (uma reação) — responder como gente, curto e sem pesquisar. */
+export const INSTRUCAO_FIGURINHA =
+  "A pessoa mandou só uma FIGURINHA (uma reação, como num app de mensagens), sem pergunta. Responda em 1 ou 2 frases curtas, " +
+  "no tom da conversa, reagindo ao sentimento da figurinha. Não pesquise, não cite fontes, não liste próximos passos.";
+
+export const gerarComHarness: Gerar = async ({ agente, objective, history, canal, userId, onFase, memoria, memoriaDe }) => {
   const [{ buildHarnessDeps, renderStructuredAnswer }, { runTrajectory }, { gatewayLigado }] = await Promise.all([
     import("@/lib/agent/aura-harness"),
     import("@/lib/agent/trajectory"),
@@ -242,19 +247,27 @@ const gerarComHarness: Gerar = async ({ agente, objective, history, canal, userI
   // BASE DE CONHECIMENTO (RAG, o mesmo do chat): a da turma + a pessoal de quem pediu (os PDFs que ela anexou
   // pelo 📎 do Escritório sobem pra "Minha base") + a da área do mentor. Nunca derruba o turno (null = sem base).
   // #868: pedido sem assunto não busca — qualquer trecho com "resumo" ou "ajuda" virava o tema da resposta.
-  const baseConhecimento = pedido.semAssunto ? null : await import("@/lib/rag/turno")
+  // #983 PR 2 (achado M): só uma figurinha é uma REAÇÃO, não uma pergunta — sem base, sem busca e resposta curta.
+  // No teste, "[figurinha da Zaeon: brava]" foi pesquisado na web e um vídeo sem relação entrou na resposta.
+  const soFigurinha = soFigurinhaParaIA(objective);
+  const baseConhecimento = pedido.semAssunto || soFigurinha ? null : await import("@/lib/rag/turno")
     .then(async (m) => m.baseParaTurno({
       userId: userId ?? null, pergunta: objective,
       areas: (await import("@/lib/rag/areas")).areasDoTurno(agente.tipo === "mentor" ? agente.agentKey : undefined),
     }))
     .catch(() => null);
   const deps = buildHarnessDeps(hctx, {
-    systemContext, history, transformarSystem, baseConhecimento,
+    systemContext: soFigurinha ? [INSTRUCAO_FIGURINHA, systemContext].join("\n\n") : systemContext, history, transformarSystem, baseConhecimento,
     // o harness já emite cada fase em step.detail; aqui só repassamos pro estado visível no canal
     onStep: (s) => onFase?.(String(s?.detail ?? "")),
     rota: gatewayLigado() ? "gateway" : "vertex",
     ledger: { agentKey: agente.agentKey, mentorSlug: agente.tipo === "mentor" ? agente.agentKey : null, surface: "canal", scopeId: canal.id, userId: userId ?? null },
   });
+  // o harness não muda aqui: só o roteamento deste turno vira "conversa" (modo rápido, que nunca chega na coleta)
+  if (soFigurinha) {
+    const classificar = deps.classify.bind(deps);
+    deps.classify = async (o: any, c: any) => ({ ...(await classificar(o, c)), intent: "conversa", mode: "quick" });
+  }
   const answer = await runTrajectory(objective, hctx, deps);
   return renderStructuredAnswer(answer).trim();
 };
