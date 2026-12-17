@@ -5,7 +5,10 @@
 //   1. tira o fundo em degradê (cor de fundo de cada linha, tirada das bordas; preenche a partir das bordas);
 //   2. guarda só a maior peça (o boneco) e suaviza a borda sem deixar a cor do fundo (sem halo);
 //   3. recorta o rosto, arredonda os ombros e põe o contorno branco de figurinha com uma sombra leve;
-//   4. salva em 96×96 .webp com fundo transparente em public/emojis/agentes/<agente>-<cara>.webp.
+//   4. salva com fundo transparente em dois tamanhos:
+//      - public/emojis/agentes/<agente>-<cara>.webp — 96×96, só o rosto (as mensagens antigas da #981, com o código no texto);
+//      - public/emojis/agentes/grande/<agente>-<cara>.webp — 192×192, rosto e ombros, contorno mais grosso (#983: a figurinha
+//        mandada sozinha, grande e sem balão).
 import sharp from "sharp";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,8 +16,11 @@ import path from "node:path";
 const RAIZ = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const SAIDA = path.join(RAIZ, "public", "emojis", "agentes");
 const N = 512; // tamanho de trabalho
-const S = 96; // tamanho final
-const BORDA = 4; // contorno branco, em px no tamanho final
+// os dois tamanhos: o quadrado recortado da imagem de 512, o tamanho final e o contorno branco (px no tamanho final)
+const TAMANHOS = [
+  { pasta: SAIDA, corte: { left: 76, top: 14, width: 360, height: 360 }, S: 96, BORDA: 4 },
+  { pasta: path.join(SAIDA, "grande"), corte: { left: 56, top: 6, width: 400, height: 400 }, S: 192, BORDA: 7 },
+];
 
 // mesma lista de lib/mensagens/emojisAgentes.ts
 const AGENTES = ["aura", "nina", "caio", "teo", "zaeon"];
@@ -77,12 +83,12 @@ function recortar(p, limiar) {
 }
 
 /** 3: rosto recortado, ombros arredondados, contorno branco e sombra — S×S RGBA */
-async function figurinha(p) {
+async function figurinha(p, { corte, S, BORDA }) {
   const pad = BORDA + 2, T = S - 2 * pad;
-  // o rosto: o quadrado (76,14) de 360px da imagem de 512
+  // o rosto (ou rosto e ombros): o quadrado `corte` da imagem de 512
   const rosto = new Uint8ClampedArray(
     await sharp(Buffer.from(p.buffer), { raw: { width: N, height: N, channels: 4 } })
-      .extract({ left: 76, top: 14, width: 360, height: 360 }).resize(T, T).raw().toBuffer(),
+      .extract(corte).resize(T, T).raw().toBuffer(),
   );
   // ombros arredondados: os dois cantos de baixo viram curva (raio 42%)
   const r = T * 0.42;
@@ -123,16 +129,21 @@ async function figurinha(p) {
 
 async function gerar(agente, cara, origem) {
   const p = await lerRGBA(path.join(RAIZ, "public", "avatars", agente, `${origem}.webp`));
-  const o = await figurinha(recortar(p, agente === "nina" ? 14 : 40));
-  const destino = path.join(SAIDA, `${agente}-${cara}.webp`);
-  await sharp(Buffer.from(o.buffer), { raw: { width: S, height: S, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(destino);
-  return destino;
+  const sem = recortar(p, agente === "nina" ? 14 : 40);
+  const feitos = [];
+  for (const t of TAMANHOS) {
+    const o = await figurinha(new Uint8ClampedArray(sem), t);
+    const destino = path.join(t.pasta, `${agente}-${cara}.webp`);
+    await sharp(Buffer.from(o.buffer), { raw: { width: t.S, height: t.S, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile(destino);
+    feitos.push(destino);
+  }
+  return feitos;
 }
 
-fs.mkdirSync(SAIDA, { recursive: true });
+for (const t of TAMANHOS) fs.mkdirSync(t.pasta, { recursive: true });
 const feitos = [];
-for (const a of AGENTES) for (const [cara, origem] of CARAS) feitos.push(await gerar(a, cara, origem));
-for (const [a, cara, origem] of EXTRAS) feitos.push(await gerar(a, cara, origem));
+for (const a of AGENTES) for (const [cara, origem] of CARAS) feitos.push(...(await gerar(a, cara, origem)));
+for (const [a, cara, origem] of EXTRAS) feitos.push(...(await gerar(a, cara, origem)));
 let total = 0;
 for (const f of feitos) total += fs.statSync(f).size;
-console.log(`${feitos.length} figurinhas em ${path.relative(RAIZ, SAIDA)} (${(total / 1024).toFixed(1)} KB no total)`);
+console.log(`${feitos.length} arquivos em ${path.relative(RAIZ, SAIDA)} (96px e grande/192px; ${(total / 1024).toFixed(1)} KB no total)`);

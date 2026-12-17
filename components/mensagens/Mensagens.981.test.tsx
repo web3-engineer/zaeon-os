@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * #981 — as figurinhas dos agentes: na janelinha do 🙂, no texto, no trecho respondido, nas reações, na prévia e no copiar.
+ * #981 — as figurinhas dos agentes: no texto, no trecho respondido, na prévia e no copiar.
+ * #983: a janelinha do 🙂 e o menu de reações mudaram (Mensagens.983.test.tsx); aqui fica o que já foi mandado assim continuar certo.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testing-library/react";
@@ -71,21 +72,6 @@ const abrirMenu = (texto: string) => {
 const campo = () => screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement;
 
 describe("#981 · figurinhas dos agentes", () => {
-  it("a janelinha do 🙂 tem as abas Emojis e Agentes; escolher uma figurinha põe o código onde está o cursor", async () => {
-    await abrirGiulia();
-    fireEvent.change(campo(), { target: { value: "passei " } });
-    campo().setSelectionRange(7, 7);
-    fireEvent.click(screen.getByRole("button", { name: "Emojis" }));
-    const janela = screen.getByRole("dialog", { name: "Emojis" });
-    expect(within(janela).getByRole("tab", { name: "Emojis", selected: true })).toBeTruthy();
-    fireEvent.click(within(janela).getByRole("tab", { name: "Agentes" }));
-    const figs = within(janela).getByRole("tabpanel", { name: "Figurinhas dos agentes" });
-    expect(within(figs).getAllByRole("button")).toHaveLength(21);
-    expect(within(figs).getByRole("group", { name: "Zaeon" }).querySelectorAll("button")).toHaveLength(5);
-    fireEvent.click(within(figs).getByRole("button", { name: "Pôr Aura: adorei" }));
-    expect(campo().value).toBe("passei :aura-adorei:");
-  });
-
   it("no balão, o código vira a figurinha do tamanho da letra; código desconhecido continua texto", async () => {
     st.msgs.push(msg("3".repeat(24), GI, "passei!! :aura-adorei: e :pizza:", 1));
     await abrirGiulia();
@@ -99,12 +85,13 @@ describe("#981 · figurinhas dos agentes", () => {
     expect(b.querySelector("[data-so-figurinhas]")).toBeNull();
   });
 
-  it("mensagem só com figurinhas (até 3) fica grande", async () => {
+  it("mensagem antiga só com figurinhas (até 3) aparece solta, com a arte grande (#983)", async () => {
     st.msgs.push(msg("3".repeat(24), GI, ":zaeon-brava: :teo-pensando:", 1));
     await abrirGiulia();
     const grande = (await screen.findByAltText("Zaeon: brava")) as HTMLImageElement;
-    expect(grande.closest("[data-so-figurinhas]")).toBeTruthy();
-    expect(grande.getAttribute("width")).toBe("64");
+    expect(grande.closest("[data-figurinha-solta]")).toBeTruthy();
+    expect(grande.getAttribute("src")).toBe("/emojis/agentes/grande/zaeon-brava.webp");
+    expect(grande.closest("[data-msg-id]")!.querySelectorAll("[data-figurinha-solta] img")).toHaveLength(2);
   });
 
   it("o trecho respondido mostra a figurinha pequena", async () => {
@@ -112,19 +99,6 @@ describe("#981 · figurinhas dos agentes", () => {
     await abrirGiulia();
     const cit = balao("kkk").querySelector("[data-citacao]") as HTMLElement;
     expect(within(cit).getByAltText("Nina: adorei").getAttribute("width")).toBe("16");
-  });
-
-  it("reagir com figurinha: o + do menu abre as 21; o chip mostra a figurinha e o servidor recebe o código", async () => {
-    await abrirGiulia();
-    const menu = abrirMenu("qual é a prova de amanhã?");
-    expect(within(menu).queryByRole("group", { name: "Figurinhas dos agentes" })).toBeNull();
-    fireEvent.click(within(menu).getByRole("button", { name: "Reagir com uma figurinha dos agentes" }));
-    const grade = within(menu).getByRole("group", { name: "Figurinhas dos agentes" });
-    expect(within(grade).getAllByRole("button")).toHaveLength(21);
-    fireEvent.click(within(grade).getByRole("button", { name: "Reagir com Zaeon: brava" }));
-    const chip = within(balao("qual é a prova de amanhã?").parentElement!.parentElement!).getByRole("button", { name: /Zaeon: brava 1, você reagiu/ });
-    expect(within(chip).getByAltText("Zaeon: brava")).toBeTruthy();
-    await waitFor(() => expect(st.chamadas).toContainEqual(["POST", `/api/canal/${CANAL_GI}/mensagem/${M1}/reacao`, { emoji: "zaeon-brava" }]));
   });
 
   it("prévia da lista e o Copiar texto mostram [Aura: adorei]", async () => {
