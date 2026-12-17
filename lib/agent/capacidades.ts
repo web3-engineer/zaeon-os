@@ -49,6 +49,7 @@ export const CAPACIDADES: readonly Capacidade[] = [
   { tool: "descrever_video", faz: "consultar um vídeo do YouTube pelo link e trazer título, canal e descrição (sem assistir nem ler a legenda)" },
   { tool: "baixar_para_base", faz: "baixar um arquivo e guardar na base de conhecimento da pessoa" },
   { tool: "ler_anexo", faz: "ler um arquivo que a pessoa anexou à conversa" },
+  { tool: "buscar_no_anexo", faz: "buscar um assunto ou página dentro de um arquivo anexado" },
   { tool: "listar_anexos", faz: "ver quais arquivos a pessoa anexou a esta conversa" },
   { tool: "clonar_repo", faz: "ler os arquivos de um repositório de código" },
   { tool: "executar_codigo", faz: "rodar um script e devolver a saída" },

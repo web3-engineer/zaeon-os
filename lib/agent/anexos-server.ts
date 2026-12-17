@@ -6,7 +6,15 @@
  * estoura o limite inline do Gemini). Aqui ela é o caminho normal, e deixei o ramo legado com o
  * código dele de propósito: a promessa da flag é que, desligada, o caminho de hoje vale byte a byte.
  */
-import { anexoDe, anexoUtil, marcasDePagina, ultimaPaginaLida, type AnexoDoTurno } from "@/lib/agent/anexos";
+import {
+  anexoDe,
+  anexoUtil,
+  marcasDePagina,
+  paginasDeParagrafos,
+  ultimaPaginaLida,
+  type AnexoDoTurno,
+} from "@/lib/agent/anexos";
+import { anexosCache, ehHashAnexoValido, hashBytesSha256 } from "@/lib/agent/anexos-cache";
 import { docxParaMarkdown, ehArquivoDocx } from "@/lib/rag/docx";
 
 type Peça = { mime: string; bytes: Uint8Array };
@@ -44,13 +52,50 @@ export async function textoDoPdf(bytes: Uint8Array): Promise<{ texto: string; pa
 const paginasDe = (ps?: readonly { page?: number }[]): number =>
   ps?.length ? Math.max(0, ...ps.map((p) => Number(p.page ?? 0) || 0)) : 0;
 
+function aplicarNome(anexos: readonly AnexoDoTurno[], nome?: string): AnexoDoTurno[] {
+  const n = typeof nome === "string" && nome.trim() ? nome.trim().slice(0, 160) : null;
+  return n ? anexos.map((a) => ({ ...a, nome: n })) : [...anexos];
+}
+
+/** #499 Parte 3: recupera um anexo já extraído pelo hash (quando o cliente omite `fileData` após o 1º turno). */
+export async function anexosDoCachePorHash(
+  hash: string,
+  opts: { userId?: string | null; nome?: string; cache?: typeof anexosCache } = {},
+): Promise<AnexoDoTurno[] | null> {
+  if (!ehHashAnexoValido(hash)) return null;
+  const cache = opts.cache ?? anexosCache;
+  const hit = await cache.get(hash, opts.userId);
+  if (!hit?.length) return null;
+  return aplicarNome(hit, opts.nome);
+}
+
+export type OpcoesExtracaoAnexo = {
+  userId?: string | null;
+  /** Permite desabilitar cache em testes unitários que exercitam extração direta. */
+  semCache?: boolean;
+  cache?: typeof anexosCache;
+  extrairPdf?: typeof textoDoPdf;
+};
+
 /**
  * O `fileData` do cliente → os anexos do turno. `[]` significa "o harness NÃO deve pegar este
  * turno": imagem (só o multimodal vê), PDF escaneado (nada a extrair), ou lixo.
+ * #499 Parte 3: faz hash SHA-256 dos bytes, consulta cache e guarda páginas completas (sem corte de 40p).
  */
-export async function anexosDoFileData(fileData: string, nome = "documento"): Promise<AnexoDoTurno[]> {
+export async function anexosDoFileData(
+  fileData: string,
+  nome = "documento",
+  opts: OpcoesExtracaoAnexo = {},
+): Promise<AnexoDoTurno[]> {
   const peca = pecaDoFileData(fileData);
   if (!peca) return [];
+
+  const cache = opts.semCache ? null : (opts.cache ?? anexosCache);
+  const hash = hashBytesSha256(peca.bytes);
+  if (cache) {
+    const cached = await cache.get(hash, opts.userId);
+    if (cached?.length) return aplicarNome(cached, nome);
+  }
 
   // O WORD VEM ANTES DO PDF, e a ordem não é estilo — é correção. `pecaDoFileData` assume
   // `application/pdf` quando o cliente manda base64 CRU (sem o prefixo `data:`), que é o que o
@@ -62,18 +107,25 @@ export async function anexosDoFileData(fileData: string, nome = "documento"): Pr
     // aqui faria a citação prometer uma página que ninguém pode conferir.
     const { markdown, avisos } = await docxParaMarkdown(peca.bytes).catch(() => ({ markdown: "", avisos: [] as string[] }));
     if (avisos.length) console.info(`[anexos] .docx com ${avisos.length} aviso(s) do conversor`);
-    const d = anexoDe({ id: "a1", nome, tipo: peca.mime, texto: markdown, paginas: 0 });
-    return anexoUtil(d) ? [d] : [];
+    const d = anexoDe({ id: "a1", nome, tipo: peca.mime, texto: markdown, paginas: 0, hash });
+    if (!anexoUtil(d)) return [];
+    const out = [d];
+    if (cache) await cache.set(hash, out, opts.userId);
+    return out;
   }
 
   if (!ehPdf(peca.mime)) return [];   // imagem e companhia: caminho legado
-  const { texto, paginas, paragrafos } = await textoDoPdf(peca.bytes).catch(() => ({ texto: "", paginas: 0, paragrafos: [] }));
-  const a = anexoDe({ id: "a1", nome, tipo: peca.mime, texto, paginas });
+  const ler = opts.extrairPdf ?? textoDoPdf;
+  const { texto, paginas, paragrafos } = await ler(peca.bytes).catch(() => ({ texto: "", paginas: 0, paragrafos: [] }));
+  const paginasTexto = paginasDeParagrafos(paragrafos);
+  const a = anexoDe({ id: "a1", nome, tipo: peca.mime, texto, paginas, paginasTexto, hash });
   if (!anexoUtil(a)) return [];
-  // onde cada página começa no texto FINAL (já cortado no teto): é o que dá "p. N" ao trecho do anexo (lib/trechos)
+  // onde cada página começa no texto FINAL (documento inteiro): é o que dá "p. N" ao trecho do anexo (lib/trechos)
   const marcas = marcasDePagina(a.texto, paragrafos);
-  // #873 PR 3: cortado no teto -> a ultima pagina que coube vai no aviso ("li ate a p. N")
+  // se o texto excedeu até o teto indexado (raro, >2M chars), preserva ateAPagina no aviso
   const ate = a.cortado ? ultimaPaginaLida(marcas) : undefined;
   const comCorte = ate && a.cortado ? { ...a, cortado: { ...a.cortado, ateAPagina: ate } } : a;
-  return [marcas.length ? { ...comCorte, marcasDePagina: marcas } : comCorte];
+  const out = [marcas.length ? { ...comCorte, marcasDePagina: marcas } : comCorte];
+  if (cache) await cache.set(hash, out, opts.userId);
+  return out;
 }

@@ -112,3 +112,38 @@ describe("pedirAura — quem respondeu", () => {
     expect(vistos).toEqual(["Qwen3 30B · local"]);
   });
 });
+
+describe("#499 Parte 3 · cliente manda anexoId depois do 1º turno (e reenvia fileData em 410)", () => {
+  it("1º turno envia fileData, 2º envia só anexoId e retry após 410 reenvia fileData", async () => {
+    const { limparAnexosConfirmados } = await import("@/lib/chat/anexoCliente");
+    limparAnexosConfirmados();
+
+    const pdf = { id: "pdf-1", nome: "artigo.pdf", dataUrl: "data:application/pdf;base64,JVBERi0=", hash: "b".repeat(64) };
+    const envios: any[] = [];
+    const f = vi.fn(async (_u: any, init: any) => {
+      envios.push(JSON.parse(init.body));
+      // 3ª requisição simula cache expirado (410) antes do retry (4ª requisição)
+      if (envios.length === 3) {
+        return new Response(JSON.stringify({ code: "anexo_cache_miss" }), { status: 410 });
+      }
+      return new Response("ok", { status: 200 });
+    });
+
+    await pedirAura({ prompt: "p1", anexo: pdf }, { fetch: f as any });
+    await pedirAura({ prompt: "p2", anexo: pdf }, { fetch: f as any });
+    const r3 = await pedirAura({ prompt: "p3", anexo: pdf }, { fetch: f as any });
+
+    expect(envios[0].fileData).toBe(pdf.dataUrl);
+    expect(envios[0].anexoId).toBeUndefined();
+
+    // 2º turno omitiu fileData e mandou apenas o anexoId
+    expect(envios[1].fileData).toBeUndefined();
+    expect(envios[1].anexoId).toBe(pdf.hash);
+    expect(envios[1].anexoNome).toBe("artigo.pdf");
+
+    // 3º turno bateu 410 -> 4º turno reenviou fileData automaticamente e teve sucesso
+    expect(envios[2].anexoId).toBe(pdf.hash);
+    expect(envios[3].fileData).toBe(pdf.dataUrl);
+    expect(r3).toEqual({ ok: true, limpo: "ok", turnId: null, modelo: null });
+  });
+});

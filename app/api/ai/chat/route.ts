@@ -132,7 +132,7 @@ export async function POST(req: Request) {
         const rl = await guard(req, "ai-chat", "ai-heavy");
         if (!rl.ok) return rl.response;
         // 🔥 NOVO: Recebendo userData + history + agentContext do frontend
-        const { prompt, agent, systemContext: rawSystemContext, fileData, userData, voiceMode, history, agentContext, cacheName, stream, surface, mentor, mentorId, modelo: modeloPedido } = await req.json();
+        const { prompt, agent, systemContext: rawSystemContext, fileData, anexoId, anexoNome, userData, voiceMode, history, agentContext, cacheName, stream, surface, mentor, mentorId, modelo: modeloPedido } = await req.json();
         // Modelo escolhido no composer: só ids do catálogo (lib/chat/modelos) — nome solto do cliente é ignorado.
         const { modeloDoId } = await import("@/lib/chat/modelos");
         const modelo = modeloDoId(modeloPedido)?.id;
@@ -340,11 +340,20 @@ export async function POST(req: Request) {
         // pior que hoje. Então o texto sai aqui, e `[]` significa "o harness não deve pegar este
         // turno": IMAGEM e PDF ESCANEADO seguem no legado, que é o único caminho que os lê.
         let anexos: import("@/lib/agent/anexos").AnexoDoTurno[] = [];
-        if (stream === true && ehAgenteDeConversa && fileData && typeof fileData === "string") {
+        const nomeAnexo = typeof anexoNome === "string" && anexoNome.trim() ? anexoNome.trim() : undefined;
+        if (stream === true && ehAgenteDeConversa) {
             const { anexoNoHarnessLigado } = await import("@/lib/agent/anexos");
             if (anexoNoHarnessLigado()) {
-                const { anexosDoFileData } = await import("@/lib/agent/anexos-server");
-                anexos = await anexosDoFileData(fileData).catch(() => []);
+                const { anexosDoFileData, anexosDoCachePorHash } = await import("@/lib/agent/anexos-server");
+                if (fileData && typeof fileData === "string") {
+                    anexos = await anexosDoFileData(fileData, nomeAnexo ?? "documento", { userId: authenticatedUserId }).catch(() => []);
+                } else if (typeof anexoId === "string" && anexoId.trim()) {
+                    const hit = await anexosDoCachePorHash(anexoId, { userId: authenticatedUserId, nome: nomeAnexo }).catch(() => null);
+                    if (!hit?.length) {
+                        return NextResponse.json({ error: "anexo_cache_miss", code: "anexo_cache_miss" }, { status: 410 });
+                    }
+                    anexos = hit;
+                }
             }
         }
 
