@@ -47,7 +47,7 @@ describe("comRespostas (#978 PR 2, item 7)", () => {
   it("respondida na mesma página: não vai ao banco", async () => {
     const rows = [m(ID(1)), m(ID(2), { respondeA: ID(1) })];
     const out = await comRespostas(rows, rows.map((r) => paraWire(r, gente, [])), gente, []);
-    expect(out[1].respondeA).toEqual({ id: ID(1), autorNome: "Giulia", texto: `texto ${ID(1)}` });
+    expect(out[1].respondeA).toEqual({ id: ID(1), autorId: A, autorNome: "Giulia", texto: `texto ${ID(1)}` });
     expect(out[0]).not.toHaveProperty("respondeA");
     expect(st.buscas).toHaveLength(0);
   });
@@ -56,13 +56,13 @@ describe("comRespostas (#978 PR 2, item 7)", () => {
     const rows = [m(ID(5), { respondeA: ID(3) }), m(ID(6), { respondeA: ID(4) })];
     const out = await comRespostas(rows, rows.map((r) => paraWire(r, gente, [])), gente, []);
     expect(st.buscas).toEqual([{ id: { in: [ID(3), ID(4)] }, canalId: CANAL }]);
-    expect(out[0].respondeA).toEqual({ id: ID(3), autorNome: "Martinez", texto: `texto ${ID(3)}` });
+    expect(out[0].respondeA).toEqual({ id: ID(3), autorId: B, autorNome: "Martinez", texto: `texto ${ID(3)}` });
     // a de outra conversa não vaza: vira "Mensagem apagada"
     expect(out[1].respondeA).toEqual({ id: ID(4), autorNome: "", texto: "Mensagem apagada", apagada: true });
   });
   it("respondida apagada para todos: o trecho diz 'Mensagem apagada'", async () => {
     const rows = [m(ID(1), { apagadaEm: new Date() }), m(ID(2), { respondeA: ID(1) })];
     const out = await comRespostas(rows, rows.map((r) => paraWire(r, gente, [])), gente, []);
-    expect(out[1].respondeA).toEqual({ id: ID(1), autorNome: "Giulia", texto: "Mensagem apagada", apagada: true });
+    expect(out[1].respondeA).toEqual({ id: ID(1), autorId: A, autorNome: "Giulia", texto: "Mensagem apagada", apagada: true });
   });
 });

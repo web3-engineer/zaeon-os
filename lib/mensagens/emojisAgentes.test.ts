@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { EMOJIS_AGENTES, codigoNoTexto, ehEmojiAgente, emojiAgente, figurinhasSoltas, partesDoTexto, soFigurinhas, temFigurinha, textoLegivel, textoParaIA } from "./emojisAgentes";
+import { EMOJIS_AGENTES, codigoNoTexto, ehEmojiAgente, emojiAgente, figurinhasSoltas, partesDoTexto, soFigurinhas, temFigurinha, textoLegivel, textoParaIA, textoDaPrevia } from "./emojisAgentes";
 import { alternarReacao, ehReacao, lerReacoes, reacoesParaWire } from "./acoes";
 
 describe("#981 — figurinhas dos agentes", () => {
@@ -94,5 +94,14 @@ describe("#983 — figurinhas soltas e a IA", () => {
     expect(textoParaIA("10:30: :pizza:")).toBe("10:30: :pizza:");
     // a prévia e o copiar continuam curtos
     expect(textoLegivel(":aura-adorei:")).toBe("[Aura: adorei]");
+  });
+});
+
+describe("#983 PR 2 · textoDaPrevia (achado K)", () => {
+  it("só figurinha vira Figurinha; texto com figurinha no meio continua legível", () => {
+    expect(textoDaPrevia(":aura-adorei:")).toBe("Figurinha");
+    expect(textoDaPrevia(":aura-adorei: :caio-pensando:")).toBe("Figurinhas");
+    expect(textoDaPrevia("oi :aura-adorei:")).toBe("oi [Aura: adorei]");
+    expect(textoDaPrevia("oi")).toBe("oi");
   });
 });

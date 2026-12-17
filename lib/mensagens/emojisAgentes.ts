@@ -113,3 +113,16 @@ export function figurinhasSoltas(texto: string): EmojiAgente[] {
 export function textoParaIA(texto: string): string {
   return partesDoTexto(texto).map((p) => (p.tipo === "texto" ? p.texto : `[${p.emoji.paraIA}]`)).join("");
 }
+
+/** #983 PR 2 (achado K): onde a mensagem aparece em uma linha (a prévia da lista, a notificação, "Respondendo a…").
+ *  Mensagem que é só figurinha vira "Figurinha" (em vez de "[Aura: adorei]"); o resto, igual ao textoLegivel. */
+export function textoDaPrevia(texto: string): string {
+  const soltas = figurinhasSoltas(texto);
+  if (soltas.length) return soltas.length > 1 ? "Figurinhas" : "Figurinha";
+  return textoLegivel(texto);
+}
+
+/** #983 PR 2 (achado M): o que a IA recebeu é SÓ figurinha ("[figurinha da Aura: adorei]"), sem pergunta nenhuma? */
+export function soFigurinhaParaIA(texto: string): boolean {
+  return /^\s*(\[figurinha d[ao] [^\]]+\]\s*)+$/.test(texto);
+}

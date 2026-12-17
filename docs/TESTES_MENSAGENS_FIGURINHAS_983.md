@@ -72,3 +72,48 @@ Branch: `983-figurinhas`, a partir da main do upstream (14cc66f6, depois da #982
 ## Não coberto aqui
 - Sem prévia local: o visual (a figurinha solta e o selinho da hora nos dois temas, a aba no notebook e no celular) só vai ser conferido em produção.
 - O menu da mensagem ainda abre embaixo da bolha (itens 6 e 7 do card ficam na PR 2).
+
+## Merge, deploy e teste em produção (16/12)
+- **Merge:**
+  - upstream web3-engineer/zaeon-os#984, merge `de31d311`, às 01:15 UTC;
+  - o PR do fork (giu8550/zaeon-os#112) foi fechado.
+- **Deploy (VPS):** run 49948957149 terminou com **sucesso** às 01:35 UTC. `/emojis/agentes/grande/aura-adorei.webp` responde 200.
+- **Teste em produção** (conta de teste, conversa com a Aura):
+
+| O que | Resultado |
+| --- | --- |
+| Aba **Emojis \| Figurinhas**, sem a aba Agentes | OK |
+| Figurinhas separadas por agente (Aura, Nina, Caio, Téo, Zaeon), 4 por linha, 21 no total | OK |
+| Sem rolagem para o lado (largura 280 = 280) | OK (achado E resolvido) |
+| Tocar na figurinha envia na hora | OK |
+| Figurinha **solta, sem balão**, arte grande (`grande/aura-adorei.webp`) | OK (achado I resolvido) |
+| Tamanho: 130px no notebook (1366×768) e 110px no celular (375px) | OK |
+| Hora no selinho do canto, legível nos dois temas | OK |
+| A **Aura entendeu**: respondeu "Fico muito feliz que tenha gostado da figurinha!" | OK (achado J resolvido) |
+| Menu de reações só com 👍 ❤️ 😂 ✅ ❓ (sem o "+") | OK (achado F resolvido) |
+| Figurinha não tem "Editar" | OK |
+
+- **Achados novos** (anotados, sem correção):
+  - **K.** Na lista de conversas, a prévia da última mensagem mostra "Você: [Aura: adorei]". Seria melhor mostrar algo como "Você: Figurinha".
+  - **L.** No menu da figurinha, "Copiar texto" copia "[Aura: adorei]". Talvez seja melhor esconder o "Copiar texto" em figurinha.
+- Prints locais (não vão para o GitHub): `prints-teste-983-producao/`.
+
+### Fluxo inteiro no modo celular (375×812, simulado no navegador)
+- **Janelinha das figurinhas:** abre por cima da conversa e acima do campo (de 324 a 664px), dentro da tela (de 28 a 318px, numa tela de 375). Não rola para o lado. Rola só para baixo até a Zaeon. OK.
+- **Zaeon brava:** aparece no grupo da Zaeon (5 figurinhas). Ao tocar, ela é enviada solta, com 110px. OK.
+- A **Aura entendeu**: "Entendo a figurinha da Zaeon como um sinal de que algo está te incomodando…". OK.
+- **Achado M (novo, sem correção):** na mesma resposta, a Aura colou um trecho de **busca na web sem relação nenhuma** (um vídeo, "Sticker, An animated yellow left hand…"). Parece que a figurinha disparou a busca da IA e o resultado entrou na resposta. Isso não aconteceu com a "Aura: adorei".
+- Não foi testado num celular de verdade: toque real, teclado abrindo, Safari do iPhone.
+
+### Toque no modo celular (sinais de toque simulados)
+O teste mandou para a página os mesmos sinais de toque de um celular, porque o navegador simulado aceita toque (5 pontos). Não foi um dedo de verdade.
+
+| O que | Resultado |
+| --- | --- |
+| Toque rápido (0,1 s) na figurinha **não** abre o menu | OK |
+| **Segurar** a figurinha (0,6 s) abre o menu: 👍 ❤️ 😂 ✅ ❓, Responder, Copiar texto, Apagar. Sem "+" e sem "Editar" | OK |
+| Segurar e **arrastar** (rolar) **não** abre o menu | OK |
+| **Segurar** a mensagem da Aura abre o menu embaixo dela, acima do campo | OK |
+
+- Na primeira tentativa de segurar a mensagem da Aura, o menu não abriu. A conversa ainda estava rolando (o teste tinha acabado de levar a mensagem para o meio da tela), e o arrastar cancela o segurar, como deve ser. Esperando a rolagem parar, abriu.
+- Continua sem teste: dedo de verdade, teclado do celular abrindo e Safari do iPhone.

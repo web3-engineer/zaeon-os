@@ -8,7 +8,8 @@
  * #978: não puxa para o fim quem está lendo lá em cima (botão "↓ N novas"), guarda o rascunho, avisa a sidebar ao ler,
  * avisos com fundo que somem sozinhos e o botão de emoji.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import PusherClient from "pusher-js";
 import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, ChevronLeft, Copy, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
@@ -27,7 +28,7 @@ import { primeiraNova, textoNovas, tique } from "@/lib/mensagens/leitura";
 import { apresentacaoDoAgente, sugestoesDoAgente, TEXTO_DIZER_OI, textoPessoaSemConversa } from "@/lib/mensagens/conversaVazia";
 import { agruparPorDia } from "@/lib/mensagens/agrupar";
 import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, EV_MENSAGEM_MUDOU, type MensagemWire } from "@/lib/canal/wire";
-import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
+import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoDaPrevia, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
 import { Figurinha } from "./Figurinha";
 import { REACOES, ehReacao, podeApagarParaTodos, podeEditar, previaDaResposta, reagirNaTela, trocarMensagem } from "@/lib/mensagens/acoes";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
@@ -71,6 +72,10 @@ export const textoNovasAbaixo = (n: number) => (n === 1 ? "1 nova" : `${n > 99 ?
 type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
 
 /** #978 PR 2: o item do menu da mensagem e do menu do topo */
+/** #983 PR 2: quanto tempo o "Copiado" fica na tela */
+export const COPIADO_MS = 2_000;
+/** #983 PR 2: quanto tempo depois de parar de rolar o selo do dia grudado no alto some */
+export const DIA_SOME_MS = 1_500;
 const ITEM_MENU = `flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`;
 const ITEM_MENU_PERIGO = "flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10";
 
@@ -144,6 +149,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // #981/#983: a janelinha do 🙂 tem duas abas — os emojis de sempre e as figurinhas dos agentes (tocou, enviou)
   const [abaEmojis, setAbaEmojis] = useState<"emojis" | "figurinhas">("emojis");
   const menuMsgRef = useRef<HTMLDivElement>(null);
+  // #983 PR 2 (achados D/G): o menu flutua por cima das mensagens — onde ele fica na tela (null = ainda medindo)
+  const [posMenu, setPosMenu] = useState<{ top: number; left: number; maxH: number } | null>(null);
   const [respondendo, setRespondendo] = useState<MensagemWire | null>(null);
   const [editando, setEditando] = useState<{ m: MensagemWire; antes: string } | null>(null);
   const [destacada, setDestacada] = useState<string | null>(null);
@@ -285,18 +292,48 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     if (!menuMsg) return;
     const fora = (e: MouseEvent | TouchEvent) => { if (!menuMsgRef.current?.contains(e.target as Node)) fecharMenuMsg(); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") fecharMenuMsg(); };
-    // o menu abre embaixo da mensagem: se ela está no fim, rola só o necessário para ele aparecer inteiro
-    requestAnimationFrame(() => menuMsgRef.current?.scrollIntoView?.({ block: "nearest" }));
+    // #983 PR 2: rolar a conversa fecha o menu (ele flutua e ficaria parado longe da mensagem)
+    const lista = listaRef.current;
     document.addEventListener("mousedown", fora); document.addEventListener("touchstart", fora); window.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", fora); document.removeEventListener("touchstart", fora); window.removeEventListener("keydown", esc); };
+    lista?.addEventListener("scroll", fecharMenuMsg, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", fora); document.removeEventListener("touchstart", fora); window.removeEventListener("keydown", esc);
+      lista?.removeEventListener("scroll", fecharMenuMsg);
+    };
   }, [menuMsg, fecharMenuMsg]);
+  // #983 PR 2 (achados D/G): o menu abre embaixo da mensagem, ou EM CIMA se não couber (perto do fim da conversa); nunca
+  // sai da área das mensagens — então nunca fica atrás do campo de texto nem para fora da tela. Se não couber nem assim
+  // (celular deitado, teclado aberto), ele ganha rolagem.
+  useLayoutEffect(() => {
+    if (!menuMsg) { setPosMenu(null); return; }
+    const posicionar = () => {
+      const el = menuMsgRef.current, lista = listaRef.current;
+      const alvo = lista?.querySelector<HTMLElement>(`[data-msg-id="${menuMsg}"] [data-balao]`);
+      if (!el || !lista || !alvo) return;
+      const M = 8, area = lista.getBoundingClientRect(), r = alvo.getBoundingClientRect();
+      const maxH = Math.max(120, area.height - 2 * M);
+      const alto = Math.min(el.scrollHeight, maxH), w = el.offsetWidth;
+      let top = r.bottom + 4;
+      if (top + alto > area.bottom - M) top = r.top - alto - 4;
+      top = Math.max(area.top + M, Math.min(top, area.bottom - M - alto));
+      const minha = alvo.classList.contains("items-end");
+      const esq = Math.max(area.left, 0) + M, dir = Math.min(area.right, window.innerWidth) - M - w;
+      const left = Math.max(esq, Math.min(minha ? r.right - w : r.left, dir));
+      setPosMenu({ top, left, maxH });
+    };
+    posicionar();
+    window.addEventListener("resize", posicionar);
+    return () => window.removeEventListener("resize", posicionar);
+  }, [menuMsg, confirmaApagar]);
   const focarCampo = () => requestAnimationFrame(() => campoRef.current?.focus());
 
   const responder = (m: MensagemWire) => { fecharMenuMsg(); setEditando(null); setRespondendo(m); focarCampo(); };
   const comecarEdicao = (m: MensagemWire) => {
     fecharMenuMsg(); setRespondendo(null);
     setEditando({ m, antes: editando ? editando.antes : texto });
-    setTexto(m.texto); focarCampo();
+    setTexto(m.texto);
+    // #983 PR 2 (achado B): o cursor vai para o FIM do texto (antes o campo ganhava o foco com o cursor no início)
+    requestAnimationFrame(() => { const el = campoRef.current; if (!el) return; el.focus(); const n = el.value.length; el.setSelectionRange?.(n, n); });
   };
   const cancelarEdicao = useCallback(() => { setEditando((ed) => { if (ed) setTexto(ed.antes); return null; }); }, []);
   const salvarEdicao = useCallback(async () => {
@@ -352,7 +389,19 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     }
   };
 
-  const copiar = (m: MensagemWire) => { fecharMenuMsg(); void navigator.clipboard?.writeText(textoLegivel(m.texto)).catch(() => undefined); };
+  // #983 PR 2 (achado C): copiar avisa "Copiado"; se o navegador não deixar, explica em vez de não acontecer nada
+  const [copiado, setCopiado] = useState(false);
+  useEffect(() => { if (!copiado) return; const t = setTimeout(() => setCopiado(false), COPIADO_MS); return () => clearTimeout(t); }, [copiado]);
+  const copiar = async (m: MensagemWire) => {
+    fecharMenuMsg();
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("sem clipboard");
+      await navigator.clipboard.writeText(textoLegivel(m.texto));
+      setCopiado(true);
+    } catch {
+      setErro("Não deu para copiar. Selecione o texto e copie pelo teclado.");
+    }
+  };
 
   // tocar no trecho respondido: leva até a original e pisca a borda
   const irPara = (alvo: string) => {
@@ -369,8 +418,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const meuWire = { autorTipo: m.autorTipo, autorId: m.autorId, createdAt: m.createdAt, apagadaEm: m.apagada ? m.createdAt : null };
     const todos = !!euId && podeApagarParaTodos(meuWire, euId, agora);
     return (
-      <div ref={menuMsgRef} role="menu" aria-label="Ações da mensagem" data-menu-mensagem=""
-        className={`z-20 mt-1 w-[248px] max-w-[calc(100vw-48px)] rounded-2xl p-1.5 ${VIDRO_POPOVER_SOLIDO} ${minha ? "self-end" : "self-start"}`}>
+      <div ref={menuMsgRef} role="menu" aria-label="Ações da mensagem" data-menu-mensagem="" data-lado={minha ? "direita" : "esquerda"}
+        style={{ top: posMenu?.top ?? 0, left: posMenu?.left ?? 0, maxHeight: posMenu?.maxH, visibility: posMenu ? "visible" : "hidden" }}
+        className={`fixed z-[80] w-[248px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain rounded-2xl p-1.5 ${VIDRO_POPOVER_SOLIDO}`}>
         {confirmaApagar ? (
           <div data-confirma-apagar="">
             <p className={`px-2.5 pb-1 pt-1.5 text-[13px] font-semibold ${TXT}`}>Apagar mensagem?</p>
@@ -392,7 +442,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
               </div>
             )}
             {!m.apagada && <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => responder(m)}><Reply className="h-4 w-4" aria-hidden /> Responder</button>}
-            {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
+            {/* #983 PR 2 (achado L): figurinha não tem texto para copiar */}
+            {!m.apagada && m.texto && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
             {/* #983: figurinha não se edita */}
             {minha && !!euId && podeEditar(meuWire, euId, agora) && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => comecarEdicao(m)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>}
             <button type="button" role="menuitem" autoFocus={!!m.apagada} className={ITEM_MENU_PERIGO} onClick={() => setConfirmaApagar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Apagar</button>
@@ -414,7 +465,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
     // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
     const resp = direto && !figurinha ? null : respondendo;
-    const respondeA = resp ? { id: resp.id, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
+    const respondeA = resp ? { id: resp.id, autorId: resp.autorId, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
     const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}) };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
     if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); }
@@ -478,6 +529,23 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const agenteLeuEm = agenteDigitando ? new Date().toISOString() : agenteRespondeuEm;
   // #972: quem está digitando aparece com a foto ao lado dos três pontinhos, como nas mensagens (antes ficava o vazio)
   const ultimoAgente = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1) ?? null, [msgs]);
+  // #983 PR 2: o selo do dia grudado no alto aparece enquanto rola e some ~1,5s depois de parar
+  useEffect(() => {
+    const lista = listaRef.current;
+    if (!lista) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const marcar = (esconder: boolean) => {
+      const topo = lista.getBoundingClientRect().top;
+      lista.querySelectorAll<HTMLElement>("[data-dia]").forEach((d) => {
+        const grudado = lista.scrollTop > 0 && d.getBoundingClientRect().top <= topo + 9;
+        d.dataset.escondido = esconder && grudado ? "1" : "";
+      });
+    };
+    const aoRolarDia = () => { marcar(false); clearTimeout(t); t = setTimeout(() => marcar(true), DIA_SOME_MS); };
+    lista.addEventListener("scroll", aoRolarDia, { passive: true });
+    return () => { lista.removeEventListener("scroll", aoRolarDia); clearTimeout(t); };
+  }, [id, carregando]);
+  const msgDoMenu = menuMsg ? msgs.find((x) => x.id === menuMsg) : undefined;
   const visiveis = useMemo(() => filtrarMensagens(msgs, buscando ? termo : ""), [msgs, buscando, termo]);
   const grupos = useMemo(() => agruparPorDia(visiveis, new Date()), [visiveis]);
   const statusBase = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
@@ -598,7 +666,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           <section key={g.dia}>
             {/* #963: o dia gruda no topo enquanto a conversa rola (como no WhatsApp), em vez de sair cortado por baixo do cabeçalho */}
             {/* #972: fundo sólido com sombra — parado no alto ao rolar, o vidro deixava a letra da mensagem aparecer por baixo */}
-            <div data-dia="" className="pointer-events-none sticky top-2 z-10 my-3 flex justify-center"><span data-selo-dia="" className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-slate-600 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.25)] ring-1 ring-slate-900/[0.06] dark:bg-[#1a2540] dark:text-slate-300 dark:shadow-[0_2px_10px_-2px_rgba(0,0,0,0.7)] dark:ring-white/10">{g.dia}</span></div>
+            {/* #983 PR 2: grudado no alto, o selo some quando a conversa para de rolar (como no WhatsApp) — antes ele ficava por
+                cima do texto da primeira mensagem */}
+            <div data-dia="" className="pointer-events-none sticky top-2 z-10 my-3 flex justify-center transition-opacity duration-300 data-[escondido=1]:opacity-0"><span data-selo-dia="" className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-slate-600 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.25)] ring-1 ring-slate-900/[0.06] dark:bg-[#1a2540] dark:text-slate-300 dark:shadow-[0_2px_10px_-2px_rgba(0,0,0,0.7)] dark:ring-white/10">{g.dia}</span></div>
             {g.msgs.map((m, i) => {
               if (m.autorTipo === "sistema") return <p key={m.id} className={`my-2 text-center text-[12px] ${TXT_MUDO}`}>{m.texto}</p>;
               const anterior = g.msgs[i - 1];
@@ -619,7 +689,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                     eu={euId} destacada={destacada === m.id} onIrPara={irPara}
                     onAbrirMenu={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : () => { setConfirmaApagar(false); setMenuMsg((x) => (x === m.id ? null : m.id)); }}
                     onReagir={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : (e) => void reagir(m, e)}
-                    menu={menuMsg === m.id ? menuDaMensagem(m, minha) : undefined} />
+                    menuAberto={menuMsg === m.id} />
                 </Fragment>
               );
             })}
@@ -649,8 +719,16 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           <ArrowDown className="h-4 w-4" aria-hidden />
         </button>
       )}
+      {copiado && (
+        <div role="status" data-copiado="" className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-slate-900/90 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(15,23,42,0.45)] dark:bg-white/95 dark:text-slate-900">
+          Copiado
+        </div>
+      )}
       </div>
 
+      {/* #983 PR 2 (achados D/G): o menu da mensagem flutua por cima de tudo (fora da lista, para não empurrar as mensagens
+          nem ser cortado pelo vidro da conversa) */}
+      {msgDoMenu && createPortal(menuDaMensagem(msgDoMenu, msgDoMenu.autorId === euId), document.body)}
       {erro && <Aviso texto={erro} onFechar={fecharErro} fixo={erroAoAbrir} className="mx-3 mb-1 mt-2" />}
       {anexos.length > 0 && (
         <div className={`flex flex-wrap gap-2 px-4 pb-1 text-[12px] ${TXT_2}`}>
@@ -666,7 +744,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             <p className="text-[12px] font-semibold text-cyan-800 dark:text-cyan-200">
               {editando ? "Editando mensagem" : `Respondendo a ${respondendo!.autorId === euId ? "você" : respondendo!.autorNome ?? "alguém"}`}
             </p>
-            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta(textoLegivel((editando?.m ?? respondendo!).texto))}</p>
+            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta(textoDaPrevia((editando?.m ?? respondendo!).texto))}</p>
           </div>
           <button type="button" onClick={() => (editando ? cancelarEdicao() : setRespondendo(null))} aria-label={editando ? "Cancelar a edição" : "Cancelar a resposta"}
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10 ${TXT_2}`}><X className="h-4 w-4" aria-hidden /></button>
