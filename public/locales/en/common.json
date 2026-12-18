@@ -15,6 +15,7 @@
     "languageAria": "Current language: {{name}}. Click to change."
   },
   "mensagens": {
+    "unread_one": "{{count}} unread",
     "unread": "{{count}} unread"
   },
   "labSidebar": {

@@ -15,6 +15,7 @@
     "languageAria": "현재 언어: {{name}}. 클릭하여 변경하세요."
   },
   "mensagens": {
+    "unread_one": "읽지 않음 {{count}}개",
     "unread": "읽지 않음 {{count}}개"
   },
   "labSidebar": {
