@@ -15,6 +15,7 @@
     "languageAria": "Langue actuelle : {{name}}. Cliquez pour changer."
   },
   "mensagens": {
+    "unread_one": "{{count}} non lu",
     "unread": "{{count}} non lus"
   },
   "labSidebar": {

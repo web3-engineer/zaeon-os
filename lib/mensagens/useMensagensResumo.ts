@@ -26,6 +26,19 @@ export const avisarQueLeu = (lidas?: number): void => {
   } catch { /* ignore */ }
 };
 
+/**
+ * #986 (achado X): a conversa que está na tela e sendo lida (aberta, aba visível, no fim). Chegou mensagem NELA → o selo
+ * não pergunta ao servidor na hora (o cursor de leitura ainda não foi gravado, e o "1" piscava no título e na barra
+ * lateral por alguns segundos). A Conversa grava o cursor e avisa (`avisarQueLeu`), e aí o selo pergunta.
+ */
+let naTela: { id: string; lendo: () => boolean } | null = null;
+export function registrarConversaNaTela(id: string, lendo: () => boolean): () => void {
+  const r = { id, lendo };
+  naTela = r;
+  return () => { if (naTela === r) naTela = null; };
+}
+export const estaLendoAgora = (canalId: unknown): boolean => !!naTela && typeof canalId === "string" && naTela.id === canalId && naTela.lendo();
+
 export type ResumoMensagens = { ligado: boolean; naoLidas: number; /** já sabe se a flag está ligada (200 ou 404) */ pronto: boolean };
 
 /** `?tab=mensagens` (link, aba lembrada) com a flag DESLIGADA → a aba não abre. Antes do resumo responder, não barra. */
@@ -76,8 +89,8 @@ export function useMensagensResumo(): ResumoMensagens {
     let p: PusherClient | null = null;
     try {
       p = new PusherClient(key, { cluster, channelAuthorization: { endpoint: "/api/canal/pusher-auth", transport: "ajax" } });
-      p.subscribe(canalDaPessoa(eu)).bind(EV_CHEGOU, () => {
-        void perguntarRef.current();
+      p.subscribe(canalDaPessoa(eu)).bind(EV_CHEGOU, (d?: { canalId?: string }) => {
+        if (!estaLendoAgora(d?.canalId)) void perguntarRef.current();
         try { window.dispatchEvent(new Event(EV_CHEGOU_JANELA)); } catch { /* ignore */ }
       });
     } catch { /* sem tempo real: fica o intervalo */ }

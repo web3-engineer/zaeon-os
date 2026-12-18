@@ -17,7 +17,7 @@ import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
 import Aviso from "./Aviso";
 import { guardarRascunho, lerRascunho } from "@/lib/mensagens/rascunho";
-import { avisarQueLeu } from "@/lib/mensagens/useMensagensResumo";
+import { avisarQueLeu, registrarConversaNaTela } from "@/lib/mensagens/useMensagensResumo";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { BolinhaOnline, casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
 import { estaOnline, textoVisto } from "@/lib/mensagens/presenca";
@@ -30,7 +30,7 @@ import { agruparPorDia } from "@/lib/mensagens/agrupar";
 import { canalChannel, EV_DIGITANDO, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, EV_MENSAGEM_MUDOU, type MensagemWire } from "@/lib/canal/wire";
 import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoDaPrevia, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
 import { Figurinha } from "./Figurinha";
-import { REACOES, ehReacao, podeApagarParaTodos, podeEditar, previaDaResposta, reagirNaTela, trocarMensagem } from "@/lib/mensagens/acoes";
+import { CONTADOR_A_PARTIR, MAX_TEXTO_MENSAGEM, REACOES, ehReacao, podeApagarParaTodos, podeEditar, previaDaResposta, reagirNaTela, textoLimite, trocarMensagem } from "@/lib/mensagens/acoes";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
 import { chegouAoVivo, confirmarEnviada, mensagemDeErro, PREFIXO_ENVIANDO } from "@/lib/canal/conexao";
 import { deveAvisarDigitando, TTL_DIGITANDO_MS } from "@/lib/canal/presenca";
@@ -269,6 +269,11 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const deOutros = chegaram.filter((m) => m.autorTipo !== "sistema" && m.autorId !== euIdRef.current).length;
     if (deOutros) setNovasAbaixo((n) => n + deOutros);
   }, [msgs, agenteDigitando, pessoaEstaDigitando]);
+  // #986 (achado X): esta conversa está na tela — o que chega nela não acende o "1" do selo enquanto a pessoa lê
+  useEffect(() => registrarConversaNaTela(id, () => {
+    const el = listaRef.current;
+    return document.visibilityState !== "hidden" && !!el && el.scrollHeight - el.scrollTop - el.clientHeight <= PERTO_DO_FIM_PX;
+  }), [id]);
   useEffect(() => {
     if (carregando || !msgs.length) return;
     const escondida = () => typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -457,22 +462,10 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const subindo = anexos.some((a) => a.estado === "na_fila" || a.estado === "enviando");
   // `direto`: o texto de uma sugestão ou do "Dizer oi" (#968) — vai sem mexer no que está escrito no campo
   // `figurinha` (#983): o `direto` é uma figurinha — também não mexe no campo, mas pode ser a resposta a uma mensagem
-  const enviar = useCallback(async (direto?: string, figurinha = false) => {
-    if (!direto && editando) { void salvarEdicao(); return; }
-    const guardados = direto ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
-    const t = (direto ?? mensagemComAnexos(texto.trim(), guardados)).trim();
-    if (!t || (!direto && subindo) || !euId) return;
-    const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
-    // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
-    const resp = direto && !figurinha ? null : respondendo;
-    const respondeA = resp ? { id: resp.id, autorId: resp.autorId, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
-    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}) };
-    setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
-    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); }
-    if (figurinha) setRespondendo(null);
-    if (item.tipo === "agente") setAgenteDigitando(true);
+  /** manda ao servidor a mensagem que já está na tela (tempId); deu errado → fica marcada "Não enviada" */
+  const postar = useCallback(async (tempId: string, t: string, respondeAId?: string) => {
     try {
-      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(resp ? { texto: t, respondeA: resp.id } : { texto: t }) });
+      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(respondeAId ? { texto: t, respondeA: respondeAId } : { texto: t }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
       setMsgs((m) => confirmarEnviada(m, tempId, j.mensagem as MensagemWire));
@@ -482,7 +475,35 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       setAgenteDigitando(false);
       setErro(mensagemDeErro(e, "a mensagem não foi enviada"));
     }
-  }, [anexos, texto, subindo, euId, eu, id, item.tipo, onMudou, respondendo, editando, salvarEdicao]);
+  }, [id, onMudou]);
+
+  const enviar = useCallback(async (direto?: string, figurinha = false) => {
+    if (!direto && editando) { void salvarEdicao(); return; }
+    const guardados = direto ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
+    const t = (direto ?? mensagemComAnexos(texto.trim(), guardados)).trim();
+    if (!t || (!direto && subindo) || !euId) return;
+    // #986 (achado V): passou do limite → avisa e o texto FICA no campo (antes ia embora e a rota recusava)
+    if (t.length > MAX_TEXTO_MENSAGEM) { setErro(textoLimite()); return; }
+    const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
+    // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
+    const resp = direto && !figurinha ? null : respondendo;
+    const respondeA = resp ? { id: resp.id, autorId: resp.autorId, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
+    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}) };
+    setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
+    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); }
+    if (figurinha) setRespondendo(null);
+    if (item.tipo === "agente") setAgenteDigitando(true);
+    await postar(tempId, t, resp?.id);
+  }, [anexos, texto, subindo, euId, eu, id, item.tipo, respondendo, editando, salvarEdicao, postar]);
+
+  // #986 (achado W): a que falhou → "Tentar de novo" manda o mesmo texto (com a mesma resposta) ou "Descartar"
+  const tirarFalha = (tempId: string) => setFalhou((f) => { const n = new Set(f); n.delete(tempId); return n; });
+  const tentarDeNovo = (m: MensagemWire) => {
+    tirarFalha(m.id); setErro(null);
+    if (item.tipo === "agente") setAgenteDigitando(true);
+    void postar(m.id, m.texto, m.respondeA?.id);
+  };
+  const descartar = (m: MensagemWire) => { tirarFalha(m.id); setMsgs((ms) => ms.filter((x) => x.id !== m.id)); };
 
   const aoDigitar = (v: string) => {
     setTexto(v);
@@ -535,14 +556,21 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     if (!lista) return;
     let t: ReturnType<typeof setTimeout> | undefined;
     const marcar = (esconder: boolean) => {
-      const topo = lista.getBoundingClientRect().top;
+      // #986 (achado P): o selo gruda a `top` dele MAIS o espaço interno da lista (16px em produção) — o limite de 9px
+      // nunca batia e o selo não sumia. E se a linha "N mensagens novas" está logo embaixo, ele some na hora.
+      const topo = lista.getBoundingClientRect().top + (parseFloat(getComputedStyle(lista).paddingTop) || 0);
+      const novas = lista.querySelector<HTMLElement>("[data-novas]")?.getBoundingClientRect().top;
       lista.querySelectorAll<HTMLElement>("[data-dia]").forEach((d) => {
-        const grudado = lista.scrollTop > 0 && d.getBoundingClientRect().top <= topo + 9;
-        d.dataset.escondido = esconder && grudado ? "1" : "";
+        const cima = d.getBoundingClientRect().top;
+        const grudado = lista.scrollTop > 0 && cima <= topo + (parseFloat(getComputedStyle(d).top) || 0) + 10;
+        const cobreNovas = novas !== undefined && Math.abs(novas - cima) < 36;
+        d.dataset.escondido = grudado && (esconder || cobreNovas) ? "1" : "";
       });
     };
     const aoRolarDia = () => { marcar(false); clearTimeout(t); t = setTimeout(() => marcar(true), DIA_SOME_MS); };
     lista.addEventListener("scroll", aoRolarDia, { passive: true });
+    // #986 (achado P): ao abrir, a conversa já pode estar parada com o selo grudado (sem rolar depois)
+    t = setTimeout(() => marcar(true), DIA_SOME_MS);
     return () => { lista.removeEventListener("scroll", aoRolarDia); clearTimeout(t); };
   }, [id, carregando]);
   const msgDoMenu = menuMsg ? msgs.find((x) => x.id === menuMsg) : undefined;
@@ -688,6 +716,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                     tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null}
                     eu={euId} destacada={destacada === m.id} onIrPara={irPara}
                     onAbrirMenu={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : () => { setConfirmaApagar(false); setMenuMsg((x) => (x === m.id ? null : m.id)); }}
+                    onSegurar={() => { setConfirmaApagar(false); setMenuMsg(m.id); }}
+                    onTentarDeNovo={falhou.has(m.id) ? () => tentarDeNovo(m) : undefined}
+                    onDescartar={falhou.has(m.id) ? () => descartar(m) : undefined}
                     onReagir={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : (e) => void reagir(m, e)}
                     menuAberto={menuMsg === m.id} />
                 </Fragment>
@@ -812,7 +843,13 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           aria-label="Mensagem"
           className={`max-h-40 min-h-[44px] flex-1 resize-none rounded-3xl px-4 py-2.5 text-[15px] outline-none ${VIDRO_INPUT} ${TXT}`}
         />
-        <button type="submit" disabled={(!texto.trim() && !anexos.some((a) => a.estado === "guardado")) || subindo} aria-label={editando ? "Salvar a edição" : "Enviar"}
+        {/* #986 (achado V): perto do limite, o contador (vermelho quando passa) */}
+        {texto.length >= CONTADOR_A_PARTIR && (
+          <span data-contador="" aria-live="polite" className={`pointer-events-none absolute -top-4 right-16 rounded-full px-2 text-[11px] font-semibold ${texto.length > MAX_TEXTO_MENSAGEM ? "text-rose-600 dark:text-rose-300" : TXT_MUDO}`}>
+            {texto.length.toLocaleString("pt-BR")}/{MAX_TEXTO_MENSAGEM.toLocaleString("pt-BR")}
+          </span>
+        )}
+        <button type="submit" disabled={(!texto.trim() && !anexos.some((a) => a.estado === "guardado")) || subindo || texto.length > MAX_TEXTO_MENSAGEM} aria-label={editando ? "Salvar a edição" : "Enviar"}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white disabled:opacity-40 dark:bg-cyan-400 dark:text-slate-900">➤</button>
       </form>
     </div>

@@ -114,7 +114,26 @@ export type TurnoDeps = {
 
 export type TurnoResult =
   | { ok: true; mensagem: MensagemWire; encadeado?: string | null }
-  | { ok: false; motivo: "canal" | "gate" | "agente" | "vazio" | "erro" | "teto" | "parou" | "saiu"; erro?: string };
+  | { ok: false; motivo: "canal" | "gate" | "agente" | "vazio" | "erro" | "teto" | "parou" | "saiu" | "superada"; erro?: string };
+
+/**
+ * #986 (achado U): a pessoa mandou outra mensagem antes de o agente responder esta (ex.: uma figurinha e logo depois
+ * uma pergunta). Esta vez é pulada: a vez da mensagem mais nova responde lendo as duas. Antes, as duas vezes liam a
+ * pergunta no histórico e o agente respondia DUAS vezes a mesma coisa.
+ * Só conta a mais nova que com certeza chama este agente de novo: na conversa só com ele (dm), qualquer uma da mesma
+ * pessoa; num grupo, só a que menciona ele.
+ */
+export function superadaPorMaisNova(
+  msgs: Pick<MsgRow, "id" | "autorTipo" | "autorId" | "mencoes">[], mensagemId: string | null | undefined, agentKey: string, dm: boolean,
+): boolean {
+  const i = mensagemId ? msgs.findIndex((m) => m.id === mensagemId) : -1;
+  if (i < 0) return false;
+  const autor = msgs[i]!.autorId;
+  const depois = msgs.slice(i + 1);
+  // o agente já respondeu depois dela → nada a pular (a mais nova é outra conversa)
+  if (depois.some((m) => m.autorTipo === "agente" && m.autorId === agentKey)) return false;
+  return depois.some((m) => m.autorTipo === "humano" && m.autorId === autor && (dm || (m.mencoes ?? []).includes(agentKey)));
+}
 
 // ───────────────────────────── helpers PUROS (exportados p/ teste) ─────────────────────────────
 
@@ -308,6 +327,7 @@ export async function executarTurno(input: TurnoInput, deps: TurnoDeps): Promise
 
   const desc = await prisma.canalMensagem.findMany({ where: { canalId: canal.id }, orderBy: { createdAt: "desc" }, take: N_CONTEXTO });
   const msgs = [...desc].reverse();
+  if (superadaPorMaisNova(msgs, input.mensagemId, input.agentKey, !!canal.dmAgente)) return { ok: false, motivo: "superada" };
   // #635: o corte do "■ Parar" e da saída — o que chegar depois da mensagem que convocou (ou de agora) cancela
   const corte = msgs.find((m) => m.id === input.mensagemId)?.createdAt ?? new Date();
   const humanoIds = [...new Set(msgs.filter((m) => m.autorTipo === "humano").map((m) => m.autorId))];

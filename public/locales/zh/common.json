@@ -15,6 +15,7 @@
     "languageAria": "当前语言：{{name}}。点击切换。"
   },
   "mensagens": {
+    "unread_one": "{{count}} 条未读",
     "unread": "{{count}} 条未读"
   },
   "labSidebar": {
