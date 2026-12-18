@@ -9,6 +9,9 @@
  * #983: a mensagem que é só figurinha aparece solta, grande e sem balão, com a hora num selinho no canto (como no WhatsApp).
  * #983 PR 2: o menu de ações não fica mais aqui embaixo (empurrava as mensagens) — a Conversa abre ele flutuando por cima;
  * a citação de uma mensagem minha mostra "Você".
+ * #986: no celular, segurar só ABRE o menu (o `contextmenu` do Android vinha logo depois e fechava) e não seleciona
+ * texto; a setinha continua para o leitor de tela; a mensagem que falhou tem "Tentar de novo"; a citação de uma
+ * figurinha mostra a miniatura e "Figurinha".
  */
 import { useRef } from "react";
 import { Ban, ChevronDown } from "lucide-react";
@@ -22,13 +25,13 @@ import { estaEnviando } from "@/lib/canal/conexao";
 import { BOLHA_EU, TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA } from "@/lib/canal/vidro";
 import AvatarPessoa from "./AvatarPessoa";
 import { FigurinhaSolta, ReacaoVisual, TextoComFigurinhas, TextoInline, nomeDaReacao } from "./Figurinha";
-import { figurinhasSoltas } from "@/lib/mensagens/emojisAgentes";
+import { figurinhasSoltas, textoDaPrevia } from "@/lib/mensagens/emojisAgentes";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
 export const SEGURAR_MS = 450;
 
-export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onReagir, onIrPara, destacada = false }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, destacada = false }: {
   m: MensagemWire;
   minha: boolean;
   primeiraDaSequencia: boolean;
@@ -42,6 +45,11 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
   menuAberto?: boolean;
   /** #978 PR 2: sem isto a mensagem não tem ações (enviando, falhou) */
   onAbrirMenu?: () => void;
+  /** #986: segurar / botão direito só ABREM o menu (nunca fecham); sem isto, usa o onAbrirMenu */
+  onSegurar?: () => void;
+  /** #986 (achado W): a mensagem que falhou pode ser mandada de novo ou descartada */
+  onTentarDeNovo?: () => void;
+  onDescartar?: () => void;
   onReagir?: (emoji: string) => void;
   /** #978 PR 2: tocar no trecho respondido leva até a mensagem original */
   onIrPara?: (id: string) => void;
@@ -50,9 +58,12 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
   const enviando = estaEnviando(m.id);
   const segurando = useRef<ReturnType<typeof setTimeout> | null>(null);
   const soltar = () => { if (segurando.current) { clearTimeout(segurando.current); segurando.current = null; } };
+  // #986 (achados Q e R): no Android, segurar dispara o nosso cronômetro E, logo depois, o `contextmenu` do aparelho.
+  // Os dois só abrem (abrir de novo não fecha), e a seleção que o aparelho tenha começado é limpa.
+  const abrirSegurando = () => { window.getSelection?.()?.removeAllRanges(); (onSegurar ?? onAbrirMenu)?.(); };
   const acoes = onAbrirMenu ? {
-    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); onAbrirMenu(); },
-    onTouchStart: () => { soltar(); segurando.current = setTimeout(() => { segurando.current = null; onAbrirMenu(); }, SEGURAR_MS); },
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); abrirSegurando(); },
+    onTouchStart: () => { soltar(); segurando.current = setTimeout(() => { segurando.current = null; abrirSegurando(); }, SEGURAR_MS); },
     onTouchEnd: soltar, onTouchMove: soltar, onTouchCancel: soltar,
   } : {};
   // #983: só figurinha (de uma pessoa, não apagada) → solta, sem balão
@@ -66,7 +77,12 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
     <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${citado || "alguém"}`}
       className={`mb-1 block w-full min-w-[120px] rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] leading-snug ${citacaoClara ? "border-white/80 bg-white/15 text-white" : `border-cyan-600 bg-cyan-700/[0.07] dark:border-cyan-300 dark:bg-white/[0.06] ${solta ? `${VIDRO_BOLHA} ${TXT}` : ""}`}`}>
       {citado && <span className={`block font-semibold ${citacaoClara ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{citado}</span>}
-      <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
+      {/* #986 (achado N): citou uma figurinha → a miniatura e "Figurinha" (antes era só o rostinho de 16px) */}
+      {!m.respondeA.apagada && figurinhasSoltas(m.respondeA.texto).length ? (
+        <span data-citacao-figurinha="" className="flex items-center gap-1.5 opacity-90"><TextoInline texto={m.respondeA.texto} tam={32} /><span>{textoDaPrevia(m.respondeA.texto)}</span></span>
+      ) : (
+        <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
+      )}
     </button>
   );
   const marcas = (
@@ -105,7 +121,7 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
               </div>
             </div>
           ) : (
-          <div {...acoes} className={`min-w-0 rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none]" : ""}`}>
+          <div {...acoes} className={`min-w-0 rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
             {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
             {citacao}
             {m.apagada ? (
@@ -122,11 +138,19 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
           )}
           {onAbrirMenu && (
             <button type="button" data-acoes-mensagem="" onClick={onAbrirMenu} aria-label="Ações da mensagem" title="Responder, reagir…" aria-haspopup="menu" aria-expanded={menuAberto}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 group-hover/msg:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:hidden ${menuAberto ? "opacity-100" : ""} ${TXT_2}`}>
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 group-hover/msg:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:sr-only ${menuAberto ? "opacity-100" : ""} ${TXT_2}`}>
               <ChevronDown className="h-4 w-4" aria-hidden />
             </button>
           )}
         </div>
+        {/* #986 (achado W): não enviada — dá para mandar de novo ou descartar (antes era só um "!" da cor da hora) */}
+        {minha && erro && (onTentarDeNovo || onDescartar) && (
+          <div data-nao-enviada="" role="group" aria-label="Mensagem não enviada" className="mt-1 flex items-center gap-1 text-[12px]">
+            <span className="font-semibold text-rose-600 dark:text-rose-300">Não enviada</span>
+            {onTentarDeNovo && <button type="button" onClick={onTentarDeNovo} className="rounded-full px-2 py-1 font-semibold text-cyan-800 underline-offset-2 hover:underline dark:text-cyan-200">Tentar de novo</button>}
+            {onDescartar && <button type="button" onClick={onDescartar} className={`rounded-full px-2 py-1 hover:underline ${TXT_2}`}>Descartar</button>}
+          </div>
+        )}
         {!!m.reacoes?.length && !m.apagada && (
           <div data-reacoes="" className={`-mt-1 flex flex-wrap gap-1 px-2 ${minha ? "justify-end" : ""}`}>
             {m.reacoes.map((r) => {

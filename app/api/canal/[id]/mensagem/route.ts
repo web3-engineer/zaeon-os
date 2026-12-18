@@ -19,7 +19,7 @@ import { resolverAlvos, estaForaDaConversa, agentesPorRecencia } from "@/lib/can
 import { humanosNoCanal } from "@/lib/canal/convite";
 import { EV_DIGITANDO, EV_MENSAGEM, publicarPusher, type MensagemWire } from "@/lib/canal/realtime";
 import { avisarQueChegou } from "@/lib/mensagens/aoVivo.server";
-import { previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
+import { MAX_TEXTO_MENSAGEM, previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { dispararTurnos, depsReais } from "@/lib/canal/queue";
 import { pedidoDeChore } from "@/lib/chore/triagem";
 import { saidasDaMensagem, textoDespedida, textoSaiu, textoVoltou, agentesDepois } from "@/lib/canal/dispensa";
@@ -33,7 +33,7 @@ import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 import { coletivoOn } from "@/lib/coletivo/flag";
 
-export const MAX_TEXTO = 4000;
+export const MAX_TEXTO = MAX_TEXTO_MENSAGEM;
 
 /** #978 PR 2: o trecho da mensagem respondida que vai junto com a resposta */
 function trechoRespondido(m: { id: string; autorTipo: string; autorId: string; texto: string; apagadaEm?: Date | null }, agentes: { agentKey: string; nome: string }[], gente: { id: string; nome: string }[]) {

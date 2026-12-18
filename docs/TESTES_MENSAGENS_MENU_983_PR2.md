@@ -66,3 +66,41 @@ Branch: `983-menu-acabamentos`, feita **em cima da PR 1** (`983-figurinhas`, 85e
 
 ## Não coberto aqui
 - Sem prévia local: a posição real do menu (notebook e celular, nos dois temas), o "Copiado" e o selo sumindo só vão ser conferidos em produção.
+
+## Merge, deploy e teste em produção
+- **Merge:** web3-engineer/zaeon-os#985, em 17/12 às 17:58 UTC (merge `f507e301`). O PR do fork foi fechado com o comentário padrão.
+- **Deploy (VPS):** run 50120286309, sucesso às 18:12 UTC.
+- **Teste em produção** (17/12, conta de teste, 1366×768 e 375px com toque simulado, tema escuro):
+
+| Item | Resultado |
+|---|---|
+| Menu flutuando | OK. Fica direto no `body`, em posição fixa. Na mensagem da Aura abre embaixo; perto do fim abre em cima. No celular cabe na tela (de 98 a 346px). |
+| A: "Você" na citação | OK. A citação da minha figurinha diz "Você". |
+| B: cursor no fim ao Editar | OK. Cursor na posição 40 de 40. |
+| C: Copiar | O aviso de erro apareceu certo. O painel do navegador de teste bloqueia a área de transferência (`NotAllowedError`), então o "Copiado" só dá para conferir num navegador de verdade. |
+| Selo do dia some | **Falhou.** Ver o achado P abaixo. |
+| K: "Respondendo a…" | OK. Mostra "Respondendo a você — Figurinha". |
+| L: menu da figurinha | OK. Só reações, Responder e Apagar, sem Copiar e sem Editar. No notebook e no celular. |
+| M: a Aura e a figurinha | OK. Mandei a figurinha da Aura sozinha, e ela respondeu "Fico feliz que tenha gostado! 😊": curto, sem busca e sem "Próximos passos". |
+| Segurar no celular | OK. Segurar a figurinha (toque simulado, 650 ms) abre o menu flutuando acima dela. |
+
+### Achado P (defeito da PR 2): o selo do dia não some
+- Ele continua preso no topo, em cima das mensagens, mesmo 2 s depois de parar de rolar. Aconteceu no notebook e no celular.
+- **Causa:** o código considera o selo "grudado" quando ele está até 9px abaixo do topo da lista (`topo + 9`). No site ele gruda a **16px** (`top-2` mais o espaço interno da lista), então nunca é marcado. Os dias que já passaram é que acabam marcados.
+- **Correção sugerida:** calcular o limite com o `top` real do selo e o espaço da lista, ou dar uma folga maior (por exemplo `topo + 24`). Fazer também um teste com o espaço interno da lista.
+- Ainda não foi corrigido. Fica anotado até a Giulia decidir.
+
+### Teste no celular de verdade (Android, Giulia, 17/12)
+| Item | Resultado |
+|---|---|
+| K na lista | OK. A figurinha que a conta de teste mandou aparece como "**Figurinha**", em negrito, com o número de não lidas. |
+| Copiar texto | OK. "Copiado" aparece, e o texto vai para a área de transferência. |
+| Segurar em cima do texto | **Achado Q:** o menu abre, mas o Android também seleciona o texto e mostra a barra de busca dele. |
+| Segurar fora do texto | **Achado R:** o menu abre e fecha sozinho. O segurar abre e, logo depois, o `contextmenu` do Android chama o mesmo liga/desliga e fecha. |
+| Selo do dia | Preso em cima da citação, igual ao achado P. |
+| Figurinha recebida | OK. A figurinha da Nina aparece grande e sem balão, depois da linha "1 mensagem nova". |
+| M no grupo | OK. Depois de cada figurinha da Aura mandada no grupo, a Zaeon respondeu só uma frase: "Entendo, vamos esclarecer!" para "não entendi" e "Que bom, Giulia! 😊" para "adorei". Nada de busca nem de "Próximos passos". |
+| B: Editar | OK. Com o teclado do Android aberto, o cursor fica no fim do texto ("Oioi|"), e a barra "Editando mensagem" aparece em cima. |
+| Copiar com figurinha no meio | **Não deu para testar:** segurar o texto selecionou as palavras, mas não abriu menu nenhum (Q + R). Ver o card de achados. |
+| Tema claro (celular) | OK. O menu fica branco, com sombra e letras legíveis, e o "Apagar" em vermelho. Os selos "Ontem"/"Hoje" ficam legíveis. A seleção do Android aparece junto (Q). |
+| Copiar com figurinha no meio | OK. Colado ficou "[Aura: adorei] teste de figurinha no meio do texto". O "Copiado" aparece escuro sobre o tema claro, bem visível. |

@@ -92,3 +92,8 @@ export function reagirNaTela<M extends MsgTela>(m: M, emoji: Reacao, eu: string)
   const r = reacoesParaWire(alternarReacao(atual, emoji, eu));
   return { ...m, reacoes: r.length ? r : undefined };
 }
+
+/** a partir daqui o contador aparece em cima do campo */
+export const CONTADOR_A_PARTIR = 3500;
+/** o aviso quando passa do limite */
+export const textoLimite = (max = MAX_TEXTO_MENSAGEM): string => `Máximo de ${max.toLocaleString("pt-BR")} caracteres. Divida em duas mensagens.`;
