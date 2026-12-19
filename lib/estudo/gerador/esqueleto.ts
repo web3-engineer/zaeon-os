@@ -9,7 +9,7 @@ import { ErroGerador, gerarForte } from "./modelo";
 import { ehIntroducao } from "./didatica";
 import { FASES, type Adaptador, type Dominio, type TipoProva } from "./tipos";
 
-export type LicaoGerada = { titulo: string; objetivo: string };
+export type LicaoGerada = { titulo: string; objetivo: string; /** o conceito mais difícil da fase (vídeo próprio + curadoria do YouTube — ./chave) */ chave?: boolean };
 export type ParteGerada = { nome: string; tipo: string; fase: 1 | 2 | 3; filhos: { nome: string; tipo: string }[] };
 export type TarefaGerada = { titulo: string; descricao: string; criterio: string; tipoProva: TipoProva; peso: 1 | 2 | 3; parte?: string };
 export type Esqueleto = { titulo: string; fases: { titulo: string; licoes: LicaoGerada[] }[]; partes: ParteGerada[]; tarefas: TarefaGerada[] };
@@ -29,7 +29,7 @@ export function normalizarEsqueleto(raw: unknown, ad: Adaptador, tema: string): 
   const fases: Esqueleto["fases"] = [];
   for (let i = 0; i < FASES.length; i++) {
     const licoes = lista(fasesRaw[i].licoes)
-      .map((l) => ({ titulo: txt(l.titulo, MAX_TITULO), objetivo: txt(l.objetivo, MAX_TEXTO) }))
+      .map((l) => ({ titulo: txt(l.titulo, MAX_TITULO), objetivo: txt(l.objetivo, MAX_TEXTO), ...(l.chave === true ? { chave: true } : {}) }))
       .filter((l) => l.titulo)
       .slice(0, MAX_LICOES);
     if (licoes.length < 2) return null;
@@ -62,7 +62,7 @@ export function normalizarEsqueleto(raw: unknown, ad: Adaptador, tema: string): 
   return { titulo, fases, partes, tarefas };
 }
 
-const ESQUEMA = 'Responda SOMENTE JSON: {"titulo":"...","fases":[{"titulo":"...","licoes":[{"titulo":"...","objetivo":"..."}]}],' +
+const ESQUEMA = 'Responda SOMENTE JSON: {"titulo":"...","fases":[{"titulo":"...","licoes":[{"titulo":"...","objetivo":"...","chave":false}]}],' +
   '"partes":[{"nome":"...","tipo":"...","fase":1,"filhos":[{"nome":"...","tipo":"..."}]}],' +
   '"tarefas":[{"titulo":"...","descricao":"...","criterio":"...","tipoProva":"...","peso":1,"parte":"..."}]}';
 

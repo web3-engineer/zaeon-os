@@ -26,6 +26,9 @@ export function adaptador(d: DefAdaptador): Adaptador {
       `"Introdução: <o tema>" (o panorama do estudo). Depois dela, o Fundamento cobre a teoria de base COMPLETA (conceitos, notação, ` +
       `os clássicos da área), sem pular passo; a Prova de conceito testa a ideia central na menor versão que funciona; o Produto ` +
       `leva ao uso real (qualidade, escala, avaliação); o Final integra, avalia e mostra o trabalho.\n` +
+      `Marque com "chave": true de 2 a 4 lições NO ESTUDO INTEIRO — as de conceito mais difícil, as que mais pedem um vídeo ` +
+      `explicando (a teoria, o mecanismo); nunca uma lição de ferramenta, processo ou entrega (testes, deploy, CI, documentação, ` +
+      `relatório, apresentação). Todas as outras ficam "chave": false.\n` +
       `As PARTES do projeto: ${d.partes} Use só estes tipos de parte: ${d.tiposDeParte.join(", ")}. Cada parte pertence à fase 1 (Prova de conceito), 2 (Produto) ou 3 (Final).\n` +
       `As TAREFAS dividem o projeto final entre as pessoas: título, descrição, critério de prova verificável, tipo de prova (${d.tiposDeProva.join(", ")}), peso 1 a 3 e a parte ligada.\n` +
       `Nada genérico: cada lição e cada tarefa é deste tema, não de qualquer tema.`,

@@ -73,7 +73,8 @@ const INTRODUCAO = [
   "REFERÊNCIAS: apoie a história e o panorama nas FONTES numeradas do pedido, citando pelo número entre colchetes (pelo menos 3 diferentes). " +
     "Cite SÓ as da lista; não invente nada. NÃO escreva a seção de referências: ela é montada depois.",
   "Fórmulas em LaTeX: inline $...$ e em destaque $$...$$.",
-  "DESENHO: o bloco ```mermaid com `flowchart LR`, de 4 a 12 nós, TODO rótulo entre aspas duplas e setas com texto -->|\"texto\"|; sem `&`, sem `;`, sem estilos, sem subgraph.",
+  "DESENHO: o bloco ```mermaid com `flowchart LR`, de 4 a 12 nós, cada nó com um id e o rótulo entre aspas duplas, ex.: " +
+    "F1[\"Fundamento\"] -->|\"entender os conceitos\"| F2[\"Prova de conceito\"]; sem `&`, sem `;`, sem estilos, sem subgraph.",
 ].join("\n");
 export const promptDaIntroducao = (promptDoDominio: string) => `${promptDoDominio}\n${INTRODUCAO}\n${formato(false)}`;
 
@@ -214,7 +215,14 @@ export function consertarMermaid(d: string): string {
     (s) => s.replace(/\b([A-Za-z_][\w-]*)\((?![(\[])([^()]+)\)/g, (_, id, r) => `${id}(${aspas(r)})`),
     (s) => s.replace(/\|([^|]+)\|/g, (_, r) => `|${aspas(r)}|`),
   ];
-  return d.split("\n").map((linha) => (/^\s*(%%|classDef|class|style|linkStyle|click)\b/.test(linha) ? linha : regras.reduce((l, f) => fora(l, f), linha))).join("\n");
+  // nó solto só com aspas ("Fundamento" --> "Produto") é erro de sintaxe: ganha um id (n1, n2…), o mesmo rótulo = o mesmo nó.
+  // É nó quando vem no começo da linha, depois de seta (>), de & ou de um rótulo de seta já fechado (| "B"); o próprio rótulo |"x"| fica.
+  const ids = new Map<string, string>();
+  const soltos = (linha: string) => linha.replace(/(^\s*|>\s*|&\s*|\|\s*)"([^"\n]+)"(?!\s*[\])}|])/g, (_, antes: string, r: string) => {
+    if (!ids.has(r)) ids.set(r, `n${ids.size + 1}`);
+    return `${antes}${ids.get(r)}[${aspas(r)}]`;
+  });
+  return d.split("\n").map((linha) => (/^\s*(%%|classDef|class|style|linkStyle|click)\b/.test(linha) ? linha : regras.reduce((l, f) => fora(l, f), soltos(linha)))).join("\n");
 }
 
 /** o JSON do quiz → 5 perguntas válidas (opções distintas, certa no lugar) ou null */

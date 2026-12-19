@@ -49,6 +49,12 @@ describe("consertarMermaid", () => {
     expect(consertarMermaid(ok)).toBe(ok);
     expect(consertarMermaid("sequenceDiagram\n  A->>B: oi (x)")).toBe("sequenceDiagram\n  A->>B: oi (x)");
   });
+  it("nó solto só com aspas (sem id) ganha id, e o mesmo rótulo vira o mesmo nó (laboratório, dez/2026)", () => {
+    const d = 'flowchart LR\n    "Fundamento" -->|"Entender conceitos"| "Prova de conceito"\n    "Prova de conceito" -->|"Validar"| "Produto"';
+    const r = consertarMermaid(d);
+    expect(r).toBe('flowchart LR\n    n1["Fundamento"] -->|"Entender conceitos"| n2["Prova de conceito"]\n    n2["Prova de conceito"] -->|"Validar"| n3["Produto"]');
+    expect(diagramaValido(r)).toBe(true);
+  });
 });
 
 describe("normalizarQuiz / embaralharQuiz", () => {

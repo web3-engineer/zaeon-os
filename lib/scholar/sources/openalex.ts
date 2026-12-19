@@ -51,6 +51,22 @@ export async function searchOpenAlex(query: string, limit = 15): Promise<{ paper
 }
 
 /**
+ * Os CLÁSSICOS de um assunto: a mesma busca, ordenada por citação e sem retratados. A busca por relevância traz o artigo
+ * de nicho que repete as palavras; o estudo gerado quer também o que todo mundo da área cita (LeCun 2015, Rumelhart 1986).
+ * Laboratório do estudo, dez/2026. Nunca lança.
+ */
+export async function searchOpenAlexClassicos(query: string, limit = 8, fetchImpl: typeof fetch = fetch,
+  env: Record<string, string | undefined> = process.env): Promise<{ papers: Paper[]; status: "ok" | "rate_limited" | "error" }> {
+  try {
+    const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&sort=cited_by_count:desc` +
+      `&filter=is_retracted:false&per-page=${limit}${paramsOpenAlex(env)}`;
+    const res = await fetchImpl(url, { signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) return { papers: [], status: res.status === 429 ? "rate_limited" : "error" };
+    return { papers: parseOpenAlex(await res.json()), status: "ok" };
+  } catch { return { papers: [], status: "error" }; }
+}
+
+/**
  * Resumos por DOI, em lote (OpenAlex `filter=doi:a|b|…`, 50 por pedido). É o "enrichment" do PaperOrchestra: Crossref e
  * PubMed muitas vezes devolvem o paper SEM resumo, e sem resumo o escritor não sabe o que a fonte diz. Nunca lança.
  */

@@ -27,6 +27,12 @@ describe("normalizarEsqueleto", () => {
     const f = normalizarEsqueleto(b, ad, "tema")!;
     expect(f.fases[0].licoes.map((l) => l.titulo)).toEqual(["Introdução ao Pix", "Lição 1", "Lição 2"]);
   });
+  it("guarda a marca de lição-chave só quando é true de verdade", () => {
+    const b = bom();
+    b.fases[1].licoes = [{ titulo: "A", objetivo: "o", chave: true } as never, { titulo: "B", objetivo: "o", chave: "sim" } as never];
+    const e = normalizarEsqueleto(b, ad, "tema")!;
+    expect(e.fases[1].licoes).toEqual([{ titulo: "A", objetivo: "o", chave: true }, { titulo: "B", objetivo: "o" }]);
+  });
   it("fase com 1 lição → null; menos de 4 fases → null", () => {
     const b = bom(); b.fases[1].licoes = lics(1);
     expect(normalizarEsqueleto(b, ad, "tema")).toBeNull();
