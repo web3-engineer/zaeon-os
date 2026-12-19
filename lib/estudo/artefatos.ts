@@ -52,3 +52,24 @@ export function pegarPedidoDaSala(): string | null {
   pendente = null;
   return t;
 }
+
+/**
+ * dez/2026: a dúvida sai de DENTRO do texto (o botãozinho depois de cada parte da lição, no Visor). Ela não manda
+ * nada sozinha: abre a conversa com a caixa já começada ("Sobre “Backpropagation”: ") e a pessoa escreve a pergunta.
+ * Como o pedido do "+", fica guardada até uma caixa montar (a conversa começa fechada).
+ */
+export const EVT_RASCUNHO_AURA = "zaeon:estudo:rascunho-aura";
+let rascunho: string | null = null;
+export const rascunhoDaDuvida = (assunto: string): string => {
+  const a = assunto.trim().replace(/\s+/g, " ").slice(0, 120);
+  return a ? `Sobre “${a}”: ` : "";
+};
+export function rascunhoPraConversa(texto: string): void {
+  rascunho = texto;
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVT_RASCUNHO_AURA));
+}
+export function pegarRascunhoDaSala(): string | null {
+  const t = rascunho;
+  rascunho = null;
+  return t;
+}

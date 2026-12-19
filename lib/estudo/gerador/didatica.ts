@@ -6,7 +6,7 @@
  */
 
 /** a lição tem que ter corpo: abaixo disto (ou com menos de 4 seções ##) o modelo resumiu demais e tentamos de novo */
-export const MIN_TEXTO = 2_500, MIN_SECOES = 4, MAX_TEXTO = 20_000, MAX_CODIGO = 12_000;
+export const MIN_TEXTO = 2_500, MIN_SECOES = 4, MAX_TEXTO = 40_000, MAX_CODIGO = 12_000;
 
 /**
  * O MÉTODO da lição (dez/2026 — os estudos saíam com quiz e diagrama soltos e pouca explicação):
@@ -19,13 +19,23 @@ const DIDATICA = [
   "Escreva como um bom professor particular: caloroso, direto, frases curtas, sem enrolação e sem falar de você nem da plataforma.",
   "A lição é EXPLICAÇÃO. Quem lê ainda não sabe o assunto: ensine do zero, com calma, antes de perguntar qualquer coisa. Nada de lista " +
     "de perguntas, nada de \"reflita sobre\": explique, mostre e só então proponha UM exercício no fim.",
-  "ESTRUTURA (markdown, seções com ##, nesta ordem): 1) ## Por que isso importa — 2 a 3 frases ligando à lição anterior da trilha; " +
-    "2) ## A ideia central — a intuição em 2 a 3 parágrafos, com uma analogia do dia a dia; 3) ## Como funciona, passo a passo — o mecanismo " +
-    "completo em vários parágrafos, com os termos técnicos explicados na primeira vez que aparecem, E o desenho (bloco ```mermaid) logo depois " +
-    "do parágrafo que ele ilustra, seguido de 1 a 2 frases dizendo como ler o desenho; 4) ## Exemplo resolvido — um caso concreto do tema, com " +
-    "números ou código, mostrando cada passo até o resultado; 5) ## Erro comum — o equívoco típico e como evitar; 6) ## Resumo — 3 a 5 tópicos; " +
-    "7) ## Pratique — 1 exercício com a resposta comentada dentro de <details><summary>Resposta</summary>…</details>.",
-  "Profundidade: entre 900 e 1.400 palavras, a maior parte em parágrafos (listas só no Resumo e em passos numerados). Sem título de 1º nível (#).",
+  // dez/2026 (pedido do Martinez: "muito guia, coisa simples"): a lição é um CAPÍTULO, no molde do Dive into Deep Learning
+  // (d2l.ai): intuição → formalização → mecanismo → exemplo → o que a literatura diz → prática real → exercícios.
+  "ESTRUTURA (markdown, seções com ##, nesta ordem): 1) ## Por que isso importa — 1 parágrafo ligando à lição anterior da trilha e ao " +
+    "projeto do grupo; 2) ## A ideia central — a intuição em 2 a 4 parágrafos, com uma analogia do dia a dia; 3) ## Fundamentos — as " +
+    "definições formais, a notação e (quando o tema tiver) as equações em LaTeX, cada símbolo explicado; 4) ## Como funciona, passo a passo — " +
+    "o mecanismo completo em vários parágrafos, com os termos técnicos explicados na primeira vez que aparecem, E o desenho (bloco ```mermaid) " +
+    "logo depois do parágrafo que ele ilustra, seguido de 1 a 2 frases dizendo como ler o desenho; 5) ## Exemplo resolvido — um caso concreto " +
+    "do tema, com números ou código, mostrando cada passo até o resultado; 6) ## O que a literatura diz — os resultados, as variações e os " +
+    "debates do assunto, CITANDO as fontes numeradas; inclua as limitações conhecidas; 7) ## Na prática — onde isso aparece num produto ou " +
+    "num trabalho real e as decisões que um profissional toma; 8) ## Erro comum — o equívoco típico e como evitar; 9) ## Resumo — 4 a 6 " +
+    "tópicos; 10) ## Pratique — 3 exercícios em dificuldade crescente (conceito, aplicação, desafio), cada um com a resposta comentada dentro " +
+    "de <details><summary>Resposta</summary>…</details>.",
+  "Profundidade: entre 1.800 e 2.800 palavras, a maior parte em parágrafos (listas só no Resumo e em passos numerados). Sem título de 1º " +
+    "nível (#). Nada de \"guia rápido\" nem de tópicos soltos: é um capítulo para estudar de verdade.",
+  "REFERÊNCIAS: quando o pedido trouxer a lista FONTES, apoie as afirmações nelas e cite pelo número entre colchetes, ex.: [2] ou [1, 4] — " +
+    "pelo menos 3 fontes diferentes, sobretudo em \"O que a literatura diz\". Cite SÓ as fontes da lista; não invente autor, ano, título " +
+    "nem link. NÃO escreva a seção de referências: ela é montada depois, a partir dos números que você citar.",
   "EXATIDÃO: confira cada número, equação e linha de código antes de escrever. Resolva você mesmo o exemplo e o exercício e confira que a " +
     "resposta bate. Se não tiver certeza de um valor, não o use.",
   "Fórmulas e contas em LaTeX: inline $...$ e em destaque $$...$$.",
@@ -43,6 +53,33 @@ const formato = (comCodigo: boolean) =>
     : ".");
 
 export const promptDaLicao = (promptDoDominio: string, comCodigo: boolean) => `${promptDoDominio}\n${DIDATICA}\n${formato(comCodigo)}`;
+
+/**
+ * A INTRODUÇÃO do estudo (a 1ª lição da trilha, dez/2026): o que um bom livro faz no capítulo 1 — do que trata, por que
+ * importa, a história com os marcos, o mapa do estudo inteiro (as 4 fases e o que o grupo constrói), os pré-requisitos,
+ * o vocabulário e as leituras de base. Sem quiz de cálculo nem exercício pesado: ela orienta.
+ */
+const INTRODUCAO = [
+  "Escreva a INTRODUÇÃO de um estudo completo, como o capítulo 1 de um bom livro: caloroso, claro, frases curtas, sem falar de você nem da plataforma.",
+  "ESTRUTURA (markdown, seções com ##, nesta ordem): 1) ## Do que trata este estudo — o assunto em 2 a 3 parágrafos, para quem nunca ouviu " +
+    "falar; 2) ## Por que isso importa agora — as aplicações reais e o que muda para quem domina o tema; 3) ## Um pouco de história — os " +
+    "marcos em ordem, do começo ao estado da arte, com quem fez o quê (cite as fontes numeradas); 4) ## O mapa do estudo — as 4 fases da " +
+    "trilha (Fundamento, Prova de conceito, Produto, Final), o que se aprende em cada uma e o que o grupo constrói no fim, COM um desenho " +
+    "(bloco ```mermaid flowchart LR) da trilha; 5) ## Antes de começar — os pré-requisitos e como suprir cada um; 6) ## Vocabulário essencial " +
+    "— uma tabela markdown | termo | o que significa | com 8 a 15 termos do tema; 7) ## Como estudar este estudo — o ritmo, o que fazer em " +
+    "cada lição e como usar o projeto; 8) ## Exemplo resolvido — um primeiro contato concreto com o tema, com números ou código, levado até o " +
+    "resultado; 9) ## Resumo — 4 a 6 tópicos; 10) ## Pratique — 2 exercícios de aquecimento com a resposta dentro de <details><summary>Resposta</summary>…</details>.",
+  "Profundidade: entre 1.800 e 2.800 palavras, a maior parte em parágrafos. Sem título de 1º nível (#).",
+  "REFERÊNCIAS: apoie a história e o panorama nas FONTES numeradas do pedido, citando pelo número entre colchetes (pelo menos 3 diferentes). " +
+    "Cite SÓ as da lista; não invente nada. NÃO escreva a seção de referências: ela é montada depois.",
+  "Fórmulas em LaTeX: inline $...$ e em destaque $$...$$.",
+  "DESENHO: o bloco ```mermaid com `flowchart LR`, de 4 a 12 nós, cada nó com um id e o rótulo entre aspas duplas, ex.: " +
+    "F1[\"Fundamento\"] -->|\"entender os conceitos\"| F2[\"Prova de conceito\"]; sem `&`, sem `;`, sem estilos, sem subgraph.",
+].join("\n");
+export const promptDaIntroducao = (promptDoDominio: string) => `${promptDoDominio}\n${INTRODUCAO}\n${formato(false)}`;
+
+/** a 1ª lição da trilha é a introdução do estudo (o esqueleto garante o título "Introdução…") */
+export const ehIntroducao = (titulo: string): boolean => /^introdu[çc][ãa]o\b/i.test(titulo.trim());
 
 export const PROMPT_QUIZ =
   "Você escreve o quiz de UMA lição, só sobre o que a lição ensina. Responda SOMENTE JSON: " +
@@ -111,23 +148,33 @@ export function diagramaValido(d: string): boolean {
   return true;
 }
 
-export type Falta = "curta" | "sem_desenho" | "sem_exemplo" | "pouca_explicacao" | "pergunta_cedo";
+export type Falta = "curta" | "sem_desenho" | "sem_exemplo" | "pouca_explicacao" | "pergunta_cedo" | "sem_citacao" | "sem_literatura";
 const RECADO: Record<Falta, string> = {
-  curta: "a lição ficou curta: escreva entre 900 e 1.400 palavras, com vários parágrafos em \"A ideia central\" e \"Como funciona, passo a passo\"",
+  curta: "a lição ficou curta: escreva entre 1.800 e 2.800 palavras, com vários parágrafos em \"A ideia central\", \"Fundamentos\" e \"Como funciona, passo a passo\"",
   sem_desenho: "faltou o desenho: ponha um bloco ```mermaid (flowchart, rótulos entre aspas) dentro de \"Como funciona, passo a passo\", logo depois do parágrafo que ele ilustra",
   sem_exemplo: "faltou a seção \"## Exemplo resolvido\" com um caso concreto levado até o resultado",
   pouca_explicacao: "tem lista e pergunta demais e explicação de menos: as seções de explicação precisam ser parágrafos corridos (pelo menos 60% do texto)",
-  pergunta_cedo: "há perguntas para o leitor antes da explicação: explique primeiro; o único exercício vai na seção \"## Pratique\", no fim",
+  pergunta_cedo: "há perguntas para o leitor antes da explicação: explique primeiro; os exercícios vão na seção \"## Pratique\", no fim",
+  sem_citacao: "faltou citar as fontes: apoie as afirmações na lista FONTES e cite pelo número entre colchetes ([2], [1, 4]), pelo menos 3 fontes diferentes",
+  sem_literatura: "faltou a seção \"## O que a literatura diz\" com os resultados e debates do assunto, citando as fontes numeradas",
 };
-/** mínimo de palavras para a lição contar como explicação de verdade */
-export const MIN_PALAVRAS = 650;
+/** mínimo de palavras para a lição contar como explicação de verdade (dez/2026: o capítulo pede 1.800+; abaixo disto, refaz) */
+export const MIN_PALAVRAS = 1_200;
 
 /**
  * PURO: o que FALTA para a lição passar no método (vazio = passou). Mede o texto que a pessoa vai ler: tamanho, desenho
  * dentro do texto, exemplo resolvido, quanto é parágrafo corrido e se há pergunta ao leitor antes da metade.
  */
-export function avaliarLicao(texto: string): Falta[] {
+export function avaliarLicao(texto: string, o: { fontes?: number; introducao?: boolean } = {}): Falta[] {
   const faltas: Falta[] = [];
+  // com fontes à mão: cita pelo menos 3 diferentes (ou todas, se a busca achou menos); a lição comum tem a seção da literatura
+  const fontes = o.fontes ?? 0;
+  if (fontes > 0) {
+    const citadas = new Set<number>();
+    for (const m of texto.matchAll(/\[(\d{1,2}(?:\s*[-–,]\s*\d{1,2})*)\]/g)) for (const x of m[1]!.split(/[,–-]/)) { const n = Number(x.trim()); if (n >= 1 && n <= fontes) citadas.add(n); }
+    if (citadas.size < Math.min(3, fontes)) faltas.push("sem_citacao");
+    if (!o.introducao && !/^##\s+O que a literatura diz/im.test(texto)) faltas.push("sem_literatura");
+  }
   const semBlocos = texto.replace(/```[\s\S]*?```/g, "").replace(/<details>[\s\S]*?<\/details>/g, "");
   const palavras = semBlocos.split(/\s+/).filter(Boolean).length;
   if (palavras < MIN_PALAVRAS) faltas.push("curta");
@@ -168,7 +215,14 @@ export function consertarMermaid(d: string): string {
     (s) => s.replace(/\b([A-Za-z_][\w-]*)\((?![(\[])([^()]+)\)/g, (_, id, r) => `${id}(${aspas(r)})`),
     (s) => s.replace(/\|([^|]+)\|/g, (_, r) => `|${aspas(r)}|`),
   ];
-  return d.split("\n").map((linha) => (/^\s*(%%|classDef|class|style|linkStyle|click)\b/.test(linha) ? linha : regras.reduce((l, f) => fora(l, f), linha))).join("\n");
+  // nó solto só com aspas ("Fundamento" --> "Produto") é erro de sintaxe: ganha um id (n1, n2…), o mesmo rótulo = o mesmo nó.
+  // É nó quando vem no começo da linha, depois de seta (>), de & ou de um rótulo de seta já fechado (| "B"); o próprio rótulo |"x"| fica.
+  const ids = new Map<string, string>();
+  const soltos = (linha: string) => linha.replace(/(^\s*|>\s*|&\s*|\|\s*)"([^"\n]+)"(?!\s*[\])}|])/g, (_, antes: string, r: string) => {
+    if (!ids.has(r)) ids.set(r, `n${ids.size + 1}`);
+    return `${antes}${ids.get(r)}[${aspas(r)}]`;
+  });
+  return d.split("\n").map((linha) => (/^\s*(%%|classDef|class|style|linkStyle|click)\b/.test(linha) ? linha : regras.reduce((l, f) => fora(l, f), soltos(linha)))).join("\n");
 }
 
 /** o JSON do quiz → 5 perguntas válidas (opções distintas, certa no lugar) ou null */

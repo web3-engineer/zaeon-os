@@ -19,12 +19,13 @@ describe("#947: alvos de toque", () => {
     expect(CSS.slice(i)).toMatch(/\.z-barra-fina \.z-alvo \{ min-height: 32px; \}/);
   });
 
-  it("o × do arquivo e o ⋯ do estudo usam o z-toque; cabeçalho, passo e abas usam o z-barra-fina", () => {
+  it("o × do arquivo e o ⋯ do estudo usam o z-toque; cabeçalho e abas usam o z-barra-fina", () => {
     expect(sala.split("\n").find((l) => l.includes("aria-label={`Fechar ${a.nome}`}"))).toContain("z-toque");
     expect(menu.split("\n").find((l) => l.includes('rotulo="Mais ações do estudo"'))).toContain(" toque>");
-    expect(sala.match(/z-barra-fina/g)?.length).toBe(3);
+    // dez/2026: a barra do passo saiu (cabeçalho e abas ficaram)
+    expect(sala.match(/z-barra-fina/g)?.length).toBe(2);
     // os botões dessas barras têm o z-alvo, que é o que a regra do celular deitado afina (revisão do PR)
     const linha = (trecho: string) => sala.split("\n").find((l) => l.includes(trecho)) ?? "";
-    for (const t of ["onClick={() => setCompartilhar(true)}", "Tirar dúvida</button>", 'role="tab" aria-selected={sel && !centro}', "aria-pressed={chatAberto}"]) expect(linha(t)).toContain("z-alvo");
+    for (const t of ["onClick={() => setCompartilhar(true)}", 'role="tab" aria-selected={sel && !centro}', "aria-pressed={chatAberto}"]) expect(linha(t)).toContain("z-alvo");
   });
 });

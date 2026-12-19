@@ -104,3 +104,4 @@ solana/target/
 solana/.anchor/
 solana/test-ledger/
 .env.programa-devnet.local
+.laboratorio/

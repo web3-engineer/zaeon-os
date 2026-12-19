@@ -11,10 +11,11 @@ vi.mock("@/lib/ui/avisos", () => ({ pedirTexto }));
 vi.mock("./SalaEstudo", async () => {
   const { abrirDocumento } = await import("@/lib/chat/documentos");
   return {
-    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void; onEstudoApagado?: () => void; onEstudoMudou?: () => void; voltar?: ReactNode; vistas?: ReactNode }) => (
+    default: (p: { estudoId: string; centro?: ReactNode; onConversaAtiva?: (id: string | null) => void; onSairDoCentro?: () => void; onEstudoApagado?: () => void; onEstudoMudou?: () => void; voltar?: ReactNode; vistas?: ReactNode; vistasLado?: { id: string; rotulo: string; ativa: boolean; onClick: () => void }[] }) => (
       <div data-testid="sala" data-estudo={p.estudoId}>
-        {/* #930: o "← Estudos" e o "Ver mapa" moram no cabeçalho da sala */}
+        {/* #930: o "← Estudos" mora no cabeçalho da sala; dez/2026: as vistas, no lado esquerdo (aqui, pelo rótulo) */}
         {p.voltar}{p.vistas}
+        {p.vistasLado?.map((v) => <button key={v.id} type="button" aria-pressed={v.ativa} onClick={v.onClick}>{v.rotulo}</button>)}
         <button type="button" onClick={() => abrirDocumento({ sala: "estudos", studioKind: "diagram", artifactId: "art1", titulo: "Mapa do crânio", focar: true })}>Abrir doc</button>
         <button type="button" onClick={() => p.onConversaAtiva?.("conv1")}>Escolher conversa</button>
         <button type="button" onClick={() => p.onSairDoCentro?.()}>Abrir arquivo</button>
@@ -262,12 +263,13 @@ describe("SalaEstudos — dentro do estudo", () => {
   it("Blueprint sem conversa aberta: o aviso; com a conversa: a prancha do blueprint dela", async () => {
     const chamadas = servidor({ blueprint: { id: "bp1", scopeId: "conv1", doc: {}, rev: 1, papel: "dono", updatedAt: HOJE, compartilhado: 0 } });
     await abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Ver mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mapa da conversa" }));
     expect(screen.getByText("Nada desenhado ainda. Peça um mapa à Aura e ele aparece aqui.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
     expect((await screen.findByTestId("prancha")).textContent).toBe("bp1");
     expect(chamadas.some((c) => c.url === "/api/blueprint?scopeId=conv1")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Fechar o mapa" }));
+    // clicar de novo na vista ativa volta aos arquivos
+    fireEvent.click(screen.getByRole("button", { name: "Mapa da conversa" }));
     expect(screen.getByTestId("centro").textContent).toBe("arquivos");
   });
 
@@ -275,7 +277,7 @@ describe("SalaEstudos — dentro do estudo", () => {
     servidor();
     await abrir();
     fireEvent.click(screen.getByRole("button", { name: "Escolher conversa" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ver mapa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mapa da conversa" }));
     expect(await screen.findByText("Nada desenhado ainda. Peça um mapa à Aura e ele aparece aqui.")).toBeTruthy();
     // #926: a tela vazia tem caminho de volta
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos arquivos" }));
