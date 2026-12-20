@@ -31,6 +31,7 @@
     "layout": "Diseño",
     "focus": "Enfoque",
     "exitFocus": "Salir del enfoque",
+    "exitFocusHint": "Desliza desde el borde para ver los botones del teléfono",
     "back": "Volver",
     "return": "Volver al ciberespacio",
     "navigation": "Navegación",

@@ -15,7 +15,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Search, UserPlus, Users, ChevronLeft, Check } from "lucide-react";
+import { X, Search, UserPlus, Users, ChevronLeft, Check, Send } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
@@ -36,13 +36,15 @@ export type EstudaComigo = { userId: string; nome: string; avatar: string | null
 const H = { "Content-Type": "application/json" };
 const erroDe = async (r: Response, padrao: string) => ((await r.json().catch(() => ({}))) as { error?: string })?.error || padrao;
 
-export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, onAbrirCanal, onFechar }: {
+export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, onAbrirCanal, onEnviarVarias, onFechar }: {
   agentes: ItemLista[];
   conversas: ItemLista[];
   onAbrir: (item: ItemLista) => void;
   onConvidar: (para: string) => Promise<ResultadoConvite>;
   /** já são contatos: abre a conversa que a rota devolveu (pode não estar na lista) */
   onAbrirCanal?: (canalId: string, titulo: string) => void;
+  /** #991 (item 5): escrever uma vez e mandar, separado, para até 5 conversas */
+  onEnviarVarias?: () => void;
   onFechar: () => void;
 }) {
   const [busca, setBusca] = useState("");
@@ -232,6 +234,16 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
               className="mt-2 flex w-full min-h-[52px] items-center gap-3 rounded-2xl px-2.5 py-1.5 text-left hover:bg-cyan-500/10 focus-visible:bg-cyan-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60">
               <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-cyan-700 text-white"><Users className="h-[18px] w-[18px]" aria-hidden /></span>
               <span className={`text-[14px] font-semibold ${TXT}`}>Criar grupo</span>
+            </button>
+          )}
+          {!termo && onEnviarVarias && (
+            <button type="button" data-enviar-varias="" onClick={onEnviarVarias}
+              className="flex w-full min-h-[52px] items-center gap-3 rounded-2xl px-2.5 py-1.5 text-left hover:bg-cyan-500/10 focus-visible:bg-cyan-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60">
+              <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-cyan-700 text-white"><Send className="h-[17px] w-[17px]" aria-hidden /></span>
+              <span className="min-w-0">
+                <span className={`block text-[14px] font-semibold ${TXT}`}>Enviar para várias</span>
+                <span className={`block text-[12px] ${TXT_MUDO}`}>A mesma mensagem, separada, para até 5 conversas</span>
+              </span>
             </button>
           )}
           {/* #968 PR 2: grupo não é contato — cada um na sua seção */}

@@ -22,6 +22,7 @@ import { ramosAbertos, type GrupoDaBarra } from "@/lib/lab/ramosDaBarra";
 import { useAlturaDoRamo, useGrupoEmFoco } from "@/lib/lab/useRamosDaBarra";
 import { useIsMobile, QUERY_CELULAR, QUERY_CELULAR_DEITADO } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
+import { emTelaCheia, pedirTelaCheia, sairTelaCheia, SAIDA_FOCO_MS, TOPO_SAIDA_FOCO_PX } from "@/lib/ui/telaCheia";
 import { useTecladoAberto } from "@/lib/ui/useTecladoAberto";
 import { EVT_PESQUISA_SALVA, contarPalavras } from "@/lib/onboarding/tutorialLab";
 import RostoDaAba from "@/components/agents/avatar/RostoDaAba";
@@ -1000,6 +1001,9 @@ export default function HomeworkPage({
   const [isChatLeft, setIsChatLeft] = useState(false);
   const router = useRouter();
   const [isFocusMode, setIsFocusMode] = useState(false);
+  // #991 (achado 2): o Foco pediu tela cheia e o navegador aceitou
+  const telaCheiaDoFoco = useRef(false);
+  const [telaCheiaFoco, setTelaCheiaFoco] = useState(false);
   const [activeSection, setActiveSection] = useState<
     "pdf" | "examiner" | "doc" | null
   >(null);
@@ -1900,6 +1904,10 @@ export default function HomeworkPage({
   const toggleFocusMode = () => {
     const newMode = !isFocusMode;
     setIsFocusMode(newMode);
+    // #991 (achado 2): no celular o Foco é tela cheia de verdade (somem a hora e os botões do Android). Só dá para pedir
+    // dentro do toque; no iPhone o navegador recusa e o Foco segue como era
+    if (newMode && celular && !isEmbedded) void pedirTelaCheia().then((ok) => { telaCheiaDoFoco.current = ok; setTelaCheiaFoco(ok); });
+    if (!newMode) { telaCheiaDoFoco.current = false; setTelaCheiaFoco(false); void sairTelaCheia(); }
     if (typeof window !== "undefined") {
       const event = new CustomEvent("zaeon-focus-mode", { detail: newMode });
       window.dispatchEvent(event);
@@ -1908,11 +1916,35 @@ export default function HomeworkPage({
   // #845: no celular o Foco esconde a barra de baixo e o ☰ — o único caminho até o botão "Foco". Sem isto ficava
   // preso: agora o ◀ do Android desliga o Foco, e um botão "Sair do foco" fica à vista (lá embaixo).
   const sairDoFoco = () => {
+    telaCheiaDoFoco.current = false; setTelaCheiaFoco(false);
+    void sairTelaCheia();
     setIsFocusMode(false);
     window.dispatchEvent(new CustomEvent("zaeon-focus-mode", { detail: false }));
   };
   const focoNoCelular = celular && isFocusMode && !isEmbedded;
   useFecharNoVoltar(focoNoCelular, sairDoFoco);
+  // #991 (achado 2): a pessoa saiu da tela cheia pelo sistema (◀ ou gesto) → o Foco sai junto
+  useEffect(() => {
+    const mudou = () => { if (!emTelaCheia() && telaCheiaDoFoco.current) sairDoFoco(); };
+    document.addEventListener("fullscreenchange", mudou);
+    return () => document.removeEventListener("fullscreenchange", mudou);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // #991 (achado 2): o "Sair do foco" fica no alto, no meio, e some sozinho em 3 s (antes ficava em cima do enviar);
+  // tocar no alto da tela (ou focar o botão pelo teclado) traz de volta — sem cobrir nada: o toque segue para o ‹ da conversa
+  const [saidaVisivel, setSaidaVisivel] = useState(false);
+  const mostrarSaida = useCallback(() => setSaidaVisivel(true), []);
+  useEffect(() => { setSaidaVisivel(focoNoCelular); }, [focoNoCelular]);
+  useEffect(() => {
+    if (!focoNoCelular) return;
+    const toque = (e: PointerEvent) => { if (e.clientY <= TOPO_SAIDA_FOCO_PX) setSaidaVisivel(true); };
+    window.addEventListener("pointerdown", toque, { capture: true, passive: true });
+    return () => window.removeEventListener("pointerdown", toque, { capture: true });
+  }, [focoNoCelular]);
+  useEffect(() => {
+    if (!saidaVisivel || !focoNoCelular) return;
+    const t = setTimeout(() => setSaidaVisivel(false), SAIDA_FOCO_MS);
+    return () => clearTimeout(t);
+  }, [saidaVisivel, focoNoCelular]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -3150,14 +3182,26 @@ export default function HomeworkPage({
         </>
       )}
 
-      {/* #845: celular em modo Foco — a saída à vista (o ◀ também sai) */}
+      {/* #845: celular em modo Foco — a saída à vista (o ◀ também sai)
+          #991 (achado 2): no alto, no meio, e some sozinha em 3 s (antes ficava embaixo, em cima do botão de enviar);
+          tocar no alto da tela traz de volta */}
       {focoNoCelular && (
-        <button type="button" onClick={sairDoFoco}
-          className="fixed right-3 z-[592] inline-flex min-h-[44px] items-center gap-2 rounded-full border border-cyan-500/40 bg-white/95 px-4 text-[13px] font-bold text-slate-800 shadow-lg backdrop-blur-xl dark:bg-[#0b0b16]/95 dark:text-white"
-          style={{ bottom: "calc(12px + env(safe-area-inset-bottom))" }}>
-          <EyeIcon className="h-4 w-4 text-cyan-500 dark:text-cyan-300" aria-hidden />
-          {t("labSidebar.exitFocus")}
-        </button>
+        <>
+          <div data-saida-foco={saidaVisivel ? "sim" : "nao"}
+            className={`fixed left-1/2 z-[592] flex -translate-x-1/2 flex-col items-center gap-1.5 transition-opacity duration-300 ${saidaVisivel ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            style={{ top: "calc(8px + env(safe-area-inset-top))" }}>
+            <button type="button" onClick={sairDoFoco} onFocus={mostrarSaida}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-cyan-500/40 bg-white/95 px-4 text-[13px] font-bold text-slate-800 shadow-lg backdrop-blur-xl dark:bg-[#0b0b16]/95 dark:text-white">
+              <EyeIcon className="h-4 w-4 text-cyan-500 dark:text-cyan-300" aria-hidden />
+              {t("labSidebar.exitFocus")}
+            </button>
+            {telaCheiaFoco && (
+              <span data-dica-tela-cheia="" className="rounded-full bg-slate-900/85 px-3 py-1 text-[11px] font-semibold text-white dark:bg-white/90 dark:text-slate-900">
+                {t("labSidebar.exitFocusHint", "Deslize da borda para ver os botões do celular")}
+              </span>
+            )}
+          </div>
+        </>
       )}
       {/* LOADING da troca de agente: cobre a área até a tela do novo agente estar pronta */}
       {trocandoPara && (
@@ -3169,9 +3213,10 @@ export default function HomeworkPage({
         </div>
       )}
       <main
-        // #947 PR 2: no Foco do celular, o pé fica livre para o botão "Sair do foco" (44 px + 12 de margem) — antes
+        // #991 (achado 2): o "Sair do foco" foi para o alto e some sozinho — o pé não precisa mais ficar livre (#947 PR 2 guardava
+        // 44 px + 12 embaixo para ele, mas nas Mensagens ele ainda cobria o enviar). Antes do #947
         // ele cobria o fim da lista e o canto do quadro
-        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "calc(64px + env(safe-area-inset-bottom))" } : recuoSidebar}
+        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)" } : recuoSidebar}
         className={`flex-1 flex flex-col h-full overflow-hidden ${barraCelular
           // celular: largura toda e o pé livre pra barra de baixo (60px + a área segura do iPhone)
           ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" || activeTab === "mensagens" ? "" : "px-3"}`

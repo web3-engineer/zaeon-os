@@ -35,9 +35,10 @@ describe("#947 PR 2 · celular deitado", () => {
 });
 
 describe("#947 PR 2 · Foco no celular", () => {
-  it("o pé fica livre para o botão 'Sair do foco' (44 px + 12 de margem)", () => {
+  // #991 (achado 2): o 'Sair do foco' foi para o alto e some sozinho — o pé não guarda mais lugar para ele
+  it("o pé fica só com a margem do aparelho (o 'Sair do foco' foi para o alto)", () => {
     const lab = ler("app/research-lab/page.tsx");
-    expect(lab).toContain('focoNoCelular ? { ...recuoSidebar, paddingBottom: "calc(64px + env(safe-area-inset-bottom))" }');
+    expect(lab).toContain('focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)" }');
   });
 });
 

@@ -13,12 +13,12 @@
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, ChevronDown, ChevronLeft, ChevronUp, Copy, Forward, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, WifiOff, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, FileUp, Forward, ListChecks, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, WifiOff, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
 import Aviso from "./Aviso";
-import Encaminhar from "./Encaminhar";
+import Encaminhar, { textoFeito, type Destino } from "./Encaminhar";
 import { assinar, aoMudarConexao } from "@/lib/mensagens/pusherCompartilhado";
 import { continuaBloco } from "@/lib/mensagens/sequencia";
 import { guardarRascunho, lerRascunho } from "@/lib/mensagens/rascunho";
@@ -128,10 +128,23 @@ type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avat
 /** #978 PR 2: o item do menu da mensagem e do menu do topo */
 /** #983 PR 2: quanto tempo o "Copiado" fica na tela */
 export const COPIADO_MS = 2_000;
+
+/** #991 (item 10): o que está sendo arrastado traz arquivo (e não um texto ou um link da própria página)? */
+export function temArquivos(tipos: readonly string[] | DOMStringList | undefined | null): boolean {
+  return !!tipos && [...(tipos as Iterable<string>)].includes("Files");
+}
+/** #991 (item 6): o texto de "Copiar" com várias mensagens — com o nome de quem falou quando são duas pessoas ou mais */
+export function textoDeVarias(ms: { autorId: string; autorNome?: string | null; texto: string }[], nomeDe: (m: { autorId: string; autorNome?: string | null }) => string): string {
+  const variosAutores = new Set(ms.map((m) => m.autorId)).size > 1;
+  return ms.map((m) => (variosAutores ? `${nomeDe(m)}: ${m.texto}` : m.texto)).join("\n");
+}
 /** #983 PR 2: quanto tempo depois de parar de rolar o selo do dia grudado no alto some */
 export const DIA_SOME_MS = 1_500;
 const ITEM_MENU = `flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`;
 const ITEM_MENU_PERIGO = "flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10";
+/** #991 (item 6): os botões da barra da seleção (só o ícone no celular; com o nome a partir de 640px) */
+const BOTAO_SEL = "flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold transition-colors hover:bg-black/5 disabled:opacity-40 dark:hover:bg-white/10";
+const BOTAO_SEL_PERIGO = `${BOTAO_SEL} text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10`;
 
 export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, onFixar, onArquivar, onApagarConversa, semCabecalho = false }: {
   item: ItemLista & { id: string };
@@ -173,7 +186,13 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // #988 (ideia 5): a internet ou a conexão ao vivo caiu
   const [semConexao, setSemConexao] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   // #988 (ideia 9): a mensagem que vai ser encaminhada (abre a janelinha)
-  const [encaminhando, setEncaminhando] = useState<MensagemWire | null>(null);
+  // #991 (itens 4 e 6): uma ou várias mensagens indo para até 5 conversas
+  const [encaminhando, setEncaminhando] = useState<MensagemWire[] | null>(null);
+  // #991 (item 6): selecionar várias mensagens (null = fora da seleção)
+  const [selecao, setSelecao] = useState<string[] | null>(null);
+  const [confirmaApagarSel, setConfirmaApagarSel] = useState(false);
+  // #991 (item 10): um arquivo está sendo arrastado por cima da conversa
+  const [arrastando, setArrastando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const id = item.id;
   const [msgs, setMsgs] = useState<MensagemWire[]>([]);
@@ -411,9 +430,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // #988: o campo cresce com o texto até ~6 linhas e depois rola (antes ficava com 44px mesmo com texto longo, e com o
   // celular deitado cortava a 2ª linha pela metade)
   // #988 PR 2 (item 13): deitado a tela é baixa — o máximo cai para ~30% da altura, e é refeito ao girar o celular
+  // #991 (achado 3): vazio, o campo volta a 1 linha sem medir — medido no meio de uma troca de desenho (duas colunas →
+  // uma), o "Mensagem" do placeholder quebrava letra por letra e a caixa vazia ficava com 160px
   const ajustarCampo = useCallback(() => {
     const el = campoRef.current;
     if (!el) return;
+    if (!el.value) { el.style.height = ""; el.style.overflowY = "hidden"; return; }
     el.style.height = "auto";
     const alto = el.scrollHeight;
     if (!alto) { el.style.height = ""; return; }
@@ -424,7 +446,15 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   useLayoutEffect(() => { ajustarCampo(); }, [texto, ajustarCampo]);
   useEffect(() => {
     window.addEventListener("resize", ajustarCampo);
-    return () => window.removeEventListener("resize", ajustarCampo);
+    // #991 (achado 3): mede de novo quando a LARGURA do campo muda (a tela trocou de desenho depois do "resize")
+    const el = campoRef.current;
+    let largura = el?.clientWidth ?? 0;
+    const obs = typeof ResizeObserver !== "undefined" && el ? new ResizeObserver(() => {
+      const agora = el.clientWidth;
+      if (agora !== largura) { largura = agora; ajustarCampo(); }
+    }) : null;
+    if (obs && el) obs.observe(el);
+    return () => { window.removeEventListener("resize", ajustarCampo); obs?.disconnect(); };
   }, [ajustarCampo]);
 
   const responder = (m: MensagemWire) => { fecharMenuMsg(); setEditando(null); setRespondendo(m); focarCampo(); };
@@ -545,7 +575,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             {/* #983 PR 2 (achado L): figurinha não tem texto para copiar */}
             {!m.apagada && m.texto && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
             {/* #988 (ideia 9): encaminhar para outra conversa */}
-            {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { fecharMenuMsg(); setEncaminhando(m); }}><Forward className="h-4 w-4" aria-hidden /> Encaminhar</button>}
+            {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { fecharMenuMsg(); setEncaminhando([m]); }}><Forward className="h-4 w-4" aria-hidden /> Encaminhar</button>}
+            {/* #991 (item 6): marcar esta e outras (encaminhar, copiar ou apagar de uma vez) */}
+            {!m.apagada && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { fecharMenuMsg(); setConfirmaApagarSel(false); setSelecao([m.id]); }}><ListChecks className="h-4 w-4" aria-hidden /> Selecionar</button>}
             {/* #983: figurinha não se edita */}
             {minha && !!euId && podeEditar(meuWire, euId, agora) && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => comecarEdicao(m)}><Pencil className="h-4 w-4" aria-hidden /> Editar</button>}
             <button type="button" role="menuitem" autoFocus={!!m.apagada} className={ITEM_MENU_PERIGO} onClick={() => setConfirmaApagar(true)}><Trash2 className="h-4 w-4" aria-hidden /> Apagar</button>
@@ -594,13 +626,54 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [anexos, texto, subindo, euId, eu, id, item.tipo, respondendo, editando, salvarEdicao, postar]);
 
   // #988 (ideia 9): encaminhar = mandar o mesmo texto para outra conversa (o mesmo POST de sempre)
-  const encaminhar = async (destino: { id: string; titulo: string }, texto: string): Promise<boolean> => {
+  // #991 (item 4): para até 5 conversas de uma vez, cada uma com as mensagens na ordem e a nota no fim; devolve as que
+  // falharam (a janela fica aberta só com elas, para tentar de novo)
+  const encaminhar = async (destinos: Destino[], textos: string[], nota: string): Promise<Destino[]> => {
+    const falharam: Destino[] = [];
+    await Promise.all(destinos.map(async (d) => {
+      try {
+        for (const t of nota ? [...textos, nota] : textos) {
+          const r = await fetch(`/api/canal/${d.id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto: t }) });
+          if (!r.ok) throw new Error(`status ${r.status}`);
+        }
+      } catch { falharam.push(d); }
+    }));
+    const foram = destinos.filter((d) => !falharam.includes(d));
+    if (foram.length) { setAviso(textoFeito(textos.length > 1 ? "Encaminhadas" : "Encaminhada", foram)); onMudou(); }
+    return falharam;
+  };
+
+  // #991 (item 6): a seleção — tocar marca/desmarca; sem nenhuma marcada, sai; Esc sai
+  const podeSelecionar = (m: MensagemWire) => m.autorTipo !== "sistema" && !m.apagada && !m.id.startsWith(PREFIXO_ENVIANDO);
+  const alternarSel = (mid: string) => {
+    setConfirmaApagarSel(false);
+    setSelecao((s) => { if (!s) return s; const n = s.includes(mid) ? s.filter((x) => x !== mid) : [...s, mid]; return n.length ? n : null; });
+  };
+  const sairDaSelecao = useCallback(() => { setSelecao(null); setConfirmaApagarSel(false); }, []);
+  useEffect(() => {
+    if (!selecao) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector('[aria-modal="true"]')) sairDaSelecao(); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [selecao, sairDaSelecao]);
+  const selecionadas = useMemo(() => (selecao ? msgs.filter((m) => selecao.includes(m.id) && !m.apagada) : []), [msgs, selecao]);
+  const soMinhasSel = selecionadas.length > 0 && !!euId && selecionadas.every((m) => m.autorId === euId && m.autorTipo === "humano");
+  const todosParaTodos = soMinhasSel && selecionadas.every((m) => podeApagarParaTodos({ autorTipo: m.autorTipo, autorId: m.autorId, createdAt: m.createdAt, apagadaEm: null }, euId!, Date.now()));
+  const copiarSelecionadas = async () => {
+    const textos = selecionadas.filter((m) => m.texto && !figurinhasSoltas(m.texto).length);
+    if (!textos.length) { setErro("Figurinha não tem texto para copiar."); return; }
     try {
-      const r = await fetch(`/api/canal/${destino.id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto }) });
-      if (!r.ok) return false;
-      setAviso(`Encaminhada para ${destino.titulo}`);
-      return true;
-    } catch { return false; }
+      if (!navigator.clipboard?.writeText) throw new Error("sem clipboard");
+      await navigator.clipboard.writeText(textoDeVarias(textos.map((m) => ({ ...m, texto: textoLegivel(m.texto) })), (m) => (m.autorId === euId ? eu?.nome ?? "Você" : m.autorNome ?? "Alguém")));
+      setCopiado(true); sairDaSelecao();
+    } catch {
+      setErro("Não deu para copiar. Selecione o texto e copie pelo teclado.");
+    }
+  };
+  const apagarSelecionadas = async (para: "mim" | "todos") => {
+    const lista = selecionadas;
+    sairDaSelecao();
+    for (const m of lista) await apagar(m, para);
   };
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), COPIADO_MS); return () => clearTimeout(t); }, [aviso]);
 
@@ -718,7 +791,19 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const inicioNovas = useMemo(() => (buscando || !euId ? null : primeiraNova(msgs, euId, novasAoAbrir)), [msgs, euId, novasAoAbrir, buscando]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // #991 (item 10): arrastar um PDF para cima da conversa anexa (a faixa "Solte aqui para enviar" aparece)
+    <div className="relative flex h-full min-h-0 flex-col"
+      onDragEnter={(e) => { if (temArquivos(e.dataTransfer?.types)) { e.preventDefault(); setArrastando(true); } }}
+      onDragOver={(e) => { if (temArquivos(e.dataTransfer?.types)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (!arrastando) setArrastando(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false); }}
+      onDrop={(e) => { if (!temArquivos(e.dataTransfer?.types)) return; e.preventDefault(); setArrastando(false); void anexar([...(e.dataTransfer.files ?? [])]); }}>
+      {arrastando && (
+        <div data-soltar-aqui="" aria-hidden className="pointer-events-none absolute inset-2 z-[70] flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-cyan-500 bg-white/90 text-cyan-800 backdrop-blur-sm dark:border-cyan-300 dark:bg-[#0b1220]/90 dark:text-cyan-100">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-cyan-500/15 dark:bg-cyan-300/15"><FileUp className="h-7 w-7" /></span>
+          <p className="text-[16px] font-bold">Solte aqui para enviar</p>
+          <p className={`text-[12px] ${TXT_2}`}>Por aqui vai PDF</p>
+        </div>
+      )}
       {semCabecalho ? (status && <div className={`shrink-0 px-3 pt-1.5 text-[12px] ${agenteDigitando || pessoaDigitando ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{status}</div>) : (
       <header className="flex min-h-[60px] items-center gap-3 border-b border-white/40 px-3 py-2 dark:border-white/10">
         {onVoltar && (
@@ -864,6 +949,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                       <span className="h-px flex-1 bg-cyan-700/30 dark:bg-cyan-300/30" />
                     </div>
                   )}
+                  {(() => { const bolha = (
                   <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} ultimaDaSequencia={ultima} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
                     tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null}
                     eu={euId} destacada={destacada === m.id || emFoco === m.id} onIrPara={irPara}
@@ -874,7 +960,22 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                     onTentarDeNovo={falhou.has(m.id) ? () => tentarDeNovo(m) : undefined}
                     onDescartar={falhou.has(m.id) ? () => descartar(m) : undefined}
                     onReagir={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : (e) => void reagir(m, e)}
-                    menuAberto={menuMsg === m.id} />
+                    menuAberto={menuMsg === m.id} />);
+                  if (!selecao) return bolha;
+                  // #991 (item 6): na seleção, tocar na linha marca/desmarca (os gestos da bolha ficam parados)
+                  if (!podeSelecionar(m)) return <div className="pointer-events-none pl-7 opacity-60">{bolha}</div>;
+                  const sel = selecao.includes(m.id);
+                  return (
+                    <div role="checkbox" aria-checked={sel} tabIndex={0} data-selecionavel="" data-selecionada={sel ? "sim" : undefined}
+                      aria-label={`Selecionar: ${previaDaResposta(textoDaPrevia(m.texto))}`}
+                      onClick={() => alternarSel(m.id)} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); alternarSel(m.id); } }}
+                      className={`-mx-3 flex cursor-pointer select-none items-center gap-2 px-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500/60 ${sel ? "bg-cyan-500/10 dark:bg-cyan-300/10" : "hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"}`}>
+                      <span aria-hidden className={`mt-2 flex h-5 w-5 shrink-0 items-center justify-center self-center rounded-full border-2 ${sel ? "border-cyan-500 bg-cyan-500 text-white dark:border-cyan-300 dark:bg-cyan-300 dark:text-slate-900" : "border-slate-400 dark:border-white/40"}`}>
+                        {sel && <Check className="h-3 w-3" strokeWidth={3} />}
+                      </span>
+                      <div className="pointer-events-none min-w-0 flex-1">{bolha}</div>
+                    </div>
+                  ); })()}
                 </Fragment>
               );
             })}
@@ -919,13 +1020,44 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       {/* #983 PR 2 (achados D/G): o menu da mensagem flutua por cima de tudo (fora da lista, para não empurrar as mensagens
           nem ser cortado pelo vidro da conversa) */}
       {msgDoMenu && createPortal(menuDaMensagem(msgDoMenu, msgDoMenu.autorId === euId), document.body)}
-      {encaminhando && <Encaminhar texto={encaminhando.texto} canalAtual={id} onFechar={() => setEncaminhando(null)} onEnviar={(d) => encaminhar(d, encaminhando.texto)} />}
+      {encaminhando && (
+        <Encaminhar texto={encaminhando.length === 1 ? encaminhando[0].texto : `${encaminhando.length} mensagens`} canalAtual={id} onFechar={() => setEncaminhando(null)}
+          onEnviar={async (ds, { nota }) => { const f = await encaminhar(ds, encaminhando.map((m) => m.texto), nota); if (!f.length) sairDaSelecao(); return f; }} />
+      )}
       {erro && <Aviso texto={erro} onFechar={fecharErro} fixo={erroAoAbrir} className="mx-3 mb-1 mt-2" />}
       {anexos.length > 0 && (
         <div className={`flex flex-wrap gap-2 px-4 pb-1 text-[12px] ${TXT_2}`}>
           {anexos.map((a) => <span key={a.chave}>📎 {a.nome} · {a.estado === "guardado" ? "pronto" : a.estado === "erro" ? "não subiu" : "subindo…"}</span>)}
         </div>
       )}
+      {/* #991 (item 6): na seleção, a barra de baixo troca o campo: Encaminhar, Copiar e Apagar (só as minhas) */}
+      {selecao ? (
+        <div role="toolbar" aria-label="Mensagens selecionadas" data-barra-selecao=""
+          className="flex min-h-[60px] items-center gap-1.5 border-t border-white/40 px-3 pt-2 dark:border-white/10" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+          {confirmaApagarSel ? (
+            <div data-confirma-apagar-sel="" className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              <p className={`mr-auto text-[13px] font-semibold ${TXT}`}>{selecionadas.length === 1 ? "Apagar 1 mensagem?" : `Apagar ${selecionadas.length} mensagens?`}</p>
+              {todosParaTodos && <button type="button" autoFocus onClick={() => void apagarSelecionadas("todos")} className={BOTAO_SEL_PERIGO}>Para todos</button>}
+              <button type="button" autoFocus={!todosParaTodos} onClick={() => void apagarSelecionadas("mim")} className={BOTAO_SEL_PERIGO}>Para mim</button>
+              <button type="button" onClick={() => setConfirmaApagarSel(false)} className={`${BOTAO_SEL} ${TXT_2}`}>Cancelar</button>
+            </div>
+          ) : (<>
+            <button type="button" onClick={sairDaSelecao} aria-label="Sair da seleção" title="Sair da seleção (Esc)" className={`${BOTAO_TOPO} ${TXT_2}`}><X className="h-5 w-5" /></button>
+            <span role="status" className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${TXT}`}>{selecionadas.length === 1 ? "1 selecionada" : `${selecionadas.length} selecionadas`}</span>
+            <button type="button" onClick={() => setEncaminhando(selecionadas.filter((m) => m.texto))} disabled={!selecionadas.some((m) => m.texto)} aria-label="Encaminhar as selecionadas" title="Encaminhar" className={`${BOTAO_SEL} ${TXT}`}>
+              <Forward className="h-[18px] w-[18px]" aria-hidden /><span className="hidden sm:inline">Encaminhar</span>
+            </button>
+            <button type="button" onClick={() => void copiarSelecionadas()} aria-label="Copiar as selecionadas" title="Copiar" className={`${BOTAO_SEL} ${TXT}`}>
+              <Copy className="h-[18px] w-[18px]" aria-hidden /><span className="hidden sm:inline">Copiar</span>
+            </button>
+            {soMinhasSel && (
+              <button type="button" onClick={() => setConfirmaApagarSel(true)} aria-label="Apagar as selecionadas" title="Apagar" className={BOTAO_SEL_PERIGO}>
+                <Trash2 className="h-[18px] w-[18px]" aria-hidden /><span className="hidden sm:inline">Apagar</span>
+              </button>
+            )}
+          </>)}
+        </div>
+      ) : (<>
       {/* #978 PR 2: respondendo a uma mensagem / editando a minha — o aviso fica em cima do campo, com o X para desistir */}
       {(respondendo || editando) && (
         <div data-respondendo={respondendo ? "" : undefined} data-editando={editando ? "" : undefined}
@@ -994,6 +1126,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           ref={campoRef}
           value={texto}
           onChange={(e) => aoDigitar(e.target.value)}
+          // #991 (item 10): Ctrl+V com um PDF copiado anexa (texto colado continua indo para o campo)
+          onPaste={(e) => { const arqs = [...(e.clipboardData?.files ?? [])]; if (!arqs.length) return; e.preventDefault(); void anexar(arqs); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); }
             else if (e.key === "Escape" && (editando || respondendo)) { e.preventDefault(); if (editando) cancelarEdicao(); else setRespondendo(null); }
@@ -1015,6 +1149,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         <button type="submit" disabled={(!texto.trim() && !anexos.some((a) => a.estado === "guardado")) || subindo || texto.length > MAX_TEXTO_MENSAGEM} aria-label={editando ? "Salvar a edição" : "Enviar"}
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white disabled:bg-slate-300 disabled:text-slate-600 dark:bg-cyan-400 dark:text-slate-900 dark:disabled:bg-cyan-400/40 dark:disabled:text-slate-900/70">➤</button>
       </form>
+      </>)}
     </div>
   );
 }

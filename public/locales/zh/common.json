@@ -31,6 +31,7 @@
     "layout": "布局",
     "focus": "专注",
     "exitFocus": "退出专注",
+    "exitFocusHint": "从边缘滑动以显示手机按钮",
     "back": "返回",
     "return": "返回网络空间",
     "navigation": "导航",

@@ -208,7 +208,9 @@ describe("#988 · ideia 9: encaminhar", () => {
     expect(janela.closest("[data-encaminhar-fundo]")!.parentElement).toBe(document.body);
     // a conversa de agora não aparece na lista
     expect(within(janela).queryByText("Giulia")).toBeNull();
+    // #991: tocar marca com ✓; o envio é no "Enviar (1)"
     fireEvent.click(await within(janela).findByText("Ana"));
+    fireEvent.click(within(janela).getByRole("button", { name: "Enviar (1)" }));
     await waitFor(() => expect(st.chamadas.some((c: any[]) => c[1] === `/api/canal/${CANAL_ANA}/mensagem` && c[2].texto === "qual é a prova de amanhã?")).toBe(true));
     expect(await screen.findByText("Encaminhada para Ana")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Encaminhar para…" })).toBeNull();

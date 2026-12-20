@@ -31,6 +31,7 @@
     "layout": "Layout",
     "focus": "Focus",
     "exitFocus": "Exit focus",
+    "exitFocusHint": "Swipe from the edge to see your phone buttons",
     "back": "Back",
     "return": "Back to Cyberspace",
     "navigation": "Navigation",

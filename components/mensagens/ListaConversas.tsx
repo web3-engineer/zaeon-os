@@ -62,6 +62,7 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
   return (
     <button
       type="button"
+      data-linha-conversa=""
       onClick={onAbrir}
       aria-current={ativo ? "true" : undefined}
       className={`flex w-full min-h-[64px] items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${ativo ? "bg-blue-500/15 dark:bg-cyan-400/10" : "hover:bg-white/60 dark:hover:bg-white/[0.06]"}`}
