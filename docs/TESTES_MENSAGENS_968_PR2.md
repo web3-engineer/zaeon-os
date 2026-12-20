@@ -113,6 +113,41 @@ Nas janelinhas de chat da Sala de Estudos o topo continua como era (só o "digit
 
 ## CI
 - **Fork:** PR giu8550/zaeon-os#107 aberta em 14/12 (commit 1837c282), com Auto-fix ligado. CI `build-test` passou em 11m55s (run 49253910295, 09:25→09:37 UTC).
+- **Upstream:** PR web3-engineer/zaeon-os#971 aberta em 14/12, com Auto-fix ligado. CI `build-test` passou em 13m13s (run 49262093424, começou 10:10 UTC). Pronta para merge.
+- **Sourcery:** não revisou; a cota do mês acabou (volta em 31/12). Nada a corrigir.
+
+## Merge e deploy
+- Mesclada no upstream em 14/12 às 10:32 UTC, com a ordem dela (merge b85defbf).
+- PR do fork giu8550/zaeon-os#107 fechada com comentário.
+- Deploy (VPS) passou: 10:32 → 10:48 UTC (b85defbf).
+
+## Teste em produção (14/12)
+Feito com a conta de teste em zaeon.com.br, no tema escuro, em 1366×657 (notebook) e 375×812 (celular), depois do deploy b85defbf.
+
+1. **Boas-vindas:** passou. "Suas conversas moram aqui" com "Nova conversa" e "Falar com a Aura". "Falar com a Aura" abriu a Aura.
+2. **Fileira com 5 fotos inteiras:** passou. Aura, Nina, Zaeon, Caio e Téo inteiros no notebook e no celular, com "ver todos" ao lado.
+3. **Conversa vazia com agente:** passou. A Aura mostra a foto, "Oi! Eu sou a Aura", o papel e as 3 sugestões. O topo mostra o papel no lugar de "online".
+4. **Conversa vazia com pessoa:** passou. "Você e GIULIA ainda não conversaram" com o botão "Dizer oi".
+5. **Nova conversa:** passou. Agentes com o papel e a seção "Grupos" separada de "Seus contatos".
+6. **Fixar:** passou. "Meu escritório" subiu para o topo com o alfinete, continuou fixada depois de recarregar e voltou ao lugar ao desafixar. A conta ficou como estava.
+7. **Topo do grupo:** passou. "zaeon explica" mostra "Você e GIULIA"; "Meu escritório", sem outras pessoas, mostra "grupo".
+8. **Dia por extenso:** passou. "27 de novembro", "1 de dezembro" e "Hoje".
+9. **Mensagem nova:** passou. Uma mensagem da GIULIA chegou durante o teste: na lista, nome e prévia em negrito com o número 1; ao abrir, a linha "1 mensagem nova" antes dela.
+10. **Celular:** passou. A seta de voltar é o ícone novo e as 5 fotos cabem inteiras.
+11. **Tema claro:** passou. Com o botão de tema do site, a lista, a fileira, as boas-vindas e a conversa vazia da Aura ficaram legíveis. Depois o tema voltou para o escuro.
+12. **Sugestão da Aura (com a ordem dela de mandar mensagem):** passou. "Faz um quiz rápido comigo" foi enviada, apareceu "digitando…" no topo e a Aura respondeu com um quiz de 5 perguntas. A Aura passou para "Agentes com conversa".
+13. **Mensagem para a GIULIA:** enviada "Oi! 👋 Teste da PR 2 das Mensagens" às 08:10. A prévia da lista virou "Você: Oi! 👋…" em menos de 10 segundos.
+14. **Lado da Giulia (print dela, 1920px, tema claro):** passou. A mensagem chegou às 08:10, a linha "1 mensagem nova" apareceu antes dela, e o "oioi" dela mostra os dois tiques de lida. Na lista dela, uma conversa fixada aparece no topo com o alfinete e os 5 agentes cabem inteiros.
+
+**Não testado:**
+- "Dizer oi": a GIULIA mandou "oioi" antes, então a conversa deixou de estar vazia e o botão não aparece mais. O envio foi testado pelo campo de mensagem.
+- O limite de 5 fixadas, porque a conta só tem 3 conversas. O 409 está coberto em `route.968pr2.test.ts`.
+- O número no "ver todos" para agente escondido com mensagem nova.
+- "visto ontem/em": a GIULIA estava online. No notebook apareceu "visto hoje às 07:39" antes dela entrar.
+
+**Achado:**
+- Por menos de 1 segundo ao abrir as Mensagens, a lista mostra "Nenhuma ainda" e as boas-vindas só com "Nova conversa", até a lista chegar do servidor. Depois aparece tudo. Anotado; corrigir só se ela pedir.
+- Na resposta longa da Aura, o selo "Hoje" fica parado no alto da conversa ao rolar e aparece por cima do balão dela (no espaço vazio à direita do texto, sem cobrir letras). Anotado; corrigir só se ela pedir.
 
 ## Para testar depois do deploy
 1. **Boas-vindas:** no computador, Mensagens sem conversa aberta mostra "Suas conversas moram aqui" e os 2 botões. "Falar com a Aura" abre a Aura.

@@ -105,7 +105,8 @@ describe("#963 PR 2 · online e visto por último (item 10)", () => {
 });
 
 describe("#963 PR 2 · ações do topo (item 11)", () => {
-  it("buscar na conversa: filtra as mensagens e diz quantas; Esc fecha e volta tudo", async () => {
+  // #988: a busca não esconde mais as outras mensagens — ela diz "1 de N" e as setas pulam entre os achados
+  it("buscar na conversa: acha (sem esconder as outras) e diz qual de quantas; Esc fecha", async () => {
     await abrirConversa("Giulia");
     await screen.findByText("Bora, depois da aula");
     fireEvent.click(screen.getByRole("button", { name: "Buscar na conversa" }));
@@ -113,8 +114,8 @@ describe("#963 PR 2 · ações do topo (item 11)", () => {
     expect(document.activeElement).toBe(campo);
     fireEvent.change(campo, { target: { value: "FOTOSSINTESE" } });   // sem acento, sem maiúscula
     expect(screen.getByText("Vamos estudar fotossíntese?")).toBeTruthy();
-    expect(screen.queryByText("Bora, depois da aula")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("1 mensagem");
+    expect(screen.getByText("Bora, depois da aula")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("1 de 1");
     fireEvent.change(campo, { target: { value: "xyz" } });
     expect(screen.getByRole("status").textContent).toBe("Nada encontrado");
     fireEvent.keyDown(campo, { key: "Escape" });

@@ -53,7 +53,8 @@ const quandoFoi = (i: ItemLista) => (i.ultima ? Date.parse(i.ultima.em) : 0);
  */
 export function separarFixadas(conversas: readonly ItemLista[], agentesComConversa: readonly ItemLista[]): { conversas: ItemLista[]; agentes: ItemLista[] } {
   const fixadas = [...conversas, ...agentesComConversa].filter((i) => i.fixada).sort((a, b) => quandoFoi(b) - quandoFoi(a));
-  return { conversas: [...fixadas, ...conversas.filter((i) => !i.fixada)], agentes: agentesComConversa.filter((i) => !i.fixada) };
+  // #988: os agentes com conversa na ordem da mais recente (antes seguiam a ordem da fileira)
+  return { conversas: [...fixadas, ...conversas.filter((i) => !i.fixada)], agentes: agentesComConversa.filter((i) => !i.fixada).sort((a, b) => quandoFoi(b) - quandoFoi(a)) };
 }
 
 /** #968: o papel curto do agente — o do seletor do chat, senão a área do crachá, senão a frase da persona (sem ponto). */

@@ -5,6 +5,12 @@
  * #968: também guarda a conversa que estava aberta quando a pessoa foi "Ver o perfil", para o voltar reabrir a mesma.
  */
 const CHAVE = "zaeon.mensagens.abrir";
+
+/** #988: no celular, uma conversa abriu (true) ou voltou para a lista (false) — a página tira a barra de baixo */
+export const EV_CONVERSA_NO_CELULAR = "zaeon:mensagens-conversa-no-celular";
+export function avisarConversaNoCelular(aberta: boolean): void {
+  window.dispatchEvent(new CustomEvent<boolean>(EV_CONVERSA_NO_CELULAR, { detail: aberta }));
+}
 export type AberturaPendente = { agentKey: string; canalId?: undefined; texto?: string } | { canalId: string; agentKey?: undefined; texto?: undefined };
 
 export function pedirAberturaDeConversa(p: { agentKey: string; texto?: string }): void {

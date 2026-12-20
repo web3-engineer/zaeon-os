@@ -62,3 +62,41 @@ Suíte inteira (Windows, 09/12): 1025 arquivos passaram, 30 falharam e 3 foram p
 - **Celular deitado:** "Compartilhar" e "Conversa" do cabeçalho ganharam o alvo de toque (`z-alvo`): 32 px deitado e 40 em pé.
 - **Testes:** a regra do celular deitado confere que os botões das três barras têm o `z-alvo`. Tem teste novo do convite em `useBoardEstudos.947.test.tsx` e das abas e do "Em grupo" em `SalaEstudos.test.tsx`.
 - **Ficou de fora** o aviso de "Carregando o board…" que pode ficar para sempre se o servidor nunca responder. Já era assim antes do PR (com a grade vazia no lugar do aviso), e o tempo limite das chamadas do board é outro assunto.
+
+## Teste em produção (10/12, depois do deploy do f475c31d)
+
+Conta de teste, zaeon.com.br, navegador do Claude.
+
+- **Abas no notebook (1366×650):** a lista abre em "Meus estudos" e a outra aba mostra "Em grupo (2)". Um clique troca: aparecem só os dois boards. OK.
+- **Teclado:** a seta para a esquerda volta para "Meus estudos" e leva o foco. Cada aba aponta para um painel que existe, e o da outra aba fica escondido. OK.
+- **Board pela aba Em grupo:** abre o board (Só leitura, Salvo). OK.
+- **Link com convite:** `?board=…&convite=…` abre o board, e o `convite` sai do endereço (o `board=` fica). OK.
+- **Celular em pé (390×844):** as abas aparecem embaixo de "Novo estudo", sem cortar. OK.
+- **Celular deitado:** não deu para testar no navegador do Claude, porque ele não imita toque (no 844×390 a página age como notebook baixo). Falta um print de um celular de verdade: Sala de Estudos, estudo aberto e "Conversa" do fórum.
+- **#927 (tela branca depois do deploy):** não testado. A aba que estava aberta na versão antiga já tinha sido fechada.
+
+Prints locais em `prints-teste-947/` (não vão para o repositório).
+
+## Teste no celular de verdade (10/12, app da Zaeon, Android)
+
+Funcionou: abas em pé e deitado, rolagem deitado, aba Em grupo deitado, barra fina do estudo aberto (tudo cabe: fotos, Mapa vivo, Ver mapa, Conversa), botões Concluí este passo e Tirar dúvida.
+
+Achados (anotados para o PR 2, nada corrigido):
+1. O app ficou parado na bolinha de carregar e só abriu depois de arrastar para atualizar. Parece o caso do #927 (app aberto antes do deploy).
+2. Deitado sobra pouco espaço: a barra de cima da Zaeon ocupa ~1/4 da altura; o título Estudos, o espaço em cima e as margens do quadro são grandes. Só cabe o quadro Pronto para começar; as abas e a lista só aparecem rolando. Com o Foco, as abas ficam cortadas na borda.
+3. Em pé, o quadro Pronto para começar espreme o nome do estudo em 8 linhas (o botão fica do lado). No Foco, até o PRONTO PARA COMEÇAR quebra.
+4. No Foco, o botão Sair do foco fica por cima do fim da lista e do canto do quadro.
+5. Estudo aberto deitado: tocar na foto abre a conversa direta (#940) por cima do cabeçalho e do conteúdo, sem título e sem ×; só fecha tocando na foto de novo.
+6. Board deitado: a barra do board (Estudos, Meus estudos, Compartilhar, Ver como board) não é fina; com a Conversa aberta, o board fica com ~1/3 da tela e a conversa mostra só o campo Falar com o board.
+7. Conversa do board deitado: em pé aparece o painel "Conversa do board" (título, ×, "Ninguém falou ainda…" e os balões); deitado esse painel some e fica só o campo Falar com o board. É o corte da Conversa que estava pendente. Detalhe: em pé há dois × (no painel e na barra).
+
+## Teste em produção no tema claro (12/12)
+
+Conta de teste, zaeon.com.br, navegador do Claude, notebook (1366×657), celular em pé (375×812) e deitado (812×375).
+
+- **Funcionou:** a lista Estudos, a aba Em grupo, o board, o estudo aberto, o mapa (âmbar legível), o celular em pé e o celular deitado.
+- **Achado:** os nomes dos estudos na barra lateral e no Menu do celular eram brancos fixos (`rgba(255,255,255,.75)`), quase invisíveis no tema claro. Vinha de `components/estudo/SalaEstudos.tsx`.
+  - Corrigido no #963 PR 2 (item 15, #965).
+  - Conferido em produção em 13/12: os nomes ficaram escuros e legíveis, no notebook e no Menu do celular.
+
+Prints locais em `prints-teste-947-producao/` (não vão para o repositório).

@@ -125,3 +125,41 @@ Corrigido, com teste:
 - **Teste do teto de 30 pessoas:** confere a mensagem do teto.
 
 Ficou de fora: grupo duplicado se a resposta se perder (o botão já trava enquanto cria) e contatos além das 50 conversas mais recentes no "Criar grupo".
+
+Testes depois das correções do Sourcery (13/12):
+- **Testes da área:** Mensagens, estudo, rota e lib das Mensagens. Deram 69 arquivos e 643 testes, todos passaram.
+  - `route.963pr2.test.ts` foi para 17 testes.
+  - `Mensagens.963pr2.test.tsx` ganhou o teste da rede caindo.
+- **`tsc`:** limpo, depois de corrigir um erro de tipo no `Mensagens.tsx` (`i.id` podia ser vazio).
+- **Suíte inteira:** não foi rodada de novo depois dessas correções. Valeu a rodada de 12/12, e a CI rodou tudo.
+
+## CI
+- **Fork (#105):** passou duas vezes. A primeira levou 14m33s; a segunda, depois das correções do Sourcery, 11m51s.
+- **Upstream (#965):**
+  - falhou duas vezes sem rodar nada, porque a conta do GitHub estava bloqueada por cobrança;
+  - depois que o Martinez acertou a cobrança, rodou de novo e passou em 10m29s.
+- **Merge e deploy:** merge em 13/12 (ae7b7ecf). O deploy passou: começou 22:47 e terminou 23:00 (UTC).
+
+## Teste em produção (13/12, depois do deploy do ae7b7ecf)
+
+Conta de teste em zaeon.com.br, pelo navegador do Claude, em 1366×657 e no celular (375×812), nos temas escuro e claro. Junto, a conta da Giulia, para o online.
+
+- **Online e "visto por último":**
+  - com a conta da Giulia fora havia 9 minutos, a conta de teste via "visto por último hoje às 20:30";
+  - assim que a Giulia entrou no Laboratório, apareceram a bolinha verde e "online". OK.
+- **Topo da conversa:** aparecem Buscar, Ver perfil e ⋮. OK.
+- **Buscar:** "explicacao", sem acento, achou "explicação" (1 mensagem). O Esc fecha e volta tudo. OK.
+- **Silenciar:** o sino cortado aparece na lista, e o servidor gravou `silenciada`. "Reativar notificações" desfez. OK.
+- **Ver perfil:** abre o perfil da pessoa. Mas o "Voltar" leva ao Escritório (achado 1).
+- **Nova conversa:** tem Criar grupo, Seus contatos e Agentes. O formulário do grupo mostra "Quem entra (1)" e "Criar grupo com 1 pessoa". O grupo não foi criado, para não pôr ninguém num grupo de verdade. OK.
+- **Estudam com você:** a rota devolveu 1 pessoa, que já é contato, então a seção não aparece, como deve ser. O clique não foi testado: não há colega que ainda não seja contato.
+- **Barra lateral no tema claro (item 15):** legível no notebook e no Menu do celular. OK.
+- **Celular:** a conversa, a janela de Nova conversa e o voltar funcionam, sem nada cortado. OK.
+
+Achados (anotados no card novo das Mensagens, nada corrigido):
+1. O "Voltar" do perfil aberto nas Mensagens leva ao Escritório. O endereço continua com `?tab=mensagens`.
+2. O "Nova conversa" fica no fim da lista e só aparece rolando em 1366×768. Já era assim antes do #963.
+3. A dica "Esc fecha" aparece no celular.
+4. A prévia do grupo mostra "Você: … aceitou o convite", que é um aviso do sistema.
+
+Prints locais em `prints-teste-963-producao/` e desenhos do "depois" em `prints-mensagens-depois/` (não vão para o repositório).

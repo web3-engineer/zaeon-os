@@ -12,9 +12,12 @@
  * #986: no celular, segurar só ABRE o menu (o `contextmenu` do Android vinha logo depois e fechava) e não seleciona
  * texto; a setinha continua para o leitor de tela; a mensagem que falhou tem "Tentar de novo"; a citação de uma
  * figurinha mostra a miniatura e "Figurinha".
+ * #988: as mensagens seguidas da mesma pessoa viram um bloco (cantos colados, lib/mensagens/sequencia); com o menu de
+ * uma mensagem aberto, as outras apagam e ela fica acesa; no celular, segurar vibra, arrastar para a direita responde e
+ * dois toques rápidos mandam ❤️; só emoji (até 3) aparece grande e sem balão; link ganha o cartão da prévia.
  */
-import { useRef } from "react";
-import { Ban, ChevronDown } from "lucide-react";
+import { useRef, useState } from "react";
+import { Ban, ChevronDown, Reply } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import type { MensagemWire } from "@/lib/canal/wire";
@@ -26,15 +29,36 @@ import { BOLHA_EU, TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA } from "@/lib/canal/vidro";
 import AvatarPessoa from "./AvatarPessoa";
 import { FigurinhaSolta, ReacaoVisual, TextoComFigurinhas, TextoInline, nomeDaReacao } from "./Figurinha";
 import { figurinhasSoltas, textoDaPrevia } from "@/lib/mensagens/emojisAgentes";
+import { emojisSoltos } from "@/lib/mensagens/soEmoji";
+import { cantosDaBolha, posicaoNoBloco } from "@/lib/mensagens/sequencia";
+import { linkDaMensagem } from "@/lib/mensagens/previaLink";
+import PreviaLink from "./PreviaLink";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
 export const SEGURAR_MS = 450;
+/** #988: quanto arrastar para a direita responde (px) e o máximo que a bolha anda */
+export const ARRASTAR_RESPONDE_PX = 56;
+const ARRASTAR_MAX_PX = 76;
+/** #988: dois toques dentro deste tempo = toque duplo (❤️) */
+export const TOQUE_DUPLO_MS = 300;
+/** #988: a vibração curtinha (só Android: o iPhone não deixa sites vibrarem) */
+export function vibrar(ms = 12): void {
+  try { (navigator as Navigator & { vibrate?: (p: number) => boolean }).vibrate?.(ms); } catch { /* ignore */ }
+}
 
-export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, destacada = false }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, esmaecida = false, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false }: {
   m: MensagemWire;
   minha: boolean;
   primeiraDaSequencia: boolean;
+  /** #988: a última do bloco (os cantos colados dependem das duas pontas) */
+  ultimaDaSequencia?: boolean;
+  /** #988: o menu de OUTRA mensagem está aberto — esta apaga para a escolhida ficar à vista */
+  esmaecida?: boolean;
+  /** #988: arrastar para a direita (celular) responde */
+  onResponder?: () => void;
+  /** #988: dois toques rápidos (celular) */
+  onToqueDuplo?: () => void;
   /** em grupo, o nome de quem falou em cima da primeira bolha */
   mostrarNome: boolean;
   tique: Tique | null;
@@ -61,14 +85,65 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
   // #986 (achados Q e R): no Android, segurar dispara o nosso cronômetro E, logo depois, o `contextmenu` do aparelho.
   // Os dois só abrem (abrir de novo não fecha), e a seleção que o aparelho tenha começado é limpa.
   const abrirSegurando = () => { window.getSelection?.()?.removeAllRanges(); (onSegurar ?? onAbrirMenu)?.(); };
+  // #988: o toque — onde começou, se virou arrasto para o lado, e o último toque curto (para o toque duplo)
+  const toque = useRef<{ x: number; y: number; em: number; lado: boolean | null; abriu: boolean } | null>(null);
+  const ultimoToque = useRef(0);
+  const [arrasto, setArrasto] = useState(0);
+  const podeArrastar = !!onResponder && !m.apagada;
   const acoes = onAbrirMenu ? {
     onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); abrirSegurando(); },
-    onTouchStart: () => { soltar(); segurando.current = setTimeout(() => { segurando.current = null; abrirSegurando(); }, SEGURAR_MS); },
-    onTouchEnd: soltar, onTouchMove: soltar, onTouchCancel: soltar,
+    onTouchStart: (e: React.TouchEvent) => {
+      soltar();
+      const t = e.touches?.[0];
+      toque.current = { x: t?.clientX ?? 0, y: t?.clientY ?? 0, em: Date.now(), lado: null, abriu: false };
+      segurando.current = setTimeout(() => {
+        segurando.current = null;
+        if (toque.current) toque.current.abriu = true;
+        vibrar();
+        abrirSegurando();
+      }, SEGURAR_MS);
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      const t = e.touches?.[0], ini = toque.current;
+      if (!t || !ini) { soltar(); return; }
+      const dx = t.clientX - ini.x, dy = t.clientY - ini.y;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) soltar();
+      // decide uma vez: para o lado (responder) ou para cima/baixo (rolar a conversa, que é do navegador)
+      if (ini.lado === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) ini.lado = podeArrastar && dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.3;
+      if (ini.lado) {
+        const novo = Math.max(0, Math.min(dx, ARRASTAR_MAX_PX));
+        if (novo >= ARRASTAR_RESPONDE_PX && arrasto < ARRASTAR_RESPONDE_PX) vibrar(8);
+        setArrasto(novo);
+      }
+    },
+    onTouchEnd: () => {
+      soltar();
+      const ini = toque.current;
+      toque.current = null;
+      if (ini?.lado) {
+        if (arrasto >= ARRASTAR_RESPONDE_PX) onResponder?.();
+        setArrasto(0);
+        return;
+      }
+      // toque curto, sem mexer e sem ter aberto o menu: conta para o toque duplo
+      if (!ini || ini.abriu || ini.lado !== null || Date.now() - ini.em > 250 || !onToqueDuplo) return;
+      const agora = Date.now();
+      if (agora - ultimoToque.current < TOQUE_DUPLO_MS) { ultimoToque.current = 0; vibrar(8); onToqueDuplo(); }
+      else ultimoToque.current = agora;
+    },
+    onTouchCancel: () => { soltar(); toque.current = null; setArrasto(0); },
   } : {};
   // #983: só figurinha (de uma pessoa, não apagada) → solta, sem balão
   const soltas = !m.apagada && m.autorTipo !== "agente" ? figurinhasSoltas(m.texto) : [];
-  const solta = soltas.length > 0;
+  // #988: só emoji (de 1 a 3, sem texto) também fica solto e grande
+  const emojis = !m.apagada && m.autorTipo !== "agente" && !soltas.length ? emojisSoltos(m.texto) : [];
+  const solta = soltas.length > 0 || emojis.length > 0;
+  const cantos = cantosDaBolha(posicaoNoBloco(primeiraDaSequencia, ultimaDaSequencia), minha);
+  // #988 (ideia 8): o primeiro link da mensagem de uma pessoa ganha o cartão da prévia (as respostas dos agentes trazem
+  // várias fontes — ali o cartão seria barulho)
+  const link = !m.apagada && m.autorTipo !== "agente" && !solta && !enviando ? linkDaMensagem(m.texto) : null;
+  // #988 (ideia 1): a escolhida fica acesa (borda) e as outras apagam
+  const acesa = menuAberto ? "ring-2 ring-cyan-400/80 shadow-[0_8px_28px_-8px_rgba(8,145,178,0.55)]" : "";
   // no balão ciano (a minha) o trecho respondido é claro; nos outros casos, o do vidro
   const citacaoClara = minha && !solta;
   // #983 PR 2 (achado A): a citação de uma mensagem minha mostra "Você", não o meu nome
@@ -99,7 +174,15 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
     </>
   );
   return (
-    <div data-msg-id={m.id} className={`flex items-end gap-2 ${minha ? "justify-end" : "justify-start"} ${primeiraDaSequencia ? "mt-3" : "mt-1"}`}>
+    <div data-msg-id={m.id} data-esmaecida={esmaecida ? "sim" : undefined}
+      className={`relative flex items-end gap-2 transition-opacity duration-200 ${minha ? "justify-end" : "justify-start"} ${primeiraDaSequencia ? "mt-3" : "mt-0.5"} ${esmaecida ? "opacity-30" : ""}`}>
+      {/* #988 (ideia 3): arrastando para a direita aparece a setinha de responder */}
+      {arrasto > 0 && (
+        <span data-arrastando="" aria-hidden className="pointer-events-none absolute left-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-cyan-700/15 text-cyan-700 dark:bg-cyan-300/15 dark:text-cyan-200"
+          style={{ opacity: Math.min(1, arrasto / ARRASTAR_RESPONDE_PX), transform: `translateY(-50%) scale(${arrasto >= ARRASTAR_RESPONDE_PX ? 1.1 : 0.85})` }}>
+          <Reply className="h-4 w-4" />
+        </span>
+      )}
       {!minha && (
         <span className="w-8 shrink-0 self-start pt-0.5">
           {primeiraDaSequencia && (m.autorTipo === "agente"
@@ -108,20 +191,23 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
         </span>
       )}
       {/* #972: até 78% da conversa, mas no máximo 640px — em tela grande a linha passava de 150 letras */}
-      <div data-balao="" className={`flex max-w-[min(78%,640px)] flex-col ${minha ? "items-end" : "items-start"}`}>
+      <div data-balao="" className={`flex max-w-[min(78%,640px)] flex-col ${minha ? "items-end" : "items-start"} ${arrasto ? "" : "transition-transform duration-200"}`}
+        style={arrasto ? { transform: `translateX(${arrasto}px)` } : undefined}>
         <div className={`group/msg flex max-w-full items-center gap-1 ${minha ? "flex-row-reverse" : ""}`}>
           {solta ? (
-            <div {...acoes} data-solta="" className={`relative min-w-0 rounded-2xl transition-shadow ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "[-webkit-touch-callout:none]" : ""}`}>
+            <div {...acoes} data-solta="" className={`relative min-w-0 touch-pan-y rounded-2xl transition-shadow ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : acesa} ${onAbrirMenu ? "[-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
               {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
               {citacao}
-              <FigurinhaSolta emojis={soltas} />
+              {soltas.length ? <FigurinhaSolta emojis={soltas} /> : (
+                <div data-so-emoji="" role="img" aria-label={m.texto.trim()} className={`select-text px-1 pb-5 pt-1 leading-none ${emojis.length === 1 ? "text-[56px]" : "text-[44px]"}`}>{emojis.join("")}</div>
+              )}
               {/* a hora num selinho por cima do canto, legível nos dois temas */}
               <div className="absolute bottom-1 right-1 flex items-center gap-1 rounded-full bg-white/90 px-1.5 py-px text-[11px] text-slate-600 shadow-sm ring-1 ring-slate-900/10 dark:bg-slate-900/80 dark:text-slate-200 dark:ring-white/10">
                 {marcas}
               </div>
             </div>
           ) : (
-          <div {...acoes} className={`min-w-0 rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} rounded-br-md` : `${VIDRO_BOLHA} rounded-bl-md ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
+          <div {...acoes} className={`min-w-0 touch-pan-y rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} ${cantos}` : `${VIDRO_BOLHA} ${cantos} ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : acesa} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
             {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
             {citacao}
             {m.apagada ? (
@@ -131,6 +217,7 @@ export default function Bolha({ m, minha, primeiraDaSequencia, mostrarNome, tiqu
                 {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(m.texto)} /> : <TextoComFigurinhas texto={m.texto} />}
               </div>
             )}
+            {link && <PreviaLink url={link} minha={minha} />}
             <div className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${minha ? "text-cyan-50/80" : TXT_MUDO}`}>
               {marcas}
             </div>

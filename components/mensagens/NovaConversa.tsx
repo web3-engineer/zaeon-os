@@ -14,6 +14,7 @@
  *   - "Criar grupo": nome + quem entra (só os seus contatos) → POST /api/mensagens/grupo, e o grupo abre.
  */
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Search, UserPlus, Users, ChevronLeft, Check } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
@@ -148,7 +149,7 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
       <button type="button" onClick={() => abrir(i)}
         className="group flex w-full min-h-[52px] items-center gap-3 rounded-2xl px-2.5 py-1.5 text-left hover:bg-cyan-500/10 focus-visible:bg-cyan-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60">
         {i.tipo === "agente"
-          ? <AgentAvatar src={i.avatar} nome={i.titulo} size={38} agentId={i.chave} />
+          ? <AgentAvatar src={i.avatar} nome={i.titulo} size={38} agentId={i.chave} decorativa />
           : i.tipo === "grupo" ? <AvatarGrupo membros={i.membros} agentes={i.agentesNoGrupo} tam={38} /> : <AvatarPessoa src={i.avatar} nome={i.titulo} chave={i.chave} tam={38} />}
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[14px] font-semibold ${TXT}`}>{i.titulo}</span>
@@ -159,8 +160,9 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
     </li>
   );
 
-  return (
-    <div className="absolute inset-0 z-20 flex items-start justify-center bg-slate-900/30 p-4 pt-[8vh] backdrop-blur-[2px] dark:bg-black/50" onClick={onFechar}>
+  // #988: o fundo escuro cobre a tela TODA (antes só a área das Mensagens: a barra lateral e o topo ficavam claros)
+  return createPortal(
+    <div data-nova-conversa-fundo="" className="fixed inset-0 z-[600] flex items-start justify-center bg-slate-900/40 p-4 pt-[8vh] backdrop-blur-[2px] dark:bg-black/60" onClick={onFechar}>
       <div ref={janela} role="dialog" aria-modal="true" aria-labelledby={tituloId} data-nova-conversa-janela=""
         className={`flex max-h-[min(560px,calc(100%-2rem))] w-full max-w-[440px] flex-col rounded-3xl p-4 ${VIDRO_POPOVER_SOLIDO}`}
         onClick={(e) => e.stopPropagation()}>
@@ -182,7 +184,7 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
 
         {modo === "grupo" ? (
           <>
-            <input ref={campoGrupo} value={nomeGrupo} onChange={(e) => setNomeGrupo(e.target.value)} maxLength={80}
+            <input ref={campoGrupo} id="mensagens-nome-do-grupo" name="nome-do-grupo" value={nomeGrupo} onChange={(e) => setNomeGrupo(e.target.value)} maxLength={80}
               onKeyDown={(e) => { if (e.key === "Enter") void criarGrupo(); }}
               placeholder="Nome do grupo" aria-label="Nome do grupo"
               className={`rounded-2xl border border-cyan-600/50 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:ring-2 focus:ring-cyan-500/40 placeholder:text-slate-500 dark:border-cyan-300/40 dark:bg-white/[0.04] dark:placeholder:text-white/45 ${TXT}`} />
@@ -218,7 +220,7 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
         ) : (<>
         <label className="flex items-center gap-2.5 rounded-2xl border border-cyan-600/50 bg-white px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-cyan-500/40 dark:border-cyan-300/40 dark:bg-white/[0.04]">
           <Search className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden />
-          <input ref={campo} value={busca} onChange={(e) => { setBusca(e.target.value); setResultado(null); }}
+          <input ref={campo} id="mensagens-buscar-pessoa" name="buscar-pessoa" autoComplete="off" value={busca} onChange={(e) => { setBusca(e.target.value); setResultado(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") { if (pessoas.length + ags.length === 1) abrir((pessoas[0] ?? ags[0])!); else if (ninguem) void convidar(); } }}
             placeholder="Buscar pessoa ou digitar e-mail" aria-label="Buscar pessoa ou digitar e-mail"
             className={`min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-slate-500 dark:placeholder:text-white/45 ${TXT}`} />
@@ -296,5 +298,5 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
         </>)}
       </div>
     </div>
-  );
+  , document.body);
 }

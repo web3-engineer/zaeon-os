@@ -55,3 +55,20 @@ Os achados vieram do teste em produção da #983 PR 2 (17/12), feito no notebook
 - **Sem prévia local:** o comportamento no celular de verdade (segurar, seleção do Android, leitor de tela) só dá para conferir em produção, **num Android de verdade**. O toque simulado não dispara o `contextmenu` do aparelho, e foi por isso que o R não apareceu nos testes da #983.
 - **iPhone (Safari):** ninguém testou ainda.
 - **A resposta dupla (U):** só aparece com o agente de verdade. Em produção: mandar uma figurinha e logo depois uma pergunta, e conferir que vem uma resposta só.
+
+## Merge, deploy e teste em produção (18/12)
+- Merge na upstream: #987, merge c1298899. O Deploy (VPS) terminou com sucesso às 08:30 UTC.
+- Teste feito no notebook (1366×768), na conta de teste, na conversa com a Aura.
+
+| Achado | Resultado |
+|---|---|
+| **V.** Limite | OK. Com 3.400 caracteres não aparece contador. Com 3.600 aparece "3.600/4.000". Com 4.117 aparece "4.117/4.000" em vermelho, o Enviar trava e o Enter mostra "Máximo de 4.000 caracteres. Divida em duas mensagens.". Os 4.117 caracteres ficam na caixa. |
+| **Y.** Setinha | OK. A classe `[@media(hover:none)]:sr-only` está na página e a regra existe no CSS. |
+| **U.** Resposta dupla | OK. Figurinha e logo depois "qual a capital da França?" → **uma** resposta só ("Paris é a capital da França."). Esperei mais 25 segundos e não veio outra. |
+| **X.** "1 não lida" | OK. Com a conversa aberta e no fim, o título não mudou enquanto a Aura respondia (conferido a cada 150 ms por 45 s). Com a conversa rolada para cima, o "(1)" aparece (certo: a pessoa não está lendo) e some ao descer até o fim. |
+| **N.** Citação de figurinha | OK. Miniatura de 32px e a palavra "Figurinha". |
+| **P.** Selo do dia | **Ainda falha.** O código agora marca o selo como escondido (`data-escondido="1"`), mas ele continua na tela. A regra do Tailwind `data-[escondido=1]:opacity-0` vira o seletor `[data-escondido=1]`, que **não é CSS válido** (o valor começa com número e está sem aspas). O navegador descarta a regra inteira: na página não existe nenhuma regra com "escondido". O teste automático só confere o atributo e a classe, e por isso passou. **Achado P2**, ainda não corrigido. |
+| **W.** Tentar de novo | Não deu para provocar uma falha de envio em produção. Coberto pelos testes automáticos. |
+| **Q/R.** Segurar no celular | Falta testar num Android de verdade. |
+
+- **Observação (fora deste PR):** ao responder a figurinha com "citando a figurinha", a Aura repetiu "Paris é a capital da França" com fontes, em vez de falar da figurinha. É qualidade da resposta do agente, e não resposta dupla: veio uma resposta só para essa mensagem.

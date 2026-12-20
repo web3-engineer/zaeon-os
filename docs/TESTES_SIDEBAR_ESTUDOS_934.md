@@ -75,4 +75,11 @@ A barra do laboratório de verdade, o board e o fórum precisam de login: ficam 
 | 10 | Celular (375): Menu → Sala de Estudos | A lista e "Em grupo" aparecem, como as conversas | |
 
 ## Resultado dos testes
-_(preencher depois do deploy)_
+Produção, conta de teste.
+
+| # | Resultado |
+|---|---|
+| 1–7, 10 | ✅ 07/12 (prints em prints-teste-934/01–08). No celular, a lista ficava abaixo da dobra — corrigido no #938 (uma lista por vez pela aba) |
+| 8 | ✅ 09/12: do Escritório, "+ Novo estudo" na barra abriu "Nome do estudo" no visual da Zaeon; "Teste 934" foi criado e abriu na Sala, com "Crie a 1ª lição para começar" |
+| 9 | ✅ 09/12: o link de leitura do board (copiado pelo dono) abriu direto no board, com "Só leitura" e "Meus estudos — de GIULIA" em cima |
+

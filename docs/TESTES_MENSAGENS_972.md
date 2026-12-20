@@ -91,3 +91,38 @@ Conta de teste em zaeon.com.br, no notebook (1366×657) e no celular (375×812),
 - Sem prévia local: a tela foi conferida pelo código e pelos testes; o visual é conferido em produção depois do deploy.
 - O estudo em comum na conversa vazia com pessoa (item 10 do #968) segue de fora.
 - O quiz da Aura entrega as respostas junto com as perguntas: é dos agentes, fica para outro card.
+
+## PR
+- **Fork:** giu8550/zaeon-os#108 (commit e7d596d7), aberta em 14/12 com Auto-fix ligado. CI do fork (build-test) passou em 10m59s (run 49303383013).
+- **Upstream:** web3-engineer/zaeon-os#974, aberta em 14/12 com Auto-fix ligado. CI do upstream (build-test) passou em 15m31s (run 49379267230). Sourcery não revisou (cota do mês); sem resposta.
+- **Merge:** 14/12 às 20:19 UTC, merge 804418f8. PR do fork #108 fechada com comentário.
+- **Deploy (VPS):** 20:19 → 20:42 UTC, sucesso (run 49383437493).
+
+## Teste em produção (14/12, depois do deploy)
+Conta de teste em zaeon.com.br, no notebook (1366×657) e no celular (375×812), nos dois temas. Prints guardados só no computador.
+1. **Carregando:** ao abrir as Mensagens aparece o esqueleto (5 círculos e 3 linhas). "Ninguém ainda" não apareceu. **OK**
+2. **Fotos da fileira:** moldura com 46px, a mesma altura da foto (antes 53px). No tema claro, sem a meia-lua branca. **OK**
+3. **"ver todos (11)"** em ciano (rgb 14,116,144) no tema claro. **OK**
+4. **Lápis e busca:** os dois com 40px. **OK**
+5. **Grupos:** "zaeon explica" com duas fotos e "Meu escritório" com a foto da Aura e o ícone de grupo no canto. Nenhum "#". **OK**
+6. **Prévia do grupo:** "… entrou na conversa". **OK**
+7. **Topo do grupo:** "Você, GIULIA, Aura e Zaeon". O grupo tem a Aura e o Zaeon, por isso os dois aparecem. **OK**
+8. **Nova conversa:** "visto hoje às 09:29" embaixo da GIULIA e quem está em cada grupo. **OK**
+9. **Digitando:** mandei uma mensagem para a Aura. Os três pontinhos apareceram com a foto dela, e a minha mensagem ficou com ✓✓ enquanto ela digitava. **OK**
+10. **Conversa aberta:** a resposta chegou em uns 14 s. Fiquei olhando por mais 25 s e nenhum número apareceu na lista (a recarga de 1,5 s passou nesse tempo). **OK**
+11. **Balão:** a resposta longa ficou com 640px numa conversa de 904px (antes seriam 78%, uns 705px). **OK**
+12. **Selo do dia:** fundo branco sólido no claro; no celular, o "Hoje" fica legível por cima do texto. **OK**
+13. **Ordem fixa:** depois de falar com a Aura, a fileira continua Aura, Zaeon, Nina, Caio, Téo, e só a linha de "Agentes com conversa" fica marcada. **OK**
+- Tema voltou para escuro e a tela para o tamanho normal no fim.
+
+**Não testado:** alfinete em ciano (a conta de teste não tem conversa fixada; está coberto pelo teste automático) e a tela de 1920px (o teto de 640px já apareceu em 1366px).
+
+**Visto, fora do #972:** a resposta da Aura sobre fotossíntese trouxe trechos de outro material (engenharia de produção e energia elétrica). É dos agentes, não das Mensagens; vai para o card dos agentes.
+
+**Achado depois do teste (print da Giulia, 22:23):** depois de ler uma conversa, o "1" do ícone de Mensagens na barra lateral fica até 1 minuto. Reproduzido com a conta de teste: a lista zerou em 3 s e a barra levou mais 61 s. A barra usa outra consulta, que só atualiza a cada 60 s ou com o foco da janela. Já existia antes do #972; anotado em CARD_MENSAGENS_ACHADOS.md.
+
+## Teste em produção (15/12, 13:55)
+- **Alfinete:** fixei a conversa com a GIULIA na conta de teste. O alfinete ficou em ciano nos dois temas: rgb(103,232,249) no escuro e rgb(14,116,144) no claro. Depois desafixei, e o tema voltou para escuro. **OK**
+- **"Visto ontem":** não deu para testar, porque a GIULIA estava online. As datas "ontem" na lista e o selo "Ontem" na conversa apareceram certos.
+- **Limite de 5 fixadas (teste da Giulia com a conta dela, 13:59):** com 5 fixadas, a sexta não fixou e apareceu "Você já fixou 5 conversas. Desafixe uma para fixar esta." **OK**. Achado: o aviso fica por cima da caixa de mensagem e não some sozinho; anotado em CARD_MENSAGENS_ACHADOS.md.
+- **"Visto ontem" (print da Giulia, 15/12, 14:01):** na conversa com andressa.silva aparece "visto ontem às 15:11". **OK**

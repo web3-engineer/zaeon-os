@@ -25,7 +25,7 @@ Correções do que o teste em produção do #914 achou (03/12 e 04/12, com duas 
    - **Antes:** o convite de estudo usava as palavras do board ("pode ver / pode editar").
    - **Agora:** o convite de estudo diz "como leitor / como editor", os nomes da sala (Compartilhar). O board continua com "pode ver / pode editar".
 
-**Não é defeito:** o pop-up mostra o **nome da conta** (`User.name`) e a **foto** (`User.image`), igual à busca do Compartilhar. Na conta de teste o nome é o próprio usuário e não há foto, por isso aparecem "susankevinalexander2" e a inicial.
+**Não é defeito:** o pop-up mostra o **nome da conta** (`User.name`) e a **foto** (`User.image`), igual à busca do Compartilhar. Na conta de teste o nome é o próprio usuário e não há foto, por isso aparecem o nome de usuário e a inicial.
 
 ## Para o Martinez
 

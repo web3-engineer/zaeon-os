@@ -101,3 +101,40 @@ Conta de teste em zaeon.com.br, no notebook (1366×657) e no celular (375×812),
 ## Não coberto aqui
 - Sem prévia local: o visual (menu, chips das reações, trecho da resposta, "Arquivadas") só vai ser conferido em produção.
 - O ao vivo entre duas pessoas (reação ou edição chegando para a outra pessoa) só foi testado com o Pusher de mentira.
+
+## PR
+- **Fork:** giu8550/zaeon-os#110 (commit 8cb2927d), aberta em 15/12 com Auto-fix ligado. CI do fork (build-test) passou em 10m42s (run 49657461529).
+- **Upstream:** web3-engineer/zaeon-os#980, aberta em 15/12 com Auto-fix ligado. CI do upstream (build-test) passou em 10m42s (run 49670551329); MERGEABLE/CLEAN.
+- **Merge:** mesclado no upstream em 16/12 00:17 UTC (merge 69e2d8bb). PR do fork #110 fechado com o comentário padrão. Sourcery não revisou (a PR passa do limite de 150 mil caracteres de diff); sem resposta.
+- **Deploy (VPS):** 00:18 → 00:32 UTC de 16/12, sucesso (guard e deploy verdes no commit 69e2d8bb).
+
+## Teste em produção (16/12, depois do deploy)
+Conta de teste em zaeon.com.br, na conversa com a GIULIA, no notebook (1366×657) e no celular (375×812). Prints guardados só no computador.
+1. **Reagir:** o menu (seta ao passar o mouse) mostrou 👍 ❤️ 😂 ✅ ❓, Responder, Copiar texto, Editar e Apagar. O 👍 virou o chip "👍 1, você reagiu (tocar tira)" embaixo da bolha. **OK**
+2. **Responder:** o aviso "Respondendo a você" apareceu acima do campo, com o trecho. A resposta saiu com a citação da mensagem original. **OK**, com o achado A.
+3. **Editar:** o campo veio com o texto e o aviso "Editando mensagem". O Enter salvou e a bolha ganhou "editada". **OK**
+4. **Apagar para todos:** a confirmação "Apagar mensagem?" mostrou Apagar para todos, Apagar para mim e Cancelar. A bolha virou "Mensagem apagada" (sem a reação), e a citação na resposta também virou "Mensagem apagada". Depois de recarregar a página, continuou assim (a API devolve `apagada: true` e texto vazio). **OK**
+5. **Apagar para mim:** na mensagem já apagada, o menu mostra só "Apagar". "Apagar para mim" tirou a bolha da tela e da resposta da API. A citação na resposta continua como "Mensagem apagada". **OK**
+6. **Arquivar:** o ⋮ da conversa mostrou Silenciar, Fixar, Arquivar e Apagar conversa. Arquivar tirou a GIULIA da lista, apareceu "Arquivadas (1)" embaixo, e a API devolve a conversa em `arquivadas`. "Desarquivar" trouxe de volta e a seção sumiu. **OK**
+7. **Celular:** a seta das ações não aparece (tela de toque); segurar a bolha abre o mesmo menu, inteiro na tela e acima do campo. **OK**
+8. **Velocidade (Server-Timing):** 3 medidas de cada rota.
+   - Resumo (`?resumo=1`): de 827 a 915 ms no total; no servidor, sessão ~200, canais ~200, leituras ~100, contagem ~100 ms. Antes: de 1,0 a 1,2 s.
+   - Lista: de 927 a 949 ms; no servidor, sessão ~200, canais ~200, leituras ~100, últimas ~100, nomes ~100 ms. Antes: 1,2 s.
+   - Cada consulta leva ~100 ms, o mesmo de uma ida e volta ao banco: o tempo agora é quase todo de rede até o banco, não de consulta lenta.
+9. **Apagar conversa** (testado depois, com o OK da Giulia, na conversa em grupo "zaeon explica"): o ⋮ > Apagar conversa pediu confirmação ("Apagar a conversa? Some só para você.", Apagar e Cancelar). Ao confirmar, a conversa fechou e saiu da lista. A API não a devolve mais na lista e, ao abrir, devolve 0 mensagens. Depois de recarregar a página, continuou fora da lista. As outras pessoas do grupo não perdem nada. **OK**
+10. **Ao vivo entre duas pessoas** (16/12, 08:42–08:47): a Giulia na conta dela (outro navegador) e eu na conta de teste, na mesma conversa.
+    - **Número da barra:** com a conversa fechada do lado dela, mandei "teste ao vivo 1". O número da barra foi de 2 para 3, a lista mostrou a mensagem e a aba virou "(3)". Tudo na hora, sem recarregar. **OK**
+    - **Reação:** reagi com 👍 e o 👍 apareceu na tela dela, sem recarregar. **OK**
+    - **Editar:** editei a mensagem. O texto mudou na tela dela com "editada", e a prévia da lista também. **OK**, com o achado B.
+    - **Apagar para todos:** a mensagem virou "Mensagem apagada" na tela dela, o 👍 sumiu e a prévia da lista virou "Mensagem apagada". **OK**
+    - Ela apagou para ela uma mensagem que já estava apagada, e essa sumiu só da tela dela. **OK**
+11. **Tocar na citação** (16/12): respondi a "Oi! 👋 Teste da PR 2…", de 14/12, que fica no alto da conversa. Ao tocar na citação da resposta, a conversa rolou até o alto (de 255 para 0 px) e a mensagem original ficou com a borda acesa em ciano por um instante. **OK**
+12. **Copiar texto** (16/12): o item chama a cópia com o texto certo ("Oi! 👋 Teste da PR 2 das Mensagens"). Mas o navegador do painel do Claude bloqueia a área de transferência ("Write permission denied"), então a Giulia conferiu no Edge dela: copiou a mensagem "teste 978: respondendo a mensagem antiga" e, ao colar (Ctrl+V) no campo, saiu o texto certo. Na tela dela, a resposta chegou ao vivo com a citação "Oi! 👋 Teste da PR 2 das Mensagens". **OK**, com o achado C.
+
+### Achados
+- **A (pequeno):** na citação de uma mensagem minha, aparece o nome da conta, não "Você". O aviso acima do campo já diz "Respondendo a você". O WhatsApp mostra "Você" nos dois.
+- **B (pequeno):** ao tocar em "Editar", o cursor fica no começo do campo, não no fim. Quem quer completar a frase escreve no lugar errado (no teste, saiu "(editei agora)teste ao vivo 1…"). A causa: `comecarEdicao` foca o campo antes de o texto da mensagem entrar nele. O WhatsApp põe o cursor no fim.
+- **C (pequeno):** "Copiar texto" não dá nenhum retorno. Não aparece "Copiado", e, se a cópia falhar, o erro é engolido (`.catch(() => undefined)`, `Conversa.tsx:349`). O WhatsApp e o Telegram mostram "Mensagem copiada".
+- **D (médio):** o menu da setinha abre dentro da conversa, embaixo da bolha, e empurra as mensagens seguintes para baixo (no teste da Giulia, a mensagem de baixo desceu). Perto do fim da tela, ele pode ficar atrás do campo de mensagem. No WhatsApp e no Telegram, o menu flutua por cima das outras mensagens, sem mexer em nada. Pedido da Giulia: flutuar por cima e ser responsivo. No notebook (1366×768) e no celular (375px), ele tem que caber inteiro na tela, abrindo para cima quando não houver espaço embaixo e nunca passando da borda. Com o toque (segurar a bolha), também.
+
+

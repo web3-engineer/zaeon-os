@@ -116,10 +116,29 @@ export function textoParaIA(texto: string): string {
 
 /** #983 PR 2 (achado K): onde a mensagem aparece em uma linha (a prévia da lista, a notificação, "Respondendo a…").
  *  Mensagem que é só figurinha vira "Figurinha" (em vez de "[Aura: adorei]"); o resto, igual ao textoLegivel. */
+/**
+ * #988: a prévia é uma linha de texto — sem as marcas de Markdown das respostas dos agentes (antes aparecia
+ * "**Resumo:** …" na lista). Tira negrito/itálico, código, títulos, citações, marcadores e deixa o texto dos links.
+ */
+export function semMarkdown(texto: string): string {
+  return String(texto ?? "")
+    .replace(/`{3}[\s\S]*?`{3}/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])[*_](?!\s)([^*_\n]+?)[*_](?=[^\w*]|$)/g, "$1$2")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/~~(.+?)~~/g, "$1")
+    .replace(/\$\$?([^$]+)\$\$?/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function textoDaPrevia(texto: string): string {
   const soltas = figurinhasSoltas(texto);
   if (soltas.length) return soltas.length > 1 ? "Figurinhas" : "Figurinha";
-  return textoLegivel(texto);
+  return semMarkdown(textoLegivel(texto));
 }
 
 /** #983 PR 2 (achado M): o que a IA recebeu é SÓ figurinha ("[figurinha da Aura: adorei]"), sem pergunta nenhuma? */

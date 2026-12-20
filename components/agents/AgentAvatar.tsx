@@ -51,6 +51,8 @@ type Props = {
   boca?: number | null;
   /** Sem avatar vivo E sem foto: mostra isto (ex.: o tile de emoji do card) no lugar da inicial. */
   fallback?: ReactNode;
+  /** #988: o nome já está escrito ao lado — a foto não repete o nome para o leitor de tela (antes lia "Aura Aura"). */
+  decorativa?: boolean;
 };
 
 export default function AgentAvatar(p: Props) {
@@ -60,11 +62,11 @@ export default function AgentAvatar(p: Props) {
   return <AvatarVivo {...p} manifest={manifest} />;
 }
 
-function Foto({ src, nome, size = 32, className = "", emoji }: Props) {
+function Foto({ src, nome, size = 32, className = "", emoji, decorativa }: Props) {
   const [falhou, setFalhou] = useState(false);
   const ok = !!src && !falhou;
   return (
-    <span className={`${MOLDURA} ${className}`} style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.42)) }} title={nome} aria-label={nome}>
+    <span className={`${MOLDURA} ${className}`} style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.42)) }} title={nome} {...(decorativa ? { "aria-hidden": true } : { "aria-label": nome })}>
       {ok ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src!} alt="" aria-hidden className="h-full w-full object-cover" onError={() => setFalhou(true)} loading="lazy" />
@@ -75,7 +77,7 @@ function Foto({ src, nome, size = 32, className = "", emoji }: Props) {
   );
 }
 
-function AvatarVivo({ nome, size = 32, className = "", estado: estadoProp = "idle", hover: hoverExterno, destaque, vivo: podeViver = true, manifest, presenca: espelhar, boca: bocaProp = null }: Props & { manifest: AvatarManifest }) {
+function AvatarVivo({ nome, size = 32, className = "", estado: estadoProp = "idle", hover: hoverExterno, destaque, vivo: podeViver = true, manifest, presenca: espelhar, boca: bocaProp = null, decorativa }: Props & { manifest: AvatarManifest }) {
   const presenca = usePresenca(espelhar ? manifest.agentId : null);
   const estado = espelhar ? presenca.sinal : estadoProp;
   const boca = espelhar ? presenca.boca : bocaProp;
@@ -110,8 +112,7 @@ function AvatarVivo({ nome, size = 32, className = "", estado: estadoProp = "idl
       className={`${MOLDURA} relative ${className}`}
       style={{ width: size, height: size, background: manifest.cor ? `linear-gradient(160deg, ${manifest.cor}55, ${manifest.cor})` : undefined }}
       title={nome}
-      aria-label={nome}
-      role="img"
+      {...(decorativa ? { "aria-hidden": true } : { "aria-label": nome, role: "img" })}
       onPointerEnter={() => setHoverProprio(true)}
       onPointerLeave={() => { setHoverProprio(false); setOlhar(null); }}
       onPointerMove={onMove}
