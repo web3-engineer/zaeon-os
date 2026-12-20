@@ -13,7 +13,8 @@
  * texto; a setinha continua para o leitor de tela; a mensagem que falhou tem "Tentar de novo"; a citação de uma
  * figurinha mostra a miniatura e "Figurinha".
  * #988: as mensagens seguidas da mesma pessoa viram um bloco (cantos colados, lib/mensagens/sequencia); com o menu de
- * uma mensagem aberto, as outras apagam e ela fica acesa; no celular, segurar vibra, arrastar para a direita responde e
+ * uma mensagem aberto, a linha dela ganha uma faixa ciano (#988 PR 2 — antes as outras apagavam e as figurinhas viravam
+ * "fantasma"); no celular, segurar vibra, arrastar para a direita responde e
  * dois toques rápidos mandam ❤️; só emoji (até 3) aparece grande e sem balão; link ganha o cartão da prévia.
  */
 import { useRef, useState } from "react";
@@ -47,14 +48,12 @@ export function vibrar(ms = 12): void {
   try { (navigator as Navigator & { vibrate?: (p: number) => boolean }).vibrate?.(ms); } catch { /* ignore */ }
 }
 
-export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, esmaecida = false, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false }: {
   m: MensagemWire;
   minha: boolean;
   primeiraDaSequencia: boolean;
   /** #988: a última do bloco (os cantos colados dependem das duas pontas) */
   ultimaDaSequencia?: boolean;
-  /** #988: o menu de OUTRA mensagem está aberto — esta apaga para a escolhida ficar à vista */
-  esmaecida?: boolean;
   /** #988: arrastar para a direita (celular) responde */
   onResponder?: () => void;
   /** #988: dois toques rápidos (celular) */
@@ -142,8 +141,9 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
   // #988 (ideia 8): o primeiro link da mensagem de uma pessoa ganha o cartão da prévia (as respostas dos agentes trazem
   // várias fontes — ali o cartão seria barulho)
   const link = !m.apagada && m.autorTipo !== "agente" && !solta && !enviando ? linkDaMensagem(m.texto) : null;
-  // #988 (ideia 1): a escolhida fica acesa (borda) e as outras apagam
-  const acesa = menuAberto ? "ring-2 ring-cyan-400/80 shadow-[0_8px_28px_-8px_rgba(8,145,178,0.55)]" : "";
+  // #988 PR 2 (item 10): a escolhida ganha a faixa ciano na linha inteira (como no WhatsApp do Android); nada mais apaga.
+  // O -mx-3/px-3 acompanha o espaço da lista (px-3 em Conversa), para a faixa ir de ponta a ponta.
+  const faixa = menuAberto ? "-mx-3 px-3 bg-cyan-500/10 shadow-[inset_3px_0_0_0_rgb(34_211_238)] dark:bg-cyan-300/10" : "";
   // no balão ciano (a minha) o trecho respondido é claro; nos outros casos, o do vidro
   const citacaoClara = minha && !solta;
   // #983 PR 2 (achado A): a citação de uma mensagem minha mostra "Você", não o meu nome
@@ -174,8 +174,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
     </>
   );
   return (
-    <div data-msg-id={m.id} data-esmaecida={esmaecida ? "sim" : undefined}
-      className={`relative flex items-end gap-2 transition-opacity duration-200 ${minha ? "justify-end" : "justify-start"} ${primeiraDaSequencia ? "mt-3" : "mt-0.5"} ${esmaecida ? "opacity-30" : ""}`}>
+    <div data-msg-id={m.id} data-escolhida={menuAberto ? "sim" : undefined}
+      className={`relative flex items-end gap-2 transition-colors duration-200 ${minha ? "justify-end" : "justify-start"} ${primeiraDaSequencia ? "mt-3" : "mt-0.5"} ${faixa}`}>
       {/* #988 (ideia 3): arrastando para a direita aparece a setinha de responder */}
       {arrasto > 0 && (
         <span data-arrastando="" aria-hidden className="pointer-events-none absolute left-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-cyan-700/15 text-cyan-700 dark:bg-cyan-300/15 dark:text-cyan-200"
@@ -195,7 +195,7 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
         style={arrasto ? { transform: `translateX(${arrasto}px)` } : undefined}>
         <div className={`group/msg flex max-w-full items-center gap-1 ${minha ? "flex-row-reverse" : ""}`}>
           {solta ? (
-            <div {...acoes} data-solta="" className={`relative min-w-0 touch-pan-y rounded-2xl transition-shadow ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : acesa} ${onAbrirMenu ? "[-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
+            <div {...acoes} data-solta="" className={`relative min-w-0 touch-pan-y rounded-2xl transition-shadow ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "[-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
               {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
               {citacao}
               {soltas.length ? <FigurinhaSolta emojis={soltas} /> : (
@@ -207,7 +207,7 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
               </div>
             </div>
           ) : (
-          <div {...acoes} className={`min-w-0 touch-pan-y rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} ${cantos}` : `${VIDRO_BOLHA} ${cantos} ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : acesa} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
+          <div {...acoes} className={`min-w-0 touch-pan-y rounded-2xl px-3.5 py-2 transition-shadow ${minha ? `${BOLHA_EU} ${cantos}` : `${VIDRO_BOLHA} ${cantos} ${TXT}`} ${destacada ? "ring-2 ring-cyan-400 ring-offset-2 ring-offset-transparent" : ""} ${onAbrirMenu ? "select-text [-webkit-touch-callout:none] [@media(hover:none)]:select-none" : ""}`}>
             {mostrarNome && primeiraDaSequencia && !minha && <div className="mb-0.5 text-[12px] font-semibold text-blue-700 dark:text-cyan-300">{m.autorNome}</div>}
             {citacao}
             {m.apagada ? (

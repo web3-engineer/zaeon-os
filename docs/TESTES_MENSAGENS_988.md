@@ -150,3 +150,77 @@ Estavam prontos, mas não tinham sido commitados. Em três deles, o nome da cont
 - `TESTES_SALA_ESTUDOS_919`
 - `TESTES_SALA_ESTUDOS_930`
 - `TESTES_SIDEBAR_ESTUDOS_934`
+
+## Teste em produção — 20/12 (notebook, 1366×768, depois do deploy de 4eeb513b)
+
+Feito com a conta de teste, numa conversa com a Aura. As mensagens de teste foram para a Aura e para o "Meu escritório" (o grupo da própria conta com a Aura).
+
+| Item | Resultado |
+|---|---|
+| P2 · selo do dia | ✅ A regra `[data-escondido="sim"]` está na folha de estilo. O selo grudado no topo some ao parar de rolar (opacidade 0); o do meio da tela continua aparecendo. |
+| Busca na conversa | ✅ "paris" → "3 de 3" na mais recente, com a borda e a palavra em amarelo. A seta ↑ vai para "2 de 3" e rola até ela. |
+| Só emoji | ✅ 😂 sozinho aparece grande, sem balão. (A resposta da Aura com 😂 fica no balão: é de agente, de propósito.) |
+| Prévia de link | ✅ Link da Wikipédia: imagem, "PT.WIKIPEDIA.ORG" e o título, dentro da bolha. |
+| ↑ edita a última | ✅ Com o campo vazio, a seta ↑ abriu "Editando mensagem" com a mensagem do link; Esc cancelou. |
+| Mensagem escolhida (ideia 1) | ✅ Com o menu aberto, o 😂 fica com a borda e as outras ficam a 30%. |
+| Encaminhar (ideia 9) | ✅ A janela lista as conversas (sem a de agora), com o fundo cobrindo tudo. O 😂 chegou no "Meu escritório". |
+| Busca vazia da lista | ✅ "Nenhuma conversa encontrada para "zzz"", o X e "Limpar a busca"; o Esc limpou. |
+| "ver todos" | ✅ 44px de altura. |
+| Um `<main>` só, `id`/`name` na busca | ✅ |
+| Fundo da "Nova conversa" | ✅ Cobre a tela toda, até o topo e a barra lateral. |
+| Erro de WebSocket ao trocar de conversa | ✅ Troquei 4 vezes: nenhum erro de WebSocket no console. |
+| Tema claro | ✅ O Enviar desligado fica cinza e visível. |
+| Aviso "Sem conexão" | ⚠️ Aparece e some (testado com o evento `offline`/`online`; não desliguei a internet de verdade). **No tema escuro o fundo é quase transparente:** o texto da mensagem de baixo aparece através do aviso. |
+
+**Achados**
+1. **Aviso "Sem conexão" transparente no escuro:** o fundo é `dark:bg-amber-400/15`. Precisa de fundo sólido.
+2. **Esc não fecha a busca da conversa depois de clicar nas setas:** o Esc só funciona com o foco no campo. Depois de clicar na seta ↑/↓, o foco fica no botão e o Esc não faz nada (só o X fecha).
+
+**Não testado aqui:** os gestos (segurar e vibrar, arrastar para responder, dois toques) e a barra de baixo do celular. Precisam de um celular de verdade.
+
+## Teste no celular de verdade — 20/12 (Android, feito pela Giulia)
+| Item | Resultado |
+|---|---|
+| Segurar a mensagem vibra | ✅ Vibrou e o menu abriu |
+| Arrastar para a direita responde | ✅ Apareceu "Respondendo a …" em cima do campo |
+| Barra de baixo some com a conversa aberta | ✅ Não aparece no print da conversa aberta |
+| Dois toques = ❤️ | ✅ O ❤️ apareceu embaixo da mensagem |
+| Rolar a conversa sem responder sem querer | ✅ Rolou para cima e para baixo com o dedo nas mensagens: nada aconteceu |
+| Campo cresce com texto longo | ✅ Em pé: cresce até 6 linhas e depois rola por dentro, sem linha cortada |
+| Campo com o celular deitado | ⚠️ Nenhuma linha cortada, mas o campo alto ocupa quase toda a conversa (só sobra uma faixa das mensagens), o botão ↓ fica por cima do topo e a barra de baixo continua aparecendo (deitado a tela vira duas colunas) |
+| Selo do dia no celular | ✅ O selo grudado no topo aparece apagando ao parar de rolar |
+
+---
+
+# PR 2 — achados do teste em produção (itens 10 a 15 do card)
+
+| Item | Antes | Agora | Onde |
+|---|---|---|---|
+| **10.** Mensagem escolhida | Com o menu aberto, as outras ficavam a 30%: as figurinhas viravam "fantasma" (o fundo aparecia através delas) | A linha da escolhida ganha uma **faixa ciano** de ponta a ponta, com um traço à esquerda (como no WhatsApp do Android). Nada mais apaga. Escolha da Giulia entre 3 opções (agora, véu escuro, faixa). | `Bolha.tsx`, `Conversa.tsx` |
+| **11.** Aviso "Sem conexão" | No escuro o fundo era âmbar a 15%: o texto de baixo aparecia através | Fundo sólido nos dois temas (`amber-100` no claro, `amber-950` no escuro) | `Conversa.tsx` |
+| **12.** Esc na busca da conversa | Só fechava com o foco no campo; depois de clicar nas setas, só o X | O Esc fecha de qualquer lugar da barra de busca (campo, setas ou X) | `Conversa.tsx` |
+| **13.** Campo com o celular deitado | Crescia até 160px e engolia a conversa | O máximo é o menor entre 160px e 30% da altura da tela (nunca menos de 72px, ~2 linhas). Ao girar o celular, refaz. | `Conversa.tsx` (`alturaMaxCampo`) |
+| **14.** Botão ↓ deitado | Com a área das mensagens baixa, ele subia por cima do topo da conversa | A área das mensagens não deixa nada sair dela (`overflow-hidden`) | `Conversa.tsx` |
+| **15.** Barra de baixo deitado | Deitado a tela vira duas colunas e a barra continuava com a conversa aberta | O aviso "conversa aberta" vai sempre que há conversa; a página esconde a barra do celular em pé **e deitado**. No computador não muda nada (lá não tem barra). | `Mensagens.tsx` |
+
+## Testes automáticos (PR 2)
+`components/mensagens/Mensagens.988.test.tsx` (agora 27 testes):
+- 10: a linha escolhida tem a faixa; as outras não apagam (nem a do 😂); fechou, sai. Substitui o teste antigo das "esmaecidas".
+- 11: o aviso tem `bg-amber-100` e `dark:bg-amber-950`, sem transparência.
+- 12: o Esc com o foco na seta fecha a busca; o Esc no campo continua fechando.
+- 13: `alturaMaxCampo` (900px → 160, 390px → 117, 200px → 72); com a janela de 390px o campo para em 117px e rola; ao "girar" para 900px, vai a 160px.
+- 14: a área das mensagens é `relative overflow-hidden`.
+- 15: em duas colunas, abrir uma conversa avisa a página (true) e sair das Mensagens avisa false.
+
+**Rodadas (PR 2)**
+- `Mensagens.988.test.tsx`: 27/27. `tsc`: sem erro.
+- Área (`components/mensagens`, `lib/mensagens`, `app/api/mensagens`, `app/research-lab`): 37 arquivos, 327 testes, todos passaram.
+- **Suíte completa (Windows):** 10.849 testes passaram; 38 arquivos falharam, numa rodada lenta (16 minutos).
+  - 28 são as falhas conhecidas do Windows, as mesmas de antes.
+  - Os outros 10 foram lentidão. Rodados juntos, 7 passaram; os 3 da `lib/orquestra` passaram rodados um por um (`console` 18/18, `conversa` 8/8, `hermesApp` 3/3).
+
+## Teste manual da PR 2 (depois do deploy)
+- [ ] Notebook: abrir o menu de uma mensagem → faixa ciano na linha; figurinhas em volta normais (nada transparente).
+- [ ] Notebook, tema escuro: o aviso "Sem conexão" sólido.
+- [ ] Notebook: buscar, clicar numa seta e apertar Esc → a busca fecha.
+- [ ] Celular deitado: o campo com texto longo cresce pouco e a conversa continua visível; o ↓ não sobe no topo; a barra de baixo some com a conversa aberta.
