@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testing-library/react";
 import { SEGURAR_MS, ARRASTAR_RESPONDE_PX, TOQUE_DUPLO_MS } from "./Bolha";
-import { CAMPO_MAX_PX, semAcentoComMapa, textoAchado } from "./Conversa";
+import { CAMPO_MAX_PX, alturaMaxCampo, semAcentoComMapa, textoAchado } from "./Conversa";
 
 vi.mock("@/lib/ui/useIsMobile", () => ({ useIsMobile: () => false, QUERY_MOBILE: "", QUERY_CELULAR: "", QUERY_CELULAR_DEITADO: "" }));
 vi.mock("@/components/study/ChatMarkdown", () => ({ default: ({ text }: any) => <div>{text}</div> }));
@@ -14,6 +14,7 @@ vi.mock("@/components/agents/AgentAvatar", () => ({ default: ({ nome, decorativa
 vi.mock("pusher-js", () => ({ default: class { subscribe() { return { bind() {} }; } unsubscribe() {} disconnect() {} } }));
 
 import Mensagens from "./Mensagens";
+import { EV_CONVERSA_NO_CELULAR } from "@/lib/mensagens/abrirConversa";
 
 const EU = "a".repeat(24), GI = "b".repeat(24), ANA = "c".repeat(24);
 const CANAL_GI = "f".repeat(24), CANAL_ANA = "e".repeat(24);
@@ -78,16 +79,20 @@ const esperar = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)))
 const tocar = (el: HTMLElement, x = 20, y = 20) => fireEvent.touchStart(el, { touches: [{ clientX: x, clientY: y }] });
 const mover = (el: HTMLElement, x: number, y = 20) => fireEvent.touchMove(el, { touches: [{ clientX: x, clientY: y }] });
 
-describe("#988 · ideia 1: a mensagem escolhida fica acesa e as outras apagam", () => {
-  it("com o menu aberto, as outras ficam esmaecidas e a escolhida ganha a borda; fechou, volta tudo", async () => {
+describe("#988 · ideia 1 (PR 2, item 10): a linha da mensagem escolhida ganha a faixa", () => {
+  it("com o menu aberto, a linha escolhida tem a faixa ciano; as outras NÃO apagam (nada de figurinha fantasma); fechou, sai", async () => {
     await abrirGiulia();
     abrirMenu("acho que bio");
-    expect(linha("acho que bio").dataset.esmaecida).toBeUndefined();
-    expect(bolha("acho que bio").className).toContain("ring-cyan-400/80");
-    expect(linha("qual é a prova de amanhã?").dataset.esmaecida).toBe("sim");
-    expect(linha("qual é a prova de amanhã?").className).toContain("opacity-30");
+    expect(linha("acho que bio").dataset.escolhida).toBe("sim");
+    expect(linha("acho que bio").className).toContain("bg-cyan-500/10");
+    expect(linha("acho que bio").className).toContain("-mx-3");
+    for (const t of ["qual é a prova de amanhã?", "😂"]) {
+      expect(linha(t).dataset.escolhida).toBeUndefined();
+      expect(linha(t).className).not.toContain("opacity-30");
+      expect(linha(t).className).not.toContain("bg-cyan-500/10");
+    }
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(linha("qual é a prova de amanhã?").dataset.esmaecida).toBeUndefined());
+    await waitFor(() => expect(linha("acho que bio").dataset.escolhida).toBeUndefined());
   });
 });
 
@@ -312,5 +317,82 @@ describe("#988 · funções da busca", () => {
     const { base, mapa } = semAcentoComMapa("Fotossíntese É");
     expect(base).toBe("fotossintese e");
     expect(mapa[base.indexOf("intese")]).toBe("Fotossíntese É".indexOf("íntese"));
+  });
+});
+
+describe("#988 PR 2 · itens 11 a 14", () => {
+  it("11: o aviso 'Sem conexão' tem fundo sólido nos dois temas", async () => {
+    await abrirGiulia();
+    act(() => { window.dispatchEvent(new Event("offline")); });
+    const aviso = document.querySelector("[data-sem-conexao]") as HTMLElement;
+    expect(aviso.className).toContain("bg-amber-100");
+    expect(aviso.className).toContain("dark:bg-amber-950");
+    expect(aviso.className).not.toMatch(/dark:bg-amber-\d+\//);
+    act(() => { window.dispatchEvent(new Event("online")); });
+  });
+
+  it("12: o Esc fecha a busca também com o foco nas setas (não só no campo)", async () => {
+    await abrirGiulia();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar na conversa" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar nesta conversa" }), { target: { value: "acho" } });
+    const seta = screen.getByRole("button", { name: "Achado anterior" });
+    fireEvent.click(seta);
+    seta.focus();
+    fireEvent.keyDown(seta, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Buscar nesta conversa" })).toBeNull();
+  });
+
+  it("12: o Esc no campo continua fechando", async () => {
+    await abrirGiulia();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar na conversa" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Buscar nesta conversa" }), { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Buscar nesta conversa" })).toBeNull();
+  });
+
+  it("13: tela baixa (celular deitado) → o campo cresce menos; ao girar, refaz", async () => {
+    expect(alturaMaxCampo(900)).toBe(CAMPO_MAX_PX);
+    expect(alturaMaxCampo(390)).toBe(117);
+    expect(alturaMaxCampo(200)).toBe(72);
+    expect(alturaMaxCampo(0)).toBe(CAMPO_MAX_PX);
+    await abrirGiulia();
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.tagName === "TEXTAREA" ? 400 : 0; });
+    const antes = window.innerHeight;
+    try {
+      Object.defineProperty(window, "innerHeight", { value: 390, configurable: true });
+      fireEvent.change(campo(), { target: { value: "texto longo\n".repeat(8) } });
+      expect(campo().style.height).toBe("117px");
+      expect(campo().style.overflowY).toBe("auto");
+      Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(campo().style.height).toBe(`${CAMPO_MAX_PX}px`);
+    } finally {
+      Object.defineProperty(window, "innerHeight", { value: antes, configurable: true });
+    }
+  });
+
+  it("14: a área das mensagens corta o que sairia dela (o ↓ não sobe por cima do topo)", async () => {
+    await abrirGiulia();
+    const area = (document.querySelector("[data-conversa-rolagem]") as HTMLElement).parentElement as HTMLElement;
+    expect(area.className).toContain("relative");
+    expect(area.className).toContain("overflow-hidden");
+  });
+});
+
+describe("#988 PR 2 · item 15: a barra de baixo some também com o celular deitado", () => {
+  it("com a tela em duas colunas (deitado), abrir uma conversa avisa a página; fechar a tela das Mensagens avisa que saiu", async () => {
+    const avisos: boolean[] = [];
+    const ouvir = (e: Event) => avisos.push((e as CustomEvent<boolean>).detail);
+    window.addEventListener(EV_CONVERSA_NO_CELULAR, ouvir);
+    try {
+      const { unmount } = render(<Mensagens />);
+      await screen.findAllByText("Giulia");
+      expect(avisos.at(-1)).toBe(false);
+      const b = screen.getAllByText("Giulia").map((e) => e.closest("button")).find((x) => x?.closest("[data-lista-conversas]"))!;
+      fireEvent.click(b);
+      await screen.findByText("acho que bio");
+      expect(avisos.at(-1)).toBe(true);
+      unmount();
+      expect(avisos.at(-1)).toBe(false);
+    } finally { window.removeEventListener(EV_CONVERSA_NO_CELULAR, ouvir); }
   });
 });

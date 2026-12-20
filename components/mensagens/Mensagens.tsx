@@ -123,7 +123,9 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const fecharNoCelular = useCallback(() => setAberta(null), []);
   useFecharNoVoltar(celular && !!aberta, fecharNoCelular);
   // #988: no celular, com a conversa aberta a barra de baixo da página sai (como no WhatsApp); volta na lista
-  const conversaNoCelular = celular && !!aberta;
+  // #988 PR 2 (item 15): deitado a tela vira duas colunas (celular = false aqui), mas a barra de baixo do celular continua —
+  // então o aviso vai sempre que há conversa aberta; a página só usa isso quando mostra a barra (celular, em pé ou deitado)
+  const conversaNoCelular = !!aberta;
   useEffect(() => { avisarConversaNoCelular(conversaNoCelular); }, [conversaNoCelular]);
   useEffect(() => () => avisarConversaNoCelular(false), []);
 

@@ -66,6 +66,14 @@ export const filtrarMensagens = (msgs: readonly MensagemWire[], termo: string): 
 const BOTAO_TOPO = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10";
 /** #988: o campo cresce com o texto até esta altura (~6 linhas) e depois rola */
 export const CAMPO_MAX_PX = 160;
+/** #988 PR 2 (item 13): com a tela baixa (celular deitado), o campo não passa desta fração da altura da janela */
+export const CAMPO_FRACAO_TELA = 0.3;
+const CAMPO_MIN_PX = 72;
+/** a altura máxima do campo nesta janela: 160px, ou menos se a tela for baixa (nunca menos de ~2 linhas) */
+export function alturaMaxCampo(alturaJanela: number): number {
+  if (!alturaJanela) return CAMPO_MAX_PX;
+  return Math.max(CAMPO_MIN_PX, Math.min(CAMPO_MAX_PX, Math.round(alturaJanela * CAMPO_FRACAO_TELA)));
+}
 /** #988: o nome da marca da busca (CSS Custom Highlight; o estilo mora em app/globals.css) */
 export const MARCA_BUSCA = "zaeon-busca";
 /** #988: o texto de "qual achado" da busca na conversa — "2 de 5" */
@@ -402,15 +410,22 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const focarCampo = () => requestAnimationFrame(() => campoRef.current?.focus());
   // #988: o campo cresce com o texto até ~6 linhas e depois rola (antes ficava com 44px mesmo com texto longo, e com o
   // celular deitado cortava a 2ª linha pela metade)
-  useLayoutEffect(() => {
+  // #988 PR 2 (item 13): deitado a tela é baixa — o máximo cai para ~30% da altura, e é refeito ao girar o celular
+  const ajustarCampo = useCallback(() => {
     const el = campoRef.current;
     if (!el) return;
     el.style.height = "auto";
     const alto = el.scrollHeight;
     if (!alto) { el.style.height = ""; return; }
-    el.style.height = `${Math.min(alto, CAMPO_MAX_PX)}px`;
-    el.style.overflowY = alto > CAMPO_MAX_PX ? "auto" : "hidden";
-  }, [texto]);
+    const max = alturaMaxCampo(window.innerHeight);
+    el.style.height = `${Math.min(alto, max)}px`;
+    el.style.overflowY = alto > max ? "auto" : "hidden";
+  }, []);
+  useLayoutEffect(() => { ajustarCampo(); }, [texto, ajustarCampo]);
+  useEffect(() => {
+    window.addEventListener("resize", ajustarCampo);
+    return () => window.removeEventListener("resize", ajustarCampo);
+  }, [ajustarCampo]);
 
   const responder = (m: MensagemWire) => { fecharMenuMsg(); setEditando(null); setRespondendo(m); focarCampo(); };
   const comecarEdicao = (m: MensagemWire) => {
@@ -768,12 +783,13 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       )}
 
       {buscando && !semCabecalho && (
-        <div data-busca-conversa="" className="flex shrink-0 items-center gap-2 border-b border-white/40 px-3 py-2 dark:border-white/10">
+        // #988 PR 2 (item 12): o Esc fecha a busca de qualquer lugar dela (o campo, as setas ou o X)
+        <div data-busca-conversa="" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fecharBusca(); } }}
+          className="flex shrink-0 items-center gap-2 border-b border-white/40 px-3 py-2 dark:border-white/10">
           <input autoFocus id="mensagens-buscar-na-conversa" name="buscar-na-conversa" autoComplete="off" value={termo} onChange={(e) => setTermo(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") fecharBusca();
-              // #988: Enter vai para o achado anterior (mais antigo); Shift+Enter, para o seguinte
-              else if (e.key === "Enter") { e.preventDefault(); pularAchado(e.shiftKey ? 1 : -1); }
+              // #988: o Esc é da barra inteira (logo acima); Enter vai para o achado anterior (mais antigo); Shift+Enter, para o seguinte
+              if (e.key === "Enter") { e.preventDefault(); pularAchado(e.shiftKey ? 1 : -1); }
             }}
             placeholder="Buscar nesta conversa" aria-label="Buscar nesta conversa" className={`h-9 min-w-0 flex-1 rounded-full px-3.5 text-[13px] outline-none ${VIDRO_INPUT}`} />
           {termo.trim() && <span role="status" className={`shrink-0 text-[12px] tabular-nums ${TXT_MUDO}`}>{textoAchado(Math.min(achado, achados.length - 1), achados.length)}</span>}
@@ -786,10 +802,11 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1">
+      {/* #988 PR 2 (item 14): nada desta área (o ↓, os avisos) sai por cima do topo quando ela fica baixa */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
       {/* #988 (ideia 5): a internet caiu — avisa no alto; some sozinho quando volta */}
       {semConexao && (
-        <div data-sem-conexao="" role="status" className="absolute inset-x-3 top-2 z-30 flex items-center justify-center gap-2 rounded-full bg-amber-100 px-3 py-1.5 text-[12px] font-semibold text-amber-900 shadow-sm ring-1 ring-amber-300/70 dark:bg-amber-400/15 dark:text-amber-100 dark:ring-amber-300/30">
+        <div data-sem-conexao="" role="status" className="absolute inset-x-3 top-2 z-30 flex items-center justify-center gap-2 rounded-full bg-amber-100 px-3 py-1.5 text-[12px] font-semibold text-amber-900 shadow-sm ring-1 ring-amber-300/70 dark:bg-amber-950 dark:text-amber-100 dark:ring-amber-400/40">
           <WifiOff className="h-3.5 w-3.5" aria-hidden /> Sem conexão. Tentando de novo…
         </div>
       )}
@@ -850,7 +867,6 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                   <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} ultimaDaSequencia={ultima} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
                     tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null}
                     eu={euId} destacada={destacada === m.id || emFoco === m.id} onIrPara={irPara}
-                    esmaecida={!!menuMsg && menuMsg !== m.id}
                     onResponder={enviandoEsta || m.apagada ? undefined : () => responder(m)}
                     onToqueDuplo={enviandoEsta || m.apagada ? undefined : () => { if (!jaReagi(m, "❤️")) void reagir(m, "❤️"); }}
                     onAbrirMenu={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : () => { setConfirmaApagar(false); setMenuMsg((x) => (x === m.id ? null : m.id)); }}
