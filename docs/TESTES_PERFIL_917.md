@@ -73,14 +73,21 @@ Precisa de duas contas (a 2ª manda os convites) e da flag `ESTUDO_ARTEFATO` (j�
 
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
-| 1 | Com a 2ª conta, convide a 1ª para um estudo (Leitor). Na 1ª, abra a **landing** e espere até 1 min | Nenhum pop-up cobre o título. O link LABORATÓRIO mostra o número 1 | |
-| 2 | Clique em LABORATÓRIO | O pop-up abre colado no ícone Perfil, com a linha "Leitor: pode ler o estudo, não edita." | |
-| 3 | Com o pop-up aberto, abra e feche a barra lateral (e use o ⇄) | O pop-up desliza junto e fica sempre ao lado do ícone | |
-| 4 | "Ver depois" no computador. Abra o Laboratório no **celular** | Nenhum pop-up (nem flutuante, nem de novo); o número aparece no Perfil da barra de baixo | |
-| 5 | Com a 2ª conta, mande mais dois convites (outro estudo e um board). Na 1ª, no computador, entre no Laboratório | Um pop-up só: "2 convites novos" (ou 3), uma linha por convite | |
-| 6 | "Aceitar" numa linha | Só aquele convite sai da lista | |
-| 7 | "Aceitar todos" | Os outros são aceitos e o pop-up fecha; nada abre sozinho | |
-| 8 | Com a 2ª conta, mande outro convite de estudo. Na 1ª, abra a aba **Sala de Estudos** | O quadro "Convites" diz "· como leitor" e mostra a hora ("agora", "há X min"); o botão diz "Aceitar e abrir" | |
+| 1 | Com a 2ª conta, convide a 1ª para um estudo (Leitor). Na 1ª, abra a **landing** e espere até 1 min | Nenhum pop-up cobre o título. O link LABORATÓRIO mostra o número 1 | ✅ 05/12: nenhum pop-up na landing; o LABORATÓRIO mostrou 3 (o convite e 2 avisos “entrou no estudo” ainda não vistos — a conta certa) |
+| 2 | Clique em LABORATÓRIO | O pop-up abre colado no ícone Perfil, com a linha "Leitor: pode ler o estudo, não edita." | ✅ 05/12: colado no ícone Perfil, com “Leitor: pode ler o estudo, não edita.” |
+| 3 | Com o pop-up aberto, abra e feche a barra lateral (e use o ⇄) | O pop-up desliza junto e fica sempre ao lado do ícone | ❌ 05/12: o ⇄ leva a barra para a direita e o pop-up fica parado na esquerda; medindo de novo, ele some (só abre à direita do ícone). Ver “Achados do teste em produção” |
+| 4 | "Ver depois" no computador. Abra o Laboratório no **celular** | Nenhum pop-up (nem flutuante, nem de novo); o número aparece no Perfil da barra de baixo | ✅ 05/12: “Ver depois” gravado na conta; no celular (375 px) nenhum pop-up e o número no Perfil de baixo; sem a memória do navegador, não voltou no computador |
+| 5 | Com a 2ª conta, mande mais dois convites (outro estudo e um board). Na 1ª, no computador, entre no Laboratório | Um pop-up só: "2 convites novos" (ou 3), uma linha por convite | ✅ 05/12: “2 convites novos” (dois estudos: o board não deu, a conta de teste já está nele), uma linha por convite com a linha do papel; o convite que levou “Ver depois” não voltou |
+| 6 | "Aceitar" numa linha | Só aquele convite sai da lista | ✅ 05/12: só aquele saiu; nada abriu; o pop-up voltou a ser o de um convite |
+| 7 | "Aceitar todos" | Os outros são aceitos e o pop-up fecha; nada abre sozinho | ✅ 05/12: os dois aceitos, o pop-up fechou, nada abriu sozinho |
+| 8 | Com a 2ª conta, mande outro convite de estudo. Na 1ª, abra a aba **Sala de Estudos** | O quadro "Convites" diz "· como leitor" e mostra a hora ("agora", "há X min"); o botão diz "Aceitar e abrir" | ✅ 05/12: “· como leitor”, “agora” / “há 1 min” e “Aceitar e abrir” |
+
+## Achados do teste em produção (05/12)
+
+Feito no navegador do Claude, na conta de teste (quem recebe), com a Giulia mandando os convites.
+
+- **O ⇄ (Layout) deixa o pop-up para trás** (passo 3): `useSeguirAncora` só mede de novo quando o botão Perfil muda de **tamanho** ou há transição; o ⇄ muda o **lugar**. E com a barra na direita, `posicaoAoLado` não tem onde abrir (só à direita do ícone), então o pop-up some — o Sourcery tinha apontado isso no #918. O pop-up não conta como visto: com a barra de volta à esquerda, ele volta. **Anotado para corrigir** (medir quando o ícone muda de lugar; abrir à esquerda do ícone com a barra na direita).
+- **Compartilhar do estudo (Sala), fora do #917:** a lista aberta do Leitor/Editor fica ilegível ("Leitor" cinza escuro em fundo preto). O campo é `bg-transparent` (`components/estudo/Compartilhar.tsx:144`) e a lista do navegador não ganha cor. **Anotado.**
 
 ## Resultado dos testes
 

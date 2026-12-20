@@ -62,3 +62,20 @@ Conta de teste em zaeon.com.br, no notebook (1366×657) e no celular (375×812),
 ## Não coberto aqui
 - Os itens 7 a 10 do card (PR 2), que esperam o OK do `@web3-engineer`.
 - Sem prévia local: o visual só vai ser conferido em produção.
+
+## PR
+- **Fork:** giu8550/zaeon-os#109 (commit 8d95a59c), aberta em 15/12 com Auto-fix ligado. CI do fork (build-test) passou em 11m0s (run 49603265976).
+- **Upstream:** web3-engineer/zaeon-os#979, aberta em 15/12 com Auto-fix ligado. CI do upstream (build-test) passou em 11m4s (run 49607211105). Sourcery não revisou (cota do mês); sem resposta.
+- **Merge:** 15/12 às 18:02 UTC, merge 6eed84c4. PR do fork #109 fechada com comentário.
+- **Deploy (VPS):** 18:02 → 18:20 UTC, sucesso (run 49609897946).
+
+## Teste em produção (15/12, depois do deploy)
+Conta de teste em zaeon.com.br, no notebook (1366×657) e no celular (375×812), nos dois temas. Prints guardados só no computador.
+1. **Emoji:** o 🙂 abriu os 24 emojis; o 👍 entrou no fim do texto e o Esc fechou a janelinha. No celular (tema claro), a janelinha ficou inteira na tela (de 19 a 311px numa tela de 375px), e o clipe, o emoji, o campo e o enviar couberam na linha. **OK**
+2. **Rascunho:** escrevi "rascunho de teste 👍" na conversa da Aura sem enviar e abri a da GIULIA: a lista mostrou "Rascunho: rascunho de teste 👍" na Aura. Recarreguei a página: a prévia continuou e, ao abrir a Aura, o texto voltou ao campo. Ao enviar, o rascunho sumiu do aparelho. **OK**
+3. **Rolagem:** mandei uma mensagem para a Aura e subi para o topo da conversa. A resposta chegou em 11 s: a tela continuou no topo e o botão passou de "↓" para "1 nova ↓". Clicar levou ao fim. **OK**
+4. **Barra lateral:** com a resposta não lida (eu estava lá em cima), a barra mostrou "1". Ao clicar no botão e chegar ao fim, o "1" sumiu em 4 s (antes, 61 s). **OK**
+5. **Título da aba:** com a não lida, o título ficou "(1) Zaeon | Projetos reais…"; depois de ler, voltou ao normal junto com a barra. **OK**
+- Tema voltou para escuro e a tela para o tamanho normal no fim.
+
+6. **Aviso (teste da Giulia, com a conta dela, 16:32):** ao fixar a sexta conversa apareceu "Você já fixou 5 conversas. Desafixe uma para fixar esta." numa caixa rosa escura com X, acima da caixa de mensagem, sem cobrir onde se escreve, e sumiu sozinho depois de uns 6 s. **OK**

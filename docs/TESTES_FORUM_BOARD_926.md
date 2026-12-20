@@ -68,4 +68,9 @@ Na prévia local do fórum (`/zz-forum`, dados de mentira), comparando com `suge
 | 11 | "← Blueprint" no board e no fórum | Volta aos blueprints | |
 
 ## Resultado dos testes
-_(preencher depois do deploy)_
+Produção, 07/12/2026, conta de teste. Prints em `prints-teste-926-pr2/` (local).
+
+- ✅ Fórum em 1366 com o feed no meio e a barra no formato novo (print 01).
+- ❌ Board no celular não enquadrava ao abrir (ficava em 85% com os cards cortados, print 02) → corrigido no #936 (passo 5, testado em 08/12).
+- Os demais acertos do fórum e do board (carimbos sem código, "Conversa" no pé) foram conferidos de novo no teste do #936.
+

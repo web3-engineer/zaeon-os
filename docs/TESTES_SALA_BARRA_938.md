@@ -58,4 +58,20 @@ Conta de teste, em 1440×900, 1366×657 e 375×812.
 | 12 | Parar o mouse 1 s em cada botão da barra | nenhuma caixinha cinza do navegador |
 
 ## Resultado dos testes
-_(preencher depois do deploy)_
+Produção, 08/12/2026, depois do deploy do #939 (ffe4689e). Conta de teste.
+
+| # | Resultado |
+|---|---|
+| 1 | ✅ 1366×657: lista da Aura com 160 px (o mínimo) e conversas à vista; nenhum grupo por cima de outro |
+| 2 | ✅ Sala de Estudos abre com 160 px; Aura no lugar, nada sobreposto |
+| 3 | ✅ Rolar com a roda dentro das duas listas: não fecham |
+| 4 | ✅ Da Aura para a Sala: a Sala abre e a Aura fecha na hora |
+| 5 | ✅ Sair e voltar rápido: a lista continua aberta |
+| 6 | ✅ 1440×900: lista com 280 px e a barra sem rolar |
+| 7 | ✅ Celular, aba Aura: só as conversas (300 px) |
+| 8 | ✅ Celular, aba Estudos: só os estudos, com "Em grupo" |
+| 9 | ✅ Celular, Escritório e Perfil: só os estudos |
+| 10 | ✅ Celular: "Passo 2 de 2: Fase escura" inteiro, em linha própria |
+| 11 | ✅ Computador: "Título · Passo" na mesma linha (título longo quebra, nada cortado) |
+| 12 | ⚠️ Os botões da barra estão sem caixinha cinza, menos o rostinho da Aura no botão "Aura": ele mostra "Aura" (vem do componente RostoDaAba, não da página) |
+

@@ -86,3 +86,32 @@ Rodada no Windows em 13/12: 1080 arquivos passaram, 29 falharam e 4 foram pulado
 
 ## CI
 - **Fork (giu8550/zaeon-os#106):** build-test passou em 13m00s.
+- **Upstream (web3-engineer/zaeon-os#969):** build-test passou em 15m30s. Todos os passos ficaram verdes: lint, tsc, vitest, Colyseus, pytest e build.
+- **Sourcery:** não revisou esta PR, porque a cota de linhas do mês acabou. As revisões voltam em 31/12.
+
+## Merge e deploy
+- **Merge:** web3-engineer/zaeon-os#969 mesclada em 14/12 às 02:16 UTC (commit a76ca96a).
+- **Fork:** giu8550/zaeon-os#106 fechado com comentário.
+- **Deploy (VPS):** passou, de 02:16 a 02:28 UTC.
+
+## Teste em produção (14/12)
+Feito com a conta de teste em zaeon.com.br, no tema escuro, em 755px (celular) e em 1366×657 (notebook).
+
+1. **Lista nova:** passou.
+   - O lápis no lugar de "+ Nova conversa".
+   - "Seus agentes" com os 11 agentes em fotos e o nome embaixo; o papel aparece no título ao passar o mouse.
+   - "Conversas" com a pessoa e os 2 grupos.
+   - Em 1366px a fileira rola para o lado; "ver todos" abre a grade de 4 por linha e "ver menos" fecha.
+   - Clicar na Aura na fileira abriu a conversa com ela, marcada na fileira.
+2. **Voltar do perfil:** passou. Da conversa com GIULIA, "Ver perfil" abriu o perfil com o botão "Voltar às Mensagens", que voltou para a mesma conversa.
+3. **Prévia do sistema:** passou. No grupo "zaeon explica" a prévia é o aviso de entrada, sem "Você:".
+4. **Esc na Nova conversa:** passou. Escondido em 755px; aparece em 1366px com mouse.
+5. **Tema claro:** passou. A fileira, o lápis e as fotos ficaram legíveis.
+
+**Não deu para testar:**
+- As 2 fotos do grupo. Os grupos da conta de teste têm 1 e 0 outras pessoas, então mostram "#", como esperado. Testar exige um grupo com 2 ou mais pessoas além de você.
+- **Atualização (14/12, print da Giulia na conta dela):** o grupo "zaeon-OS" aparece com as 2 fotos empilhadas (uma foto e uma letra), então o caso de 2 fotos funciona em produção.
+
+**Achados:**
+- Em 755px os 11 agentes cabem quase inteiros (sobram 3px), mas "ver todos" aparece assim mesmo. Não quebra nada.
+- **Foto cortada na fileira (print da Giulia, 1366×768):** a coluna da lista tem 320px e cabem 4 fotos e meia. A 5ª (Téo) aparece cortada na borda, como se fosse defeito. O corte é a dica de que a fileira rola, mas fica sem acabamento. Anotado; corrigir só se ela pedir. Resolvido na PR 2 (#971): a fileira passou a mostrar 5 fotos inteiras.

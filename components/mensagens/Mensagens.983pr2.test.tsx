@@ -165,8 +165,8 @@ describe("#983 PR 2 · acabamentos", () => {
     const dia = document.querySelector("[data-dia]") as HTMLElement;
     fireEvent.scroll(lista);
     expect(dia.dataset.escondido).toBe("");
-    await waitFor(() => expect(dia.dataset.escondido).toBe("1"), { timeout: 3000 });
-    expect(dia.className).toContain("data-[escondido=1]:opacity-0");
+    await waitFor(() => expect(dia.dataset.escondido).toBe("sim"), { timeout: 3000 });
+    expect(dia.className).toContain("data-[escondido=sim]:opacity-0");
     fireEvent.scroll(lista);
     expect(dia.dataset.escondido).toBe("");
   });

@@ -201,7 +201,7 @@ describe("#986 · selo do dia (P)", () => {
     });
     fireEvent.scroll(lista);
     expect(dia.dataset.escondido).toBe("");
-    await waitFor(() => expect(dia.dataset.escondido).toBe("1"), { timeout: 3000 });
+    await waitFor(() => expect(dia.dataset.escondido).toBe("sim"), { timeout: 3000 });
   });
 
   it("um selo no meio da tela (não grudado) não some", async () => {

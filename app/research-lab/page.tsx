@@ -228,6 +228,7 @@ import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
 import { useMensagensResumo, abaMensagensBarrada } from "@/lib/mensagens/useMensagensResumo";
 import { useTituloComNaoLidas } from "@/lib/mensagens/tituloAba";
+import { EV_CONVERSA_NO_CELULAR } from "@/lib/mensagens/abrirConversa";
 import { textoSelo } from "@/components/mensagens/ListaConversas";
 import SeloNotificacoes from "@/components/notificacoes/SeloNotificacoes";
 import { useNotificacoes } from "@/components/notificacoes/NotificacoesProvider";
@@ -919,6 +920,13 @@ export default function HomeworkPage({
   // #837: com o teclado aberto a barra de baixo some (ela comia 60 px da conversa e da caixa de escrever)
   // (aqui em cima, junto dos outros ganchos: mais embaixo há um `return` cedo e o gancho viraria condicional)
   const teclado = useTecladoAberto(celular);
+  // #988: com uma conversa aberta nas Mensagens (celular), a barra de baixo sai (como no WhatsApp)
+  const [conversaNoCelular, setConversaNoCelular] = useState(false);
+  useEffect(() => {
+    const f = (e: Event) => setConversaNoCelular(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(EV_CONVERSA_NO_CELULAR, f);
+    return () => window.removeEventListener(EV_CONVERSA_NO_CELULAR, f);
+  }, []);
   const [gaveta, setGaveta] = useState(false);
   // #832: o ◀ do Android fecha a gaveta (antes voltava para a página anterior com ela aberta)
   useFecharNoVoltar(celular && gaveta, () => setGaveta(false));
@@ -2822,7 +2830,7 @@ export default function HomeworkPage({
   // Aberta, a sidebar passa POR CIMA do conteúdo — a página nunca se reorganiza por causa dela.
   const recuoSidebar: React.CSSProperties = isEmbedded || celular ? {} : { [isChatLeft ? "paddingRight" : "paddingLeft"]: SIDEBAR_FECHADA + 26 };
   const barraCelular = celular && !isEmbedded && !isFocusMode;
-  const mostrarBarra = barraCelular && !teclado;
+  const mostrarBarra = barraCelular && !teclado && !(activeTab === "mensagens" && conversaNoCelular);
 
   return (
     <ConversasSlotContext.Provider value={isEmbedded ? null : { el: slotConversas, sala: activeTab === "pesquisa" ? "pesquisa" : activeTab === "sala-de-estudos" ? "estudos" : null }}>

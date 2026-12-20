@@ -81,4 +81,10 @@ O resultado do teste do #926 em produção está em `docs/TESTES_SALA_ESTUDOS_92
 | 12 | Barras de rolagem | Finas, na cor da Zaeon, na lista, na árvore e na conversa | |
 
 ## Resultado dos testes
-_(preencher depois do deploy)_
+Produção, 07/12/2026, conta de teste, em 1440×900, 1366×657 e 375×812. Prints em `prints-teste-930/` (local).
+
+- ✅ Lista com "PRONTO PARA COMEÇAR", estudo aberto com um cabeçalho só, "Tirar dúvida" abrindo a conversa ao lado e "Concluí este passo ✓" levando ao próximo (prints 01–04).
+- ❌ "Continuar" cortava o nome do passo no computador e no celular (prints 05 e 07) → corrigido no #936 e no #938.
+- ❌ Conversa do estudo cortada em 1366×657 e cabeçalho do celular em 3 linhas (prints 06 e 08) → conferidos de novo no #936: resolvidos (cabeçalho em 2 linhas).
+- Os outros acertos entraram no card #936 (acabamento) e foram testados lá.
+

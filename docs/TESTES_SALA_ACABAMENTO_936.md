@@ -81,4 +81,14 @@ Conta de teste, em 1440×900, 1366×657 e 375×812.
 | 14 | F12 → Console, navegando entre Estudos, estudo aberto e fórum/board | sem o 404 de `/api/mensagens?resumo=…` |
 
 ## Resultado dos testes
-_(preencher depois do deploy)_
+Produção, 08/12/2026, depois do deploy do #937. Conta de teste, em 1440×900, 1366×657 e 375×812. Prints em `prints-teste-936/` (local).
+
+**12 de 14 passaram.** Os 2 que falharam viraram o card #938 (corrigido no #939 e testado em 08/12: 11 de 12, ver `TESTES_SALA_BARRA_938.md`).
+
+| # | Resultado |
+|---|---|
+| 1 | ⚠️ Computador: o passo inteiro, quebrando a linha ✅. Celular: título longo enchia as 3 linhas e o passo ("Passo 2 de 2: Fase escura") era cortado ❌ → #938 |
+| 2–7 | ✅ gaveta Lições com × e fechando fora; "mapa" no lugar de blueprint; cabeçalho do celular em 2 linhas; board enquadrado ao voltar do fórum; sem códigos nos carimbos; "Conversa" numa faixa no pé com fundo sólido |
+| 8 | ❌ 1366×657: os grupos da barra se espremiam — o "Sala de Estudos" ficava por cima do "Escritório" e a Aura (13 px) por baixo da Sala; no celular, aba Aura, as conversas sumiam no Menu → #938 |
+| 9–14 | ✅ só a lista rola; "Meu board" no Em grupo; Menu do celular na aba Estudos sem a Aura em cima; rolagem fina ciano; sem a caixinha de dica nos cards e no banner; sem o 404 das Mensagens |
+

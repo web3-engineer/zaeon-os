@@ -16,7 +16,7 @@ import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
 import { avisarQueLeu } from "@/lib/mensagens/useMensagensResumo";
 import { EV_CHEGOU_JANELA } from "@/lib/mensagens/aoVivo";
-import { consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
+import { avisarConversaNoCelular, consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
 import { guardarRascunho } from "@/lib/mensagens/rascunho";
 import { TXT, TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
 import { MessagesSquare, SquarePen } from "lucide-react";
@@ -122,6 +122,10 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
 
   const fecharNoCelular = useCallback(() => setAberta(null), []);
   useFecharNoVoltar(celular && !!aberta, fecharNoCelular);
+  // #988: no celular, com a conversa aberta a barra de baixo da página sai (como no WhatsApp); volta na lista
+  const conversaNoCelular = celular && !!aberta;
+  useEffect(() => { avisarConversaNoCelular(conversaNoCelular); }, [conversaNoCelular]);
+  useEffect(() => () => avisarConversaNoCelular(false), []);
 
   // #978 PR 2 (item 12): a lista de agora, para saber quantas não lidas a conversa tinha ao ler (sem efeito dentro do setState)
   const listaAgora = useRef(lista);
@@ -303,7 +307,8 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
         </aside>
       )}
       {mostrarConversa && (
-        <main className="h-full min-h-0 min-w-0 flex-1">
+        // #988: a página já tem o seu <main> — aqui é uma região (dois <main> confundem o leitor de tela)
+        <section aria-label="Conversa" className="h-full min-h-0 min-w-0 flex-1">
           {abertaAtual ? (
             <Conversa
               key={abertaAtual.id}
@@ -343,7 +348,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
               )}
             </div>
           )}
-        </main>
+        </section>
       )}
       {/* #978 (item 5): com fundo, acima da caixa de mensagem (antes ficava por cima dela, só o texto vermelho) e some sozinho */}
       {erro && (

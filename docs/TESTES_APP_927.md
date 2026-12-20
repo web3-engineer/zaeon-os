@@ -66,4 +66,15 @@ Quem estava com a Zaeon aberta durante um deploy e abria uma tela nova via a tel
 
 ## Resultado dos testes
 
-_(preencher depois do deploy seguinte)_
+### 07/12 — deploy simulado em produção (commit `eaa2a695`, computador 1366)
+
+Para não esperar outro merge, simulei o deploy na aba aberta: um script trocava o endereço dos pedaços novos (`/_next/static/chunks/*.js`) por um que não existe (404), como acontece quando a aba pede um pedaço da versão antiga.
+
+| Passo | Resultado |
+|---|---|
+| Abrir o Laboratório e, com os pedaços "sumidos", abrir o Escritório | ✅ A página recarregou sozinha uma vez (o script da simulação sumiu) e a hora da recarga ficou guardada. Nada de tela branca. |
+| Simular de novo em menos de 1 min e abrir o Marketplace | ✅ `ChunkLoadError` no console, **sem** nova recarga: apareceu "Saiu uma versão nova da Zaeon" com **Atualizar**, no visual da Zaeon. |
+| Clicar em Atualizar | ✅ O Marketplace abriu normal. |
+
+- Sem laço e sem a tela "Application error" em inglês em nenhum passo.
+- Falta o teste de verdade: deixar uma aba aberta e esperar o próximo merge na `main`.

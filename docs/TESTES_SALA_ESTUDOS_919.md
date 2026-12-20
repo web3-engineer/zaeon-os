@@ -79,7 +79,7 @@ Precisa de duas contas: a 1ª é dona de um board, a 2ª está nele.
 
 | # | Passo | Resultado esperado | Resultado |
 |---|---|---|---|
-| 1 | Na 1ª conta, abra o board | A barra tem o seletor, "+ Criar" e "Compartilhar". Sem "Zaeon", "Pessoas" e "Link". O texto está legível (zoom de 80% ou mais) | ✅ 05/12: seletor, “+ Criar” e “Compartilhar”; sem Zaeon, Pessoas e Link; 100% no board da Susan e 80% no board compartilhado |
+| 1 | Na 1ª conta, abra o board | A barra tem o seletor, "+ Criar" e "Compartilhar". Sem "Zaeon", "Pessoas" e "Link". O texto está legível (zoom de 80% ou mais) | ✅ 05/12: seletor, “+ Criar” e “Compartilhar”; sem Zaeon, Pessoas e Link; 100% no board da conta de teste e 80% no board compartilhado |
 | 2 | "+ Criar" → Nota | A lista mostra Estudo, Nota e Pergunta, cada um com uma linha. A Nota aparece no centro, já em edição | ✅ 05/12: Estudo, Nota e Pergunta, cada um com uma linha; a Nota abriu em edição, com o cursor no título |
 | 3 | Duplo clique num lugar vazio do board | Uma Nota aparece ali, já em edição | ✅ 05/12: a Nota apareceu no lugar do clique, já em edição |
 | 4 | Olhe um card de Estudo; depois clique nele | Antes do clique, só o botão âmbar. Depois, aparece o "⋯ Mais" com Resposta certeira, Blueprint, + Especulação e + Nota | ✅ 05/12: antes, só “Gerar percurso”; depois do clique, “⋯ Mais” com Resposta certeira, Blueprint, + Especulação e + Nota |
@@ -87,15 +87,15 @@ Precisa de duas contas: a 1ª é dona de um board, a 2ª está nele.
 | 6 | "Compartilhar" → "Copiar link de leitura" | "Link de leitura copiado — vale 7 dias." Não há "Convites recebidos" na janela | ✅ 05/12: sem “Convites recebidos”. O navegador do Claude bloqueia a cópia, e apareceu o aviso com o link para copiar à mão (“vale 7 dias”) |
 | 7 | "Compartilhar" → "Remover" na 2ª conta → "Desfazer" | A pessoa sai e volta; nada muda para ela | ✅ 05/12 (lado do dono): “GIULIA saiu do board” → Desfazer → ela voltou e continuou lá depois de 7 s. Falta olhar o lado da 2ª conta |
 | 8 | "Remover" de novo e espere 6 s | Na 2ª conta, o board some de "Compartilhados comigo" (ao recarregar). Convide de novo: a permissão aparece em dois botões, “Pode ver | Pode editar” (Pode ver marcado), sem lista para abrir; o convite chega no Perfil | ⚠️ 05/12, parcial: a busca mostra “Pode ver | ✅ 05/12: removida de verdade (só a dona ficou no board). Reconvidada com “Pode ver | Pode editar” em dois botões, Pode ver marcado, nenhuma lista (0 `select`): “Convite enviado para GIULIA.” Na conta da Giulia, o pop-up abriu colado no ícone Perfil (“Pode ver: vê o board, não edita.”), seguiu a barra ao abrir e fechar, e o convite apareceu no Perfil. Não foi conferido se o board sumiu de “Compartilhados comigo” antes do convite |
-| 9 | Crie um board novo (ou use uma conta nova) | Um card de estudo com os 3 passos. Escreva o tema → ✓ no 1º; Gerar percurso → ✓ no 2º | ⚠️ 05/12, parcial: o board da Susan abre com o card de estudo dos 3 passos e a nota “Como funciona”. Escrever o tema e gerar o percurso não foi feito |
-| 10 | Apague todos os cards de um board | O centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões | ✅ 05/12: com os dois cards do board da Susan apagados, aparece “Comece criando um Estudo ou uma Pergunta”, com os botões Estudo e Pergunta e a dica do duplo clique |
+| 9 | Crie um board novo (ou use uma conta nova) | Um card de estudo com os 3 passos. Escreva o tema → ✓ no 1º; Gerar percurso → ✓ no 2º | ⚠️ 05/12, parcial: o board da conta de teste abre com o card de estudo dos 3 passos e a nota “Como funciona”. Escrever o tema e gerar o percurso não foi feito |
+| 10 | Apague todos os cards de um board | O centro mostra "Comece criando um Estudo ou uma Pergunta", com os dois botões | ✅ 05/12: com os dois cards do board da conta de teste apagados, aparece “Comece criando um Estudo ou uma Pergunta”, com os botões Estudo e Pergunta e a dica do duplo clique |
 | 11 | Celular (iPhone SE) | A barra cabe sem cortar o começo do nome do board | ✅ 05/12 (375 × 667): a barra cabe, o nome corta só no fim (“Meus estudos — de G…”), e o “+ Criar” abre dentro do board. ❌ O “← Voltar ao blueprint” fica por cima do “−” e do número do zoom. Ver “Achados do teste em produção” |
 | 12 | Sala de Estudos com um blueprint aberto | O botão do rodapé diz "← Voltar ao blueprint" | ✅ 05/12: “← Voltar ao blueprint” no rodapé |
 | 13 | Sala de Estudos → abra um estudo → "Compartilhar" → busque a 2ª conta | Embaixo do nome, dois botões "Leitor | Editor", com Leitor marcado; nenhuma lista para abrir. Clique em Editor e convide: o convite chega como editor | ✅ 05/12: “Leitor | Editor” embaixo do nome, Leitor marcado, nenhuma lista; quem já está no estudo aparece como “Já está no estudo”, sem botões. O convite não foi enviado |
 
 ## Achados do teste em produção (05/12)
 
-Feito no navegador do Claude, na conta da Susan (dona do próprio board e leitora do board da Giulia), sem enviar convites.
+Feito no navegador do Claude, na conta de teste (dona do próprio board e leitora do board da Giulia), sem enviar convites.
 
 - **Celular: o “← Voltar ao blueprint” cobre o zoom** (passo 11). Em 375 px o botão do rodapé fica por cima do “−” e do número do zoom. **Anotado.**
 - **Card de estudo aberto cobre a nota de baixo** (passo 4). Com o “⋯ Mais” aberto, o card cresce por cima do título da nota “Como funciona”. Pequeno. **Anotado.**

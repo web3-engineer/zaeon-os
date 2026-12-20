@@ -8,10 +8,12 @@
  * #968 PR 2: conversa com mensagem nova em negrito (nome e prévia) e as fixadas no topo de "Conversas", com o alfinete.
  * #972: esqueleto enquanto a lista carrega (antes dizia "Ninguém ainda"), fileira sem branco embaixo das fotos, agente
  * marcado num lugar só, "ver todos (N)" e alfinete na cor da Zaeon, lápis da altura da busca.
+ * #988: busca sem resultado diz o que não achou e tem X para limpar (o Esc também limpa); "ver todos" com 44px de
+ * toque; "Agentes com conversa" na ordem da mais recente; a foto ao lado do nome não repete o nome no leitor de tela.
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
-import { Archive, BellOff, ChevronDown, Pin, SquarePen } from "lucide-react";
+import { Archive, BellOff, ChevronDown, Pin, SquarePen, X } from "lucide-react";
 import { useState } from "react";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
@@ -66,7 +68,7 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
     >
       <span className="relative shrink-0">
         {item.tipo === "agente"
-          ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} />
+          ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} decorativa />
           : item.tipo === "grupo"
             ? <AvatarGrupo membros={item.membros} agentes={item.agentesNoGrupo} tam={44} />
             : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} />}
@@ -105,7 +107,7 @@ function AgenteNaFileira({ item, ativo, onAbrir }: { item: ItemLista; ativo: boo
       className="group flex w-full min-w-0 flex-col items-center gap-1 rounded-2xl py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">
       <span className={`relative rounded-full p-[2px] transition-colors ${ativo ? "bg-blue-500 dark:bg-cyan-300" : "bg-blue-300/50 group-hover:bg-blue-400/70 dark:bg-cyan-300/30 dark:group-hover:bg-cyan-300/60"}`}>
         {/* #972: flex, não block — a foto é inline e o block deixava o espaço da linha do texto embaixo dela (7px de branco) */}
-        <span data-moldura-foto="" className="flex rounded-full bg-white dark:bg-[#0b1220]"><AgentAvatar src={item.avatar} nome={item.titulo} size={46} agentId={item.chave} /></span>
+        <span data-moldura-foto="" className="flex rounded-full bg-white dark:bg-[#0b1220]"><AgentAvatar src={item.avatar} nome={item.titulo} size={46} agentId={item.chave} decorativa /></span>
         {item.naoLidas > 0 && (
           <span aria-hidden className={`absolute -right-1 -top-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ring-2 ring-white dark:ring-[#0b1220] ${item.silenciada ? "bg-slate-400 text-white dark:bg-white/30" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>{textoSelo(item.naoLidas)}</span>
         )}
@@ -171,13 +173,26 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 p-3">
-        <input
-          value={busca}
-          onChange={(e) => onBusca(e.target.value)}
-          placeholder="Buscar conversa"
-          aria-label="Buscar conversa"
-          className={`h-10 min-w-0 flex-1 rounded-full px-4 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
-        />
+        <div className="relative min-w-0 flex-1">
+          <input
+            id="mensagens-buscar-conversa"
+            name="buscar-conversa"
+            value={busca}
+            onChange={(e) => onBusca(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape" && busca) { e.preventDefault(); onBusca(""); } }}
+            placeholder="Buscar conversa"
+            aria-label="Buscar conversa"
+            autoComplete="off"
+            className={`h-10 w-full rounded-full pl-4 pr-10 text-sm outline-none ${VIDRO_INPUT} ${TXT}`}
+          />
+          {/* #988: o X limpa a busca (o Esc também) */}
+          {busca && (
+            <button type="button" onClick={() => onBusca("")} aria-label="Limpar a busca"
+              className={`absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10 ${TXT_2}`}>
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+        </div>
         <button type="button" data-nova-conversa="" onClick={onNova} aria-label="Nova conversa" title="Nova conversa"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-cyan-700 bg-cyan-700 text-white shadow-[0_8px_20px_-10px_rgba(14,116,144,0.7)] transition-colors hover:bg-cyan-800 dark:border-cyan-300/40 dark:bg-cyan-700 dark:hover:bg-cyan-600">
           <SquarePen className="h-[17px] w-[17px]" />
@@ -192,7 +207,7 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
               {sobra && (
                 <button type="button" onClick={() => setTodos((v) => !v)} aria-expanded={todos}
                   aria-label={todos ? "ver menos" : `ver todos os ${ags.length} agentes${novasEscondidas ? `, ${novasEscondidas} não lidas` : ""}`}
-                  className="flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold text-cyan-700 hover:underline dark:text-cyan-300">
+                  className="-my-2 flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-cyan-700 hover:underline dark:text-cyan-300">
                   {todos ? "ver menos" : `ver todos (${ags.length})`}
                   {novasEscondidas > 0 && <span data-novas-escondidas="" aria-hidden className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">{textoSelo(novasEscondidas)}</span>}
                 </button>
@@ -203,9 +218,16 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
             </div>
           </section>
         )}
-        <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Conversas</h3>
+        {(cvsOrdem.length > 0 || !busca) && <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Conversas</h3>}
         {cvsOrdem.map((c) => <Linha key={`c:${c.id}`} item={c} ativo={ativo(c)} onAbrir={() => onAbrir(c)} rascunho={c.id ? rascunhos.get(c.id) : undefined} />)}
         {!cvsOrdem.length && !busca && <p className={`px-3 py-2 text-[13px] ${TXT_MUDO}`}>Ninguém ainda. Use o lápis para começar uma conversa.</p>}
+        {/* #988: buscou e não achou nada (nem agente, nem conversa, nem arquivada) — diz o quê, com um jeito de limpar */}
+        {!!busca.trim() && !ags.length && !cvsOrdem.length && !agsComConversa.length && !arqs.length && (
+          <div data-busca-vazia="" role="status" className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+            <p className={`text-[13px] ${TXT_2}`}>Nenhuma conversa encontrada para “{busca.trim()}”</p>
+            <button type="button" onClick={() => onBusca("")} className="min-h-[40px] rounded-full px-4 text-[13px] font-semibold text-cyan-700 hover:bg-cyan-700/10 dark:text-cyan-300 dark:hover:bg-cyan-300/10">Limpar a busca</button>
+          </div>
+        )}
         {agsComConversa.length > 0 && (
           <>
             <h3 className={`px-3 pb-1 pt-4 ${TITULO_SECAO}`}>Agentes com conversa</h3>

@@ -6,7 +6,7 @@
  * minuto e quando a janela volta ao foco.
  */
 import { useEffect, useRef, useState } from "react";
-import PusherClient from "pusher-js";
+import { assinar } from "./pusherCompartilhado";
 import { canalDaPessoa, EV_CHEGOU, EV_CHEGOU_JANELA } from "@/lib/mensagens/aoVivo";
 
 export const INTERVALO_RESUMO_MS = 60_000;
@@ -84,17 +84,14 @@ export function useMensagensResumo(): ResumoMensagens {
   // #978 PR 2 (item 13): chegou mensagem numa conversa minha → o selo pergunta na hora e a lista (se aberta) recarrega.
   // Sem as chaves do Pusher, fica no intervalo de sempre.
   useEffect(() => {
-    const key = process.env.NEXT_PUBLIC_PUSHER_KEY, cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
-    if (!eu || !key || !cluster) return;
-    let p: PusherClient | null = null;
+    if (!eu) return;
+    // #988: a mesma conexão das conversas (lib/mensagens/pusherCompartilhado) — antes cada um abria a sua
     try {
-      p = new PusherClient(key, { cluster, channelAuthorization: { endpoint: "/api/canal/pusher-auth", transport: "ajax" } });
-      p.subscribe(canalDaPessoa(eu)).bind(EV_CHEGOU, (d?: { canalId?: string }) => {
+      return assinar(canalDaPessoa(eu), [[EV_CHEGOU, (d?: { canalId?: string }) => {
         if (!estaLendoAgora(d?.canalId)) void perguntarRef.current();
         try { window.dispatchEvent(new Event(EV_CHEGOU_JANELA)); } catch { /* ignore */ }
-      });
-    } catch { /* sem tempo real: fica o intervalo */ }
-    return () => { try { p?.unsubscribe(canalDaPessoa(eu)); p?.disconnect(); } catch { /* ignore */ } };
+      }]]);
+    } catch { return undefined; /* sem tempo real: fica o intervalo */ }
   }, [eu]);
 
   return estado;
