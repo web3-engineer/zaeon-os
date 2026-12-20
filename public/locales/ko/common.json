@@ -31,6 +31,7 @@
     "layout": "레이아웃",
     "focus": "집중",
     "exitFocus": "집중 모드 끄기",
+    "exitFocusHint": "가장자리에서 밀어 휴대폰 버튼을 보세요",
     "back": "뒤로",
     "return": "사이버 공간으로 돌아가기",
     "navigation": "탐색",

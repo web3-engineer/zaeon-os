@@ -9,9 +9,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
 import NovaConversa, { type ResultadoConvite } from "./NovaConversa";
+import Encaminhar, { textoFeito, type Destino } from "./Encaminhar";
+import Atalhos, { proximaConversa } from "./Atalhos";
 import Aviso from "./Aviso";
 import type { ItemLista } from "@/lib/mensagens/lista";
-import { useIsMobile } from "@/lib/ui/useIsMobile";
+import { useIsMobile, QUERY_CELULAR } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { mensagemDeErro } from "@/lib/canal/conexao";
 import { avisarQueLeu } from "@/lib/mensagens/useMensagensResumo";
@@ -31,7 +33,9 @@ const PRAZO_CONVITE_MS = 15_000;
 type Lista = { agentes: ItemLista[]; conversas: ItemLista[]; arquivadas?: ItemLista[] };
 
 export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; canalId?: string; texto?: string } }) {
-  const celular = useIsMobile();
+  // #991 (achado 1): o celular DEITADO também é celular (antes, com mais de 767px de largura, virava "tablet": duas
+  // colunas e o ◀ do Android saía das Mensagens em vez de fechar a conversa)
+  const celular = useIsMobile(QUERY_CELULAR);
   const [lista, setLista] = useState<Lista>({ agentes: [], conversas: [] });
   // #972: até a primeira resposta a lista mostra o esqueleto (antes dizia "Ninguém ainda" por até 7s no celular)
   const [carregou, setCarregou] = useState(false);
@@ -123,8 +127,8 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const fecharNoCelular = useCallback(() => setAberta(null), []);
   useFecharNoVoltar(celular && !!aberta, fecharNoCelular);
   // #988: no celular, com a conversa aberta a barra de baixo da página sai (como no WhatsApp); volta na lista
-  // #988 PR 2 (item 15): deitado a tela vira duas colunas (celular = false aqui), mas a barra de baixo do celular continua —
-  // então o aviso vai sempre que há conversa aberta; a página só usa isso quando mostra a barra (celular, em pé ou deitado)
+  // #988 PR 2 (item 15): o aviso vai sempre que há conversa aberta; a página só usa isso quando mostra a barra (celular,
+  // em pé ou deitado)
   const conversaNoCelular = !!aberta;
   useEffect(() => { avisarConversaNoCelular(conversaNoCelular); }, [conversaNoCelular]);
   useEffect(() => () => avisarConversaNoCelular(false), []);
@@ -284,6 +288,55 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     return true;
   }, [carregar]);
 
+  // #991 (item 5): "Enviar para várias" — a mesma mensagem, separada, para até 5 conversas (o mesmo POST de sempre)
+  const [enviandoVarias, setEnviandoVarias] = useState(false);
+  const [feito, setFeito] = useState<string | null>(null);
+  useEffect(() => { if (!feito) return; const t = setTimeout(() => setFeito(null), 2_500); return () => clearTimeout(t); }, [feito]);
+  const enviarParaVarias = useCallback(async (destinos: Destino[], { texto }: { texto: string }): Promise<Destino[]> => {
+    const falharam: Destino[] = [];
+    await Promise.all(destinos.map(async (d) => {
+      try {
+        const r = await fetch(`/api/canal/${d.id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto }) });
+        if (!r.ok) falharam.push(d);
+      } catch { falharam.push(d); }
+    }));
+    const foram = destinos.filter((d) => !falharam.includes(d));
+    if (foram.length) { setFeito(textoFeito("Enviada", foram)); aoMudar(); }
+    return falharam;
+  }, [aoMudar]);
+  const fecharVarias = useCallback(() => {
+    setEnviandoVarias(false);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-nova-conversa]")?.focus());
+  }, []);
+  useFecharNoVoltar(celular && enviandoVarias, fecharVarias);
+
+  // #991 (item 11): atalhos de teclado — Ctrl+K busca conversa, Alt+↑/↓ anda entre as conversas, Ctrl+/ mostra a lista
+  const [vendoAtalhos, setVendoAtalhos] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && !e.altKey && e.key === "/") { e.preventDefault(); setVendoAtalhos((v) => !v); return; }
+      // com uma janela aberta (encaminhar, nova conversa, os atalhos) os atalhos ficam com ela
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (celular) setAberta(null);
+        requestAnimationFrame(() => { const c = document.getElementById("mensagens-buscar-conversa") as HTMLInputElement | null; c?.focus(); c?.select(); });
+        return;
+      }
+      if (e.altKey && !ctrl && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        const alvo = proximaConversa(raiz.current, e.key === "ArrowUp" ? -1 : 1);
+        if (!alvo) return;
+        e.preventDefault();
+        alvo.click();
+        requestAnimationFrame(() => document.getElementById("mensagens-campo")?.focus());
+      }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [celular]);
+
   // #968 PR 2 (item 8): "Falar com a Aura" nas boas-vindas
   const aura = lista.agentes.find((a) => a.chave === "aura");
 
@@ -291,7 +344,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const mostrarConversa = !celular || !!aberta;
 
   return (
-    <div className={`relative flex h-full min-h-0 w-full overflow-hidden rounded-3xl ${VIDRO_PAINEL}`}>
+    <div ref={raiz} className={`relative flex h-full min-h-0 w-full overflow-hidden rounded-3xl ${VIDRO_PAINEL}`}>
       {mostrarLista && (
         <aside className={`${celular ? "w-full" : "w-[320px] shrink-0 border-r border-white/40 dark:border-white/10"} h-full min-h-0`}>
           <ListaConversas
@@ -360,8 +413,18 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
       )}
       {/* #963: a "Nova conversa" própria das Mensagens (antes: a caixa de convite do Escritório) */}
       {convidando && (
-        <NovaConversa agentes={lista.agentes} conversas={lista.conversas} onAbrir={(i) => { void abrir(i); }} onConvidar={enviarConvite} onAbrirCanal={(id, t) => { void abrirPorId(id, t); }} onFechar={fecharNova} />
+        <NovaConversa agentes={lista.agentes} conversas={lista.conversas} onAbrir={(i) => { void abrir(i); }} onConvidar={enviarConvite} onAbrirCanal={(id, t) => { void abrirPorId(id, t); }}
+          onEnviarVarias={() => { setConvidando(false); setEnviandoVarias(true); }} onFechar={fecharNova} />
       )}
+      {enviandoVarias && (
+        <Encaminhar titulo="Enviar para várias" comTexto rotuloBusca="Buscar conversa para enviar" onFechar={fecharVarias} onEnviar={enviarParaVarias} />
+      )}
+      {feito && (
+        <div role="status" data-feito="" className="pointer-events-none absolute bottom-[84px] left-1/2 z-40 max-w-[90%] -translate-x-1/2 truncate rounded-full bg-slate-900/90 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(15,23,42,0.45)] dark:bg-white/95 dark:text-slate-900">
+          {feito}
+        </div>
+      )}
+      {vendoAtalhos && <Atalhos onFechar={() => setVendoAtalhos(false)} />}
     </div>
   );
 }

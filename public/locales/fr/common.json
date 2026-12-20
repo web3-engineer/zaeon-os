@@ -31,6 +31,7 @@
     "layout": "Disposition",
     "focus": "Focus",
     "exitFocus": "Quitter le focus",
+    "exitFocusHint": "Glissez depuis le bord pour voir les boutons du téléphone",
     "back": "Retour",
     "return": "Retour au cyberespace",
     "navigation": "Navigation",

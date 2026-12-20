@@ -219,8 +219,15 @@ Feito com a conta de teste, numa conversa com a Aura. As mensagens de teste fora
   - 28 são as falhas conhecidas do Windows, as mesmas de antes.
   - Os outros 10 foram lentidão. Rodados juntos, 7 passaram; os 3 da `lib/orquestra` passaram rodados um por um (`console` 18/18, `conversa` 8/8, `hermesApp` 3/3).
 
-## Teste manual da PR 2 (depois do deploy)
-- [ ] Notebook: abrir o menu de uma mensagem → faixa ciano na linha; figurinhas em volta normais (nada transparente).
-- [ ] Notebook, tema escuro: o aviso "Sem conexão" sólido.
-- [ ] Notebook: buscar, clicar numa seta e apertar Esc → a busca fecha.
-- [ ] Celular deitado: o campo com texto longo cresce pouco e a conversa continua visível; o ↓ não sobe no topo; a barra de baixo some com a conversa aberta.
+## Teste em produção da PR 2 — 20/12 (deploy do merge ab6430d3, 17 min)
+Notebook (1366×768, tema escuro), numa conversa de grupo da conta de teste:
+| Item | Resultado |
+|---|---|
+| 10. Faixa na mensagem escolhida | ✅ A linha ganhou a faixa ciano de ponta a ponta (928px, a largura da área); as figurinhas em volta ficaram normais (opacidade 1 em todas). Esc fecha o menu e a faixa sai. |
+| 11. Aviso "Sem conexão" | ✅ No escuro, fundo sólido (rgb(69,26,3), amber-950) com texto claro; some ao voltar a conexão. |
+| 12. Esc da busca | ✅ Buscar, clicar duas vezes na seta ↑ com o mouse e apertar Esc (tecla de verdade): a busca fechou. |
+| 13. Campo deitado | ✅ Simulado em 844×390: o campo parou em 117px (30% da altura) e rola por dentro; as mensagens continuam visíveis. Texto apagado, nada enviado. |
+| 14. Área das mensagens | ✅ `relative min-h-0 flex-1 overflow-hidden` em produção. |
+| 15. Barra de baixo deitado | ✅ Android deitado (Giulia): com a conversa aberta, a barra de baixo sumiu; campo vazio com 1 linha. |
+
+Android deitado (Giulia), texto longo colado sem enviar: ✅ o campo parou em 4 linhas e rola por dentro (barrinha à direita); a mensagem de cima continua visível; o ↓ ficou dentro da área das mensagens, longe do topo (itens 13 e 14). Girar várias vezes com o campo vazio (em pé ↔ deitado): ✅ a caixa ficou com 1 linha nas duas posições. O campo alto do achado 7 (local) só apareceu no notebook, ao trocar o tamanho da janela do navegador.

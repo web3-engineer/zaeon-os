@@ -31,6 +31,7 @@
     "layout": "Layout",
     "focus": "Fokus",
     "exitFocus": "Fokus beenden",
+    "exitFocusHint": "Vom Rand wischen, um die Handy-Tasten zu sehen",
     "back": "Zurück",
     "return": "Zurück zum Cyberspace",
     "navigation": "Navigation",
