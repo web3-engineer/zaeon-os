@@ -628,6 +628,57 @@
         "success_message": "Credentials Updated"
     },
     "landing": {
+        "anel_pasta": {
+            "rotulo": "From the study ring to the project folder",
+            "pausar": "Pause the animation",
+            "continuar": "Resume the animation",
+            "projeto": "Smart garden",
+            "projeto_curto": "Garden",
+            "documento": "Study",
+            "pasta_conteudo": "Study, photo and link",
+            "fases": {
+                "fundamento": "Foundation",
+                "prova": "Proof of concept",
+                "produto": "Product",
+                "final": "Final"
+            },
+            "licoes": {
+                "solo": "Soil",
+                "agua": "Water",
+                "plantas": "Plants",
+                "energia": "Power",
+                "sensor": "Sensor",
+                "bomba": "Pump",
+                "prototipo": "Prototype",
+                "montagem": "Assembly",
+                "codigo": "Code",
+                "testes": "Testing",
+                "instalacao": "Setup",
+                "relatorio": "Report"
+            },
+            "etapas": {
+                "anel": {
+                    "titulo": "Your idea becomes a ring",
+                    "texto": "Each piece is a lesson you need in order to build it."
+                },
+                "licoes": {
+                    "titulo": "You study and complete it",
+                    "texto": "Lessons light up as you show you understood them."
+                },
+                "produto": {
+                    "titulo": "The study becomes a product",
+                    "texto": "What you learned gets built, with a photo of the result."
+                },
+                "link": {
+                    "titulo": "Anyone can check it",
+                    "texto": "Your delivery gets a link that shows what you made."
+                },
+                "pasta": {
+                    "titulo": "All in one folder",
+                    "texto": "Study, photo and link together, ready to present."
+                }
+            }
+        },
         "knowledge_cards": {
             "neuro": {
                 "title": "Neuroanatomy",

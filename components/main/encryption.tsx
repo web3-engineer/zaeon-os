@@ -8,7 +8,7 @@ import SolanaPrivacidade from "./SolanaPrivacidade";
 import ProjetoVencedor from "./ProjetoVencedor";
 import EstudoAnatomiaLanding from "./EstudoAnatomiaLanding";
 import particulas from "@/components/sub/hero-aquario.module.css";
-import ConhecimentoShowcase from "./ConhecimentoShowcase";
+import AnelPasta from "./AnelPasta";
 import { Rotulo, TituloSecao } from "@/components/layout/secao";
 
 // --- TICKER DE PATROCINADORES ---
@@ -175,7 +175,7 @@ export default function Encryption() {
 
                     <SubtituloEstudos />
                 </div>
-                <ConhecimentoShowcase />
+                <AnelPasta />
             </section>
             <EstudoAnatomiaLanding />
 

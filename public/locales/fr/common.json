@@ -628,6 +628,57 @@
         "success_message": "Informations d'identification mises à jour"
     },
     "landing": {
+        "anel_pasta": {
+            "rotulo": "De l’anneau d’étude au dossier du projet",
+            "pausar": "Mettre l’animation en pause",
+            "continuar": "Reprendre l’animation",
+            "projeto": "Potager automatique",
+            "projeto_curto": "Potager",
+            "documento": "Étude",
+            "pasta_conteudo": "Étude, photo et lien",
+            "fases": {
+                "fundamento": "Fondations",
+                "prova": "Preuve de concept",
+                "produto": "Produit",
+                "final": "Final"
+            },
+            "licoes": {
+                "solo": "Sol",
+                "agua": "Eau",
+                "plantas": "Plantes",
+                "energia": "Énergie",
+                "sensor": "Capteur",
+                "bomba": "Pompe",
+                "prototipo": "Prototype",
+                "montagem": "Montage",
+                "codigo": "Code",
+                "testes": "Tests",
+                "instalacao": "Installation",
+                "relatorio": "Rapport"
+            },
+            "etapas": {
+                "anel": {
+                    "titulo": "Votre idée devient un anneau",
+                    "texto": "Chaque pièce est une leçon utile pour la construire."
+                },
+                "licoes": {
+                    "titulo": "Vous étudiez et le complétez",
+                    "texto": "Les leçons s’allument quand vous montrez que c’est compris."
+                },
+                "produto": {
+                    "titulo": "L’étude devient un produit",
+                    "texto": "Ce que vous avez appris prend forme, avec une photo du résultat."
+                },
+                "link": {
+                    "titulo": "Tout le monde peut vérifier",
+                    "texto": "Votre livrable reçoit un lien qui montre ce que vous avez fait."
+                },
+                "pasta": {
+                    "titulo": "Tout dans un seul dossier",
+                    "texto": "Étude, photo et lien réunis, prêts à être présentés."
+                }
+            }
+        },
         "knowledge_cards": {
             "neuro": {
                 "title": "Neuroanatomie",

@@ -628,6 +628,57 @@
         "success_message": "Credenciais atualizadas"
     },
     "landing": {
+        "anel_pasta": {
+            "rotulo": "Do anel de estudo à pasta do projeto",
+            "pausar": "Pausar a animação",
+            "continuar": "Continuar a animação",
+            "projeto": "Horta automática",
+            "projeto_curto": "Horta",
+            "documento": "Estudo",
+            "pasta_conteudo": "Estudo, foto e link",
+            "fases": {
+                "fundamento": "Fundamento",
+                "prova": "Prova de conceito",
+                "produto": "Produto",
+                "final": "Final"
+            },
+            "licoes": {
+                "solo": "Solo",
+                "agua": "Água",
+                "plantas": "Plantas",
+                "energia": "Energia",
+                "sensor": "Sensor",
+                "bomba": "Bomba",
+                "prototipo": "Protótipo",
+                "montagem": "Montagem",
+                "codigo": "Código",
+                "testes": "Testes",
+                "instalacao": "Instalação",
+                "relatorio": "Relatório"
+            },
+            "etapas": {
+                "anel": {
+                    "titulo": "Sua ideia vira um anel",
+                    "texto": "Cada pedaço é uma lição do que você precisa saber para construir."
+                },
+                "licoes": {
+                    "titulo": "Você estuda e completa",
+                    "texto": "As lições acendem conforme você prova que entendeu."
+                },
+                "produto": {
+                    "titulo": "O estudo vira produto",
+                    "texto": "O que você aprendeu sai do papel, com foto do resultado."
+                },
+                "link": {
+                    "titulo": "Qualquer pessoa confere",
+                    "texto": "A entrega ganha um link para mostrar o que você fez."
+                },
+                "pasta": {
+                    "titulo": "Tudo numa pasta só",
+                    "texto": "Estudo, foto e link juntos, prontos para apresentar."
+                }
+            }
+        },
         "knowledge_cards": {
             "neuro": {
                 "title": "Neuroanatomia",

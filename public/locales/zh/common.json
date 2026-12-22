@@ -628,6 +628,57 @@
         "success_message": "凭证已更新"
     },
     "landing": {
+        "anel_pasta": {
+            "rotulo": "从学习环到项目文件夹",
+            "pausar": "暂停动画",
+            "continuar": "继续动画",
+            "projeto": "自动菜园",
+            "projeto_curto": "菜园",
+            "documento": "学习",
+            "pasta_conteudo": "学习、照片和链接",
+            "fases": {
+                "fundamento": "基础",
+                "prova": "概念验证",
+                "produto": "产品",
+                "final": "最终"
+            },
+            "licoes": {
+                "solo": "土壤",
+                "agua": "水",
+                "plantas": "植物",
+                "energia": "能源",
+                "sensor": "传感器",
+                "bomba": "水泵",
+                "prototipo": "原型",
+                "montagem": "组装",
+                "codigo": "代码",
+                "testes": "测试",
+                "instalacao": "安装",
+                "relatorio": "报告"
+            },
+            "etapas": {
+                "anel": {
+                    "titulo": "你的想法变成一个环",
+                    "texto": "每一块都是动手制作所需的一课。"
+                },
+                "licoes": {
+                    "titulo": "边学边完成",
+                    "texto": "证明你学会了，课程就会亮起。"
+                },
+                "produto": {
+                    "titulo": "学习变成产品",
+                    "texto": "把所学做出来，并附上成果照片。"
+                },
+                "link": {
+                    "titulo": "任何人都能查看",
+                    "texto": "你的成果会有一个链接，展示你做了什么。"
+                },
+                "pasta": {
+                    "titulo": "全部放进一个文件夹",
+                    "texto": "学习、照片和链接在一起，随时可以展示。"
+                }
+            }
+        },
         "knowledge_cards": {
             "neuro": {
                 "title": "神经解剖学",

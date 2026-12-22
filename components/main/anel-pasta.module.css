@@ -1,0 +1,155 @@
+/* Do anel à pasta. Cada `data-etapa` é uma pose da cena; as transições levam de uma pose à outra.
+   −1 espalhado · 0 anel · 1 lições · 2 produto · 3 link · 4 pasta. Tudo só com transform e opacity. */
+.cena {
+  display: grid;
+  gap: 1.5rem;
+  align-items: center;
+  margin-top: clamp(1.5rem, 3vw, 3rem);
+}
+@media (min-width: 960px) {
+  .cena { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(2rem, 5vw, 6rem); }
+}
+
+/* ── as etapas ── */
+.etapas { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.etapas button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: .9rem 0 .9rem 1.4rem;
+  text-align: left;
+  opacity: .5;
+  transition: opacity .4s ease;
+}
+.etapas button:hover, .etapas [data-ativa] button { opacity: 1; }
+.etapas button:focus-visible { outline: 2px solid #06b6d4; outline-offset: 2px; border-radius: .5rem; opacity: 1; }
+.etapas button::before, .etapas button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: .4rem;
+  bottom: .4rem;
+  width: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .18;
+}
+.etapas button::after { background: #22b8d8; opacity: 0; transform-origin: top; }
+.etapas [data-ativa] button::after { opacity: 1; animation: encher var(--tempo) linear both; }
+@keyframes encher { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.etapas strong { display: block; font-family: var(--font-display), sans-serif; font-size: 1.25rem; font-weight: 600; line-height: 1.25; }
+.etapas span { display: block; margin-top: .3rem; max-width: 34ch; font-size: .9375rem; line-height: 1.5; opacity: .85; }
+
+/* no celular cabe uma etapa por vez, embaixo do desenho; as outras viram os tracinhos de cima */
+@media (max-width: 959px) {
+  .palco { order: -1; }
+  .etapas { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; padding-top: 0; min-height: 9.5rem; align-content: start; position: relative; }
+  .etapas button { min-height: 44px; padding: 0; opacity: 1; }
+  .etapas button::before, .etapas button::after { inset: 20px 0 auto; width: auto; height: 3px; }
+  .etapas button::after { transform-origin: left; }
+  .etapas [data-ativa] button::after { animation-name: encherLado; }
+  .etapas strong, .etapas span { position: absolute; opacity: 0; pointer-events: none; }
+  .etapas li:not([data-ativa]) :is(strong, span) { display: none; }
+  .etapas li { position: static; }
+  .etapas [data-ativa] button { position: static; }
+  .etapas [data-ativa] button::before, .etapas [data-ativa] button::after { display: none; }
+  .etapas [data-ativa] { position: static; height: 44px; background: linear-gradient(#22b8d8, #22b8d8) 0 20px / 100% 3px no-repeat; }
+  .etapas [data-ativa] strong { opacity: 1; top: 3.1rem; left: 0; right: 0; text-align: center; }
+  .etapas [data-ativa] span { opacity: .85; top: 4.9rem; left: 0; right: 0; margin: 0 auto; text-align: center; }
+}
+@keyframes encherLado { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ── o palco ── */
+.palco { position: relative; }
+.svg { display: block; width: 100%; max-width: 46rem; max-height: 84svh; margin-inline: auto; overflow: visible; font-family: var(--font-space), sans-serif; }
+.pausa {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  opacity: .45;
+  transition: opacity .3s;
+}
+.pausa:hover, .pausa:focus-visible { opacity: 1; }
+.pausa:focus-visible { outline: 2px solid #06b6d4; }
+
+.svg g, .svg path, .svg text, .svg circle { transform-box: view-box; transform-origin: 290px 290px; }
+.anel, .foto, .documento, .link, .pastaFrente, .pastaFundo {
+  transition: transform 1.1s cubic-bezier(.3, .9, .25, 1), opacity .5s ease;
+}
+
+/* ── o anel ── */
+.licao, .fase { transition: transform .95s var(--entra) cubic-bezier(.2, .9, .25, 1.12), opacity .5s var(--entra) ease; }
+.licao > path, .fase > path { fill: var(--cor); fill-opacity: .3; stroke: var(--cor); stroke-width: 1.2; transition: fill-opacity .45s ease; }
+.fase > path { fill-opacity: .2; }
+.licao > .parte { fill-opacity: .12; }
+.licao text { fill: #f1faff; font-size: 14.5px; font-weight: 700; transition: fill .45s ease, opacity .3s ease; }
+.faseNome { fill: #f1faff; font-size: 12.5px; font-weight: 700; letter-spacing: .02em; transition: opacity .3s ease; }
+.centro { transition: opacity .6s .5s ease; }
+.centro circle { fill: #0b2540; stroke: #7fe0ff; stroke-width: 1.4; }
+.centro path { fill: #e8f6ff; }
+.centro text { fill: #e8f6ff; font-size: 15px; font-weight: 700; }
+.selo { fill: #0b1f3a; opacity: 0; transition: opacity .5s ease; }
+
+/* −1: peças espalhadas, invisíveis (primeiro somem, depois voltam pro lugar de partida) */
+.svg[data-etapa="-1"] :is(.licao, .fase) { opacity: 0; transform: translate(var(--dx), var(--dy)); transition: opacity .45s ease, transform 0s .5s; }
+.svg[data-etapa="-1"] .centro { opacity: 0; transition: opacity .3s ease; }
+.svg[data-etapa="-1"] .anel { opacity: 1; transform: none; transition: transform 0s .5s; }
+
+/* 1: cada lição estudada acende, na ordem */
+.svg[data-etapa="1"] .licao > path { fill-opacity: .88; transition-delay: var(--feita); }
+.svg[data-etapa="1"] .licao > .parte { fill-opacity: .5; }
+.svg[data-etapa="1"] .licao text { fill: #071426; transition-delay: var(--feita); }
+.svg:is([data-etapa="2"], [data-etapa="3"], [data-etapa="4"]) .licao > path { fill-opacity: .92; }
+.svg:is([data-etapa="2"], [data-etapa="3"], [data-etapa="4"]) .fase > path { fill-opacity: .55; }
+.svg:is([data-etapa="2"], [data-etapa="3"], [data-etapa="4"]) .anel text { opacity: 0; }
+.svg:is([data-etapa="2"], [data-etapa="3"], [data-etapa="4"]) .selo { opacity: 1; }
+
+/* 2+: o anel completo encolhe e vira o selo do produto */
+.svg[data-etapa="2"] .anel { transform: translate(176px, -152px) scale(.21); }
+.svg[data-etapa="3"] .anel { transform: translate(216px, -176px) scale(.17); }
+.svg[data-etapa="4"] .anel { transform: translate(-141px, 72px) scale(.165); transition-delay: .95s; }
+
+/* ── a foto do produto ── */
+.foto { opacity: 0; transform: scale(.2); }
+.svg[data-etapa="2"] .foto { opacity: 1; transform: rotate(-3deg) scale(1.28); transition-delay: .12s; }
+.svg[data-etapa="3"] .foto { opacity: 1; transform: translate(86px, -58px) rotate(4deg) scale(.96); }
+.svg[data-etapa="4"] .foto { opacity: 1; transform: translate(78px, -92px) rotate(4deg) scale(.86); transition-delay: .55s; }
+.fotoNome { fill: #16283c; font-size: 17px; font-weight: 700; }
+
+/* ── o documento do estudo ── */
+.documento { opacity: 0; transform: translate(-190px, -20px) rotate(-14deg) scale(.7); }
+.svg[data-etapa="3"] .documento { opacity: 1; transform: translate(-128px, -62px) rotate(-6deg); transition-delay: .15s; }
+.svg[data-etapa="4"] .documento { opacity: 1; transform: translate(-104px, -96px) rotate(-5deg) scale(.92); transition-delay: .4s; }
+.docTitulo { fill: #16283c; font-size: 16px; font-weight: 700; }
+.docCurva { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.svg:is([data-etapa="3"], [data-etapa="4"]) .docCurva { stroke-dashoffset: 0; transition: stroke-dashoffset 1s .7s ease; }
+
+/* ── o link ── */
+.link { opacity: 0; transform: translate(0, 210px) scale(.9); }
+.svg[data-etapa="3"] .link { opacity: 1; transform: translate(0, 134px); transition-delay: .5s; }
+.svg[data-etapa="4"] .link { opacity: 1; transform: translate(0, 146px) scale(.98); transition-delay: 1.05s; }
+.linkFundo { fill: #071a30; stroke: #67d8f2; stroke-width: 1.4; }
+.linkTexto { fill: #e8f6ff; font-size: 16.5px; font-weight: 600; }
+.linkCerto { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.svg:is([data-etapa="3"], [data-etapa="4"]) .linkCerto { stroke-dashoffset: 0; transition: stroke-dashoffset .45s 1.3s ease; }
+
+/* ── a pasta ── */
+.pastaFundo { opacity: 0; transform: translate(0, 150px); }
+.svg[data-etapa="4"] .pastaFundo { opacity: 1; transform: none; }
+.svg .pastaFrente { opacity: 0; transform: translate(0, 150px) scaleY(.4); transform-origin: 290px 480px; }
+.svg[data-etapa="4"] .pastaFrente { opacity: 1; transform: none; transition-delay: .15s, 0s; }
+.pastaNome { fill: #fff; font-size: 25px; font-weight: 700; }
+.pastaSub { fill: #cfe6fb; font-size: 15px; }
+
+.svg[data-parado] :is(g, path, text, circle) { transition: none !important; }
+
+:global(html:not(.dark)) .licao text, :global(html:not(.dark)) .faseNome { fill: #0c2338; }
+:global(html:not(.dark)) .licao > path, :global(html:not(.dark)) .fase > path { stroke: color-mix(in srgb, var(--cor), #0c2338 35%); fill-opacity: .5; }
+:global(html:not(.dark)) .foto > rect, :global(html:not(.dark)) .documento > rect { stroke: #c9d8e6; }
+@media (prefers-reduced-motion: reduce) { .etapas [data-ativa] button::after { animation: none; } }

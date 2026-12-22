@@ -628,6 +628,57 @@
         "success_message": "자격 증명이 업데이트되었습니다."
     },
     "landing": {
+        "anel_pasta": {
+            "rotulo": "학습 링에서 프로젝트 폴더까지",
+            "pausar": "애니메이션 일시정지",
+            "continuar": "애니메이션 계속",
+            "projeto": "자동 텃밭",
+            "projeto_curto": "텃밭",
+            "documento": "학습",
+            "pasta_conteudo": "학습, 사진, 링크",
+            "fases": {
+                "fundamento": "기초",
+                "prova": "개념 증명",
+                "produto": "제품",
+                "final": "최종"
+            },
+            "licoes": {
+                "solo": "토양",
+                "agua": "물",
+                "plantas": "식물",
+                "energia": "에너지",
+                "sensor": "센서",
+                "bomba": "펌프",
+                "prototipo": "시제품",
+                "montagem": "조립",
+                "codigo": "코드",
+                "testes": "테스트",
+                "instalacao": "설치",
+                "relatorio": "보고서"
+            },
+            "etapas": {
+                "anel": {
+                    "titulo": "아이디어가 링이 됩니다",
+                    "texto": "각 조각은 만들기 위해 필요한 수업입니다."
+                },
+                "licoes": {
+                    "titulo": "공부하며 채웁니다",
+                    "texto": "이해했음을 보여 줄 때마다 수업에 불이 들어옵니다."
+                },
+                "produto": {
+                    "titulo": "학습이 제품이 됩니다",
+                    "texto": "배운 것을 직접 만들고 결과를 사진으로 남깁니다."
+                },
+                "link": {
+                    "titulo": "누구나 확인할 수 있습니다",
+                    "texto": "결과물에 내가 만든 것을 보여 주는 링크가 생깁니다."
+                },
+                "pasta": {
+                    "titulo": "모두 한 폴더에",
+                    "texto": "학습, 사진, 링크가 함께 있어 바로 보여 줄 수 있습니다."
+                }
+            }
+        },
         "knowledge_cards": {
             "neuro": {
                 "title": "신경해부학",

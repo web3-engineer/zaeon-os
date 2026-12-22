@@ -628,6 +628,57 @@
         "success_message": "Anmeldeinformationen aktualisiert"
     },
     "landing": {
+        "anel_pasta": {
+            "rotulo": "Vom Lernring zur Projektmappe",
+            "pausar": "Animation anhalten",
+            "continuar": "Animation fortsetzen",
+            "projeto": "Automatischer Garten",
+            "projeto_curto": "Garten",
+            "documento": "Studie",
+            "pasta_conteudo": "Studie, Foto und Link",
+            "fases": {
+                "fundamento": "Grundlagen",
+                "prova": "Machbarkeit",
+                "produto": "Produkt",
+                "final": "Finale"
+            },
+            "licoes": {
+                "solo": "Boden",
+                "agua": "Wasser",
+                "plantas": "Pflanzen",
+                "energia": "Energie",
+                "sensor": "Sensor",
+                "bomba": "Pumpe",
+                "prototipo": "Prototyp",
+                "montagem": "Aufbau",
+                "codigo": "Code",
+                "testes": "Tests",
+                "instalacao": "Einbau",
+                "relatorio": "Bericht"
+            },
+            "etapas": {
+                "anel": {
+                    "titulo": "Deine Idee wird ein Ring",
+                    "texto": "Jedes Stück ist eine Lektion, die du zum Bauen brauchst."
+                },
+                "licoes": {
+                    "titulo": "Du lernst und füllst ihn",
+                    "texto": "Lektionen leuchten auf, wenn du sie verstanden hast."
+                },
+                "produto": {
+                    "titulo": "Aus Lernen wird ein Produkt",
+                    "texto": "Das Gelernte wird gebaut, mit Foto vom Ergebnis."
+                },
+                "link": {
+                    "titulo": "Jeder kann es prüfen",
+                    "texto": "Deine Abgabe bekommt einen Link, der deine Arbeit zeigt."
+                },
+                "pasta": {
+                    "titulo": "Alles in einer Mappe",
+                    "texto": "Studie, Foto und Link zusammen, bereit zum Vorzeigen."
+                }
+            }
+        },
         "knowledge_cards": {
             "neuro": {
                 "title": "Neuroanatomie",
