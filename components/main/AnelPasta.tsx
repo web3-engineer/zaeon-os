@@ -68,7 +68,7 @@ export default function AnelPasta() {
           </defs>
 
           {/* a pasta, por trás do que entra nela */}
-          <path className={styles.pastaFundo} d="M-200 -72a16 16 0 0 1 16-16h112a16 16 0 0 1 12 5l22 25h222a16 16 0 0 1 16 16v232h-400z" fill="#173a6e" />
+          <path className={styles.pastaFundo} d="M-200 -72a16 16 0 0 1 16-16h112a16 16 0 0 1 12 5l22 25h222a16 16 0 0 1 16 16v170h-400z" fill="#173a6e" />
 
           <g className={styles.documento}>
             <rect x={-82} y={-108} width={164} height={216} rx={6} fill="#f7fafc" />

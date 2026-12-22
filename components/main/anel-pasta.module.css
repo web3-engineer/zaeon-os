@@ -78,7 +78,8 @@
 .pausa:hover, .pausa:focus-visible { opacity: 1; }
 .pausa:focus-visible { outline: 2px solid #06b6d4; }
 
-.svg g, .svg path, .svg text, .svg circle { transform-box: view-box; transform-origin: 290px 290px; }
+/* tudo gira e cresce em volta do centro do anel, que é o 0,0 do desenho */
+.svg g, .svg path { transform-box: view-box; transform-origin: 0 0; }
 .anel, .foto, .documento, .link, .pastaFrente, .pastaFundo {
   transition: transform 1.1s cubic-bezier(.3, .9, .25, 1), opacity .5s ease;
 }
@@ -113,7 +114,7 @@
 /* 2+: o anel completo encolhe e vira o selo do produto */
 .svg[data-etapa="2"] .anel { transform: translate(176px, -152px) scale(.21); }
 .svg[data-etapa="3"] .anel { transform: translate(216px, -176px) scale(.17); }
-.svg[data-etapa="4"] .anel { transform: translate(-141px, 72px) scale(.165); transition-delay: .95s; }
+.svg[data-etapa="4"] .anel { transform: translate(-140px, 50px) scale(.165); transition-delay: .95s; }
 
 /* ── a foto do produto ── */
 .foto { opacity: 0; transform: scale(.2); }
@@ -133,7 +134,7 @@
 /* ── o link ── */
 .link { opacity: 0; transform: translate(0, 210px) scale(.9); }
 .svg[data-etapa="3"] .link { opacity: 1; transform: translate(0, 134px); transition-delay: .5s; }
-.svg[data-etapa="4"] .link { opacity: 1; transform: translate(0, 146px) scale(.98); transition-delay: 1.05s; }
+.svg[data-etapa="4"] .link { opacity: 1; transform: translate(0, 141px) scale(.96); transition-delay: 1.05s; }
 .linkFundo { fill: #071a30; stroke: #67d8f2; stroke-width: 1.4; }
 .linkTexto { fill: #e8f6ff; font-size: 16.5px; font-weight: 600; }
 .linkCerto { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
@@ -142,7 +143,7 @@
 /* ── a pasta ── */
 .pastaFundo { opacity: 0; transform: translate(0, 150px); }
 .svg[data-etapa="4"] .pastaFundo { opacity: 1; transform: none; }
-.svg .pastaFrente { opacity: 0; transform: translate(0, 150px) scaleY(.4); transform-origin: 290px 480px; }
+.svg .pastaFrente { opacity: 0; transform: translate(0, 150px) scaleY(.4); transform-origin: 0 190px; }
 .svg[data-etapa="4"] .pastaFrente { opacity: 1; transform: none; transition-delay: .15s, 0s; }
 .pastaNome { fill: #fff; font-size: 25px; font-weight: 700; }
 .pastaSub { fill: #cfe6fb; font-size: 15px; }
