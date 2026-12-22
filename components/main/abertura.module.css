@@ -1,0 +1,42 @@
+/* A abertura da landing: a logo se desenha, some e deixa o site aparecer. Tempos espelhados em lib/ui/abertura.ts. */
+.cortina {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: var(--background);
+  color: var(--foreground);
+  transition: opacity 600ms ease;
+  /* rede de segurança: se o JavaScript nunca chegar, a cortina sai sozinha */
+  animation: desistir 1ms 12s forwards;
+}
+.cortina[data-saindo] { opacity: 0; pointer-events: none; }
+
+.logo {
+  width: min(74vw, clamp(17rem, 40vw, 58rem));
+  height: auto;
+  overflow: visible;
+  transition: transform 600ms cubic-bezier(.4, 0, .2, 1), opacity 380ms ease;
+}
+.cortina[data-saindo] .logo { transform: scale(1.06); opacity: 0; }
+
+.logo [pathLength] {
+  stroke-dasharray: 1 1;
+  animation: desenhar 720ms var(--atraso, 0ms) cubic-bezier(.65, 0, .25, 1) both;
+}
+.logo [data-letra="1"] { --atraso: 60ms; }
+.logo [data-letra="2"] { --atraso: 170ms; }
+.logo [data-letra="3"] { --atraso: 280ms; }
+.logo [data-letra="4"] { --atraso: 390ms; }
+.logo [data-letra="5"] { --atraso: 500ms; }
+.logo [data-miolo] { animation: acender 420ms 780ms ease-out both; }
+
+@keyframes desenhar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes acender { from { opacity: 0; } to { opacity: 1; } }
+@keyframes desistir { to { opacity: 0; visibility: hidden; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .logo, .cortina[data-saindo] .logo { transform: none; }
+  .logo [pathLength], .logo [data-miolo] { animation: none; }
+}

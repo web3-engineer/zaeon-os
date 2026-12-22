@@ -160,6 +160,12 @@
     "ws": "^8.23.1",
     "tar": "^8.0.5",
     "dompurify": "^3.5.0",
-    "mongodb": "$mongodb"
+    "mongodb": "$mongodb",
+    "http-cache-semantics": "^4.3.0",
+    "cheerio": {
+      "parse5": "^8.1.1",
+      "parse5-htmlparser2-tree-adapter": "^8.0.2",
+      "parse5-parser-stream": "^8.1.1"
+    }
   }
 }

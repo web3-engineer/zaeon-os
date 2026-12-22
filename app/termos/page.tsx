@@ -10,7 +10,7 @@ const ATUALIZADO = "27 de setembro de 2026";
 export default function TermosPage() {
   return (
     <main className="w-full min-h-screen bg-background text-slate-800 dark:text-white/90">
-      <div className="zaeon-borda pt-[140px] pb-24 max-w-[820px]">
+      <div className="mx-auto max-w-[820px] px-5 pt-[140px] pb-24">
         <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-cyan-700 dark:text-cyan-400/80">
           Legal
         </p>

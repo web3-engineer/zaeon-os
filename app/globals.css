@@ -1,6 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Cedarville+Cursive&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -51,19 +48,31 @@ body {
 html { scroll-behavior: smooth; }
 /* ── Alinhamento da landing ─────────────────────────────────────────────── */
 /* Uma so margem esquerda para a pagina inteira. O padding e calculado para que
-   o conteudo comece exatamente onde comecaria um container de 1200px
-   centralizado com 56px de calha -- mas o elemento em si continua sangrando de
+   o conteudo comece exatamente onde comecaria um container de --coluna
+   centralizado com 3.5rem de calha -- mas o elemento em si continua sangrando de
    borda a borda, entao fundo, marquee e gradiente nao ficam espremidos junto.
    Usa 100% e nao 100vw de proposito: 100vw inclui a barra de rolagem e
    empurraria a pagina uns pixels para a esquerda no desktop. */
+@layer base {
+    /* A coluna do site: 1200px no notebook e 84% da tela no monitor. Fixa em 1200px, ela virava uma faixa estreita no
+       meio (43% da tela em 2560px). */
+    :root { --coluna: clamp(1200px, 84vw, 2400px); }
+
+    /* No monitor a landing CRESCE inteira (texto, espacos e cards sao em rem), em vez de ficar com letra de notebook
+       numa tela de 27". Em % para respeitar o tamanho de letra que a pessoa escolheu no navegador; a altura entra na
+       conta para uma tela larga e baixa nao estourar a primeira dobra. */
+    @media (min-width: 1536px) {
+        html:has([data-landing]) { font-size: clamp(100%, calc(41% + min(.6vw, 1.1vh)), 160%); }
+    }
+}
 @layer components {
     /* O `max(..., env(safe-area-inset-*))` so muda alguma coisa em aparelho com
        entalhe DEITADO, onde a area segura come uns 44px de um dos lados: sem
        ele o texto encosta na ilha. Em qualquer outro caso o env() vale 0px e a
        conta continua sendo a do container. */
     .zaeon-borda {
-        padding-left: max(clamp(1.25rem, calc((100% - 1200px) / 2 + 3.5rem), 50%), env(safe-area-inset-left));
-        padding-right: max(clamp(1.25rem, calc((100% - 1200px) / 2 + 3.5rem), 50%), env(safe-area-inset-right));
+        padding-left: max(clamp(1.25rem, calc((100% - var(--coluna)) / 2 + 3.5rem), 50%), env(safe-area-inset-left));
+        padding-right: max(clamp(1.25rem, calc((100% - var(--coluna)) / 2 + 3.5rem), 50%), env(safe-area-inset-right));
     }
 }
 

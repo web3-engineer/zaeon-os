@@ -1,6 +1,6 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { ethers } from 'ethers';
+import type { ethers } from 'ethers';
 import { ZAEON_CONFIG } from "src/config/contracts";
 
 interface Web3ContextType {
@@ -24,6 +24,8 @@ export const Web3Provider = ({ children }: { children: React.ReactNode }) => {
 
     setIsConnecting(true);
     try {
+      // a biblioteca (~93 KB) só baixa quando há carteira pra conectar — este provider está em TODAS as páginas
+      const { ethers } = await import('ethers');
       // --- FORCE METAMASK SELECTION ---
       let ethereumProvider = (window as any).ethereum;
       

@@ -172,7 +172,7 @@ export default function HeroPage() {
         </motion.div>
 
         {!showChatbox && (
-          <form className={`mt-8 w-full max-w-xl ${styles.compositor}`} onSubmit={(event) => {
+          <form className={`mt-8 w-full max-w-xl xl:max-w-2xl ${styles.compositor}`} onSubmit={(event) => {
             event.preventDefault();
             const texto = mensagem.trim();
             if (!texto || status === "loading") return;
@@ -190,8 +190,9 @@ export default function HeroPage() {
             <button type="submit" disabled={!mensagem.trim() || status === "loading"} aria-label={t("landing.hero_principal.chat")}>↑</button>
           </form>
         )}
-        {!showChatbox && status !== "loading" && (
-          <LiquidGlassButton className="mt-5" tom="destaque" tamanho="md" seta={false}
+        {!showChatbox && (
+          // enquanto a sessão carrega ele guarda o lugar (aparecendo depois, empurrava o título pra cima)
+          <LiquidGlassButton className={`mt-5 transition-opacity duration-500 ${status === "loading" ? "invisible opacity-0" : ""}`} tom="destaque" tamanho="md" seta={false}
             onClick={() => {
               if (logado) router.push(CHAT_ROTA);
               else { setDestinoLogin("lab"); setShowChatbox(true); }

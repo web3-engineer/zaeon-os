@@ -19,6 +19,7 @@ import { AvisoVersaoNova } from "@/components/sistema/AvisoVersaoNova";
 import { Avisos } from "@/components/sistema/Avisos";
 import { NotificacoesProvider } from "@/components/notificacoes/NotificacoesProvider";
 import PopupNotificacoes from "@/components/notificacoes/PopupNotificacoes";
+import { FontesOrnamentais } from "@/components/sistema/FontesOrnamentais";
 import { SincronizarModoLeve } from "@/components/sistema/SincronizarModoLeve";
 
 import "../src/i18n";
@@ -27,6 +28,8 @@ import "./globals.css";
 // Fontes LOCAIS (app/_fonts, variáveis, subset latin — baixadas do Google Fonts, licença OFL). Antes eram
 // next/font/google, que baixa do fonts.googleapis.com DURANTE o build: uma resposta ruim do Google derrubou
 // o deploy do #516 ("An error occurred in next/font"). Os nomes das variáveis CSS não mudaram.
+// Só as duas da primeira tela (Space Grotesk e Sora) são pré-carregadas; as outras baixam quando algum texto as usa
+// (`preload: false`) — as seis juntas eram ~250 KB disputando a banda com a página.
 const spaceGrotesk = localFont({
     src: "./_fonts/space-grotesk-latin-var.woff2",
     variable: "--font-space",
@@ -39,6 +42,7 @@ const jetbrainsMono = localFont({
     variable: "--font-code",
     weight: "100 800",
     display: "swap",
+    preload: false,
 });
 
 const outfit = localFont({
@@ -46,6 +50,7 @@ const outfit = localFont({
     variable: "--font-outfit",
     weight: "100 900",
     display: "swap",
+    preload: false,
 });
 
 // Fonte "tech" fina — usada no co-working da Sala de Estudos (pill de agente, composer).
@@ -54,6 +59,7 @@ const interTight = localFont({
     variable: "--font-tech",
     weight: "100 900",
     display: "swap",
+    preload: false,
 });
 
 // Fonte de DISPLAY da landing (hero e títulos de seção): geométrica, moderna, "tecnológica".
@@ -70,6 +76,7 @@ const caveat = localFont({
     variable: "--font-mao",
     weight: "400 700",
     display: "swap",
+    preload: false,
 });
 
 /**
@@ -137,6 +144,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <RegistrarSW />
                 {/* #756: deploy novo com a aba aberta — recarrega se faltar pedaço do site, ou avisa "versão nova" */}
                 <AvisoVersaoNova />
+                <FontesOrnamentais />
 
                 <ThemeProvider
                     attribute="class"
