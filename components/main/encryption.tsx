@@ -55,7 +55,7 @@ const SponsorCard = ({ item }: { item: { name: string; src: string; url: string 
             whileHover={{ scale: 1.05, borderColor: "rgba(34, 211, 238, 0.4)", backgroundColor: "rgba(255, 255, 255, 0.05)" }}
             // o card fica ESCURO nos dois temas: as logos (a da Funcap é branca) foram feitas pra fundo escuro — no claro, com o
             // card cinza-translúcido, a Funcap sumia e as outras ficavam lavadas (incidente em produção, out/2026)
-            className="relative flex items-center justify-center min-w-[200px] h-[100px] rounded-[1.5rem] border border-black/10 dark:border-white/5 bg-[#0a0a0f]/90 dark:bg-[#0a0a0f]/40 backdrop-blur-md transition-all duration-500 group overflow-hidden cursor-pointer"
+            className="relative flex items-center justify-center min-w-[12.5rem] h-[6.25rem] rounded-[1.5rem] border border-black/10 dark:border-white/5 bg-[#0a0a0f]/90 dark:bg-[#0a0a0f]/40 backdrop-blur-md transition-all duration-500 group overflow-hidden cursor-pointer"
         >
             <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.12)_0%,transparent_70%)]" />
             <div className="relative w-full h-full p-6 flex items-center justify-center">
@@ -90,7 +90,7 @@ function ProvedoresTicker() {
                 {(movimentoReduzido ? [0] : [0, 1]).map((copia) => (
                     <ul key={copia} aria-hidden={copia === 1 || undefined} className="flex flex-none gap-4 pr-4 md:gap-6 md:pr-6">
                         {provedores.map(({ nome, arquivo }) => (
-                            <li key={arquivo} className="grid h-[78px] w-[132px] flex-none place-items-center rounded-[1.5rem] border border-white/10 bg-[#0a0a0f] transition-colors hover:border-cyan-400/45 md:h-[100px] md:w-[188px]">
+                            <li key={arquivo} className="grid h-[4.875rem] w-[8.25rem] flex-none place-items-center rounded-[1.5rem] border border-white/10 bg-[#0a0a0f] transition-colors hover:border-cyan-400/45 md:h-[6.25rem] md:w-[11.75rem]">
                                 <NextImage
                                     src={`/assets/models/${arquivo}.svg`}
                                     alt={copia === 0 ? nome : ""}

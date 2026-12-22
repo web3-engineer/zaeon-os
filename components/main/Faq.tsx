@@ -56,7 +56,7 @@ export default function Faq() {
         <TituloSecao className="mx-auto" forte={t("landing.interface.faq_titulo", { defaultValue: "" })} fraco={t("landing.interface.faq_subtitulo", { defaultValue: "" })} />
 
         {/* Painel vidro-azul glossy no claro; esfumado no escuro. */}
-        <div className="mx-auto mt-10 max-w-[760px] text-left rounded-2xl overflow-hidden backdrop-blur-sm
+        <div className="mx-auto mt-10 max-w-[47.5rem] xl:max-w-[60rem] text-left rounded-2xl overflow-hidden backdrop-blur-sm
           bg-gradient-to-b from-sky-100/70 to-blue-200/50 dark:from-transparent dark:to-transparent dark:bg-white/[0.04]
           border border-blue-300/60 dark:border-white/10
           shadow-[0_20px_50px_-24px_rgba(37,99,235,0.25),inset_0_1px_0_0_rgba(255,255,255,0.7)] dark:shadow-[0_20px_50px_-24px_rgba(0,0,0,0.6)]">

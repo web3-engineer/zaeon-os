@@ -254,7 +254,7 @@ html:not(.dark) .ci-line { background: #cbd5e1; }
 .ci-carrossel-seta-dir { right: max(8px, env(safe-area-inset-right)); }
 
 .ci-carrossel-autonomo {
-  --ci-carrossel-carta: clamp(130px, 32vw, 176px);
+  --ci-carrossel-carta: clamp(130px, 32vw, 11rem);
   position: relative;
   left: auto;
   top: auto;

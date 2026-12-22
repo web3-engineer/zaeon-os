@@ -14,7 +14,7 @@ export default function CyberespacoExplica() {
       <div id="cyberespaco-titulo">
         <TituloSecao className="mx-auto text-center font-display" forte={t("landing.interface.cyber_titulo", { defaultValue: "" })} />
       </div>
-      <p className="mx-auto mt-6 max-w-[620px] text-center font-display text-base md:text-lg font-light leading-relaxed text-slate-900 dark:text-white">
+      <p className="mx-auto mt-6 max-w-[38.75rem] text-center font-display text-base md:text-lg font-light leading-relaxed text-slate-900 dark:text-white">
         <TextoRevelado texto={t("landing.interface.cyber_intro", { defaultValue: "" })} delay={0.2} />
       </p>
 
@@ -27,8 +27,8 @@ export default function CyberespacoExplica() {
             key={c}
             className="snap-start rounded-xl text-center border border-slate-200 bg-white/60 px-5 py-4 backdrop-blur dark:border-white/[0.08] dark:bg-[#0c111b]/80"
           >
-            <h3 className="font-display text-[15px] font-semibold text-slate-900 dark:text-white">{t(`landing.interface.cyber_${c}`, { defaultValue: "" })}</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700 dark:text-slate-400">{t(`landing.interface.cyber_${c}_texto`, { defaultValue: "" })}</p>
+            <h3 className="font-display text-[0.9375rem] font-semibold text-slate-900 dark:text-white">{t(`landing.interface.cyber_${c}`, { defaultValue: "" })}</h3>
+            <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-slate-700 dark:text-slate-400">{t(`landing.interface.cyber_${c}_texto`, { defaultValue: "" })}</p>
           </li>
         ))}
       </ul>

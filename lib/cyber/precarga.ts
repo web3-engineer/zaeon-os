@@ -231,6 +231,7 @@ export function precarregarCyber(opts: {
 
   void (async () => {
     // 1) o código primeiro (é o que mais demora a "aparecer" na entrada)
+    await semTrava();   // (a abertura da landing: o motor pesa mais que a página inteira, não disputa a banda com ela)
     try { await importar(); } catch { /* o engine importa de novo ao entrar */ }
     feito.set("__codigo", peso.get("__codigo")!);
     atualizar();

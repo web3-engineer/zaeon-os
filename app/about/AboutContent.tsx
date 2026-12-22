@@ -38,7 +38,7 @@ export default function AboutContent() {
         <div id="planos" className="relative max-w-6xl mx-auto scroll-mt-24">
             <div className="text-center mb-12">
                 <h2 className="text-4xl md:text-6xl font-black text-white tracking-tighter drop-shadow-2xl">{t("about.plans.title", "Planos")}</h2>
-                <p className="text-cyan-300/70 text-sm font-bold uppercase tracking-[0.25em] mt-3">{t("about.plans.subtitle")}</p>
+                <p className="text-cyan-300/70 text-sm font-bold uppercase tracking-[0.25em] mt-3">{t("about.plans.subtitle", "Comece grátis · cresça quando a build pedir")}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 {PLAN_INFO.map((p) => {

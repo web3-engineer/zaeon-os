@@ -159,7 +159,7 @@ export const Navbar = () => {
   const numeroNoLab = numeroNoLinkLab(notificacoes, pathname);
   const getLinkClassName = (item: ItemMenu) => {
     const active = ativo === item;
-    return `transition-all uppercase tracking-[0.2em] text-[10px] font-black ${active ? "text-cyan-500 scale-110" : "text-foreground/50 hover:text-cyan-400"}`;
+    return `transition-all uppercase tracking-[0.2em] text-[0.625rem] font-black ${active ? "text-cyan-500 scale-110" : "text-foreground/50 hover:text-cyan-400"}`;
   };
 
 

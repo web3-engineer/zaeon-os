@@ -51,10 +51,10 @@ export default function SolanaPrivacidade() {
       <div className="mx-auto mt-6 flex w-fit items-center gap-3 rounded-full border border-white/15 bg-black/80 px-4 py-2 shadow-[0_0_30px_rgba(220,31,255,0.15)]">
         <SolanaMark size={15} wordmark />
         <span className="h-4 w-px bg-white/15" />
-        <span className="text-[9px] font-black uppercase tracking-[0.25em] text-white/80">{t("landing.solana.credenciais", { defaultValue: "" })}</span>
+        <span className="text-[0.5625rem] font-black uppercase tracking-[0.25em] text-white/80">{t("landing.solana.credenciais", { defaultValue: "" })}</span>
       </div>
-      <article className="mx-auto mt-6 max-w-3xl rounded-2xl border border-cyan-700/20 bg-sky-50/75 p-6 dark:border-cyan-300/20 dark:bg-[#0b1733]/80 md:p-8">
-        <p className="mx-auto max-w-2xl text-center text-base leading-relaxed text-slate-800 dark:text-slate-100 md:text-lg">
+      <article className="mx-auto mt-6 max-w-3xl xl:max-w-5xl rounded-2xl border border-cyan-700/20 bg-sky-50/75 p-6 dark:border-cyan-300/20 dark:bg-[#0b1733]/80 md:p-8">
+        <p className="mx-auto max-w-2xl xl:max-w-3xl text-center text-base leading-relaxed text-slate-800 dark:text-slate-100 md:text-lg">
           {t("landing.solana.talento", { defaultValue: "" })}
         </p>
         <div className="sol-ranking" role="img" aria-label={t("landing.solana.ranking", { defaultValue: "" })}>
