@@ -2,20 +2,12 @@
  * lib/ai/descreverImagem.ts — o MOTOR de "be my eyes": dá ao agente a capacidade de OLHAR uma
  * imagem e descrevê-la / responder sobre ela. Server-only.
  *
- * ──────────────────────── por que FORA do gateway de texto ────────────────────────
- * As chamadas do harness vão pelo envelope (`lib/llm/envelope`), que monta `parts:[{text}]` e SÓ
- * texto — é o que dá Vertex + pool + reserva HF. Imagem não cabe ali. Então a visão fala DIRETO com
- * o Vertex multimodal, exatamente como o caminho legado do chat já faz (route.ts), reusando as mesmas
- * credenciais (`vertex-credentials`) e o mesmo Flash. É uma chamada à parte, de propósito — não uma
- * tentativa de enfiar imagem num canal que é de texto.
- *
- * `gen` é INJETÁVEL: o teste prova o motor (validação de mime/tamanho, extração do texto, erros) sem
- * rede e sem credencial — o mesmo padrão do `responderSemFontes` e do runner agentic.
- *
- * SEM SSRF aqui: os bytes vêm de um ANEXO do próprio usuário (base64), não de uma URL — não há
- * endereço para resolver nem rede interna a alcançar. A trava de rede é problema do leitor, não desta.
+ * #499 Parte 4 (#883 Parte 4): suporta visão via Hugging Face Router (`HF_TOKEN`, modelo
+ * configurável em `VISAO_HF_MODELOS` / `VISAO_HF_MODELO`, padrão `Qwen/Qwen2.5-VL-72B-Instruct`),
+ * tentando o HF primeiro e caindo pro Vertex multimodal só se houver credencial e o HF não servir.
  */
 import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { HF_ROUTER_URL } from "@/lib/llm/reservaHf";
 
 export type ImagemParaVisao = { dataB64: string; mime: string };
 export type VisaoOut = { ok: true; texto: string } | { ok: false; erro: string };
@@ -38,14 +30,41 @@ const SYSTEM_DESCREVER =
 /** A pergunta padrão quando o usuário só anexa a imagem sem dizer o que quer. */
 export const PERGUNTA_PADRAO = "Descreva esta imagem.";
 
+export const VISAO_HF_PADRAO = ["Qwen/Qwen2.5-VL-72B-Instruct"] as const;
+const DESLIGADO = /^(0|off|false|nao|não|no)$/i;
+type Env = Record<string, string | undefined>;
+
+/** Visão pelo Hugging Face está habilitada? */
+export function visaoHfLigada(env: Env = process.env): boolean {
+  if (!env.HF_TOKEN?.trim()) return false;
+  const f = env.VISAO_HF?.trim();
+  return !(f && DESLIGADO.test(f));
+}
+
+/** Lista ordenada de modelos VLM do HF (VISAO_HF_MODELOS > VISAO_HF_MODELO > padrão). */
+export function modelosVisaoHf(env: Env = process.env): string[] {
+  const bruto = env.VISAO_HF_MODELOS ?? env.VISAO_HF_MODELO ?? "";
+  const lista = bruto.split(",").map((s) => s.trim()).filter(Boolean);
+  return lista.length ? lista : [...VISAO_HF_PADRAO];
+}
+
+export function visaoVertexDisponivel(env: Env = process.env): boolean {
+  return !!(env.GOOGLE_CREDENTIALS?.trim() || (env.GOOGLE_PROJECT_ID?.trim() && env.GOOGLE_CLIENT_EMAIL?.trim() && env.GOOGLE_PRIVATE_KEY?.trim()));
+}
+
+/** Há visão disponível (Hugging Face `HF_TOKEN` OU credencial Vertex)? */
+export function visaoDisponivel(env: Env = process.env): boolean {
+  return visaoHfLigada(env) || visaoVertexDisponivel(env);
+}
+
 /**
  * Descreve uma imagem / responde uma pergunta sobre ela. NUNCA lança: erro vira `{ ok:false }`.
- * A `gen` default fala direto com o Vertex (Flash multimodal); o teste injeta a sua.
+ * A `gen` default tenta HF Vision (`HF_TOKEN`) primeiro e cai pro Vertex se disponível.
  */
 export async function descreverImagem(
   img: ImagemParaVisao,
   pergunta?: string,
-  gen: GenMultimodal = genVertexMultimodal,
+  gen: GenMultimodal = genPadraoMultimodal,
 ): Promise<VisaoOut> {
   const mime = String(img?.mime ?? "").trim().toLowerCase();
   const data = String(img?.dataB64 ?? "").trim();
@@ -63,9 +82,82 @@ export async function descreverImagem(
   }
 }
 
-/** Há credencial Vertex para a visão funcionar? (registro condicional + recibo honesto) */
-export function visaoDisponivel(env: Record<string, string | undefined> = process.env): boolean {
-  return !!(env.GOOGLE_CREDENTIALS?.trim() || (env.GOOGLE_PROJECT_ID?.trim() && env.GOOGLE_CLIENT_EMAIL?.trim() && env.GOOGLE_PRIVATE_KEY?.trim()));
+type PartInline = { inlineData?: { data?: string; mimeType?: string }; text?: string };
+
+/** Chamada VLM pelo router OpenAI-compatível do Hugging Face (`image_url` base64 + `text`). */
+export async function genHfMultimodal(
+  system: string,
+  parts: unknown[],
+  deps: { env?: Env; fetch?: typeof fetch; timeoutMs?: number } = {},
+): Promise<string> {
+  const env = deps.env ?? process.env;
+  const token = env.HF_TOKEN?.trim();
+  if (!token) throw new Error("visao_hf_sem_token");
+  const fetcher = deps.fetch ?? fetch;
+  const timeoutMs = deps.timeoutMs ?? 35_000;
+
+  const content = (parts as PartInline[])
+    .map((p) => {
+      if (p?.inlineData?.data && p.inlineData.mimeType) {
+        return {
+          type: "image_url",
+          image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` },
+        };
+      }
+      if (typeof p?.text === "string" && p.text.trim()) {
+        return { type: "text", text: p.text };
+      }
+      return null;
+    })
+    .filter(Boolean);
+
+  let ultimoErro: unknown = new Error("visao_hf_sem_modelos");
+  for (const model of modelosVisaoHf(env)) {
+    try {
+      const r = await fetcher(`${HF_ROUTER_URL}/v1/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          max_tokens: 1200,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content },
+          ],
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!r.ok) {
+        const corpo = await r.text().catch(() => "");
+        throw new Error(`visao_hf_http_${r.status}${corpo ? `: ${corpo.slice(0, 160)}` : ""}`);
+      }
+      const json = (await r.json()) as { choices?: Array<{ message?: { content?: unknown } }> };
+      const msg = json?.choices?.[0]?.message?.content;
+      const texto = typeof msg === "string"
+        ? msg.trim()
+        : Array.isArray(msg)
+          ? msg.map((c: { text?: string }) => (typeof c?.text === "string" ? c.text : "")).join("").trim()
+          : "";
+      if (texto) return texto;
+      ultimoErro = new Error("visao_hf_resposta_vazia");
+    } catch (e) {
+      ultimoErro = e;
+    }
+  }
+  throw ultimoErro;
+}
+
+async function genPadraoMultimodal(system: string, parts: unknown[]): Promise<string> {
+  const apenasVertex = /^(vertex|google)$/i.test(process.env.VISAO_PROVEDOR?.trim() ?? "");
+  if (!apenasVertex && visaoHfLigada()) {
+    try {
+      return await genHfMultimodal(system, parts);
+    } catch (e) {
+      if (!visaoVertexDisponivel()) throw e;
+    }
+  }
+  return genVertexMultimodal(system, parts);
 }
 
 /** A `gen` real: Vertex multimodal, montado como a rota legada do chat (mesmas credenciais, mesmo Flash). */

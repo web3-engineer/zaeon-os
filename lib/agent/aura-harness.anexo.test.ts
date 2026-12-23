@@ -6,7 +6,7 @@ vi.mock("@/lib/agent/router", () => ({
 }));
 
 import { buildHarnessDeps, passosDeAnexo } from "@/lib/agent/aura-harness";
-import { MAX_ANEXOS_NO_PLANO, anexoDe } from "@/lib/agent/anexos";
+import { MAX_ANEXOS_NO_PLANO, anexoDe, paginasDeParagrafos } from "@/lib/agent/anexos";
 import { INTENTS } from "@/lib/agent/contracts";
 import { runTrajectoryTraced, type TrajectoryState } from "@/lib/agent/trajectory";
 import { runToolByName, type ToolContext } from "@/lib/agent/runtime";
@@ -40,7 +40,7 @@ const promptDoDraft = (gen: ReturnType<typeof smartGen>, i: 0 | 1) =>
  */
 const soAnexoDeVerdade = () =>
   vi.fn(async (name: string, args: any, c: any, o: any) => {
-    if (name === "ler_anexo" || name === "listar_anexos") return runToolByName(name, args, c, o);
+    if (name === "ler_anexo" || name === "listar_anexos" || name === "buscar_no_anexo") return runToolByName(name, args, c, o);
     return { ok: true, findings: [], provenance: {} } as any;
   });
 
@@ -175,5 +175,92 @@ describe("#499 Parte 2 · pergunta curta com anexo sai do modo quick e sempre l�
     expect(runToolImpl).toHaveBeenCalledWith("ler_anexo", { anexo: "a1" }, expect.anything(), expect.anything());
     expect(promptDoDraft(genJson, 1)).toContain("R$ 42.500,00");
     expect(state.degraded).toBeFalsy();
+  });
+});
+
+describe("#499 Parte 3 · documento longo (150 páginas) planeja buscar_no_anexo e entrega p. 120 ao rascunho", () => {
+  it("passosDeAnexo inclui buscar_no_anexo quando o PDF passa de 8 páginas ou do teto de leitura", () => {
+    const paragrafos = Array.from({ length: 150 }, (_, i) => ({
+      page: i + 1,
+      text: i + 1 === 120
+        ? "Na página 120 foi definida a constante Ômega-120 igual a 9,81."
+        : `Página ${i + 1}: conteúdo introdutório e desenvolvimento regular.`,
+    }));
+    const longo = anexoDe({
+      id: "a1",
+      nome: "tratado-150p.pdf",
+      tipo: "application/pdf",
+      texto: paragrafos.map((p) => p.text).join("\n\n"),
+      paginas: 150,
+      paginasTexto: paginasDeParagrafos(paragrafos),
+    });
+    const steps = passosDeAnexo({ ...semAnexo, anexos: [longo] }, "o que é a constante Ômega-120?");
+    expect(steps).toEqual([
+      { tool: "ler_anexo", args: { anexo: "a1" } },
+      { tool: "buscar_no_anexo", args: { pergunta: "o que é a constante Ômega-120?" } },
+    ]);
+  });
+
+  it("ponta a ponta: PDF de 150 páginas responde sobre fato plantado na p. 120", async () => {
+    classifyMock.mockResolvedValueOnce({ intent: "duvida_rapida", mode: "quick", academicMode: "flexible" });
+    const paragrafos = Array.from({ length: 150 }, (_, i) => ({
+      page: i + 1,
+      text: i + 1 === 120
+        ? "A constante Ômega-120 vale exatamente 77,4 unidades no ensaio térmico."
+        : `Bloco regular da página ${i + 1} (${"k ".repeat(700)}).`,
+    }));
+    const longo = anexoDe({
+      id: "a1",
+      nome: "tratado-150p.pdf",
+      tipo: "application/pdf",
+      texto: paragrafos.map((p) => p.text).join("\n\n"),
+      paginas: 150,
+      paginasTexto: paginasDeParagrafos(paragrafos),
+    });
+    const ctx = { ...semAnexo, anexos: [longo] } as ToolContext;
+    const genJson = smartGen();
+    const runToolImpl = soAnexoDeVerdade();
+    const { state } = await runTrajectoryTraced(
+      "qual o valor da constante Ômega-120?",
+      ctx,
+      buildHarnessDeps(ctx, { genJson, runToolImpl, retryDelayMs: 0 }),
+    );
+    expect(state.mode).toBe("elaborated");
+    expect(runToolImpl).toHaveBeenCalledWith("buscar_no_anexo", { pergunta: "qual o valor da constante Ômega-120?" }, expect.anything(), expect.anything());
+    const prompt = promptDoDraft(genJson, 1);
+    expect(prompt).toContain("(p. 120)");
+    expect(prompt).toContain("77,4 unidades");
+  });
+});
+
+describe("#499 Parte 4 · passosDeAnexo aciona ver_pagina_anexo para escaneado e pergunta sobre gráfico/figura", () => {
+  it("PDF escaneado planeja ver_pagina_anexo; pergunta sobre gráfico com visão ativa acrescenta ver_pagina_anexo", () => {
+    const escaneado = anexoDe({
+      id: "a1",
+      nome: "scan.pdf",
+      tipo: "application/pdf",
+      texto: "[PDF escaneado]",
+      paginas: 2,
+      paginasSemTexto: [1, 2],
+      escaneado: true,
+      hash: "e".repeat(64),
+    });
+    expect(passosDeAnexo({ ...semAnexo, anexos: [escaneado] }, "leia essa folha", { visao: true })).toEqual([
+      { tool: "ver_pagina_anexo", args: { anexo: "a1", pergunta: "leia essa folha" } },
+    ]);
+
+    const comGrafico = anexoDe({
+      id: "a1",
+      nome: "relatorio.pdf",
+      tipo: "application/pdf",
+      texto: "Relatório com análise completa e gráfico na página 3.",
+      paginas: 4,
+      paginasTexto: [{ pagina: 1, texto: "Introdução." }, { pagina: 3, texto: "Gráfico de barras." }],
+      hash: "f".repeat(64),
+    });
+    expect(passosDeAnexo({ ...semAnexo, anexos: [comGrafico] }, "o que mostra o gráfico na p. 3?", { visao: true })).toEqual([
+      { tool: "ler_anexo", args: { anexo: "a1" } },
+      { tool: "ver_pagina_anexo", args: { anexo: "a1", pagina: 3, pergunta: "o que mostra o gráfico na p. 3?" } },
+    ]);
   });
 });

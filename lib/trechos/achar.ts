@@ -20,7 +20,7 @@
  */
 import type { TrechoEmPapel } from "@/lib/agent/contracts";
 import type { TrechoAchado } from "@/lib/rag/busca";
-import { paginaNoOffset } from "@/lib/agent/anexos";
+import { acharBboxDoTrecho, paginaNoOffset, type BlocoBbox } from "@/lib/agent/anexos";
 import { contemTermo, contexto, faixaDePaginas, fraseComMaisTermos, frasesPontuadas, localizarLiteral, normalizar, termosDaPergunta } from "@/lib/trechos/literal";
 
 export type TrechoDoc = TrechoAchado & {
@@ -28,7 +28,13 @@ export type TrechoDoc = TrechoAchado & {
   /** a página de uma posição DENTRO do texto do trecho (anexo com marcas de página): a folha diz a página da citação */
   paginaEm?: (posicao: number) => number;
 };
-export type AnexoParaTrechos = { id: string; nome: string; texto: string; marcasDePagina?: Array<[number, number]> };
+export type AnexoParaTrechos = {
+  id: string;
+  nome: string;
+  texto: string;
+  marcasDePagina?: Array<[number, number]>;
+  blocos?: readonly BlocoBbox[];
+};
 
 /** O anexo em pedaços de ~1800 caracteres, partidos em parágrafo, cada um com a página (0 = desconhecida). */
 export function pedacosDoAnexo(a: AnexoParaTrechos, alvo = 1800): TrechoDoc[] {
@@ -178,8 +184,10 @@ export async function acharTrechos(pergunta: string, d: Deps, o: Opcoes = {}): P
       porId.set(t.trechoId, ja ? { ...ja, rank: ja.rank + r } : { ...t, rank: r });
     }));
 
+    const blocosPorDoc = new Map<string, readonly BlocoBbox[]>();
     // 2b · os anexos do turno: lidos inteiros, pelos termos (e, sem nenhum termo batendo, pelas palavras das consultas)
     for (const a of d.anexos ?? []) {
+      if (a.blocos?.length) blocosPorDoc.set(`anexo:${a.id}`, a.blocos);
       const pedacos = pedacosDoAnexo(a);
       rel.varridos += pedacos.length;
       const palavras = termosDaPergunta(consultas.join(" "), 12);
@@ -244,10 +252,12 @@ export async function acharTrechos(pergunta: string, d: Deps, o: Opcoes = {}): P
       const ctx = contexto(t.texto, lugar.ini, lugar.fim);
       const pIni = t.paginaEm ? t.paginaEm(lugar.ini) : t.paginaIni;
       const pFim = t.paginaEm ? Math.max(pIni, t.paginaEm(lugar.fim - 1)) : t.paginaFim;
+      const bbox = acharBboxDoTrecho(literal, pIni, blocosPorDoc.get(t.documentoId));
       brutos.push({
         documentoId: t.documentoId, titulo: t.titulo, paginas: t.publico || pIni < 1 ? "" : faixaDePaginas(pIni, pFim),
         citacao: literal, ...(ctx.antes ? { antes: ctx.antes } : {}), ...(ctx.depois ? { depois: ctx.depois } : {}),
         ...(motivo ? { motivo: motivo.slice(0, 240) } : {}), relevancia, ...(t.publico ? { publico: true } : {}),
+        ...(bbox ? { bbox } : {}),
         ordem: t.ordem ?? Number.MAX_SAFE_INTEGER, pos: lugar.ini, chaveTrecho: t.trechoId,
       });
       return true;

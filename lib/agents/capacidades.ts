@@ -53,6 +53,8 @@ export const TOOLS_BASE: readonly string[] = [
   "baixar_para_base",
   "listar_anexos",
   "ler_anexo",
+  "buscar_no_anexo",
+  "ver_pagina_anexo",
   "descrever_imagem",
   "studio_generate",
   "research_generate",

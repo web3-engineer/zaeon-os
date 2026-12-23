@@ -223,4 +223,14 @@ describe("#873 PR 3 · o anexo é da conversa, não da sala inteira", () => {
     h.rerender({ c: "c1" });
     expect(h.result.current.lote.map((a) => a.nome)).toEqual(["aula1", "aula2"]);
   });
+
+  it("#499 Parte 6 · lote de 2 PDFs preserva bytes em `anexosLoteRef` e remove ao tirar chip", async () => {
+    const h = montar();
+    await anexar(h, [pdf("doc1.pdf"), pdf("doc2.pdf")]);
+    await waitFor(() => expect(h.result.current.anexosLoteRef.current).toHaveLength(2));
+    expect(h.result.current.anexosLoteRef.current.map((x) => x.nome)).toEqual(["doc1", "doc2"]);
+    const primeiroId = h.result.current.lote[0]!.id;
+    act(() => h.result.current.tirarDoLote(primeiroId));
+    expect(h.result.current.anexosLoteRef.current.map((x) => x.nome)).toEqual(["doc2"]);
+  });
 });

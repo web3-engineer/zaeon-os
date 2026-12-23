@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { MAX_CHARS_TRECHO, anexoDe } from "@/lib/agent/anexos";
-import { anexosDoCtx, lerAnexoDef, listarAnexosDef } from "@/lib/agent/toolsAnexo";
+import { MAX_CHARS_TRECHO, anexoDe, paginasDeParagrafos } from "@/lib/agent/anexos";
+import { anexosDoCtx, buscarAnexoDef, executarBuscaNoAnexo, executarVerPaginaAnexo, lerAnexoDef, listarAnexosDef, verPaginaAnexoDef } from "@/lib/agent/toolsAnexo";
 import { getTool, permit, runToolByName, toolsDoTurno, type ToolContext } from "@/lib/agent/runtime";
 
 const a1 = anexoDe({ id: "a1", nome: "artigo.pdf", tipo: "application/pdf", texto: "Corpo do artigo sobre entropia.", paginas: 3 });
@@ -108,5 +108,88 @@ describe("ler_anexo", () => {
   it("é tool de LEITURA (nunca cai em aprovação no modo guiado)", () => {
     expect(lerAnexoDef.risk).toBe("read");
     expect(listarAnexosDef.risk).toBe("read");
+    expect(buscarAnexoDef.risk).toBe("read");
+  });
+});
+
+describe("#499 Parte 3 · buscar_no_anexo e leitura por página/modelo", () => {
+  const manual150 = () => {
+    const paragrafos = Array.from({ length: 150 }, (_, i) => ({
+      page: i + 1,
+      text: i + 1 === 120
+        ? "Cláusula 120: a multa contratual máxima é de 2% sobre o saldo."
+        : `Seção ${i + 1}: considerações gerais sobre governança e auditoria (${"t ".repeat(600)}).`,
+    }));
+    return anexoDe({
+      id: "a1",
+      nome: "contrato-150p.pdf",
+      tipo: "application/pdf",
+      texto: paragrafos.map((p) => p.text).join("\n\n"),
+      paginas: 150,
+      paginasTexto: paginasDeParagrafos(paragrafos),
+    });
+  };
+
+  it("está no registry, acompanha a disponibilidade por turno e encontra fato na p. 120", async () => {
+    expect(getTool("buscar_no_anexo")?.name).toBe("buscar_no_anexo");
+    expect(permit(buscarAnexoDef, semAnexo)).toBe("DENY");
+    expect(permit(buscarAnexoDef, comAnexo)).toBe("ALLOW");
+
+    const ctx150 = { ...semAnexo, anexos: [manual150()] } as ToolContext;
+    const r = await runToolByName("buscar_no_anexo", { pergunta: "qual é a multa contratual?" }, ctx150);
+    expect(r.ok).toBe(true);
+    expect(r.findings![0].claim).toContain("(p. 120)");
+    expect(r.findings![0].claim).toContain("2% sobre o saldo");
+    expect(r.findings![0].source).toEqual({ title: "contrato-150p.pdf", page: 120 });
+  });
+
+  it("executarBuscaNoAnexo aceita vetorizador injetado e faz fallback silencioso se o vetorizador falhar", async () => {
+    const ctx150 = { ...semAnexo, anexos: [manual150()] } as ToolContext;
+    const falhando = await executarBuscaNoAnexo(
+      { pergunta: "multa contratual" },
+      ctx150,
+      { embed: async () => { throw new Error("embed_offline"); } },
+    );
+    expect(falhando.ok).toBe(true);
+    expect(falhando.findings![0].source?.page).toBe(120);
+  });
+
+  it("ler_anexo aceita `pagina` e amplia o teto quando o modelo tem janela grande", async () => {
+    const ctxGemini = { ...semAnexo, anexos: [manual150()], modelo: "gemini-2.5-flash" } as ToolContext;
+    const r = await lerAnexoDef.run({ anexo: "a1", pagina: 120 }, ctxGemini);
+    expect(r.ok).toBe(true);
+    expect(r.findings![0].claim).toContain("2% sobre o saldo");
+    expect(r.findings![0].source).toEqual({ title: "contrato-150p.pdf", page: 120 });
+  });
+});
+
+describe("#499 Parte 4 · ver_pagina_anexo (render + VLM)", () => {
+  it("renderiza página escaneada/gráfico e devolve leitura visual com p. N", async () => {
+    expect(getTool("ver_pagina_anexo")?.name).toBe("ver_pagina_anexo");
+    expect(verPaginaAnexoDef.risk).toBe("read");
+
+    const scan = anexoDe({
+      id: "a1",
+      nome: "mapa-escaneado.pdf",
+      tipo: "application/pdf",
+      texto: "[PDF escaneado — leitura visual]",
+      paginas: 2,
+      paginasSemTexto: [1, 2],
+      escaneado: true,
+      hash: "d".repeat(64),
+    });
+    const r = await executarVerPaginaAnexo(
+      { anexo: "a1", pagina: 2, pergunta: "o que diz a tabela da figura?" },
+      { ...semAnexo, anexos: [scan] },
+      {
+        obterPdfBytes: async () => new Uint8Array([37, 80, 68, 70]),
+        renderizar: async (_b, pg) => ({ ok: true, mime: "image/png", dataB64: "AAAA", pagina: pg }),
+        descrever: async (_img, q) => ({ ok: true, texto: `Tabela lida na pergunta (${q}): receita R$ 90 mil.` }),
+      },
+    );
+    expect(r.ok).toBe(true);
+    expect(r.findings![0].claim).toContain("(leitura visual · p. 2)");
+    expect(r.findings![0].claim).toContain("R$ 90 mil");
+    expect(r.findings![0].source).toEqual({ title: "mapa-escaneado.pdf", page: 2 });
   });
 });

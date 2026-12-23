@@ -82,6 +82,7 @@ import { useCerebro } from "@/components/cerebro/useCerebro";
 import { AcoesPergunta, AcoesResposta, EdicaoPergunta } from "@/components/chat/MensagemAcoes";
 import { fonteChat } from "@/lib/ui/chatFontScale";
 import { AvisoSoltar, ChipAnexo, ChipsLote, EVT_ANEXAR, pdfDaBiblioteca, useAnexoChat } from "@/components/chat/useAnexoChat";
+import { acharArquivoDaFonte, EVT_ABRIR_FONTE_PDF, type FontePdfAlvo } from "@/lib/chat/irParaFontePdf";
 import { contextoDoLote } from "@/lib/chat/loteAnexos";
 import { BarraBase } from "@/components/chat/MinhaBase";
 import DocumentDesktop from "@/app/research-lab/DocumentDesktop";
@@ -487,7 +488,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const colunaRef = useRef<HTMLDivElement>(null);
   const sendRefA = useRef<(t: string) => void>(() => {});
   const focarComposer = () => requestAnimationFrame(() => colunaRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
-  const { anexo, anexoRef, tirar: tirarAnexo, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase, lote, loteRef, tirarDoLote } = useAnexoChat("estudos", {
+  const { anexo, anexoRef, filesRef: bibliotecaFilesRef, tirar: tirarAnexo, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase, lote, loteRef, anexosLoteRef, tirarDoLote } = useAnexoChat("estudos", {
     focar: focarComposer,
     perguntar: (t) => sendRefA.current(t),
     aceitaBiblioteca: true,
@@ -495,6 +496,33 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     // Minha base (RAG F3): a Aura confirma o lote guardado na conversa
     aoGuardar: (texto) => setMessages((prev) => [...prev, { id: uid(), role: "assistant", kind: "text", text: texto, at: Date.now() }]),
   });
+
+  // #499 Parte 5: clique em citação (FolhaDePapel / Fontes) abre o PDF em aba no chat único na página certa.
+  useEffect(() => {
+    const onAbrirFonte = (e: Event) => {
+      const alvo = (e as CustomEvent<FontePdfAlvo>).detail;
+      if (!alvo?.page) return;
+      const file = acharArquivoDaFonte(bibliotecaFilesRef.current, alvo, anexoRef.current);
+      if (!file?.pdfUrl) return;
+      abrirDocumento({
+        sala: "estudos",
+        studioKind: "pdf",
+        artifactId: `pdf-${file.id}`,
+        titulo: file.title,
+        focar: true,
+        scopeId: abaAtivaRef.current ?? undefined,
+        data: { file },
+      });
+      const dispararGoto = () =>
+        window.dispatchEvent(new CustomEvent("zaeon:gotoSource", {
+          detail: { pdfUrl: file.pdfUrl, page: alvo.page, citacao: alvo.citacao, bbox: alvo.bbox },
+        }));
+      requestAnimationFrame(dispararGoto);
+      setTimeout(dispararGoto, 350);
+    };
+    window.addEventListener(EVT_ABRIR_FONTE_PDF, onAbrirFonte as EventListener);
+    return () => window.removeEventListener(EVT_ABRIR_FONTE_PDF, onAbrirFonte as EventListener);
+  }, [anexoRef, bibliotecaFilesRef]);
   // A BIBLIOTECA (o mesmo painel da Sala de Pesquisa): citações / pasta / ▶ conversar sobre um PDF
   const { citations: citacoesSalvas } = useSavedCitations();
   const [libPopover, setLibPopover] = useState<"citations" | "quiz" | null>(null);
@@ -1339,7 +1367,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         },
         mentor: activeMentor ?? undefined,   // slug do mentor ativo → Aura com a voz da área
         modelo: modeloRef.current,           // o servidor só aceita ids do catálogo (lib/chat/modelos)
-        ...(lendo ? { fileData: lendo.dataUrl } : {}),
+        ...(lendo ? { anexo: lendo } : anexosLoteRef.current.length ? { anexo: anexosLoteRef.current } : {}),
       }, {
         onModelo: (nome) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, modelo: nome } : m))); },
         // CHAT_BG: o turno roda no worker; o id fica na mensagem pra reengatar se o aluno sair.

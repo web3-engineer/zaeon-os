@@ -27,7 +27,13 @@ import type { RotaDoTurno } from "@/lib/agent/router";
 import { temUrl, urlsDoTexto } from "@/lib/agent/urls";
 import { ehUrlDeArquivo } from "@/lib/agent/toolsWeb";
 import { ehUrlDeVideo } from "@/lib/agent/video";
-import { MAX_ANEXOS_NO_PLANO } from "@/lib/agent/anexos";
+import {
+  MAX_ANEXOS_NO_PLANO,
+  paginasMencionadasNaPergunta,
+  perguntaPedeVisaoPagina,
+  tetoDeLeituraDoModelo,
+} from "@/lib/agent/anexos";
+import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { anexosDoCtx } from "@/lib/agent/toolsAnexo";
 import { anexosEmJogo, blocoDaSintese, docsDaBaseEmJogo, lerSintese, promptDaSintese, sinteseUtil, type DocEmJogo } from "@/lib/agent/sintese";
 import { sinteseLigada } from "@/lib/agent/sintese-flag";
@@ -309,10 +315,49 @@ const isGatherTool = (t: string) => t === "memory_search" || t === "literature_s
  * com a F2 DESLIGADA (sem ela ninguém mais pediria `ler_anexo`). Com a F2 ligada, o modelo pode
  * pedir a continuação (`de`) ou um segundo arquivo.
  */
-export function passosDeAnexo(ctx: unknown): Step[] {
-  return anexosDoCtx(ctx)
+export function passosDeAnexo(ctx: unknown, pergunta?: string, opts: { visao?: boolean } = {}): Step[] {
+  const anexos = anexosDoCtx(ctx);
+  if (!anexos.length) return [];
+  const teto = tetoDeLeituraDoModelo((ctx as { modelo?: string } | undefined)?.modelo);
+  const q = String(pergunta ?? "").trim();
+  const podeVer = opts.visao ?? visaoDisponivel();
+  const pagsPedidas = q ? [...paginasMencionadasNaPergunta(q)] : [];
+  const pedeVisual = q ? perguntaPedeVisaoPagina(q) : false;
+
+  const steps: Step[] = [];
+  for (const a of anexos.slice(0, MAX_ANEXOS_NO_PLANO)) {
+    if (a.escaneado) {
+      steps.push({ tool: "ver_pagina_anexo", args: { anexo: a.id, ...(q ? { pergunta: q } : {}) } });
+      continue;
+    }
+    steps.push({ tool: "ler_anexo", args: { anexo: a.id } });
+    const temPagSemTextoPedida = pagsPedidas.some((p) => a.paginasSemTexto?.includes(p));
+    if (podeVer && a.hash && (pedeVisual || temPagSemTextoPedida)) {
+      steps.push({
+        tool: "ver_pagina_anexo",
+        args: {
+          anexo: a.id,
+          ...(pagsPedidas.length === 1 ? { pagina: pagsPedidas[0] } : {}),
+          ...(q ? { pergunta: q } : {}),
+        },
+      });
+    }
+  }
+
+  const multi = anexos.length >= 2;
+  const alvosBusca = anexos
     .slice(0, MAX_ANEXOS_NO_PLANO)
-    .map((a) => ({ tool: "ler_anexo", args: { anexo: a.id } }));
+    .filter((a) => !a.escaneado && (a.texto.length > teto || (a.paginasTexto?.length ?? 0) > 8 || (a.paginas ?? 0) > 8));
+
+  if (q.length > 0 && alvosBusca.length) {
+    if (multi) {
+      // #499 Parte 6: em comparação multi-documento, cada arquivo recebe sua própria busca por página
+      for (const a of alvosBusca) steps.push({ tool: "buscar_no_anexo", args: { pergunta: q, anexo: a.id } });
+    } else {
+      steps.push({ tool: "buscar_no_anexo", args: { pergunta: q } });
+    }
+  }
+  return steps;
 }
 
 export function passosDeUrl(objetivo: string): Step[] {
@@ -637,9 +682,9 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
    * os da base, agrupados por documento pelo turno (`ctx.docsDaBase`). É a lista que decide se a
    * fase `reason` vira síntese cruzada.
    */
-  const docsEmJogo = (): DocEmJogo[] => [
-    ...anexosEmJogo(anexosDoCtx(ctx)),
-    ...docsDaBaseEmJogo(((ctx as { docsDaBase?: { titulo: string; trechos: { texto: string }[] }[] }).docsDaBase) ?? []),
+  const docsEmJogo = (st?: Pick<TrajectoryState, "objective" | "evidence">): DocEmJogo[] => [
+    ...anexosEmJogo(anexosDoCtx(ctx), { pergunta: st?.objective, evidencia: st?.evidence }),
+    ...docsDaBaseEmJogo(((ctx as { docsDaBase?: { titulo: string; trechos: { texto: string; paginaIni?: number }[] }[] }).docsDaBase) ?? []),
   ];
   /** Sintetizar só com a flag E com 2+ documentos: com um documento, a `reason` não ajudava (eval de out/2026). */
   const vaiSintetizar = (): boolean => sinteseLigada() && valeSintetizar(docsEmJogo());
@@ -710,7 +755,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // O ARQUIVO DA PESSOA VEM PRIMEIRO, antes de página e de busca: quando há anexo, o turno é
       // quase sempre SOBRE ele. (A busca da intenção continua — "compara esse PDF com o estado da
       // arte" precisa das duas coisas, e cortar a busca aqui seria um palpite de qualidade.)
-      const dosAnexos = passosDeAnexo(ctx);
+      const dosAnexos = passosDeAnexo(ctx, st.objective);
       // P2 · pedido de estudo: a ferramenta vai PELO CÓDIGO, com o tema tirado da frase (o modelo não precisa escolher)
       if (st.intent === "pedir_estudo") {
         const tema = temaDoPedido(st.objective);
@@ -792,7 +837,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       // achado da fase é que a `reason` não melhorava a resposta de UM documento (eval de out/2026,
       // por isso ela está desligada abaixo) — com vários, é exatamente o que faltava.
       if (vaiSintetizar()) {
-        const docs = docsEmJogo();
+        const docs = docsEmJogo(st);
         const { sys, user } = promptDaSintese({ objetivo: st.objective, docs });
         try {
           const bruto = await genJson<unknown>(sys, user, {

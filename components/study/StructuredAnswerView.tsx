@@ -28,6 +28,7 @@ import { videoDocUiOn } from "@/lib/videodoc/documentos";
 import { reaBlueprintUiOn } from "@/lib/rea-blueprint/tipos";
 import { MOTIVO_CHAT } from "@/lib/videodoc/pedido";
 import { FolhasDePapel } from "@/components/trechos/FolhaDePapel";
+import { despacharFontePdf } from "@/lib/chat/irParaFontePdf";
 import { folhasSemLugar, intercalar } from "@/lib/trechos/folhas";
 import type { TrechoEmPapel } from "@/lib/agent/contracts";
 
@@ -65,7 +66,8 @@ function Prose({ text, lead }: { text: string; lead?: boolean }) {
 }
 
 function sourceLabel(s: Source): string {
-  return [s.title, s.authors, s.year].filter(Boolean).join(" · ") || s.url || "fonte";
+  const base = [s.title, s.authors, s.year].filter(Boolean).join(" · ") || s.url || "fonte";
+  return typeof s.page === "number" && s.page >= 1 ? `${base} · p. ${s.page}` : base;
 }
 
 /** G2 · o ícone do caminho que existe (o tipo vem de lib/agent/falhas). */
@@ -327,7 +329,18 @@ export default function StructuredAnswerView({
                     <div key={i}>
                       {e.source.url
                         ? <a href={e.source.url} target="_blank" rel="noreferrer" className="hover:opacity-80 transition-opacity">{inner}</a>
-                        : inner}
+                        : e.source.page && e.source.title
+                          ? (
+                            <button
+                              type="button"
+                              onClick={() => despacharFontePdf({ titulo: e.source.title, page: e.source.page! })}
+                              className="text-left hover:opacity-85 hover:underline transition-opacity"
+                              title={`Abrir "${e.source.title}" na página ${e.source.page}`}
+                            >
+                              {inner}
+                            </button>
+                          )
+                          : inner}
                     </div>
                   );
                 })}

@@ -487,11 +487,13 @@ services:
       resources:
         limits: { memory: 512m }
 
-  # ── pdf-loader (FastAPI + opendataloader-pdf, modo FAST). Leitura estruturada de PDF. ──
-  #    Sem OCR/Hybrid nesta VPS (RAM). Só rede interna (não publica porta).
+  # ── pdf-loader (FastAPI + opendataloader-pdf, modo FAST por padrão; PDF_LOADER_HYBRID=1 ativa OCR). ──
+  #    Sem OCR/Hybrid com 896m (RAM da VPS). Para ligar OCR, suba PDF_LOADER_HYBRID=1 e eleve `memory` para >= 2g.
   pdf-loader:
     build: { context: ./pdf-loader, dockerfile: Dockerfile }
     container_name: zaeon_pdf
+    environment:
+      PDF_LOADER_HYBRID: ${PDF_LOADER_HYBRID:-0}
     expose: ["8005"]
     restart: unless-stopped
     deploy:
