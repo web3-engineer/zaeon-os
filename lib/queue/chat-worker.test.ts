@@ -58,4 +58,12 @@ describe("processChatJob", () => {
     w.run.mockRejectedValue(new Error("boom"));
     await expect(processChatJob(data, { partialIntervalMs: 5 })).resolves.toBeUndefined();
   });
+  it("anexo por referência que sumiu do cache: o turno roda e a pessoa é avisada", async () => {
+    w.run.mockResolvedValue({});
+    const ref = { id: "a1", nome: "tese.pdf", tipo: "application/pdf", texto: "", hash: "e".repeat(64), noCache: true };
+    await processChatJob({ ...data, systemContext: "CTX", anexos: [ref] }, { partialIntervalMs: 5 });
+    const p = w.run.mock.calls[0][1];
+    expect(p.anexos).toEqual([]);
+    expect(p.systemContext).toMatch(/^CTX[\s\S]*não foi possível ler o arquivo "tese\.pdf"/);
+  });
 });

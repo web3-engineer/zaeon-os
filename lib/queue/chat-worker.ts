@@ -3,6 +3,8 @@
  * testável sem Redis: aqui não existe BullMQ, só (job.data) → turno rodado e persistido.
  */
 import { runChatTurn } from "@/lib/agent/runChatTurn";
+import { avisoNaoLidos } from "@/lib/agent/anexos";
+import { anexosDaFila } from "@/lib/agent/anexos-fila";
 import { savePartial } from "@/lib/agent/chat-turn-store";
 import { serializarProgresso } from "@/lib/agent/progresso";
 import type { ChatJobData } from "@/lib/queue/chat";
@@ -53,7 +55,12 @@ export async function processChatJob(data: ChatJobData, opts: { partialIntervalM
   // Mesmo primeiro sinal de vida do modo inline — quem reengata vê a mesma fase inicial.
   partial.push(serializarProgresso({ fase: "acordar", rotulo: "Acordando a Aura" }));
   try {
-    await runChatTurn(turnId, params, (chunk) => partial.push(chunk));
+    let p = params;
+    if (params.anexos?.some((a) => a.noCache)) {
+      const { anexos, naoLidos } = await anexosDaFila(params.anexos, params.userId ?? null);
+      p = { ...params, anexos, systemContext: [params.systemContext, avisoNaoLidos(naoLidos)].filter(Boolean).join("\n\n") };
+    }
+    await runChatTurn(turnId, p, (chunk) => partial.push(chunk));
   } catch (e: any) {
     console.error("[chat-worker] turno falhou:", turnId, e?.message ?? e);
   } finally {

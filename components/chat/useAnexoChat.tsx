@@ -30,16 +30,21 @@ import { arquivosDasEntradas, entradasDoDrop } from "@/lib/chat/arquivosSoltos";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { motivoDoErro, resumoDoEnvio, type ErroEnvio } from "@/lib/rag/minhaBase";
 import { ehArquivoTexto, semExtensao } from "@/lib/rag/textoArquivo";
-import { ehArquivoDocx, ehDocAntigo, EXTENSOES_DOCX } from "@/lib/rag/docx";
+import { ehArquivoDocx, ehDocAntigo, EXTENSOES_DOCX, MIMES_DOCX } from "@/lib/rag/docx";
+import { calcularHashDataUrl } from "@/lib/chat/anexoCliente";
 import type { ItemLote } from "@/lib/chat/loteAnexos";
 
-export type AnexoChat = { id: string; nome: string; dataUrl: string };
+export type AnexoChat = { id: string; nome: string; dataUrl: string; hash?: string };
 /** Um PDF subindo pra "Minha base" (a bandeja acima do composer). */
 export type EnvioBase = { chave: string; nome: string; estado: EstadoEnvio; erro?: ErroEnvio };
 /** Quanto a bandeja fica depois que o lote termina. */
 const BANDEJA_MS = 6000;
 export type SalaChat = "pesquisa" | "estudos";
 export const EVT_ANEXAR = "zaeon:chat:anexar";
+
+/** O que vai inteiro num envio do lote. É um corpo JSON só, em base64: sem teto, uma pasta de PDFs seria um pedido de centenas de MB. */
+export const MAX_ARQUIVOS_NO_ENVIO = 6;
+export const MAX_BYTES_NO_ENVIO = 30 * 1024 * 1024;
 
 const ehPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 /** .txt/.md — o MESMO critério do servidor (lib/rag/textoArquivo), pra cliente e rota não divergirem. */
@@ -60,6 +65,15 @@ const nomeLimpo = (f: File) => {
   for (const e of EXTENSOES_DOCX) if (f.name.toLowerCase().endsWith(e)) return f.name.slice(0, -e.length);
   return semExtensao(f.name);
 };
+
+/** Um arquivo do lote pronto pro envio. O tipo vai CERTO no data: URL: o Windows manda .docx sem tipo, e o nome aqui já perdeu a extensão. */
+async function lerDoLote(f: File, id: string): Promise<AnexoChat | null> {
+  const cru = await blobParaDataUrl(f).catch(() => null);
+  if (!cru) return null;
+  const dataUrl = cru.replace(/^data:[^,]*,/, `data:${ehPdf(f) ? "application/pdf" : MIMES_DOCX[0]};base64,`);
+  const hash = (await calcularHashDataUrl(dataUrl)) ?? undefined;
+  return { id, nome: nomeLimpo(f), dataUrl, ...(hash ? { hash } : {}) };
+}
 
 /** #414: o PDF arrastado da biblioteca não abriu (o site de origem recusou ou saiu do ar) — a mensagem da Aura, com o link
  *  pro site quando é um endereço da web (o upload local não tem pra onde mandar). */
@@ -107,11 +121,28 @@ export function useAnexoChat(
   const oRef = useRef(o);
   oRef.current = o;
 
-  const fixar = (a: AnexoChat | null) => { anexoRef.current = a; setAnexo(a); };
+  const prepararHash = (a: AnexoChat | null) => {
+    if (!a || a.hash || a.id.startsWith("img-")) return;
+    void calcularHashDataUrl(a.dataUrl).then((hash) => {
+      if (!hash) return;
+      if (anexoRef.current?.id === a.id && anexoRef.current?.dataUrl === a.dataUrl) {
+        const comHash = { ...anexoRef.current, hash };
+        anexoRef.current = comHash;
+        setAnexo(comHash);
+      }
+    });
+  };
+  const fixar = (a: AnexoChat | null) => {
+    anexoRef.current = a;
+    setAnexo(a);
+    prepararHash(a);
+  };
 
-  // Vários PDFs: os chips 📚 da conversa (só nome — o conteúdo vem da base).
+  // Vários PDFs: os chips 📚 da conversa. O chip é a ÚNICA lista do que está em jogo; o conteúdo de cada um fica por id e só é
+  // lido na hora do envio (`lerLote`) — assim tirar um chip ou trocar de conversa nunca manda arquivo que não está na tela.
   const [lote, setLote] = useState<ItemLote[]>([]);
   const loteRef = useRef<ItemLote[]>([]);
+  const conteudoDoLote = useRef(new Map<string, { bytes: number; ler: () => Promise<AnexoChat | null> }>());
   const fixarLote = (l: ItemLote[]) => { loteRef.current = l; setLote(l); };
 
   // #873 PR 3: o anexo e o lote de CADA conversa (só na memória da aba do navegador — o PDF é grande demais pra guardar)
@@ -147,7 +178,18 @@ export function useAnexoChat(
   const fixarNa = (conversa: string | null, a: AnexoChat) => {
     guardar(conversa, a);
     if (conversa === conversaRef.current) { fixar(a); return; }
-    if (conversa) porConversa.current.set(conversa, { anexo: a, lote: porConversa.current.get(conversa)?.lote ?? [] });
+    if (conversa) {
+      porConversa.current.set(conversa, { anexo: a, lote: porConversa.current.get(conversa)?.lote ?? [] });
+      if (!a.hash && !a.id.startsWith("img-")) {
+        void calcularHashDataUrl(a.dataUrl).then((hash) => {
+          if (!hash) return;
+          const slot = porConversa.current.get(conversa);
+          if (slot?.anexo?.id === a.id && slot.anexo.dataUrl === a.dataUrl) {
+            porConversa.current.set(conversa, { ...slot, anexo: { ...slot.anexo, hash } });
+          }
+        });
+      }
+    }
   };
 
   // Minha base: a bandeja de envios e uma versão que sobe a cada lote terminado (a lista "Minha base" se recarrega).
@@ -211,15 +253,24 @@ export function useAnexoChat(
       } else {
         // vários (ou mais um sobre um lote, ou um arquivo de texto): a conversa segue pela base, com um chip por
         // arquivo. O chip de leitura inteira sai (faria o turno ler só ele) e entra no lote.
-        const antes = anexoRef.current && !anexoRef.current.id.startsWith("img-") ? [{ id: anexoRef.current.id, nome: anexoRef.current.nome }] : [];
+        const anexoAnterior = anexoRef.current && !anexoRef.current.id.startsWith("img-") ? anexoRef.current : null;
+        const antes = anexoAnterior ? [{ id: anexoAnterior.id, nome: anexoAnterior.nome }] : [];
         const novos = docs.map((f, i) => ({ id: ids[i], nome: nomeLimpo(f) }));
         fixar(null);
         guardar(conversaRef.current, null);
         fixarLote([...antes, ...loteRef.current, ...novos].filter((a, i, l) => l.findIndex((b) => b.nome === a.nome) === i));
+        // #499 Parte 6: os PDFs/DOCXs do lote vão inteiros no envio, pra comparar documentos pelo mesmo caminho da Parte 3
+        if (anexoAnterior) conteudoDoLote.current.set(anexoAnterior.id, { bytes: anexoAnterior.dataUrl.length * 0.75, ler: async () => anexoAnterior });
+        docs.forEach((f, i) => {
+          if (!ehPdf(f) && !ehDocx(f)) return;
+          let lido: Promise<AnexoChat | null> | undefined;
+          conteudoDoLote.current.set(ids[i]!, { bytes: f.size, ler: () => (lido ??= lerDoLote(f, ids[i]!)) });
+        });
         void guardarNaBase(docs, false).then(async (r) => {
           if (r !== "nao_logado") return;
           // Sem sessão não há base. Com PDF, cai no comportamento antigo (a IA lê o primeiro);
           // só com texto, não há para onde cair — então a Aura DIZ, em vez de engolir o arquivo.
+          for (const id of ids) conteudoDoLote.current.delete(id);
           fixarLote([]);
           if (!(await lerPrimeiroPdf())) oRef.current.aoGuardar?.(`Não guardei seus arquivos: ${motivoDoErro("nao_logado")}.`);
         });
@@ -251,6 +302,22 @@ export function useAnexoChat(
     return () => window.removeEventListener(EVT_ANEXAR, on);
   }, [sala]);
 
+  /**
+   * Os documentos do lote com o conteúdo, pra ir no envio. Chame no MESMO tique do envio: a lista é fotografada na hora, então
+   * trocar de conversa durante a leitura não troca os arquivos. Passou do teto, o arquivo segue só pela base (como sempre foi).
+   */
+  const lerLote = useCallback(async (): Promise<AnexoChat[]> => {
+    const escolhidos: Array<() => Promise<AnexoChat | null>> = [];
+    let soma = 0;
+    for (const { id } of loteRef.current) {
+      const c = conteudoDoLote.current.get(id);
+      if (!c || escolhidos.length >= MAX_ARQUIVOS_NO_ENVIO || soma + c.bytes > MAX_BYTES_NO_ENVIO) continue;
+      soma += c.bytes;
+      escolhidos.push(c.ler);
+    }
+    return (await Promise.all(escolhidos.map((ler) => ler()))).filter((a): a is AnexoChat => !!a);
+  }, []);
+
   /** soltar arquivo(s) do computador em cima da conversa */
   const soltar = {
     onDragOver: (e: DragEvent) => {
@@ -273,10 +340,13 @@ export function useAnexoChat(
   };
 
   return {
-    anexo, anexoRef, tirar: () => { fixar(null); guardar(conversaRef.current, null); oRef.current.focar(); }, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase,
-    lote, loteRef,
+    anexo, anexoRef, filesRef, tirar: () => { fixar(null); guardar(conversaRef.current, null); oRef.current.focar(); }, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase,
+    lote, loteRef, lerLote,
     /** tira um arquivo do foco da conversa (segue na base); sem id = limpa o lote (conversa nova) */
-    tirarDoLote: (id?: string) => fixarLote(id ? loteRef.current.filter((a) => a.id !== id) : []),
+    tirarDoLote: (id?: string) => {
+      for (const a of loteRef.current) if (!id || a.id === id) conteudoDoLote.current.delete(a.id);
+      fixarLote(id ? loteRef.current.filter((a) => a.id !== id) : []);
+    },
   };
 }
 

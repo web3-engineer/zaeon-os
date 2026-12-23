@@ -29,6 +29,8 @@ export default function PdfViewer({ file, onCite }: PdfViewerProps) {
     : file.pdfUrl;
 
   const pagesRef = useRef<HTMLDivElement>(null);
+  const pageViewportsRef = useRef<Map<number, any>>(new Map());
+  const pendingGotoRef = useRef<{ page: number; citacao?: string; bbox?: number[] } | null>(null);
   const [loadingDoc, setLoadingDoc] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [citing, setCiting] = useState(false);
@@ -73,6 +75,7 @@ export default function PdfViewer({ file, onCite }: PdfViewerProps) {
           const base = page.getViewport({ scale: 1 });
           const fit = Math.min(2, Math.max(0.5, avail / base.width));
           const viewport = page.getViewport({ scale: fit * zoom });
+          pageViewportsRef.current.set(n, viewport);
           const ratio = Math.min(2, window.devicePixelRatio || 1);
 
           const pageDiv = document.createElement("div");
@@ -234,24 +237,78 @@ export default function PdfViewer({ file, onCite }: PdfViewerProps) {
     }
   }, [file.pdfUrl, readText]);
 
-  // Citação clicável: outro componente dispara zaeon:gotoSource {pdfUrl, page} → rola
-  // até a página da fonte e dá um flash. Só age se o PDF aberto for o da citação.
+  const aplicarDestaque = useCallback((page: number, citacao?: string, bbox?: number[]) => {
+    const el = pagesRef.current?.querySelector<HTMLElement>(`.zaeon-pdf-page[data-page="${page}"]`);
+    if (!el) return false;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.style.transition = "box-shadow .3s ease";
+    el.style.boxShadow = "0 0 0 4px rgba(34,211,238,0.75)";
+    setTimeout(() => { el.style.boxShadow = ""; }, 2000);
+
+    // Limpa destaques anteriores na página
+    el.querySelectorAll("[data-zaeon-bbox-highlight]").forEach((n) => n.remove());
+
+    const viewport = pageViewportsRef.current.get(page);
+    if (Array.isArray(bbox) && bbox.length === 4 && bbox.every((v) => Number.isFinite(Number(v)))) {
+      let left = Number(bbox[0]);
+      let top = Number(bbox[1]);
+      let width = Math.max(12, Number(bbox[2]) - Number(bbox[0]));
+      let height = Math.max(12, Number(bbox[3]) - Number(bbox[1]));
+      if (viewport?.convertToViewportRectangle) {
+        const rect = viewport.convertToViewportRectangle(bbox);
+        left = Math.min(rect[0], rect[2]);
+        top = Math.min(rect[1], rect[3]);
+        width = Math.max(12, Math.abs(rect[2] - rect[0]));
+        height = Math.max(12, Math.abs(rect[3] - rect[1]));
+      }
+      const box = document.createElement("div");
+      box.setAttribute("data-zaeon-bbox-highlight", "1");
+      box.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;background:rgba(34,211,238,0.22);outline:2px solid rgba(34,211,238,0.85);border-radius:3px;pointer-events:none;z-index:10;transition:opacity .4s ease;`;
+      el.appendChild(box);
+      setTimeout(() => { box.style.opacity = "0"; setTimeout(() => box.remove(), 400); }, 3500);
+      return true;
+    }
+
+    if (citacao) {
+      const alvoNorm = citacao.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 40);
+      if (alvoNorm.length >= 8) {
+        const spans = Array.from(el.querySelectorAll<HTMLElement>(".textLayer span"));
+        for (const sp of spans) {
+          const t = (sp.textContent ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+          if (t.length >= 4 && (alvoNorm.includes(t) || t.includes(alvoNorm.slice(0, 18)))) {
+            const prevBg = sp.style.backgroundColor;
+            sp.style.backgroundColor = "rgba(34,211,238,0.35)";
+            sp.style.borderRadius = "2px";
+            setTimeout(() => { sp.style.backgroundColor = prevBg; }, 3500);
+          }
+        }
+      }
+    }
+    return true;
+  }, []);
+
+  // Ao terminar de renderizar páginas recém-abertas, aplica o destaque pendente
+  useEffect(() => {
+    if (loadingDoc || !pendingGotoRef.current) return;
+    const { page, citacao, bbox } = pendingGotoRef.current;
+    if (aplicarDestaque(page, citacao, bbox)) pendingGotoRef.current = null;
+  }, [loadingDoc, aplicarDestaque]);
+
+  // Citação clicável: outro componente dispara zaeon:gotoSource {pdfUrl, page, citacao?, bbox?} → rola
+  // até a página da fonte e destaca o trecho. Só age se o PDF aberto for o da citação.
   useEffect(() => {
     const onGoto = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
       if (d.pdfUrl !== file.pdfUrl) return;
       const page = Number(d.page);
       if (!page) return;
-      const el = pagesRef.current?.querySelector<HTMLElement>(`.zaeon-pdf-page[data-page="${page}"]`);
-      if (!el) return;
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-      el.style.transition = "box-shadow .3s ease";
-      el.style.boxShadow = "0 0 0 4px rgba(34,211,238,0.75)";
-      setTimeout(() => { el.style.boxShadow = ""; }, 1500);
+      if (!aplicarDestaque(page, typeof d.citacao === "string" ? d.citacao : undefined, Array.isArray(d.bbox) ? d.bbox : undefined)) {
+        pendingGotoRef.current = { page, citacao: d.citacao, bbox: d.bbox };
+      }
     };
     window.addEventListener("zaeon:gotoSource", onGoto as EventListener);
     return () => window.removeEventListener("zaeon:gotoSource", onGoto as EventListener);
-  }, [file.pdfUrl]);
+  }, [file.pdfUrl, aplicarDestaque]);
 
   return (
     <div className="relative h-full flex flex-col bg-[#3a3a44]">

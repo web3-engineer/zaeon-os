@@ -122,7 +122,8 @@ ENV NODE_ENV=production \
 # O sandbox do Chromium não sobe aqui (usuário não-root, sem user namespaces no seccomp padrão do Docker):
 # OCTA_CHROMIUM_SEM_SANDBOX=1 liga --no-sandbox, aceitável SÓ com as camadas do captura.ts juntas
 # (JS desligado, rede em allowlist + DNS travado, sem navegação/file:, contexto novo por captura, teto de tempo).
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates ffmpeg \
+# poppler-utils: o `pdftoppm` que transforma a página do PDF em imagem pra visão (lib/pdf/renderPagina.ts).
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates ffmpeg poppler-utils \
        chromium fonts-liberation fonts-noto-core fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 ENV OCTA_CHROMIUM_PATH=/usr/bin/chromium \
@@ -138,6 +139,9 @@ COPY --from=builder /app ./
 # roda como `zaeon`: a pasta tem que ser DELE — volume novo herda o dono daqui; o que já existe o deploy acerta
 # (chown no deploy.yml). Sem isso, toda gravação dava EACCES → 500.
 RUN mkdir -p /app/.studio && chown -R zaeon:zaeon /app/.studio
+# /app/.anexos-cache: volume do cache dos arquivos anexados ao chat, dividido entre web e worker (o turno do CHAT_BG
+# roda no worker). Só do `zaeon` (0700): são documentos de alunos. Vence em 2 h (lib/agent/anexos-cache.ts).
+RUN mkdir -p /app/.anexos-cache && chown zaeon:zaeon /app/.anexos-cache && chmod 700 /app/.anexos-cache
 # Cache do otimizador de imagem do Next (/app/.next/cache/images): sem dono `zaeon`, cada <Image> dava
 # "Failed to write image to cache … EACCES" e era REotimizada a cada pedido (CPU à toa, imagem lenta).
 RUN mkdir -p /app/.next/cache/images && chown -R zaeon:zaeon /app/.next/cache

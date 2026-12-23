@@ -183,4 +183,36 @@ describe("o caminho do pedaço indexado não é texto do documento (E2E nov/2026
     const t = { trechoId: "a", documentoId: "d", titulo: "Outro", texto: "Linha um\n\nLinha dois", paginaIni: 1, paginaFim: 1, score: 0, similaridade: null, porTexto: true } as any;
     expect(semCabecalho(t)).toBe(t);
   });
+
+  it("#499 Parte 5 · anexo com blocos (bbox) propaga bbox para o TrechoEmPapel verificado e flag nasce ligada", async () => {
+    const { trechosEmPapelLigado } = await import("@/lib/trechos/server");
+    expect(trechosEmPapelLigado({})).toBe(true);
+    expect(trechosEmPapelLigado({ TRECHOS_EM_PAPEL: "0" })).toBe(false);
+
+    const textoDoc = "Capítulo 1. Introdução à célula.\n\nCapítulo 2. A fotossíntese ocorre nos cloroplastos e libera oxigênio a partir da água.";
+    const marcasDoc: Array<[number, number]> = [[0, 1], [textoDoc.indexOf("Capítulo 2"), 2]];
+    const llm = vi.fn(async (p: { fase: string; user: string }) => {
+      if (p.fase === "plano") return JSON.stringify({ termos: ["clorofila"] });
+      const c = p.user.match(/\[(C\d+)\] apostila\.pdf/)?.[1];
+      return JSON.stringify({
+        achados: c ? [{ c, citacao: "A fotossíntese ocorre nos cloroplastos e libera oxigênio a partir da água", relevancia: 3 }] : [],
+      });
+    });
+    const r = await acharTrechos("fotossíntese", {
+      llm,
+      buscar: async () => [],
+      anexos: [{
+        id: "a1",
+        nome: "apostila.pdf",
+        texto: textoDoc,
+        marcasDePagina: marcasDoc,
+        blocos: [
+          { page: 2, bbox: [72, 310, 520, 345], text: "Capítulo 2. A fotossíntese ocorre nos cloroplastos e libera oxigênio a partir da água." },
+        ],
+      }],
+    });
+    expect(r.trechos).toHaveLength(1);
+    expect(r.trechos[0]!.paginas).toBe("2");
+    expect(r.trechos[0]!.bbox).toEqual([72, 310, 520, 345]);
+  });
 });

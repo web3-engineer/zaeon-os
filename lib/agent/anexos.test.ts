@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   MAX_CHARS_ANEXO,
+  MAX_CHARS_ANEXO_INDEXADO,
   MAX_CHARS_TRECHO,
   MIN_CHARS_UTIL,
   acharAnexo,
@@ -8,9 +9,16 @@ import {
   anexoNoHarnessLigado,
   anexoUtil,
   blocoDosAnexos,
+  buscarNoAnexo,
+  chunksDoAnexo,
   claimDoTrecho,
   cortarTexto,
   inventarioDosAnexos,
+  paginasAlvoVisao,
+  paginasDeParagrafos,
+  paginasSemTextoDe,
+  perguntaPedeVisaoPagina,
+  tetoDeLeituraDoModelo,
   trechoDoAnexo,
   type AnexoDoTurno,
 } from "@/lib/agent/anexos";
@@ -168,5 +176,137 @@ describe("marcas de página do anexo (pra citar a página do trecho)", () => {
     expect(paginaNoOffset(marcas, texto.indexOf("Segundo"))).toBe(2);
     expect(paginaNoOffset(marcas, texto.indexOf("Primeiro") + 5)).toBe(1);
     expect(paginaNoOffset(undefined, 10)).toBe(0);
+  });
+});
+
+describe("#499 Parte 3 · documento inteiro por página + buscarNoAnexo + teto do modelo", () => {
+  const apostila150Paginas = (): AnexoDoTurno => {
+    const paragrafos = Array.from({ length: 150 }, (_, i) => {
+      const pagina = i + 1;
+      const miolo = pagina === 120
+        ? "Protocolo X-99 da usina termoelétrica: temperatura nominal é 482 K segundo o laudo final."
+        : `Conteúdo padrão da seção ${pagina} sobre termodinâmica e processos industriais (${"x ".repeat(800)}).`;
+      return { page: pagina, text: miolo };
+    });
+    const textoCompleto = paragrafos.map((p) => `[p. ${p.page}] ${p.text}`).join("\n\n");
+    const base = anexoDe({
+      id: "a1",
+      nome: "apostila-150p.pdf",
+      tipo: "application/pdf",
+      texto: textoCompleto,
+      paginas: 150,
+      paginasTexto: paginasDeParagrafos(paragrafos),
+      hash: "a".repeat(64),
+    });
+    return base;
+  };
+
+  it("anexo com páginas indexadas NÃO corta em 120k caracteres (~40 páginas)", () => {
+    const a = apostila150Paginas();
+    expect(a.texto.length).toBeGreaterThan(MAX_CHARS_ANEXO);
+    expect(a.texto.length).toBeLessThanOrEqual(MAX_CHARS_ANEXO_INDEXADO);
+    expect(a.cortado).toBeUndefined();
+    expect(a.paginasTexto).toHaveLength(150);
+    expect(a.paginasTexto![119]!.pagina).toBe(120);
+    expect(a.paginasTexto![119]!.texto).toContain("482 K");
+  });
+
+  it("tetoDeLeituraDoModelo adapta a janela ao modelo real e trechoDoAnexo salta para a página pedida", () => {
+    expect(tetoDeLeituraDoModelo("gemini-2.5-flash")).toBe(80_000);
+    expect(tetoDeLeituraDoModelo("claude-sonnet")).toBe(60_000);
+    expect(tetoDeLeituraDoModelo("openai/gpt-oss-120b:cerebras")).toBe(36_000);
+    expect(tetoDeLeituraDoModelo("zaeon-local-lfm2")).toBe(16_000);
+    expect(tetoDeLeituraDoModelo()).toBe(MAX_CHARS_TRECHO);
+
+    const a = apostila150Paginas();
+    const recorteGemini = trechoDoAnexo(a, { pagina: 120, maxChars: tetoDeLeituraDoModelo("gemini-2.5-flash") });
+    expect(recorteGemini.texto).toContain("482 K");
+    expect(recorteGemini.paginaInicio).toBe(120);
+    expect(recorteGemini.texto.length).toBeGreaterThan(MAX_CHARS_TRECHO);
+  });
+
+  it("buscarNoAnexo encontra fato plantado na página 120 de um PDF de 150 páginas", () => {
+    const a = apostila150Paginas();
+    const porAssunto = buscarNoAnexo([a], "qual a temperatura nominal do protocolo X-99?");
+    expect(porAssunto.length).toBeGreaterThan(0);
+    expect(porAssunto[0]!.pagina).toBe(120);
+    expect(porAssunto[0]!.texto).toContain("482 K");
+
+    const porPagina = buscarNoAnexo([a], "o que diz na p. 120?");
+    expect(porPagina[0]!.pagina).toBe(120);
+  });
+
+  it("buscarNoAnexo combina similaridade vetorial quando fornecida", () => {
+    const doc = anexoDe({
+      id: "a1",
+      nome: "guia.pdf",
+      tipo: "application/pdf",
+      texto: "texto1 texto2",
+      paginas: 2,
+      paginasTexto: [
+        { pagina: 1, texto: "Capítulo introdutório sobre conceitos básicos." },
+        { pagina: 2, texto: "Detalhes experimentais do experimento principal." },
+      ],
+    });
+    const hits = buscarNoAnexo([doc], "procedimento laboratorial", {
+      scoresVetoriais: new Map([
+        ["a1:0", 0.1],
+        ["a1:1", 0.95],
+      ]),
+    });
+    expect(hits[0]!.pagina).toBe(2);
+  });
+});
+
+describe("#499 Parte 4 · detecção de páginas sem texto, figuras/tabelas e seleção visual", () => {
+  it("paginasSemTextoDe identifica páginas sem texto útil e perguntaPedeVisaoPagina detecta gráficos/figuras", () => {
+    const pags = [
+      { pagina: 1, texto: "Página 1 com bastante conteúdo textual para análise de dados." },
+      { pagina: 3, texto: "Página 3 com discussão detalhada dos resultados." },
+    ];
+    expect(paginasSemTextoDe(3, pags)).toEqual([2]);
+    expect(perguntaPedeVisaoPagina("o que mostra o gráfico da p. 2?")).toBe(true);
+    expect(perguntaPedeVisaoPagina("qual o autor do artigo?")).toBe(false);
+  });
+
+  it("paginasAlvoVisao prioriza página citada, páginas sem texto e relevância visual", () => {
+    const a = anexoDe({
+      id: "a1",
+      nome: "ensaio.pdf",
+      tipo: "application/pdf",
+      texto: "p1",
+      paginas: 5,
+      paginasTexto: [
+        { pagina: 1, texto: "Introdução ao tema." },
+        { pagina: 4, texto: "Gráfico comparativo de vazão por hora." },
+      ],
+      paginasSemTexto: [2, 3],
+      hash: "c".repeat(64),
+    });
+    expect(paginasAlvoVisao(a, "veja o gráfico da p. 4")).toEqual([4, 2, 3]);
+    expect(paginasAlvoVisao(a, "leia as páginas escaneadas")).toEqual([2, 3, 1]);
+  });
+});
+
+describe("integração #499 · recortes honestos", () => {
+  const doc = () => ({
+    ...anexoDe({ id: "a1", nome: "d", tipo: "application/pdf", texto: "z".repeat(5_000), paginas: 3, paginasTexto: [1, 2, 3].map((p) => ({ pagina: p, texto: `página ${p} ${"k".repeat(300)}` })) }),
+  });
+  it("ler a ÚLTIMA página não é rotulado de documento completo", () => {
+    const t = trechoDoAnexo(doc(), { pagina: 3 });
+    expect(t.fim).toBe(true);
+    expect(claimDoTrecho(doc(), t)).not.toContain("documento completo");
+  });
+  it("o teto do modelo também DIMINUI o recorte (o local lê 16 mil)", () => {
+    const a = anexoDe({ id: "a1", nome: "d", tipo: "", texto: "m".repeat(60_000) });
+    expect(trechoDoAnexo(a, { maxChars: 16_000 }).texto).toHaveLength(16_000);
+  });
+  it("os pedaços da busca cobrem o texto todo, mesmo quando o corte recua até um espaço", () => {
+    const texto = Array.from({ length: 60 }, (_, i) => `INI${i}_${"w".repeat(300)}_FIM${i}`).join(" ");
+    const pedacos = chunksDoAnexo(anexoDe({ id: "a1", nome: "d", tipo: "", texto })).map((c) => c.texto);
+    for (let i = 0; i < 60; i++) expect(pedacos.some((p) => p.includes(`_FIM${i}`)), String(i)).toBe(true);
+    let fim = 0;
+    for (const p of pedacos) { const at = texto.indexOf(p); expect(at).toBeLessThanOrEqual(fim + 1); fim = Math.max(fim, at + p.length); }
+    expect(fim).toBe(texto.length);
   });
 });

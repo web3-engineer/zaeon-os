@@ -33,6 +33,7 @@ import { sinteseLigada } from "@/lib/agent/sintese-flag";
 import { graficoLigado } from "@/lib/agent/graficosDoTurno";
 import { MODELO_PADRAO, modeloDoId, nomeDoModeloServido, viaGateway } from "@/lib/chat/modelos";
 import { podeProNasPesadas } from "@/lib/ai/proNasPesadas";
+import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
 import { podeClaudeNoChat } from "@/lib/chat/premiumChat";
 import { markRunning, saveDone, saveError } from "@/lib/agent/chat-turn-store";
 import type { Wing } from "@/lib/agent/memory";
@@ -195,12 +196,16 @@ export async function runChatTurn(
      */
     const { pedeTrechos } = await import("@/lib/trechos/achar");
     const trechosMod = await import("@/lib/trechos/server");
-    const querTrechos = !!userId && trechosMod.trechosEmPapelLigado() && pedeTrechos(prompt);
+    const temAnexoTexto = (params.anexos ?? []).some((a) => !a.escaneado);
+    // #499 Parte 5: com `TRECHOS_EM_PAPEL` ligado (padrão ON), verifica trechos literais quando a pergunta
+    // pede passagens do material OU quando há documento com texto anexado ao turno.
+    const querTrechos = trechosMod.trechosEmPapelLigado()
+      && ((!!userId && pedeTrechos(prompt)) || (temAnexoTexto && !pedeImagem(prompt) && prompt.trim().length > 0));
     const trechosPromise: Promise<import("@/lib/agent/contracts").TrechoEmPapel[]> = querTrechos
       ? (async () => {
           narrar(serializarProgresso({ fase: "gather", rotulo: "Procurando os trechos no seu material" }));
           const areas = (await import("@/lib/rag/areas")).areasDoTurno(cap.area ?? mentor?.slug);
-          const r = await trechosMod.acharTrechosDaPessoa({ userId: userId!, pergunta: objetivo, areas, ledger: { taskId: turnId ?? null }, anexos: params.anexos ?? [] });
+          const r = await trechosMod.acharTrechosDaPessoa({ userId: userId ?? null, pergunta: objetivo, areas, ledger: { taskId: turnId ?? null }, anexos: params.anexos ?? [] });
           console.info("[trechos]", JSON.stringify({ achados: r.trechos.length, ...r.relatorio }));
           if (r.trechos.length) narrar(serializarProgresso({ fase: "gather", rotulo: `${r.trechos.length} ${r.trechos.length === 1 ? "trecho achado" : "trechos achados"} no seu material` }));
           return r.trechos;
@@ -228,6 +233,13 @@ export async function runChatTurn(
       toolsDoAgente: toolsPermitidas(habilidades),
     };
     let escolhido = modeloDoId(params.modelo);
+    // #499 Parte 3: `ler_anexo` consulta `ctx.modelo` para ajustar o teto de leitura à janela real do modelo.
+    const reservaHf = await import("@/lib/llm/reservaHf").catch(() => null);
+    hctx.modelo = escolhido?.provedor === "google"
+      ? (escolhido.vertex ?? GEMINI_MODEL_FLASH)
+      : reservaHf?.hfPrimario?.()
+        ? "openai/gpt-oss-120b"
+        : GEMINI_MODEL_FLASH;
     // `taskId` = o TURNO: todas as chamadas de modelo deste turno ficam ligadas no TokenLedger (o console Zaeon Hermes
     // agrupa por ele pra medir a saúde do chat — quantos turnos caíram na reserva, quanto cada fase levou).
     const ledgerTurno = { agentKey: mentor?.slug ?? agente, mentorSlug: mentor?.slug ?? null, userId: userId ?? null, surface: surfaceLedger(surface ?? hctx.activeTab), scopeId: typeof ac.cartolinaScopeId === "string" ? ac.cartolinaScopeId : null, taskId: turnId ?? params.tarefaId ?? novoIdDeTarefa() };
