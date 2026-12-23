@@ -33,6 +33,8 @@ export type AnexoDoTurno = {
   paginas?: number;
   /** SHA-256 hex do conteúdo original quando extraído/identificado (chave do cache por hash). */
   hash?: string;
+  /** Só a REFERÊNCIA (fila do CHAT_BG): o texto está no cache compartilhado, pelo hash. Ver lib/agent/anexos-fila.ts. */
+  noCache?: true;
   /** #499 Parte 4: PDF sem camada de texto legível — lido visualmente via `ver_pagina_anexo`. */
   escaneado?: boolean;
   /** #499 Parte 4: páginas 1-based cujo texto extraído é insuficiente (< 40 chars). */
@@ -234,6 +236,14 @@ export function blocoOutrosArquivos(nomes: readonly string[], anexos: readonly A
     "de um arquivo que você não leu; e não mande a pessoa procurar no anexo uma coisa que é de outro arquivo.";
 }
 
+/** Os arquivos que a pessoa mandou e não deu pra ler: a IA diz, em vez de responder como se tivesse lido. PURO. */
+export function avisoNaoLidos(nomes: readonly string[]): string {
+  if (!nomes.length) return "";
+  const um = nomes.length === 1;
+  return `ATENÇÃO: não foi possível ler ${um ? "o arquivo" : "os arquivos"} ${nomes.map((n) => `"${n.slice(0, 160)}"`).join(", ")} ` +
+    `neste turno. Diga isso com franqueza logo no começo, peça pra pessoa anexar de novo, e NÃO diga o que há ${um ? "nele" : "neles"}.`;
+}
+
 /**
  * O bloco que vai no `systemContext`. Diz o que ESTÁ anexado e que o conteúdo chega pela ferramenta —
  * o texto inteiro NÃO entra aqui de propósito: duplicaria 120 mil caracteres no prompt e tiraria a
@@ -293,7 +303,8 @@ export function trechoDoAnexo(
 ): Trecho {
   // Leitura direta por página quando o chamador pede `pagina` e o anexo tem índice por página sem offset claro:
   const pagPedida = Number(opts.pagina);
-  const tetoSlice = Math.max(MAX_CHARS_TRECHO, Math.floor(Number(opts.maxChars) || 0) || MAX_CHARS_TRECHO);
+  // o teto do modelo vale pros DOIS lados: o local tem janela menor que o padrão
+  const tetoSlice = Math.max(0, Math.floor(Number(opts.maxChars) || 0)) || MAX_CHARS_TRECHO;
   const num = (v: unknown, padrao: number) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : padrao);
   const chars = Math.min(Math.max(1, num(opts.chars, tetoSlice)), tetoSlice);
 
@@ -311,14 +322,18 @@ export function trechoDoAnexo(
     const idxPg = a.paginasTexto.findIndex((p) => p.pagina >= pag);
     if (idxPg >= 0) {
       let buf = "";
-      for (let k = idxPg; k < a.paginasTexto.length; k++) {
+      let k = idxPg;
+      for (; k < a.paginasTexto.length; k++) {
         const bloco = `[p. ${a.paginasTexto[k]!.pagina}]\n${a.paginasTexto[k]!.texto}`;
         if (buf && buf.length + bloco.length + 2 > chars) break;
         buf = buf ? `${buf}\n\n${bloco}` : bloco;
       }
       const total = a.texto.length;
-      const fim = idxPg === a.paginasTexto.length - 1 || buf.length >= total;
-      return { texto: buf.slice(0, chars), de: 0, ate: Math.min(total, buf.length), total, fim, paginaInicio: a.paginasTexto[idxPg]!.pagina };
+      // posição aproximada: nunca 0 fora da 1ª página, senão o recorte sairia rotulado de "documento completo"
+      const antes = a.paginasTexto.slice(0, idxPg).reduce((s, p) => s + p.texto.length + 2, 0);
+      const de = Math.min(Math.max(idxPg > 0 ? 1 : 0, antes), Math.max(0, total - 1));
+      const fim = k >= a.paginasTexto.length && buf.length <= chars;
+      return { texto: buf.slice(0, chars), de, ate: fim ? total : Math.min(total, de + buf.length), total, fim, paginaInicio: a.paginasTexto[idxPg]!.pagina };
     }
   }
 
@@ -388,9 +403,8 @@ function quebrarEmJanelas(texto: string, maxChars = MAX_CHUNK_CHARS, overlap = C
   const limpo = String(texto ?? "").trim();
   if (!limpo) return [];
   if (limpo.length <= maxChars) return [{ texto: limpo, offsetLocal: 0 }];
-  const passo = Math.max(200, maxChars - overlap);
   const out: Array<{ texto: string; offsetLocal: number }> = [];
-  for (let start = 0; start < limpo.length; start += passo) {
+  for (let start = 0, prox = 0; start < limpo.length; start = prox) {
     let end = Math.min(limpo.length, start + maxChars);
     if (end < limpo.length) {
       const espaco = limpo.lastIndexOf(" ", end);
@@ -399,6 +413,7 @@ function quebrarEmJanelas(texto: string, maxChars = MAX_CHUNK_CHARS, overlap = C
     const pedaco = limpo.slice(start, end).trim();
     if (pedaco) out.push({ texto: pedaco, offsetLocal: start });
     if (end >= limpo.length) break;
+    prox = Math.max(start + 200, end - overlap);   // a partir do corte REAL: passo fixo pulava texto quando o corte recuava
   }
   return out;
 }

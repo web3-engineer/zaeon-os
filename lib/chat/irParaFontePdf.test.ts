@@ -31,6 +31,13 @@ describe("#499 Parte 5 · irParaFontePdf", () => {
     ).toBe("data:application/pdf;base64,AAA");
   });
 
+  it("nunca abre o documento ERRADO: 'a1' de um anexo já trocado e nome parecido com dois", () => {
+    const outro = { id: "x", nome: "Edital.pdf", dataUrl: "data:application/pdf;base64,AAA" };
+    expect(acharArquivoDaFonte([], { titulo: "Contrato", documentoId: "anexo:a1" }, outro)).toBeNull();
+    const dois = [{ ...files[0]!, id: "m1", title: "Manual A" }, { ...files[0]!, id: "m2", title: "Manual B" }];
+    expect(acharArquivoDaFonte(dois, { titulo: "Manual" })).toBeNull();
+  });
+
   it("despacharFontePdf emite EVT_ABRIR_FONTE_PDF e zaeon:gotoSource quando há pdfUrl", () => {
     const eventos: Array<{ type: string; detail: any }> = [];
     const onFonte = vi.fn((e: Event) => eventos.push({ type: e.type, detail: (e as CustomEvent<FontePdfAlvo>).detail }));

@@ -67,6 +67,8 @@ services:
       VOICE_ENGINE_URL: http://voice-engine:8004   # proxy /api/ai/voice
       ABNT_SERVICE_URL: http://abnt-service:8001    # exportação ABNT
       PDF_LOADER_URL: http://pdf-loader:8005        # leitura estruturada de PDF
+      # arquivos anexados ao chat: o MESMO volume no web e no worker (com CHAT_BG=1 o turno roda no worker)
+      ANEXOS_CACHE_DIR: /app/.anexos-cache
       QUALITY_ENGINE_URL: http://quality-engine:8003 # termômetro acadêmico (/api/quality)
       # Busca NA INTERNET (tool web_search / fallback da pesquisa): SearXNG self-hosted abaixo. Se o
       # container não estiver de pé, a chamada falha rápido e a IA responde pelo conhecimento do modelo.
@@ -233,6 +235,7 @@ services:
       # é entregue em /models/body/*. Montar SÓ a subpasta: o atlas.json do nível de cima vem da
       # imagem e não pode ser sombreado.
       - "anatomia_geometria:/app/public/models/body"
+      - "anexos_cache:/app/.anexos-cache"
       # A última versão do app Zaeon Hermes (console da orquestra), publicada pelo workflow do app por SSH em
       # <DEPLOY_PATH>/hermes-dist. Só leitura: o servidor só ENTREGA (GET /api/admin/orquestra/app, com a chave
       # do console); quem escreve é o runner macOS. Pasta ausente = "sem build", nada quebra.
@@ -298,6 +301,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       ABNT_SERVICE_URL: http://abnt-service:8001
       PDF_LOADER_URL: http://pdf-loader:8005
+      # arquivos anexados ao chat: o MESMO volume no web e no worker (com CHAT_BG=1 o turno roda no worker)
+      ANEXOS_CACHE_DIR: /app/.anexos-cache
       SCHOLAR_BG: "1"
       SCHOLAR_WORKER: "1"
       SCHOLAR_WORKER_CONCURRENCY: "3"
@@ -425,6 +430,7 @@ services:
       LEITOR_ALLOW: "${LEITOR_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
     depends_on:
       redis: { condition: service_started }
+    volumes: ["anexos_cache:/app/.anexos-cache"]
     # mesma imagem do web: turno do Octa na fila também pode capturar (Chromium) → init colhe órfãos
     init: true
     restart: unless-stopped
@@ -825,4 +831,5 @@ volumes:
   hf_cache:        # pesos do Kokoro (HuggingFace) — evita re-download a cada restart
   studio_data:     # artefatos do Studio (podcast/imagem) gerados em /app/.studio
   anatomia_geometria:  # 31,4 MB da geometria do Atlas do Corpo — baixada uma vez, sobrevive a deploy
+  anexos_cache:    # arquivos anexados ao chat (web + worker) — vencem em 2 h, o app apaga
   litellm_pg:      # Postgres do gateway LiteLLM (virtual keys, budgets) — perfil gateway

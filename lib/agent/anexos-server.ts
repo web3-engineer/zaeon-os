@@ -83,6 +83,19 @@ export async function anexosDoCachePorHash(
   return opts.id ? comNome.map((a) => ({ ...a, id: opts.id! })) : comNome;
 }
 
+/** Teto de arquivos num pedido, e quantos são extraídos ao mesmo tempo (o pdf-loader tem 896 MB). */
+export const MAX_ANEXOS_POR_PEDIDO = 10;
+const EXTRACOES_JUNTAS = 2;
+
+async function emLotes<T, R>(itens: readonly T[], juntos: number, f: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(itens.length);
+  let proximo = 0;
+  await Promise.all(Array.from({ length: Math.min(juntos, itens.length) }, async () => {
+    for (let i = proximo++; i < itens.length; i = proximo++) out[i] = await f(itens[i]!, i);
+  }));
+  return out;
+}
+
 export type ItemAnexoRequisicao = {
   fileData?: string;
   anexoId?: string;
@@ -97,15 +110,17 @@ export type ItemAnexoRequisicao = {
 export async function resolverAnexosDaRequisicao(
   itens: readonly ItemAnexoRequisicao[],
   opts: OpcoesExtracaoAnexo = {},
-): Promise<{ anexos: AnexoDoTurno[]; cacheMiss: boolean }> {
-  const validos = itens.filter((x) => x && (typeof x.fileData === "string" && x.fileData.trim() || typeof x.anexoId === "string" && x.anexoId.trim()));
-  if (!validos.length) return { anexos: [], cacheMiss: false };
+): Promise<{ anexos: AnexoDoTurno[]; cacheMiss: boolean; naoLidos: string[] }> {
+  const comConteudo = itens.filter((x) => x && (typeof x.fileData === "string" && x.fileData.trim() || typeof x.anexoId === "string" && x.anexoId.trim()));
+  if (!comConteudo.length) return { anexos: [], cacheMiss: false, naoLidos: [] };
+  const validos = comConteudo.slice(0, MAX_ANEXOS_POR_PEDIDO);
+  const nomeDe = (item: ItemAnexoRequisicao, idx: number) =>
+    typeof item.anexoNome === "string" && item.anexoNome.trim() ? item.anexoNome.trim() : `documento-${idx + 1}`;
 
   let cacheMiss = false;
-  const extraidos = await Promise.all(
-    validos.map(async (item, idx) => {
+  const extraidos = await emLotes(validos, EXTRACOES_JUNTAS, async (item, idx) => {
       const id = `a${idx + 1}`;
-      const nome = typeof item.anexoNome === "string" && item.anexoNome.trim() ? item.anexoNome.trim() : `documento-${idx + 1}`;
+      const nome = nomeDe(item, idx);
       if (typeof item.fileData === "string" && item.fileData.trim()) {
         const res = await anexosDoFileData(item.fileData, nome, opts).catch(() => [] as AnexoDoTurno[]);
         return res.map((a) => ({ ...a, id }));
@@ -119,13 +134,17 @@ export async function resolverAnexosDaRequisicao(
         return hit;
       }
       return [];
-    }),
-  );
+    });
 
+  // arquivo que não deu pra ler NÃO some calado: quem chama avisa o modelo, senão ele "compara" o que não leu
+  const naoLidos = [
+    ...validos.filter((_, i) => !extraidos[i]?.length).map((x) => nomeDe(x, validos.indexOf(x))),
+    ...comConteudo.slice(MAX_ANEXOS_POR_PEDIDO).map((x, i) => nomeDe(x, MAX_ANEXOS_POR_PEDIDO + i)),
+  ];
   const anexos = extraidos
     .flat()
     .map((a, idx) => ({ ...a, id: `a${idx + 1}` }));
-  return { anexos, cacheMiss };
+  return { anexos, cacheMiss, naoLidos };
 }
 
 export type OpcoesExtracaoAnexo = {
@@ -160,7 +179,11 @@ export async function anexosDoFileData(
   const hash = hashBytesSha256(peca.bytes);
   if (cache) {
     const cached = await cache.get(hash, opts.userId);
-    if (cached?.length) return aplicarNome(cached, nome);
+    if (cached?.length) {
+      // o texto veio do cache, mas os bytes podem ter saído dele — sem eles `ver_pagina_anexo` não abre a página
+      if (ehPdf(peca.mime) && !(await cache.getPdfBytes(hash, opts.userId))) await cache.setPdfBytes(hash, peca.bytes, opts.userId);
+      return aplicarNome(cached, nome);
+    }
   }
 
   // O WORD VEM ANTES DO PDF, e a ordem não é estilo — é correção. `pecaDoFileData` assume

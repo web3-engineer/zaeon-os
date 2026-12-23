@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -140,5 +140,48 @@ describe("#499 Parte 3 · cache por hash (extrair uma vez por conteúdo)", () =>
     const miss = await resolverAnexosDaRequisicao([{ anexoId: "f".repeat(64), anexoNome: "x.pdf" }], { userId: "u7", cache });
     expect(miss.cacheMiss).toBe(true);
   });
-});
 
+  it("documento de aluno: pasta e arquivos só do processo, e o que venceu SAI do disco", async () => {
+    let agora = Date.now();
+    const dir = path.join(tempDir(), "cache");
+    const c = criarCacheAnexos({ dir, ttlMs: 5_000, agora: () => agora });
+    const hash = hashBytesSha256(new Uint8Array([9]));
+    await c.setPdfBytes(hash, new Uint8Array([9]), "u1");
+    await c.set(hash, [{ id: "a1", nome: "a.pdf", tipo: "application/pdf", texto: "x" }], "u1");
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    for (const f of readdirSync(dir)) expect(statSync(path.join(dir, f)).mode & 0o777, f).toBe(0o600);
+    expect(await c.estaNoDisco(hash, "u1")).toBe(true);
+    expect(await c.estaNoDisco(hash, "u2")).toBe(false);
+
+    writeFileSync(path.join(dir, "outra-coisa.txt"), "não é do cache");
+    agora += 60_000;
+    expect(await criarCacheAnexos({ dir, ttlMs: 5_000, agora: () => agora }).getPdfBytes(hash, "u1")).toBeNull();
+    await c.varrer();
+    expect(readdirSync(dir)).toEqual(["outra-coisa.txt"]);
+  });
+
+  it("texto no cache mas bytes perdidos: reenviar o PDF devolve os bytes (ver_pagina_anexo precisa deles)", async () => {
+    const cache = criarCacheAnexos({ dir: null });
+    const bytes = Buffer.from("%PDF-1.4 x");
+    const hash = hashBytesSha256(bytes);
+    await cache.set(hash, [{ id: "a1", nome: "a", tipo: "application/pdf", texto: "t".repeat(500), hash }], "u");
+    expect(await cache.getPdfBytes(hash, "u")).toBeNull();
+    await anexosDoFileData(`data:application/pdf;base64,${bytes.toString("base64")}`, "a", { userId: "u", cache });
+    expect(await cache.getPdfBytes(hash, "u")).not.toBeNull();
+  });
+
+  it("no lote, arquivo que não deu pra ler e o que passou do teto são DITOS, não somem", async () => {
+    const cache = criarCacheAnexos({ dir: null });
+    let juntas = 0, pico = 0;
+    const extrairPdf = async (b: Uint8Array) => {
+      pico = Math.max(pico, ++juntas); await new Promise((r) => setTimeout(r, 2)); juntas--;
+      const t = Buffer.from(b).toString().includes("ruim") ? "" : "a ".repeat(300);
+      return { texto: t, paginas: 1, paragrafos: [{ page: 1, text: t }] };
+    };
+    const itens = Array.from({ length: 12 }, (_, i) => ({ fileData: `data:application/pdf;base64,${Buffer.from(i === 1 ? "ruim" : `d${i}`).toString("base64")}`, anexoNome: `doc${i}` }));
+    const r = await resolverAnexosDaRequisicao(itens, { userId: "u", cache, extrairPdf, visaoAtiva: false });
+    expect(r.naoLidos).toEqual(["doc1", "doc10", "doc11"]);
+    expect(r.anexos).toHaveLength(9);
+    expect(pico).toBeLessThanOrEqual(2);
+  });
+});

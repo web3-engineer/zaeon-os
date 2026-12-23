@@ -28,8 +28,8 @@ def main() -> int:
         try:
             opendataloader_pdf.convert(**{**kwargs, "hybrid": "docling-fast"})
             return 0
-        except Exception:
-            pass
+        except Exception as e:  # noqa: BLE001 - qualquer falha do OCR cai pro FAST, mas fica no log
+            print(f"hybrid falhou, usando FAST: {type(e).__name__}: {e}", file=sys.stderr)
 
     opendataloader_pdf.convert(**kwargs)
     return 0

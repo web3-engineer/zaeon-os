@@ -299,7 +299,7 @@ export default function PdfViewer({ file, onCite }: PdfViewerProps) {
   useEffect(() => {
     const onGoto = (e: Event) => {
       const d = (e as CustomEvent).detail || {};
-      if (d.pdfUrl && d.pdfUrl !== file.pdfUrl) return;
+      if (d.pdfUrl !== file.pdfUrl) return;
       const page = Number(d.page);
       if (!page) return;
       if (!aplicarDestaque(page, typeof d.citacao === "string" ? d.citacao : undefined, Array.isArray(d.bbox) ? d.bbox : undefined)) {

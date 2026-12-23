@@ -24,7 +24,7 @@ import {
   type AnexoDoTurno,
 } from "@/lib/agent/anexos";
 import { anexosCache } from "@/lib/agent/anexos-cache";
-import { descreverImagem, type VisaoOut } from "@/lib/ai/descreverImagem";
+import { descreverImagem, visaoDisponivel, type VisaoOut } from "@/lib/ai/descreverImagem";
 import { renderPaginaPdf, type PaginaRenderizada } from "@/lib/pdf/renderPagina";
 import { embedLocalLigado, embedRag, type EmbedRag } from "@/lib/rag/embed";
 // SÓ TIPOS do runtime (é ele que importa este módulo pra registrar): um import de valor fecharia ciclo.
@@ -191,9 +191,9 @@ export async function executarBuscaNoAnexo(
   return {
     ok: true,
     findings: hits.map((h) => ({
-      claim: `Anexo ${h.anexoId} "${h.nome}"${h.pagina > 0 ? ` (p. ${h.pagina})` : ""}:\n${h.texto}`,
+      claim: `Anexo ${h.anexoId} "${h.nome}"${h.pagina > 0 ? ` (p. ${h.pagina})` : ""}${h.score > 0 ? "" : " — NADA CASOU com a busca; isto é só o começo do documento"}:\n${h.texto}`,
       source: { title: h.nome, ...(h.pagina > 0 ? { page: h.pagina } : {}) },
-      confidence: "alta" as const,
+      confidence: h.score > 0 ? "alta" as const : "baixa" as const,
     })),
     provenance: { toolsUsed: ["buscar_no_anexo"], at: agora() },
   };
@@ -226,7 +226,7 @@ export const buscarAnexoDef: ToolDef = {
 };
 
 const temPdfParaVer = (ctx: unknown) =>
-  anexosDoCtx(ctx).some((a) => a.tipo === "application/pdf" || a.escaneado || (a.paginas ?? 0) > 0);
+  visaoDisponivel() && anexosDoCtx(ctx).some((a) => a.tipo === "application/pdf" || a.escaneado || (a.paginas ?? 0) > 0);
 
 /**
  * Núcleo testável do `ver_pagina_anexo`: obtém bytes do PDF pelo hash em cache, renderiza a(s)
@@ -264,10 +264,13 @@ export async function executarVerPaginaAnexo(
 
   const findings: NonNullable<ToolResult["findings"]> = [];
   let ultimoErro = "visao_falhou";
-  for (const pag of paginas) {
+  // juntas, não em fila: três leituras de até 35 s não cabem no prazo da ferramenta
+  const lidas = await Promise.all(paginas.map(async (pag) => {
     const ren = await renderFn(pdfBytes, pag);
-    if (!ren.ok) { ultimoErro = ren.erro; continue; }
-    const vis = await descrFn({ mime: ren.mime, dataB64: ren.dataB64 }, `${pergunta} (Página ${pag} de "${a.nome}")`);
+    if (!ren.ok) return { pag, vis: ren };
+    return { pag, vis: await descrFn({ mime: ren.mime, dataB64: ren.dataB64 }, `${pergunta} (Página ${pag} de "${a.nome}")`) };
+  }));
+  for (const { pag, vis } of lidas) {
     if (!vis.ok) { ultimoErro = vis.erro; continue; }
     findings.push({
       claim: `Anexo ${a.id} "${a.nome}" (leitura visual · p. ${pag}):\n${vis.texto}`,
@@ -295,7 +298,7 @@ export const verPaginaAnexoDef: ToolDef = {
   runtime: "ts",
   risk: "read",
   minPlan: "free",
-  timeoutMs: 45_000,
+  timeoutMs: 75_000,
   disponivelNoTurno: temPdfParaVer,
   schema: {
     name: "ver_pagina_anexo",

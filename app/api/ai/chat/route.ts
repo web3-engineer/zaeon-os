@@ -341,9 +341,11 @@ export async function POST(req: Request) {
         // turno": IMAGEM e PDF ESCANEADO seguem no legado, que é o único caminho que os lê.
         let anexos: import("@/lib/agent/anexos").AnexoDoTurno[] = [];
         const nomeAnexo = typeof anexoNome === "string" && anexoNome.trim() ? anexoNome.trim() : undefined;
+        let anexoResolvido = false;
         if (stream === true && ehAgenteDeConversa) {
-            const { anexoNoHarnessLigado } = await import("@/lib/agent/anexos");
+            const { anexoNoHarnessLigado, avisoNaoLidos } = await import("@/lib/agent/anexos");
             if (anexoNoHarnessLigado()) {
+                anexoResolvido = true;
                 const { resolverAnexosDaRequisicao } = await import("@/lib/agent/anexos-server");
                 const listaAnexos = Array.isArray(rawAnexos) && rawAnexos.length
                     ? rawAnexos
@@ -356,8 +358,17 @@ export async function POST(req: Request) {
                         return NextResponse.json({ error: "anexo_cache_miss", code: "anexo_cache_miss" }, { status: 410 });
                     }
                     anexos = resolvido.anexos;
+                    // um arquivo só, sem texto, ainda tem o caminho multimodal abaixo; num LOTE, o que falhou sumiria calado
+                    if (listaAnexos.length > 1 && resolvido.naoLidos.length) {
+                        systemContext = [systemContext, avisoNaoLidos(resolvido.naoLidos)].filter(Boolean).join("\n\n");
+                    }
                 }
             }
+        }
+        // Só o hash, num caminho que não consulta o cache (harness de anexo desligado, agente sem conversa): pede os bytes de
+        // volta. Seguir em frente responderia SEM o arquivo, como se ele não existisse.
+        if (!anexoResolvido && !fileData && typeof anexoId === "string" && anexoId.trim()) {
+            return NextResponse.json({ error: "anexo_cache_miss", code: "anexo_cache_miss" }, { status: 410 });
         }
 
         // F-visão ("be my eyes", flag VISAO_HARNESS): uma IMAGEM anexada passa a entrar no HARNESS em
@@ -415,7 +426,11 @@ export async function POST(req: Request) {
             // (anônimo continua funcionando exatamente como antes da flag).
             // Turno de IMAGEM roda INLINE, nunca pela fila: o base64 da imagem é pesado demais pro
             // Redis (os `anexos` de texto vão; os bytes não). Sem imagem, o CHAT_BG decide como antes.
-            if (process.env.CHAT_BG === "1" && imagens.length === 0) {
+            // Documento anexado vai por REFERÊNCIA (lib/agent/anexos-fila); `null` = grande demais pro Redis → inline.
+            const anexosNaFila = process.env.CHAT_BG === "1" && imagens.length === 0
+                ? await (await import("@/lib/agent/anexos-fila")).anexosParaFila(anexos, authenticatedUserId)
+                : null;
+            if (anexosNaFila) {
                 const [{ resolveUserId }, store, { enqueueChatJob }] = await Promise.all([
                     import("@/lib/agent/transcript"),
                     import("@/lib/agent/chat-turn-store"),
@@ -430,7 +445,7 @@ export async function POST(req: Request) {
                         scopeId: store.sanitizeScopeId(ac.cartolinaScopeId),
                         prompt: String(prompt || "").slice(0, 20000),
                     });
-                    const ok = await enqueueChatJob({ turnId: turn.id, userId: bgUserId, ...turnParams() }).catch(() => false);
+                    const ok = await enqueueChatJob({ turnId: turn.id, userId: bgUserId, ...turnParams(), ...(anexosNaFila.length ? { anexos: anexosNaFila } : {}) }).catch(() => false);
                     if (ok) {
                         const [{ acompanharTurno }, { serializarProgresso }, { messageForError }] = await Promise.all([
                             import("@/lib/agent/chat-turn-tail"),

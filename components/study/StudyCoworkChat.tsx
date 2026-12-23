@@ -488,7 +488,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const colunaRef = useRef<HTMLDivElement>(null);
   const sendRefA = useRef<(t: string) => void>(() => {});
   const focarComposer = () => requestAnimationFrame(() => colunaRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
-  const { anexo, anexoRef, filesRef: bibliotecaFilesRef, tirar: tirarAnexo, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase, lote, loteRef, anexosLoteRef, tirarDoLote } = useAnexoChat("estudos", {
+  const { anexo, anexoRef, filesRef: bibliotecaFilesRef, tirar: tirarAnexo, anexarArquivos, anexarDaBiblioteca, soltar, arrastando, envios, versaoBase, lote, loteRef, lerLote, tirarDoLote } = useAnexoChat("estudos", {
     focar: focarComposer,
     perguntar: (t) => sendRefA.current(t),
     aceitaBiblioteca: true,
@@ -1300,6 +1300,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     // virava um vendedor simpático: resposta rasa + menu. Artefato agora é decisão do
     // código, a partir do assunto; o modelo só conversa.
     const lendo = anexoRef.current;
+    const doLote = lendo ? null : lerLote();   // fotografa os arquivos DESTA conversa agora
     // AULA a partir do PDF anexado: com arquivo o turno vai pelo caminho multimodal (fora do harness),
     // então o pedido de aula é atendido aqui — o PDF segue junto pra virar a aula.
     if (lendo && pedeAula(prompt)) void runStudioAction("aula", lendo.nome, asstId, false, undefined, { dataUrl: lendo.dataUrl, nome: lendo.nome });
@@ -1341,6 +1342,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
 
       // Rede (fetch → stream → espera do worker em modo BG) mora em lib/chat/auraClient.ts,
       // o MESMO núcleo do chat mobile (useAuraChat). Aqui fica só o que é desta tela.
+      const loteLido = await doLote;
       const res = await pedirAura({
         prompt,
         history: historyLimpo,
@@ -1367,7 +1369,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         },
         mentor: activeMentor ?? undefined,   // slug do mentor ativo → Aura com a voz da área
         modelo: modeloRef.current,           // o servidor só aceita ids do catálogo (lib/chat/modelos)
-        ...(lendo ? { anexo: lendo } : anexosLoteRef.current.length ? { anexo: anexosLoteRef.current } : {}),
+        ...(lendo ? { anexo: lendo } : loteLido?.length ? { anexo: loteLido } : {}),
       }, {
         onModelo: (nome) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, modelo: nome } : m))); },
         // CHAT_BG: o turno roda no worker; o id fica na mensagem pra reengatar se o aluno sair.
@@ -1417,7 +1419,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       // a conversa pode ter virado ESTUDO (o servidor decide depois da resposta) → a bolinha "Gerar mapa" aparece
       conferirCerebro.current();
     }
-  }, [input, sending, focusIds, spaceTitle, runStudioAction, activeMentor, skillNode, tree, avisarEscritorio, batizarSePreciso, aplicarFinal, anexoRef]);
+  }, [input, sending, focusIds, spaceTitle, runStudioAction, activeMentor, skillNode, tree, avisarEscritorio, batizarSePreciso, aplicarFinal, anexoRef, lerLote]);
   sendRefA.current = (t: string) => { void send(t); };
 
   /** Refaz a conversa a partir da pergunta `idx` (editar/regenerar): corta dali pra baixo e reenvia. */

@@ -18,7 +18,7 @@ vi.mock("@/lib/pdfStore", () => ({
 }));
 vi.mock("@/lib/chat/enviarBase", () => ({ enviarLote: (...a: any[]) => enviarLote(...a) }));
 
-import { useAnexoChat } from "@/components/chat/useAnexoChat";
+import { MAX_ARQUIVOS_NO_ENVIO, useAnexoChat } from "@/components/chat/useAnexoChat";
 
 const ok = (nomeArquivo: string) => ({ nomeArquivo, documentoId: "d", status: "novo" as const, trechos: 3, paginas: 1 });
 const arquivo = (nome: string, tipo: string) => new File([new Uint8Array([65, 66, 67])], nome, { type: tipo });
@@ -224,13 +224,37 @@ describe("#873 PR 3 · o anexo é da conversa, não da sala inteira", () => {
     expect(h.result.current.lote.map((a) => a.nome)).toEqual(["aula1", "aula2"]);
   });
 
-  it("#499 Parte 6 · lote de 2 PDFs preserva bytes em `anexosLoteRef` e remove ao tirar chip", async () => {
+  it("#499 Parte 6 · os PDFs do lote vão inteiros no envio, e tirar o chip tira o arquivo", async () => {
     const h = montar();
     await anexar(h, [pdf("doc1.pdf"), pdf("doc2.pdf")]);
-    await waitFor(() => expect(h.result.current.anexosLoteRef.current).toHaveLength(2));
-    expect(h.result.current.anexosLoteRef.current.map((x) => x.nome)).toEqual(["doc1", "doc2"]);
-    const primeiroId = h.result.current.lote[0]!.id;
-    act(() => h.result.current.tirarDoLote(primeiroId));
-    expect(h.result.current.anexosLoteRef.current.map((x) => x.nome)).toEqual(["doc2"]);
+    expect((await h.result.current.lerLote()).map((x) => x.nome)).toEqual(["doc1", "doc2"]);
+    act(() => h.result.current.tirarDoLote(h.result.current.lote[0]!.id));
+    expect((await h.result.current.lerLote()).map((x) => x.nome)).toEqual(["doc2"]);
+  });
+
+  it("trocar de conversa DURANTE a leitura não troca nem vaza os arquivos", async () => {
+    const h = renderHook(({ c }) => useAnexoChat("estudos", { focar: vi.fn(), perguntar: vi.fn(), conversa: c }), { initialProps: { c: "A" } });
+    await anexar(h, [pdf("a1.pdf"), pdf("a2.pdf")]);
+    const envioDaA = h.result.current.lerLote();
+    h.rerender({ c: "B" });
+    expect((await envioDaA).map((x) => x.nome)).toEqual(["a1", "a2"]);
+    expect(await h.result.current.lerLote()).toEqual([]);          // a B começa sem os arquivos da A
+    h.rerender({ c: "A" });
+    expect((await h.result.current.lerLote()).map((x) => x.nome)).toEqual(["a1", "a2"]);
+  });
+
+  it("Word sem tipo (Windows) chega com o tipo certo — o nome no chip já não tem a extensão", async () => {
+    const h = montar();
+    await anexar(h, [arquivo("tese.docx", ""), pdf("b.pdf")]);
+    const [w, p] = await h.result.current.lerLote();
+    expect(w!.dataUrl).toMatch(/^data:application\/vnd\.openxmlformats[^;]*;base64,QUFB$/);
+    expect(p!.dataUrl).toMatch(/^data:application\/pdf;base64,/);
+  });
+
+  it("pasta com muitos PDFs: só os primeiros vão inteiros; o resto segue pela base", async () => {
+    const h = montar();
+    await anexar(h, Array.from({ length: 9 }, (_, i) => pdf(`d${i}.pdf`)));
+    expect(h.result.current.lote).toHaveLength(9);
+    expect(await h.result.current.lerLote()).toHaveLength(MAX_ARQUIVOS_NO_ENVIO);
   });
 });

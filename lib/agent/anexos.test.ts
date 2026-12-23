@@ -10,6 +10,7 @@ import {
   anexoUtil,
   blocoDosAnexos,
   buscarNoAnexo,
+  chunksDoAnexo,
   claimDoTrecho,
   cortarTexto,
   inventarioDosAnexos,
@@ -284,5 +285,28 @@ describe("#499 Parte 4 · detecção de páginas sem texto, figuras/tabelas e se
     });
     expect(paginasAlvoVisao(a, "veja o gráfico da p. 4")).toEqual([4, 2, 3]);
     expect(paginasAlvoVisao(a, "leia as páginas escaneadas")).toEqual([2, 3, 1]);
+  });
+});
+
+describe("integração #499 · recortes honestos", () => {
+  const doc = () => ({
+    ...anexoDe({ id: "a1", nome: "d", tipo: "application/pdf", texto: "z".repeat(5_000), paginas: 3, paginasTexto: [1, 2, 3].map((p) => ({ pagina: p, texto: `página ${p} ${"k".repeat(300)}` })) }),
+  });
+  it("ler a ÚLTIMA página não é rotulado de documento completo", () => {
+    const t = trechoDoAnexo(doc(), { pagina: 3 });
+    expect(t.fim).toBe(true);
+    expect(claimDoTrecho(doc(), t)).not.toContain("documento completo");
+  });
+  it("o teto do modelo também DIMINUI o recorte (o local lê 16 mil)", () => {
+    const a = anexoDe({ id: "a1", nome: "d", tipo: "", texto: "m".repeat(60_000) });
+    expect(trechoDoAnexo(a, { maxChars: 16_000 }).texto).toHaveLength(16_000);
+  });
+  it("os pedaços da busca cobrem o texto todo, mesmo quando o corte recua até um espaço", () => {
+    const texto = Array.from({ length: 60 }, (_, i) => `INI${i}_${"w".repeat(300)}_FIM${i}`).join(" ");
+    const pedacos = chunksDoAnexo(anexoDe({ id: "a1", nome: "d", tipo: "", texto })).map((c) => c.texto);
+    for (let i = 0; i < 60; i++) expect(pedacos.some((p) => p.includes(`_FIM${i}`)), String(i)).toBe(true);
+    let fim = 0;
+    for (const p of pedacos) { const at = texto.indexOf(p); expect(at).toBeLessThanOrEqual(fim + 1); fim = Math.max(fim, at + p.length); }
+    expect(fim).toBe(texto.length);
   });
 });

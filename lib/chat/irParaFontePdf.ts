@@ -49,7 +49,9 @@ export function acharArquivoDaFonte(
   const tituloNorm = normTitulo(alvo.titulo);
   if (anexoAtivo?.dataUrl) {
     const anexoIdDoc = alvo.documentoId?.replace(/^anexo:/, "");
-    if (anexoIdDoc === "a1" || anexoIdDoc === anexoAtivo.id || (tituloNorm && normTitulo(anexoAtivo.nome) === tituloNorm)) {
+    // "a1" é só a posição no turno em que foi citado: trocado o anexo, apontaria pro PDF errado. O nome manda.
+    const mesmoNome = !!tituloNorm && normTitulo(anexoAtivo.nome) === tituloNorm;
+    if (mesmoNome || anexoIdDoc === anexoAtivo.id || (!tituloNorm && anexoIdDoc === "a1")) {
       return {
         id: anexoAtivo.id,
         title: anexoAtivo.nome,
@@ -66,14 +68,14 @@ export function acharArquivoDaFonte(
   }
 
   if (!tituloNorm) return null;
-  return (
-    files.find((f) => normTitulo(f.title) === tituloNorm) ??
-    files.find((f) => {
-      const ft = normTitulo(f.title);
-      return ft.length >= 4 && (ft.includes(tituloNorm) || tituloNorm.includes(ft));
-    }) ??
-    null
-  );
+  const igual = files.find((f) => normTitulo(f.title) === tituloNorm);
+  if (igual) return igual;
+  // nome parecido só serve quando é UM: abrir o documento errado é pior que não abrir
+  const parecidos = files.filter((f) => {
+    const ft = normTitulo(f.title);
+    return ft.length >= 4 && (ft.includes(tituloNorm) || tituloNorm.includes(ft));
+  });
+  return parecidos.length === 1 ? parecidos[0]! : null;
 }
 
 /** Dispara o pedido de abertura de PDF na página (atendido pelo chat único e pelo PdfViewer). */

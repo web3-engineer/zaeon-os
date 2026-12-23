@@ -34,9 +34,12 @@ export const VISAO_HF_PADRAO = ["Qwen/Qwen2.5-VL-72B-Instruct"] as const;
 const DESLIGADO = /^(0|off|false|nao|não|no)$/i;
 type Env = Record<string, string | undefined>;
 
+/** `VISAO_PROVEDOR=vertex`: as páginas NÃO vão pro Hugging Face. */
+const soVertex = (env: Env) => /^(vertex|google)$/i.test(env.VISAO_PROVEDOR?.trim() ?? "");
+
 /** Visão pelo Hugging Face está habilitada? */
 export function visaoHfLigada(env: Env = process.env): boolean {
-  if (!env.HF_TOKEN?.trim()) return false;
+  if (!env.HF_TOKEN?.trim() || soVertex(env)) return false;
   const f = env.VISAO_HF?.trim();
   return !(f && DESLIGADO.test(f));
 }
@@ -149,8 +152,7 @@ export async function genHfMultimodal(
 }
 
 async function genPadraoMultimodal(system: string, parts: unknown[]): Promise<string> {
-  const apenasVertex = /^(vertex|google)$/i.test(process.env.VISAO_PROVEDOR?.trim() ?? "");
-  if (!apenasVertex && visaoHfLigada()) {
+  if (visaoHfLigada()) {
     try {
       return await genHfMultimodal(system, parts);
     } catch (e) {

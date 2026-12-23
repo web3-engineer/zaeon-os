@@ -10,6 +10,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+/** o lado maior de um A4 em polegadas: numa página comum, a imagem sai na resolução pedida */
+const LADO_A4_POL = 11.69;
 
 export type PaginaRenderizada =
   | { ok: true; mime: "image/png"; dataB64: string; pagina: number }
@@ -28,7 +30,8 @@ async function pdftoppmParaPngB64(pdfBytes: Uint8Array, pagina: number, dpi: num
     await writeFile(inPdf, pdfBytes);
     await execFileAsync(
       "pdftoppm",
-      ["-png", "-r", String(dpi), "-f", String(pagina), "-l", String(pagina), "-singlefile", inPdf, outPrefix],
+      // -scale-to: o lado maior tem teto em PIXELS. Só com -r, um PDF de página gigante viraria uma imagem de GBs.
+      ["-png", "-scale-to", String(Math.round(dpi * LADO_A4_POL)), "-f", String(pagina), "-l", String(pagina), "-singlefile", inPdf, outPrefix],
       { timeout: 15_000, maxBuffer: 2 * 1024 * 1024 },
     );
     const png = await readFile(`${outPrefix}.png`);
