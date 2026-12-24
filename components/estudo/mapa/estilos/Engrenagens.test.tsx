@@ -33,9 +33,9 @@ describe("Engrenagens (linha do tempo)", () => {
 
   it("gira e corre conforme o estado: feito devagar, agora rápido, falta parado e pontilhado", () => {
     const { container } = render(<Engrenagens mapa={MAPA} corDoAutor={() => "#fff"} />);
-    expect(no(container, "l1").querySelector(".z-gira-feita")).not.toBeNull();
+    expect(no(container, "l1").querySelector(".z-gira-agora")).toBeNull();
     expect(no(container, "l2").querySelector(".z-gira-agora")).not.toBeNull();
-    expect(no(container, "l3").querySelector(".z-gira-feita, .z-gira-agora")).toBeNull();
+    expect(no(container, "l3").querySelector(".z-gira-agora")).toBeNull();
     // halo do agora pulsa
     expect(no(container, "l2").querySelector(".z-mapa-pulsa")).not.toBeNull();
     // faíscas: rápidas no agora, nenhuma no que falta

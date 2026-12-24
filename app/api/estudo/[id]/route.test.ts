@@ -32,7 +32,7 @@ describe("/api/estudo/[id]", () => {
     expect((await GET(req("GET"), ctx)).status).toBe(404);
     m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1" }, arquivos: [], papel: "leitor" }));
     // "eu" = o id da sessão: a sala mostra o nome do autor só nos arquivos dos OUTROS
-    expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1", feitas: [] });
+    expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1", feitas: [], resultados: {} });
   });
   it("GET: estudo gerado leva coletivo/dominio/geracao/mapa; estudo antigo sem as chaves (nem null)", async () => {
     const geracao = { estado: "gerando", total: 1, feitas: 0, falhas: 0, ordem: [], objetivos: {} };
@@ -54,6 +54,15 @@ describe("/api/estudo/[id]", () => {
     await GET(req("GET"), ctx);
     await new Promise((r) => setTimeout(r, 10));
     expect(retomar).not.toHaveBeenCalled();
+  });
+  it("GET: resultados = até onde EU fui, o tempo e as respostas, só das lições que ainda existem", async () => {
+    const arvore = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }] }];
+    const r = { vistos: 3, total: 8, seg: 61, resp: { ab: -1 } };
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore }, arquivos: [], papel: "leitor" }));
+    (m as any).usuario = { progressoEstudos: { e1: { feitas: [], em: 1, licoes: { l1: r, apagada: r } }, e2: { feitas: [], em: 1, licoes: { l1: r } } } };
+    const d = await (await GET(req("GET"), ctx)).json();
+    (m as any).usuario = null;
+    expect(d.resultados).toEqual({ l1: r });
   });
   it("GET: feitas = as lições que EU fiz neste estudo e que ainda existem (#926)", async () => {
     const arvore = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];

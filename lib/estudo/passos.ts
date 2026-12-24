@@ -4,18 +4,22 @@
  *   texto → cards curtos, cortados nos "## " e entre parágrafos (nunca no meio de código, fórmula, desenho ou resposta);
  *   quiz (o markdown de quizEmMarkdown, em gerador/licao) → uma pergunta por card, logo depois do trecho que o gerador
  *     apontou (estudo antigo, sem trecho: o card que mais fala do assunto dela);
+ *   o visual que o gerador escolheu (3D, gráfico, simulação, código em passos…) → logo antes do trecho onde começa a servir,
+ *     e a pergunta que ele explica aponta para ele; sem lugar guardado, o 3D abre a lição;
  *   o resto (vídeo, imagem, código, aula, Studio…) → um card por arquivo.
+ * Na tela, o que se VÊ (3D, imagem, diagrama, vídeo) fica parado ao lado e os cards são só o que se lê e responde:
+ * separarPalco.
  * Funções puras.
  */
 import { videoDoConteudo } from "./gerador/video";
 import { secoesDoMarkdown } from "./secoes";
-import type { Arquivo } from "./tipos";
+import { eh3D, type Arquivo } from "./tipos";
 
 export type Pergunta = { pergunta: string; opcoes: string[]; certa: number; porque?: string;
   /** as palavras do texto depois das quais a pergunta entra (o gerador guarda; estudo antigo não tem) */ trecho?: string };
 export type Passo =
   | { id: string; tipo: "texto"; titulo: string | null; md: string }
-  | { id: string; tipo: "pergunta"; q: Pergunta }
+  | { id: string; tipo: "pergunta"; q: Pergunta; /** o arquivo do visual que explica esta pergunta */ visual?: string }
   | { id: string; tipo: "arquivo"; arquivoId: string };
 
 /** quantas palavras um card de texto leva antes de abrir outro (um parágrafo grande sozinho pode passar) */
@@ -26,7 +30,7 @@ const LETRAS = "abcdefgh";
 const palavras = (s: string): number => (s.match(/\S+/g) ?? []).length;
 
 /** texto comparável: sem marcação, acento, citação [n] nem pontuação */
-const liso = (s: string): string => s.replace(/\[\d[\d\s,–-]*\]/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const liso = (s: string): string => s.replace(/\[\d[\d\s,–-]*\]/g, " ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** o trecho está mesmo no texto? (curto demais não identifica lugar nenhum) */
 export function temTrecho(texto: string, trecho: string | undefined): boolean {
   const t = liso(trecho ?? "");
@@ -127,19 +131,50 @@ function lugarDa(q: Pergunta, cards: Set<string>[]): number {
 /** a lição inteira, em ordem: `arquivos` já vem na ordem de leitura (explicação → desenho → código → vídeo → quiz) */
 export function passosDaLicao(arquivos: readonly Pick<Arquivo, "id" | "nome" | "tipo" | "conteudo" | "ref">[]): Passo[] {
   const corpo: Passo[] = [], fim: Passo[] = [], perguntas: { id: string; q: Pergunta }[] = [];
-  for (const a of arquivos) {
+  const comLugar = arquivos.filter((a) => a.ref?.trecho && ehVisual(a)), resto = arquivos.filter((a) => !comLugar.includes(a));
+  for (const a of [...resto.filter(eh3D), ...resto.filter((x) => !eh3D(x))]) {
     const cru = a.tipo === "texto" && !a.ref?.studio && !a.ref?.research && !videoDoConteudo(a.conteudo);
     if (!cru) { corpo.push({ id: a.id, tipo: "arquivo", arquivoId: a.id }); continue; }
     const quiz = lerQuiz(a.conteudo);
     if (quiz) { quiz.forEach((q, i) => perguntas.push({ id: `${a.id}:q${i}`, q })); continue; }
     cardsDoTexto(a.conteudo).forEach((c, i) => (c.titulo && FIM.test(c.titulo) ? fim : corpo).push({ id: `${a.id}:${i}`, tipo: "texto", ...c }));
   }
+  // o visual com lugar entra logo antes do card que tem o trecho dele (o texto foi editado e o trecho sumiu: abre a lição)
+  const antes = new Map<Passo | null, Passo[]>();
+  for (const a of comLugar) {
+    const onde = [...corpo, ...fim].find((p) => p.tipo === "texto" && temTrecho(p.md, a.ref!.trecho)) ?? null;
+    antes.set(onde, [...(antes.get(onde) ?? []), { id: a.id, tipo: "arquivo", arquivoId: a.id }]);
+  }
+  const explica = new Map(arquivos.filter(ehVisual).flatMap((a) => (a.ref?.perguntas ?? []).map((p) => [liso(p).slice(0, 200), a.id] as const)));
   const textos = corpo.map((p) => (p.tipo === "texto" ? termos(p.md) : new Set<string>()));
   const depois = new Map<number, Passo[]>();
   for (const { id, q } of perguntas) {
     const exato = q.trecho ? corpo.findIndex((p) => p.tipo === "texto" && temTrecho(p.md, q.trecho)) : -1;
     const i = exato >= 0 ? exato : lugarDa(q, textos), onde = i < 0 ? corpo.length - 1 : i;
-    depois.set(onde, [...(depois.get(onde) ?? []), { id, tipo: "pergunta", q }]);
+    depois.set(onde, [...(depois.get(onde) ?? []), { id, tipo: "pergunta", q, ...(explica.has(liso(q.pergunta).slice(0, 200)) ? { visual: explica.get(liso(q.pergunta).slice(0, 200)) } : {}) }]);
   }
-  return [...(depois.get(-1) ?? []), ...corpo.flatMap((p, i) => [p, ...(depois.get(i) ?? [])]), ...fim];
+  const com = (p: Passo) => [...(antes.get(p) ?? []), p];
+  return [...(antes.get(null) ?? []), ...(depois.get(-1) ?? []), ...corpo.flatMap((p, i) => [...com(p), ...(depois.get(i) ?? [])]), ...fim.flatMap(com)];
+}
+
+/** o que se vê (e não se lê): fica no palco, ao lado dos cards */
+export const ehVisual = (a: Pick<Arquivo, "tipo" | "conteudo" | "ref">): boolean =>
+  eh3D(a) || a.tipo === "imagem" || a.tipo === "diagrama" || (a.tipo === "texto" && !!videoDoConteudo(a.conteudo));
+
+/**
+ * a lição em dois lugares: os `cards` (texto, pergunta, código, aula…) e os `visuais` do palco, à vista desde o começo.
+ * `alvo[i]` = qual visual acompanha o card i: na pergunta, o que a explica; senão o que vem logo antes dele na lição (de vários
+ * seguidos, o 1º; nenhum ainda = o 1º). Depois da pergunta, volta o do texto.
+ * Só visual ou só leitura: não há o que pôr lado a lado, e tudo segue como card.
+ */
+export function separarPalco(passos: readonly Passo[], arquivos: readonly Pick<Arquivo, "id" | "tipo" | "conteudo" | "ref">[]): { cards: Passo[]; visuais: string[]; alvo: number[] } {
+  const visual = new Set(arquivos.filter(ehVisual).map((a) => a.id));
+  const cards: Passo[] = [], alvo: number[] = [], visuais: string[] = [];
+  let grupo = 0, seguido = false;
+  for (const p of passos) {
+    if (p.tipo === "arquivo" && visual.has(p.arquivoId)) { if (!seguido) grupo = visuais.length; seguido = true; visuais.push(p.arquivoId); }
+    else { seguido = false; cards.push(p); alvo.push(grupo); }
+  }
+  cards.forEach((c, i) => { const j = c.tipo === "pergunta" && c.visual ? visuais.indexOf(c.visual) : -1; if (j >= 0) alvo[i] = j; });
+  return cards.length && visuais.length ? { cards, visuais, alvo } : { cards: [...passos], visuais: [], alvo: [] };
 }

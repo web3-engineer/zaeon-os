@@ -4,6 +4,7 @@
  * useEstudoLocal faz o papel do useEstudo (tudo em memória, a pessoa é dona); ConversaPrevia é o chat de mentira
  * (respostaDeMentira) que "gera" um arquivo na lição escolhida.
  */
+import { anotar, type EventoLicao, type ResultadoLicao } from "@/lib/estudo/resultado";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { ESTUDO_EXEMPLO, respostaDeMentira } from "@/lib/estudo/exemplo";
@@ -44,6 +45,7 @@ export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquiv
   const [academico, setAcademico] = useState(false);
   const [curso, setCurso] = useState<CursoSala | null>(null);
   const [feitas, setFeitas] = useState<string[]>([]);
+  const [resultados, setResultados] = useState<Record<string, ResultadoLicao>>({});
   return {
     academico, curso,
     // a revisão e a publicação de mentira: 1 s de espera, tudo em memória (nenhuma rota de verdade)
@@ -70,6 +72,8 @@ export function useEstudoLocal(inicial: Estudo): FonteEstudo & { adicionarArquiv
     retirar: useCallback(async () => { await new Promise((r) => setTimeout(r, 1000)); setCurso(null); return true; }, []),
     // #926: o progresso da prévia fica só na memória
     feitas,
+    resultados,
+    anotar: useCallback((licaoId: string, e: EventoLicao) => setResultados((r) => ({ ...r, [licaoId]: anotar(r[licaoId], e) })), []),
     marcarLicao: useCallback(async (licaoId: string, feito: boolean) => { setFeitas((f) => (feito ? [...new Set([...f, licaoId])] : f.filter((x) => x !== licaoId))); return true; }, []),
     estudo: { id: inicial.id, titulo: inicial.titulo, rev: inicial.rev, status: inicial.status, arvore },
     arquivos, papel: "dono", eu: null, carregando: false, erro: null, aviso: null, limparAviso: () => {},
@@ -97,7 +101,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
   abrir: (id: string) => void;
 }) {
   const [msgs, setMsgs] = useState<{ de: "voce" | "aura"; texto: string; arquivo?: string }[]>([
-    { de: "aura", texto: "Estamos na lição Crânio. O que eu gerar aqui fica guardado nela." },
+    { de: "aura", texto: "Estamos na lição Crânio. O que você quer saber?" },
   ]);
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
@@ -132,9 +136,6 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
 
   return (
     <>
-      <p className="border-b px-4 pb-3 pt-1 text-[12px] leading-snug" style={{ color: C.suave, borderColor: C.linha }}>
-        Salvando em <span style={{ color: C.ambarTexto }}>{caminhoLicao.map((n) => n.titulo).join(" › ")}</span>
-      </p>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
         {msgs.map((m, i) => (
           <div key={i} className={m.de === "voce" ? "ml-8" : "mr-4"}>

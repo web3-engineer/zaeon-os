@@ -4,6 +4,7 @@
  * Em prod sem ANTHROPIC_API_KEY o Opus dá erro e o hf-pro responde (desenho §Restrições).
  */
 import type { GerarReq, GerarRes } from "@/lib/llm/envelope";
+import type { NivelPensar } from "@/lib/llm/pensar";
 
 type Env = Record<string, string | undefined>;
 type GerarJson = <T>(req: GerarReq) => Promise<{ valor: T; res: GerarRes }>;
@@ -17,13 +18,13 @@ export class ErroGerador extends Error {
 
 export async function gerarForte<T>(
   system: string, user: string,
-  a: { timeoutMs: number; userId: string; fase: string; temperature?: number; maxOutputTokens?: number },
+  a: { timeoutMs: number; userId: string; fase: string; temperature?: number; maxOutputTokens?: number; /** quanto o modelo pensa antes de responder */ pensar?: NivelPensar },
   deps: { gerar?: GerarJson; env?: Env } = {},
 ): Promise<T> {
   const env = deps.env ?? process.env;
   const gerar: GerarJson = deps.gerar ?? (async <U,>(req: GerarReq) => (await import("@/lib/llm/envelope")).gerarJsonRes<U>(req));
   const ctx = { agentKey: "aura", surface: "estudos", userId: a.userId, phase: `estudo-gerar-${a.fase}` } as GerarReq["ctx"];
-  const base = { system, user, timeoutMs: a.timeoutMs, temperature: a.temperature ?? 0.5, maxOutputTokens: a.maxOutputTokens ?? 8_000, ctx };
+  const base = { system, user, timeoutMs: a.timeoutMs, temperature: a.temperature ?? 0.5, maxOutputTokens: a.maxOutputTokens ?? 8_000, ...(a.pensar ? { pensar: a.pensar } : {}), ctx };
   for (const req of cadeia(base, env)) {
     try { return (await gerar<T>(req)).valor; } catch (e) {
       console.warn("[estudo-gerar] modelo falhou:", req.model ?? "google", (e as Error)?.message);
@@ -34,7 +35,8 @@ export async function gerarForte<T>(
 
 const cadeia = (base: GerarReq, env: Env): GerarReq[] => [
   { ...base, model: env.ESTUDO_GERADOR_MODELO?.trim() || "claude-opus", rota: "gateway" },
-  { ...base, model: "zaeon-hf-pro", rota: "gateway" },
+  // no gateway o nível de pensar vai no corpo (o grupo já pensa "medium"); só no hf-pro, que é quem aceita
+  { ...base, model: "zaeon-hf-pro", rota: "gateway", ...(base.pensar ? { extra: { reasoning_effort: base.pensar === "minimal" ? "low" : base.pensar } } : {}) },
   base,
 ];
 

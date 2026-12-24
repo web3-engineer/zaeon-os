@@ -164,7 +164,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
             {orfao ? "Sem lição escolhida" : <>Lição <span style={{ color: C.ambarTexto }}>{caminho.map((n) => n.titulo).join(" › ")}</span></>}
           </p>
         ) : semLicoes ? (
-          <p className="text-[12px] leading-snug" style={{ color: C.suave }}>Este estudo ainda não tem lição. Crie a 1ª para conversar: o que a conversa gerar fica guardado nela.</p>
+          <p className="text-[12px] leading-snug" style={{ color: C.suave }}>Este estudo ainda não tem lição. Crie a 1ª para conversar.</p>
         ) : travado ? (
           <label className="block text-[12px]" style={{ color: C.ambarTexto }}>
             <span>Escolha onde salvar</span>
@@ -179,11 +179,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
               {!noId ? "Escolha em qual lição salvar. Até você escolher, nada é salvo." : orfao ? "A lição desta conversa não existe mais. Até você escolher, nada é salvo." : "Esta conversa está sem lição. Até você escolher, nada é salvo."}
             </span>
           </label>
-        ) : (
-          <p className="text-[12px] leading-snug" style={{ color: C.suave }}>
-            <span>Salvando em</span> <span style={{ color: C.ambarTexto }}>{caminho.map((n) => n.titulo).join(" › ")}</span>
-          </p>
-        )}
+        ) : null}
         {escreve && !semLicoes && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {todas.slice(0, 6).map((c) => (
@@ -235,7 +231,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
         <>
           <div className="grid flex-1 place-items-center p-6 text-center">
             <p className="max-w-[32ch] text-[13px] leading-relaxed" style={{ color: C.suave }}>
-              {semLicoes ? "Crie a 1ª lição na árvore e volte aqui." : conversas === null ? "Abrindo as conversas…" : "Peça algo: o que a conversa gerar fica guardado nesta lição."}
+              {semLicoes ? "Crie a 1ª lição na árvore e volte aqui." : conversas === null ? "Abrindo as conversas…" : "Pergunte o que quiser sobre esta lição."}
             </p>
           </div>
           <Caixa travado={orfao || criando || conversas === null} enviando={criando} exemplo={exemplo} onEnviar={(t) => void enviarSemConversa(t)} />
@@ -320,7 +316,7 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar, exemplo }: {
   return (
     <>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
-        {mensagens.length === 0 && <p className="text-[13px] leading-relaxed" style={{ color: C.suave }}>Peça algo: o que a conversa gerar fica guardado nesta lição.</p>}
+        {mensagens.length === 0 && <p className="text-[13px] leading-relaxed" style={{ color: C.suave }}>Pergunte o que quiser sobre esta lição.</p>}
         {mensagens.map((m) => (
           <div key={m.id} className={m.role === "user" ? "ml-8" : "mr-2"}>
             {m.role === "user" ? (

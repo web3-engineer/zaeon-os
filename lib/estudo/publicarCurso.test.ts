@@ -218,6 +218,15 @@ describe("publicarCurso", () => {
     expect(f.cursos[0].provas.l2.estudo).toContain("slide 1");
   });
 
+  it("o visual da lição vai para o curso com o lugar dele (o 3D continua ao lado da pergunta certa)", async () => {
+    const ref = { kind: "anatomia", trecho: "a valva mitral separa", perguntas: ["O que ela impede?"] };
+    const f = fake({ arquivos: [arq("a1", "l1", { tipo: "imagem", conteudo: "{}", ref }), arq("a2", "l2")] });
+    await f.aprovar("l1", "l2");
+    expect((await publicarCurso(f.db, "e1", "dono", E, deps())).ok).toBe(true);
+    expect(f.cArqs[0].ref).toEqual(ref);
+    expect(f.cArqs[1].ref).toBeNull();
+  });
+
   it("beat sem arquivo é pulado: a aula vai sem aquela narração e o tempo dela sai do meta copiado", async () => {
     const artefatos = [
       { id: "aula1", ownerId: "dono", kind: "aula", title: "Aula", status: "ready", mime: null, storageRef: null,

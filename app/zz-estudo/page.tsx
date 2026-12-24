@@ -1,28 +1,63 @@
 "use client";
 // PRÉVIA LOCAL do ESTUDO como artefato (dados de mentira, sem login nem banco) — pra definir o visual.
-// Duas versões, dentro de uma sidebar do laboratório simulada:
-//   A = a árvore é a coluna da sala;  B = a árvore mora na sidebar principal, embaixo do estudo aberto.
-import { useEffect, useState } from "react";
-import { Files, GraduationCap } from "lucide-react";
+// Dentro de uma sidebar do laboratório simulada; ?fases abre um estudo com o tamanho dos gerados e ?exatas, as lições de
+// matemática, física, código e engenharia reversa (o visual acompanhando cada pergunta).
+import { useEffect, useRef, useState } from "react";
+import { ClipboardList, GraduationCap } from "lucide-react";
 import SkinDoLab from "@/components/skins/SkinDoLab";
 import SalaEstudo from "@/components/estudo/SalaEstudo";
 import SidebarLabSimulada, { SIDEBAR_ABERTA, SIDEBAR_FECHADA } from "@/components/estudo/SidebarLabSimulada";
 import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
+import { ESTUDO_EXATAS } from "@/lib/estudo/exemploExatas";
+import { C } from "@/components/estudo/estilo";
 import type { ChatDaSala } from "@/components/estudo/useChatDaSala";
 import { abrirJanela, alternarJanela, fecharJanela, minimizarJanela, type Janela } from "@/lib/estudo/janelas";
 
-// o chat direto com gente de mentira (a conversa em si precisa de login: aqui a janela mostra a moldura)
+// o chat direto com gente de mentira (a conversa de verdade precisa de login: aqui ela é de exemplo, só na memória)
 const GENTE = [
   { userId: "b".repeat(24), nome: "Giulia", imagem: null, papel: "editor" as const },
   { userId: "c".repeat(24), nome: "Bia Souza", imagem: null, papel: "leitor" as const },
   { userId: "d".repeat(24), nome: "Caio", imagem: null, papel: "leitor" as const },
 ];
 const naoFaz = () => undefined;
+const COMECO: Record<string, string[]> = {
+  [GENTE[0].userId]: ["Oi! Você já viu o crânio em 3D?", "Dá para separar os ossos e tocar em cada um."],
+  [GENTE[1].userId]: ["Travei na pergunta das suturas.", "Me ajuda depois?"],
+};
+const RESPOSTAS = ["Boa! Vou olhar agora.", "Entendi, valeu!", "Bora fazer essa lição junto?"];
+function ConversaDeExemplo({ userId }: { userId: string }) {
+  const [msgs, setMsgs] = useState(() => (COMECO[userId] ?? ["Oi!"]).map((texto) => ({ minha: false, texto })));
+  const [texto, setTexto] = useState("");
+  const fim = useRef<HTMLDivElement>(null), vez = useRef(0), espera = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => { fim.current?.scrollIntoView?.({ block: "nearest" }); }, [msgs]);
+  useEffect(() => () => clearTimeout(espera.current), []);
+  const enviar = () => {
+    const t = texto.trim();
+    if (!t) return;
+    setTexto(""); setMsgs((m) => [...m, { minha: true, texto: t }]);
+    clearTimeout(espera.current);
+    espera.current = setTimeout(() => setMsgs((m) => [...m, { minha: false, texto: RESPOSTAS[vez.current++ % RESPOSTAS.length] }]), 900);
+  };
+  return (
+    <div className="flex h-full flex-col text-[14px]" style={{ color: C.tinta }}>
+      <p className="px-3 pt-2 text-center text-[12px]" style={{ color: C.apagado }}>Conversa de exemplo: nada é enviado</p>
+      <div aria-live="polite" className="z-rolagem min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
+        {msgs.map((m, i) => <p key={i} className={`w-fit max-w-[84%] rounded-[14px] px-3 py-2 ${m.minha ? "ml-auto" : ""}`} style={{ background: m.minha ? C.realce : C.folha }}>{m.texto}</p>)}
+        <div ref={fim} />
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="flex gap-2 border-t p-2.5" style={{ borderColor: C.linha }}>
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Mensagem" placeholder="Mensagem" className="z-foco min-w-0 flex-1 rounded-full border bg-transparent px-3.5 py-2 outline-none" style={{ borderColor: C.fio }} />
+        <button type="submit" className="z-foco rounded-full px-3.5 py-2 font-semibold" style={{ background: C.ambar, color: C.sobre }}>Enviar</button>
+      </form>
+    </div>
+  );
+}
+const conversaDaPrevia = (u: string) => <ConversaDeExemplo key={u} userId={u} />;
 function useChatDeMentira(): ChatDaSala {
   const [janelas, setJanelas] = useState<Janela[]>([{ userId: GENTE[1].userId, aberta: false }]);
   const [naoLidas, setNaoLidas] = useState<Record<string, number>>({ [GENTE[1].userId]: 2 });
   return {
-    gente: GENTE, eu: "a".repeat(24), online: new Set([GENTE[0].userId, GENTE[1].userId]), ligado: true, naoLidas, janelas, itens: {}, erro: null,
+    gente: GENTE, eu: "a".repeat(24), online: new Set([GENTE[0].userId, GENTE[1].userId]), ligado: true, naoLidas, janelas, itens: {}, erro: null, conversaDaPrevia,
     abrir: async (u) => setJanelas((js) => abrirJanela(js, u)),
     alternar: (u) => { setJanelas((js) => alternarJanela(js, u)); setNaoLidas((n) => ({ ...n, [u]: 0 })); },
     minimizar: (u) => setJanelas((js) => minimizarJanela(js, u)),
@@ -64,18 +99,16 @@ const OUTROS = [
 ];
 
 export default function Previa() {
-  const [v, setV] = useState<"a" | "b">("a");
-  const [fases, setFases] = useState(false);
+  const [qual, setQual] = useState<"anatomia" | "fases" | "exatas">("anatomia");
   const [presa, setPresa] = useState(false);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const chat = useChatDeMentira();
   const [vista, setVista] = useState<"estudar" | "arquivos">("estudar");
   const vistasLado = [
     { id: "estudar", rotulo: "Estudar", Icone: GraduationCap, ativa: vista === "estudar", onClick: () => setVista("estudar") },
-    { id: "arquivos", rotulo: "Arquivos", Icone: Files, ativa: vista === "arquivos", onClick: () => setVista("arquivos") },
+    { id: "arquivos", rotulo: "Resumo", Icone: ClipboardList, ativa: vista === "arquivos", onClick: () => setVista("arquivos") },
   ];
-  useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("v") === "b") setV("b"); setFases(q.has("fases")); }, []);
-  const escolher = (x: "a" | "b") => { setV(x); history.replaceState(null, "", x === "b" ? "?v=b" : location.pathname); };
+  useEffect(() => { const q = new URLSearchParams(location.search); setQual(q.has("fases") ? "fases" : q.has("exatas") ? "exatas" : "anatomia"); }, []);
   const recuo = (presa ? SIDEBAR_ABERTA : SIDEBAR_FECHADA) + 26 + 16;
 
   return (
@@ -83,13 +116,7 @@ export default function Previa() {
       <SkinDoLab />
       <SidebarLabSimulada presa={presa} onPresa={setPresa} onSlot={setSlot} />
       <div className="absolute inset-y-4 right-4 overflow-hidden rounded-[20px] border border-white/10" style={{ left: recuo, transition: "left .22s" }}>
-        <SalaEstudo key={`${v}${fases}`} estudo={fases ? FASES : ESTUDO} modoEstudo={vista === "estudar"} vistasLado={vistasLado} onSairDoCentro={() => setVista("arquivos")} outros={OUTROS} slotSidebar={slot} arvoreNaSidebar={v === "b"} chatPrevia={chat} />
-      </div>
-      <div role="radiogroup" aria-label="Versão" className="fixed bottom-5 left-1/2 z-[60] hidden md:flex -translate-x-1/2 gap-1 rounded-full border border-white/15 p-1 text-[13px] backdrop-blur-xl" style={{ background: "rgba(16,20,34,.85)", fontFamily: "var(--font-space), sans-serif" }}>
-        {([["a", "A: árvore na coluna da sala"], ["b", "B: árvore na sidebar"]] as const).map(([id, nome]) => (
-          <button key={id} type="button" role="radio" aria-checked={v === id} onClick={() => escolher(id)}
-            className="rounded-full px-3.5 py-1.5" style={{ background: v === id ? "#ffd36b" : "transparent", color: v === id ? "#0a2540" : "rgba(255,255,255,.75)", fontWeight: v === id ? 600 : 400 }}>{nome}</button>
-        ))}
+        <SalaEstudo key={qual} estudo={qual === "fases" ? FASES : qual === "exatas" ? ESTUDO_EXATAS : ESTUDO} modoEstudo={vista === "estudar"} resumo={{ onEstudar: () => setVista("estudar") }} vistasLado={vistasLado} onSairDoCentro={() => setVista("arquivos")} outros={OUTROS} slotSidebar={slot} chatPrevia={chat} />
       </div>
     </div>
   );

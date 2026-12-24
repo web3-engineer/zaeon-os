@@ -18,6 +18,12 @@ const CRANIO_SVG = `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg
   <text x="44" y="64" fill="#ffd36b" stroke="none" font-size="10">sutura coronal</text>
 </svg>`;
 
+/** uma estrutura do atlas em 3D (a sala isola pelo id do conceito) */
+const em3D = (id: string, noId: string, m: number, conceito: string, nome: string, explicacao: string): Arquivo => ({
+  id, noId, nome: `${nome.toLowerCase()}-3d`, tipo: "imagem", origem: "chat", criadoEm: min(m), ref: { studio: "exemplo", kind: "anatomia" },
+  conteudo: JSON.stringify({ conceito: { id: conceito }, nomeNaTela: nome, explicacao }),
+});
+
 const arquivos: Arquivo[] = [
   {
     id: "a1", noId: "l11", nome: "resumo.md", tipo: "texto", origem: "chat", criadoEm: min(2),
@@ -34,6 +40,23 @@ No recém-nascido as suturas ainda não fecharam: os espaços entre elas são as
   {
     id: "a2", noId: "l11", nome: "suturas.diagrama", tipo: "diagrama", origem: "chat", criadoEm: min(9),
     conteudo: "```mermaid\nflowchart LR\n  F[Frontal] -- coronal --> P[Parietais]\n  P -- sagital --> P\n  P -- lambdoide --> O[Occipital]\n  P -- escamosa --> T[Temporais]\n```",
+  },
+  em3D("a8", "l11", 1, "FMA46565", "Crânio", "São 22 ossos: 8 guardam o encéfalo e 14 formam a face. Separe as partes e toque em cada uma."),
+  em3D("a9", "l12", 39, "FMA13478", "Coluna vertebral", "As vértebras e os discos entre elas, do pescoço ao sacro. Separe as partes para ver cada uma."),
+  em3D("a10", "l13", 50, "FMA7187", "Membro inferior", "Do quadril ao pé: fêmur, patela, tíbia, fíbula e os ossos do pé."),
+  {
+    id: "a11", noId: "l13", nome: "resumo.md", tipo: "texto", origem: "chat", criadoEm: min(51),
+    conteudo: "## Um osso só, depois dois\n\nNa coxa há **um** osso, o fêmur, o mais longo do corpo. Na perna há **dois**: a **tíbia**, na frente, que carrega o peso, e a **fíbula**, fina e do lado de fora, que ajuda a firmar o tornozelo.\n\nA **patela** fica dentro do tendão do quadríceps e protege a frente do joelho.",
+  },
+  em3D("a12", "l22", 95, "FMA50801", "Encéfalo", "Os giros do cérebro por fora; o tálamo, o hipocampo e os núcleos da base por dentro. Separe para ver o que fica escondido."),
+  {
+    id: "a13", noId: "l22", nome: "resumo.md", tipo: "texto", origem: "chat", criadoEm: min(96),
+    conteudo: "## O que cada parte faz\n\nO **giro pré-central** comanda os movimentos, e o **pós-central**, logo atrás, recebe o tato. O **cerebelo** acerta o equilíbrio e a precisão. O **hipocampo**, bem no meio, ajuda a formar memórias novas.\n\nO **bulbo** controla a respiração e os batimentos. Por isso uma lesão pequena nele pode ser grave.",
+  },
+  em3D("a14", "l31", 100, "FMA22429", "Quadríceps", "O grande músculo da frente da coxa. As quatro partes dele se juntam para esticar o joelho."),
+  {
+    id: "a15", noId: "l31", nome: "resumo.md", tipo: "texto", origem: "chat", criadoEm: min(101),
+    conteudo: "## Três tipos\n\nO **esquelético**, como o quadríceps, prende-se aos ossos e obedece à vontade. O **cardíaco** só existe no coração e bate sozinho. O **liso** fica na parede dos órgãos e dos vasos, e também trabalha sem a gente mandar.",
   },
   { id: "a3", noId: "p11", nome: "cranio-vista-lateral.svg", tipo: "imagem", origem: "chat", criadoEm: min(14), conteudo: CRANIO_SVG },
   {

@@ -15,7 +15,7 @@
  * e ignora essa origem (lib/chat/documentos).
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, Files, GraduationCap, Map as IconeMapa, Network, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, ClipboardList, GraduationCap, Map as IconeMapa, Network, Plus, Users, X } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
 import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
@@ -232,7 +232,7 @@ export default function SalaEstudos() {
   const trocar = (v: Vista) => setVista((atual) => (atual === v && v !== "arquivos" && v !== "estudar" ? "arquivos" : v));
   const vistasLado: VistaLado[] = [
     { id: "estudar", rotulo: "Estudar", Icone: GraduationCap, ativa: vista === "estudar", onClick: () => trocar("estudar") },
-    { id: "arquivos", rotulo: "Arquivos", Icone: Files, ativa: vista === "arquivos", onClick: () => trocar("arquivos") },
+    { id: "arquivos", rotulo: "Resumo", Icone: ClipboardList, ativa: vista === "arquivos", onClick: () => trocar("arquivos") },
     // o MAPA VIVO do estudo (2026-12-09): o estudo inteiro desenhado no estilo que a pessoa escolhe
     { id: "mapa-vivo", rotulo: "Mapa vivo", Icone: Network, ativa: vista === "mapa-vivo", onClick: () => trocar("mapa-vivo") },
     // a prancha do blueprint da conversa aberta
@@ -267,7 +267,7 @@ export default function SalaEstudos() {
       )}
       <div className="min-h-0 flex-1">
         <SalaEstudo
-          estudoId={aberto.id} centro={centro} modoEstudo={vista === "estudar"} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
+          estudoId={aberto.id} centro={centro} modoEstudo={vista === "estudar"} resumo={{ onEstudar: () => setVista("estudar") }} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
           onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas} vistasLado={vistasLado} conselhoLado={conselhoLado}
           onColetivo={() => marcarGrupo(aberto.id)}
           onConselho={() => setConselhoDe(aberto.id)}

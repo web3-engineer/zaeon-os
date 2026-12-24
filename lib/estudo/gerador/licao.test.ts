@@ -8,6 +8,12 @@ vi.mock("./video", async (orig) => ({ ...(await orig<typeof import("./video")>()
 // a busca acadêmica de verdade não roda no teste: sem `fontes` injetadas, a lição sai sem citação
 vi.mock("./referencias", async (orig) => ({ ...(await orig<typeof import("./referencias")>()), buscarFontes: async () => [] }));
 
+// o que a lição mostra tem teste próprio (visual.test): aqui a escolha não roda, só o lugar dela na ordem
+vi.mock("./visual", () => ({ escolherVisuais: async () => [], fontesDeVisual: async () => ({}) }));
+
+// a conferência de fatos tem teste próprio (conferencia.test) e chama o modelo de verdade: aqui só quando o teste a injeta
+vi.mock("./conferencia", async (orig) => ({ ...(await orig<typeof import("./conferencia")>()), conferenciaLigada: () => false }));
+
 const secao = (t: string) => `## ${t}\n\n${Array.from({ length: 5 }, () => "Uma lição de verdade, com começo, meio e fim. ".repeat(6).trim()).join("\n\n")}`;
 const md = (codigo = true) => ["Por que isso importa", "A ideia central", "Como funciona"].map(secao).join("\n\n") +
   "\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n" + ["Exemplo resolvido", "Resumo"].map(secao).join("\n\n") + "\n" + (codigo ? "\n```tsx arquivo\nexport default () => <p>oi</p>;\n```\n" : "");
@@ -107,6 +113,32 @@ describe("gerarLicao", () => {
     expect(texto).toContain("```mermaid\nflowchart LR\n  A --> B\n```");
     expect(texto.indexOf("```mermaid")).toBeLessThan(texto.indexOf("## Exemplo resolvido"));
   });
+  it("os fatos são conferidos antes do quiz e dos visuais: os dois nascem do texto corrigido, e a pergunta de gabarito errado é consertada", async () => {
+    const { db, arquivos } = fake();
+    const errado = md(false).replace("## Resumo", "A valva mitral tem três folhetos finos.\n\n## Resumo").replace("A --> B", 'A["Mitral, três folhetos"] --> B');
+    const gen = vi.fn(async () => bom()) as unknown as GenJson;
+    const visuais = vi.fn(async () => []);
+    const certas = quiz.map((q, i) => ({ n: i + 1, certas: [i === 1 ? "c" : "abc"[q.certa]], porque: "refiz" }));
+    let leituras = 0, resolucoes = 0;
+    const confere = async (system: string, user: string) => {
+      if (/REVISOR/.test(system)) return { erros: leituras++ ? [] : [["A valva mitral tem três folhetos finos", "A valva mitral tem dois folhetos finos"], ["Mitral, três folhetos", "Mitral, dois folhetos"]].map(([trecho, correcao]) => ({ trecho, correcao, problema: "são dois", busca: "mitral valve" })) };
+      if (/JUIZ/.test(system)) return { vereditos: user.split(/^### Caso /m).slice(1).map((c, i) => ({ n: i + 1, certa: /^A: .*dois/m.test(c) ? "A" : "B" })) };
+      return { respostas: resolucoes++ ? [{ n: 1, certas: ["c"], porque: "refiz" }] : certas };
+    };
+    await gerarLicao({ db, escrever: vi.fn(async () => errado) as unknown as GenTexto, rand: semEmbaralhar, gen, visuais, conferencia: { gen: confere as never, provas: async () => [] } }, "e1", "l1");
+    const texto = arquivos.find((a) => a.chave === "ia:l1:texto").conteudo as string;
+    expect(texto).toContain("dois folhetos finos");
+    expect(texto).not.toContain("três folhetos");
+    expect((gen as any).mock.calls[0][1]).toContain("dois folhetos finos"); // o pedido do quiz
+    expect((visuais.mock.calls[0] as unknown[])[0]).toMatchObject({ texto, diagrama: expect.stringContaining("dois folhetos") });
+    const guardado = lerQuiz(arquivos.find((a) => a.chave === "ia:l1:quiz").conteudo)!;
+    expect(guardado[1]).toMatchObject({ certa: 2, porque: "refiz" });
+  });
+  it("conferência fora do ar: a lição sai do mesmo jeito", async () => {
+    const { db, arquivos } = fake();
+    await gerarLicao({ db, escrever: vi.fn(async () => md(false)) as unknown as GenTexto, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson, conferencia: { gen: (async () => { throw new Error("fora"); }) as never, provas: async () => [] } }, "e1", "l1");
+    expect(arquivos.map((a) => a.chave).sort()).toEqual(["ia:l1:quiz", "ia:l1:texto"]);
+  });
   it("o lugar da pergunta só é guardado se o trecho está mesmo no texto", async () => {
     const { db, arquivos } = fake();
     const comTrecho = quiz.map((q, i) => (i === 0 ? { ...q, trecho: "de verdade, com começo, meio e fim" } : i === 1 ? { ...q, trecho: "uma frase que o modelo inventou agora" } : q));
@@ -160,11 +192,31 @@ describe("gerarLicao", () => {
     const a = fake();
     const video = vi.fn(async () => ({ id: "abcdefghijk", titulo: "Aula de sensores", canal: "Canal X" }));
     await gerarLicao({ db: a.db, escrever, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson, video }, "e1", "l1");
-    expect(video).toHaveBeenCalledWith("Lição 1 Tema");
+    expect(video).toHaveBeenCalledWith("Lição 1", "Tema", false);
     expect(a.arquivos.find((x) => x.chave === "ia:l1:video")).toMatchObject({ nome: "Vídeo — Lição 1.md", conteudo: "[Aula de sensores — Canal X](https://www.youtube.com/watch?v=abcdefghijk)\n" });
     const b = fake();
     await gerarLicao({ db: b.db, escrever, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson, video: async () => { throw new Error("caiu"); } }, "e1", "l1");
     expect(b.arquivos.map((x) => x.chave).sort()).toEqual(["ia:l1:quiz", "ia:l1:texto"]);
+  });
+  it("os visuais saem do texto e das perguntas prontos e são gravados ANTES do texto; a lição-chave pede vídeo curado", async () => {
+    const { db, arquivos, estudo } = fake();
+    estudo.titulo = "Física básica"; estudo.geracao.chave = ["l1"];
+    const visuais = vi.fn(async () => [{ nome: "A curva", tipo: "diagrama" as const, conteudo: "```simulacao\n{}\n```", ref: { trecho: "com começo, meio e fim", perguntas: ["P1?"] } }]);
+    const video = vi.fn(async () => null), escreveu = vi.fn(async () => md(false));
+    await gerarLicao({ db, escrever: escreveu as unknown as GenTexto, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson, visuais, video }, "e1", "l1");
+    expect(visuais).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Lição 1", area: "fisica", diagrama: expect.stringContaining("A --> B"), quiz: expect.arrayContaining([expect.objectContaining({ pergunta: "P1?" })]) }));
+    expect(arquivos.map((a) => a.chave)).toEqual(["ia:l1:visual:1", "ia:l1:quiz", "ia:l1:texto"]);
+    expect(arquivos[0]).toMatchObject({ nome: "A curva", origem: "ia", ref: { perguntas: ["P1?"] } });
+    expect(video).toHaveBeenCalledWith("Lição 1", "Física básica", true);
+    expect((escreveu.mock.calls[0] as unknown[])[0]).toContain("unidades do SI");
+  });
+  it("engenharia reversa num estudo de código: a lição é de Ghidra e não ganha o exemplo de navegador", async () => {
+    const { db, arquivos, estudo } = fake("codigo");
+    estudo.titulo = "Engenharia reversa com Ghidra";
+    const escreveu = vi.fn(async () => md(true));
+    await gerarLicao({ db, escrever: escreveu as unknown as GenTexto, rand: semEmbaralhar, gen: (async () => bom()) as unknown as GenJson }, "e1", "l2");
+    expect((escreveu.mock.calls[0] as unknown[])[0]).toContain("OBSERVADO");
+    expect(arquivos.some((a) => a.chave === "ia:l2:codigo")).toBe(false);
   });
   it("lição curta (o modelo resumiu) três vezes: lança e não grava nada", async () => {
     const { db, arquivos } = fake();

@@ -1,7 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
-import { buscarVideoDaLicao, conteudoDoVideo, videoDoConteudo } from "./video";
+import { buscarVideoDaLicao, conteudoDoVideo, melhorVideo, videoDoConteudo } from "./video";
 
 const resposta = (items: unknown[], ok = true) => vi.fn(async () => ({ ok, json: async () => ({ items }) })) as unknown as typeof fetch;
+
+describe("melhorVideo", () => {
+  const v = (id: string, titulo = "T") => ({ id, titulo, canal: "C" }), nada = async () => null;
+  it("a lição-chave usa o curado; a comum nem chama a curadoria", async () => {
+    const curar = vi.fn(async () => v("curado00000")), oficial = vi.fn(async () => v("oficial0000"));
+    expect((await melhorVideo("Derivada", "Cálculo", true, { curar, oficial }))?.id).toBe("curado00000");
+    expect((await melhorVideo("Derivada", "Cálculo", false, { curar, oficial }))?.id).toBe("oficial0000");
+    expect(curar).toHaveBeenCalledTimes(1);
+  });
+  it("chave recusada: a busca pública, só com título do assunto e que o YouTube confirma existir", async () => {
+    const confirmar = vi.fn(async (id: string) => (id === "existe00000" ? v(id, "Derivada em 10 minutos") : null));
+    const publica = async () => [{ id: "outroassunt", titulo: "Receita de bolo" }, { id: "sumiu000000", titulo: "Derivadas: derivada" }, { id: "existe00000", titulo: "Derivada fácil" }];
+    const curar = async () => { throw new Error("403"); };
+    expect(await melhorVideo("A derivada", "Cálculo", true, { curar, oficial: nada, publica, confirmar })).toMatchObject({ id: "existe00000" });
+    expect(confirmar.mock.calls.map((c) => c[0])).toEqual(["sumiu000000", "existe00000"]);
+    expect(await melhorVideo("A derivada", "Cálculo", false, { oficial: nada, publica: async () => { throw new Error("x"); }, confirmar })).toBeNull();
+  });
+});
 
 describe("buscarVideoDaLicao", () => {
   it("sem chave não busca (e não inventa)", async () => {

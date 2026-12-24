@@ -498,15 +498,28 @@ describe("#926 — o meu progresso na sala", () => {
     expect(screen.queryByText(/^Passo \d/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Tirar dúvida" })).toBeNull();
     expect(screen.getByLabelText("Legenda: feita, agora, depois")).toBeTruthy();
-    // a engrenagem diz o estado pela cor (e gira); o leitor de tela lê o estado em texto
+    // a engrenagem diz o estado pela cor (e só a de agora gira); o leitor de tela lê o estado em texto
     expect(screen.getAllByText("(feita)").length).toBeGreaterThan(0);
     expect(screen.getAllByText("(agora)").length).toBeGreaterThan(0);
-    expect(document.querySelector('[data-engrenagem="feita"] .z-gira-feita')).not.toBeNull();
+    expect(document.querySelector('[data-engrenagem="feita"] .z-gira-agora')).toBeNull();
     expect(document.querySelector('[data-engrenagem="agora"] .z-gira-agora')).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Concluí este passo/ })).toBeNull(); // dez/2026: o botão saiu
     // marcar é pela engrenagem da lição, na árvore
     expect(screen.getByRole("button", { name: "Marcar como feito: Coluna" }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("button", { name: "Passo feito: Crânio (desmarcar)" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a vista Resumo: a página da pessoa no lugar dos arquivos; Editar mostra a árvore e volta", async () => {
+    servidorProgresso(ARVORE, ["l1"]);
+    render(<SalaEstudo estudoId="e1" resumo={{ onEstudar: () => {} }} />);
+    expect(await screen.findByText("1 de 2")).toBeTruthy();
+    expect(document.querySelector("[data-resumo]")).not.toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Árvore do estudo" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(document.querySelector("[data-resumo]")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Árvore do estudo" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    expect(document.querySelector("[data-resumo]")).not.toBeNull();
   });
 
   it("marcar o passo grava na conta e, sem mais lições, avisa que terminou", async () => {

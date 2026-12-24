@@ -137,6 +137,9 @@ const nextConfig = {
             { source: "/anim/:caminho*", headers: CACHE_3D },
             { source: "/assets/sounds/:caminho*", headers: CACHE_3D },
             { source: "/assets/cyber/:caminho*", headers: CACHE_3D },
+            // dez/2026: as peças do atlas do corpo (a lição abre o crânio a cada visita) e o índice delas
+            { source: "/models/body/:caminho*", headers: CACHE_3D },
+            { source: "/models/atlas.json", headers: CACHE_3D },
             {
                 source: "/sw.js",
                 headers: [
@@ -146,6 +149,13 @@ const nextConfig = {
                 ],
             },
         ];
+    },
+
+    // Só em desenvolvimento: a geometria do atlas (33 MB) não está no repositório (infra/anatomia-geometria.mjs a põe no
+    // servidor), então o que falta em public/models/body vem do site. Em produção não há desvio nenhum.
+    async rewrites() {
+        if (process.env.NODE_ENV !== "development") return [];
+        return { beforeFiles: [], afterFiles: [], fallback: [{ source: "/models/body/:caminho*", destination: "https://zaeon.com.br/models/body/:caminho*" }] };
     },
 
     // 6. Build e Qualidade

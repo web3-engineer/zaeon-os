@@ -25,8 +25,8 @@ describe("prévia /zz-estudo: revisão e publicação simuladas", () => {
     await screen.findByText(/Revisando/);
     await screen.findByText(/aprovadas, 0 para ajustar/, {}, { timeout: 6000 });
     expect(screen.queryByRole("region", { name: "Ajustes pedidos pelo revisor" })).toBeNull();
-    // Crânio, Coluna e Neurônio (as 3 lições com arquivo) aprovadas; as sem arquivo seguem pendentes
-    expect(screen.getAllByRole("img", { name: "Revisada pelos agentes" })).toHaveLength(3);
+    // as 5 lições com arquivo dos módulos abertos aprovadas; as sem arquivo seguem pendentes
+    expect(screen.getAllByRole("img", { name: "Revisada pelos agentes" })).toHaveLength(5);
     expect(screen.queryByRole("img", { name: "Os agentes pediram ajustes" })).toBeNull();
 
     // publicar

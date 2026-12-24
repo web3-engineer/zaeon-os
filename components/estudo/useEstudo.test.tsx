@@ -155,6 +155,15 @@ describe("useEstudo", () => {
     expect(result.current.arquivos[0].ref).toEqual({ studio: "x1", kind: "faq" });
   });
 
+  it("o visual do gerador chega com o lugar dele na lição, sem Studio, e continua sendo da IA", async () => {
+    const ref = { kind: "anatomia", trecho: "a valva mitral separa", perguntas: ["O que ela impede?"] };
+    servidor(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [arq({ tipo: "imagem", origem: "ia", ref: { ...ref, lixo: 1 } })], papel: "dono" }));
+    const { result } = renderHook(() => useEstudo("e1", { intervalo: 0 }));
+    await waitFor(() => expect(result.current.arquivos).toHaveLength(1));
+    expect(result.current.arquivos[0]).toMatchObject({ origem: "ia" });
+    expect(result.current.arquivos[0].ref).toEqual(ref);
+  });
+
   it("trocar de estudo: leitura atrasada do anterior é ignorada e a próxima gravação vai pro estudo novo", async () => {
     let soltaVelha!: (r: Response) => void;
     let leiturasE1 = 0;
@@ -352,5 +361,18 @@ describe("useEstudo — #926: o meu progresso", () => {
     expect(r).toBe(false);
     expect(result.current.feitas).toEqual([]);
     expect(result.current.aviso).toBe("Não consegui guardar o seu progresso agora. Tente de novo.");
+  });
+
+  it("o resultado aparece na hora e vai para a conta num lote só; o que o servidor tinha é lido junto", async () => {
+    const guardado = { l1: { vistos: 4, total: 8, seg: 60, resp: { ab: 1 } } };
+    const s = servidor(() => ({ estudo: estudo(modulo([licao("l1")]), 1), arquivos: [], papel: "leitor", eu: "eu1", feitas: [], resultados: guardado }));
+    const { result, unmount } = renderHook(() => useEstudo("e1"));
+    await waitFor(() => expect(result.current.resultados).toEqual(guardado));
+    act(() => { result.current.anotar!("l1", { vistos: 5, total: 8 }); result.current.anotar!("l1", { seg: 75 }); });
+    expect(result.current.resultados!.l1).toEqual({ vistos: 5, total: 8, seg: 75, resp: { ab: 1 } });
+    const posts = () => s.chamadas.filter((c) => c.metodo === "POST");
+    expect(posts()).toHaveLength(0);
+    unmount(); // fechou a sala antes do lote: grava ao sair
+    expect(posts()).toEqual([{ url: "/api/estudo/e1/progresso", metodo: "POST", corpo: { licaoId: "l1", resultado: { vistos: 5, total: 8, seg: 75, resp: { ab: 1 } } } }]);
   });
 });

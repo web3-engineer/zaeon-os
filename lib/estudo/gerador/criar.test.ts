@@ -78,6 +78,9 @@ describe("criarEstudoGerado", () => {
     const g = e.geracao as Geracao;
     expect(g).toMatchObject({ estado: "gerando", total: 8, feitas: 0, falhas: 0, ordem: licoes });
     expect(g.objetivos[licoes[0]]).toBe("oa0");
+    // as lições-chave (aqui sem marca do esqueleto: a escolha de ./chave) viram ids da árvore
+    expect(g.chave!.length).toBeGreaterThan(0);
+    expect(licoes).toEqual(expect.arrayContaining(g.chave!));
     expect(usos[0].estudoId).toBe(e.id);
   });
 });

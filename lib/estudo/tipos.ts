@@ -22,6 +22,13 @@ export type NoEstudo = {
 
 export type TipoArquivo = "texto" | "diagrama" | "aula" | "codigo" | "imagem" | "documento";
 
+/**
+ * a que o arquivo se liga: um documento do Studio (com o kind dele, que reabre do jeito certo) ou um trabalho da pesquisa.
+ * Só o `kind`, sem `studio` = um 3D com os dados no próprio arquivo. Num visual da lição: `trecho` são as palavras do texto
+ * onde ele começa a servir e `perguntas` as perguntas do quiz que ele explica.
+ */
+export type RefArquivo = { studio?: string; kind?: string; research?: string; trecho?: string; perguntas?: string[] };
+
 export type Arquivo = {
   id: string;
   /** o nó (lição ou pasta) onde o arquivo mora */
@@ -35,10 +42,20 @@ export type Arquivo = {
   origem: "chat" | "voce" | "ia" | "conselho";
   criadoEm: number;
   autorId?: string;
-  /** vínculo com um documento do Studio (com o kind dele, que reabre do jeito certo) ou um trabalho da pesquisa */
-  ref?: { studio?: string; kind?: string; research?: string };
+  ref?: RefArquivo;
   conversaId?: string;
 };
+
+/** o lugar de um visual na lição, lido de um ref que veio de fora (banco, curso publicado) */
+export function lugarNaLicao(ref: unknown): Pick<RefArquivo, "trecho" | "perguntas"> {
+  const r = (ref && typeof ref === "object" ? ref : {}) as { trecho?: unknown; perguntas?: unknown };
+  const perguntas = Array.isArray(r.perguntas) ? r.perguntas.filter((x): x is string => typeof x === "string" && !!x) : [];
+  return { ...(typeof r.trecho === "string" && r.trecho ? { trecho: r.trecho } : {}), ...(perguntas.length ? { perguntas } : {}) };
+}
+
+/** o que se vê e se toca em 3D: abre a lição, em destaque */
+export const KINDS_3D: ReadonlySet<string> = new Set(["anatomia", "molecule", "cad"]);
+export const eh3D = (a: Pick<Arquivo, "ref">): boolean => KINDS_3D.has(a.ref?.kind ?? "");
 
 export type StatusEstudo = "rascunho" | "em_revisao" | "aguardando_professor" | "revisado" | "publicado";
 

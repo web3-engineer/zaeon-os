@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** A vista "Estudar": Play → card do título + feed que avança card a card → fim marca a lição e segue para a próxima. */
+import type { EventoLicao } from "@/lib/estudo/resultado";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 
 const som = vi.hoisted(() => ({ tocar: vi.fn(async () => true), parar: vi.fn(async () => {}), destravar: vi.fn() }));
 const efeito = vi.hoisted(() => vi.fn());
@@ -22,12 +23,12 @@ const ARQUIVOS: Record<string, ArquivoSala[]> = {
   l2: [arq("t2", "l2", "## Vértebras\n\nSão 33.")],
 };
 
-function Tela({ concluir, inicio = [], arquivos = ARQUIVOS }: { concluir: (id: string) => Promise<boolean>; inicio?: string[]; arquivos?: Record<string, ArquivoSala[]> }) {
+function Tela({ concluir, inicio = [], arquivos = ARQUIVOS, comecar, onAnotar }: { concluir: (id: string) => Promise<boolean>; inicio?: string[]; arquivos?: Record<string, ArquivoSala[]>; comecar?: string; onAnotar?: (id: string, e: EventoLicao) => void }) {
   const [feitas, setFeitas] = useState<string[]>(inicio), [licao, setLicao] = useState<string | null>(null);
   return (
     <>
       <button type="button" onClick={() => setLicao("l2")}>árvore: l2</button>
-      <ModoEstudo estudoId="e1" titulo="Anatomia" arvore={ARVORE} feitas={new Set(feitas)} licao={licao} onLicao={setLicao}
+      <ModoEstudo estudoId="e1" titulo="Anatomia" comecar={comecar} onAnotar={onAnotar} arvore={ARVORE} feitas={new Set(feitas)} licao={licao} onLicao={setLicao}
         arquivosDa={(id) => arquivos[id] ?? []} vazioDa={() => "Vazia"} conteudoDoArquivo={(a) => <span>arquivo {a.id}</span>}
         onConcluir={async (id) => { const ok = await concluir(id); if (ok) setFeitas((f) => [...f, id]); return ok; }} />
     </>
@@ -60,6 +61,43 @@ describe("ModoEstudo", () => {
     expect(pecas.map((x) => x.hasAttribute("data-aqui"))).toEqual([true, false]);
   });
 
+  it("a imagem fica no palco, fora dos cards, desde o começo e também na pergunta; com mais de uma, dá para trocar", async () => {
+    const l1 = [...ARQUIVOS.l1!, arq("v2", "l1", "y", "imagem")];
+    render(<Tela concluir={async () => true} arquivos={{ l1 }} />);
+    await play();
+    const palco = () => screen.getByRole("region", { name: "O que a lição mostra" });
+    expect(palco().textContent).toContain("arquivo v");
+    expect(palco().closest("[data-rolo]")).toBeNull();
+    continuar();
+    expect(screen.getByText(/O que une/)).toBeTruthy();
+    expect(palco().textContent).toContain("arquivo v");
+    fireEvent.click(screen.getByRole("button", { name: "V2" }));
+    expect(palco().getAttribute("data-palco")).toBe("v2");
+    fireEvent.click(screen.getByRole("button", { name: /Suturas/ }));
+    expect(palco().getAttribute("data-palco")).toBe("v2"); // responder não desfaz a escolha
+  });
+
+  it("cada pergunta puxa o visual dela; o nome do próximo não aparece antes da hora; rolar de volta traz o do card", async () => {
+    const vis = (id: string, ref: object) => ({ ...arq(id, "l1", "```mermaid\nx\n```", "diagrama"), ref }) as ArquivoSala;
+    const l1 = [arq("t", "l1", "## Suturas\n\nOs ossos do crânio se unem por suturas."), vis("geral", { trecho: "Os ossos do crânio se unem" }), vis("zoom", { perguntas: ["O que une os ossos do crânio?"], trecho: "Os ossos do crânio se unem" }), arq("q", "l1", QUIZ)];
+    render(<Tela concluir={async () => true} arquivos={{ l1 }} />);
+    await play();
+    const palco = () => screen.getByRole("region", { name: "O que a lição mostra" }).getAttribute("data-palco");
+    expect(palco()).toBe("geral");
+    expect(screen.queryByRole("button", { name: "Zoom" })).toBeNull();
+    continuar();
+    expect(palco()).toBe("zoom");
+    expect(screen.getByRole("button", { name: "Geral" })).toBeTruthy();
+    // a pessoa rola de volta para o texto
+    const rolo = document.querySelector<HTMLElement>("[data-rolo]")!, itens = [...rolo.querySelectorAll("ol > li")];
+    Object.defineProperty(rolo, "clientHeight", { value: 600 });
+    itens.forEach((li, i) => Object.defineProperty(li, "offsetTop", { value: 100 + i * 700 }));
+    rolo.scrollTop = 0; fireEvent.scroll(rolo); await passar(200);
+    expect(palco()).toBe("geral");
+    rolo.scrollTop = 700; fireEvent.scroll(rolo); await passar(200);
+    expect(palco()).toBe("zoom");
+  });
+
   it("errar: som de erro, a certa não aparece, a lição não anda e não dá para seguir; acertar libera", async () => {
     render(<Tela concluir={async () => true} />);
     await play(); continuar();
@@ -81,15 +119,14 @@ describe("ModoEstudo", () => {
     expect(screen.getByText("Agora sim!")).toBeTruthy();
     expect(screen.getByText("São fibrosas.")).toBeTruthy();
     expect(quanto()).toBe(antes + 1);
-    continuar();
-    expect(screen.getByText("arquivo v")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Continuar$/ })).toBeTruthy();
   });
 
   it("o fim marca a lição, mostra quanto falta e abre a próxima sozinho; a última encerra", async () => {
     const concluir = vi.fn(async () => true);
     render(<Tela concluir={concluir} />);
     await play(); continuar();
-    fireEvent.click(screen.getByRole("button", { name: /Suturas/ })); continuar(); continuar();
+    fireEvent.click(screen.getByRole("button", { name: /Suturas/ })); continuar();
     await passar(700);
     expect(concluir).toHaveBeenCalledWith("l1");
     // a comemoração: som, a peça que acende e o aro do estudo que anda
@@ -153,5 +190,33 @@ describe("ModoEstudo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ligar o som" }));
     som.parar.mockClear(); outra.unmount();
     expect(som.parar).toHaveBeenCalledTimes(1);
+  });
+  it("a música: escolher troca a faixa na hora e fica guardada; Sem música cala só a música; Esc fecha", async () => {
+    const abrir = () => fireEvent.click(screen.getByRole("button", { name: "Escolher a música" }));
+    const { unmount } = render(<Tela concluir={async () => true} />);
+    await play();
+    expect(som.tocar).toHaveBeenLastCalledWith("/assets/sounds/estudo-piano.mp3", expect.objectContaining({ loop: true }));
+    abrir(); fireEvent.click(screen.getByRole("radio", { name: "Chuva" }));
+    expect(som.tocar).toHaveBeenLastCalledWith("/assets/sounds/estudo-chuva.mp3", expect.objectContaining({ loop: true }));
+    expect(screen.getByRole("radio", { name: "Chuva" }).getAttribute("aria-checked")).toBe("true");
+    som.parar.mockClear(); fireEvent.click(screen.getByRole("radio", { name: "Sem música" }));
+    expect(som.parar).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Desligar o som" })).toBeTruthy(); // os sonzinhos seguem ligados
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("radiogroup", { name: "Música de fundo" })).toBeNull();
+    unmount(); som.tocar.mockClear();
+    render(<Tela concluir={async () => true} />); await play();
+    expect(som.tocar).not.toHaveBeenCalled(); // "Sem música" vale na próxima visita
+    abrir(); fireEvent.click(screen.getByRole("radio", { name: "Lo-fi leve" }));
+    expect(som.tocar).toHaveBeenLastCalledWith("/assets/sounds/estudo-lofi.mp3", expect.anything());
+  });
+  it("vindo do Resumo a lição já abre, sem passar pelo anel; o que acontece nela é anotado", async () => {
+    const onAnotar = vi.fn();
+    render(<StrictMode><Tela concluir={async () => true} comecar="l1" onAnotar={onAnotar} /></StrictMode>);
+    await passar(100);
+    expect(document.querySelector("[data-card]")).not.toBeNull();
+    expect(onAnotar).toHaveBeenCalledWith("l1", expect.objectContaining({ vistos: 1, total: expect.any(Number) }));
+    await passar(16_000);
+    expect(onAnotar.mock.calls.some(([id, e]) => id === "l1" && e.seg >= 15)).toBe(true);
   });
 });

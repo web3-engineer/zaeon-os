@@ -19,9 +19,9 @@ const NOVO = path.resolve(AQUI, "../..");
 
 const { values: a } = parseArgs({ options: {
   tema: { type: "string" }, raiz: { type: "string" }, saida: { type: "string" }, rotulo: { type: "string" },
-  limite: { type: "string" }, dominio: { type: "string" }, paralelo: { type: "string" }, "sem-video": { type: "boolean" },
+  limite: { type: "string" }, dominio: { type: "string" }, paralelo: { type: "string" }, "sem-video": { type: "boolean" }, /** só estas lições da trilha, a partir de 1: "2,5" */ so: { type: "string" },
 } });
-if (!a.tema) { console.error("uso: --tema \"...\" [--raiz dir] [--rotulo novo|main] [--saida dir] [--limite N]"); process.exit(2); }
+if (!a.tema) { console.error("uso: --tema \"...\" [--raiz dir] [--rotulo novo|main] [--saida dir] [--limite N] [--so 2,5]"); process.exit(2); }
 const raiz = path.resolve(a.raiz ?? process.cwd());
 const rotulo = a.rotulo ?? "novo";
 const slug = a.tema.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "tema";
@@ -38,6 +38,9 @@ const avisos: { em: number; licao?: string; texto: string }[] = [];
 let licaoAtual: string | undefined;
 const warn = console.warn.bind(console);
 console.warn = (...xs: unknown[]) => { avisos.push({ em: Date.now(), licao: licaoAtual, texto: xs.map(String).join(" ").slice(0, 500) }); warn(...xs); };
+
+const info = console.info.bind(console); // o resumo da conferência de fatos de cada lição entra no resultado
+console.info = (...xs: unknown[]) => { if (xs[0] === "[estudo-conferir]") avisos.push({ em: Date.now(), licao: licaoAtual, texto: xs.map(String).join(" ").slice(0, 500) }); info(...xs); };
 
 const imp = (rel: string) => import(path.join(raiz, rel));
 const { detectarDominio } = await imp("lib/estudo/gerador/dominio.ts");
@@ -71,7 +74,8 @@ console.log(`[lab] domínio ${dominio}, ${ordem.length} lições (esqueleto em $
 
 type Lic = { noId: string; fase: string; titulo: string; chave: boolean; ms: number; ok: boolean; erro?: string };
 const licoes: Lic[] = [];
-const fila = ordem.slice(0, limite);
+const so = a.so?.split(",").map(Number);
+const fila = so ? ordem.filter((_: string, i: number) => so.includes(i + 1)) : ordem.slice(0, limite);
 let prox = 0;
 async function trabalhador() {
   while (prox < fila.length) {
@@ -115,7 +119,7 @@ if (rotulo !== "main" && !a["sem-video"]) {
 // os arquivos: um .md por lição (texto + quiz + código) e o resultado.json pro relatório
 await mkdir(path.join(saida, "licoes"), { recursive: true });
 const porLicao = licoes.map((l, i) => {
-  const fs = arquivos.filter((f: any) => f.noId === l.noId).map((f: any) => ({ nome: f.nome, tipo: f.tipo, lang: f.lang, chave: f.chave, conteudo: String(f.conteudo ?? "") }));
+  const fs = arquivos.filter((f: any) => f.noId === l.noId).map((f: any) => ({ nome: f.nome, tipo: f.tipo, lang: f.lang, chave: f.chave, ref: f.ref ?? undefined, conteudo: String(f.conteudo ?? "") }));
   const texto = fs.find((f: any) => f.chave.endsWith(":texto"))?.conteudo ?? "";
   return { ...l, n: i + 1, arquivos: fs, metricas: metricas(texto), quiz: (fs.find((f: any) => f.chave.endsWith(":quiz"))?.conteudo.match(/^\d+\.\s/gm) ?? []).length };
 });

@@ -1,10 +1,11 @@
 "use client";
 /**
  * EngrenagemCircuito + FioCircuito — o desenho "B · Circuito" da árvore do estudo (escolhido pelo dono, 08/12).
- *   Engrenagem metálica (gradiente da cor do estado até o fundo), halo quando feita/agora; gira 9 s (feita), 4 s
- *   (agora), parada (depois); irmãos alternam o sentido, para parecer engrenado.
+ *   Engrenagem metálica (gradiente da cor do estado até o fundo), halo quando feita/agora; SÓ A ETAPA EM
+ *   QUE A PESSOA ESTÁ GIRA (`gira`); a feita fica acesa e parada, a de depois apagada e parada: bate o olho e sabe onde
+ *   está (dez/2026). Quando a vez chega, ela acende.
  *   Fio = trilho de placa de circuito: o trecho do tronco até a linha, o cotovelo CHANFRADO (45°) e faíscas andando
- *   nele (CSS offset-path). Depois do "agora", o fio é pontilhado e parado. Só transform/offset animam (GPU);
+ *   nele (CSS offset-path). Depois do "agora", o fio é pontilhado e parado; a faísca só corre no caminho até o agora. Só transform/offset animam (GPU);
  *   tudo some com prefers-reduced-motion e pausa com a aba escondida (.z-pausado, em estilo.ts).
  * Decorativos (aria-hidden): o estado continua como texto para o leitor de tela na marca da linha.
  */
@@ -17,21 +18,23 @@ export const COR_ESTADO: Record<EstadoLicao, string> = { feita: C.traco, agora: 
 const COR_FIO: Record<EstadoLicao, string> = { feita: tom(C.traco, 55), agora: "rgba(255,211,107,.62)", depois: tom(C.traco, 28) };
 const DENTES = { licao: 8, modulo: 10 } as const;
 
-export function EngrenagemCircuito({ estado, tipo = "licao", sentido = 1, tam, numero }: {
+export function EngrenagemCircuito({ estado, tipo = "licao", sentido = 1, tam, numero, gira = estado === "agora" }: {
   estado: EstadoLicao;
   tipo?: "licao" | "modulo";
   /** 1 = horário; -1 = anti-horário (irmãos alternam) */
   sentido?: 1 | -1;
   /** px; padrão 14 (lição) / 18 (módulo) */
   tam?: number;
+  /** é onde a pessoa está (padrão: a de agora) */
+  gira?: boolean;
   /** o número dentro da engrenagem (a coluna da árvore minimizada) */
   numero?: string;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const cor = COR_ESTADO[estado], lado = tam ?? (tipo === "modulo" ? 18 : 14);
-  const giro = estado === "depois" ? "" : ` z-gira-${estado}${sentido === -1 ? " z-gira-inverso" : ""}`;
+  const giro = !gira ? "" : ` z-gira-agora${sentido === -1 ? " z-gira-inverso" : ""}`;
   return (
-    <svg aria-hidden data-engrenagem={estado} viewBox="-10 -10 20 20" width={lado} height={lado} className="shrink-0 overflow-visible" style={{ display: "block" }}>
+    <svg aria-hidden data-engrenagem={estado} viewBox="-10 -10 20 20" width={lado} height={lado} data-gira={gira ? "" : undefined} className={`shrink-0 overflow-visible ${gira ? "z-acende" : ""}`} style={{ display: "block" }}>
       <defs>
         <radialGradient id={`m${id}`} cx="35%" cy="30%">
           <stop offset="0" stopColor="#ffffff" stopOpacity={estado === "depois" ? 0.35 : 0.9} />
@@ -67,11 +70,11 @@ export function FioCircuito({ estado, segue }: { estado: EstadoLicao; segue: Est
         <path d="M0.7 0 L5.7 5.6 L12 5.6" fill="none" stroke={cor} strokeWidth="1.4" strokeDasharray={pontilhado ? "1.4 2.6" : undefined} />
       </svg>
       {segue && <span className="z-segue" style={{ borderLeft: borda(segue) }} />}
-      {!pontilhado && (
-        <span className="z-faiscas" style={{ color: COR_ESTADO[estado], ["--z-dur" as string]: estado === "agora" ? "1.5s" : "3.1s" }}>
+      {estado === "agora" && (
+        <span className="z-faiscas" style={{ color: COR_ESTADO.agora, ["--z-dur" as string]: "1.5s" }}>
           <span className="z-faisca" />
-          <span className="z-faisca" style={{ animationDelay: estado === "agora" ? "-.5s" : "-1.03s" }} />
-          <span className="z-faisca" style={{ animationDelay: estado === "agora" ? "-1s" : "-2.06s" }} />
+          <span className="z-faisca" style={{ animationDelay: "-.5s" }} />
+          <span className="z-faisca" style={{ animationDelay: "-1s" }} />
         </span>
       )}
     </span>

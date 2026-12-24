@@ -53,14 +53,22 @@ export const CSS = `
 .z-tronco { left: -14px; top: 0; height: calc(var(--z-meio) - 5px); }
 .z-cotovelo { left: -14px; top: calc(var(--z-meio) - 5px); overflow: visible; }
 .z-segue { left: -14px; top: calc(var(--z-meio) - 5px); bottom: 0; }
+/* o fluxograma nas cores da sala (o desenho do mermaid sai em papel branco); o que já traz cor própria fica como veio */
+.z-sala [data-diagrama="flowchart"] > [data-diagrama-svg]:not(:has(.node [style*="fill"])) { background: transparent; border-color: ${C.linha}; }
+.z-sala [data-diagrama="flowchart"] > [data-diagrama-svg]:not(:has(.node [style*="fill"])) :is(.node, .cluster) :is(rect, polygon, circle, path) { fill: ${C.folha} !important; stroke: ${C.traco} !important; }
+.z-sala [data-diagrama="flowchart"] > [data-diagrama-svg]:not(:has(.node [style*="fill"])) :is(.nodeLabel, .edgeLabel, .cluster-label, .label, text, tspan, p, span) { color: ${C.tinta} !important; fill: ${C.tinta} !important; background-color: transparent !important; }
+.z-sala [data-diagrama="flowchart"] > [data-diagrama-svg]:not(:has(.node [style*="fill"])) .edgeLabel :is(p, rect) { background-color: ${C.fundo} !important; fill: ${C.fundo} !important; opacity: 1 !important; }
+.z-sala [data-diagrama="flowchart"] > [data-diagrama-svg]:not(:has(.node [style*="fill"])) .flowchart-link { stroke: ${C.traco} !important; }
+.z-sala [data-diagrama="flowchart"] > [data-diagrama-svg]:not(:has(.node [style*="fill"])) .marker { fill: ${C.traco} !important; stroke: ${C.traco} !important; }
 .z-faiscas { left: -13.3px; top: 0; width: 0; height: 0; }
 .z-faisca { position: absolute; left: 0; top: 0; width: 3.4px; height: 3.4px; border-radius: 50%; background: currentColor;
   box-shadow: 0 0 4px 1px currentColor; offset-path: var(--z-trilho); offset-rotate: 0deg; offset-distance: 0%; opacity: 0; }
 .z-gira { transform-box: fill-box; transform-origin: center; }
+@keyframes z-acende { from { transform: scale(.6); opacity: .35; } }
 @keyframes z-gira { to { transform: rotate(360deg); } }
 @keyframes z-corre { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .z-gira-feita { animation: z-gira 9s linear infinite; }
+  .z-acende { animation: z-acende .8s cubic-bezier(.2,.9,.3,1.3) both; }
   .z-gira-agora { animation: z-gira 4s linear infinite; }
   .z-gira-inverso { animation-direction: reverse; }
   .z-faisca { animation: z-corre var(--z-dur, 3s) linear infinite; }

@@ -9,17 +9,19 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Volume2, VolumeX } from "lucide-react";
 import { licoesEmOrdem } from "@/lib/estudo/progressoAluno";
 import type { NoEstudo } from "@/lib/estudo/tipos";
+import type { EventoLicao, ResultadoLicao } from "@/lib/estudo/resultado";
 import type { ArquivoSala } from "../useEstudo";
 import EscolhaDeSkin from "@/components/skins/EscolhaDeSkin";
 import { C, LETRA } from "../estilo";
 import AnelEstudo from "./AnelEstudo";
+import EscolhaDeMusica from "./EscolhaDeMusica";
 import AnelMapa from "./AnelMapa";
 import FeedDaLicao from "./FeedDaLicao";
 import { corDaFase, CSS_MODO, menosMovimento, TEMPO } from "./estilo";
 import { useSomDeEstudo } from "./useSomDeEstudo";
 
-/** o feed com o anel ao lado pede isto; e abaixo de LUGAR_MIN não adianta chegar para o lado */
-const LARGO_MIN = 880, LUGAR_MIN = 520;
+/** os cards com o palco ao lado pedem isto; e abaixo de LUGAR_MIN não adianta chegar para o lado */
+const LADO_MIN = 720, LUGAR_MIN = 520;
 
 type Ret = { left: number; top: number; width: number; height: number };
 
@@ -36,25 +38,30 @@ function guardarAbertos(estudoId: string, licao: string, n: number | null): void
   } catch { /* sem armazenamento */ }
 }
 
-export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, direita = 0 }: {
+export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, resultados, onAnotar, comecar, direita = 0 }: {
   /** px que a janela da Aura cobre à direita: o anel e o feed chegam para o lado, se couber */
   direita?: number;
   estudoId: string; titulo: string; arvore: NoEstudo[]; feitas: ReadonlySet<string>;
   /** a lição escolhida na sala (a árvore também muda) */
   licao: string | null; onLicao: (id: string) => void;
   arquivosDa: (licaoId: string) => readonly ArquivoSala[];
-  conteudoDoArquivo: (a: ArquivoSala) => ReactNode;
+  conteudoDoArquivo: (a: ArquivoSala, palco?: boolean) => ReactNode;
   vazioDa: (licaoId: string) => string;
   /** marca como feita; false = não deu (o aviso é da sala) */
   onConcluir: (licaoId: string) => Promise<boolean>;
   onDuvida?: (assunto: string) => void;
+  /** o resultado da pessoa em cada lição, e o que acontece nela (lib/estudo/resultado) */
+  resultados?: Readonly<Record<string, ResultadoLicao>>; onAnotar?: (licaoId: string, e: EventoLicao) => void;
+  /** veio do Resumo ("Continuar"/"Rever"): abre esta lição direto */
+  comecar?: string | null;
 }) {
   const ordem = licoesEmOrdem(arvore);
   const existe = (id: string | null) => !!id && ordem.some((l) => l.no.id === id);
   const atual = existe(licao) ? licao : ordem.find((l) => !feitas.has(l.no.id))?.no.id ?? ordem[0]?.no.id ?? null;
   const [cena, setCena] = useState<"fora" | "dentro">("fora");
-  const [fica, setFica] = useState<string | null>(null);
-  const [aberta, setAberta] = useState<string | null>(null);
+  // veio do Resumo: a lição já abre, sem passar pelo anel
+  const [aberta, setAberta] = useState<string | null>(() => (existe(comecar ?? null) ? comecar! : null));
+  const [fica, setFica] = useState<string | null>(aberta);
   const [recado, setRecado] = useState<string | null>(null);
   /** a lição que acabou de ser concluída (o anel comemora até a próxima abrir) */
   const [acabou, setAcabou] = useState<string | null>(null);
@@ -70,8 +77,9 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     timers.current.add(t);
   }), []);
   useEffect(() => { const ts = timers.current, v = vez; return () => { v.current++; ts.forEach(clearTimeout); }; }, []);
+  const naLicao = useRef(false); naLicao.current = aberta !== null;
   // a entrada: as peças começam fora e chegam (dois quadros, para o navegador desenhar o começo)
-  useEffect(() => { const t = setTimeout(() => { if (!ocupado.current) setCena("dentro"); }, 60); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => { if (!ocupado.current && !naLicao.current) setCena("dentro"); }, 60); return () => clearTimeout(t); }, []);
 
   // voltou do feed: o teclado cai no Play (só depois de o anel aparecer; escondido ele não recebe foco)
   const voltou = useRef(false);
@@ -106,6 +114,8 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     setAberta(id);
     ocupado.current = false;
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (aberta) som.comecar(); }, []);
   const recolher = async (id: string): Promise<boolean> => {
     ocupado.current = true;
     const eu = ++vez.current;
@@ -151,11 +161,11 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     return () => o.disconnect();
   }, []);
   const recuo = direita && larg - direita >= LUGAR_MIN ? direita : 0;
-  const largo = larg - recuo >= LARGO_MIN;
+  const lado = larg - recuo >= LADO_MIN;
 
   const daLicao = aberta ? ordem.find((l) => l.no.id === aberta) : undefined;
   const modulosDoAnel = arvore.filter((m) => m.tipo === "modulo" && m.filhos.some((l) => l.tipo === "licao"));
-  const iFase = modulosDoAnel.findIndex((m) => m.filhos.some((l) => l.id === aberta)), fase = modulosDoAnel[iFase];
+  const iFase = modulosDoAnel.findIndex((m) => m.filhos.some((l) => l.id === aberta));
   const cor = corDaFase(Math.max(0, iFase));
   const convite = feitas.size > 0 || parouNoMeio ? "Continuar de onde parou" : "Tudo pronto? Vamos estudar.";
   return (
@@ -171,10 +181,11 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
       {daLicao && (
         <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-y-0 left-0" style={{ right: recuo }}>
           <FeedDaLicao ref={aoNascer} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
-            inicio={Number(lerAbertos(estudoId)[daLicao.no.id]) || 1} onAbertos={(n) => guardarAbertos(estudoId, daLicao.no.id, n)}
-            vazio={vazioDa(daLicao.no.id)} conteudoDoArquivo={conteudoDoArquivo} onVideo={som.calar} onResposta={(acertou, seguidos) => som.efeito(acertou ? "acerto" : "erro", seguidos)} onDuvida={onDuvida}
-            largo={largo} lugar={{ fase: fase?.titulo ?? "", passo: `Lição ${ordem.indexOf(daLicao) + 1} de ${ordem.length}` }}
-            mapa={(quanto, grande) => <AnelMapa arvore={arvore} feitas={feitas} atual={daLicao.no.id} quanto={quanto} grande={grande} onLicao={onLicao} />}
+            inicio={Number(lerAbertos(estudoId)[daLicao.no.id]) || resultados?.[daLicao.no.id]?.vistos || 1}
+            onAbertos={(n, total) => { if (!feitas.has(daLicao.no.id)) guardarAbertos(estudoId, daLicao.no.id, n); onAnotar?.(daLicao.no.id, { vistos: n, total }); }}
+            segundos={resultados?.[daLicao.no.id]?.seg} onTempo={(seg) => onAnotar?.(daLicao.no.id, { seg })}
+            vazio={vazioDa(daLicao.no.id)} conteudoDoArquivo={conteudoDoArquivo} onVideo={som.calar} onResposta={(acertou, seguidos, pergunta) => { som.efeito(acertou ? "acerto" : "erro", seguidos); if (pergunta) onAnotar?.(daLicao.no.id, { resposta: { pergunta, acertou } }); }} onDuvida={onDuvida}
+            lado={lado} mapa={(quanto) => <AnelMapa arvore={arvore} feitas={feitas} atual={daLicao.no.id} quanto={quanto} />}
             onVoltar={() => { if (!ocupado.current) void recolher(daLicao.no.id); }} onFim={() => void terminar(daLicao.no.id)} />
         </div>
       )}
@@ -183,6 +194,9 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
         className="z-foco absolute bottom-14 left-3 z-20 md:bottom-3 grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: C.fio, background: C.folha, color: som.tocando ? C.ambarTexto : C.suave }}>
         {som.tocando ? <Volume2 className="h-4 w-4" aria-hidden /> : <VolumeX className="h-4 w-4" aria-hidden />}
       </button>
+      <div className="absolute bottom-14 left-[108px] z-20 md:bottom-3 md:left-[60px]">
+        <EscolhaDeMusica faixa={som.faixa} tocando={som.comMusica} onEscolher={som.escolher} onSemMusica={som.semMusica} className="z-foco grid h-10 w-10 place-items-center rounded-full border" />
+      </div>
     </div>
   );
 }

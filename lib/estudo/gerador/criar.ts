@@ -8,6 +8,7 @@ import { novoIdNo, validarArvore } from "@/lib/estudo/arvore";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import type { Esqueleto, ParteGerada, TarefaGerada } from "./esqueleto";
 import type { Dominio } from "./tipos";
+import { licoesChave } from "./chave";
 
 type Env = Record<string, string | undefined>;
 
@@ -18,6 +19,8 @@ export type Geracao = {
   ordem: string[];
   /** o objetivo de 1 linha de cada lição (o contexto da fila) */
   objetivos: Record<string, string>;
+  /** as lições-chave (a introdução e os conceitos mais difíceis, ./chave): ganham vídeo curado */
+  chave?: string[];
   /** as lições já escritas (a contagem idempotente: feitas = o tamanho desta lista) */
   prontas?: string[];
   /** as lições que esgotaram as tentativas (contarFalha) */
@@ -61,13 +64,13 @@ export async function liberarGeracao(db: GeracaoDb, usoId: string): Promise<void
 }
 
 export async function criarEstudoGerado(db: GeracaoDb, a: { userId: string; tema: string; dominio: Dominio; esqueleto: Esqueleto; usoId: string }): Promise<{ id: string; ordem: string[] }> {
-  const objetivos: Record<string, string> = {};
+  const objetivos: Record<string, string> = {}, titulosChave = licoesChave(a.esqueleto.fases), chave: string[] = [];
   const arvore: NoEstudo[] = validarArvore(a.esqueleto.fases.map((f) => ({
     id: novoIdNo(), tipo: "modulo", titulo: f.titulo,
-    filhos: f.licoes.map((l) => { const id = novoIdNo(); objetivos[id] = l.objetivo; return { id, tipo: "licao", titulo: l.titulo, filhos: [] }; }),
+    filhos: f.licoes.map((l) => { const id = novoIdNo(); objetivos[id] = l.objetivo; if (titulosChave.has(l.titulo)) chave.push(id); return { id, tipo: "licao", titulo: l.titulo, filhos: [] }; }),
   })));
   const ordem = arvore.flatMap((m) => m.filhos.filter((l) => l.tipo === "licao").map((l) => l.id));
-  const geracao: Geracao = { estado: "gerando", total: ordem.length, feitas: 0, falhas: 0, ordem, objetivos, prontas: [], falharam: [], tocadaEm: Date.now() };
+  const geracao: Geracao = { estado: "gerando", total: ordem.length, feitas: 0, falhas: 0, ordem, objetivos, chave, prontas: [], falharam: [], tocadaEm: Date.now() };
   const mapa: MapaGerado = { partes: a.esqueleto.partes, tarefas: a.esqueleto.tarefas };
   const e = await db.estudo.create({ data: {
     ownerId: a.userId, titulo: a.esqueleto.titulo || a.tema.trim().slice(0, 120) || "Estudo",

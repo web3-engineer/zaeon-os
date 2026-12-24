@@ -1,7 +1,7 @@
 /**
  * lib/estudo/engrenagens.ts — as ENGRENAGENS DE CIRCUITO da árvore do estudo (estilo "B · Circuito", escolhido pelo
  * dono). PURO: o estado de cada engrenagem, a coluna da árvore minimizada e o contorno da engrenagem.
- *   feita = ciano, gira devagar · agora = âmbar, gira mais rápido · depois = apagada, parada (fio pontilhado).
+ *   feita = ciano, acesa e parada · agora = âmbar, a única que gira · depois = apagada, parada (fio pontilhado).
  * O progresso é o de QUEM ESTÁ OLHANDO (`estadoDa`, o mesmo das marcas de hoje).
  */
 import type { NoEstudo } from "./tipos";

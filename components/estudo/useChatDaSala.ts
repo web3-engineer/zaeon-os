@@ -10,7 +10,7 @@
  *   - abrir: POST /api/mensagens/pessoa { userId, estudoId } (acha ou cria a conversa, sem convite)
  * As janelas ficam no sessionStorage (sobrevivem a recarregar). Sem Pusher: sem bolinha verde; o selo anda pela releitura.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GenteEstudo } from "@/lib/estudo/gente";
 import { canalDoEstudo } from "@/lib/estudo/gente";
 import type { ItemLista } from "@/lib/mensagens/lista";
@@ -42,6 +42,8 @@ export type ChatDaSala = {
   lida(userId: string): void;
   /** quais janelas ABERTAS estão de fato na tela (a tela estreita mostra só a mais nova): as outras recebem o aviso */
   naTela(userIds: readonly string[]): void;
+  /** só a PRÉVIA (/zz-estudo): a conversa de mentira dela, no lugar da de verdade (que precisa de login) */
+  conversaDaPrevia?: (userId: string) => ReactNode;
 };
 
 const visivel = () => typeof document === "undefined" || document.visibilityState === "visible";
@@ -106,11 +108,20 @@ export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void
   // as Mensagens estão ligadas?
   useEffect(() => {
     if (!estudoId) return;
-    let vivo = true;
-    fetch("/api/mensagens?resumo=2", { cache: "no-store" })
-      .then(async (r) => { const d = r.ok ? await r.json().catch(() => null) : null; if (vivo) setLigado(!!d && d.ligado !== false); })
-      .catch(() => undefined);
-    return () => { vivo = false; };
+    let vivo = true, de_novo: ReturnType<typeof setTimeout> | null = null;
+    // falhou (rede, servidor reiniciando): tenta de novo. Antes era uma tentativa só, e as fotos ficavam sem abrir a
+    // conversa até recarregar a página
+    const ver = () => {
+      fetch("/api/mensagens?resumo=2", { cache: "no-store" })
+        .then(async (r) => {
+          if (!r.ok && r.status !== 401 && r.status !== 404) throw new Error(String(r.status));
+          const d = r.ok ? await r.json() : null;
+          if (vivo) setLigado(!!d && d.ligado !== false);
+        })
+        .catch(() => { if (vivo) de_novo = setTimeout(ver, TENTAR_DE_NOVO_MS); });
+    };
+    ver();
+    return () => { vivo = false; if (de_novo) clearTimeout(de_novo); };
   }, [estudoId]);
 
   // as conversas com quem está no estudo (o selo e o canal ao vivo)

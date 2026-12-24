@@ -118,6 +118,40 @@ Detalhes que valem para todos:
 | Geração de estudo (esqueleto → estudo → lição, por domínio) | `lib/estudo/gerador/` (adaptadores por domínio em `adaptadores/`) |
 | Detecção do domínio pelo tema | `lib/estudo/gerador/dominio.ts` |
 
+#### O 3D na lição, a música e a coluna das lições (24/12/2026)
+
+- **A regra do dono:** a lição sempre mostra do que fala, em 3D quando existe forma física. O arquivo 3D (`KINDS_3D` em `lib/estudo/tipos.ts`: `anatomia`, `molecule`, `cad`) vem antes de tudo na lição (`lib/estudo/passos.ts`).
+- **Imagem à direita, leitura à esquerda:** o que se vê (3D, imagem, diagrama, vídeo) fica parado no **palco**, à direita (em cima, na tela estreita), e os cards de texto e pergunta andam à esquerda: responder nunca tira a imagem da tela. Dá para mexer na peça ali mesmo, pequena. Quem separa é `separarPalco`; código e aula continuam como card, e lição sem nada para ver fica com os cards no meio.
+- **O anel do estudo fica minimizado** no canto superior esquerdo; clicar no card do título volta ao anel grande. O "Continuar" usa a cor da área, não o âmbar.
+- **A peça do corpo** (`components/estudo/Peca3D.tsx`): gira arrastando, diz o nome da parte tocada e separa as partes sem precisar abrir; "Abrir" leva à tela cheia, com a lista das partes. Só a estrutura pedida, isolada. Baixa só os pedaços dela (`lib/anatomia/pedacos.ts`). Os nomes em português ficam em `lib/anatomia/nomesDasPecas.ts`; o que falta lá aparece com o nome do atlas (sobretudo músculos).
+- **Em dev** a geometria (~33 MB, fora do git) vem do site no ar, por um rewrite no `next.config.mjs`.
+- **A música** (`lib/audio/faixasDeEstudo.ts`): piano, lo-fi, ambiente e chuva, compostas por `scripts/som/musica_de_estudo.py`. O botão ♪ troca ou tira; a escolha fica no aparelho.
+- **As lições ficam sempre na coluna da sala**, nunca na sidebar geral do site.
+- **O gerador escolhe o que mostrar** (`lib/estudo/gerador/visual.ts`, com a área em `area.ts`): corpo → 3D do atlas; química → molécula; máquinas → peça em CAD; matemática → gráfico, geometria ou simulação; física → simulação com controles; código → o código aceso por partes; engenharia reversa → no máximo 2 visuais simples (o foco é o Ghidra). Cada visual entra no trecho que ele explica e acompanha a pergunta dele no palco.
+- **O que o visual não pode fazer:** entregar a resposta (`entregaResposta`; se o nome da estrutura é a resposta, o 3D aparece sem nome; ponto marcado em cima do valor certo sai do gráfico). Os escritos por IA passam por uma segunda conferência.
+- **Falta:** os estudos antigos continuam sem visual, e ninguém confere os fatos do texto e das perguntas (só os dos visuais).
+
+#### O resultado da pessoa, as engrenagens e o tempo (24/12/2026)
+
+- **Resumo** (`components/estudo/modo/ResumoDaPessoa.tsx`): o 2º ícone da coluna é uma página só: lições feitas, acertos de primeira e tempo; e, em cada lição aberta, até que card foi, os pontos principais e como foi cada pergunta. "Editar" leva à árvore e aos arquivos de sempre.
+- **O resultado mora na conta**, junto do progresso: `User.progressoEstudos[estudo].licoes[lição] = { vistos, total, seg, resp }` (sem mudança no banco). As contas e a página são puras em `lib/estudo/resultado.ts`; vai em lotes por `POST /api/estudo/[id]/progresso { licaoId, resultado }`. Só a própria pessoa recebe o dela. A taxa de acerto conta a 1ª tentativa; refazer não muda.
+- **Engrenagens:** só gira a da etapa em que a pessoa está (e a do módulo dela). Feita = acesa e parada; depois = apagada e parada. Em cima, "2/8".
+- **O tempo da lição** (`TempoDaLicao.tsx`): previsto pelo tamanho do texto, das perguntas e dos visuais (3 a 60 min). Só conta com a aba à vista; quando acaba, avisa uma vez e não trava nada.
+
+#### A conferência de fatos (24/12/2026)
+
+Toda lição nova passa por uma conferência antes de ser guardada (`lib/estudo/gerador/conferencia.ts`, ligada em `gerarLicao`). O mesmo modelo, pensando um pouco mais, faz papéis separados:
+
+1. **Texto:** dois revisores leem cada parte (um começa pelos fatos, outro pelas contas). Cada erro apontado vai a dois juízes que recebem as duas versões em ordem trocada, sem saber qual é a nova, com provas da Wikipédia (e da busca do servidor) e as fontes da lição. Só entra a correção que os dois escolhem.
+2. **Conta errada em exercício:** o exercício é reescrito inteiro, do enunciado à resposta. **Desenho:** é julgado inteiro, porque uma caixa vale para várias setas.
+3. **Quiz:** resolvido sem ver o gabarito, duas vezes quando há discordância. Gabarito errado é trocado; pergunta sem uma única resposta certa é substituída ou sai.
+
+O quiz e os visuais nascem do texto já corrigido. Modelo fora do ar ou sem tempo (teto de 3 min) = a lição sai como estava, com `texto:false` no aviso `[estudo-conferir]` do log. `ESTUDO_CONFERIR=0` desliga.
+
+- **Medido em 24/12/2026** (modelo real, 4 lições com 13 erros plantados e 8 gabaritos trocados): 11, 12 e 12 dos 13 erros achados em três rodadas, 8 de 8 gabaritos em todas, nenhuma pergunta boa mexida. Custa de 5 a 25 s por lição.
+- **Limites:** não garante zero erro; o resultado varia entre rodadas. O ponto mais fraco são menus e funções de programas (no Ghidra, já trocou uma função inexistente por outra). O arquivo de exemplo de código separado e as legendas dos visuais não são conferidos. Estudos já gerados não passam por ela.
+- **Medir de novo:** `scripts/estudo-laboratorio/conferir.mts` roda a conferência em lições salvas do laboratório.
+
 ### 3.2 Em andamento, ainda **fora** da `main`
 
 **PR #966** (`claude/estudo-visual-profundo`), aberto. O CI está travado pela cobrança do GitHub, não por erro do código.

@@ -80,6 +80,23 @@ describe("chat direto da Sala de Estudo", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Conversar com Giulia" })).toBeTruthy());
   });
 
+  it("a 1ª pergunta 'as Mensagens estão ligadas?' falhou: tenta de novo e a foto passa a abrir a conversa", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const f = servidor(), certo = f.getMockImplementation()!;
+      let falhou = false;
+      f.mockImplementation(async (u: any, i?: any) => {
+        if (String(u).includes("resumo=2") && !falhou) { falhou = true; return new Response("", { status: 503 }); }
+        return certo(u, i);
+      });
+      render(<Sala />);
+      await waitFor(() => expect(falhou).toBe(true));
+      expect(screen.queryByRole("button", { name: "Conversar com Giulia" })).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+      fireEvent.click(await screen.findByRole("button", { name: "Conversar com Giulia" }));
+      expect(await screen.findByTestId("conversa")).toBeTruthy();
+    } finally { vi.useRealTimers(); }
+  });
   it("Mensagens desligadas: foto sem clique, nenhuma janela, nenhum POST", async () => {
     const f = servidor({ ligado: false });
     render(<Sala />);

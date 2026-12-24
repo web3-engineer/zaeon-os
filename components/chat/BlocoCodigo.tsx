@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { colorirCodigo, type PedacoCodigo } from "@/lib/chat/codigo";
 
-const COR: Record<PedacoCodigo["tipo"], string> = {
+export const COR: Record<PedacoCodigo["tipo"], string> = {
   texto: "",
   comentario: "text-slate-500 italic",
   string: "text-emerald-300",

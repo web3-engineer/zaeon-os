@@ -13,13 +13,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Papel } from "@/lib/cartolina/access";
 import { validarArvore } from "@/lib/estudo/arvore";
-import type { Arquivo, NoEstudo, Problema, StatusEstudo, TipoArquivo } from "@/lib/estudo/tipos";
+import { anotar as anotarEvento, juntar, limparResultado, type EventoLicao, type ResultadoLicao } from "@/lib/estudo/resultado";
+import { lugarNaLicao, type Arquivo, type NoEstudo, type Problema, type StatusEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 
 export const AVISO_CONFLITO = "Outra pessoa mudou a árvore; recarreguei.";
 const INTERVALO = 5000;
 
 export type ArquivoSala = Arquivo & { autorNome?: string };
 /** fatia 2: o progresso da IA escrevendo as lições do estudo gerado (lib/estudo/gerador/criar: Geracao) */
+/** as respostas e o tempo vão para a conta em lotes */
+const GRAVA_RESULTADO_MS = 2500;
 export type GeracaoSala = { estado: "gerando" | "pronto" | "erro"; total: number; feitas: number; falhas: number; falharam: string[]; ordem: string[] };
 export type EstudoSala = { id: string; titulo: string; rev: number; status: StatusEstudo; arvore: NoEstudo[]; coletivo?: boolean; geracao?: GeracaoSala | null };
 
@@ -71,6 +74,10 @@ export type FonteEstudo = {
   feitas?: string[];
   /** #926: "Concluí este passo ✓" (feito=true) ou desmarcar */
   marcarLicao?: (licaoId: string, feito: boolean) => Promise<boolean>;
+  /** o MEU resultado em cada lição: até onde fui, o tempo, as respostas (lib/estudo/resultado) */
+  resultados?: Readonly<Record<string, ResultadoLicao>>;
+  /** aconteceu algo na lição (abriu um card, respondeu, passou o tempo); vai para a conta aos poucos */
+  anotar?: (licaoId: string, e: EventoLicao) => void;
   /** o "+" da sala: cria um artefato (bloco de notas, lista, diagrama, código…) na lição; devolve o id, ou null */
   criarArquivo?: (n: NovoArquivoSala) => Promise<string | null>;
   /** o editor da sala: grava o conteúdo de um arquivo de texto/diagrama/código */
@@ -120,17 +127,18 @@ export function arquivoDoServidor(r: Record<string, any>): ArquivoSala {
     ...(typeof r.ref.studio === "string" ? { studio: r.ref.studio } : {}),
     ...(typeof r.ref.kind === "string" && r.ref.kind ? { kind: r.ref.kind } : {}),
     ...(typeof r.ref.research === "string" ? { research: r.ref.research } : {}),
+    ...lugarNaLicao(r.ref),
   } : undefined;
   return {
     id: String(r.id), noId: String(r.noId ?? ""), nome: String(r.nome ?? ""),
     tipo: TIPOS.includes(r.tipo) ? r.tipo : "texto",
     conteudo: typeof r.conteudo === "string" ? r.conteudo : "",
     ...(typeof r.lang === "string" && r.lang ? { lang: r.lang } : {}),
-    origem: r.origem === "voce" ? "voce" : r.origem === "conselho" ? "conselho" : "chat",
+    origem: r.origem === "voce" ? "voce" : r.origem === "conselho" ? "conselho" : r.origem === "ia" ? "ia" : "chat",
     criadoEm: Date.parse(r.createdAt) || 0,
     ...(typeof r.autorId === "string" ? { autorId: r.autorId } : {}),
     ...(typeof r.autorNome === "string" && r.autorNome ? { autorNome: r.autorNome } : {}),
-    ...(ref && (ref.studio || ref.research) ? { ref } : {}),
+    ...(ref && Object.keys(ref).length ? { ref } : {}),
     ...(typeof r.conversaId === "string" ? { conversaId: r.conversaId } : {}),
   };
 }
@@ -152,6 +160,11 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   const [curso, setCurso] = useState<CursoSala | null>(null);
   const [feitas, setFeitasState] = useState<string[]>([]);
   const feitasRef = useRef<string[]>([]);
+  const [resultados, setResultadosState] = useState<Record<string, ResultadoLicao>>({});
+  const resultadosRef = useRef<Record<string, ResultadoLicao>>({});
+  const setResultados = useCallback((v: Record<string, ResultadoLicao>) => { resultadosRef.current = v; if (vivo.current) setResultadosState(v); }, []);
+  /** as lições com resultado ainda não gravado, por estudo */
+  const aGravar = useRef(new Map<string, Record<string, ResultadoLicao>>()), timerResultado = useRef<ReturnType<typeof setTimeout>>();
   const setFeitas = useCallback((v: string[]) => { feitasRef.current = v; if (vivo.current) setFeitasState(v); }, []);
 
   const estudoRef = useRef<EstudoSala | null>(null);
@@ -196,6 +209,10 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
       setAcademico(d.academico === true);
       setConselho(d.recursos?.conselho === true);
       setCurso(cursoSeguro(d.curso));
+      const meus = d.resultados && typeof d.resultados === "object" ? Object.fromEntries(Object.entries(d.resultados).flatMap(([l, x]) => { const ok = limparResultado(x); return ok ? [[l, ok]] : []; })) : {};
+      // o que ainda não foi gravado vale mais que o que o servidor mandou
+      for (const [l, x] of Object.entries(aGravar.current.get(id) ?? {})) meus[l] = juntar(meus[l], x);
+      setResultados(meus);
       if (!marcando.current.get(id)) setFeitas(Array.isArray(d.feitas) ? d.feitas.filter((x: unknown): x is string => typeof x === "string") : []);
       setErro(null);
     } catch {
@@ -398,10 +415,39 @@ export function useEstudo(estudoId: string, o: { intervalo?: number } = {}): Fon
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setFeitas]);
 
+  /** grava os resultados pendentes, na mesma fila das marcas (as duas escritas mexem no mesmo lugar da conta) */
+  const gravarResultados = useCallback((saindo = false) => {
+    clearTimeout(timerResultado.current); timerResultado.current = undefined;
+    const tudo = [...aGravar.current]; aGravar.current = new Map();
+    let primeira = true;
+    for (const [id, ls] of tudo) for (const [licaoId, resultado] of Object.entries(ls)) {
+      const mandar = async () => {
+        const r = await fetch(`${url(id)}/progresso`, { method: "POST", headers: JSON_H, body: JSON.stringify({ licaoId, resultado }), ...(saindo ? { keepalive: true } : {}) }).catch(() => null);
+        // sem rede: volta para a fila e vai junto do próximo (lição que sumiu, 400/404, não volta)
+        if (!r || r.status >= 500) { const p = aGravar.current.get(id) ?? {}; aGravar.current.set(id, { ...p, [licaoId]: juntar(resultado, p[licaoId] ?? resultado) }); }
+      };
+      // saindo da página: a 1ª sai já (depois não daria tempo); com outra escrita em curso, espera a vez para não apagar a dela
+      const ja = saindo && primeira && !marcando.current.size;
+      primeira = false;
+      filaMarcas.current = (ja ? mandar() : filaMarcas.current.then(mandar)).catch(() => {});
+    }
+  }, []);
+  const anotar = useCallback((licaoId: string, e: EventoLicao) => {
+    const id = atual.current, novo = anotarEvento(resultadosRef.current[licaoId], e);
+    setResultados({ ...resultadosRef.current, [licaoId]: novo });
+    aGravar.current.set(id, { ...aGravar.current.get(id), [licaoId]: novo });
+    timerResultado.current ??= setTimeout(() => gravarResultados(), GRAVA_RESULTADO_MS);
+  }, [setResultados, gravarResultados]);
+  useEffect(() => {
+    const sair = () => { if (document.visibilityState === "hidden") gravarResultados(true); };
+    document.addEventListener("visibilitychange", sair);
+    return () => { document.removeEventListener("visibilitychange", sair); gravarResultados(true); };
+  }, [gravarResultados]);
+
   return {
     estudo, arquivos, papel, eu, carregando, erro, aviso, limparAviso: useCallback(() => setAviso(null), []),
     salvarArvore, moverArquivo, renomearArquivo, apagarArquivo, renomearEstudo, apagarEstudo, recarregar, criarArquivo, salvarConteudo,
-    academico, curso, revisar, publicar, retirar, feitas, marcarLicao,
+    academico, curso, revisar, publicar, retirar, feitas, marcarLicao, resultados, anotar,
     recursos: useMemo(() => (conselho ? { conselho: true } : {}), [conselho]),
   };
 }
