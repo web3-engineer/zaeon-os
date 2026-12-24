@@ -238,4 +238,39 @@ Isso fica no teste depois do deploy.
 4. **PDF:** tocar no cartão abre o PDF no aparelho.
 
 ## Resultado (PR 2)
-_(preencher depois do deploy)_
+### Deploy (24/12, merge 48d6b71c)
+A 1ª rodada passou do limite de 25 min do SSH (`command_timeout` no `deploy.yml`) e foi cortada logo depois de recriar o container do site: o site respondeu 502 até a 2ª rodada. A 2ª terminou às 12:42 e o site voltou. O limite continua apertado: o deploy anterior já tinha levado 25 min.
+
+### Produção — notebook 1366×768
+| Item | Resultado |
+|---|---|
+| 7 Salvar | ✅ menu → Salvar: aviso e 🔖 ao lado da hora. Em Salvas: "Você · com …", o trecho e "Ir até ela". Saindo de outra conversa, tocar abriu a conversa certa com a mensagem na tela. "Tirar dos salvos" esvaziou a lista. Ver achado J. |
+| 8 @menção | ✅ "@" abre a lista; ↓ e Enter põem "@Aura "; o nome fica em destaque e a Aura respondeu. **Falta:** marcar uma pessoa e ver o "@" na outra conta com o grupo silenciado. |
+| 9 Enquete | ✅ clipe → PDF / Enquete; "Enviar enquete" desligado até preencher; 3 opções; votar, trocar e tirar o voto batem com o servidor. **Falta:** ver mudar ao vivo em outra conta. |
+| 13 PDF | ❌ **abrir, baixar e a prévia não funcionam (achado I).** ✅ colar (simulado), subir, "✓ Pronto · 1 KB", enviar sem legenda, o cartão com o nome com acento e "2 páginas · 1 KB". |
+| 16 Apagar várias | ✅ 3 mensagens minhas → Para todos: sumiram juntas; aviso "3 mensagens apagadas" |
+| 18 Leitor de tela | ✅ o nome da linha do grupo começa por "Meu escritório", sem o agente; "online" vem depois do nome da pessoa |
+| 19 Aviso | ✅ com o mouse em cima (simulado) continuou depois de 7 s; sumiu 4,5 s depois de tirar |
+
+### Produção — 375×812 (simulado, não é celular de verdade)
+| Item | Resultado |
+|---|---|
+| 12 Alt+↑/↓ | ✅ com a conversa aberta e a lista fora da tela, trocou de conversa e voltou |
+| 14 Altura | ✅ a página não rola e o campo fica à vista. A barra de endereço do Android só dá para ver **no aparelho** |
+| 17 Pílula | ✅ a pílula vai de 4 a 44px e o cabeçalho desce para 57px; em menos de 4 s ela some e o cabeçalho sobe |
+| 15 Dica | não apareceu: a tela cheia não liga no navegador de teste. **Só no Android** |
+
+### Achados da PR 2 (só anotados)
+- **I. (grave) O PDF não abre nem baixa: erro 500.** Acontece com qualquer nome. O arquivo sobe e fica guardado; quem falha é a rota de abrir. Em `lib/mensagens/anexosServidor.ts`, o `Readable` vem de `await import("node:stream")`. O empacotador do Next não copia os itens de um módulo que é uma função (é o caso do `node:stream`), então o `Readable` chega vazio e o `Readable.toWeb` quebra. Reproduzi essa regra do empacotador no Node; não vi o log do servidor. Os testes não pegaram porque trocam o `abrirAnexo` por um falso. Conserto: `import { Readable } from "node:stream"` no alto do arquivo, como `app/api/ai/scholar/pdf/route.ts` já faz. Os PDFs já enviados devem voltar a abrir sem reenviar.
+- **J.** Tirar dos salvos pela lista não tira o 🔖 da bolha da conversa aberta; só some ao reabrir.
+- **K.** A conversa não acompanha o fim quando algo cresce embaixo: ao anexar o PDF, a última mensagem ficou 65px escondida atrás da bandeja; com o primeiro voto, o pé da enquete ficou cortado.
+- **L.** (Giulia) O marcador de mensagem salva chama atenção demais: na mensagem é cheio e branco, e na lista o botão tem borda e fundo, disputando com o lápis. Escolha dela (Opção 1): na mensagem, só o contorno, menor (10px) e mais apagado, ao lado da hora; na lista, o botão sem borda e sem fundo.
+- **M.** Só as últimas 60 mensagens aparecem: não há como chegar nas mais antigas, e a busca só olha essas 60.
+- **N.** Encaminhar um PDF manda só o nome dele; encaminhar uma enquete manda só a pergunta.
+- **O.** "Editar" aparece na enquete e no PDF; na enquete, editar não muda o cartão.
+
+M, N e O foram vistos no código, não na tela. Todos os achados (I a O) foram para o #998 (`docs/TESTES_MENSAGENS_998.md`).
+
+### Falta (PR 2)
+- Android: 13 (depois do conserto), 14, 15 e 17.
+- Duas contas: @ em grupo silenciado, votos ao vivo e abrir o PDF do outro lado (depois do conserto).

@@ -18,6 +18,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string; mi
   const texto = String(body?.texto ?? "").trim();
   if (!texto) return jsonSemCache({ error: "Mensagem vazia." }, 400);
   if (texto.length > MAX_TEXTO_MENSAGEM) return jsonSemCache({ error: `Máximo de ${MAX_TEXTO_MENSAGEM} caracteres.` }, 413);
+  if (a.m.enquete) return jsonSemCache({ error: "A enquete não dá para editar." }, 400);
   if (!podeEditar(a.m, a.u.id)) return jsonSemCache({ error: "Só dá para editar a sua mensagem nos primeiros 15 minutos." }, 403);
   if (texto === a.m.texto) return jsonSemCache({ mensagem: await publicarMudanca(a.canal, a.m) });
   const m = await prisma.canalMensagem.update({ where: { id: a.m.id }, data: { texto, editadaEm: new Date() } });

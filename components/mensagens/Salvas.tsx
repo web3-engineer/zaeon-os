@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BookmarkMinus, ChevronLeft } from "lucide-react";
 import type { MensagemWire } from "@/lib/canal/wire";
 import type { ItemLista } from "@/lib/mensagens/lista";
+import { avisarSalva, ouvirSalva } from "@/lib/mensagens/salvaMudou";
 import { textoDaPrevia } from "@/lib/mensagens/emojisAgentes";
 import { TXT, TXT_2, TXT_MUDO } from "@/lib/canal/vidro";
 
@@ -42,11 +43,16 @@ export default function Salvas({ conversaDe, onIr, onVoltar }: {
     }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
+  // #998 (item 5): salvou ou tirou pela conversa ao lado → a lista acompanha
+  useEffect(() => ouvirSalva(({ id, salva }) => {
+    if (salva) void carregar();
+    else setSalvas((s) => (s?.some((x) => x.id === id) ? s.filter((x) => x.id !== id) : s));
+  }), [carregar]);
 
   const tirar = async (m: MensagemWire) => {
-    setSalvas((s) => s?.filter((x) => x.id !== m.id) ?? s);
+    avisarSalva({ id: m.id, salva: false }); // some daqui e o 🔖 some da bolha, na hora
     const r = await fetch(`/api/canal/${m.canalId}/mensagem/${m.id}/salvar`, { method: "POST", headers: H, body: JSON.stringify({ salva: false }) }).catch(() => null);
-    if (!r?.ok) { setErro("Não deu para tirar dos salvos."); void carregar(); }
+    if (!r?.ok) { setErro("Não deu para tirar dos salvos."); avisarSalva({ id: m.id, salva: true }); }
   };
 
   return (

@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma, sessaoUsuario, exigirFlag, isObjectId, agentesDoCanal, pessoas, paraWire, agentesPublicos, comRespostas } from "@/lib/canal/server";
 import { comSalva } from "@/lib/mensagens/extras";
+import { cursorDe, MAIS_NOVA_PRIMEIRO, PAGINA } from "@/lib/mensagens/historico";
 import { podeLer, podeGerir, normalizarAcesso } from "@/lib/canal/gate";
 import { isAgentKey } from "@/lib/agents/roster";
 import { anunciarEntrada } from "@/lib/canal/presenca";
@@ -31,7 +32,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const minha = await prisma.canalLeitura.findUnique({ where: { canalId_userId: { canalId: canal.id, userId: u.id } }, select: { apagadaAte: true } }).catch(() => null);
   const corte = [parcial ? desde : null, minha?.apagadaAte ?? null].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   const [desc, agentes] = await Promise.all([
-    prisma.canalMensagem.findMany({ where: { canalId: canal.id, ...(corte ? { createdAt: { gt: corte } } : {}) }, orderBy: { createdAt: "desc" }, take: 60 }),
+    prisma.canalMensagem.findMany({ where: { canalId: canal.id, ...(corte ? { createdAt: { gt: corte } } : {}) }, orderBy: MAIS_NOVA_PRIMEIRO, take: PAGINA }),
     agentesDoCanal(u.id, canal.agentes),
   ]);
   // #978 PR 2 (item 9): "apagar para mim" — some só da minha tela
@@ -47,7 +48,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     mensagens: comSalva(msgs, (await comRespostas(msgs, msgs.map((m) => paraWire(m, gente, agentes)), gente, agentes)).map(semFotoEmbutida), u.id),
     agentes: agentesPublicos(agentes),
     pessoas: [...gente.values()],
-    ...(parcial ? { parcial: true } : {}),
+    // #998 (item 2): há mais antigas que estas — de onde a tela continua (GET …/antigas?antes=)
+    ...(parcial ? { parcial: true } : { antigas: desc.length === PAGINA ? cursorDe(desc[desc.length - 1]!) : null }),
   });
 }
 

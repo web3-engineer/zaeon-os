@@ -10,7 +10,7 @@
  * useAlturaDoRamo: mede o espaço que sobra na barra e põe em `--ramo-max` (a altura da lista aberta).
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { ESPERA_FECHAR_MS, alturaDoRamo, type GrupoDaBarra } from "./ramosDaBarra";
+import { ESPERA_FECHAR_MS, tetoDoRamo, type GrupoDaBarra } from "./ramosDaBarra";
 
 export function useGrupoEmFoco(espera = ESPERA_FECHAR_MS) {
   const [emFoco, setEmFoco] = useState<GrupoDaBarra | null>(null);
@@ -32,7 +32,7 @@ const VAO = 12;
 
 /**
  * A altura da lista aberta = o que sobra na barra (a altura dela menos tudo que NÃO é lista), com o mínimo e o teto de
- * `alturaDoRamo`. As listas são marcadas com `data-ramo`. Grava em `--ramo-max` no próprio container.
+ * `alturaDoRamo`; não cabe nem o mínimo → "none" (#998: um scroll só, o da barra). As listas são marcadas com `data-ramo`. Grava em `--ramo-max` no próprio container.
  * `naTela`: a barra já foi desenhada (a página mostra um "carregando" antes — aí o container ainda não existe).
  */
 export function useAlturaDoRamo(container: RefObject<HTMLElement>, celular: boolean, naTela = true) {
@@ -48,7 +48,7 @@ export function useAlturaDoRamo(container: RefObject<HTMLElement>, celular: bool
       const ramos = Array.from(el.querySelectorAll<HTMLElement>("[data-ramo]"));
       const dosRamos = ramos.reduce((s, r) => s + r.getBoundingClientRect().height, 0);
       const fixo = conteudo - dosRamos;
-      const px = `${alturaDoRamo(el.clientHeight - fixo - VAO, celular)}px`;
+      const px = tetoDoRamo(el.clientHeight - fixo - VAO, celular);
       if (el.style.getPropertyValue("--ramo-max") !== px) el.style.setProperty("--ramo-max", px);
     };
     medir();

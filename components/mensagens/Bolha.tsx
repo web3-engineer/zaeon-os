@@ -172,8 +172,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
   );
   const marcas = (
     <>
-      {/* #991 PR 2 (item 7): salva por mim */}
-      {m.salva && !m.apagada && <Bookmark data-salva="" role="img" aria-label="salva" className="h-3 w-3 fill-current" />}
+      {/* #991 PR 2 (item 7): salva por mim; #998 (item 6): só o contorno, menor e mais apagado que a hora */}
+      {m.salva && !m.apagada && <Bookmark data-salva="" role="img" aria-label="salva" className="h-2.5 w-2.5 opacity-70" />}
       {m.editada && !m.apagada && <span data-editada="">editada</span>}
       <span>{hora(m.createdAt)}</span>
       {minha && (erro
