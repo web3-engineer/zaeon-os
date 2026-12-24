@@ -7,7 +7,7 @@
 import { useRef, useState } from "react";
 import { Check, ExternalLink, FileText, FileUp, Image as IconeImagem, Link2, Loader2, Trash2, X } from "lucide-react";
 import type { TipoArquivo } from "@/lib/estudo/tipos";
-import { C, ICONE, LETRA } from "../estilo";
+import { C, ICONE, LETRA, tom } from "../estilo";
 import { ACEITA, type ItemMaterial, type Material } from "./useMaterial";
 
 const quando = (t: number) => (t ? new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) : "");
@@ -24,8 +24,8 @@ function Cartao({ item, lugar, podeApagar, onAbrir, onApagar }: { item: ItemMate
     <>
       {anexo?.imagem
         // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={anexo.url} alt="" loading="lazy" className="h-9 w-9 flex-none rounded-[6px] object-cover" style={{ background: "rgba(127,224,255,.08)" }} />
-        : <span className="grid h-9 w-9 flex-none place-items-center rounded-[6px]" style={{ background: "rgba(127,224,255,.08)", color: cor }}><Icone className="h-[18px] w-[18px]" aria-hidden /></span>}
+        ? <img src={anexo.url} alt="" loading="lazy" className="h-9 w-9 flex-none rounded-[6px] object-cover" style={{ background: tom(C.traco, 8) }} />
+        : <span className="grid h-9 w-9 flex-none place-items-center rounded-[6px]" style={{ background: tom(C.traco, 8), color: cor }}><Icone className="h-[18px] w-[18px]" aria-hidden /></span>}
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[13.5px] font-semibold" style={{ color: C.tinta }}>{item.link ? item.link.titulo : item.nome}</span>
         <span className="block truncate text-[11.5px]" style={{ color: C.apagado }}>
@@ -83,7 +83,7 @@ export default function EspacoDeConstrucao({ material, onVerArquivos }: { materi
 
   const botao = "z-foco flex min-h-[76px] flex-1 basis-[190px] items-center gap-3 rounded-[10px] border px-3.5 py-3 text-left disabled:opacity-50";
   return (
-    <section aria-label="Seu espaço" data-espaco-construcao className="rounded-[10px] border p-3.5" style={{ borderColor: C.fio, background: "rgba(127,224,255,.03)", fontFamily: LETRA, color: C.tinta }}>
+    <section aria-label="Seu espaço" data-espaco-construcao className="rounded-[10px] border p-3.5" style={{ borderColor: C.fio, background: tom(C.traco, 3), fontFamily: LETRA, color: C.tinta }}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div>
           <h3 className="m-0 text-[15px] font-semibold">Seu espaço</h3>
@@ -108,7 +108,7 @@ export default function EspacoDeConstrucao({ material, onVerArquivos }: { materi
         >
           <input ref={entrada} type="file" multiple accept={ACEITA} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ""; void mandarArquivos(l); }} />
           <button type="button" disabled={!noId || !!ocupado} onClick={() => entrada.current?.click()} className={botao} style={{ borderColor: C.fio, background: C.folha }}>
-            <span className="grid h-11 w-11 flex-none place-items-center rounded-[10px]" style={{ background: "rgba(127,224,255,.12)", color: C.traco }}>{ocupado === "arquivo" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <FileUp className="h-5 w-5" aria-hidden />}</span>
+            <span className="grid h-11 w-11 flex-none place-items-center rounded-[10px]" style={{ background: tom(C.traco, 12), color: C.traco }}>{ocupado === "arquivo" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <FileUp className="h-5 w-5" aria-hidden />}</span>
             <span><span className="block text-[14px] font-semibold">Anexar arquivo</span><span className="block text-[12px]" style={{ color: C.apagado }}>Clique ou solte aqui · PDF, imagem, texto, código</span></span>
           </button>
           <button type="button" aria-expanded={linkAberto} disabled={!noId || !!ocupado} onClick={() => { setLinkAberto((v) => !v); setAviso(null); }} className={botao} style={{ borderColor: linkAberto ? C.verde : C.fio, background: C.folha }}>

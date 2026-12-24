@@ -2,7 +2,7 @@ import type { Config } from 'tailwindcss'
 import plugin from 'tailwindcss/plugin'
 // As SKINS do laboratório (lib/skins): cyan/sky/blue e três fundos escuros leem variáveis CSS; o valor padrão
 // é a cor de sempre, e `[data-skin="…"]` (posto no <html> só dentro do laboratório) troca o matiz.
-import { coresDoTailwind, cssBaseDasSkins } from './lib/skins/variaveis'
+import { coresDoTailwind, cssBaseDasSkins, cssDaSala } from './lib/skins/variaveis'
 
 const config: Config = {
   darkMode: 'class',
@@ -31,6 +31,6 @@ const config: Config = {
       },
     },
   },
-  plugins: [plugin(({ addBase }) => addBase(cssBaseDasSkins()))],
+  plugins: [plugin(({ addBase }) => { addBase(cssBaseDasSkins()); addBase(cssDaSala()) })],
 }
 export default config

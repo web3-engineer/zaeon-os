@@ -33,14 +33,16 @@ export function quantasCabem(largura: number, direita: number): number {
   return Math.max(1, Math.floor((largura - direita - VAO) / (LARGURA_JANELA + VAO)));
 }
 
-export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }: {
+export default function JanelasDeChat({ chat, direita = 16, auraAberta = false, auraGrande = false }: {
+  /** a janela da Aura está expandida: cobre as outras, que voltam quando ela encolhe */
+  auraGrande?: boolean;
   chat: ChatDaSala;
   /** px livres à direita (a coluna da conversa da Aura) */
   direita?: number;
   /** a conversa da Aura está aberta (no celular ela ocupa a tela: as janelinhas saem da frente) */
   auraAberta?: boolean;
 }) {
-  const [largura, setLargura] = useState(() => (typeof window === "undefined" ? 1280 : window.innerWidth));
+  const [largura, setLargura] = useState(1280) /* a de verdade vem no efeito: o 1º desenho tem que ser igual ao do servidor */;
   useEffect(() => {
     const ver = () => setLargura(window.innerWidth);
     ver(); window.addEventListener("resize", ver);
@@ -49,7 +51,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false }
   const estreita = largura < LARGURA_ESTREITA;
   const pessoa = useMemo(() => new Map(chat.gente.map((p) => [p.userId, p])), [chat.gente]);
   const lista = chat.janelas.filter((j) => pessoa.has(j.userId));
-  const vistas = !chat.ligado || (estreita && auraAberta) ? [] : lista.slice(-quantasCabem(largura, direita));
+  const vistas = !chat.ligado || (estreita && auraAberta) || auraGrande ? [] : lista.slice(-quantasCabem(largura, direita));
   // o hook precisa saber quais janelas abertas estão NA TELA (as que não couberam recebem o aviso e o selo)
   const chaveNaTela = vistas.filter((j) => j.aberta).map((j) => j.userId).join(",");
   const { naTela, lida } = chat;

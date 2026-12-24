@@ -6,18 +6,21 @@
  *   ConversaMini — a tira da conversa: ✦ (abre a conversa da Aura no normal), as fotos de quem estuda junto (abrem o
  *                  chat direto) e o Compartilhar.
  */
+import type { ReactNode } from "react";
 import { ChevronsRight, ChevronsLeft, Share2, Sparkles } from "lucide-react";
 import { energiaSegue, primeiraLicao, trilhoMini, type EstadoLicao, type NoTrilho } from "@/lib/estudo/engrenagens";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { EngrenagemCircuito } from "./EngrenagemCircuito";
 import GenteDoEstudo from "./GenteDoEstudo";
 import type { ChatDaSala } from "./useChatDaSala";
-import { C } from "./estilo";
+import { C, tom } from "./estilo";
 
-const COR_FIO: Record<EstadoLicao, string> = { feita: "rgba(127,224,255,.55)", agora: "rgba(255,211,107,.62)", depois: "rgba(127,224,255,.28)" };
+const COR_FIO: Record<EstadoLicao, string> = { feita: tom(C.traco, 55), agora: "rgba(255,211,107,.62)", depois: tom(C.traco, 28) };
 const TRECHO = 12;
 
-export function ArvoreMini({ arvore, estadoDe, licao, onEscolher, onAbrir }: {
+export function ArvoreMini({ arvore, estadoDe, licao, onEscolher, onAbrir, topo }: {
+  /** os jeitos de ver o estudo, em cima das engrenagens */
+  topo?: ReactNode;
   arvore: readonly NoEstudo[];
   estadoDe(n: NoTrilho): EstadoLicao;
   /** a lição escolhida agora */
@@ -35,6 +38,7 @@ export function ArvoreMini({ arvore, estadoDe, licao, onEscolher, onAbrir }: {
       <button type="button" onClick={onAbrir} aria-label="Abrir a árvore" title="Abrir a árvore" className="z-foco mb-2 grid h-7 w-7 shrink-0 place-items-center rounded-[3px]" style={{ color: C.suave }}>
         <ChevronsRight className="h-4 w-4" aria-hidden />
       </button>
+      {topo}
       <ol className="flex flex-col items-center">
         {itens.map((n, i) => {
           const estado = estados[i], segue = energiaSegue(estados, i), modulo = n.tipo === "modulo";

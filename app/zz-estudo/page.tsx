@@ -3,6 +3,8 @@
 // Duas versões, dentro de uma sidebar do laboratório simulada:
 //   A = a árvore é a coluna da sala;  B = a árvore mora na sidebar principal, embaixo do estudo aberto.
 import { useEffect, useState } from "react";
+import { Files, GraduationCap } from "lucide-react";
+import SkinDoLab from "@/components/skins/SkinDoLab";
 import SalaEstudo from "@/components/estudo/SalaEstudo";
 import SidebarLabSimulada, { SIDEBAR_ABERTA, SIDEBAR_FECHADA } from "@/components/estudo/SidebarLabSimulada";
 import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
@@ -30,6 +32,31 @@ function useChatDeMentira(): ChatDaSala {
   };
 }
 
+// a vista "Estudar" pede uma pergunta no meio da lição (o formato é o do gerador)
+const ESTUDO = {
+  ...ESTUDO_EXEMPLO,
+  arquivos: [...ESTUDO_EXEMPLO.arquivos, {
+    id: "a1q", noId: "l11", nome: "quiz.md", tipo: "texto" as const, origem: "chat" as const, criadoEm: ESTUDO_EXEMPLO.arquivos[0].criadoEm + 1,
+    conteudo: "# Quiz\n\n1. O que une os ossos do neurocrânio?\n   a) Tendões\n   b) Suturas\n   c) Discos\n\n<details><summary>Gabarito</summary>\n\n1. b — Suturas são articulações fibrosas que quase não se movem no adulto.\n\n</details>\n",
+  }],
+};
+
+// ?fases: um estudo como o do gerador (4 fases, nomes longos, lição comprida)
+const lic = (id: string, titulo: string) => ({ id, tipo: "licao" as const, titulo, filhos: [] });
+const PARAGRAFO = "Uma rede neural aprende ajustando pesos. Cada camada recebe números, multiplica pelos pesos, soma um viés e passa o resultado por uma função de ativação. Sem a ativação, empilhar camadas não adianta: a rede inteira vira uma única conta linear. Com ela, cada camada dobra um pouco o espaço dos dados, e as dobras somadas separam o que antes estava misturado.";
+const FASES = {
+  ...ESTUDO_EXEMPLO, id: "e-fases", titulo: "Deep Learning na prática",
+  arvore: [
+    { id: "f1", tipo: "modulo" as const, titulo: "Fundamentos", filhos: [lic("l11", "Introdução ao Deep Learning"), lic("g2", "Funções de ativação"), lic("g3", "Descida do gradiente"), lic("g4", "Retropropagação")] },
+    { id: "f2", tipo: "modulo" as const, titulo: "Construção da rede", filhos: [lic("g5", "Camadas convolucionais"), lic("g6", "Regularização"), lic("g7", "Hiperparâmetros"), lic("g8", "Batch normalization")] },
+    { id: "f3", tipo: "modulo" as const, titulo: "Treino e avaliação", filhos: [lic("g9", "Conjunto de dados"), lic("g10", "Métricas de avaliação"), lic("g11", "Overfitting"), lic("g12", "Transfer learning")] },
+    { id: "f4", tipo: "modulo" as const, titulo: "Projeto final", filhos: [lic("g13", "Montar o classificador"), lic("g14", "Publicar o modelo"), lic("g15", "Apresentação")] },
+  ],
+  arquivos: [
+    { ...ESTUDO_EXEMPLO.arquivos[0], id: "f-t", conteudo: ["Por que isso importa", "A ideia central", "Como funciona, passo a passo", "Resumo"].map((t) => `## ${t}\n\n${PARAGRAFO}\n\n${PARAGRAFO}\n\n$$y = f(Wx + b)$$`).join("\n\n") },
+  ],
+};
+
 const OUTROS = [
   { id: "e2", titulo: "Solana Blockchain Basics", quando: "Hoje" },
   { id: "e3", titulo: "Cálculo I: limites", quando: "Esta semana" },
@@ -38,20 +65,27 @@ const OUTROS = [
 
 export default function Previa() {
   const [v, setV] = useState<"a" | "b">("a");
+  const [fases, setFases] = useState(false);
   const [presa, setPresa] = useState(false);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const chat = useChatDeMentira();
-  useEffect(() => { if (new URLSearchParams(location.search).get("v") === "b") setV("b"); }, []);
+  const [vista, setVista] = useState<"estudar" | "arquivos">("estudar");
+  const vistasLado = [
+    { id: "estudar", rotulo: "Estudar", Icone: GraduationCap, ativa: vista === "estudar", onClick: () => setVista("estudar") },
+    { id: "arquivos", rotulo: "Arquivos", Icone: Files, ativa: vista === "arquivos", onClick: () => setVista("arquivos") },
+  ];
+  useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("v") === "b") setV("b"); setFases(q.has("fases")); }, []);
   const escolher = (x: "a" | "b") => { setV(x); history.replaceState(null, "", x === "b" ? "?v=b" : location.pathname); };
   const recuo = (presa ? SIDEBAR_ABERTA : SIDEBAR_FECHADA) + 26 + 16;
 
   return (
     <div className="dark" style={{ position: "fixed", inset: 0, zIndex: 2000, background: "#05060c" }}>
+      <SkinDoLab />
       <SidebarLabSimulada presa={presa} onPresa={setPresa} onSlot={setSlot} />
       <div className="absolute inset-y-4 right-4 overflow-hidden rounded-[20px] border border-white/10" style={{ left: recuo, transition: "left .22s" }}>
-        <SalaEstudo key={v} estudo={ESTUDO_EXEMPLO} outros={OUTROS} slotSidebar={slot} arvoreNaSidebar={v === "b"} chatPrevia={chat} />
+        <SalaEstudo key={`${v}${fases}`} estudo={fases ? FASES : ESTUDO} modoEstudo={vista === "estudar"} vistasLado={vistasLado} onSairDoCentro={() => setVista("arquivos")} outros={OUTROS} slotSidebar={slot} arvoreNaSidebar={v === "b"} chatPrevia={chat} />
       </div>
-      <div role="radiogroup" aria-label="Versão" className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 gap-1 rounded-full border border-white/15 p-1 text-[13px] backdrop-blur-xl" style={{ background: "rgba(16,20,34,.85)", fontFamily: "var(--font-space), sans-serif" }}>
+      <div role="radiogroup" aria-label="Versão" className="fixed bottom-5 left-1/2 z-[60] hidden md:flex -translate-x-1/2 gap-1 rounded-full border border-white/15 p-1 text-[13px] backdrop-blur-xl" style={{ background: "rgba(16,20,34,.85)", fontFamily: "var(--font-space), sans-serif" }}>
         {([["a", "A: árvore na coluna da sala"], ["b", "B: árvore na sidebar"]] as const).map(([id, nome]) => (
           <button key={id} type="button" role="radio" aria-checked={v === id} onClick={() => escolher(id)}
             className="rounded-full px-3.5 py-1.5" style={{ background: v === id ? "#ffd36b" : "transparent", color: v === id ? "#0a2540" : "rgba(255,255,255,.75)", fontWeight: v === id ? 600 : 400 }}>{nome}</button>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { contarFalha, gerarLicao, quizEmMarkdown, retomarSeParada, type ConteudoLicao, type GenTexto, type LicaoDb } from "./licao";
+import { lerQuiz } from "@/lib/estudo/passos";
 import type { Geracao } from "./criar";
 import type { GenJson } from "@/lib/map/gatekeeper";
 
@@ -7,7 +8,7 @@ vi.mock("./video", async (orig) => ({ ...(await orig<typeof import("./video")>()
 // a busca acadêmica de verdade não roda no teste: sem `fontes` injetadas, a lição sai sem citação
 vi.mock("./referencias", async (orig) => ({ ...(await orig<typeof import("./referencias")>()), buscarFontes: async () => [] }));
 
-const secao = (t: string) => `## ${t}\n\n${"Uma lição de verdade, com começo, meio e fim. ".repeat(30)}`;
+const secao = (t: string) => `## ${t}\n\n${Array.from({ length: 5 }, () => "Uma lição de verdade, com começo, meio e fim. ".repeat(6).trim()).join("\n\n")}`;
 const md = (codigo = true) => ["Por que isso importa", "A ideia central", "Como funciona"].map(secao).join("\n\n") +
   "\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n" + ["Exemplo resolvido", "Resumo"].map(secao).join("\n\n") + "\n" + (codigo ? "\n```tsx arquivo\nexport default () => <p>oi</p>;\n```\n" : "");
 const quiz = Array.from({ length: 5 }, (_, i) => ({ pergunta: `P${i + 1}?`, opcoes: ["a", "b", "c"], certa: i % 3 }));
@@ -105,6 +106,13 @@ describe("gerarLicao", () => {
     const texto = arquivos.find((a) => a.chave === "ia:l1:texto").conteudo as string;
     expect(texto).toContain("```mermaid\nflowchart LR\n  A --> B\n```");
     expect(texto.indexOf("```mermaid")).toBeLessThan(texto.indexOf("## Exemplo resolvido"));
+  });
+  it("o lugar da pergunta só é guardado se o trecho está mesmo no texto", async () => {
+    const { db, arquivos } = fake();
+    const comTrecho = quiz.map((q, i) => (i === 0 ? { ...q, trecho: "de verdade, com começo, meio e fim" } : i === 1 ? { ...q, trecho: "uma frase que o modelo inventou agora" } : q));
+    await gerarLicao({ db, escrever: vi.fn(async () => md(false)) as unknown as GenTexto, rand: semEmbaralhar, gen: (async () => ({ quiz: comTrecho })) as unknown as GenJson }, "e1", "l1");
+    const guardado = lerQuiz(arquivos.find((a) => a.chave === "ia:l1:quiz").conteudo)!;
+    expect(guardado.map((q) => q.trecho)).toEqual(["de verdade, com começo, meio e fim", undefined, undefined, undefined, undefined]);
   });
   it("com fontes: o pedido leva a lista numerada, a lição sem citação volta, e as Referências são montadas pelo código", async () => {
     const { db, arquivos } = fake();

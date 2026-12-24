@@ -15,7 +15,7 @@ import type { ReactElement } from "react";
 import { caminhoEngrenagem } from "@/lib/estudo/engrenagens";
 import { cortar, folhas, montarArvore } from "@/lib/estudo/mapa/mapa";
 import type { EstadoNo, NoArvore } from "@/lib/estudo/mapa/tipos";
-import { C, LETRA } from "../../estilo";
+import { C, LETRA, tom } from "../../estilo";
 import { corDoEstado } from "../cores";
 import { classeAgora, contorno, f, H, Moldura, No, Vazio, W, type PropsEstilo } from "./comum";
 
@@ -107,7 +107,7 @@ export default function Engrenagens(p: PropsEstilo) {
         <text x={SX + 28} y={f(fy + 7)} fontSize={11} fontWeight={600} fill={sel ? C.ambar : C.tinta} style={{ fontFamily: LETRA }}>{cortar(fase.nome, 34)}</text>
         <g aria-hidden>
           <text x={W - 10} y={f(fy - 4)} fontSize={8} textAnchor="end" fill={C.suave}>{`${feitos}/${total}`}</text>
-          <rect x={W - 74} y={f(fy + 2)} width={64} height={3} rx={1.5} fill="rgba(127,224,255,.12)" />
+          <rect x={W - 74} y={f(fy + 2)} width={64} height={3} rx={1.5} fill={tom(C.traco, 12)} />
           <rect x={W - 74} y={f(fy + 2)} width={f(total ? (64 * feitos) / total : 0)} height={3} rx={1.5} fill={C.verde} />
         </g>
       </No>,

@@ -15,7 +15,7 @@
  * e ignora essa origem (lib/chat/documentos).
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, Files, Map as IconeMapa, Network, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, Files, GraduationCap, Map as IconeMapa, Network, Plus, Users, X } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
 import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
@@ -32,7 +32,7 @@ import CartaoMissao from "./CartaoMissao";
 import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
 import { ListaEmGrupo, useLinhasEmGrupo } from "./EmGrupo";
-import { C, CSS, LETRA, MONO } from "./estilo";
+import { C, CSS, LETRA, MONO, tom } from "./estilo";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string;
@@ -44,7 +44,7 @@ type Convite = { id: string; estudoId: string; papel: string; titulo: string; de
 /** #917: os mesmos nomes do Perfil e do pop-up ("como leitor / como editor"), não "(só leitura)" */
 export const papelDoConvite = (papel: string): string => (papel === "editor" ? "como editor" : "como leitor");
 type Aberto = { tipo: "estudo"; id: string } | null;
-type Vista = "arquivos" | "blueprint" | "doc" | "mapa-vivo" | "grupo" | "conselho";
+type Vista = "estudar" | "arquivos" | "blueprint" | "doc" | "mapa-vivo" | "grupo" | "conselho";
 
 const JSON_H = { "Content-Type": "application/json" };
 export const VAZIO = 'Nenhum estudo ainda. Peça no chat: "cria um estudo de …"';
@@ -93,7 +93,7 @@ export default function SalaEstudos() {
   const [erroLista, setErroLista] = useState(false);
   const [convites, setConvites] = useState<Convite[]>([]);
   const [aberto, setAberto] = useState<Aberto>(null);
-  const [vista, setVista] = useState<Vista>("arquivos");
+  const [vista, setVista] = useState<Vista>("estudar");
   const [doc, setDoc] = useState<DocArtefato | null>(null);
   const [conversa, setConversa] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -109,17 +109,17 @@ export default function SalaEstudos() {
     setAtualizando(false);
   }, []);
 
-  // fatia 2: o estudo do grupo (gerado) abre no "Mapa vivo"; os outros ficam em "Arquivos"
+  // dez/2026: todo estudo abre em "Estudar" (o anel com o Play); o do grupo abria no "Mapa vivo", que segue nos ícones
   // fatia 3: o estudo do grupo também tem a vista "Grupo" (o placar e as tarefas do projeto)
   // guardado pelo id: reabrir o MESMO estudo (o card "Abrir o estudo") não some com o botão Grupo — o SalaDados não
   // remonta e não avisa de novo que o estudo é do grupo
   const [grupoDe, setGrupoDe] = useState<string | null>(null);
   const [conselhoDe, setConselhoDe] = useState<string | null>(null);
-  const abrirNoMapa = useCallback((id: string) => { setGrupoDe(id); setVista((v) => (v === "arquivos" ? "mapa-vivo" : v)); }, []);
+  const marcarGrupo = useCallback((id: string) => setGrupoDe(id), []);
 
   const abrir = useCallback((id: string) => {
     setAberto({ tipo: "estudo", id });
-    setVista("arquivos"); setDoc(null); setConversa(null); setAviso(null);
+    setVista("estudar"); setDoc(null); setConversa(null); setAviso(null);
   }, []);
 
   // #934: a sidebar marca o estudo aberto (e desmarca quando a Sala sai da tela)
@@ -184,7 +184,7 @@ export default function SalaEstudos() {
     if (aceitar) { abrir(c.estudoId); void carregar(); }
   };
 
-  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("arquivos"); void carregar(); };
+  const voltar = () => { setAtualizando(true); setAberto(null); setDoc(null); setVista("estudar"); void carregar(); };
 
   if (!aberto) {
     return (
@@ -229,8 +229,9 @@ export default function SalaEstudos() {
   );
   // dez/2026 (pedido do Martinez): os jeitos de ver o estudo saíram do cabeçalho e moram no topo do lado esquerdo, só
   // o ícone (o nome vai na dica). Clicar na vista ativa volta aos arquivos. O Conselho fica no FIM da árvore.
-  const trocar = (v: Vista) => setVista((atual) => (atual === v && v !== "arquivos" ? "arquivos" : v));
+  const trocar = (v: Vista) => setVista((atual) => (atual === v && v !== "arquivos" && v !== "estudar" ? "arquivos" : v));
   const vistasLado: VistaLado[] = [
+    { id: "estudar", rotulo: "Estudar", Icone: GraduationCap, ativa: vista === "estudar", onClick: () => trocar("estudar") },
     { id: "arquivos", rotulo: "Arquivos", Icone: Files, ativa: vista === "arquivos", onClick: () => trocar("arquivos") },
     // o MAPA VIVO do estudo (2026-12-09): o estudo inteiro desenhado no estilo que a pessoa escolhe
     { id: "mapa-vivo", rotulo: "Mapa vivo", Icone: Network, ativa: vista === "mapa-vivo", onClick: () => trocar("mapa-vivo") },
@@ -266,9 +267,9 @@ export default function SalaEstudos() {
       )}
       <div className="min-h-0 flex-1">
         <SalaEstudo
-          estudoId={aberto.id} centro={centro} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
+          estudoId={aberto.id} centro={centro} modoEstudo={vista === "estudar"} onSairDoCentro={() => setVista("arquivos")} onConversaAtiva={setConversa}
           onEstudoApagado={voltar} onEstudoMudou={() => void carregar()} voltar={voltarBotao} vistas={vistas} vistasLado={vistasLado} conselhoLado={conselhoLado}
-          onColetivo={() => abrirNoMapa(aberto.id)}
+          onColetivo={() => marcarGrupo(aberto.id)}
           onConselho={() => setConselhoDe(aberto.id)}
         />
       </div>
@@ -480,7 +481,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
                     {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="max-w-[40%] shrink-0 truncate text-[12px]" style={{ color: suave }}>com {e.donoNome}</span>}
                   </span>
                   <span className="flex w-full min-w-0 items-center gap-2.5 text-[12px]" style={{ color: suave }}>
-                    {atualizando ? <span aria-hidden className="inline-block h-[5px] w-[140px] rounded-[1px]" style={{ background: "rgba(127,224,255,.1)" }} />
+                    {atualizando ? <span aria-hidden className="inline-block h-[5px] w-[140px] rounded-[1px]" style={{ background: tom(C.traco, 10) }} />
                       : <>
                         {e.progresso && e.progresso.licoes > 0 && <Barra p={e.progresso} largura={140} />}
                         <span className="shrink-0">{e.progresso ? rotuloProgresso(e.progresso) : ""}</span>
@@ -589,7 +590,7 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
 function Barra({ p, largura }: { p: ResumoProgresso; largura: number }) {
   const pct = p.licoes ? Math.min(100, Math.round((p.feitas / p.licoes) * 100)) : 0;
   return (
-    <span aria-hidden className="relative inline-block h-[5px] shrink-0 rounded-[1px]" style={{ width: largura, background: "rgba(127,224,255,.16)" }}>
+    <span aria-hidden className="relative inline-block h-[5px] shrink-0 rounded-[1px]" style={{ width: largura, background: tom(C.traco, 16) }}>
       <span className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${pct}%`, background: C.verde }} />
     </span>
   );

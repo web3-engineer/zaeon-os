@@ -6,7 +6,7 @@
 import type { ReactElement } from "react";
 import { cortar, folhas, montarArvore } from "@/lib/estudo/mapa/mapa";
 import type { NoArvore } from "@/lib/estudo/mapa/tipos";
-import { C } from "../../estilo";
+import { C, tom } from "../../estilo";
 import { corDoEstado } from "../cores";
 import { classeAgora, contorno, f, H, Moldura, No, Vazio, W, type PropsEstilo } from "./comum";
 
@@ -34,7 +34,7 @@ export default function Constelacao(p: PropsEstilo) {
       const tremor = 0.75 + ((j * 37 + i * 11) % 10) / 40;
       pos.set(a.id, [cx + Math.cos(ang) * rx * tremor, cy + Math.sin(ang) * ry * tremor]);
     });
-    out.push(<polyline key={`l${t.id}`} points={fs.map((a) => pos.get(a.id)!.map(f).join(",")).join(" ")} fill="none" stroke="rgba(127,224,255,.35)" strokeDasharray={t.estado === "falta" ? "3 3" : undefined} />);
+    out.push(<polyline key={`l${t.id}`} points={fs.map((a) => pos.get(a.id)!.map(f).join(",")).join(" ")} fill="none" stroke={tom(C.traco, 35)} strokeDasharray={t.estado === "falta" ? "3 3" : undefined} />);
     // os nós do meio (pastas, sub-ramos): um losango no centro das estrelas deles
     const meio = (n: NoArvore) => {
       for (const c of n.filhos) {

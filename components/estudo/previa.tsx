@@ -9,7 +9,7 @@ import { Send } from "lucide-react";
 import { ESTUDO_EXEMPLO, respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
 import type { ArquivoSala, CursoSala, FonteEstudo, NovoArquivoSala, RespostaRevisao } from "./useEstudo";
-import { C, ICONE, MONO } from "./estilo";
+import { C, ICONE, MONO, tom } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 import { EVT_PEDIR_AURA, pegarPedidoDaSala } from "@/lib/estudo/artefatos";
 
@@ -138,7 +138,7 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
         {msgs.map((m, i) => (
           <div key={i} className={m.de === "voce" ? "ml-8" : "mr-4"}>
-            <div className="rounded-[4px] px-3 py-2 text-[13.5px] leading-relaxed" style={{ background: m.de === "voce" ? "rgba(127,224,255,.1)" : "transparent", border: m.de === "aura" ? `1px solid ${C.linha}` : undefined }}>
+            <div className="rounded-[4px] px-3 py-2 text-[13.5px] leading-relaxed" style={{ background: m.de === "voce" ? tom(C.traco, 10) : "transparent", border: m.de === "aura" ? `1px solid ${C.linha}` : undefined }}>
               {m.texto}
               {m.arquivo && (() => {
                 const a = arquivos.find((x) => x.id === m.arquivo); if (!a) return null; const Ic = ICONE[a.tipo];

@@ -6,7 +6,7 @@
 import type { ReactElement } from "react";
 import { cortar, montarArvore } from "@/lib/estudo/mapa/mapa";
 import type { NoArvore } from "@/lib/estudo/mapa/tipos";
-import { C } from "../../estilo";
+import { C, tom } from "../../estilo";
 import { corDoEstado } from "../cores";
 import { classeAgora, contorno, f, Moldura, No, Vazio, type PropsEstilo } from "./comum";
 
@@ -27,7 +27,7 @@ export default function Bolhas(p: PropsEstilo) {
     }
     out.push(
       <No key={n.id} no={n} p={p}>
-        <circle cx={f(cx)} cy={f(cy)} r={f(R)} fill="rgba(127,224,255,.04)" stroke={p.selecionado === n.id ? C.ambar : corDoEstado(n.estado)}
+        <circle cx={f(cx)} cy={f(cy)} r={f(R)} fill={tom(C.traco, 4)} stroke={p.selecionado === n.id ? C.ambar : corDoEstado(n.estado)}
           strokeWidth={p.selecionado === n.id ? 2.6 : 1.1} strokeDasharray={n === r ? undefined : "3 3"} />
         <text x={f(cx)} y={f(cy - R + 11)} fontSize={8.5} textAnchor="middle" fill={C.suave}>{cortar(n.nome, Math.max(4, Math.floor(R / 3)))}</text>
       </No>,

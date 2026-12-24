@@ -1,0 +1,188 @@
+"use client";
+/**
+ * ModoEstudo — a vista "Estudar" da sala (dez/2026), a 1ª que abre: o anel se monta com o Play no centro → Play: o anel se
+ * desfaz e o pedaço da lição vira o card do título → o feed avança card a card → no fim, o card volta a ser pedaço, a lição
+ * fica feita, o anel se remonta mostrando quanto falta e segue para a próxima. Usa o que a sala já tem: a árvore, os
+ * arquivos, o progresso (marcarLicao) e a dúvida.
+ */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Volume2, VolumeX } from "lucide-react";
+import { licoesEmOrdem } from "@/lib/estudo/progressoAluno";
+import type { NoEstudo } from "@/lib/estudo/tipos";
+import type { ArquivoSala } from "../useEstudo";
+import EscolhaDeSkin from "@/components/skins/EscolhaDeSkin";
+import { C, LETRA } from "../estilo";
+import AnelEstudo from "./AnelEstudo";
+import AnelMapa from "./AnelMapa";
+import FeedDaLicao from "./FeedDaLicao";
+import { corDaFase, CSS_MODO, menosMovimento, TEMPO } from "./estilo";
+import { useSomDeEstudo } from "./useSomDeEstudo";
+
+/** o feed com o anel ao lado pede isto; e abaixo de LUGAR_MIN não adianta chegar para o lado */
+const LARGO_MIN = 880, LUGAR_MIN = 520;
+
+type Ret = { left: number; top: number; width: number; height: number };
+
+/** onde a pessoa parou em cada lição (só neste aparelho; o que vale na conta é a lição feita) */
+const chave = (estudoId: string) => `zaeon:estudo:cards:${estudoId}`;
+function lerAbertos(estudoId: string): Record<string, number> {
+  try { const v = JSON.parse(localStorage.getItem(chave(estudoId)) ?? "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; }
+}
+function guardarAbertos(estudoId: string, licao: string, n: number | null): void {
+  try {
+    const v = lerAbertos(estudoId);
+    if (n === null) delete v[licao]; else v[licao] = n;
+    localStorage.setItem(chave(estudoId), JSON.stringify(v));
+  } catch { /* sem armazenamento */ }
+}
+
+export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, direita = 0 }: {
+  /** px que a janela da Aura cobre à direita: o anel e o feed chegam para o lado, se couber */
+  direita?: number;
+  estudoId: string; titulo: string; arvore: NoEstudo[]; feitas: ReadonlySet<string>;
+  /** a lição escolhida na sala (a árvore também muda) */
+  licao: string | null; onLicao: (id: string) => void;
+  arquivosDa: (licaoId: string) => readonly ArquivoSala[];
+  conteudoDoArquivo: (a: ArquivoSala) => ReactNode;
+  vazioDa: (licaoId: string) => string;
+  /** marca como feita; false = não deu (o aviso é da sala) */
+  onConcluir: (licaoId: string) => Promise<boolean>;
+  onDuvida?: (assunto: string) => void;
+}) {
+  const ordem = licoesEmOrdem(arvore);
+  const existe = (id: string | null) => !!id && ordem.some((l) => l.no.id === id);
+  const atual = existe(licao) ? licao : ordem.find((l) => !feitas.has(l.no.id))?.no.id ?? ordem[0]?.no.id ?? null;
+  const [cena, setCena] = useState<"fora" | "dentro">("fora");
+  const [fica, setFica] = useState<string | null>(null);
+  const [aberta, setAberta] = useState<string | null>(null);
+  const [recado, setRecado] = useState<string | null>(null);
+  /** a lição que acabou de ser concluída (o anel comemora até a próxima abrir) */
+  const [acabou, setAcabou] = useState<string | null>(null);
+  const som = useSomDeEstudo();
+  // já tinha começado antes de abrir a sala? (lido uma vez, depois de montar)
+  const [parouNoMeio, setParouNoMeio] = useState(false);
+  useEffect(() => { setParouNoMeio(Object.keys(lerAbertos(estudoId)).length > 0); }, [estudoId, aberta]);
+  const raiz = useRef<HTMLDivElement | null>(null), card = useRef<HTMLDivElement | null>(null), origem = useRef<Ret | null>(null);
+  // cada gesto ganha um número: o que ficou esperando de um gesto anterior (ou de uma tela que fechou) não acontece mais
+  const vez = useRef(0), ocupado = useRef(false), timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const espera = useCallback((ms: number) => new Promise<void>((ok) => {
+    const t = setTimeout(() => { timers.current.delete(t); ok(); }, menosMovimento() ? Math.min(ms, 20) : ms);
+    timers.current.add(t);
+  }), []);
+  useEffect(() => { const ts = timers.current, v = vez; return () => { v.current++; ts.forEach(clearTimeout); }; }, []);
+  // a entrada: as peças começam fora e chegam (dois quadros, para o navegador desenhar o começo)
+  useEffect(() => { const t = setTimeout(() => { if (!ocupado.current) setCena("dentro"); }, 60); return () => clearTimeout(t); }, []);
+
+  // voltou do feed: o teclado cai no Play (só depois de o anel aparecer; escondido ele não recebe foco)
+  const voltou = useRef(false);
+  useEffect(() => { if (cena === "dentro" && voltou.current) { voltou.current = false; raiz.current?.querySelector<SVGGElement>("[data-play]")?.focus?.({ preventScroll: true }); } }, [cena]);
+
+  const pedaco = (id: string): Ret | null => {
+    const el = [...(raiz.current?.querySelectorAll<SVGGElement>("[data-peca]") ?? [])].find((x) => x.dataset.peca === id)?.querySelector("path");
+    const r = el?.getBoundingClientRect();
+    return r && r.width ? r : null;
+  };
+  /** o card a partir do (ou até o) lugar e tamanho do pedaço */
+  const animar = (el: HTMLElement | null, r: Ret | null, volta = false) => {
+    if (!el || !r || menosMovimento() || typeof el.animate !== "function") return;
+    const c = el.getBoundingClientRect();
+    if (!c.width || !c.height) return;
+    const longe = { transform: `translate(${r.left + r.width / 2 - c.left - c.width / 2}px, ${r.top + r.height / 2 - c.top - c.height / 2}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
+    const perto = { transform: "none", opacity: 1 };
+    el.animate(volta ? [perto, longe] : [longe, perto], { duration: volta ? TEMPO.volta : TEMPO.card, easing: volta ? "cubic-bezier(.6,0,.4,1)" : "cubic-bezier(.25,.9,.3,1)", fill: volta ? "forwards" : "none" });
+  };
+  // o card nasce no lugar do pedaço
+  const aoNascer = useCallback((el: HTMLDivElement | null) => { card.current = el; if (el && origem.current) { animar(el, origem.current); origem.current = null; } }, []);
+
+  const estudar = async (id: string | null) => {
+    if (!id || ocupado.current) return;
+    ocupado.current = true;
+    const eu = ++vez.current;
+    som.comecar();
+    onLicao(id); setRecado(null); setAcabou(null); setFica(id); setCena("fora");
+    await espera(TEMPO.sai);
+    if (eu !== vez.current) return;
+    origem.current = pedaco(id);
+    setAberta(id);
+    ocupado.current = false;
+  };
+  const recolher = async (id: string): Promise<boolean> => {
+    ocupado.current = true;
+    const eu = ++vez.current;
+    raiz.current?.querySelector<HTMLElement>("[data-feed]")?.setAttribute("data-saindo", "");
+    animar(card.current, pedaco(id), true);
+    await espera(TEMPO.volta);
+    if (eu !== vez.current) return false;
+    setAberta(null); setCena("dentro");
+    voltou.current = true;
+    ocupado.current = false;
+    return true;
+  };
+  const terminar = async (id: string) => {
+    if (ocupado.current) return;
+    const faltavam = ordem.filter((l) => !feitas.has(l.no.id) && l.no.id !== id);
+    const i = ordem.findIndex((l) => l.no.id === id);
+    const proxima = [...ordem.slice(i + 1), ...ordem.slice(0, Math.max(0, i))].find((l) => faltavam.includes(l)) ?? null;
+    const gravou = feitas.has(id) ? Promise.resolve(true) : onConcluir(id);
+    if (!(await recolher(id))) return;
+    const eu = vez.current;
+    if (!(await gravou) || eu !== vez.current) return;
+    guardarAbertos(estudoId, id, null);
+    setAcabou(id);
+    const fase = arvore.find((m) => m.filhos.some((l) => l.id === id));
+    const fechouFase = !!fase && !faltavam.some((l) => fase.filhos.some((x) => x.id === l.no.id));
+    som.efeito(!proxima ? "estudo" : fechouFase ? "fase" : "licao");
+    if (!proxima) { setRecado("Você terminou todas as lições deste estudo."); return; }
+    onLicao(proxima.no.id);
+    setRecado(`${fechouFase ? `Fase “${fase.titulo}” completa! ` : "Lição concluída! "}${ordem.length - faltavam.length} de ${ordem.length} feitas · ${faltavam.length === 1 ? "falta" : "faltam"} ${faltavam.length}`);
+    await espera(TEMPO.respira);
+    if (eu === vez.current) void estudar(proxima.no.id);
+  };
+  // com o feed aberto, escolher outra lição na árvore troca o feed
+  useEffect(() => { if (aberta && atual && atual !== aberta && !ocupado.current) { setFica(atual); setAberta(atual); } }, [aberta, atual]);
+
+  // a largura de verdade desta vista (a árvore e a Aura mudam ela)
+  const [larg, setLarg] = useState(0);
+  useEffect(() => {
+    const el = raiz.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const o = new ResizeObserver(() => setLarg(el.clientWidth));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const recuo = direita && larg - direita >= LUGAR_MIN ? direita : 0;
+  const largo = larg - recuo >= LARGO_MIN;
+
+  const daLicao = aberta ? ordem.find((l) => l.no.id === aberta) : undefined;
+  const modulosDoAnel = arvore.filter((m) => m.tipo === "modulo" && m.filhos.some((l) => l.tipo === "licao"));
+  const iFase = modulosDoAnel.findIndex((m) => m.filhos.some((l) => l.id === aberta)), fase = modulosDoAnel[iFase];
+  const cor = corDaFase(Math.max(0, iFase));
+  const convite = feitas.size > 0 || parouNoMeio ? "Continuar de onde parou" : "Tudo pronto? Vamos estudar.";
+  return (
+    <div ref={raiz} className="z-papel relative h-full min-h-0 overflow-hidden" style={{ fontFamily: LETRA, color: C.tinta }} onPointerDown={() => { if (!aberta && !ocupado.current) vez.current++; }}>
+      <style dangerouslySetInnerHTML={{ __html: `${CSS_MODO}\n[data-feed][data-saindo] { pointer-events: none; } [data-feed][data-saindo] ol { opacity: 0; transition: opacity .25s; }` }} />
+      <div className="z-lugar absolute inset-y-0 left-0 px-1 pb-[104px] pt-10 md:px-6 md:pb-6" style={{ right: recuo }}>
+        <AnelEstudo titulo={titulo} arvore={arvore} feitas={feitas} atual={atual} fica={fica} cena={cena} convite={convite} acabou={acabou}
+          onPlay={() => void estudar(atual)} onLicao={(id) => void estudar(id)} />
+      </div>
+      <p role="status" className="pointer-events-none absolute inset-x-4 top-2.5 text-center text-[14px] font-semibold md:inset-x-14 md:text-[15px]" style={{ color: C.tinta }}>{!aberta && recado ? <span className="z-recado inline-block">{recado}</span> : null}</p>
+      {/* no celular o anel é pequeno: a frase do Play sai de dentro dele */}
+      {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute inset-x-[108px] bottom-[62px] text-center text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
+      {daLicao && (
+        <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-y-0 left-0" style={{ right: recuo }}>
+          <FeedDaLicao ref={aoNascer} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
+            inicio={Number(lerAbertos(estudoId)[daLicao.no.id]) || 1} onAbertos={(n) => guardarAbertos(estudoId, daLicao.no.id, n)}
+            vazio={vazioDa(daLicao.no.id)} conteudoDoArquivo={conteudoDoArquivo} onVideo={som.calar} onResposta={(acertou, seguidos) => som.efeito(acertou ? "acerto" : "erro", seguidos)} onDuvida={onDuvida}
+            largo={largo} lugar={{ fase: fase?.titulo ?? "", passo: `Lição ${ordem.indexOf(daLicao) + 1} de ${ordem.length}` }}
+            mapa={(quanto, grande) => <AnelMapa arvore={arvore} feitas={feitas} atual={daLicao.no.id} quanto={quanto} grande={grande} onLicao={onLicao} />}
+            onVoltar={() => { if (!ocupado.current) void recolher(daLicao.no.id); }} onFim={() => void terminar(daLicao.no.id)} />
+        </div>
+      )}
+      <div className="absolute bottom-14 left-[60px] z-20 md:hidden"><EscolhaDeSkin className="z-foco grid h-10 w-10 place-items-center rounded-full border" abre="bottom-full left-0 mb-2" /></div>
+      <button type="button" onClick={som.alternar} aria-pressed={som.tocando} aria-label={som.tocando ? "Desligar o som" : "Ligar o som"} title={som.tocando ? "Desligar o som" : "Ligar o som"}
+        className="z-foco absolute bottom-14 left-3 z-20 md:bottom-3 grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: C.fio, background: C.folha, color: som.tocando ? C.ambarTexto : C.suave }}>
+        {som.tocando ? <Volume2 className="h-4 w-4" aria-hidden /> : <VolumeX className="h-4 w-4" aria-hidden />}
+      </button>
+    </div>
+  );
+}

@@ -7,7 +7,7 @@
 import type { ReactElement } from "react";
 import { cortar, folhas, montarArvore } from "@/lib/estudo/mapa/mapa";
 import type { EstadoNo } from "@/lib/estudo/mapa/tipos";
-import { C } from "../../estilo";
+import { C, tom } from "../../estilo";
 import { corDoEstado } from "../cores";
 import { classeAgora, contorno, f, H, Moldura, No, Vazio, W, type PropsEstilo } from "./comum";
 
@@ -29,7 +29,7 @@ export default function Linha(p: PropsEstilo) {
     const h = alturaDe(fs.length);
     out.push(
       <No key={t.id} no={t} p={p}>
-        <line x1={8} y1={f(y + h)} x2={W - 8} y2={f(y + h)} stroke="rgba(127,224,255,.08)" />
+        <line x1={8} y1={f(y + h)} x2={W - 8} y2={f(y + h)} stroke={tom(C.traco, 8)} />
         <text x={10} y={f(y + h / 2 + 3)} fontSize={8.5} fill={p.selecionado === t.id ? C.ambar : C.tinta}>{cortar(t.nome, 13)}</text>
       </No>,
     );
@@ -52,7 +52,7 @@ export default function Linha(p: PropsEstilo) {
     <Moldura estilo="linha" titulo={p.mapa.titulo} altura={altura}>
       {COLUNAS.map((c, i) => (
         <g key={c}>
-          <line x1={f(X0 + cw * i)} y1={28} x2={f(X0 + cw * i)} y2={f(altura - 6)} stroke="rgba(127,224,255,.12)" />
+          <line x1={f(X0 + cw * i)} y1={28} x2={f(X0 + cw * i)} y2={f(altura - 6)} stroke={tom(C.traco, 12)} />
           <text x={f(X0 + cw * i + cw / 2)} y={20} fontSize={8} textAnchor="middle" fill={C.suave}>{c}</text>
         </g>
       ))}

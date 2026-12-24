@@ -5,12 +5,13 @@
  *   ✦  a conversa da Aura (abre/fecha; minimizada, volta ao normal)
  *   +  criar um artefato na lição (bloco de notas, lista, tabela, diagrama, código) ou pedir "outra coisa" pra Aura
  *   as fotos de quem estuda junto (abrem o chat direto)
- *   Compartilhar (embaixo; só quem administra)
+ *   as cores da sala (a skin da pessoa) e Compartilhar (embaixo; só quem administra)
  * No celular a barra não existe: o cabeçalho continua com as fotos, o Compartilhar e a Conversa.
  */
 import { useEffect, useRef, useState } from "react";
 import { Plus, Share2, Sparkles, X } from "lucide-react";
 import { ARTEFATOS, pedidoParaAura, type ModeloArtefato } from "@/lib/estudo/artefatos";
+import EscolhaDeSkin from "@/components/skins/EscolhaDeSkin";
 import GenteDoEstudo from "./GenteDoEstudo";
 import type { ChatDaSala } from "./useChatDaSala";
 import { C, ICONE } from "./estilo";
@@ -36,8 +37,9 @@ export function TrilhoDaSala({ chat, auraAberta, onAura, criar, onCompartilhar }
           <GenteDoEstudo gente={chat.gente} online={chat.online} naoLidas={chat.naoLidas} podeConversar={chat.ligado} onAbrir={(u) => void chat.abrir(u)} vertical />
         </div>
       )}
+      <div className="mt-auto"><EscolhaDeSkin className="z-foco grid h-8 w-8 place-items-center rounded-full border" abre="bottom-0 right-full mr-2" /></div>
       {onCompartilhar && (
-        <button type="button" onClick={onCompartilhar} aria-label="Compartilhar" title="Compartilhar" className="z-foco mt-auto grid h-8 w-8 place-items-center rounded-[3px]" style={{ color: C.suave }}>
+        <button type="button" onClick={onCompartilhar} aria-label="Compartilhar" title="Compartilhar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px]" style={{ color: C.suave }}>
           <Share2 className="h-4 w-4" aria-hidden />
         </button>
       )}

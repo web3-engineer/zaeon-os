@@ -44,6 +44,56 @@ export function cssBaseDasSkins(): Record<string, Record<string, string>> {
   return css;
 }
 
+/**
+ * A SALA DE ESTUDO tem paleta própria (components/estudo/estilo: papel, traço, tinta…, em variáveis `--z-*`). Cada skin
+ * vira também essa paleta, no escuro e no claro. O original não declara nada: fica o azul de sempre.
+ * `tom` = o traço no escuro (as skins perto do âmbar, do verde ou do coral usam um mais claro, para não confundir com
+ * "escolhido", "feito" e "errado"); `fases` = as 4 cores do anel, sempre bem diferentes entre si, com o objetivo em âmbar.
+ */
+type SalaDaSkin = { tom: string; fases: [string, string, string, string] };
+const SALA: Record<Exclude<SkinId, "original">, SalaDaSkin> = {
+  cyber: { tom: "300", fases: ["cyan-300", "emerald-400", "blue-400", "amber-300"] },
+  med: { tom: "200", fases: ["rose-300", "fuchsia-500", "violet-400", "amber-300"] },
+  bio: { tom: "200", fases: ["emerald-300", "cyan-400", "lime-400", "amber-300"] },
+  quantic: { tom: "300", fases: ["blue-300", "violet-400", "cyan-400", "amber-300"] },
+  humanities: { tom: "100", fases: ["amber-100", "orange-400", "rose-400", "amber-400"] },
+  lounge: { tom: "300", fases: ["violet-300", "fuchsia-500", "sky-400", "amber-300"] },
+};
+const hex = (c: RGB) => `#${c.map((x) => x.toString(16).padStart(2, "0")).join("")}`;
+const vidro = (c: RGB, a: number) => `rgba(${c.join(", ")}, ${a})`;
+
+export function variaveisDaSala(id: Exclude<SkinId, "original">): { escuro: Record<string, string>; claro: Record<string, string> } {
+  const { tom, fases } = SALA[id], p = paleta(SKINS[id].troca.cyan), f = paleta(SKINS[id].troca.blue);
+  const c = (pal: Record<string, string>, t: string) => hexParaRgb(pal[t]!);
+  const folha = misturar(c(f, "950"), [16, 20, 36], 0.25), traco = c(p, tom), tinta = c(p, "50");
+  const forte = c(p, "800"), escura = misturar(c(p, "950"), [11, 20, 40], 0.4);
+  const doAnel = Object.fromEntries(fases.map((x, i) => { const [nome, t] = x.split("-"); return [`--z-fase-${i + 1}`, paleta(nome!)[t!]!]; }));
+  return {
+    escuro: {
+      "--z-fundo": hex(misturar(folha, [0, 0, 0], 0.28)), "--z-folha": hex(folha), "--z-realce": hex(misturar(folha, c(f, "700"), 0.45)),
+      "--z-traco": hex(traco), "--z-fio": vidro(traco, 0.32), "--z-linha": vidro(traco, 0.14), "--z-grade": vidro(traco, 0.045),
+      "--z-tinta": hex(tinta), "--z-suave": vidro(tinta, 0.68), "--z-apagado": vidro(tinta, 0.6), ...doAnel,
+    },
+    claro: {
+      "--z-fundo": hex(c(p, "50")), "--z-folha": "#ffffff", "--z-realce": hex(c(p, "100")),
+      "--z-traco": hex(forte), "--z-fio": vidro(forte, 0.28), "--z-linha": vidro(forte, 0.14), "--z-grade": vidro(forte, 0.06),
+      "--z-tinta": hex(escura), "--z-suave": vidro(escura, 0.78), "--z-apagado": vidro(escura, 0.68), ...doAnel,
+    },
+  };
+}
+
+/** as regras da sala: valem dentro de `.z-tema`; a do claro pesa mais que a do claro original (app/globals.css) */
+export function cssDaSala(): Record<string, Record<string, string>> {
+  const css: Record<string, Record<string, string>> = {};
+  for (const id of SKINS_ID) {
+    if (id === "original") continue;
+    const v = variaveisDaSala(id), s = `[data-skin="${id}"]`;
+    css[`${s} .z-tema`] = v.escuro;
+    css[`html:not(.dark)${s} .z-tema, html:not(.dark) ${s} .z-tema`] = v.claro;
+  }
+  return css;
+}
+
 /** as cores do tema do Tailwind que passam a ler as variáveis */
 export function coresDoTailwind(): Record<string, string | Record<string, string>> {
   const cores: Record<string, string | Record<string, string>> = {};

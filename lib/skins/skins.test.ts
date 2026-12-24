@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import colors from "tailwindcss/colors";
 import { TEMAS_ID } from "@/lib/rooms/temas";
 import { FAMILIAS, SKINS, SKINS_ID, SKIN_PADRAO, TONS, ehSkin, skinValida } from "./paletas";
-import { FUNDOS_ORIGINAIS, coresDoTailwind, cssBaseDasSkins, hexParaRgb, variaveisDaSkin } from "./variaveis";
+import { FUNDOS_ORIGINAIS, coresDoTailwind, cssBaseDasSkins, cssDaSala, hexParaRgb, variaveisDaSala, variaveisDaSkin } from "./variaveis";
 
 const pal = colors as unknown as Record<string, Record<string, string>>;
 
@@ -79,5 +79,39 @@ describe("skins do laboratório", () => {
     expect(ehSkin("barbie")).toBe(false);
     for (const lixo of [null, undefined, 3, "", "MED", {}, "barbie"]) expect(skinValida(lixo)).toBe("original");
     expect(skinValida("lounge")).toBe("lounge");
+  });
+});
+
+describe("a skin na Sala de Estudo", () => {
+  const daSala = SKINS_ID.filter((id) => id !== "original") as Exclude<(typeof SKINS_ID)[number], "original">[];
+  const rgb = (c: string, fundo: number[] = [0, 0, 0]): number[] => {
+    if (c.startsWith("#")) return [...hexParaRgb(c)];
+    const [r, g, b, a] = c.match(/[\d.]+/g)!.map(Number);
+    return [r!, g!, b!].map((x, i) => x * a! + fundo[i]! * (1 - a!));
+  };
+  const lum = (c: number[]) => c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const contraste = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+  // o que a skin não troca continua com a cor da sala
+  const FIXAS = { escuro: ["#ffd36b", "#7dffb0", "#ff6b7a"], claro: ["#a35a00", "#047857", "#be123c"] };
+
+  it("cada skin pinta a sala de um jeito diferente; o original não declara nada", () => {
+    for (const modo of ["escuro", "claro"] as const) {
+      expect(new Set(daSala.map((id) => variaveisDaSala(id)[modo]["--z-traco"])).size, modo).toBe(daSala.length);
+      expect(new Set(daSala.map((id) => variaveisDaSala(id)[modo]["--z-fundo"])).size, modo).toBe(daSala.length);
+    }
+    expect(Object.keys(cssDaSala()).join()).not.toContain("original");
+    expect(Object.keys(cssDaSala())).toHaveLength(daSala.length * 2);
+  });
+  it("todo texto da sala passa de 4,5:1 no papel e no fundo, nas seis skins, no escuro e no claro", () => {
+    for (const id of daSala) for (const modo of ["escuro", "claro"] as const) {
+      const v = variaveisDaSala(id)[modo];
+      for (const fundo of [rgb(v["--z-folha"]!), rgb(v["--z-fundo"]!)]) {
+        for (const k of ["--z-tinta", "--z-suave", "--z-apagado", "--z-traco"]) expect(contraste(rgb(v[k]!, fundo), fundo), `${id} ${modo} ${k}`).toBeGreaterThanOrEqual(4.5);
+        for (const c of FIXAS[modo]) expect(contraste(rgb(c), fundo), `${id} ${modo} ${c}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+  it("as quatro fases do anel não se repetem", () => {
+    for (const id of daSala) expect(new Set([1, 2, 3, 4].map((n) => variaveisDaSala(id).escuro[`--z-fase-${n}`])).size, id).toBe(4);
   });
 });

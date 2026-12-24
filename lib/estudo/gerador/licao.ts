@@ -7,6 +7,7 @@
  */
 import type { GenJson } from "@/lib/map/gatekeeper";
 import { criarArquivo, type EstudoDb, type EstudoRow } from "@/lib/estudo/server";
+import { lugaresEmMarkdown, temTrecho } from "@/lib/estudo/passos";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { adaptadorDe } from "./adaptadores";
 import type { Geracao } from "./criar";
@@ -35,7 +36,7 @@ const LETRAS = "abcde";
 export function quizEmMarkdown(q: ConteudoLicao["quiz"]): string {
   const perguntas = q.map((x, i) => `${i + 1}. ${x.pergunta}\n${x.opcoes.map((o, j) => `   ${LETRAS[j]}) ${o}`).join("\n")}`).join("\n\n");
   const gabarito = q.map((x, i) => `${i + 1}. ${LETRAS[x.certa]}${x.porque ? ` — ${x.porque}` : ""}`).join("\n");
-  return `# Quiz\n\n${perguntas}\n\n<details><summary>Gabarito</summary>\n\n${gabarito}\n\n</details>\n`;
+  return `# Quiz\n\n${perguntas}\n\n<details><summary>Gabarito</summary>\n\n${gabarito}\n\n</details>\n${lugaresEmMarkdown(q)}`;
 }
 
 /** número vindo do $runCommandRaw: o Prisma pode devolver Extended JSON ({ $numberInt: "2" }, { $numberLong }, { $numberDouble }) */
@@ -194,7 +195,10 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   let quiz: Quiz | null = null;
   for (let i = 0; i < 2 && !quiz; i++) quiz = normalizarQuiz(await gen<unknown>(PROMPT_QUIZ, pedidoQuiz, { temperature: 0.2, timeoutMs: 60_000 }));
   if (!quiz) throw new ErroGerador("formato");
-  const c: ConteudoLicao = { ...l, quiz: embaralharQuiz(quiz, deps.rand) };
+  // trecho que não está no texto (o modelo parafraseou) sai: a sala acha o lugar pelo assunto
+  const texto = l.texto;
+  const comLugar = quiz.map(({ trecho, ...q }) => (temTrecho(texto, trecho) ? { ...q, trecho } : q));
+  const c: ConteudoLicao = { ...l, quiz: embaralharQuiz(comLugar, deps.rand) };
 
   const base = { estudoId, noId, origem: "ia" as const, autorId: estudo.ownerId };
   const edb = db as unknown as EstudoDb;
