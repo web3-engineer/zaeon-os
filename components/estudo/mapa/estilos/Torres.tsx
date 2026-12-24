@@ -5,7 +5,7 @@
  */
 import type { ReactElement } from "react";
 import { cortar, folhas, montarArvore } from "@/lib/estudo/mapa/mapa";
-import { C } from "../../estilo";
+import { C, tom } from "../../estilo";
 import { corDoEstado } from "../cores";
 import { classeAgora, contorno, f, H, Moldura, No, Vazio, W, type PropsEstilo } from "./comum";
 
@@ -42,7 +42,7 @@ export default function Torres(p: PropsEstilo) {
     const [lx, ly] = iso(x + 0.5, y + 0.5, topoZ);
     out.push(
       <No key={t.id} no={t} p={p}>
-        <path d={`M${base.map(t2).join(" L")}Z`} fill="none" stroke={p.selecionado === t.id ? C.ambar : "rgba(127,224,255,.35)"} strokeDasharray="3 3" />
+        <path d={`M${base.map(t2).join(" L")}Z`} fill="none" stroke={p.selecionado === t.id ? C.ambar : tom(C.traco, 35)} strokeDasharray="3 3" />
         <text x={f(ox + lx * esc)} y={f(oy + ly * esc)} fontSize={8.5} textAnchor="middle" fill={C.tinta}>{cortar(t.nome, 16)}</text>
       </No>,
     );

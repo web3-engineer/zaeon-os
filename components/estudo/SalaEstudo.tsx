@@ -28,7 +28,9 @@ import { useEstudoLocal, ConversaPrevia } from "./previa";
 import ConversaDaLicao from "./ConversaDaLicao";
 import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
-import Visor from "./Visor";
+import Visor, { ConteudoDoArquivo } from "./Visor";
+import JanelaDaAura, { LARGURA_AURA } from "./JanelaDaAura";
+import ModoEstudo from "./modo/ModoEstudo";
 import GenteDoEstudo from "./GenteDoEstudo";
 import { EngrenagemCircuito, FioCircuito } from "./EngrenagemCircuito";
 import { BordaArrastavel, BotoesTamanho, usePaineisSala } from "./Paineis";
@@ -40,10 +42,11 @@ import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/eng
 import JanelasDeChat from "./JanelasDeChat";
 import { useChatDaSala, type ChatDaSala } from "./useChatDaSala";
 import RevisaoEPublicacao from "./RevisaoEPublicacao";
-import { C, CSS, ICONE, LETRA, MONO } from "./estilo";
+import { C, CSS, ICONE, LETRA, MONO, tom } from "./estilo";
 
 /** a barra vertical da sala (TrilhoDaSala, w-12), só no computador */
 const LARGURA_TRILHO = 48;
+const SEM_ARQUIVOS: ArquivoSala[] = [];
 
 const TccPanel = dynamic(() => import("@/components/tcc/TccPanel"), { ssr: false });
 
@@ -154,6 +157,8 @@ type Comum = {
   voltar?: ReactNode;
   /** #930: o documento aberto, no fim do cabeçalho */
   vistas?: ReactNode;
+  /** a vista "Estudar": no lugar do arquivo aberto, o anel com o Play e a lição em cards (components/estudo/modo) */
+  modoEstudo?: boolean;
   /** dez/2026: os jeitos de ver o estudo (arquivos, mapa vivo, mapa, grupo) — ícones no topo do lado esquerdo */
   vistasLado?: VistaLado[];
   /** dez/2026: o Conselho mora no FIM da árvore (lado esquerdo), não no cabeçalho */
@@ -178,7 +183,7 @@ export default function SalaEstudo(p: Props) {
   return p.estudoId ? <SalaDados key={p.estudoId} {...p} estudoId={p.estudoId} /> : <SalaPrevia {...p} estudo={p.estudo!} />;
 }
 
-function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, vistasLado, conselhoLado, onColetivo, onConselho }: Comum & {
+function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiva, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, vistasLado, conselhoLado, modoEstudo, onColetivo, onConselho }: Comum & {
   estudoId: string; onAbrirOutro?: (id: string) => void; onConversaAtiva?: (scopeId: string | null) => void;
 }) {
   const fonte = useEstudo(estudoId);
@@ -198,19 +203,19 @@ function SalaDados({ estudoId, outros, slotSidebar, onAbrirOutro, onConversaAtiv
   return (
     <Sala
       chat={chat} fonte={fonte} outros={outros} slotSidebar={slotSidebar} onAbrirOutro={onAbrirOutro} compartilhavel ligada centro={centro} onSairDoCentro={onSairDoCentro}
-      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou} voltar={voltar} vistas={vistas} vistasLado={vistasLado} conselhoLado={conselhoLado}
+      onEstudoApagado={onEstudoApagado} onEstudoMudou={onEstudoMudou} voltar={voltar} vistas={vistas} vistasLado={vistasLado} conselhoLado={conselhoLado} modoEstudo={modoEstudo}
       conversa={(c) => (
-        <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => void fonte.recarregar()} onConversaAtiva={onConversaAtiva} />
+        <ConversaDaLicao estudoId={estudoId} noId={c.licao} papel={fonte.papel} arvore={c.arvore} onEscolherLicao={c.escolherLicao} aoSalvar={() => { void fonte.recarregar(); c.respondeu(); }} onConversaAtiva={onConversaAtiva} />
       )}
     />
   );
 }
 
-function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar, chatPrevia }: Comum & { estudo: Estudo; arvoreNaSidebar?: boolean }) {
+function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar, chatPrevia, modoEstudo, vistasLado, onSairDoCentro }: Comum & { estudo: Estudo; arvoreNaSidebar?: boolean }) {
   const fonte = useEstudoLocal(estudo);
   return (
     <Sala
-      chat={chatPrevia} fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar} previaCurso
+      chat={chatPrevia} fonte={fonte} outros={outros} slotSidebar={slotSidebar} arvoreNaSidebar={arvoreNaSidebar} previaCurso modoEstudo={modoEstudo} vistasLado={vistasLado} onSairDoCentro={onSairDoCentro}
       inicial={{ abertos: ["a1"], expandidos: ["m1", "l11", "p11", "m2"], licao: "l11" }}
       conversa={(c) => (
         <ConversaPrevia
@@ -222,9 +227,10 @@ function SalaPrevia({ estudo, outros, slotSidebar, arvoreNaSidebar, chatPrevia }
   );
 }
 
-type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void };
+type Ctx = { licao: string | null; arvore: NoEstudo[]; escolherLicao: (id: string) => void; abrir: (id: string) => void; carimbar: (id: string) => void; revelar: (noId: string) => void;
+  /** a Aura acabou de responder (minimizada, a janelinha avisa) */ respondeu: () => void };
 
-function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, vistasLado, conselhoLado }: Comum & {
+function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial, conversa, compartilhavel, ligada, previaCurso, onAbrirOutro, centro, onSairDoCentro, onEstudoApagado, onEstudoMudou, voltar, vistas, vistasLado, conselhoLado, modoEstudo }: Comum & {
   fonte: FonteEstudo;
   arvoreNaSidebar?: boolean;
   /** a prévia já abre com um arquivo e uma lição escolhidos */
@@ -348,12 +354,23 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     for (const l of m.values()) l.sort((x, y) => ordemDeLeitura(x) - ordemDeLeitura(y) || x.criadoEm - y.criadoEm);
     return m;
   }, [arquivos]);
+  // a lição inteira na ordem de leitura: o que está direto nela e depois o das pastas dela
+  const porLicao = useMemo(() => new Map(licoesEmOrdem(arvore).map(({ no }) => [no.id, idsAbaixo(no).flatMap((id) => porNo.get(id) ?? [])])), [arvore, porNo]);
+  const arquivosDa = useCallback((id: string) => porLicao.get(id) ?? SEM_ARQUIVOS, [porLicao]);
   const semLugar = useMemo(() => arquivos.filter((a) => !ids.has(a.noId)).sort((x, y) => x.criadoEm - y.criadoEm), [arquivos, ids]);
   // #926: o MEU progresso (as lições que marquei) — o topo, as marcas da árvore e a barra do passo
   const feitasSet = useMemo(() => new Set(fonte.feitas ?? []), [fonte.feitas]);
   const prog = useMemo(() => progressoNaArvore(arvore, fonte.feitas ?? []), [arvore, fonte.feitas]);
   const ordem = useMemo(() => licoesEmOrdem(arvore), [arvore]);
   const estadoDa = (id: string): EstadoLicao => (feitasSet.has(id) ? "feita" : prog.atual?.no.id === id ? "agora" : "depois");
+  // a vista "Estudar": a árvore fica recolhida nas engrenagens até a pessoa abrir
+  const noModo = !!modoEstudo && !centro && prog.licoes > 0;
+  const [arvoreSolta, setArvoreSolta] = useState(false);
+  // a Aura respondeu com a janelinha recolhida: a barra ganha um ponto até a pessoa abrir
+  const [novaDaAura, setNovaDaAura] = useState(false);
+  const minimizada = useRef(false);
+  const respondeu = () => { if (minimizada.current) setNovaDaAura(true); };
+  useEffect(() => { if (paineis.estado.conversa.tamanho !== "mini") setNovaDaAura(false); }, [paineis.estado.conversa.tamanho]);
   const [boa, setBoa] = useState<string | null>(null);
   useEffect(() => { if (!boa) return; const t = setTimeout(() => setBoa(null), 5000); return () => clearTimeout(t); }, [boa]);
   const arquivoAtivo = arquivos.find((a) => a.id === ativo) ?? null;
@@ -363,6 +380,9 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   const licaoFalhou = !!geracao && licaoVazia && geracao.falharam.includes(licao!);
   // só as lições que a geração vai escrever (uma lição criada à mão no meio não está na ordem)
   const licaoGerando = !!geracao && geracao.estado === "gerando" && licaoVazia && !licaoFalhou && geracao.ordem.includes(licao!);
+  const vazioDa = (id: string): string => (geracao?.falharam.includes(id) ? "Não deu para gerar esta lição."
+    : geracao?.estado === "gerando" && geracao.ordem.includes(id) ? "Escrevendo esta lição… ela aparece aqui sozinha."
+    : edita ? "Esta lição ainda está vazia. Peça algo na conversa e aparece aqui." : "Esta lição ainda está vazia.");
   // quem abre uma lição ainda vazia a passa pra frente na fila (uma vez por lição)
   const priorizadas = useRef(new Set<string>());
   useEffect(() => {
@@ -392,7 +412,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
   };
   const escolherLicao = (n: NoEstudo) => {
     const lic = n.tipo === "licao" ? n : caminhoDo(arvore, n.id).find((x) => x.tipo === "licao");
-    if (lic) setLicao(lic.id);
+    if (lic) { setLicao(lic.id); if (noModo) setArvoreMovel(false); }
   };
   const escolherPorId = (id: string) => { setLicao(id); revelar(id); };
 
@@ -407,7 +427,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
       setBoa(`Boa! Próximo: ${proxima.numero} ${proxima.no.titulo}`);
       // #930: e o arquivo do próximo passo já abre
       const arq = primeiroArquivoDa(arvore, arquivos, proxima.no.id);
-      if (arq) abrir(arq);
+      if (arq && !noModo) abrir(arq); // em "Estudar", quem troca é o feed
     }
     else setBoa("Você terminou todas as lições deste estudo.");
   };
@@ -586,20 +606,21 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     if (feitasSet.has(id)) void fonte.marcarLicao(id, false); else void concluir(id);
   };
 
+  const iconesDeVista = (className: string) => (vistasLado && vistasLado.length > 1 ? (
+    <div role="toolbar" aria-label="Como ver o estudo" className={className}>
+      {vistasLado.map((v) => (
+        <button key={v.id} type="button" onClick={() => { v.onClick(); setArvoreMovel(false); }} aria-pressed={v.ativa} aria-label={v.rotulo} title={v.rotulo}
+          className="z-foco z-alvo grid h-8 w-8 shrink-0 place-items-center rounded-[4px] border"
+          style={{ borderColor: v.ativa ? C.ambar : C.linha, color: v.ativa ? C.ambarTexto : C.traco, background: v.ativa ? "rgba(255,211,107,.08)" : undefined }}>
+          <v.Icone className="h-4 w-4" aria-hidden />
+        </button>
+      ))}
+    </div>
+  ) : null);
   const painelArvore = (
     <nav aria-label="Árvore do estudo" className="h-full overflow-y-auto px-3 py-4">
       {/* dez/2026: os jeitos de ver o estudo moram aqui, só com o ícone (o nome aparece na dica) */}
-      {vistasLado && vistasLado.length > 1 && (
-        <div role="toolbar" aria-label="Como ver o estudo" className="mb-3 flex items-center gap-1 px-1">
-          {vistasLado.map((v) => (
-            <button key={v.id} type="button" onClick={() => { v.onClick(); setArvoreMovel(false); }} aria-pressed={v.ativa} aria-label={v.rotulo} title={v.rotulo}
-              className="z-foco z-alvo grid h-8 w-8 place-items-center rounded-[4px] border"
-              style={{ borderColor: v.ativa ? C.ambar : C.linha, color: v.ativa ? C.ambarTexto : C.traco, background: v.ativa ? "rgba(255,211,107,.08)" : undefined }}>
-              <v.Icone className="h-4 w-4" aria-hidden />
-            </button>
-          ))}
-        </div>
-      )}
+      {iconesDeVista("mb-3 flex items-center gap-1 px-1")}
       {prog.licoes > 0 && fonte.marcarLicao && (
         <p aria-label="Legenda: feita, agora, depois" className="mb-2 flex items-center gap-1.5 px-1 text-[12px]" style={{ color: C.apagado }}>
           <EngrenagemCircuito estado="feita" tam={11} /><span aria-hidden>feita</span>
@@ -659,10 +680,16 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
     slotSidebar,
   ) : null;
   const colunaArvore = !(slotSidebar && arvoreNaSidebar);
-  const arvoreMini = paineis.estado.arvore.tamanho === "mini", conversaMini = paineis.estado.conversa.tamanho === "mini";
-  const w = larguras(paineis.estado, salaW, { arvore: colunaArvore, conversa: chatAberto && !conversaMini });
+  const estadoPaineis = noModo && !arvoreSolta ? { ...paineis.estado, arvore: { tamanho: "mini" as const } } : paineis.estado;
+  const arvoreMini = estadoPaineis.arvore.tamanho === "mini", conversaMini = paineis.estado.conversa.tamanho === "mini";
+  const w = larguras(estadoPaineis, salaW, { arvore: colunaArvore, conversa: false });
   if (arrastando) w[arrastando.painel] = Math.max(40, arrastando.px);
-  const auraNaTela = chatAberto && !conversaMini;
+  const auraNaTela = chatAberto && !conversaMini, auraGrande = auraNaTela && paineis.estado.conversa.tamanho === "expandido";
+  minimizada.current = chatAberto && conversaMini;
+  // o mapa (ou o arquivo) no centro chega para o lado da janela, se sobrar lugar: os grafos não ficam tampados
+  const recuoDaAura = auraNaTela && !auraGrande && salaW - w.arvore - LARGURA_AURA - 24 >= 520 ? LARGURA_AURA + 24 : 0;
+  // px que a janela da Aura ocupa na ponta direita (a expandida cobre a tela por cima, ninguém chega para o lado)
+  const espacoDaAura = !chatAberto ? 0 : (conversaMini ? 240 : LARGURA_AURA) + 12;
   // onde o "+" cria: a lição (ou pasta) escolhida; sem escolha, a 1ª lição do estudo
   const lugarDeCriar = licao ?? primeiraLicao(arvore) ?? null;
   const criarArtefato = async (m: ModeloArtefato) => {
@@ -745,12 +772,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           <div role="img" aria-label={`${prog.feitas} de ${prog.licoes} ${prog.licoes === 1 ? "passo feito" : "passos feitos"}`} className="flex shrink-0 items-center gap-2.5">
             {prog.licoes > MAX_TRACINHOS ? (
               // muitas lições: barra contínua, que não empurra os botões (#896 item 08)
-              <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: "rgba(127,224,255,.16)" }}>
+              <span aria-hidden className="relative inline-block h-[6px] w-[90px] rounded-[1px]" style={{ background: tom(C.traco, 16) }}>
                 <span className="absolute inset-y-0 left-0 rounded-[1px]" style={{ width: `${Math.round((prog.feitas / prog.licoes) * 100)}%`, background: C.verde }} />
               </span>
             ) : (
               <div className="flex gap-[3px]" aria-hidden>
-                {Array.from({ length: prog.licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < prog.feitas ? C.verde : "rgba(127,224,255,.16)" }} />)}
+                {Array.from({ length: prog.licoes }, (_, i) => <i key={i} className="h-[6px] w-4 rounded-[1px]" style={{ background: i < prog.feitas ? C.verde : tom(C.traco, 16) }} />)}
               </div>
             )}
           </div>
@@ -805,12 +832,13 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
       <div ref={salaRef} className="relative flex min-h-0 flex-1">
         {/* árvore: minimizada vira a coluna de engrenagens */}
         {colunaArvore && (
-          <aside data-tamanho={paineis.estado.arvore.tamanho} className={`z-painel relative hidden shrink-0 border-r md:block ${arrastando ? "z-arrastando" : ""}`} style={{ borderColor: C.linha, width: w.arvore }}>
+          <aside data-tamanho={estadoPaineis.arvore.tamanho} className={`z-painel relative hidden shrink-0 border-r md:block ${arrastando ? "z-arrastando" : ""}`} style={{ borderColor: C.linha, width: w.arvore }}>
             {arvoreMini ? (
-              <ArvoreMini arvore={arvore} estadoDe={estadoDoTrilho} licao={licao} onEscolher={escolherPorId} onAbrir={() => paineis.mudar("arvore", { tamanho: "normal" })} />
+              <ArvoreMini arvore={arvore} estadoDe={estadoDoTrilho} licao={licao} onEscolher={escolherPorId} topo={iconesDeVista("mb-3 flex flex-col items-center gap-1")}
+                onAbrir={() => { setArvoreSolta(true); if (paineis.estado.arvore.tamanho === "mini") paineis.mudar("arvore", { tamanho: "normal" }); }} />
             ) : (
               <div className="flex h-full flex-col">
-                <div className="flex shrink-0 justify-end px-2 pt-1.5"><BotoesTamanho painel="arvore" tamanho={paineis.estado.arvore.tamanho} onTamanho={(t) => paineis.mudar("arvore", { tamanho: t })} /></div>
+                <div className="flex shrink-0 justify-end px-2 pt-1.5"><BotoesTamanho painel="arvore" tamanho={paineis.estado.arvore.tamanho} onTamanho={(t) => { if (noModo && t === "mini") setArvoreSolta(false); else paineis.mudar("arvore", { tamanho: t }); }} /></div>
                 <div className="min-h-0 flex-1">{painelArvore}</div>
               </div>
             )}
@@ -835,7 +863,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
         {/* arquivo aberto */}
         {/* #947: era um <main> dentro do <main> do laboratório (só pode haver um); a área do arquivo é uma região com nome */}
         <section aria-label="Arquivo aberto" className="flex min-w-0 flex-1 flex-col">
-          {abertos.length > 0 && (
+          {!noModo && abertos.length > 0 && (
             <div role="tablist" className="z-barra-fina flex overflow-x-auto border-b" style={{ borderColor: C.linha }}>
               {abertos.map((id) => {
                 const a = arquivos.find((x) => x.id === id); if (!a) return null;
@@ -851,7 +879,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
               })}
             </div>
           )}
-          {!centro && ajustes.length > 0 && (
+          {!centro && !noModo && ajustes.length > 0 && (
             <section role="region" aria-label="Ajustes pedidos pelo revisor" className="border-b px-4 py-2.5 text-[13px] md:px-6" style={{ borderColor: C.linha, background: "rgba(255,211,107,.08)" }}>
               <p className="flex items-center gap-1.5 font-semibold" style={{ color: C.ambarTexto }}><AlertTriangle className="h-3.5 w-3.5" aria-hidden />O revisor pediu ajustes:</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-6" style={{ color: C.tinta }}>
@@ -867,8 +895,16 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
               </ul>
             </section>
           )}
-          <div className="z-papel min-h-0 flex-1 overflow-y-auto">
-            {centro ? centro : arquivoAtivo ? (
+          <div data-centro="" className={`z-papel min-h-0 flex-1 ${noModo ? "overflow-hidden" : "overflow-y-auto"}`} style={{ paddingRight: noModo ? undefined : recuoDaAura || undefined }}>
+            {centro ? centro : noModo ? (
+              <ModoEstudo
+                direita={auraNaTela && !auraGrande ? LARGURA_AURA + 24 : 0}
+                estudoId={estudo.id} titulo={estudo.titulo} arvore={arvore} feitas={feitasSet} licao={licao} onLicao={setLicao}
+                arquivosDa={arquivosDa} vazioDa={vazioDa} onDuvida={ligada ? duvidaNoTexto : undefined}
+                onConcluir={(id) => (fonte.marcarLicao ? fonte.marcarLicao(id, true) : Promise.resolve(true))}
+                conteudoDoArquivo={(a) => <ConteudoDoArquivo a={a} estudoId={ligada ? estudo.id : undefined} eu={fonte.eu} edita={edita} onAbrirTcc={setTcc} />}
+              />
+            ) : arquivoAtivo ? (
               <Visor
                 a={arquivoAtivo} arvore={arvore} eu={fonte.eu} onAbrirTcc={setTcc} estudoId={ligada ? estudo.id : undefined} edita={edita}
                 onDuvida={ligada ? duvidaNoTexto : undefined}
@@ -903,22 +939,12 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
           </div>
         </section>
 
-        {/* conversa */}
+        {/* a conversa da Aura: uma janelinha, como a das pessoas (JanelaDaAura) */}
         {chatAberto && (
-          <section aria-label="Conversa da lição" data-tamanho={paineis.estado.conversa.tamanho}
-            className={`z-painel fixed inset-0 z-30 flex min-h-0 flex-col md:relative md:z-auto md:w-[var(--w-conversa)] md:shrink-0 md:border-l ${conversaMini ? "md:!hidden" : ""} ${arrastando ? "z-arrastando" : ""}`}
-            style={{ background: C.fundo, borderColor: C.linha, ["--w-conversa" as string]: `${w.conversa}px` }}>
-            {/* minimizada (só no computador): some, e o ✦ da barra vertical a traz de volta; a conversa continua montada */}
-            <div className={`flex min-h-0 flex-1 flex-col ${conversaMini ? "md:hidden" : ""}`}>
-              <div className="flex items-center justify-between gap-2 px-4 pt-3">
-                <h2 className="text-[14px] font-semibold">Conversa</h2>
-                <BotoesTamanho painel="conversa" tamanho={paineis.estado.conversa.tamanho} onTamanho={(t) => paineis.mudar("conversa", { tamanho: t })} />
-                <button type="button" onClick={() => setChatAberto(false)} className="z-foco rounded-[3px] p-1 md:hidden" aria-label="Fechar a conversa"><X className="h-4 w-4" /></button>
-              </div>
-              {conversa({ licao, arvore, escolherLicao: escolherPorId, abrir, carimbar: setRecem, revelar })}
-            </div>
-            {borda("conversa")}
-          </section>
+          <JanelaDaAura tamanho={paineis.estado.conversa.tamanho} onTamanho={(t) => paineis.mudar("conversa", { tamanho: t })} onFechar={() => setChatAberto(false)}
+            licao={licaoNo?.titulo} novidade={novaDaAura}>
+            {conversa({ licao, arvore, escolherLicao: escolherPorId, abrir, carimbar: setRecem, revelar, respondeu })}
+          </JanelaDaAura>
         )}
 
         <TrilhoDaSala
@@ -938,8 +964,8 @@ function Sala({ chat, fonte, outros = [], slotSidebar, arvoreNaSidebar, inicial,
       </div>
 
       {compartilhar && <Compartilhar estudoId={estudo.id} onFechar={() => setCompartilhar(false)} />}
-      {/* as janelinhas do chat direto: com a conversa da Aura aberta, ficam à esquerda dela */}
-      {chat && <JanelasDeChat chat={chat} direita={(auraNaTela ? w.conversa : 0) + LARGURA_TRILHO + 16} auraAberta={auraNaTela} />}
+      {/* as janelinhas do chat direto ficam à esquerda da janela da Aura */}
+      {chat && <JanelasDeChat chat={chat} direita={espacoDaAura + LARGURA_TRILHO + 16} auraAberta={auraNaTela} auraGrande={auraGrande} />}
     </div>
   );
 }

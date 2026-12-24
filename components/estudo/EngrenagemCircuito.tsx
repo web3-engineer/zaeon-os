@@ -10,11 +10,11 @@
  */
 import { useId } from "react";
 import { caminhoEngrenagem, type EstadoLicao } from "@/lib/estudo/engrenagens";
-import { C } from "./estilo";
+import { C, tom } from "./estilo";
 
-export const COR_ESTADO: Record<EstadoLicao, string> = { feita: C.traco, agora: C.ambar, depois: "rgba(127,224,255,.34)" };
+export const COR_ESTADO: Record<EstadoLicao, string> = { feita: C.traco, agora: C.ambar, depois: tom(C.traco, 34) };
 /** o fio aceso é mais fraco que a engrenagem: quem brilha é a faísca */
-const COR_FIO: Record<EstadoLicao, string> = { feita: "rgba(127,224,255,.55)", agora: "rgba(255,211,107,.62)", depois: "rgba(127,224,255,.28)" };
+const COR_FIO: Record<EstadoLicao, string> = { feita: tom(C.traco, 55), agora: "rgba(255,211,107,.62)", depois: tom(C.traco, 28) };
 const DENTES = { licao: 8, modulo: 10 } as const;
 
 export function EngrenagemCircuito({ estado, tipo = "licao", sentido = 1, tam, numero }: {

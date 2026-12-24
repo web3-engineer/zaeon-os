@@ -36,6 +36,8 @@ export const C = {
   ...(Object.fromEntries((Object.keys(ESCURO) as Cor[]).map((k) => [k, `var(${VAR[k]}, ${ESCURO[k]})`])) as Record<Cor, string>),
   sobre: "#0a2540",
 };
+/** uma cor da paleta translúcida: segue o tema e a skin (uma `rgba` escrita à mão não seguiria) */
+export const tom = (cor: string, porcento: number): string => `color-mix(in srgb, ${cor} ${porcento}%, transparent)`;
 export const LETRA = "var(--font-space), 'Space Grotesk', system-ui, sans-serif";
 export const MONO = "var(--font-code), 'JetBrains Mono', ui-monospace, monospace";
 
@@ -94,7 +96,9 @@ export const CSS = `
 /* os painéis da sala mudam de largura com uma transição curta (parada enquanto arrasta e com reduced-motion) */
 .z-painel { transition: width .18s ease; }
 .z-painel.z-arrastando { transition: none; }
-@media (prefers-reduced-motion: reduce) { .z-painel { transition: none; } }
+/* a janelinha da Aura cresce e encolhe */
+.z-aura { transition: width .28s cubic-bezier(.22,1,.36,1), height .28s cubic-bezier(.22,1,.36,1); }
+@media (prefers-reduced-motion: reduce) { .z-painel, .z-aura { transition: none; } }
 .z-papel {
   background-color: ${C.folha};
   background-image: linear-gradient(${C.grade} 1px, transparent 1px), linear-gradient(90deg, ${C.grade} 1px, transparent 1px);

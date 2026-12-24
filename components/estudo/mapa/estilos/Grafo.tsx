@@ -4,7 +4,7 @@
  * em quem) como curvas âmbar tracejadas que correm. Mostra a arquitetura, não só as pastas.
  */
 import { cortar, montarArvore } from "@/lib/estudo/mapa/mapa";
-import { C } from "../../estilo";
+import { C, tom } from "../../estilo";
 import { corDoEstado } from "../cores";
 import { classeAgora, contorno, f, Moldura, No, Vazio, type PropsEstilo } from "./comum";
 import { arvoreRadial, emOrdem } from "./layout";
@@ -18,7 +18,7 @@ export default function Grafo(p: PropsEstilo) {
     <Moldura estilo="grafo" titulo={p.mapa.titulo}>
       {todos.flatMap((n) => n.filhos.map((c) => {
         const a = pos.get(n.id)!, b = pos.get(c.id)!;
-        return <line key={`${n.id}>${c.id}`} x1={f(a.x)} y1={f(a.y)} x2={f(b.x)} y2={f(b.y)} stroke="rgba(127,224,255,.3)" strokeWidth={1.1} />;
+        return <line key={`${n.id}>${c.id}`} x1={f(a.x)} y1={f(a.y)} x2={f(b.x)} y2={f(b.y)} stroke={tom(C.traco, 30)} strokeWidth={1.1} />;
       }))}
       {p.mapa.relacoes.map((rel, i) => {
         const a = pos.get(rel.de), b = pos.get(rel.para);

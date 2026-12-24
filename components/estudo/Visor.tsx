@@ -89,12 +89,17 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, onDuvida, estudoId, f
       {!fonte && <p className="mt-1 text-[12px]" style={{ color: C.apagado }}>{autoria(a, eu)}</p>}
       <div className="mt-6 text-[15px] leading-[1.65]">
         {editando && onSalvar ? <Editor key={a.id} a={a} onSalvar={onSalvar} onFechar={() => setEditando(false)} />
-          : (fonte || estudoId) && (a.ref?.studio || a.ref?.research)
-          ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
-          : <Corpo a={a} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} />}
+          : <ConteudoDoArquivo a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} />}
       </div>
     </article>
   );
+}
+
+/** só o conteúdo do arquivo, sem cabeçalho nem menu (o Visor e os cards da vista "Estudar") */
+export function ConteudoDoArquivo({ a, estudoId, fonte, eu, edita, onAbrirTcc, onDuvida }: Comum & { a: ArquivoSala }) {
+  return (fonte || estudoId) && (a.ref?.studio || a.ref?.research)
+    ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
+    : <Corpo a={a} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} />;
 }
 
 /** o editor da sala: markdown/mermaid/código cru num textarea; Ctrl/⌘+S salva, Esc cancela */

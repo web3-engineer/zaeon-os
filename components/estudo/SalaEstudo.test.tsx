@@ -55,6 +55,37 @@ const abrirSala = async () => {
   await waitFor(() => expect(screen.getAllByText("A1")).toHaveLength(1));
 };
 
+describe("a Aura numa janelinha", () => {
+  beforeEach(() => localStorage.clear());
+  const janela = () => screen.getByRole("region", { name: "Conversa da lição" });
+  it("minimizar e expandir não desmontam a conversa (o Mapa da conversa depende dela); fechar desmonta", async () => {
+    servidor("editor");
+    await abrirSala();
+    const conversa = screen.getByTestId("conversa");
+    fireEvent.click(screen.getByRole("button", { name: "Expandir a conversa" }));
+    expect(janela().dataset.tamanho).toBe("expandido");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar a conversa ao tamanho normal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Minimizar a conversa" }));
+    expect(janela().dataset.tamanho).toBe("mini");
+    expect(screen.getByTestId("conversa")).toBe(conversa);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a janela da Aura" }));
+    expect(janela().dataset.tamanho).toBe("normal");
+    expect(screen.getByTestId("conversa")).toBe(conversa);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar a conversa" }));
+    expect(screen.queryByTestId("conversa")).toBeNull();
+  });
+  it("com um mapa no centro a janelinha continua montada", async () => {
+    servidor("editor");
+    await abrirSala();
+    cleanup();
+    render(<SalaEstudo estudoId="e1" centro={<p>o mapa</p>} modoEstudo />);
+    await screen.findByText("o mapa");
+    fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
+    expect(screen.getByTestId("conversa")).toBeTruthy();
+    expect(screen.getByText("o mapa")).toBeTruthy();
+  });
+});
+
 describe("SalaEstudo ligada aos dados", () => {
   it("mostra o nome do autor só nos arquivos dos outros", async () => {
     servidor("editor");

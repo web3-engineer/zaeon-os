@@ -31,6 +31,9 @@ const DIDATICA = [
     "num trabalho real e as decisões que um profissional toma; 8) ## Erro comum — o equívoco típico e como evitar; 9) ## Resumo — 4 a 6 " +
     "tópicos; 10) ## Pratique — 3 exercícios em dificuldade crescente (conceito, aplicação, desafio), cada um com a resposta comentada dentro " +
     "de <details><summary>Resposta</summary>…</details>.",
+  "RITMO: a lição é lida em CARDS que abrem um por vez. Cada parágrafo ensina UMA ideia completa, em 40 a 90 palavras, e termina antes de " +
+    "a próxima ideia começar; nunca escreva parágrafo com mais de 110 palavras: divida em dois. Nas seções com mais de 3 parágrafos, abra " +
+    "cada ideia nova com um subtítulo ### curto que diga o que se aprende ali. Isto muda o corte, não a profundidade: não resuma nada.",
   "Profundidade: entre 1.800 e 2.800 palavras, a maior parte em parágrafos (listas só no Resumo e em passos numerados). Sem título de 1º " +
     "nível (#). Nada de \"guia rápido\" nem de tópicos soltos: é um capítulo para estudar de verdade.",
   "REFERÊNCIAS: quando o pedido trouxer a lista FONTES, apoie as afirmações nelas e cite pelo número entre colchetes, ex.: [2] ou [1, 4] — " +
@@ -69,6 +72,8 @@ const INTRODUCAO = [
     "— uma tabela markdown | termo | o que significa | com 8 a 15 termos do tema; 7) ## Como estudar este estudo — o ritmo, o que fazer em " +
     "cada lição e como usar o projeto; 8) ## Exemplo resolvido — um primeiro contato concreto com o tema, com números ou código, levado até o " +
     "resultado; 9) ## Resumo — 4 a 6 tópicos; 10) ## Pratique — 2 exercícios de aquecimento com a resposta dentro de <details><summary>Resposta</summary>…</details>.",
+  "RITMO: a lição é lida em CARDS que abrem um por vez. Cada parágrafo traz UMA ideia completa, em 40 a 90 palavras (nunca mais de 110: " +
+    "divida em dois), sem resumir o conteúdo.",
   "Profundidade: entre 1.800 e 2.800 palavras, a maior parte em parágrafos. Sem título de 1º nível (#).",
   "REFERÊNCIAS: apoie a história e o panorama nas FONTES numeradas do pedido, citando pelo número entre colchetes (pelo menos 3 diferentes). " +
     "Cite SÓ as da lista; não invente nada. NÃO escreva a seção de referências: ela é montada depois.",
@@ -83,12 +88,15 @@ export const ehIntroducao = (titulo: string): boolean => /^introdu[çc][ãa]o\b/
 
 export const PROMPT_QUIZ =
   "Você escreve o quiz de UMA lição, só sobre o que a lição ensina. Responda SOMENTE JSON: " +
-  '{"quiz":[{"pergunta":"...","opcoes":["...","...","...","..."],"certa":0,"porque":"1 frase"}]} com exatamente 5 perguntas de 4 opções. ' +
+  '{"quiz":[{"pergunta":"...","opcoes":["...","...","...","..."],"certa":0,"porque":"1 frase","trecho":"..."}]} com exatamente 5 perguntas de 4 opções. ' +
   "Regras: para cada pergunta, RESOLVA antes de escolher `certa`; exatamente UMA opção correta (as outras inequivocamente erradas, mas " +
   "plausíveis); pelo menos 2 perguntas de aplicação (calcular, prever a saída do código, escolher o passo certo), não só definição; " +
-  "código dentro da pergunta em `crase` simples numa linha só.";
+  "código dentro da pergunta em `crase` simples numa linha só. " +
+  "`trecho`: a pergunta aparece no meio da leitura, logo depois da ideia que ela testa. Copie da lição, LETRA POR LETRA, de 6 a 12 palavras " +
+  "seguidas da frase que termina de ensinar essa ideia. Espalhe as 5 por seções diferentes, na ordem da lição; nenhuma sobre algo que só é " +
+  "explicado depois do trecho, e nenhum trecho de Resumo, Pratique, Referências, código ou desenho.";
 
-export type Quiz = { pergunta: string; opcoes: string[]; certa: number; porque?: string }[];
+export type Quiz = { pergunta: string; opcoes: string[]; certa: number; porque?: string; /** depois de que palavras da lição ela entra */ trecho?: string }[];
 export type LicaoMd = { texto: string; diagrama?: string; codigo?: { lang: "tsx" | "python"; fonte: string } };
 
 const txt = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
@@ -148,7 +156,7 @@ export function diagramaValido(d: string): boolean {
   return true;
 }
 
-export type Falta = "curta" | "sem_desenho" | "sem_exemplo" | "pouca_explicacao" | "pergunta_cedo" | "sem_citacao" | "sem_literatura";
+export type Falta = "curta" | "sem_desenho" | "sem_exemplo" | "pouca_explicacao" | "pergunta_cedo" | "sem_citacao" | "sem_literatura" | "paragrafo_longo";
 const RECADO: Record<Falta, string> = {
   curta: "a lição ficou curta: escreva entre 1.800 e 2.800 palavras, com vários parágrafos em \"A ideia central\", \"Fundamentos\" e \"Como funciona, passo a passo\"",
   sem_desenho: "faltou o desenho: ponha um bloco ```mermaid (flowchart, rótulos entre aspas) dentro de \"Como funciona, passo a passo\", logo depois do parágrafo que ele ilustra",
@@ -156,10 +164,13 @@ const RECADO: Record<Falta, string> = {
   pouca_explicacao: "tem lista e pergunta demais e explicação de menos: as seções de explicação precisam ser parágrafos corridos (pelo menos 60% do texto)",
   pergunta_cedo: "há perguntas para o leitor antes da explicação: explique primeiro; os exercícios vão na seção \"## Pratique\", no fim",
   sem_citacao: "faltou citar as fontes: apoie as afirmações na lista FONTES e cite pelo número entre colchetes ([2], [1, 4]), pelo menos 3 fontes diferentes",
+  paragrafo_longo: "há parágrafos longos demais: cada um ensina UMA ideia em 40 a 90 palavras; divida os que passam de 110, sem cortar conteúdo",
   sem_literatura: "faltou a seção \"## O que a literatura diz\" com os resultados e debates do assunto, citando as fontes numeradas",
 };
 /** mínimo de palavras para a lição contar como explicação de verdade (dez/2026: o capítulo pede 1.800+; abaixo disto, refaz) */
 export const MIN_PALAVRAS = 1_200;
+/** parágrafo acima disto não cabe num card; até 2 passam (o modelo não conta palavras direito e refazer custa caro) */
+const PARAGRAFO_MAX = 140, LONGOS_MAX = 2;
 
 /**
  * PURO: o que FALTA para a lição passar no método (vazio = passou). Mede o texto que a pessoa vai ler: tamanho, desenho
@@ -185,6 +196,7 @@ export function avaliarLicao(texto: string, o: { fontes?: number; introducao?: b
   const conta = (ls: string[]) => ls.join(" ").split(/\s+/).filter(Boolean).length;
   const corridas = linhas.filter((l) => !/^(#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>)/.test(l));
   if (palavras >= 200 && conta(corridas) / Math.max(1, conta(linhas)) < 0.6) faltas.push("pouca_explicacao");
+  if (corridas.filter((l) => conta([l]) > PARAGRAFO_MAX).length > LONGOS_MAX) faltas.push("paragrafo_longo");
   const pratique = semBlocos.search(/^##\s+Pratique/im);
   const antes = pratique >= 0 ? semBlocos.slice(0, pratique) : semBlocos;
   const primeiraMetade = antes.slice(0, Math.floor(antes.length / 2));
@@ -237,8 +249,8 @@ export function normalizarQuiz(raw: unknown): Quiz | null {
     if (!pergunta || opcoes.length < 2 || opcoes.length > 5 || opcoes.some((o) => !o)) return null;
     if (new Set(opcoes.map((o) => o.toLowerCase())).size !== opcoes.length) return null; // duas iguais = duas certas
     if (typeof certa !== "number" || !Number.isInteger(certa) || certa < 0 || certa >= opcoes.length) return null;
-    const porque = txt(q?.porque);
-    quiz.push({ pergunta, opcoes, certa, ...(porque ? { porque } : {}) });
+    const porque = txt(q?.porque), trecho = txt(q?.trecho).slice(0, 300);
+    quiz.push({ pergunta, opcoes, certa, ...(porque ? { porque } : {}), ...(trecho ? { trecho } : {}) });
   }
   return quiz;
 }

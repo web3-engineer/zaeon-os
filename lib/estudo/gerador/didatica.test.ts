@@ -69,6 +69,10 @@ describe("normalizarQuiz / embaralharQuiz", () => {
     expect(normalizarQuiz({ quiz: [...Array.from({ length: 4 }, () => q()), q({ certa: 4 })] })).toBeNull();
     expect(normalizarQuiz({ quiz: [...Array.from({ length: 4 }, () => q()), q({ opcoes: ["a", "A", "c", "d"] })] })).toBeNull();
   });
+  it("guarda o trecho depois do qual a pergunta entra; sem ele a pergunta continua valendo", () => {
+    const r = normalizarQuiz({ quiz: [{ ...q(), trecho: " a soma dos pesos " }, ...Array.from({ length: 4 }, () => q())] })!;
+    expect(r.map((x) => x.trecho)).toEqual(["a soma dos pesos", undefined, undefined, undefined, undefined]);
+  });
   it("embaralhar leva a certa junto", () => {
     let i = 0;
     const r = embaralharQuiz([q({ certa: 2 })], () => [0.1, 0.5, 0.9][i++ % 3]);
@@ -83,7 +87,8 @@ it("o prompt da lição pede a estrutura de professor e o bloco 'arquivo' só co
 });
 
 describe("o método: avaliarLicao", () => {
-  const par = (n: number) => "Explicação corrida, em frases de professor, sobre como a coisa funciona de verdade. ".repeat(n);
+  // parágrafos de uns 65 palavras (5 frases), como o método pede
+  const par = (n: number) => Array.from({ length: n / 5 }, () => "Explicação corrida, em frases de professor, sobre como a coisa funciona de verdade. ".repeat(5).trim()).join("\n\n");
   const boa = `## Por que isso importa\n\n${par(20)}\n\n## A ideia central\n\n${par(35)}\n\n## Como funciona, passo a passo\n\n${par(35)}\n\n` +
     "```mermaid\nflowchart LR\n  A[\"Entrada\"] --> B[\"Saída\"]\n```\n\n" + `## Exemplo resolvido\n\n${par(20)}\n\n## Resumo\n\n- um\n- dois\n\n## Pratique\n\nQuanto dá? E por quê? E se mudar? E depois?`;
   it("lição com explicação, desenho dentro e exemplo passa", () => {
@@ -107,6 +112,12 @@ describe("o método: avaliarLicao", () => {
   it("perguntas ao leitor antes da explicação são recusadas; as do Pratique não contam", () => {
     expect(avaliarLicao(boa.replace("## Por que isso importa\n\n", "## Por que isso importa\n\nO que é? Para que serve? Quem usa? Você sabe? "))).toContain("pergunta_cedo");
     expect(avaliarLicao(boa)).not.toContain("pergunta_cedo");
+  });
+  it("vários parágrafos enormes não cabem em card e voltam para dividir; um ou dois passam", () => {
+    const grande = "palavra ".repeat(180).trim();
+    expect(avaliarLicao(`${boa}\n\n${grande}\n\n${grande}`)).toEqual([]);
+    expect(avaliarLicao(boa.replace("## Resumo", `${grande}\n\n${grande}\n\n${grande}\n\n## Resumo`))).toEqual(["paragrafo_longo"]);
+    expect(recadoDasFaltas(["paragrafo_longo"])).toContain("sem cortar conteúdo");
   });
   it("o recado diz o que faltou", () => {
     expect(recadoDasFaltas(["sem_desenho"])).toContain("mermaid");

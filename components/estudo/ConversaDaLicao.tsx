@@ -24,7 +24,7 @@ import { idsDosNos } from "@/lib/estudo/arvore";
 import { caminhoDo, type NoEstudo } from "@/lib/estudo/tipos";
 import { gerarArtefato } from "@/lib/studio/studioClient";
 import { blocoEmMarkdown } from "./blocoLegivel";
-import { C, MONO } from "./estilo";
+import { C, MONO, tom } from "./estilo";
 import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 import { EVT_PEDIR_AURA, EVT_RASCUNHO_AURA, pegarPedidoDaSala, pegarRascunhoDaSala } from "@/lib/estudo/artefatos";
 
@@ -324,7 +324,7 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar, exemplo }: {
         {mensagens.map((m) => (
           <div key={m.id} className={m.role === "user" ? "ml-8" : "mr-2"}>
             {m.role === "user" ? (
-              <div className="rounded-[4px] px-3 py-2 text-[13.5px] leading-relaxed" style={{ background: "rgba(127,224,255,.1)" }}>{m.text}</div>
+              <div className="rounded-[4px] px-3 py-2 text-[13.5px] leading-relaxed" style={{ background: tom(C.traco, 10) }}>{m.text}</div>
             ) : m.chegando && !m.text ? (
               <div className="flex items-center gap-2 px-3 py-2" aria-label="A Aura está escrevendo">
                 {[0, 1, 2].map((i) => <i key={i} className="z-ponto h-1.5 w-1.5 rounded-full" style={{ background: C.traco, animationDelay: `${i * 0.15}s` }} />)}

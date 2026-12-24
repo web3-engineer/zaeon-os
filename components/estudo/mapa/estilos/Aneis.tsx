@@ -12,7 +12,8 @@ import { classeAgora, contorno, f, Moldura, No, Vazio, type PropsEstilo } from "
 
 const CX = 200, CY = 200, R0 = 50, R1 = 160;
 
-function arco(r1: number, r2: number, a: number, b: number): string {
+/** uma fatia de anel (também usada pela vista "Estudar") */
+export function arco(r1: number, r2: number, a: number, b: number): string {
   const span = Math.min(b - a, Math.PI * 2 - 0.002);
   const fim = a + span, grande = span > Math.PI ? 1 : 0;
   const p = (rr: number, an: number) => `${f(CX + Math.cos(an) * rr)} ${f(CY + Math.sin(an) * rr)}`;
