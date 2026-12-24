@@ -6,7 +6,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ESPERA_FECHAR_MS, RAMO_MINIMO } from "./ramosDaBarra";
+import { ESPERA_FECHAR_MS, RAMO_MINIMO, tetoDoRamo } from "./ramosDaBarra";
 import { useAlturaDoRamo, useGrupoEmFoco } from "./useRamosDaBarra";
 
 describe("#938 · useGrupoEmFoco", () => {
@@ -72,15 +72,24 @@ describe("#938 · useAlturaDoRamo", () => {
     );
   }
 
-  it("grava a altura da lista em --ramo-max, nunca abaixo do mínimo", () => {
-    // jsdom não tem layout (tudo mede 0): sobra 0 px → vale o mínimo
+  // #998 (item 8): não cabe nem o mínimo → a lista abre inteira e quem rola é só a barra (antes: o mínimo, com um scroll
+  // dentro do outro e os itens cortados)
+  it("sem espaço nem para o mínimo, a lista abre inteira (um scroll só)", () => {
+    // jsdom não tem layout (tudo mede 0): sobra 0 px
     const { getByTestId } = render(<Barra celular={false} />);
-    expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe(`${RAMO_MINIMO.computador}px`);
+    expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe("none");
   });
 
-  it("no celular, o mínimo do celular", () => {
+  it("no celular também", () => {
     const { getByTestId } = render(<Barra celular />);
-    expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe(`${RAMO_MINIMO.celular}px`);
+    expect(getByTestId("barra").style.getPropertyValue("--ramo-max")).toBe("none");
+  });
+
+  it("tetoDoRamo: a partir do mínimo, a lista usa o que sobra, até o teto", () => {
+    expect(tetoDoRamo(RAMO_MINIMO.computador - 1, false)).toBe("none");
+    expect(tetoDoRamo(RAMO_MINIMO.computador, false)).toBe("160px");
+    expect(tetoDoRamo(RAMO_MINIMO.celular - 1, true)).toBe("none");
+    expect(tetoDoRamo(2000, true)).toBe("420px");
   });
 
   it("com espaço sobrando, a lista usa o que sobra", () => {

@@ -6,7 +6,8 @@
  *   Antes as duas abriam juntas na aba Aura e dividiam o espaço (~83 px cada): as conversas sumiam.
  *
  * E a ALTURA da lista aberta: ela usa o espaço que sobra na barra, mas nunca menos que um mínimo (senão mostrava
- * 2 linhas, ou nenhuma conversa). Quando o mínimo não cabe, a barra rola — os grupos não se espremem mais um por
+ * 2 linhas, ou nenhuma conversa). Quando o mínimo não cabe, a barra rola (#998: e SÓ ela — a lista abre inteira; com
+ * dois scrolls, um dentro do outro, os itens e a barrinha saíam cortados) — os grupos não se espremem mais um por
  * cima do outro (o #936 deixava encolher, e o "Aura" ficava por baixo do "Sala de Estudos").
  */
 
@@ -23,6 +24,11 @@ export const RAMO_TETO = 420;
 export function alturaDoRamo(livre: number, celular: boolean): number {
   const minimo = celular ? RAMO_MINIMO.celular : RAMO_MINIMO.computador;
   return Math.min(RAMO_TETO, Math.max(minimo, Math.floor(Number.isFinite(livre) ? livre : 0)));
+}
+
+/** #998 (item 8): o teto da lista aberta em CSS. Nem o mínimo cabe → "none": ela abre inteira e quem rola é a barra. */
+export function tetoDoRamo(livre: number, celular: boolean): string {
+  return livre < (celular ? RAMO_MINIMO.celular : RAMO_MINIMO.computador) ? "none" : `${alturaDoRamo(livre, celular)}px`;
 }
 
 export type GrupoDaBarra = "aura" | "sala" | "pesquisa";

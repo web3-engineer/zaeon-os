@@ -136,6 +136,10 @@ export function lerAnexos(v: unknown): AnexoWire[] {
 /** o texto automático quando o PDF vai sem legenda — a bolha não repete ele embaixo do cartão */
 export const textoDosAnexos = (nomes: readonly string[]) => `📎 ${nomes.join(", ")}`;
 
+/** #998: o que a pessoa escreveu junto do PDF ("" quando foi só o PDF) */
+export const legendaDe = (m: { texto: string; anexos?: readonly { nome: string }[] | null }): string =>
+  m.anexos?.length && m.texto === textoDosAnexos(m.anexos.map((a) => a.nome)) ? "" : m.texto;
+
 /** "1,2 MB" · "340 KB" */
 export function tamanhoLegivel(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;

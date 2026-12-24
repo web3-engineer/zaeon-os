@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma, sessaoUsuario, exigirFlag, isObjectId, agentesDoCanal, pessoas } from "@/lib/canal/server";
 import { chamadasPeloNome, falaComPessoa, pedeOutraAgente } from "@/lib/canal/chamada";
-import { podeEscrever } from "@/lib/canal/gate";
+import { podeEscrever, podeLer } from "@/lib/canal/gate";
 import { montarAliases, parseMentions } from "@/lib/canal/mention";
 import { resolverAlvos, estaForaDaConversa, agentesPorRecencia } from "@/lib/canal/alvo";
 import { humanosNoCanal } from "@/lib/canal/convite";
@@ -32,8 +32,8 @@ import { genReal } from "@/lib/publicacao/exame";
 import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 import { coletivoOn } from "@/lib/coletivo/flag";
-import { ANEXOS_POR_MENSAGEM, pessoasMencionadas, textoDosAnexos } from "@/lib/mensagens/extras";
-import { meusAnexos } from "@/lib/mensagens/anexosServidor";
+import { ANEXOS_POR_MENSAGEM, lerAnexos, pessoasMencionadas, textoDosAnexos } from "@/lib/mensagens/extras";
+import { liberarAnexos, meusAnexos } from "@/lib/mensagens/anexosServidor";
 
 export const MAX_TEXTO = MAX_TEXTO_MENSAGEM;
 
@@ -57,8 +57,11 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   // (o que a lista e a notificação mostram) e nenhum agente responde — antes ia o pedido "Leia o que anexei…", feito
   // para agente, até na conversa com pessoas
   const pedidosAnexo = Array.isArray(body?.anexos) ? [...new Set((body.anexos as unknown[]).filter(isObjectId))].slice(0, ANEXOS_POR_MENSAGEM) : [];
-  const anexos = pedidosAnexo.length ? await meusAnexos(pedidosAnexo, canal.id, u.id) : [];
-  if (pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O PDF não foi encontrado. Anexe de novo." }, { status: 400 });
+  // #998 (item 3): encaminhar uma mensagem com PDF leva o ARQUIVO junto (antes ia só o texto "📎 nome")
+  const encaminhada = body?.encaminhar ? await anexosDaEncaminhada(body.encaminhar, canal.id, u.id) : null;
+  if (encaminhada && !encaminhada.length) return NextResponse.json({ error: "O PDF dessa mensagem não está mais disponível." }, { status: 404 });
+  const anexos = encaminhada ?? (pedidosAnexo.length ? await meusAnexos(pedidosAnexo, canal.id, u.id) : []);
+  if (!encaminhada && pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O PDF não foi encontrado. Anexe de novo." }, { status: 400 });
   const legenda = String(body?.texto ?? "").trim();
   const soAnexo = !legenda && anexos.length > 0;
   const texto = legenda || (anexos.length ? textoDosAnexos(anexos.map((a) => a.nome)) : "");
@@ -205,6 +208,23 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     ok: true, mensagem: wire, turnos: respondem.map((agentKey, i) => ({ agentKey, via: vias[i] })), agentesNoCanal,
     ...(dispensadas.length ? { dispensadas } : {}), ...(voltando.length ? { voltaram: voltando } : {}),
   }, { status: 201 });
+}
+
+/**
+ * #998 (item 3): os PDFs da mensagem que está sendo encaminhada, já liberados na conversa de destino. Só se quem
+ * encaminha LÊ a conversa de origem e a mensagem ainda aparece para ela (não apagada, nem antes do "apagar conversa").
+ */
+async function anexosDaEncaminhada(pedido: unknown, destino: string, eu: string) {
+  const { canalId, mensagemId } = (pedido ?? {}) as { canalId?: unknown; mensagemId?: unknown };
+  if (!isObjectId(canalId) || !isObjectId(mensagemId)) return [];
+  const origem = await prisma.canal.findUnique({ where: { id: canalId } });
+  if (!origem || !podeLer(origem, eu)) return [];
+  const [m, minha] = await Promise.all([
+    prisma.canalMensagem.findFirst({ where: { id: mensagemId, canalId: origem.id } }),
+    prisma.canalLeitura.findUnique({ where: { canalId_userId: { canalId: origem.id, userId: eu } }, select: { apagadaAte: true } }),
+  ]);
+  if (!m || m.apagadaEm || (m.apagadaPara ?? []).includes(eu) || (minha?.apagadaAte && m.createdAt <= minha.apagadaAte)) return [];
+  return liberarAnexos(lerAnexos(m.anexos).map((a) => a.id), origem.id, destino);
 }
 
 /**

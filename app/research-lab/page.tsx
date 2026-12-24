@@ -46,13 +46,13 @@ const SIDEBAR_ABERTA = 264;
 // mostrava só "+ Nova" e a busca.) Quando o mínimo não cabe, a barra rola.
 const RAMO_ATIVO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[var(--ramo-max,min(46vh,420px))] min-h-0 flex flex-col text-slate-900 dark:text-white";
 /** #936: `custom-scrollbar` e `no-scrollbar` são usadas aqui (sidebar, listas), mas só o Escritório definia as duas — no
- *  Laboratório saía a barra cinza do Windows, com setas. Aqui: fina, na cor da Zaeon; e escondida onde é no-scrollbar. */
+ *  Laboratório saía a barra cinza do Windows, com setas. Aqui: fina, na cor da Zaeon; e escondida onde é no-scrollbar.
+ *  #998: o desenho (cor do tema, sem setas) é o de app/globals.css; `scrollbar-width`/`scrollbar-color` só no Firefox — no
+ *  Chrome novo elas DESLIGAM esse desenho, e a barra do sistema, com setas, voltava. */
 const BARRAS_DE_ROLAGEM = `
-.custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.3) transparent; }
-.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.custom-scrollbar::-webkit-scrollbar-button { display: none; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(127,224,255,.3); border-radius: 6px; }
+.custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+.custom-scrollbar::-webkit-scrollbar-thumb { border-width: 2px; }
+@supports not selector(::-webkit-scrollbar) { .custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.3) transparent; } }
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 `;
@@ -2944,7 +2944,7 @@ export default function HomeworkPage({
           {/* #963: numa tela baixa (o notebook, 1366×768) a lista não cabia e o último ícone (o Perfil, com o número das
               notificações) saía cortado ao meio, com a linha passando nele: os vãos encolhem e o pé esmaece — quando
               ainda não couber, dá para ver que a lista rola */}
-          <div ref={listaDaBarra} data-lista-barra="" className={`flex-1 min-h-0 flex flex-col gap-3 [@media(min-width:768px)_and_(max-height:720px)]:gap-2 px-[7px] overflow-y-auto overflow-x-hidden no-scrollbar`} style={ESMAECER_PE}>
+          <div ref={listaDaBarra} data-lista-barra="" className={`flex-1 min-h-0 flex flex-col gap-3 [@media(min-width:768px)_and_(max-height:720px)]:gap-2 px-[7px] overflow-y-auto overflow-x-hidden ${sidebarAberta ? "custom-scrollbar" : "no-scrollbar"}`} style={ESMAECER_PE}>
             {/* O CHAT tem a aba dele: a FOTO e o NOME do agente (o nome brilha enquanto a resposta é processada), com as
                 conversas embaixo. Depois a "Sala de Estudos" (o board). O "Marketplace" (a vitrine, destacado) mora no pé da
                 lista, acima do Perfil. Sem pills no topo da sala — tudo aqui. */}

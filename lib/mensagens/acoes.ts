@@ -9,6 +9,7 @@
  * Nada sai do banco de verdade: apagar só MARCA (apagadaEm / apagadaPara). Reverter o código não perde dado.
  */
 import { EMOJIS_AGENTES, ehEmojiAgente } from "./emojisAgentes";
+import { legendaDe, lerAnexos } from "./extras";
 
 export const REACOES = ["👍", "❤️", "😂", "✅", "❓"] as const;
 /** #981: além dos 5 de sempre, as figurinhas dos agentes (código sem os dois-pontos, ex.: "aura-adorei") */
@@ -53,11 +54,14 @@ export function reacoesParaWire(r: Reacoes): { emoji: Reacao; quem: string[] }[]
   return TODAS_REACOES.flatMap((k) => (r[k]?.length ? [{ emoji: k, quem: r[k]! }] : []));
 }
 
-type MsgAcao = { autorTipo: string; autorId: string; createdAt: Date | string; apagadaEm?: Date | string | null };
+type MsgAcao = { autorTipo: string; autorId: string; createdAt: Date | string; apagadaEm?: Date | string | null; texto?: string; enquete?: unknown; anexos?: unknown };
 const idade = (m: MsgAcao, agora: number) => agora - new Date(m.createdAt).getTime();
 const minhaDeTexto = (m: MsgAcao, eu: string) => m.autorTipo === "humano" && m.autorId === eu && !m.apagadaEm;
 
-export const podeEditar = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && idade(m, agora) <= PRAZO_EDITAR_MS;
+/** #998 (item 4): a enquete não se edita (o cartão não mudaria); no PDF, só a legenda — e só quando tem uma */
+const temTextoParaEditar = (m: MsgAcao): boolean => !m.enquete && (!lerAnexos(m.anexos).length || !!legendaDe({ texto: m.texto ?? "", anexos: lerAnexos(m.anexos) }));
+
+export const podeEditar = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && temTextoParaEditar(m) && idade(m, agora) <= PRAZO_EDITAR_MS;
 export const podeApagarParaTodos = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && idade(m, agora) <= PRAZO_APAGAR_TODOS_MS;
 
 /** o trecho da mensagem respondida (uma linha só) */

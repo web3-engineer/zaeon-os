@@ -13,6 +13,7 @@
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
+import { casaBusca } from "@/lib/mensagens/busca";
 import { Archive, BellOff, Bookmark, ChevronDown, Pin, SquarePen, X } from "lucide-react";
 import Salvas from "./Salvas";
 import { useState } from "react";
@@ -22,8 +23,7 @@ import { useRascunhos } from "@/lib/mensagens/rascunho";
 import { textoDaPrevia, textoLegivel } from "@/lib/mensagens/emojisAgentes";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_INPUT } from "@/lib/canal/vidro";
 
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-export const casaBusca = (titulo: string, busca: string) => !busca.trim() || semAcento(titulo).includes(semAcento(busca.trim()));
+export { casaBusca };
 
 export function horaCurta(iso: string, agora = new Date()): string {
   const d = new Date(iso);
@@ -204,9 +204,10 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
             </button>
           )}
         </div>
+        {/* #998 (item 6): discreto — sem borda e sem fundo; aberto, o ícone fica cheio e na cor da Zaeon */}
         {onIrParaSalva && (
           <button type="button" data-ver-salvas="" onClick={() => setVendoSalvas((v) => !v)} aria-label="Mensagens salvas" title="Mensagens salvas" aria-pressed={vendoSalvas}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors ${vendoSalvas ? "border-cyan-600 bg-cyan-500/15 text-cyan-800 dark:border-cyan-300/60 dark:bg-cyan-300/15 dark:text-cyan-100" : "border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]"}`}>
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${vendoSalvas ? "text-cyan-700 dark:text-cyan-300" : TXT_2}`}>
             <Bookmark className={`h-[17px] w-[17px] ${vendoSalvas ? "fill-current" : ""}`} aria-hidden />
           </button>
         )}
