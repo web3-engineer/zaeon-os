@@ -18,7 +18,7 @@
  * dois toques rápidos mandam ❤️; só emoji (até 3) aparece grande e sem balão; link ganha o cartão da prévia.
  */
 import { useRef, useState } from "react";
-import { Ban, ChevronDown, Reply } from "lucide-react";
+import { Ban, Bookmark, ChevronDown, Reply } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import type { MensagemWire } from "@/lib/canal/wire";
@@ -34,6 +34,8 @@ import { emojisSoltos } from "@/lib/mensagens/soEmoji";
 import { cantosDaBolha, posicaoNoBloco } from "@/lib/mensagens/sequencia";
 import { linkDaMensagem } from "@/lib/mensagens/previaLink";
 import PreviaLink from "./PreviaLink";
+import { CartaoAnexo, CartaoEnquete, TextoComMencoes } from "./ExtrasDaBolha";
+import { textoDosAnexos } from "@/lib/mensagens/extras";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
@@ -48,8 +50,12 @@ export function vibrar(ms = 12): void {
   try { (navigator as Navigator & { vibrate?: (p: number) => boolean }).vibrate?.(ms); } catch { /* ignore */ }
 }
 
-export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false, nomesMencao = [], onVotar }: {
   m: MensagemWire;
+  /** #991 PR 2 (item 8): os nomes (pessoas e agentes) que ficam em destaque quando vêm depois de um @ */
+  nomesMencao?: readonly string[];
+  /** #991 PR 2 (item 9): votar na enquete desta mensagem (null tira o voto) */
+  onVotar?: (opcao: number | null) => void;
   minha: boolean;
   primeiraDaSequencia: boolean;
   /** #988: a última do bloco (os cantos colados dependem das duas pontas) */
@@ -133,14 +139,18 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
     onTouchCancel: () => { soltar(); toque.current = null; setArrasto(0); },
   } : {};
   // #983: só figurinha (de uma pessoa, não apagada) → solta, sem balão
-  const soltas = !m.apagada && m.autorTipo !== "agente" ? figurinhasSoltas(m.texto) : [];
+  // #991 PR 2: com PDF ou enquete a mensagem nunca é "solta" (o texto é "📎 nome" / "📊 pergunta")
+  const comExtra = !m.apagada && (!!m.anexos?.length || !!m.enquete);
+  const soltas = !m.apagada && !comExtra && m.autorTipo !== "agente" ? figurinhasSoltas(m.texto) : [];
   // #988: só emoji (de 1 a 3, sem texto) também fica solto e grande
-  const emojis = !m.apagada && m.autorTipo !== "agente" && !soltas.length ? emojisSoltos(m.texto) : [];
+  const emojis = !m.apagada && !comExtra && m.autorTipo !== "agente" && !soltas.length ? emojisSoltos(m.texto) : [];
+  // #991 PR 2 (item 13): o texto automático "📎 nome.pdf" não aparece embaixo do cartão; a legenda sim
+  const legenda = m.anexos?.length ? (m.texto === textoDosAnexos(m.anexos.map((a) => a.nome)) ? "" : m.texto) : m.texto;
   const solta = soltas.length > 0 || emojis.length > 0;
   const cantos = cantosDaBolha(posicaoNoBloco(primeiraDaSequencia, ultimaDaSequencia), minha);
   // #988 (ideia 8): o primeiro link da mensagem de uma pessoa ganha o cartão da prévia (as respostas dos agentes trazem
   // várias fontes — ali o cartão seria barulho)
-  const link = !m.apagada && m.autorTipo !== "agente" && !solta && !enviando ? linkDaMensagem(m.texto) : null;
+  const link = !m.apagada && !comExtra && m.autorTipo !== "agente" && !solta && !enviando ? linkDaMensagem(m.texto) : null;
   // #988 PR 2 (item 10): a escolhida ganha a faixa ciano na linha inteira (como no WhatsApp do Android); nada mais apaga.
   // O -mx-3/px-3 acompanha o espaço da lista (px-3 em Conversa), para a faixa ir de ponta a ponta.
   const faixa = menuAberto ? "-mx-3 px-3 bg-cyan-500/10 shadow-[inset_3px_0_0_0_rgb(34_211_238)] dark:bg-cyan-300/10" : "";
@@ -162,6 +172,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
   );
   const marcas = (
     <>
+      {/* #991 PR 2 (item 7): salva por mim */}
+      {m.salva && !m.apagada && <Bookmark data-salva="" role="img" aria-label="salva" className="h-3 w-3 fill-current" />}
       {m.editada && !m.apagada && <span data-editada="">editada</span>}
       <span>{hora(m.createdAt)}</span>
       {minha && (erro
@@ -212,10 +224,18 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
             {citacao}
             {m.apagada ? (
               <div data-apagada="" className={`flex items-center gap-1.5 text-[14px] italic ${minha ? "text-cyan-50/90" : TXT_2}`}><Ban className="h-3.5 w-3.5" aria-hidden />{TEXTO_APAGADA}</div>
+            ) : m.enquete ? (
+              <CartaoEnquete e={m.enquete} eu={eu} minha={minha} onVotar={enviando ? undefined : onVotar} />
             ) : (
-              <div className="break-words text-[15px] leading-relaxed">
-                {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(m.texto)} /> : <TextoComFigurinhas texto={m.texto} />}
-              </div>
+              <>
+                {m.anexos?.map((a) => <CartaoAnexo key={a.id} canalId={m.canalId} a={a} minha={minha} />)}
+                {legenda && (
+                  <div className="break-words text-[15px] leading-relaxed">
+                    {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(legenda)} />
+                      : nomesMencao.length ? <TextoComMencoes texto={legenda} nomes={nomesMencao} minha={minha} /> : <TextoComFigurinhas texto={legenda} />}
+                  </div>
+                )}
+              </>
             )}
             {link && <PreviaLink url={link} minha={minha} />}
             <div className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${minha ? "text-cyan-50/80" : TXT_MUDO}`}>

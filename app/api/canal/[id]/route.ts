@@ -6,6 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma, sessaoUsuario, exigirFlag, isObjectId, agentesDoCanal, pessoas, paraWire, agentesPublicos, comRespostas } from "@/lib/canal/server";
+import { comSalva } from "@/lib/mensagens/extras";
 import { podeLer, podeGerir, normalizarAcesso } from "@/lib/canal/gate";
 import { isAgentKey } from "@/lib/agents/roster";
 import { anunciarEntrada } from "@/lib/canal/presenca";
@@ -42,7 +43,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     eu: { id: u.id, nome: u.name || "Você", avatar: u.image ?? null },
     // #645: a foto guardada inteira vai uma vez só (em `pessoas`/`eu`), não em cada mensagem
     // #978 PR 2 (item 7): cada resposta leva o trecho da mensagem respondida
-    mensagens: (await comRespostas(msgs, msgs.map((m) => paraWire(m, gente, agentes)), gente, agentes)).map(semFotoEmbutida),
+    // #991 PR 2 (item 7): e as que EU salvei vêm marcadas (só para mim)
+    mensagens: comSalva(msgs, (await comRespostas(msgs, msgs.map((m) => paraWire(m, gente, agentes)), gente, agentes)).map(semFotoEmbutida), u.id),
     agentes: agentesPublicos(agentes),
     pessoas: [...gente.values()],
     ...(parcial ? { parcial: true } : {}),

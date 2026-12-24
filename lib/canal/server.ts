@@ -3,6 +3,7 @@
  * Prisma singleton; nada de UI. Flag: todas as rotas chamam `exigirFlag()` primeiro.
  */
 import { lerReacoes, reacoesParaWire, previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
+import { lerEnquete, enqueteParaWire, lerAnexos } from "@/lib/mensagens/extras";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
@@ -74,7 +75,10 @@ type MsgRow = {
   id: string; canalId: string; autorTipo: string; autorId: string; texto: string; mencoes: string[]; createdAt: Date;
   // #978 PR 2 (opcionais: as linhas antigas não têm)
   reacoes?: unknown; editadaEm?: Date | null; apagadaEm?: Date | null; respondeA?: string | null;
+  // #991 PR 2 (opcionais também). `salvaPor` NUNCA vai no fio: cada um só sabe se ELE salvou (lib/mensagens/extras comSalva)
+  salvaPor?: string[]; mencionados?: string[]; enquete?: unknown; anexos?: unknown;
 };
+
 export function paraWire(m: MsgRow, gente: Map<string, Pessoa>, agentes: AgentView[]): MensagemWire {
   const ag = m.autorTipo === "agente" ? agentes.find((a) => a.agentKey === m.autorId) : null;
   // humano e "sistema" (#423: o aviso "fulano entrou") apontam pra uma pessoa
@@ -95,6 +99,12 @@ function extrasDaMensagem(m: MsgRow): Partial<MensagemWire> {
   if (m.editadaEm) x.editada = true;
   const r = reacoesParaWire(lerReacoes(m.reacoes));
   if (r.length) x.reacoes = r;
+  // #991 PR 2: pessoas marcadas (8), enquete (9) e anexos (13)
+  if (m.mencionados?.length) x.mencionados = m.mencionados;
+  const e = lerEnquete(m.enquete);
+  if (e) x.enquete = enqueteParaWire(e);
+  const a = lerAnexos(m.anexos);
+  if (a.length) x.anexos = a;
   return x;
 }
 

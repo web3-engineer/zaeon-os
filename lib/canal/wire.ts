@@ -51,6 +51,18 @@ export type MensagemWire = {
   editada?: boolean;
   /** #978 PR 2: apagada para todos — texto vazio, a tela mostra "Mensagem apagada" */
   apagada?: boolean;
+  /** #991 PR 2 (item 7): EU salvei esta mensagem — vem só na resposta de quem pede (o aviso ao vivo não leva) */
+  salva?: boolean;
+  /** #991 PR 2 (item 8): as PESSOAS marcadas com @ (userIds) */
+  mencionados?: string[];
+  /** #991 PR 2 (item 9): enquete — cada opção com quem votou nela (um voto por pessoa, dá para trocar) */
+  enquete?: EnqueteWire;
+  /** #991 PR 2 (item 13): arquivos anexados (abrem por /api/canal/<canalId>/anexo/<id>) */
+  anexos?: AnexoWire[];
 };
+export type EnqueteWire = { pergunta: string; opcoes: { texto: string; quem: string[] }[] };
+export type AnexoWire = { id: string; nome: string; bytes: number; paginas?: number | null };
+/** #991 PR 2 (item 13): o endereço do PDF anexado (`baixar`: vem como download, não abre no navegador) */
+export const urlDoAnexo = (canalId: string, anexoId: string, baixar = false) => `/api/canal/${canalId}/anexo/${anexoId}${baixar ? "?baixar=1" : ""}`;
 /** #978 PR 2: uma mensagem mudou (editada, apagada para todos, reação) — payload: a MensagemWire nova inteira */
 export const EV_MENSAGEM_MUDOU = "mensagem-mudou";

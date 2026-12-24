@@ -63,6 +63,7 @@ beforeEach(() => {
     const mPost = u.match(/^\/api\/canal\/([a-f0-9]{24})\/mensagem$/);
     if (mPost && metodo === "POST") return st.falhar.has(mPost[1]) ? resp(500, { error: "falhou" }) : resp(200, { mensagem: msg("9".repeat(24), EU, body.texto, 0) });
     if (/\/mensagem\/[a-f0-9]{24}\?para=/.test(u) && metodo === "DELETE") return resp(200, {});
+    if (/\/apagar-varias$/.test(u) && metodo === "POST") return resp(200, { ok: true, para: body.para, ids: body.ids });
     if (/^\/api\/canal\/[a-f0-9]{24}/.test(u)) return resp(200, { eu: { id: EU, nome: "Eu", avatar: null }, mensagens: u.includes("desde=") ? [] : st.msgs });
     return resp(404, {});
   }));
@@ -126,7 +127,8 @@ describe("#991 · achado 2: Foco no celular em tela cheia", () => {
     expect(SAIDA_FOCO_MS).toBe(3000);
     expect(lab).toContain("pedirTelaCheia()");
     expect(lab).toContain('data-saida-foco={saidaVisivel ? "sim" : "nao"}');
-    expect(lab).toContain('style={{ top: "calc(8px + env(safe-area-inset-top))" }}');
+    // #991 PR 2 (achado 17): mais colada no alto (8px → 4px); a tela desce enquanto ela aparece
+    expect(lab).toContain('style={{ top: "calc(4px + env(safe-area-inset-top))" }}');
     expect(lab).not.toContain('style={{ bottom: "calc(12px + env(safe-area-inset-bottom))" }}');
     expect(lab).toContain("e.clientY <= TOPO_SAIDA_FOCO_PX");
     expect(lab).toContain("capture: true, passive: true");
@@ -262,10 +264,13 @@ describe("#991 · item 6: selecionar várias mensagens", () => {
     fireEvent.click(within(barra).getByRole("button", { name: "Apagar as selecionadas" }));
     expect(within(barra).getByText("Apagar 2 mensagens?")).toBeTruthy();
     fireEvent.click(within(barra).getByRole("button", { name: "Para mim" }));
-    await waitFor(() => expect(st.chamadas.filter((c: any[]) => c[0] === "DELETE").length).toBe(2));
-    expect(st.chamadas.filter((c: any[]) => c[0] === "DELETE").map((c: any[]) => c[1])).toEqual([
-      `/api/canal/${CANAL_GI}/mensagem/${M2}?para=mim`, `/api/canal/${CANAL_GI}/mensagem/${M3}?para=mim`,
-    ]);
+    // #991 PR 2 (achado 16): as duas num pedido só (antes: um DELETE por mensagem, um esperando o outro)
+    await waitFor(() => expect(st.chamadas.filter((c: any[]) => c[1] === `/api/canal/${CANAL_GI}/apagar-varias`)).toEqual([
+      ["POST", `/api/canal/${CANAL_GI}/apagar-varias`, { ids: [M2, M3], para: "mim" }],
+    ]));
+    expect(st.chamadas.filter((c: any[]) => c[0] === "DELETE")).toEqual([]);
+    await waitFor(() => expect(screen.queryByText("acho que bio")).toBeNull());
+    expect(await screen.findByText("2 mensagens apagadas")).toBeTruthy();
     fireEvent.click(within(abrirMenu("qual é a prova de amanhã?")).getByRole("menuitem", { name: /Selecionar/ }));
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Mensagens selecionadas" })).toBeNull());
@@ -342,10 +347,10 @@ describe("#991 · item 11: atalhos de teclado", () => {
     expect(teclaCtrl("MacIntel")).toBe("⌘");
     expect(teclaCtrl("Win32")).toBe("Ctrl");
     expect(listaDeAtalhos("Ctrl")[0].teclas).toEqual(["Ctrl", "K"]);
-    const raiz = document.createElement("div");
-    raiz.innerHTML = '<button data-linha-conversa="">a</button><button data-linha-conversa="">b</button>';
-    expect(proximaConversa(raiz, 1)?.textContent).toBe("a");
-    expect(proximaConversa(raiz, -1)?.textContent).toBe("b");
-    expect(proximaConversa(null, 1)).toBeNull();
+    // #991 PR 2 (achado 12): pelos dados da lista (não pelos botões na tela)
+    const item = (id: string) => ({ id, tipo: "pessoa" as const, chave: id, titulo: id, avatar: null, ultima: null, naoLidas: 0 });
+    expect(proximaConversa([item("a"), item("b")], null, 1)?.id).toBe("a");
+    expect(proximaConversa([item("a"), item("b")], null, -1)?.id).toBe("b");
+    expect(proximaConversa([], null, 1)).toBeNull();
   });
 });

@@ -38,11 +38,12 @@ function cronometro(): Tempos {
 }
 
 /** #978 PR 2: as não lidas de todas as conversas numa consulta só (antes: uma contagem por conversa, em paralelo) */
-async function naoLidasPorCanal(ids: string[], eu: string, lidoAte: Map<string, Date>): Promise<Map<string, number>> {
+// #991 PR 2 (item 8): `soMencoes` conta só as que me marcam com @ (a silenciada conta essas no selo)
+async function naoLidasPorCanal(ids: string[], eu: string, lidoAte: Map<string, Date>, soMencoes = false): Promise<Map<string, number>> {
   if (!ids.length) return new Map();
   const linhas = await prisma.canalMensagem.groupBy({
     by: ["canalId"],
-    where: { OR: ids.map((id) => filtroNaoLidas(id, eu, lidoAte.get(id) ?? null)) },
+    where: { OR: ids.map((id) => ({ ...filtroNaoLidas(id, eu, lidoAte.get(id) ?? null), ...(soMencoes ? { mencionados: { has: eu } } : {}) })) },
     _count: { _all: true },
   });
   return new Map(linhas.map((l) => [l.canalId, l._count._all]));
@@ -93,15 +94,20 @@ export async function GET(req: Request) {
   const apagadaAte = new Map(leituras.flatMap((l) => (l.apagadaAte ? [[l.canalId, l.apagadaAte] as const] : [])));
 
   if (new URL(req.url).searchParams.get("resumo")) {
-    const n = await naoLidasPorCanal(ids.filter((id) => !silenciadas.has(id)), u.id, lidoAte);
+    // #991 PR 2 (item 8): da silenciada, só as que me marcam com @ entram no selo
+    const [n, m] = await Promise.all([
+      naoLidasPorCanal(ids.filter((id) => !silenciadas.has(id)), u.id, lidoAte),
+      naoLidasPorCanal(ids.filter((id) => silenciadas.has(id)), u.id, lidoAte, true),
+    ]);
     tempos.marcar("contagem");
     // #978 PR 2 (item 13): `eu` = o id de quem pergunta, para o selo entrar no canal ao vivo dele (private-mensagens-<id>)
-    return json({ naoLidas: [...n.values()].reduce((s, x) => s + x, 0), eu: u.id }, 200, tempos);
+    return json({ naoLidas: [...n.values(), ...m.values()].reduce((s, x) => s + x, 0), eu: u.id }, 200, tempos);
   }
 
-  const [ultimasAchadas, naoLidas] = await Promise.all([
+  const [ultimasAchadas, naoLidas, mencoes] = await Promise.all([
     Promise.all(canais.map((c) => prisma.canalMensagem.findFirst({ where: { canalId: c.id }, orderBy: { createdAt: "desc" }, select: { autorTipo: true, autorId: true, texto: true, createdAt: true, apagadaEm: true, apagadaPara: true } }))),
     naoLidasPorCanal(ids, u.id, lidoAte),
+    naoLidasPorCanal(ids, u.id, lidoAte, true),
   ]);
   // #978 PR 2: a última de antes do "apagar conversa" não aparece; a apagada vira "Mensagem apagada"
   const porCanal = canais.map((c, i) => {
@@ -137,6 +143,7 @@ export async function GET(req: Request) {
     if (c.id && silenciadas.has(c.id)) c.silenciada = true;
     if (c.id && fixadas.has(c.id)) c.fixada = true;
     if (c.id && arquivadas.has(c.id)) c.arquivada = true;
+    if (c.id && (mencoes.get(c.id) ?? 0) > 0) c.mencionado = true;
   }
   // #978 PR 2 (item 10): a conversa apagada para mim some até chegar mensagem nova; a arquivada vai para "Arquivadas"
   // (volta sozinha com mensagem nova). Conversa com agente nunca some da fileira "Seus agentes": só fica sem prévia.

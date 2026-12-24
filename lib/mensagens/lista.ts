@@ -25,6 +25,8 @@ export type ItemLista = {
   fixada?: boolean;
   /** #978 PR 2: eu arquivei esta conversa (fica em "Arquivadas" até chegar mensagem nova) */
   arquivada?: boolean;
+  /** #991 PR 2 (item 8): há mensagem não lida que me marca com @ (a conversa mostra o "@" — mesmo silenciada) */
+  mencionado?: boolean;
   /** #968: agente — o que ele faz ("Estudos, pesquisa e conversa"), no lugar do "Conversar" */
   papel?: string;
   /** #968: grupo — até 2 membros (fora eu) para a foto empilhada */
