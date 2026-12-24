@@ -73,13 +73,14 @@ export function escondidaNaLista(e: { arquivada?: boolean; naoLidas: number; apa
 }
 
 // ── na tela (Conversa)
-type MsgTela = { id: string; autorAvatar?: string | null; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null };
+type MsgTela = { id: string; autorAvatar?: string | null; salva?: boolean; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null };
 
 /** a mensagem mudou (editada, apagada para todos, reação): troca pela nova. A foto que veio vazia no aviso fica a de antes;
  * quem respondia a uma mensagem que foi apagada passa a mostrar "Mensagem apagada" no trecho. */
 export function trocarMensagem<M extends MsgTela>(lista: readonly M[], nova: M): M[] {
   return lista.map((m) => {
-    if (m.id === nova.id) return { ...nova, autorAvatar: nova.autorAvatar ?? m.autorAvatar ?? null };
+    // #991 PR 2 (item 7): o aviso ao vivo não diz se EU salvei — fica o que a tela já sabia
+    if (m.id === nova.id) return { ...nova, autorAvatar: nova.autorAvatar ?? m.autorAvatar ?? null, ...(nova.salva === undefined && m.salva ? { salva: true } : {}) };
     if (nova.apagada && m.respondeA?.id === nova.id && !m.respondeA.apagada) return { ...m, respondeA: { ...m.respondeA, texto: TEXTO_APAGADA, apagada: true } };
     return m;
   });

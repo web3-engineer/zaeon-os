@@ -10,8 +10,9 @@ import ListaConversas from "./ListaConversas";
 import Conversa from "./Conversa";
 import NovaConversa, { type ResultadoConvite } from "./NovaConversa";
 import Encaminhar, { textoFeito, type Destino } from "./Encaminhar";
-import Atalhos, { proximaConversa } from "./Atalhos";
+import Atalhos, { ordemDaLista, proximaConversa } from "./Atalhos";
 import Aviso from "./Aviso";
+import AvisoCurto from "./AvisoCurto";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { useIsMobile, QUERY_CELULAR } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
@@ -291,7 +292,16 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   // #991 (item 5): "Enviar para várias" — a mesma mensagem, separada, para até 5 conversas (o mesmo POST de sempre)
   const [enviandoVarias, setEnviandoVarias] = useState(false);
   const [feito, setFeito] = useState<string | null>(null);
-  useEffect(() => { if (!feito) return; const t = setTimeout(() => setFeito(null), 2_500); return () => clearTimeout(t); }, [feito]);
+  const fecharFeito = useCallback(() => setFeito(null), []);
+
+  // #991 PR 2 (item 7): "Ir até ela" numa salva — abre a conversa e a Conversa rola até a mensagem
+  const [irPara, setIrPara] = useState<{ canalId: string; mid: string } | null>(null);
+  const irParaSalva = useCallback((canalId: string, mid: string) => {
+    const item = [...lista.conversas, ...lista.agentes, ...(lista.arquivadas ?? [])].find((c) => c.id === canalId);
+    if (!item) { setErro("Essa conversa não está mais na sua lista."); return; }
+    setIrPara({ canalId, mid });
+    void abrir(item);
+  }, [lista, abrir]);
   const enviarParaVarias = useCallback(async (destinos: Destino[], { texto }: { texto: string }): Promise<Destino[]> => {
     const falharam: Destino[] = [];
     await Promise.all(destinos.map(async (d) => {
@@ -312,7 +322,9 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
 
   // #991 (item 11): atalhos de teclado — Ctrl+K busca conversa, Alt+↑/↓ anda entre as conversas, Ctrl+/ mostra a lista
   const [vendoAtalhos, setVendoAtalhos] = useState(false);
-  const raiz = useRef<HTMLDivElement>(null);
+  // #991 PR 2 (achado 12): o Alt+↑/↓ lê a lista, a busca e a conversa de agora (sem refazer o ouvinte a cada mudança)
+  const ondeEstou = useRef({ lista, busca, abertaId: aberta?.id ?? null, abrir });
+  ondeEstou.current = { lista, busca, abertaId: aberta?.id ?? null, abrir };
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       const ctrl = e.ctrlKey || e.metaKey;
@@ -326,10 +338,11 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
         return;
       }
       if (e.altKey && !ctrl && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-        const alvo = proximaConversa(raiz.current, e.key === "ArrowUp" ? -1 : 1);
+        const { lista: l, busca: b, abertaId, abrir: abrirItem } = ondeEstou.current;
+        const alvo = proximaConversa(ordemDaLista(l, b), abertaId, e.key === "ArrowUp" ? -1 : 1);
         if (!alvo) return;
         e.preventDefault();
-        alvo.click();
+        void abrirItem(alvo);
         requestAnimationFrame(() => document.getElementById("mensagens-campo")?.focus());
       }
     };
@@ -344,7 +357,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const mostrarConversa = !celular || !!aberta;
 
   return (
-    <div ref={raiz} className={`relative flex h-full min-h-0 w-full overflow-hidden rounded-3xl ${VIDRO_PAINEL}`}>
+    <div className={`relative flex h-full min-h-0 w-full overflow-hidden rounded-3xl ${VIDRO_PAINEL}`}>
       {mostrarLista && (
         <aside className={`${celular ? "w-full" : "w-[320px] shrink-0 border-r border-white/40 dark:border-white/10"} h-full min-h-0`}>
           <ListaConversas
@@ -358,6 +371,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
             onAbrir={(i) => { void abrir(i); }}
             onNova={() => setConvidando(true)}
             carregando={!carregou}
+            onIrParaSalva={irParaSalva}
           />
         </aside>
       )}
@@ -372,6 +386,8 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
               onFixar={(v) => marcar("fixada", abertaAtual.id, v)}
               onArquivar={(v) => arquivar(abertaAtual.id, v)}
               onApagarConversa={() => apagarConversa(abertaAtual.id)}
+              irParaMensagem={irPara?.canalId === abertaAtual.id ? irPara.mid : null}
+              onIrParaFeito={() => setIrPara(null)}
               textoInicial={textoInicial}
               onVoltar={celular ? () => { setAberta(null); setTextoInicial(undefined); } : undefined}
               onLida={aoLer}
@@ -419,11 +435,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
       {enviandoVarias && (
         <Encaminhar titulo="Enviar para várias" comTexto rotuloBusca="Buscar conversa para enviar" onFechar={fecharVarias} onEnviar={enviarParaVarias} />
       )}
-      {feito && (
-        <div role="status" data-feito="" className="pointer-events-none absolute bottom-[84px] left-1/2 z-40 max-w-[90%] -translate-x-1/2 truncate rounded-full bg-slate-900/90 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(15,23,42,0.45)] dark:bg-white/95 dark:text-slate-900">
-          {feito}
-        </div>
-      )}
+      {feito && <AvisoCurto data-feito="" texto={feito} onSumir={fecharFeito} className="absolute bottom-[84px] left-1/2 z-40 -translate-x-1/2" />}
       {vendoAtalhos && <Atalhos onFechar={() => setVendoAtalhos(false)} />}
     </div>
   );

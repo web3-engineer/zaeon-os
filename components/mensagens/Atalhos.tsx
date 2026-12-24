@@ -7,6 +7,8 @@ import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { TXT, TXT_2, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
+import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
+import { casaBusca } from "./ListaConversas";
 
 /** no Mac a tecla é ⌘ (o Ctrl de lá é outra coisa) */
 export function teclaCtrl(plataforma = typeof navigator !== "undefined" ? navigator.platform : ""): string {
@@ -27,13 +29,24 @@ export function listaDeAtalhos(ctrl: string): { teclas: string[]; faz: string }[
   ];
 }
 
-/** Alt+↑/↓: a conversa de cima ou de baixo da que está aberta, na ordem em que a lista mostra (sem nenhuma aberta, a primeira) */
-export function proximaConversa(raiz: HTMLElement | null, passo: 1 | -1): HTMLButtonElement | null {
-  const linhas = [...(raiz?.querySelectorAll<HTMLButtonElement>("[data-linha-conversa]") ?? [])];
-  if (!linhas.length) return null;
-  const atual = linhas.findIndex((b) => b.getAttribute("aria-current") === "true");
-  if (atual < 0) return passo > 0 ? linhas[0] : linhas[linhas.length - 1];
-  return linhas[atual + passo] ?? null;
+/**
+ * Alt+↑/↓: as conversas na ordem em que a lista mostra — as fixadas, as conversas, os agentes com conversa e (buscando)
+ * as arquivadas. #991 PR 2 (achado 12): sai dos DADOS da lista, não dos botões desenhados — com a janela estreita ou no
+ * celular com a conversa aberta a lista não está na tela, e o atalho não fazia nada.
+ */
+export function ordemDaLista(l: { agentes: readonly ItemLista[]; conversas: readonly ItemLista[]; arquivadas?: readonly ItemLista[] }, busca = ""): ItemLista[] {
+  const ags = l.agentes.filter((a) => casaBusca(a.titulo, busca) && a.id && a.ultima && !a.arquivada);
+  const { conversas, agentes } = separarFixadas(l.conversas.filter((c) => casaBusca(c.titulo, busca)), ags);
+  const arqs = busca.trim() ? (l.arquivadas ?? []).filter((c) => casaBusca(c.titulo, busca)) : [];
+  return [...conversas, ...agentes, ...arqs];
+}
+
+/** a conversa de cima (-1) ou de baixo (+1) da aberta, nessa ordem; sem nenhuma aberta, a primeira (ou a última) */
+export function proximaConversa(ordem: readonly ItemLista[], abertaId: string | null, passo: 1 | -1): ItemLista | null {
+  if (!ordem.length) return null;
+  const atual = abertaId ? ordem.findIndex((i) => i.id === abertaId) : -1;
+  if (atual < 0) return passo > 0 ? ordem[0]! : ordem[ordem.length - 1]!;
+  return ordem[atual + passo] ?? null;
 }
 
 export default function Atalhos({ onFechar }: { onFechar: () => void }) {

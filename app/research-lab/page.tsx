@@ -1936,9 +1936,11 @@ export default function HomeworkPage({
   useEffect(() => { setSaidaVisivel(focoNoCelular); }, [focoNoCelular]);
   useEffect(() => {
     if (!focoNoCelular) return;
+    // #991 PR 2 (achado 17): no SOLTAR o dedo (antes era no encostar) — a pílula agora empurra a tela para baixo, e um toque
+    // no ‹ da conversa precisa terminar antes de a tela andar
     const toque = (e: PointerEvent) => { if (e.clientY <= TOPO_SAIDA_FOCO_PX) setSaidaVisivel(true); };
-    window.addEventListener("pointerdown", toque, { capture: true, passive: true });
-    return () => window.removeEventListener("pointerdown", toque, { capture: true });
+    window.addEventListener("pointerup", toque, { capture: true, passive: true });
+    return () => window.removeEventListener("pointerup", toque, { capture: true });
   }, [focoNoCelular]);
   useEffect(() => {
     if (!saidaVisivel || !focoNoCelular) return;
@@ -2870,8 +2872,14 @@ export default function HomeworkPage({
     <style>{BARRAS_DE_ROLAGEM}</style>
     <div
       ref={raizDoLab}
+      // #991 PR 2 (achado 14): a altura é a da tela VISÍVEL (100dvh). Antes as duas classes vinham juntas ("h-screen
+      // h-[100dvh]") e no CSS gerado a .h-screen (100vh) vinha depois e vencia: no Chrome do Android 100vh conta a tela
+      // sem a barra de endereço, então a página ficava ~56px mais alta que o que se vê — rolava, o topo da conversa
+      // sumia debaixo da barra da ZAEON e o campo ficava cortado (no Foco, sem a barra de endereço, cabia). No estilo, o
+      // 100dvh sempre vence; navegador antigo, sem dvh, ignora e fica a .h-screen.
+      style={isEmbedded ? undefined : { height: "100dvh" }}
       className={`relative transition-all duration-500 overflow-hidden flex font-sans w-full bg-slate-100 dark:bg-skfundo
-            ${isEmbedded ? "h-full" : "h-screen h-[100dvh]"}
+            ${isEmbedded ? "h-full" : "h-screen"}
             ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]") : `pt-[68px] md:pt-[100px] [@media(min-width:768px)_and_(max-height:720px)]:!pt-[84px]`) : ""}
         `}
     >
@@ -3187,19 +3195,24 @@ export default function HomeworkPage({
           tocar no alto da tela traz de volta */}
       {focoNoCelular && (
         <>
+          {/* #991 PR 2 (achados 15 e 17): uma peça só, menor e colada no alto — a dica vai DENTRO da pílula, numa linha menor
+              e cinza (antes era um balão claro solto no tema escuro); enquanto ela aparece, a tela desce (o <main> abaixo)
+              e nada do cabeçalho da conversa fica coberto */}
           <div data-saida-foco={saidaVisivel ? "sim" : "nao"}
-            className={`fixed left-1/2 z-[592] flex -translate-x-1/2 flex-col items-center gap-1.5 transition-opacity duration-300 ${saidaVisivel ? "opacity-100" : "pointer-events-none opacity-0"}`}
-            style={{ top: "calc(8px + env(safe-area-inset-top))" }}>
+            className={`fixed left-1/2 z-[592] flex -translate-x-1/2 justify-center transition-opacity duration-300 ${saidaVisivel ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            style={{ top: "calc(4px + env(safe-area-inset-top))" }}>
             <button type="button" onClick={sairDoFoco} onFocus={mostrarSaida}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-cyan-500/40 bg-white/95 px-4 text-[13px] font-bold text-slate-800 shadow-lg backdrop-blur-xl dark:bg-[#0b0b16]/95 dark:text-white">
-              <EyeIcon className="h-4 w-4 text-cyan-500 dark:text-cyan-300" aria-hidden />
-              {t("labSidebar.exitFocus")}
-            </button>
-            {telaCheiaFoco && (
-              <span data-dica-tela-cheia="" className="rounded-full bg-slate-900/85 px-3 py-1 text-[11px] font-semibold text-white dark:bg-white/90 dark:text-slate-900">
-                {t("labSidebar.exitFocusHint", "Deslize da borda para ver os botões do celular")}
+              className={`inline-flex items-center gap-2 border border-cyan-500/40 bg-white/95 px-4 text-slate-800 shadow-lg backdrop-blur-xl dark:bg-[#0b0b16]/95 dark:text-white ${telaCheiaFoco ? "min-h-[44px] rounded-[22px] py-1" : "min-h-[40px] rounded-full"}`}>
+              <EyeIcon className="h-4 w-4 shrink-0 text-cyan-500 dark:text-cyan-300" aria-hidden />
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-[13px] font-bold">{t("labSidebar.exitFocus")}</span>
+                {telaCheiaFoco && (
+                  <span data-dica-tela-cheia="" className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {t("labSidebar.exitFocusHint", "Deslize da borda para ver os botões do celular")}
+                  </span>
+                )}
               </span>
-            )}
+            </button>
           </div>
         </>
       )}
@@ -3216,7 +3229,9 @@ export default function HomeworkPage({
         // #991 (achado 2): o "Sair do foco" foi para o alto e some sozinho — o pé não precisa mais ficar livre (#947 PR 2 guardava
         // 44 px + 12 embaixo para ele, mas nas Mensagens ele ainda cobria o enviar). Antes do #947
         // ele cobria o fim da lista e o canto do quadro
-        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)" } : recuoSidebar}
+        // #991 PR 2 (achado 17): no Foco do celular, enquanto a pílula "Sair do foco" aparece, a tela desce a altura dela
+        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)", paddingTop: saidaVisivel ? (deitado ? 48 : 40) : 0, transition: "padding-top 200ms ease" } : recuoSidebar}
+        data-foco-desce={focoNoCelular ? (saidaVisivel ? "sim" : "nao") : undefined}
         className={`flex-1 flex flex-col h-full overflow-hidden ${barraCelular
           // celular: largura toda e o pé livre pra barra de baixo (60px + a área segura do iPhone)
           ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" || activeTab === "mensagens" ? "" : "px-3"}`
