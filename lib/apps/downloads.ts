@@ -26,7 +26,7 @@ export type Lancamento = {
 
 export const LANCAMENTOS: Record<Plataforma, Lancamento | null> = {
   windows: { versao: "0.2.0", etiqueta: "app-windows-v0.2.0", arquivo: "Zaeon_0.2.0_x64-setup.exe" },
-  android: { versao: "0.1.0", etiqueta: "app-android-v0.1.0", arquivo: "zaeon-android.apk" },
+  android: { versao: "0.1.1", etiqueta: "app-android-v0.1.1", arquivo: "zaeon-android.apk" },
 };
 
 export const ehPlataforma = (s: string): s is Plataforma => (PLATAFORMAS as readonly string[]).includes(s);
