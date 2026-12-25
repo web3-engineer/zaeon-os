@@ -14,9 +14,9 @@
  * do iframe é da mesma origem e lê o mesmo tema.
  */
 import { useEffect, useRef, useState } from "react";
-import { CHAVE_TABLET_JA_ABRIU, ehMsgFecharTablet, ehMsgIA, ehMsgPesquisaSalva, ehMsgTutorialEtapa, urlDoLabNoTablet, urlDoLabNoTutorial, type EstadoIALab, type PesquisaSalva } from "@/lib/ui/loungeHub";
+import { CHAVE_TABLET_JA_ABRIU, ehMsgFecharTablet, ehMsgIA, ehMsgLabPronto, msgAbrirEstudo, ehMsgPesquisaSalva, ehMsgTutorialEtapa, urlDoLabNoTablet, urlDoLabNoTutorial, type EstadoIALab, type PesquisaSalva } from "@/lib/ui/loungeHub";
 
-export default function TabletLab({ aberto, onFechar, onIA, tutorial, onPesquisaSalva, onEtapaTutorial }: { aberto: boolean; onFechar: () => void; onIA?: (e: EstadoIALab) => void; /** a 1ª abertura é a do TUTORIAL do novato: o lab roda o tour da 1ª missão */ tutorial?: boolean; onPesquisaSalva?: (p: PesquisaSalva) => void; /** a etapa do tour do tablet (o tutorial) */ onEtapaTutorial?: (etapa: string) => void }) {
+export default function TabletLab({ aberto, onFechar, onIA, tutorial, onPesquisaSalva, onEtapaTutorial, pedidoEstudo }: { aberto: boolean; onFechar: () => void; onIA?: (e: EstadoIALab) => void; /** a 1ª abertura é a do TUTORIAL do novato: o lab roda o tour da 1ª missão */ tutorial?: boolean; onPesquisaSalva?: (p: PesquisaSalva) => void; /** a etapa do tour do tablet (o tutorial) */ onEtapaTutorial?: (etapa: string) => void; /** a tela de estudos da nave pediu um estudo: o laboratório abre NELE (`n` muda a cada pedido, pra repetir o mesmo id) */ pedidoEstudo?: { id: string; n: number } | null }) {
   const salva = useRef(onPesquisaSalva); salva.current = onPesquisaSalva;
   const etapaCb = useRef(onEtapaTutorial); etapaCb.current = onEtapaTutorial;
   /** na espera da pesquisa do tutorial, o "Guardar tablet" pisca (a lição da concorrência) */
@@ -26,6 +26,9 @@ export default function TabletLab({ aberto, onFechar, onIA, tutorial, onPesquisa
   const fechar = useRef(onFechar); fechar.current = onFechar;
   const ia = useRef(onIA); ia.current = onIA;
   const abertoRef = useRef(aberto); abertoRef.current = aberto;
+  /** o laboratório avisou que já ouve (lib/ui/loungeHub MSG_LAB_PRONTO): só então um pedido de estudo chega nele */
+  const [labPronto, setLabPronto] = useState(false);
+  const atendido = useRef(0);
   // monta o laboratório na 1ª abertura e NUNCA mais desmonta (a concorrência)
   useEffect(() => {
     if (!aberto || src) return;
@@ -36,6 +39,7 @@ export default function TabletLab({ aberto, onFechar, onIA, tutorial, onPesquisa
   useEffect(() => {
     if (!src) return;
     const onMsg = (e: MessageEvent) => {
+      if (ehMsgLabPronto(e.data, e.origin, window.location.origin)) { setLabPronto(true); return; }
       if (ehMsgIA(e.data, e.origin, window.location.origin)) { ia.current?.(e.data.estado); return; }
       if (ehMsgPesquisaSalva(e.data, e.origin, window.location.origin)) { salva.current?.(e.data.pesquisa); return; }
       if (ehMsgTutorialEtapa(e.data, e.origin, window.location.origin)) { setDestacarGuardar(e.data.etapa === "pesquisando"); etapaCb.current?.(e.data.etapa); return; }
@@ -44,6 +48,11 @@ export default function TabletLab({ aberto, onFechar, onIA, tutorial, onPesquisa
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
   }, [src]);
+  // a tela de estudos da nave pediu um estudo: com o laboratório ouvindo, vai o id (uma vez por pedido)
+  useEffect(() => {
+    if (!pedidoEstudo || !labPronto || atendido.current === pedidoEstudo.n) return;
+    try { iframe.current?.contentWindow?.postMessage(msgAbrirEstudo(pedidoEstudo.id), window.location.origin); atendido.current = pedidoEstudo.n; } catch { /* outra origem: fica no chat */ }
+  }, [pedidoEstudo, labPronto]);
   // guardou o tablet: o foco do teclado sai do iframe (senão o WASD continuava indo pro laboratório invisível) — e
   // ENQUANTO guardado, se algo lá dentro puxar o foco (a resposta terminando re-arma o autofoco do composer; o
   // lib/ui/autofoco já não foca com o iframe invisível, isto é a rede de segurança), o jogo pega o foco de volta na hora

@@ -35,6 +35,8 @@ import type { PedidoZaeon, PerfilZaeon, PerguntaZaeon, TurnoZaeon } from "@/lib/
 import { criarVoz, type VozHandle } from "./Voz";
 import VozProximidade from "./coworking/VozProximidade";
 import TelaSkins from "./coworking/TelaSkins";
+import TelaEstudos from "./coworking/TelaEstudos";
+import { servicoHttp, type ServicoEstudos } from "@/lib/cyber/coworking/estudosNave";
 import type { IdPonto } from "@/lib/cyber/coworking/pontosDaNave";
 import { guardarSkinLocal, lerSkinLocal, podeTrocarSkin, skinEfetiva } from "@/lib/cyber/coworking/skinNave";
 import { fatiaLigada } from "@/lib/cyber/coworking/flags";
@@ -120,6 +122,9 @@ export type CenaCyberProps = {
   definirSkinDaSala?: (s: SkinMini) => void | Promise<void>;
   /** só na prévia (app/zz-cyber/tela?voz=1): um tom no lugar do microfone, pra testar a voz sem permissão */
   microfoneDeTeste?: () => Promise<MediaStream>;
+  /** coworking vivo (fatia "telas"): de onde vêm os estudos da tela da nave. Padrão: as rotas do laboratório. Só a
+   *  prévia de dev (/zz-cyber/tela) troca por um de mentira, porque lá não tem login. */
+  servicoEstudos?: ServicoEstudos;
   onlineIds?: string[];
   /** a SALA do cyberespaço (vai no POST da entrega: a cena do Relicário vai pra todo mundo dela — EV_RELICARIO) */
   salaId?: string | null;
@@ -192,6 +197,13 @@ export default function CenaCyber(p: CenaCyberProps) {
     setSkinEmUso(s); engine.current?.definirSkinNave(s);
     guardarSkinLocal(typeof window === "undefined" ? null : window.localStorage, s);
     void cb.current.definirSkinDaSala?.(s);
+  }, []);
+  // a tela de ESTUDOS da nave: o serviço (as rotas do laboratório) e o pedido que leva o tablet a um estudo
+  const euId = p.eu.id;
+  const servicoEstudos = useMemo(() => p.servicoEstudos ?? servicoHttp(undefined, euId), [p.servicoEstudos, euId]);
+  const [pedidoEstudo, setPedidoEstudo] = useState<{ id: string; n: number } | null>(null);
+  const abrirEstudoNoTablet = useCallback((id: string) => {
+    setPedidoEstudo((a) => ({ id, n: (a?.n ?? 0) + 1 })); setTelaDaNave(null); engine.current?.abrirTablet();
   }, []);
   const [pergunta, setPergunta] = useState<(PerguntaZaeon & { n: number; total: number }) | null>(null);
   /** EXPULSO pelo Droid (desrespeitou a Zaeon): a tela vermelha e a saída */
@@ -466,7 +478,7 @@ export default function CenaCyber(p: CenaCyberProps) {
       <div ref={cont} className="absolute inset-0" />
       <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" />
       {/* o laboratório no TABLET, por cima da cena (o cyberespaço segue vivo atrás) */}
-      <TabletLab aberto={tabletAberto} tutorial={!!guia} onPesquisaSalva={(p) => engine.current?.pesquisaSalva(p)} onEtapaTutorial={(e) => engine.current?.etapaDoTablet(e)} onIA={(e) => setIaLab((antes) => juntarEstadoIA(antes, e))} onFechar={() => { engine.current?.fecharTablet(); setTabletAberto(false); }} />
+      <TabletLab aberto={tabletAberto} pedidoEstudo={pedidoEstudo} tutorial={!!guia} onPesquisaSalva={(p) => engine.current?.pesquisaSalva(p)} onEtapaTutorial={(e) => engine.current?.etapaDoTablet(e)} onIA={(e) => setIaLab((antes) => juntarEstadoIA(antes, e))} onFechar={() => { engine.current?.fecharTablet(); setTabletAberto(false); }} />
       {/* as barras do HUD: SAÚDE, VIGOR e o uso CONCORRENTE de IA (o laboratório do tablet) */}
       {tela && !menu && !tabletAberto && <BarrasHud ler={lerBarras} ia={iaLab} touch={touch} />}
       {tela && <ContadorFps mostrar={prefs.fps} gpu={gpu} classe={perfil.gpu} ler={lerFps} />}
@@ -625,6 +637,7 @@ export default function CenaCyber(p: CenaCyberProps) {
           <button type="button" onClick={() => engine.current?.guiaPular()} className="min-h-[28px] rounded-full border border-white/15 px-3 text-amber-50/75 hover:text-white">Pular</button>
         </div>
       )}
+      {!menu && telaDaNave === "estudos" && <TelaEstudos servico={servicoEstudos} onde={skinEmUso === "tron" ? "Terminal da nave" : "Estante da nave"} abrir={abrirEstudoNoTablet} fechar={() => setTelaDaNave(null)} />}
       {!menu && telaDaNave === "skins" && <TelaSkins atual={skinEmUso} podeTrocar={podeTrocarSkin({ temSala: !!p.definirSkinDaSala, donoDaSala: !!p.donoDaSala })} escolher={escolherSkin} fechar={() => setTelaDaNave(null)} />}
       {!menu && desafiosDaNave && <DesafiosDaNave key={p.eu.id} userId={p.eu.id} fechar={() => setDesafiosDaNave(false)} />}
       {!menu && pergunta && <RespostaZaeon pergunta={pergunta} touch={touch} onResponder={responderZaeon} acimaDaCaixa={!!dialogo} />}

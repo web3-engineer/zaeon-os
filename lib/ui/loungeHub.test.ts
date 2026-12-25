@@ -36,3 +36,22 @@ describe("loungeHub", () => {
     expect(copyEntrada(false).badges.length).toBeGreaterThan(0);
   });
 });
+
+describe("coworking vivo: o cyberespaço pede um estudo ao laboratório do tablet", () => {
+  const O = "https://zaeon.com.br", ID = "0123456789abcdef01234567";
+  it("abrir estudo: só da mesma origem e com id de estudo", async () => {
+    const { ehMsgAbrirEstudo, msgAbrirEstudo, MSG_ABRIR_ESTUDO } = await import("./loungeHub");
+    expect(ehMsgAbrirEstudo(msgAbrirEstudo(ID), O, O)).toBe(true);
+    expect(ehMsgAbrirEstudo(msgAbrirEstudo(ID), "https://outro.site", O)).toBe(false);
+    expect(ehMsgAbrirEstudo({ type: MSG_ABRIR_ESTUDO, estudoId: "../../x" }, O, O)).toBe(false);
+    expect(ehMsgAbrirEstudo({ type: MSG_ABRIR_ESTUDO }, O, O)).toBe(false);
+    expect(ehMsgAbrirEstudo({ type: "outra", estudoId: ID }, O, O)).toBe(false);
+    expect(ehMsgAbrirEstudo(null, O, O)).toBe(false);
+  });
+  it("laboratório pronto: só da mesma origem", async () => {
+    const { ehMsgLabPronto, MSG_LAB_PRONTO } = await import("./loungeHub");
+    expect(ehMsgLabPronto({ type: MSG_LAB_PRONTO }, O, O)).toBe(true);
+    expect(ehMsgLabPronto({ type: MSG_LAB_PRONTO }, "https://outro.site", O)).toBe(false);
+    expect(ehMsgLabPronto({ type: "zaeon:ia" }, O, O)).toBe(false);
+  });
+});
