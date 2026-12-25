@@ -29,6 +29,8 @@ const LIMITS = {
   "cyber-voz": { tokens: 40, window: "60 s" as const },
   // as CORRIDAS de moto do cyberespaço: gravar o tempo / ler o ranking
   "cyber-corrida": { tokens: 30, window: "60 s" as const },
+  // a ponte de login do app de computador (lib/auth/appLogin.ts): pedir o código e trocar o código
+  "login-app": { tokens: 5, window: "60 s" as const },
 } as const;
 
 type Bucket = keyof typeof LIMITS;

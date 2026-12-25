@@ -1,0 +1,6 @@
+// App de Android da Zaeon (TWA). Leia apps/android/README.md.
+// As versões são as mesmas do modelo do Bubblewrap (a ferramenta do Google para TWA) em dez/2026:
+// plugin do Android 8.9.1 com Gradle 8.11.1 e Java 17. Subir uma sem as outras quebra o build.
+plugins {
+    id 'com.android.application' version '8.9.1' apply false
+}

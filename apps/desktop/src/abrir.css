@@ -1,0 +1,23 @@
+/* a tela local da casca: a mesma cor de fundo do app (#030014), para a janela não piscar ao trocar para o site */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; place-items: center; background: #030014; color: #e9ecff;
+  font: 16px/1.5 system-ui, "Segoe UI", sans-serif; -webkit-user-select: none; user-select: none; cursor: default;
+}
+main { width: min(26rem, 100% - 3rem); text-align: center; }
+img { display: block; margin: 0 auto 1.5rem; }
+h1 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: 0; }
+p { margin: .75rem 0 0; color: #a9b0d6; }
+.barra { height: 3px; margin: 1.25rem auto 0; width: 9rem; border-radius: 3px; background: #1b1f45; overflow: hidden; }
+.barra::after { content: ""; display: block; height: 100%; width: 40%; border-radius: 3px; background: #7fe0ff; animation: vai 1.2s ease-in-out infinite; }
+button {
+  margin-top: 1.5rem; min-height: 44px; padding: 0 1.5rem; border: 0; border-radius: 8px;
+  background: #ffbe5c; color: #1a1300; font: inherit; font-weight: 600; cursor: pointer;
+}
+button:hover { background: #ffcb7d; }
+button:focus-visible { outline: 3px solid #7fe0ff; outline-offset: 3px; }
+[hidden] { display: none; }
+@keyframes vai { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .barra::after { animation: none; width: 100%; opacity: .5; } }

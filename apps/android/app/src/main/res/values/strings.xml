@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Tudo o que amarra o app ao site fica aqui. Os endereços têm de bater com app/manifest.ts
+    (lib/apps/android.test.ts confere). `&` em XML se escreve `&amp;`.
+-->
+<resources>
+    <string name="nome" translatable="false">Zaeon</string>
+
+    <string name="dominio" translatable="false">zaeon.com.br</string>
+
+    <!-- A mesma abertura do app instalado pelo navegador: direto na conversa. `origem` só marca de onde veio. -->
+    <string name="endereco_de_abertura" translatable="false">https://zaeon.com.br/research-lab?tab=sala-de-estudos&amp;estudo=chat&amp;origem=android</string>
+
+    <string name="manifesto_do_site" translatable="false">https://zaeon.com.br/manifest.webmanifest</string>
+
+    <string name="autoridade_dos_arquivos" translatable="false">br.com.zaeon.app.fileprovider</string>
+
+    <!-- A metade do app na confirmação "este app e este site são do mesmo dono". -->
+    <string name="vinculo_com_o_site" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://zaeon.com.br\" } }]</string>
+
+    <!-- Atalhos de segurar o ícone: os mesmos três do manifesto do site. -->
+    <string name="atalho_aura">Aura</string>
+    <string name="atalho_aura_longo">Conversar com a Aura</string>
+    <string name="atalho_estudos">Estudos</string>
+    <string name="atalho_estudos_longo">Abrir os seus estudos</string>
+    <string name="atalho_escritorio">Escritório</string>
+    <string name="atalho_escritorio_longo">Coworking com a turma</string>
+
+    <integer name="saida_da_abertura_ms">250</integer>
+</resources>
