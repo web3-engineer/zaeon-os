@@ -57,6 +57,11 @@ export async function iniciarWorkerEstudoOpcional() {
     const { iniciarWorkerConselho } = await import("@/lib/queue/estudoConselho");
     await iniciarWorkerConselho();
   } catch (e) { console.warn("[estudo-conselho] não iniciado:", (e as Error)?.message); }
+  // o Conselho verifica os estudos (lib/queue/estudoVerificar): a mesma chave do worker; só sobe com ESTUDO_VERIFICAR=1
+  try {
+    const { iniciarWorkerVerificar } = await import("@/lib/queue/estudoVerificar");
+    await iniciarWorkerVerificar();
+  } catch (e) { console.warn("[estudo-verificar] não iniciado:", (e as Error)?.message); }
 }
 
 /** Worker dos turnos do Octa (lib/queue/octa): OCTA_WORKER=1 + OCTA_QUEUE=1 + REDIS_URL. Nunca lança. */

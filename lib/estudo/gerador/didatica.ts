@@ -237,10 +237,10 @@ export function consertarMermaid(d: string): string {
   return d.split("\n").map((linha) => (/^\s*(%%|classDef|class|style|linkStyle|click)\b/.test(linha) ? linha : regras.reduce((l, f) => fora(l, f), soltos(linha)))).join("\n");
 }
 
-/** o JSON do quiz → 5 perguntas válidas (opções distintas, certa no lugar) ou null */
-export function normalizarQuiz(raw: unknown): Quiz | null {
+/** o JSON do quiz → `quantas` perguntas válidas (opções distintas, certa no lugar) ou null */
+export function normalizarQuiz(raw: unknown, quantas = 5): Quiz | null {
   const lista = (raw && typeof raw === "object" ? (raw as Record<string, unknown>).quiz : null) as Record<string, unknown>[] | null;
-  if (!Array.isArray(lista) || lista.length !== 5) return null;
+  if (!Array.isArray(lista) || lista.length !== quantas) return null;
   const quiz: Quiz = [];
   for (const q of lista) {
     const pergunta = txt(q?.pergunta);

@@ -1,7 +1,8 @@
 /**
  * lib/estudo/gerador/licao — o CONTEÚDO de uma lição do estudo gerado (o que a fila `estudo-gerar` faz, uma lição
- * por job): texto, diagrama, quiz de 5 e, no domínio código, um exemplo que roda. Duas chamadas: a lição em markdown
- * (estrutura e regras em ./didatica) e o quiz em JSON a partir do texto pronto. Os arquivos entram com chave
+ * por job): texto, diagrama, quiz de 5, os visuais e, no domínio código, um exemplo que roda. Três chamadas: a lição em
+ * markdown (estrutura e regras em ./didatica), o quiz em JSON a partir do texto pronto e a escolha do que a lição mostra
+ * (./visual), a partir dos dois. Entre a escrita e o quiz, e de novo depois do quiz, a conferência de fatos (./conferencia). Os arquivos entram com chave
  * `ia:<noId>:<tipo>` (dedupe: repetir o job não duplica) e o TEXTO é o último gravado — ele é a marca de "feita".
  * A contagem (`geracao.prontas/falharam`, e daí feitas/falhas/pronto) é idempotente: ver `marcar`.
  */
@@ -15,7 +16,10 @@ import { ErroGerador, gerarForte, gerarForteTexto } from "./modelo";
 import { PROMPT_QUIZ, avaliarLicao, ehIntroducao, embaralharQuiz, licaoDoMarkdown, nomeDoArquivoDaLicao, normalizarQuiz, promptDaIntroducao, promptDaLicao, recadoDasFaltas, type Quiz } from "./didatica";
 import { buscarFontes, fontesNoPedido, secaoDeReferencias, semReferenciasDoModelo, type Fonte } from "./referencias";
 import type { VideoAchado } from "./video";
+import { areaDaLicao, ESCRITA_DA_AREA, type Area } from "./area";
+import type { VisualPronto } from "./visual";
 import { ehDominio } from "./tipos";
+import { PENSAR_DA_CONFERENCIA, conferenciaLigada, conferirQuiz, conferirTexto, provasDoFato, type GenConferencia, type Prova } from "./conferencia";
 
 export type ConteudoLicao = {
   texto: string;
@@ -29,6 +33,8 @@ export type LicaoDb = Pick<EstudoDb, "estudo" | "estudoArquivo"> & {
 };
 type Avisar = (evento: string, dados: object) => Promise<void>;
 
+/** o teto da conferência (em geral leva 10 a 20 s); o do quiz fica guardado de dentro dele */
+const CONFERIR_MS = 180_000, CONFERIR_QUIZ_MS = 60_000;
 const RESUMOS = 6;
 const FASES_COM_CODIGO = new Set(["Prova de conceito", "Produto"]);
 
@@ -130,7 +136,11 @@ export async function contarFalha(db: LicaoDb, estudoId: string, noId: string, a
 /** a lição em markdown (gerarForteTexto); o quiz em JSON (gerarForte) */
 export type GenTexto = (system: string, user: string, opts?: { temperature?: number; timeoutMs?: number; maxOutputTokens?: number }) => Promise<string>;
 
-export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number; video?: (busca: string) => Promise<VideoAchado | null>;
+export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: GenTexto; avisar?: Avisar; rand?: () => number;
+  /** `chave` = lição-chave: vídeo curado */ video?: (licao: string, estudo: string, chave: boolean) => Promise<VideoAchado | null>;
+  /** o que a lição mostra (padrão: a IA escolhe e as fontes conferem, ./visual) */ visuais?: (l: { titulo: string; estudo: string; texto: string; quiz: Quiz; area: Area; diagrama?: string }) => Promise<VisualPronto[]>;
+  /** quem confere os fatos do texto e do quiz (padrão: o modelo pensando mais + provas da Wikipédia/web; null = não confere) */ conferencia?: { gen: GenConferencia; provas: (busca: string) => Promise<Prova[]> } | null;
+  /** a lição ficou pronta: o Conselho a verifica em segundo plano (padrão: lib/queue/estudoVerificar, só com ESTUDO_VERIFICAR=1) */ aoGerar?: (estudoId: string, noId: string, texto: string) => Promise<unknown>;
   /** as fontes reais da lição (padrão: a busca acadêmica de lib/scholar); [] = sem citação */ fontes?: (licao: string, tema: string, dominio?: string) => Promise<Fonte[]> }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
   const chave = (tipo: string) => `ia:${noId}:${tipo}`;
@@ -146,7 +156,9 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const ad = adaptadorDe(ehDominio(estudo.dominio) ? estudo.dominio : "geral");
   // dez/2026: a 1ª lição da trilha é a INTRODUÇÃO do estudo (o capítulo 1: história, mapa, vocabulário), com prompt próprio
   const introducao = arvore[0]?.filhos[0]?.id === noId && ehIntroducao(licao.titulo);
-  const comCodigo = !introducao && ad.codigoRoda && FASES_COM_CODIGO.has(fase.titulo);
+  const area = areaDaLicao(licao.titulo, estudo.titulo);
+  // na engenharia reversa o trabalho é no Ghidra e nas ferramentas: o exemplo que roda no navegador não serve
+  const comCodigo = !introducao && ad.codigoRoda && area !== "reversa" && FASES_COM_CODIGO.has(fase.titulo);
 
   // o contexto: a trilha inteira (com os objetivos) e o começo das lições já prontas antes desta
   const objetivos = geracao?.objetivos ?? {};
@@ -170,7 +182,8 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const gen: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 60_000, ...quem, fase: "quiz", temperature: o?.temperature, maxOutputTokens: 3_000 }));
 
   // 1) a lição: markdown com a estrutura de professor (curta demais / sem seções = de novo)
-  const system = introducao ? promptDaIntroducao(ad.promptLicao) : promptDaLicao(ad.promptLicao, comCodigo);
+  const daArea = ESCRITA_DA_AREA[area] ? `${ad.promptLicao}\n${ESCRITA_DA_AREA[area]}` : ad.promptLicao;
+  const system = introducao ? promptDaIntroducao(daArea) : promptDaLicao(daArea, comCodigo);
   const avaliar = (t: string) => avaliarLicao(t, { fontes: fontes.length, introducao });
   // O MÉTODO (./didatica): a lição só passa se for explicação de verdade, com o desenho dentro e exemplo resolvido.
   // O que falta volta para o modelo na tentativa seguinte, dito com todas as letras. Na 3ª, a melhor que tiver corpo serve.
@@ -187,6 +200,15 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
     recado = recadoDasFaltas(faltas);
   }
   if (!l) throw new ErroGerador("formato");
+  // 1b) os fatos: o que está errado sai AQUI, porque o quiz e os visuais nascem deste texto
+  const conferencia = deps.conferencia !== undefined ? deps.conferencia : conferenciaLigada() ? {
+    gen: (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 90_000, ...quem, fase: "conferir", temperature: o?.temperature, maxOutputTokens: 16_000, pensar: PENSAR_DA_CONFERENCIA })) as GenConferencia,
+    provas: provasDoFato,
+  } : null;
+  const fim = Date.now() + CONFERIR_MS;
+  const daLicao = { titulo: licao.titulo, estudo: estudo.titulo, fontes };
+  const doTexto = conferencia && await conferirTexto({ ...daLicao, ...conferencia, texto: l.texto, resta: () => fim - Date.now() - CONFERIR_QUIZ_MS });
+  if (doTexto?.trocas.length) l = { ...l, texto: doTexto.texto, ...(l.diagrama ? { diagrama: doTexto.texto.match(/```mermaid[^\n]*\n([\s\S]*?)```/)?.[1]?.trim() ?? l.diagrama } : {}) };
   // as Referências (as citadas, na numeração do texto) e o "Para ir além", escritas aqui a partir do que a busca achou
   const refs = secaoDeReferencias(l.texto, fontes);
   if (refs) l = { ...l, texto: `${l.texto}\n\n${refs}` };
@@ -195,10 +217,24 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   let quiz: Quiz | null = null;
   for (let i = 0; i < 2 && !quiz; i++) quiz = normalizarQuiz(await gen<unknown>(PROMPT_QUIZ, pedidoQuiz, { temperature: 0.2, timeoutMs: 60_000 }));
   if (!quiz) throw new ErroGerador("formato");
+  if (conferencia && doTexto) {
+    const q = await conferirQuiz({ ...daLicao, ...conferencia, texto: l.texto, quiz, resta: () => fim - Date.now() });
+    if (!q.quiz.length) throw new ErroGerador("formato");
+    quiz = q.quiz;
+    console.info("[estudo-conferir]", JSON.stringify({ estudoId, noId, texto: doTexto.conferido, trocas: doTexto.trocas.length, duvidas: doTexto.duvidas.length, quiz: q.conferido, corrigidas: q.corrigidas, trocadas: q.trocadas, removidas: q.removidas }));
+  }
   // trecho que não está no texto (o modelo parafraseou) sai: a sala acha o lugar pelo assunto
   const texto = l.texto;
   const comLugar = quiz.map(({ trecho, ...q }) => (temTrecho(texto, trecho) ? { ...q, trecho } : q));
   const c: ConteudoLicao = { ...l, quiz: embaralharQuiz(comLugar, deps.rand) };
+
+  // 3) o que a lição MOSTRA: escolhido a partir do texto e das perguntas prontos, conferido na fonte. Sem visual não há lição
+  // pronta: isto vem antes de gravar o texto, e a escolha sempre devolve pelo menos um
+  const visuais = await (deps.visuais ?? (async (x) => {
+    const { escolherVisuais, fontesDeVisual } = await import("./visual");
+    const escolher: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 90_000, ...quem, fase: "visual", temperature: o?.temperature, maxOutputTokens: 8_000 }));
+    return escolherVisuais({ ...x, gen: escolher, fontes: await fontesDeVisual(estudo.ownerId) });
+  }))({ titulo: licao.titulo, estudo: estudo.titulo, texto, quiz: comLugar, area, diagrama: l.diagrama });
 
   const base = { estudoId, noId, origem: "ia" as const, autorId: estudo.ownerId };
   const edb = db as unknown as EstudoDb;
@@ -207,14 +243,15 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
     if (!r.ok) throw new Error(`não gravei ${a.chave}: ${r.motivo}`);
     return r;
   };
+  for (const [i, v] of visuais.entries()) await gravar({ ...v, chave: chave(`visual:${i + 1}`) });
   // os arquivos levam o título da lição (nada de "Diagrama.diagrama" repetido em toda lição); o desenho mora DENTRO da explicação
   await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo, "Quiz"), tipo: "texto", conteudo: quizEmMarkdown(c.quiz), chave: chave("quiz") });
   if (comCodigo && c.codigo) {
     await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo, "Exemplo", c.codigo.lang === "tsx" ? ".tsx" : ".py"), tipo: "codigo", conteudo: c.codigo.fonte, lang: c.codigo.lang, chave: chave("codigo") });
   }
   // o vídeo é um extra: só entra se a busca achar um de verdade (nunca link inventado) e nunca derruba a lição
-  const buscarVideo = deps.video ?? (async (b: string) => (await import("./video")).buscarVideoDaLicao(b));
-  const video = await buscarVideo(`${licao.titulo} ${estudo.titulo}`).catch(() => null);
+  const buscarVideo = deps.video ?? (async (li: string, es: string, ch: boolean) => (await import("./video")).melhorVideo(li, es, ch));
+  const video = await buscarVideo(licao.titulo, estudo.titulo, !!geracao?.chave?.includes(noId)).catch(() => null);
   if (video) {
     const { conteudoDoVideo } = await import("./video");
     await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo, "Vídeo"), tipo: "texto", conteudo: conteudoDoVideo(video), chave: chave("video") }).catch((e) => console.warn("[estudo-gerar] vídeo não gravado:", (e as Error)?.message));
@@ -226,5 +263,7 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const g = await marcar(db, estudoId, noId, "prontas");
   await avisar("licao-pronta", { noId });
   if (g) await avisar("geracao", placar(g));
+  // o estudo nasce rápido e vai ficando mais confiável: a mesa do Conselho confere cada afirmação depois, sem segurar a lição
+  await (deps.aoGerar ?? (async (e, n, t) => (await import("@/lib/queue/estudoVerificar")).aoGerarLicao(e, n, t)))(estudoId, noId, c.texto).catch(() => undefined);
   return "feita";
 }

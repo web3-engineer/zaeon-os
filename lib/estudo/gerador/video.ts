@@ -28,6 +28,33 @@ export async function buscarVideoDaLicao(busca: string, o: { fetchImpl?: typeof 
   } catch { return null; }
 }
 
+const COMUNS = new Set("para como com uma dos das que por sobre aula introducao entre pelo pela mais".split(" "));
+const palavrasDe = (s: string) => new Set((s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter((p) => !COMUNS.has(p)));
+
+/**
+ * O vídeo de uma lição. Na lição-CHAVE (a introdução e as mais difíceis) ele é CURADO: o de melhor nota pela audiência, a
+ * duração e o que os comentários dizem (./curadoria). Nas outras, o 1º da busca oficial. Sem chave do YouTube, ou com ela
+ * recusada, vale a busca pública (lib/search/videos), só com título que fala do assunto da lição e que o YouTube confirma existir.
+ */
+export async function melhorVideo(licao: string, estudo: string, chave: boolean, o: {
+  curar?: (busca: string) => Promise<VideoAchado | null>; oficial?: (busca: string) => Promise<VideoAchado | null>;
+  publica?: (busca: string) => Promise<{ id: string; titulo: string }[]>; confirmar?: (id: string) => Promise<VideoAchado | null>;
+} = {}): Promise<VideoAchado | null> {
+  const busca = `${licao} ${estudo}`;
+  const curar = o.curar ?? (async (b) => { const v = (await (await import("./curadoria")).curarYoutube(`${b} aula`)).videos[0]; return v ? { id: v.id, titulo: limpo(v.titulo, 140), canal: limpo(v.canal, 80) } : null; });
+  const publica = o.publica ?? (async (b) => (await import("@/lib/search/videos")).buscarVideos(b));
+  const confirmar = o.confirmar ?? (async (id) => { const r = await (await import("@/lib/agent/toolsVideo")).buscarVideo(id); return r.ok ? { id, titulo: limpo(r.meta.titulo, 140), canal: limpo(r.meta.canal, 80) } : null; });
+  const achado = (chave ? await curar(busca).catch(() => null) : null) ?? await (o.oficial ?? buscarVideoDaLicao)(busca).catch(() => null);
+  if (achado) return achado;
+  const assunto = palavrasDe(licao);
+  const lista = await publica(`${busca} aula`).catch(() => []);
+  for (const v of lista.filter((x) => ID.test(x.id) && [...palavrasDe(x.titulo)].some((p) => assunto.has(p))).slice(0, 3)) {
+    const ok = await confirmar(v.id).catch(() => null);
+    if (ok?.titulo) return ok;
+  }
+  return null;
+}
+
 export const conteudoDoVideo = (v: VideoAchado) => `[${v.titulo}${v.canal ? ` — ${v.canal}` : ""}](https://www.youtube.com/watch?v=${v.id})\n`;
 
 /** o arquivo é um vídeo guardado pelo gerador? (uma linha só, apontando para o YouTube) */

@@ -99,7 +99,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false, 
             </div>
             {j.aberta && (
               <div className="min-h-0 flex-1">
-                {item
+                {chat.conversaDaPrevia ? chat.conversaDaPrevia(j.userId) : item
                   ? <ConversaDaJanela item={item} userId={j.userId} lida={lida} />
                   : <p className="py-8 text-center text-[13px]" style={{ color: C.suave }}>Abrindo a conversa…</p>}
               </div>

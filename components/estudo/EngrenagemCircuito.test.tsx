@@ -7,10 +7,10 @@ import { CSS } from "./estilo";
 afterEach(cleanup);
 
 describe("EngrenagemCircuito", () => {
-  it("feita gira devagar, agora mais rápido, depois fica parada", () => {
+  it("só a de agora gira; a feita fica acesa e parada, e a de depois parada", () => {
     const { container } = render(<><EngrenagemCircuito estado="feita" /><EngrenagemCircuito estado="agora" sentido={-1} /><EngrenagemCircuito estado="depois" /></>);
     const [f, a, d] = Array.from(container.querySelectorAll("svg g"));
-    expect(f.getAttribute("class")).toBe("z-gira z-gira-feita");
+    expect(f.getAttribute("class")).toBe("z-gira");
     expect(a.getAttribute("class")).toBe("z-gira z-gira-agora z-gira-inverso");
     expect(d.getAttribute("class")).toBe("z-gira");
   });
@@ -31,7 +31,7 @@ describe("EngrenagemCircuito", () => {
 
 describe("FioCircuito", () => {
   it("aceso: tronco, cotovelo, tronco que segue e as faíscas", () => {
-    const { container } = render(<FioCircuito estado="feita" segue="agora" />);
+    const { container } = render(<><FioCircuito estado="agora" segue="agora" /><FioCircuito estado="feita" segue="feita" /></>);
     expect(container.querySelector(".z-tronco")).not.toBeNull();
     expect(container.querySelector(".z-cotovelo")).not.toBeNull();
     expect(container.querySelector(".z-segue")).not.toBeNull();
@@ -47,7 +47,6 @@ describe("FioCircuito", () => {
   it("o CSS só anima sem reduced-motion e pausa com a aba escondida", () => {
     // as declarações de animação de verdade (não só os seletores), dentro do bloco no-preference
     const bloco = CSS.match(/prefers-reduced-motion: no-preference\)\s*{([^}]*}[^}]*}[^}]*}[^}]*})/)?.[1] ?? "";
-    expect(bloco).toMatch(/\.z-gira-feita\s*{\s*animation:\s*z-gira\s+9s\s+linear\s+infinite;/);
     expect(bloco).toMatch(/\.z-gira-agora\s*{\s*animation:\s*z-gira\s+4s\s+linear\s+infinite;/);
     expect(bloco).toMatch(/\.z-faisca\s*{\s*animation:\s*z-corre\s+var\(--z-dur,\s*3s\)\s+linear\s+infinite;/);
     expect(CSS).toMatch(/@keyframes z-gira\s*{/);

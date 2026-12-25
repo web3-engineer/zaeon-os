@@ -8,6 +8,11 @@
  *   formulas-katex     → passos tipografados   (lib/chat/passos)
  *   diagrama-mermaid   → diagrama              (lib/chat/diagrama)
  *
+ * E dois da sala de estudos (o gerador escolhe, lib/estudo/gerador/visual), só pelo nome do bloco:
+ *
+ *   simulacao          → curva com controles   (lib/chat/simulacao)
+ *   codigo-passos      → código trecho a trecho (lib/chat/codigoPassos)
+ *
  * O JSON chega num bloco com a linguagem da figura (```geometria, ```passos, ```diagrama,
  * ```mermaid), num bloco ```json / sem linguagem, ou como a resposta inteira. No primeiro caso a
  * intenção é explícita e a figura assume o bloco (inválido vira aviso). Nos outros dois ele só vira
@@ -18,10 +23,11 @@ import { ehPassos } from "@/lib/chat/passos";
 import { ehDiagrama } from "@/lib/chat/diagrama";
 import { ehPartitura } from "@/lib/chat/partitura";
 
-export type Figura = "geometria" | "passos" | "diagrama" | "mermaid" | "partitura";
+export type Figura = "geometria" | "passos" | "diagrama" | "mermaid" | "partitura" | "simulacao" | "codigo-passos";
 
 const POR_LINGUAGEM: Readonly<Record<string, Figura>> = {
   geometria: "geometria", passos: "passos", diagrama: "diagrama", mermaid: "mermaid", partitura: "partitura",
+  simulacao: "simulacao", "codigo-passos": "codigo-passos",
 };
 
 /** A figura de um JSON cru, se ele for uma — pela forma, não pelo rótulo. */

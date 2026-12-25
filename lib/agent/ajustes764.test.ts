@@ -18,10 +18,10 @@ describe("#764 · amarrações", () => {
   it("o cartão de anatomia fica guardado na conversa (pelo número)", () => {
     expect(ler("components/study/StudyCoworkChat.tsx")).toMatch(/GUARDA_NO_SERVIDOR = new Set\(\["image", "anatomia"\]\)/);
   });
-  it("a cena do cartão: margem do cartão e sem o realce verde", () => {
+  it("a cena do cartão: margem do cartão e sem o realce verde (a da lição usa a mesma margem, com realce próprio)", () => {
     const cena = ler("lib/anatomia/cena.ts");
-    expect(cena).toMatch(/if \(o\.cartao\) \{ esq = 12; dir = w - 12; topo = 12; base = h - 12; \}/);
-    expect(cena).toMatch(/partSelected \* \$\{o\.cartao \? "0\.0" : "0\.75"\}/);
+    expect(cena).toMatch(/if \(o\.cartao \|\| o\.estudo\) \{ esq = 12; dir = w - 12; topo = 12; base = h - 12; \}/);
+    expect(cena).toMatch(/partSelected \* \$\{o\.estudo \? "0\.9" : o\.cartao \? "0\.0" : "0\.75"\}/);
     expect(ler("components/studio/AnatomiaView.tsx")).toMatch(/aoErrar=\{\(m\) => setErro\(m\)\}\s*cartao/);
   });
   it("as linhas do prompt: gráfico obrigatório e partes da imagem no texto", () => {

@@ -42,13 +42,13 @@ beforeEach(() => { m.enviar.mockClear(); m.opcoes = []; m.mensagens = []; m.gera
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("ConversaDaLicao", () => {
-  it("lista só as MINHAS conversas desta lição e mostra onde salva", async () => {
+  it("lista só as MINHAS conversas desta lição, sem a linha “Salvando em”", async () => {
     const chamadas = servidor([{ id: "t1", titulo: "suturas", criadaEm: 1, tocadaEm: 2 }]);
     render(<ConversaDaLicao estudoId="e1" noId="l1" papel="editor" arvore={ARVORE} />);
     expect(await screen.findByText("suturas")).toBeTruthy();
     expect(chamadas[0].url).toBe("/api/ai/conversas?surface=estudos&estudoId=e1&noId=l1");
-    expect(screen.getByText("Salvando em").textContent).toContain("Salvando em");
-    expect(screen.getByText("Sistema esquelético › Crânio")).toBeTruthy();
+    expect(screen.queryByText(/Salvando em/)).toBeNull();
+    expect(screen.queryByText(/fica guardado/)).toBeNull();
     // o chat é o de sempre, na conversa aberta
     await waitFor(() => expect(m.opcoes.at(-1)).toMatchObject({ scopeId: "t1", surface: "estudos" }));
   });
@@ -102,7 +102,7 @@ describe("ConversaDaLicao", () => {
     const antes = m.opcoes.length;
     rerender(<ConversaDaLicao estudoId="e1" noId="l2" papel="editor" arvore={ARVORE} />);
     await waitFor(() => expect(screen.queryByText("da l1")).toBeNull());
-    expect(screen.getByText("Sistema esquelético › Coluna")).toBeTruthy();
+    expect(screen.getByPlaceholderText(/Coluna/)).toBeTruthy();
     // o chat da conversa da l1 não renderiza mais (nenhuma chamada nova ao hook com t1)
     expect(m.opcoes.slice(antes + 1).some((o) => o.scopeId === "t1")).toBe(false);
   });
@@ -228,7 +228,7 @@ describe("ConversaDaLicao", () => {
       expect(m.opcoes.at(-1)?.scopeId).toBe("t9");
       const antes = m.opcoes.length;
       rerender(<ConversaDaLicao estudoId="e1" noId="l2" papel="editor" arvore={ARVORE} onEscolherLicao={() => {}} />);
-      await waitFor(() => expect(screen.getByText("Sistema esquelético › Coluna")).toBeTruthy());
+      await waitFor(() => expect(screen.getByPlaceholderText(/Coluna/)).toBeTruthy());
       // na l2 abre a conversa da l2 (o mock devolve t1), nunca a t9 que salva na l1
       await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
       // (o 1º render da troca ainda é o de antes do efeito, como no teste "trocar de lição")

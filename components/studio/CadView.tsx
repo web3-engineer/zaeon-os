@@ -125,9 +125,9 @@ function Visor3D({ gltf }: { gltf: string }) {
   );
 }
 
-export default function CadView({ data, nu = false }: { data: CadData; nu?: boolean }) {
+export default function CadView({ data, nu = false, altura }: { data: CadData; nu?: boolean; /** a classe da altura da cena; quem passa (a lição) quer mexer na peça: abre no 3D */ altura?: string }) {
   // Padrão leve: mostra o PNG; o 3D é opcional. Sem PNG e com glTF, começa no 3D direto.
-  const [modo, setModo] = useState<"png" | "3d">(data.png ? "png" : "3d");
+  const [modo, setModo] = useState<"png" | "3d">(data.png && !(altura && data.gltf) ? "png" : "3d");
   const temPng = !!data.png;
   const temGltf = !!data.gltf;
   const temPrevia = temPng || temGltf;
@@ -161,7 +161,7 @@ export default function CadView({ data, nu = false }: { data: CadData; nu?: bool
   // ── modo CARTÃO (bolha do chat / biblioteca) ──
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative w-full h-[260px] rounded-2xl overflow-hidden bg-slate-100/60 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10">
+      <div className={`relative w-full ${altura ?? "h-[260px]"} rounded-2xl overflow-hidden bg-slate-100/60 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10`}>
         {!temPrevia ? (
           <div className="absolute inset-0 flex items-center justify-center text-[12px] text-slate-500 dark:text-white/60 px-4 text-center">
             Prévia indisponível.

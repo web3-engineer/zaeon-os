@@ -107,6 +107,11 @@ describe("ArvoreMini", () => {
     expect(onAbrir).toHaveBeenCalled();
     expect(document.querySelectorAll("[data-engrenagem]")).toHaveLength(3);
   });
+  it("mostra em que etapa a pessoa está, e só gira a engrenagem dela e a do módulo", () => {
+    render(<ArvoreMini arvore={arvore} estadoDe={(n) => (n.id === "l1" ? "feita" : "agora")} licao="l2" onEscolher={vi.fn()} onAbrir={vi.fn()} />);
+    expect(screen.getByLabelText("Etapa 2 de 2").textContent).toBe("2/2");
+    expect([...document.querySelectorAll("[data-gira]")].map((e) => e.closest("li")!.querySelector("button")!.getAttribute("aria-label"))).toEqual(["1 Esqueleto (agora)", "1.2 Coluna (agora)"]);
+  });
 });
 
 describe("#947: os nomes para o leitor de tela", () => {

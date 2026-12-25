@@ -13,6 +13,8 @@ vi.mock("@/components/aula-interativa/AulaView", () => ({
   default: (p: { dados?: { aula?: { titulo?: string } }; audioUrl?: (b: string) => string }) => <div data-testid="aula" data-titulo={p.dados?.aula?.titulo} data-audio={p.audioUrl?.("b1")} />,
 }));
 
+vi.mock("./Peca3D", () => ({ default: (p: { dados: { nomeNaTela?: string } }) => <div data-testid="peca3d">{p.dados.nomeNaTela}</div> }));
+
 import Visor from "./Visor";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); abrirDocumento.mockReset(); });
@@ -26,6 +28,12 @@ describe("Visor pelo estudo (o membro abre o que outra pessoa gerou)", () => {
   it("imagem do Studio: o arquivo vem pela rota do estudo", () => {
     render(<Visor estudoId="e1" a={{ ...base, tipo: "imagem", ref: { studio: "img7" } }} arvore={ARVORE} eu="eu1" />);
     expect(screen.getByRole("img", { name: "suturas" }).getAttribute("src")).toBe(`${URL_C}?arquivo=1`);
+  });
+  it("anatomia do Studio: abre a peça em 3D (antes caía no caminho de imagem e dizia que não conseguiu abrir)", async () => {
+    responde({ tipo: "studio", kind: "anatomia", meta: { conceito: { id: "FMA46565" }, nomeNaTela: "Crânio" } });
+    render(<Visor estudoId="e1" a={{ ...base, tipo: "imagem", ref: { studio: "s3", kind: "anatomia" } }} arvore={ARVORE} eu="eu1" />);
+    expect((await screen.findByTestId("peca3d")).textContent).toBe("Crânio");
+    expect(screen.queryByRole("img", { name: "suturas" })).toBeNull();
   });
   it("diagrama do Studio: o visor de diagrama com o arquivo pela rota do estudo", () => {
     render(<Visor estudoId="e1" a={{ ...base, tipo: "diagrama", ref: { studio: "art9", kind: "diagram" } }} arvore={ARVORE} eu="eu1" />);

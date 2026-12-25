@@ -4,11 +4,14 @@
  * qualidade do material; isto é o quanto a pessoa já estudou. Fica NA CONTA (User.progressoEstudos), como o
  * toursVistos do #917: vale em qualquer aparelho. Funções puras; o banco fica em progressoAlunoServer.
  *
- *   { [estudoId]: { feitas: [licaoId…], em: <quando mexeu por último, ms> } }
+ *   { [estudoId]: { feitas: [licaoId…], em: <quando mexeu por último, ms>, licoes?: { [licaoId]: ResultadoLicao } } }
+ *
+ * `licoes` = o resultado em cada lição (./resultado): até onde foi, o tempo e as respostas.
  */
 import type { NoEstudo } from "./tipos";
+import { juntar, limparResultado, type ResultadoLicao } from "./resultado";
 
-export type ProgressoDeUm = { feitas: string[]; em: number };
+export type ProgressoDeUm = { feitas: string[]; em: number; licoes?: Record<string, ResultadoLicao> };
 export type MapaProgresso = Record<string, ProgressoDeUm>;
 /** o que a lista e a sala mostram de um estudo */
 export type ResumoProgresso = { licoes: number; feitas: number; em?: number; passo?: number;
@@ -19,6 +22,8 @@ export type LicaoNumerada = { no: NoEstudo; numero: string };
 /** tetos: a conta não cresce sem fim (os estudos mexidos há mais tempo saem primeiro) */
 export const MAX_ESTUDOS = 200;
 export const MAX_LICOES = 500;
+/** o detalhe das lições pesa mais: só dos estudos mexidos por último, e até tantas lições em cada */
+export const MAX_COM_DETALHE = 40, MAX_DETALHES = 120;
 const ID = /^[\w-]{1,64}$/;
 /** id de lição: o mesmo que a árvore aceita (validarArvore guarda qualquer texto), só com um teto e sem caractere de controle */
 // eslint-disable-next-line no-control-regex
@@ -30,17 +35,23 @@ export function limparMapa(x: unknown): MapaProgresso {
   const out: MapaProgresso = {};
   for (const [id, v] of Object.entries(x as Record<string, unknown>)) {
     if (!ID.test(id) || !v || typeof v !== "object") continue;
-    const p = v as { feitas?: unknown; em?: unknown };
+    const p = v as { feitas?: unknown; em?: unknown; licoes?: unknown };
     const feitas = Array.isArray(p.feitas) ? [...new Set(p.feitas.filter(licaoIdValido))].slice(0, MAX_LICOES) : [];
     const em = typeof p.em === "number" && Number.isFinite(p.em) && p.em > 0 ? p.em : 0;
-    out[id] = { feitas, em };
+    const licoes = p.licoes && typeof p.licoes === "object" && !Array.isArray(p.licoes)
+      ? Object.fromEntries(Object.entries(p.licoes).filter(([l]) => licaoIdValido(l)).slice(-MAX_DETALHES).flatMap(([l, r]) => { const ok = limparResultado(r); return ok ? [[l, ok]] : []; })) : {};
+    out[id] = { feitas, em, ...(Object.keys(licoes).length ? { licoes } : {}) };
   }
   return aparar(out);
 }
 
 /** passou do teto: ficam os mexidos por último */
 function aparar(m: MapaProgresso): MapaProgresso {
-  const ids = Object.keys(m);
+  const ids = Object.keys(m), comDetalhe = ids.filter((id) => m[id].licoes);
+  if (comDetalhe.length > MAX_COM_DETALHE) {
+    const sai = new Set(comDetalhe.sort((a, b) => m[b].em - m[a].em).slice(MAX_COM_DETALHE));
+    m = Object.fromEntries(Object.entries(m).map(([id, p]) => [id, sai.has(id) ? { feitas: p.feitas, em: p.em } : p]));
+  }
   if (ids.length <= MAX_ESTUDOS) return m;
   const fica = new Set(ids.sort((a, b) => m[b].em - m[a].em).slice(0, MAX_ESTUDOS));
   return Object.fromEntries(Object.entries(m).filter(([id]) => fica.has(id)));
@@ -50,7 +61,14 @@ function aparar(m: MapaProgresso): MapaProgresso {
 export function marcar(m: MapaProgresso, estudoId: string, licaoId: string, feito: boolean, agora = Date.now()): MapaProgresso {
   const antes = m[estudoId]?.feitas ?? [];
   const feitas = feito ? [...new Set([...antes, licaoId])].slice(-MAX_LICOES) : antes.filter((f) => f !== licaoId);
-  return aparar({ ...m, [estudoId]: { feitas, em: agora } });
+  return aparar({ ...m, [estudoId]: { ...m[estudoId], feitas, em: agora } });
+}
+
+/** junta o resultado de uma lição ao que já estava guardado; `em` vira agora */
+export function guardarResultado(m: MapaProgresso, estudoId: string, licaoId: string, r: ResultadoLicao, agora = Date.now()): MapaProgresso {
+  const p = m[estudoId] ?? { feitas: [], em: 0 }, { [licaoId]: antes, ...outras } = p.licoes ?? {};
+  // a mexida por último fica no fim: é a que sai por último quando passa do teto
+  return aparar({ ...m, [estudoId]: { ...p, em: agora, licoes: Object.fromEntries([...Object.entries(outras), [licaoId, juntar(antes, r)] as const].slice(-MAX_DETALHES)) } });
 }
 
 /** as lições do estudo na ordem da árvore, com o número de cada uma ("1.2", igual à árvore da sala) — lição só mora em módulo */

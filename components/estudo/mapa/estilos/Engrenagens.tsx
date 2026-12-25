@@ -30,7 +30,7 @@ const FAISCA: Partial<Record<EstadoNo, string>> = { feito: "#eafff3", agora: "#f
 
 function classeGiro(e: EstadoNo, inverso: boolean): string {
   const v = inverso ? " z-gira-inverso" : "";
-  return e === "feito" ? `z-gira z-gira-feita${v}` : e === "agora" ? `z-gira z-gira-agora${v}` : "z-gira";
+  return e === "agora" ? `z-gira z-gira-agora${v}` : "z-gira";
 }
 
 /** todos os de baixo de um nó, em ordem, com o nível (0 = filho direto) */

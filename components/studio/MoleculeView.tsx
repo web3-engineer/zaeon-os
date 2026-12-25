@@ -41,7 +41,7 @@ const ESTILOS: { id: Estilo; label: string; spec: any }[] = [
  * um cartão com cabeçalho e botões nunca foi redondo, e fingir que era quebrava a
  * página.
  */
-export default function MoleculeView({ data, nu = false }: { data: MoleculeData; nu?: boolean }) {
+export default function MoleculeView({ data, nu = false, altura = "h-[260px]" }: { data: MoleculeData; nu?: boolean; /** a classe da altura da cena */ altura?: string }) {
   const box = useRef<HTMLDivElement | null>(null);
   const viewer = useRef<any>(null);
   const [estilo, setEstilo] = useState<Estilo>("bola");
@@ -124,7 +124,7 @@ export default function MoleculeView({ data, nu = false }: { data: MoleculeData;
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative w-full h-[260px] rounded-2xl overflow-hidden bg-slate-100/60 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10">
+      <div className={`relative w-full ${altura} rounded-2xl overflow-hidden bg-slate-100/60 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10`}>
         <div ref={box} className="absolute inset-0" />
         {erro && (
           <div className="absolute inset-0 flex items-center justify-center text-[12px] text-slate-500 dark:text-white/60 px-4 text-center">

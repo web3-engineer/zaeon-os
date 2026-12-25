@@ -470,6 +470,30 @@ function parsearJsonRes<T>(res: GerarRes): { valor: T; res: GerarRes } {
   try { return { valor: parseJsonComLatex<T>(cleaned), res }; }
   catch { throw new ErroLlm("resposta_nao_json", res.provedor, new Error(`Gemini retornou JSON inválido (finishReason=${res.finishReason ?? "?"}): ${cleaned.slice(0, 160)}`)); }
 }
+/**
+ * UM modelo específico do Hugging Face (ex.: "zai-org/GLM-5.3:nebius"), em JSON e SEM queda para outro: quem chama quer
+ * ESTA família. É o que põe modelos diferentes na mesa do Conselho que verifica os estudos (lib/estudo/verificar): três
+ * cópias do mesmo modelo erram juntas. Sem HF_TOKEN (ou com HF_RESERVA=0) lança "provedor_fora"; quem chama decide a reserva.
+ */
+export async function gerarJsonNoHf<T>(req: GerarReq, modeloHf: string, deps: Deps = {}): Promise<{ valor: T; res: GerarRes }> {
+  const env = deps.env ?? process.env, agora = deps.agora ?? Date.now, registrar = deps.registrar ?? registrarTokens, ini = agora();
+  const nome = modeloSemProvedor(modeloHf);
+  const gravar = (usage: Usage, ok: boolean, erro: ClasseErroLlm | null, jv?: boolean) =>
+    void registrar({ ...req.ctx, model: nome, provedor: "huggingface", rota: "vertex", usage, ms: agora() - ini, ok, erro, alvo: "huggingface", jsonValido: jv ?? null }).catch(() => undefined);
+  if (!reservaHfLigada(env)) { gravar(USAGE_VAZIO, false, "provedor_fora"); throw new ErroLlm("provedor_fora", "huggingface", new Error("Hugging Face desligado (HF_TOKEN / HF_RESERVA)")); }
+  try {
+    const r = await viaGateway({ ...req, json: true }, modeloHf, HF_ROUTER_URL, env.HF_TOKEN!.trim(), deps.fetchImpl ?? fetch);
+    const jv = textoJsonValido(r.texto);
+    gravar(r.usage, true, null, jv);
+    const { modelId: _id, ...resto } = r;
+    return parsearJsonRes<T>({ ...resto, modelo: modeloSemProvedor(r.modelo || modeloHf), provedor: "huggingface", rota: "vertex", ms: agora() - ini, alvo: "huggingface", jsonValido: jv });
+  } catch (e) {
+    if (e instanceof ErroLlm) throw e;
+    const classe: ClasseErroLlm = (e as any)?.naoJson ? "resposta_nao_json" : classificarErroLlm(e);
+    gravar(USAGE_VAZIO, false, classe);
+    throw new ErroLlm(classe, "huggingface", e);
+  }
+}
 /** = gerar({json:true}) + parse. Mesmos erros diagnósticos do geminiJson legado (nunca "{}" silencioso). */
 export async function gerarJson<T>(req: GerarReq, deps: Deps = {}): Promise<T> {
   return (await gerarJsonRes<T>(req, deps)).valor;

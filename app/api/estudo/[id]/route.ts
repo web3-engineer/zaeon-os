@@ -7,7 +7,7 @@ import { conselhoOn } from "@/lib/conselho/flag";
 import { estadoDoEstudo, type RevisaoDb } from "@/lib/estudo/revisaoServer";
 import { validarArvore } from "@/lib/estudo/arvore";
 import type { NoEstudo } from "@/lib/estudo/tipos";
-import { feitasNoEstudo, lerMapa, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
+import { feitasNoEstudo, lerMapa, resultadosNoEstudo, type ProgressoDb } from "@/lib/estudo/progressoAlunoServer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +29,8 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       .catch((e) => console.warn("[estudo-gerar] retomada falhou:", params.id, (e as Error)?.message));
   }
   // #926: as lições que EU já fiz neste estudo
-  const feitas = feitasNoEstudo(await lerMapa(db as unknown as ProgressoDb, a.userId), params.id, r.estudo.arvore);
+  const mapa = await lerMapa(db as unknown as ProgressoDb, a.userId);
+  const feitas = feitasNoEstudo(mapa, params.id, r.estudo.arvore), resultados = resultadosNoEstudo(mapa, params.id, r.estudo.arvore);
   // a tela descobre o Conselho por aqui (zero NEXT_PUBLIC_*); flag desligada = o campo nem existe
   const recursos = conselhoOn() ? { recursos: { conselho: true } } : {};
   // peça 2: com ESTUDO_CURSO, cada lição leva a revisão derivada (hash do que está agora) e o corpo diz se é acadêmico e se há curso
@@ -43,11 +44,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
         const filhos = marcar(n.filhos);
         return n.tipo === "licao" ? { ...resto, filhos, ...(rv.estados.get(n.id) ?? { revisao: "pendente" as const }) } : { ...resto, filhos };
       });
-      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, academico: rv.academico, curso: rv.curso, ...recursos });
+      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, resultados, academico: rv.academico, curso: rv.curso, ...recursos });
     }
   }
   // eu = quem pede (da sessão): a sala mostra o nome do autor só nos arquivos dos outros
-  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, ...recursos });
+  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, resultados, ...recursos });
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {

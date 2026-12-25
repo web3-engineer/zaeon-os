@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quizEmMarkdown } from "./gerador/licao";
-import { blocosDoMarkdown, cardsDoTexto, lerQuiz, passosDaLicao, temTrecho, PALAVRAS_POR_CARD } from "./passos";
+import { blocosDoMarkdown, cardsDoTexto, lerQuiz, passosDaLicao, separarPalco, temTrecho, PALAVRAS_POR_CARD } from "./passos";
 
 const QUIZ = [
   { pergunta: "O que une os ossos do crânio?", opcoes: ["Tendões", "Suturas", "Discos"], certa: 1, porque: "Suturas são articulações fibrosas." },
@@ -79,10 +79,42 @@ describe("passosDaLicao", () => {
     const p = passosDaLicao([arq("t", "## Coluna\n\nVértebras.\n\n## Referências\n\n[1] Gray."), arq("q", quizEmMarkdown([QUIZ[0]] as never))]);
     expect(p.map((x) => x.id)).toEqual(["t:0", "q:q0", "t:1"]);
   });
+  it("a peça 3D abre a lição, mesmo guardada depois do texto", () => {
+    const p = passosDaLicao([arq("t", "## Suturas\n\nOs ossos se unem."), arq("p", "{}", { tipo: "imagem", ref: { studio: "x", kind: "anatomia" } })]);
+    expect(p[0]).toMatchObject({ tipo: "arquivo" });
+    expect(p.map((x) => x.id)[1]).toBe("t:0");
+  });
   it("o que não é texto vira um card do arquivo; quiz quebrado e lição só com quiz não somem", () => {
     expect(passosDaLicao([arq("i", "<svg/>", { tipo: "imagem" }), arq("s", "", { ref: { studio: "x" } })]).map((x) => x.tipo)).toEqual(["arquivo", "arquivo"]);
     expect(passosDaLicao([arq("q", "# Quiz\n\n1. Só isso?")]).map((x) => x.tipo)).toEqual(["texto"]);
     expect(passosDaLicao([arq("q", quizEmMarkdown(QUIZ as never))]).map((x) => x.tipo)).toEqual(["pergunta", "pergunta"]);
     expect(passosDaLicao([])).toEqual([]);
+  });
+});
+
+describe("o visual acompanha o que está sendo dito e perguntado", () => {
+  const texto = "## Abertura\n\nO crânio tem oito ossos bem encaixados.\n\n## Suturas\n\nOs ossos do crânio se unem por suturas fibrosas.";
+  const vis = (id: string, ref: object) => arq(id, "```mermaid\nflowchart TD\n a-->b\n```", { tipo: "diagrama", ref });
+  const ver = (as: ReturnType<typeof arq>[]) => { const r = separarPalco(passosDaLicao(as), as); return r.cards.map((c, i) => [c.id, r.visuais[r.alvo[i]]]); };
+  it("o visual entra no trecho dele, a pergunta puxa o seu, e depois dela volta o do texto", () => {
+    const q = quizEmMarkdown([{ ...QUIZ[0], trecho: "o crânio tem oito ossos bem encaixados" }, { ...QUIZ[0], pergunta: "Outra?", trecho: "o crânio tem oito ossos bem encaixados" }] as never);
+    expect(ver([vis("geral", { trecho: "crânio tem oito ossos bem encaixados" }), vis("sut", { trecho: "se unem por suturas fibrosas" }), vis("zoom", { trecho: "se unem por suturas fibrosas", perguntas: [QUIZ[0].pergunta] }), arq("t", texto), arq("q", q)]))
+      .toEqual([["t:0", "geral"], ["q:q0", "zoom"], ["q:q1", "geral"], ["t:1", "sut"]]);
+  });
+  it("o trecho sumiu do texto (a pessoa editou): o visual abre a lição em vez de sumir", () => {
+    expect(ver([vis("a", { trecho: "uma frase que não existe mais" }), arq("t", texto)])).toEqual([["t:0", "a"], ["t:1", "a"]]);
+  });
+});
+
+describe("separarPalco", () => {
+  const img = (id: string) => arq(id, "<svg/>", { tipo: "imagem" }), peca = arq("p", "{}", { tipo: "imagem", ref: { studio: "x", kind: "cad" } });
+  const separar = (as: ReturnType<typeof arq>[]) => { const r = separarPalco(passosDaLicao(as), as); return { ...r, cards: r.cards.map((c) => c.id) }; };
+  it("o que se vê sai dos cards; cada card é acompanhado pelo visual que vem logo antes, e o 1º aparece desde o começo", () => {
+    expect(separar([arq("t", "Um texto."), img("i"), img("j"), arq("u", "Outro texto.")])).toEqual({ cards: ["t:0", "u:0"], visuais: ["i", "j"], alvo: [0, 0] });
+    expect(separar([arq("t", "Um texto."), img("i"), arq("u", "Outro texto."), peca])).toEqual({ cards: ["t:0", "u:0"], visuais: ["p", "i"], alvo: [0, 1] });
+  });
+  it("código e aula seguem como card; lição só de imagem ou só de texto não se divide", () => {
+    expect(separar([arq("t", "Um texto."), arq("c", "x = 1", { tipo: "codigo" })]).visuais).toEqual([]);
+    expect(separar([img("i"), img("j")])).toEqual({ cards: ["i", "j"], visuais: [], alvo: [] });
   });
 });

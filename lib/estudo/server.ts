@@ -4,7 +4,7 @@
  */
 import { papelDe, podeAdministrar, podeEscrever, podeLer, type Papel } from "@/lib/cartolina/access";
 import { ErroArvore, idsDosNos, validarArvore } from "./arvore";
-import type { NoEstudo, TipoArquivo } from "./tipos";
+import type { NoEstudo, RefArquivo, TipoArquivo } from "./tipos";
 import { licoesEmOrdem } from "./progressoAluno";
 
 export type EstudoRow = { id: string; ownerId: string; titulo: string; arvore: unknown; rev: number; status: string; createdAt: Date; updatedAt: Date;
@@ -188,7 +188,7 @@ function nomeLivre(nome: string, usados: Set<string>): string {
 }
 
 export type NovoArquivo = {
-  estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: { studio?: string; kind?: string; research?: string };
+  estudoId: string; noId: string; nome: string; tipo: TipoArquivo; conteudo?: string; lang?: string; ref?: RefArquivo;
   /** "conselho" = ata/registro do Conselho da Sala (o autorId é o dono do estudo: agente não tem ObjectId) */
   origem: "chat" | "voce" | "ia" | "conselho"; autorId: string; conversaId?: string; chave: string;
 };

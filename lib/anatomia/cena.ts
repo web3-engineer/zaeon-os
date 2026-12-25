@@ -40,6 +40,8 @@ import { criarLayoutDeExplosao } from "@/lib/anatomia/explosao";
 import { pecaVisivel } from "@/lib/anatomia/estado";
 import { DiscriminadorDeToque } from "@/lib/anatomia/toque";
 import { LARGURA_CELULAR, enquadrar } from "@/lib/anatomia/vista";
+import { afastar, criarCofre, pedacosDasPecas } from "@/lib/anatomia/pedacos";
+import { sistemaNaLicao } from "@/lib/anatomia/recorte";
 
 export type OpcoesDaCena = {
   atlas: Atlas;
@@ -58,7 +60,20 @@ export type OpcoesDaCena = {
    *    cinza-esverdeada em vez da cor do sistema dela. No cartão, sem realce.
    */
   cartao?: boolean;
+  /**
+   * dez/2026 · a peça na LIÇÃO (components/estudo/Peca3D): fundo transparente (a cor é a da skin da sala), a estrutura gira
+   * sozinha, "separar" afasta as partes a partir do centro dela (e não por sistema, como o corpo inteiro) e a parte tocada
+   * acende. `tocada` é lida a cada quadro. Tocar fora de qualquer parte chama `aoSelecionar("")`.
+   */
+  estudo?: { tocada: () => string | null };
 };
+
+/** de onde a câmera olha a peça da lição, por vista */
+const OLHAR: Record<Vista, [number, number, number]> = {
+  "three-quarter": [0.62, 0.16, 1], front: [0, 0.04, 1], side: [1, 0.04, 0], back: [0, 0.04, -1],
+};
+/** os últimos pedaços baixados (cada um tem ~4 MB abertos) */
+const cofre = criarCofre<ArrayBuffer>(8);
 
 /**
  * O fundo claro é o DELES e fica como está de propósito: as cores dos 15 sistemas (osso #e2d9ba,
@@ -83,14 +98,14 @@ export function montarCena(o: OpcoesDaCena): () => void {
 
   let renderizador: T.WebGLRenderer;
   try {
-    renderizador = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderizador = new T.WebGLRenderer({ antialias: true, alpha: !!o.estudo, powerPreference: "high-performance" });
   } catch {
     o.aoErrar("este navegador não conseguiu iniciar o visualizador 3D. Tente um navegador com WebGL habilitado.");
     return () => {};
   }
 
   renderizador.setPixelRatio(Math.min(devicePixelRatio, el.clientWidth < LARGURA_CELULAR ? 1.5 : 2));
-  renderizador.setClearColor(FUNDO);
+  renderizador.setClearColor(FUNDO, o.estudo ? 0 : 1);
   renderizador.outputColorSpace = T.SRGBColorSpace;
   renderizador.toneMapping = T.ACESFilmicToneMapping;
   renderizador.toneMappingExposure = 1.12;
@@ -158,6 +173,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
     new T.Vector3().fromArray(p.bounds[0]).add(new T.Vector3().fromArray(p.bounds[1])).multiplyScalar(0.5),
   );
   const caixas = atlas.parts.map((p) => new T.Box3(new T.Vector3().fromArray(p.bounds[0]), new T.Vector3().fromArray(p.bounds[1])));
+  const indiceDaPeca = new Map(atlas.parts.map((p, i) => [p.id, i]));
   const destinos: T.Vector3[] = [];
   let packLargura = 1, packAltura = 1;
 
@@ -223,7 +239,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
-        `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.85, 0.78), partSelected * ${o.cartao ? "0.0" : "0.75"});`,
+        `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${o.estudo ? "vec3(1.0, 0.34, 0.03)" : "vec3(0.42, 0.85, 0.78)"}, partSelected * ${o.estudo ? "0.9" : o.cartao ? "0.0" : "0.75"});`,
       );
     };
     materiais.push(m);
@@ -232,12 +248,17 @@ export function montarCena(o: OpcoesDaCena): () => void {
   const porSistema = new Map(SISTEMAS.map((s) => [s.id as string, materialDe(s.id)]));
 
   // ── carregamento progressivo dos 15 pedaços ──
-  let carregados = 0;
+  let carregados = 0, precisos = atlas.chunks.length;
+  /** a estrutura isolada só precisa dos pedaços dela */
+  const soAIsolada = !!(o.cartao || o.estudo);
+  const pedidos = new Set<number>();
+  const baixar = async (indice: number, sinal?: AbortSignal): Promise<ArrayBuffer> => {
+    const pedaco = atlas.chunks[indice], comprimido = !!pedaco.gzip && saberDescomprimir();
+    const resposta = await fetch(comprimido ? pedaco.gzip! : pedaco.url, { signal: sinal });
+    return decodificarPedaco(resposta, pedaco.bytes, comprimido);
+  };
   const carregarPedaco = async (indice: number): Promise<void> => {
-    const pedaco = atlas.chunks[indice];
-    const comprimido = !!pedaco.gzip && saberDescomprimir();
-    const resposta = await fetch(comprimido ? pedaco.gzip! : pedaco.url, { signal: aborto.signal });
-    const bytes = await decodificarPedaco(resposta, pedaco.bytes, comprimido);
+    const bytes = soAIsolada ? await cofre(atlas.chunks[indice].url, () => baixar(indice)) : await baixar(indice, aborto.signal);
     if (descartada) return;
 
     const grupos = new Map<string, T.BufferGeometry[]>();
@@ -257,9 +278,10 @@ export function montarCena(o: OpcoesDaCena): () => void {
       geometrias.push(g);
 
       g.setAttribute("partIndex", new T.BufferAttribute(new Float32Array(p.vertexCount).fill(i), 1));
-      const lista = grupos.get(p.system) ?? [];
+      const sistema = o.estudo ? sistemaNaLicao(p) : p.system;
+      const lista = grupos.get(sistema) ?? [];
       lista.push(g);
-      grupos.set(p.system, lista);
+      grupos.set(sistema, lista);
     });
 
     grupos.forEach((gs, sistema) => {
@@ -273,16 +295,16 @@ export function montarCena(o: OpcoesDaCena): () => void {
 
     ultimoEstado = null;
     carregados++;
-    o.aoProgredir(Math.round((carregados / atlas.chunks.length) * 100));
+    o.aoProgredir(Math.round((carregados / precisos) * 100));
     sujo = true;
   };
 
-  void (async () => {
+  const carregar = async (indices: number[]) => {
     try {
       let cursor = 0;
       await Promise.all(
         Array.from({ length: PARALELAS }, async () => {
-          while (cursor < atlas.chunks.length) await carregarPedaco(cursor++);
+          while (cursor < indices.length && !descartada) await carregarPedaco(indices[cursor++]!);
         }),
       );
       if (!descartada) { pronta = true; sujo = true; }
@@ -291,7 +313,18 @@ export function montarCena(o: OpcoesDaCena): () => void {
         o.aoErrar(e instanceof Error ? e.message : "não foi possível carregar a anatomia");
       }
     }
-  })();
+  };
+  /** a seleção mudou no cartão: baixa o que ainda falta dela */
+  const carregarOQueFalta = (selecionadas: readonly string[]) => {
+    const faltam = pedacosDasPecas(atlas.parts, selecionadas).filter((i) => !pedidos.has(i));
+    if (!faltam.length) return;
+    faltam.forEach((i) => pedidos.add(i));
+    precisos = pedidos.size; pronta = false;
+    void carregar(faltam);
+  };
+  let selecaoPedida = o.estadoAtual().selected;
+  if (soAIsolada) carregarOQueFalta(selecaoPedida);
+  else void carregar(atlas.chunks.map((_, i) => i));
 
   /** Põe a câmera onde `vista.ts` disser. Toda a conta está lá; aqui só se aplica. */
   const enquadrarCamera = (vista: Vista, extensao = 0) => {
@@ -305,7 +338,12 @@ export function montarCena(o: OpcoesDaCena): () => void {
     sujo = true;
   };
 
+  /** a peça da lição já foi enquadrada uma vez: dali em diante, o ângulo é o que a pessoa escolheu */
+  let olhando = false;
+  let temTamanho = el.clientWidth > 0 && el.clientHeight > 0;
   const redimensionar = () => {
+    temTamanho = el.clientWidth > 0 && el.clientHeight > 0;
+    if (!temTamanho) return;
     // #816: o enquadrarCamera daqui embaixo põe a câmera no corpo inteiro; com uma estrutura isolada, o próximo quadro
     // tem que enquadrá-la de novo (a chave do isolamento só muda se o FORMATO do quadro mudar — o coração virava um ponto).
     // O recorte do isolamento (setViewOffset) sai JUNTO: se o isolamento acabou e o quadro ainda não viu, o ramo que o
@@ -316,6 +354,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
     camera.aspect = (el.clientWidth || 1) / (el.clientHeight || 1);
     camera.updateProjectionMatrix();
     renderizador.setSize(el.clientWidth, el.clientHeight);
+    if (o.estudo && olhando) { sujo = true; return; }   // o próximo quadro enquadra de novo, do mesmo ângulo
     enquadrarCamera(o.estadoAtual().view, quantidade);
   };
   const observador = new ResizeObserver(redimensionar);
@@ -331,7 +370,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
   };
   const aoMover = (e: PointerEvent) => {
     toque.move(e.pointerId, e.clientX, e.clientY);
-    if (e.buttons || quantidade < 0.5 || e.pointerType === "touch") { dica.hidden = true; return; }
+    if (e.buttons || o.estudo || quantidade < 0.5 || e.pointerType === "touch") { dica.hidden = true; return; }
     const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const indice = acharAlvo(x, y, 12);
     dica.hidden = indice < 0;
@@ -360,10 +399,11 @@ export function montarCena(o: OpcoesDaCena): () => void {
       if (acertos[0] && acertos[0].distance < maisPerto) { maisPerto = acertos[0].distance; achado = i; }
     });
     // no inventário espalhado, peça minúscula não é acertável por raycast: vale o alvo de tela
-    if (achado < 0 && quantidade > 0.45) {
+    if (achado < 0 && quantidade > 0.45 && !o.estudo) {
       achado = acharAlvo(e.clientX - r.left, e.clientY - r.top, e.pointerType === "touch" ? 24 : 16);
     }
     if (achado >= 0) { dica.hidden = true; o.aoSelecionar(atlas.parts[achado].id); }
+    else if (o.estudo) o.aoSelecionar("");
   };
 
   const tela = renderizador.domElement;
@@ -374,17 +414,25 @@ export function montarCena(o: OpcoesDaCena): () => void {
 
   // ── o laço ──
   const relogio = new T.Clock();
-  let ultimaExtensao = -1;
+  let ultimaExtensao = -1, ultimaTocada: string | null = null;
+  // na lição a peça começa separada e se junta: o primeiro quadro já é o do estado, sem salto
+  if (o.estudo) quantidade = o.estadoAtual().explode;
 
   const animar = () => {
     if (descartada) return;
     quadro = requestAnimationFrame(animar);
+    // sem tamanho (janela ainda fechada) a conta da câmera divide zero por zero, e o ângulo ruim passaria de quadro em quadro
+    if (!temTamanho) return;
     const dt = Math.min(relogio.getDelta(), 0.05);
     const s = o.estadoAtual();
 
-    const mudou = ultimoEstado?.visible !== s.visible || ultimoEstado?.selected !== s.selected || ultimoEstado?.isolate !== s.isolate;
+    const tocada = o.estudo?.tocada() ?? null, tocouOutra = tocada !== ultimaTocada;
+    ultimaTocada = tocada;
+    const mudou = tocouOutra || ultimoEstado?.visible !== s.visible || ultimoEstado?.selected !== s.selected || ultimoEstado?.isolate !== s.isolate;
     const movendo = Math.abs(quantidade - s.explode) > 0.0001;
     if (movendo) { quantidade = T.MathUtils.damp(quantidade, s.explode, 8, dt); sujo = true; }
+
+    if (soAIsolada && s.selected !== selecaoPedida) { selecaoPedida = s.selected; carregarOQueFalta(s.selected); }
 
     if (mudou || movendo || ultimaExtensao < 0) {
       const visiveis = atlas.parts.filter((p) => pecaVisivel(s, p));
@@ -400,13 +448,21 @@ export function montarCena(o: OpcoesDaCena): () => void {
         if (quantidade > 0.05 && !s.isolate) enquadrarCamera(s.view, Math.max(0, (quantidade - 0.3) / 0.7));
       }
 
-      const selecionadas = new Set(s.selected);
+      const selecionadas = new Set(o.estudo ? (tocada ? [tocada] : []) : s.selected);
+      const meio = new T.Vector3();
+      if (o.estudo) {
+        const caixa = new T.Box3();
+        for (const id of s.selected) { const i = indiceDaPeca.get(id); if (i !== undefined) caixa.union(caixas[i]); }
+        caixa.getCenter(meio);
+      }
       atlas.parts.forEach((p, i) => {
         const c = centros[i], destino = destinos[i];
         const grupo = SISTEMAS.findIndex((sys) => sys.id === p.system);
         const angulo = (grupo / SISTEMAS.length) * Math.PI * 2;
         let dx: number, dy: number, dz: number;
-        if (quantidade <= 0.45) {
+        if (o.estudo) {
+          [dx, dy, dz] = afastar([c.x, c.y, c.z], [meio.x, meio.y, meio.z], quantidade);
+        } else if (quantidade <= 0.45) {
           // primeira metade: os sistemas se afastam em leque, o corpo ainda se reconhece
           const t = quantidade / 0.45;
           dx = Math.sin(angulo) * t * 0.48;
@@ -433,6 +489,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
     }
 
     if (s.view !== ultimaVista || s.reset !== ultimoReset) {
+      olhando = false;
       enquadrarCamera(s.view, quantidade);
       ultimaVista = s.view; ultimoReset = s.reset;
     }
@@ -454,7 +511,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
           const w = el.clientWidth, h = el.clientHeight;
           const celular = w < LARGURA_CELULAR, deitado = w > h && h <= 600;
           let esq = 20, dir = w - 20, topo = celular ? 175 : 110, base = h - 170;
-          if (o.cartao) { esq = 12; dir = w - 12; topo = 12; base = h - 12; }   // #764: no cartão não há painel
+          if (o.cartao || o.estudo) { esq = 12; dir = w - 12; topo = 12; base = h - 12; }   // #764: no cartão não há painel
           else if (s.inspectorOpen) {
             if (deitado) { dir = w - 335; topo = 100; base = h - 125; }
             else if (celular) {
@@ -464,16 +521,22 @@ export function montarCena(o: OpcoesDaCena): () => void {
               base = (folha?.top ?? h * 0.58 - 139) - 16;
             } else { dir = w - 370; esq = w > 1100 ? 285 : 25; }
           }
+          if (o.estudo) base = h - (h < 260 ? 12 : Math.min(84, Math.max(56, h * 0.11)));   // embaixo fica o "Separar" (que some no palco baixinho)
           const larguraUtil = Math.max(150, dir - esq), alturaUtil = Math.max(40, base - topo);
           camera.setViewOffset(w, h, w / 2 - (esq + dir) / 2, h / 2 - (topo + base) / 2, w, h);
           const fator = 2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+          // na lição a peça gira: cabe a parte mais larga dela, em qualquer ângulo
+          const largo = o.estudo ? Math.hypot(tamanho.x, tamanho.z) * 0.86 : tamanho.x;
           const distancia = Math.max(
             0.07,
-            (Math.max((tamanho.y * h) / alturaUtil, (tamanho.x * w) / larguraUtil / camera.aspect, tamanho.z) / fator) * 1.35,
+            (Math.max((tamanho.y * h) / alturaUtil, (largo * w) / larguraUtil / camera.aspect, tamanho.z) / fator) * (o.estudo ? 1.12 : 1.35) + (o.estudo ? tamanho.z / 2 : 0),
           );
+          const direcao = !o.estudo ? new T.Vector3(0.2, 0.1, 1)
+            : olhando ? camera.position.clone().sub(controles.target) : new T.Vector3(...OLHAR[s.view]);
+          olhando = true;
           controles.maxDistance = Math.max(40, distancia * 2);
           controles.target.copy(centro);
-          camera.position.copy(centro).add(new T.Vector3(0.2, 0.1, 1).normalize().multiplyScalar(distancia));
+          camera.position.copy(centro).add(direcao.normalize().multiplyScalar(distancia));
           controles.update();
           sujo = true;
         }
@@ -485,14 +548,14 @@ export function montarCena(o: OpcoesDaCena): () => void {
     }
 
     // no inventário plano girar não faz sentido: o botão esquerdo passa a arrastar
-    const podeGirar = quantidade < LIMITE_DE_ARRASTO;
+    const podeGirar = !!o.estudo || quantidade < LIMITE_DE_ARRASTO;
     controles.enableRotate = podeGirar;
     controles.mouseButtons.LEFT = podeGirar ? T.MOUSE.ROTATE : T.MOUSE.PAN;
     controles.touches.ONE = podeGirar ? T.TOUCH.ROTATE : T.TOUCH.PAN;
     for (const p of palco) p.visible = quantidade < 0.5 && !s.isolate;
-    pontos.visible = quantidade > 0.75;
-    controles.autoRotate = s.rotate && !s.isolate && quantidade < 0.4;
-    controles.autoRotateSpeed = 0.65;
+    pontos.visible = !o.estudo && quantidade > 0.75;
+    controles.autoRotate = s.rotate && (!!o.estudo || (!s.isolate && quantidade < 0.4));
+    controles.autoRotateSpeed = o.estudo ? 1.3 : 0.65;
     controles.update();
     if (controles.autoRotate) sujo = true;
 
@@ -500,7 +563,7 @@ export function montarCena(o: OpcoesDaCena): () => void {
     if (sujo) {
       renderizador.render(cena, camera);
       alvos = [];
-      if (quantidade > 0.45) {
+      if (quantidade > 0.45 && !o.estudo) {
         const temSolido = atlas.parts.some((p, i) => p.system !== "integumentary" && dados[i * 4 + 3] > 0.5);
         atlas.parts.forEach((p, i) => {
           if (dados[i * 4 + 3] < 0.5 || (temSolido && p.system === "integumentary")) return;

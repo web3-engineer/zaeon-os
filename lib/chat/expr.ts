@@ -43,7 +43,8 @@ export function deLatex(src: string): string {
 
 type Tok = { t: "num"; v: number } | { t: "id"; v: string } | { t: "op"; v: string } | { t: "(" } | { t: ")" };
 
-function tokenizar(s: string): Tok[] {
+function tokenizar(s: string, nomes: readonly string[]): Tok[] {
+  const conhecidos = [...Object.keys(FUNCOES), ...Object.keys(CONSTANTES), "x", ...nomes];
   const out: Tok[] = [];
   let i = 0;
   while (i < s.length) {
@@ -55,7 +56,7 @@ function tokenizar(s: string): Tok[] {
     if (id) {
       // quebra "xsin" / "2pix": consome o maior nome conhecido; senão letra a letra
       const nome = id[0].toLowerCase();
-      const conhecido = Object.keys({ ...FUNCOES, ...CONSTANTES, x: 0 }).filter((k) => nome.startsWith(k)).sort((a, b) => b.length - a.length)[0];
+      const conhecido = conhecidos.filter((k) => nome.startsWith(k)).sort((a, b) => b.length - a.length)[0];
       const pega = conhecido ?? nome[0];
       out.push({ t: "id", v: pega }); i += pega.length; continue;
     }
@@ -68,12 +69,26 @@ function tokenizar(s: string): Tok[] {
   return out;
 }
 
+/** nome que uma variável pode ter (não esconde x, constante nem função) */
+export const nomeDeVariavel = (n: string): boolean => /^[a-z]{1,8}\d?$/.test(n) && n !== "x" && !(n in FUNCOES) && !(n in CONSTANTES);
+
 /** Compila a expressão. Lança Error com mensagem curta se for inválida. */
-export function compilarExpr(src: string): Fn {
+export const compilarExpr = (src: string): Fn => compilar(src, {});
+
+/** a mesma expressão com VARIÁVEIS além do x ("v*x - g*x^2/2"): devolve f(x, valores) */
+export function compilarComVariaveis(src: string, nomes: readonly string[]): (x: number, valores: Readonly<Record<string, number>>) => number {
+  const ruim = nomes.find((n) => !nomeDeVariavel(n));
+  if (ruim !== undefined) throw new Error(`nome de variável inválido: ${ruim}`);
+  const caixa: Record<string, number> = Object.fromEntries(nomes.map((n) => [n, NaN]));
+  const f = compilar(src, caixa);
+  return (x, valores) => { for (const n of nomes) caixa[n] = valores[n] ?? NaN; return f(x); };
+}
+
+function compilar(src: string, variaveis: Record<string, number>): Fn {
   const s = deLatex(src);
   if (!s) throw new Error("expressão vazia");
   if (s.length > 300) throw new Error("expressão longa demais");
-  const toks = tokenizar(s);
+  const toks = tokenizar(s, Object.keys(variaveis));
   let p = 0;
   const olha = () => toks[p];
   const comeca = (tk: Tok | undefined) => !!tk && (tk.t === "num" || tk.t === "id" || tk.t === "(");
@@ -120,6 +135,7 @@ export function compilarExpr(src: string): Fn {
     if (tk.t === "(") { const a = expr(); if (toks[p++]?.t !== ")") throw new Error("parêntese sem fechar"); return a; }
     if (tk.t === "id") {
       if (tk.v === "x") return (x) => x;
+      if (Object.hasOwn(variaveis, tk.v)) { const n = tk.v; return () => variaveis[n]; }
       if (tk.v in CONSTANTES) { const v = CONSTANTES[tk.v]; return () => v; }
       const f = FUNCOES[tk.v];
       if (f) {

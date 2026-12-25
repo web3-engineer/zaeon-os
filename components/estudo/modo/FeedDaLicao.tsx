@@ -1,39 +1,47 @@
 "use client";
 /**
  * FeedDaLicao — a lição como um feed que AVANÇA: um card por vez (texto curto, pergunta, desenho, vídeo…); "Continuar" abre
- * o próximo embaixo e os anteriores ficam acima, para rolar e rever. Pergunta errada segura no card até acertar. O card do título fica preso no topo (clicar volta ao
- * anel) e, atrás, um anel com uma fatia por card vai acendendo. Lição já feita abre inteira.
+ * o próximo embaixo e os anteriores ficam acima, para rolar e rever. Pergunta errada segura no card até acertar. O card do
+ * título fica preso no topo (clicar volta ao anel) e, atrás, um anel com uma fatia por card vai acendendo. Lição já feita
+ * abre inteira. O que se vê (3D, imagem, diagrama, vídeo) fica no PALCO, à direita (em cima, na tela estreita): não sai da
+ * tela enquanto a pessoa lê e responde, e dá para mexer nele ali mesmo.
  */
 import { forwardRef, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, HelpCircle, RotateCcw, X } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
-import { passosDaLicao, type Passo, type Pergunta } from "@/lib/estudo/passos";
+import { passosDaLicao, separarPalco, type Passo, type Pergunta } from "@/lib/estudo/passos";
+import { eh3D } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "../useEstudo";
 import { C, tom } from "../estilo";
 import { arco } from "../mapa/estilos/Aneis";
 import { menosMovimento } from "./estilo";
+import { minutosDaLicao } from "@/lib/estudo/resultado";
+import TempoDaLicao, { useAvisoDoTempo } from "./TempoDaLicao";
 
 const LETRAS = "ABCDEFGH";
 
 type Props = {
   titulo: string; cor: string; arquivos: readonly ArquivoSala[]; feita: boolean;
   /** quantos cards já tinham sido abertos nesta lição (e guardar quando abrir mais) */
-  inicio: number; onAbertos: (n: number) => void;
+  inicio: number; onAbertos: (n: number, total: number) => void;
   /** o que dizer enquanto a lição não tem nada */
   vazio: string;
-  conteudoDoArquivo: (a: ArquivoSala) => ReactNode;
+  /** `palco` = no lugar fixo ao lado dos cards: ocupa a altura toda */
+  conteudoDoArquivo: (a: ArquivoSala, palco?: boolean) => ReactNode;
   onVoltar: () => void; onFim: () => void; onVideo?: () => void;
   onDuvida?: (assunto: string) => void;
   /** respondeu uma pergunta; `seguidos` = acertos de primeira em sequência nesta lição (o som sobe junto) */
-  onResposta?: (acertou: boolean, seguidos: number) => void;
+  onResposta?: (acertou: boolean, seguidos: number, pergunta: string) => void;
+  /** segundos que a pessoa já passou nesta lição, e o tempo andando */
+  segundos?: number; onTempo?: (seg: number) => void;
   /** o anel do estudo inteiro (onde a pessoa está); recebe quanto da lição já abriu */
-  mapa?: (quanto: number, grande: boolean) => ReactNode;
-  /** tela larga: o anel fica ao lado do feed, com o lugar por extenso; senão, pequeno dentro do card do título */
-  largo?: boolean; lugar?: { fase: string; passo: string };
+  mapa?: (quanto: number) => ReactNode;
+  /** cabe o palco ao lado dos cards; senão ele fica em cima */
+  lado?: boolean;
 };
 
 const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, cardTitulo) {
-  const passos = useMemo(() => passosDaLicao(p.arquivos), [p.arquivos]);
+  const { cards: passos, visuais, alvo } = useMemo(() => separarPalco(passosDaLicao(p.arquivos), p.arquivos), [p.arquivos]);
   const [abertos, setAbertos] = useState(() => (p.feita ? Infinity : Math.max(1, p.inicio)));
   const n = Math.min(abertos, passos.length);
   const rolo = useRef<HTMLDivElement | null>(null), lista = useRef<HTMLOListElement | null>(null);
@@ -48,12 +56,31 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
   // abriu: o teclado já está no card; retomou no meio: no card em que parou
   useEffect(() => { if (!p.feita && n > 1) focar(n - 1); else lista.current?.querySelector<HTMLElement>("[data-card]")?.focus({ preventScroll: true }); /* só ao abrir */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // abriu a lição (ou o texto dela acabou de chegar): já conta até onde foi
+  const temPassos = passos.length > 0;
+  useEffect(() => { if (temPassos) p.onAbertos(n, passos.length); /* só ao abrir */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [temPassos]);
+  const minutos = useMemo(() => minutosDaLicao(passos, visuais.length), [passos, visuais]), { aviso, avisar } = useAvisoDoTempo();
   const [recem, setRecem] = useState(0);
   useEffect(() => { if (recem) focar(recem - 1); }, [recem]);
 
+  // o palco acompanha o card que a pessoa está LENDO: rolou para rever, o visual daquele card volta (só quando a rolagem para)
+  const [vendo, setVendo] = useState<number | null>(p.feita ? 0 : null);
+  const parou = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(parou.current), []);
+  const rolou = () => {
+    clearTimeout(parou.current);
+    parou.current = setTimeout(() => {
+      const r = rolo.current, itens = [...(lista.current?.children ?? [])] as HTMLElement[];
+      if (!r || !r.clientHeight || !itens.length) return;
+      const linha = r.scrollTop + r.clientHeight * 0.4;
+      setVendo(Math.max(0, itens.findLastIndex((x) => x.offsetTop <= linha)));
+    }, 140);
+  };
   const continuar = () => {
     if (n >= passos.length) { p.onFim(); return; }
-    setAbertos(n + 1); setRecem(n + 1); p.onAbertos(n + 1);
+    clearTimeout(parou.current); setVendo(null);
+    setAbertos(n + 1); setRecem(n + 1); p.onAbertos(n + 1, passos.length);
   };
 
   // responder: o sinal pulsa no anel e na barra; acertar já faz a lição andar, errar mantém tudo onde está
@@ -64,28 +91,36 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
     if (acertou) { seguidos.current = errou.current.has(id) ? 1 : seguidos.current + 1; setCertas((s) => new Set(s).add(id)); }
     else { seguidos.current = 0; errou.current.add(id); }
     setSinal((s) => ({ vez: (s?.vez ?? 0) + 1, acertou }));
-    p.onResposta?.(acertou, seguidos.current);
+    const passo = passos.find((x) => x.id === id);
+    p.onResposta?.(acertou, seguidos.current, passo?.tipo === "pergunta" ? passo.q.pergunta : "");
   };
   const ultimo = passos[n - 1];
   const vencidos = p.feita ? passos.length : Math.max(0, n - 1) + (ultimo && certas.has(ultimo.id) ? 1 : 0);
   const quanto = passos.length ? vencidos / passos.length : 0;
-  const mapa = (grande: boolean) => <div key={sinal?.vez ?? 0} data-sinal={sinal ? (sinal.acertou ? "acerto" : "erro") : undefined} className={`h-full ${sinal ? (sinal.acertou ? "z-sinal-acerto" : "z-sinal-erro") : ""}`}>{p.mapa!(quanto, grande)}</div>;
+  const mapa = p.mapa && <span key={sinal?.vez ?? 0} data-sinal={sinal ? (sinal.acertou ? "acerto" : "erro") : undefined} className={`block h-10 w-10 shrink-0 ${sinal ? (sinal.acertou ? "z-sinal-acerto" : "z-sinal-erro") : ""}`}>{p.mapa(quanto)}</span>;
+  // o palco: acompanha o card de agora, e a pessoa pode trocar (a escolha vale até a lição chegar no próximo visual)
+  const atual = vendo === null ? n - 1 : Math.min(vendo, n - 1), doCard = alvo[atual] ?? 0;
+  // os botões de cima só mostram o que a lição já alcançou (o nome do próximo visual adiantaria o assunto) e o que é extra
+  const alcancados = useMemo(() => { const ja = new Set(alvo.slice(0, n)), todos = new Set(alvo); return visuais.map((_, i) => ja.has(i) || !todos.has(i)); }, [alvo, n, visuais]);
+  const [escolha, setEscolha] = useState<{ no: number; i: number } | null>(null);
+  const iPalco = escolha?.no === doCard ? escolha.i : doCard;
+  const temPalco = visuais.length > 0, noCanto = !!p.lado && !temPalco;
   return (
     <div className="absolute inset-0">
       <Fundo total={passos.length} acesas={vencidos} cor={p.cor} />
-      {p.largo && p.mapa && (
-        <aside aria-label="Onde você está" className="absolute left-5 top-5 z-10 w-[168px] text-center">
-          <div className="h-[168px]">{mapa(true)}</div>
-          {p.lugar && <p className="mt-2 text-[13px] font-semibold leading-snug">{p.lugar.fase}<span className="block text-[12px] font-normal" style={{ color: C.suave }}>{p.lugar.passo}</span></p>}
-        </aside>
-      )}
-      <div ref={rolo} className={`absolute inset-0 overflow-y-auto ${p.largo ? "pl-[168px]" : ""}`} data-rolo="">
+      {/* sem palco os cards ficam no meio: o anelzinho vai para o canto; com palco, o card do título já está no canto */}
+      {noCanto && <div className="absolute left-4 top-4 z-10">{mapa}</div>}
+      <div className={`absolute inset-0 flex ${p.lado ? "flex-row-reverse" : "flex-col"}`}>
+      {temPalco && <Palco arquivos={visuais.map((id) => porId.get(id)!)} mostra={alcancados} i={iPalco} onTrocar={(i) => setEscolha({ no: doCard, i })} lado={!!p.lado} cor={p.cor} conteudoDoArquivo={p.conteudoDoArquivo} onVideo={p.onVideo} />}
+      {/* ao lado do palco os cards encostam na esquerda: param antes dos botões de som */}
+      <div ref={rolo} onScroll={rolou} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto ${temPalco && p.lado ? "mb-[60px]" : ""}`} data-rolo="">
         <div className="relative mx-auto max-w-[680px] px-4 pb-[46vh] pt-4 md:px-6">
           <div ref={cardTitulo} className="sticky top-3 z-10 mb-5 overflow-hidden rounded-[14px] border shadow-[0_14px_34px_-20px_rgba(0,0,0,.65)]"
             style={{ borderColor: p.cor, background: `color-mix(in srgb, ${p.cor} 20%, ${C.folha})` }}>
             <button type="button" onClick={p.onVoltar} title="Voltar ao anel" className="flex w-full items-center gap-3 px-5 py-3 text-left">
-              {!p.largo && p.mapa && <span className="-ml-1.5 block h-10 w-10 shrink-0">{mapa(false)}</span>}
+              {!noCanto && mapa && <span className="-ml-1.5">{mapa}</span>}
               <h2 className="min-w-0 flex-1 text-[19px] font-bold leading-tight tracking-[-0.01em] md:text-[21px]">{p.titulo}</h2>
+              {temPassos && !p.feita && <TempoDaLicao minutos={minutos} inicio={p.segundos ?? 0} cor={p.cor} onSegundos={(s) => p.onTempo?.(s)} onAcabou={avisar} />}
               <RotateCcw className="h-4 w-4 shrink-0" style={{ color: C.suave }} aria-hidden /><span className="sr-only">Voltar ao anel</span>
             </button>
             {passos.length > 0 && (
@@ -93,6 +128,7 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
                 <div className="h-full" style={{ width: `${quanto * 100}%`, background: p.cor, transition: "width .7s" }} />
               </div>
             )}
+            <p role="status" className={aviso ? "px-5 py-2.5 text-[14px]" : "sr-only"} style={{ color: C.tinta }}>{aviso ? "O tempo previsto acabou. Se travou em algo, tire a dúvida com a Aura e siga em frente." : ""}</p>
           </div>
           {!passos.length && <p role="status" className="py-16 text-center text-[14px]" style={{ color: C.suave }}>{p.vazio}</p>}
           <ol ref={lista} className="grid gap-4">
@@ -108,10 +144,44 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
           </ol>
         </div>
       </div>
+      </div>
     </div>
   );
 });
 export default FeedDaLicao;
+
+/** "cranio-vista-lateral.svg" → "Cranio vista lateral" */
+const rotulo = (nome: string) => { const s = nome.replace(/\.[a-z]+$/i, "").replace(/[-_]+/g, " ").trim(); return s ? s[0]!.toLocaleUpperCase("pt-BR") + s.slice(1) : nome; };
+
+/** o que a lição mostra, parado ao lado dos cards. Com mais de um, os nomes em cima trocam */
+function Palco({ arquivos, mostra, i, onTrocar, lado, cor, conteudoDoArquivo, onVideo }: {
+  arquivos: readonly ArquivoSala[]; mostra: readonly boolean[]; i: number; onTrocar: (i: number) => void; lado: boolean; cor: string;
+  conteudoDoArquivo: Props["conteudoDoArquivo"]; onVideo?: () => void;
+}) {
+  const a = arquivos[i]!;
+  // o 3D da anatomia ocupa o palco de ponta a ponta
+  const cheio = eh3D(a) && a.ref?.kind === "anatomia", so1 = arquivos.filter(eh3D).length === 1;
+  return (
+    <section aria-label="O que a lição mostra" data-palco={a.id} className={lado ? "w-[48%] max-w-[820px] shrink-0 py-4 pr-4" : "h-[38%] shrink-0 px-3 pt-3"}>
+      <div className="z-passo flex h-full flex-col overflow-hidden rounded-[14px] border" style={{ "--cor": cor, borderColor: C.linha, background: C.folha } as CSSProperties}
+        onClickCapture={(e) => { if ((e.target as HTMLElement).closest?.('[aria-label^="Assistir:"]')) onVideo?.(); }}>
+        {mostra.filter(Boolean).length > 1 && (
+          <div role="group" aria-label="Trocar o que aparece" className="flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5" style={{ borderColor: C.linha }}>
+            {arquivos.map((x, j) => mostra[j] && (
+              <button key={x.id} type="button" aria-pressed={j === i} onClick={() => onTrocar(j)} className="z-foco z-alvo max-w-[180px] shrink-0 truncate rounded-full px-3 py-1 text-[13px]"
+                style={{ background: j === i ? `color-mix(in srgb, ${cor} 22%, transparent)` : undefined, color: j === i ? C.tinta : C.suave }}>{eh3D(x) && so1 ? "3D" : rotulo(x.nome)}</button>
+            ))}
+          </div>
+        )}
+        {/* container: as peças lá dentro medem a altura do palco (cqh) */}
+        <div key={a.id} className="min-h-0 flex-1 [container-type:size]">
+          {cheio ? conteudoDoArquivo(a, true)
+            : <div className="z-rolagem grid h-full items-center overflow-auto p-4 [&_img]:mx-auto [&_img]:max-h-[calc(100cqh-2rem)] [&_img]:object-contain [&>*]:min-w-0"><div>{conteudoDoArquivo(a, true)}</div></div>}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function Card({ passo, agora, cor, arquivo, conteudoDoArquivo, onContinuar, onVideo, onDuvida, onResposta, onRever, tituloDaLicao, primeiroDaSecao }: {
   passo: Passo; agora: boolean; cor: string; arquivo?: ArquivoSala; conteudoDoArquivo: (a: ArquivoSala) => ReactNode;
@@ -120,6 +190,8 @@ function Card({ passo, agora, cor, arquivo, conteudoDoArquivo, onContinuar, onVi
 }) {
   const [tentativas, setTentativas] = useState<number[]>([]);
   const esperando = passo.tipo === "pergunta" && !tentativas.includes(passo.q.certa);
+  // o 3D da anatomia ocupa o card de ponta a ponta
+  const cheio = !!arquivo && eh3D(arquivo) && arquivo.ref?.kind === "anatomia";
   const assunto = passo.tipo === "texto" ? passo.titulo ?? tituloDaLicao : null;
   return (
     <article data-card="" data-agora={agora ? "" : undefined} tabIndex={-1} className="z-passo relative rounded-[14px] border px-5 py-5 text-[15.5px] leading-[1.68] md:px-7 md:py-6"
@@ -127,7 +199,7 @@ function Card({ passo, agora, cor, arquivo, conteudoDoArquivo, onContinuar, onVi
       onClickCapture={(e) => { if ((e.target as HTMLElement).closest?.('[aria-label^="Assistir:"]')) onVideo?.(); }}>
       {passo.tipo === "texto" && passo.titulo && !primeiroDaSecao && <p className="mb-2 text-[12.5px]" style={{ color: C.apagado }}>{passo.titulo}</p>}
       {passo.tipo === "texto" && <ChatMarkdown text={passo.md} />}
-      {passo.tipo === "arquivo" && arquivo && conteudoDoArquivo(arquivo)}
+      {passo.tipo === "arquivo" && arquivo && (cheio ? <div className="-mx-5 -mt-5 overflow-hidden rounded-t-[13px] md:-mx-7 md:-mt-6">{conteudoDoArquivo(arquivo)}</div> : conteudoDoArquivo(arquivo))}
       {passo.tipo === "pergunta" && <PerguntaRapida q={passo.q} tentativas={tentativas} onRever={onRever} onResponder={(i) => { setTentativas((t) => [...t, i]); onResposta(i === passo.q.certa); }} />}
       {((onContinuar && !esperando) || (assunto && onDuvida)) && (
         <div className="mt-5 flex items-center justify-between gap-3">
@@ -137,7 +209,7 @@ function Card({ passo, agora, cor, arquivo, conteudoDoArquivo, onContinuar, onVi
             </button>
           ) : <span />}
           {onContinuar && !esperando && (
-            <button type="button" onClick={onContinuar} className="z-alvo inline-flex items-center gap-2 rounded-full px-5 py-2 text-[14px] font-bold outline-offset-2 transition-transform hover:scale-[1.04] focus-visible:outline focus-visible:outline-2" style={{ background: C.ambar, color: C.sobre, outlineColor: C.ambarTexto }}>
+            <button type="button" onClick={onContinuar} className="z-alvo inline-flex items-center gap-2 rounded-full border px-5 py-2 text-[14px] font-bold outline-offset-2 transition-transform hover:scale-[1.04] focus-visible:outline focus-visible:outline-2" style={{ background: `color-mix(in srgb, ${cor} 24%, ${C.folha})`, borderColor: cor, color: C.tinta, outlineColor: cor }}>
               Continuar <ArrowDown className="h-4 w-4" aria-hidden />
             </button>
           )}

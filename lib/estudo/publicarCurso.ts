@@ -11,7 +11,7 @@ import { validarArvore } from "./arvore";
 import { arquivosDaLicao, hashDaLicao, type Apontado } from "./revisao";
 import { apontadosDoEstudo, estadoDoEstudo, type RevisaoDb } from "./revisaoServer";
 import { papelNoEstudo, type ArquivoRow, type ArtefatoRow } from "./server";
-import type { NoEstudo } from "./tipos";
+import { lugarNaLicao, type NoEstudo, type RefArquivo } from "./tipos";
 
 export const PRECOS_CURSO = [5, 9, 14, 20] as const;
 export const LIMITE_PUBLICAR = { titulo: 120, resumo: 280, estudo: 6_000, slug: 60 } as const;
@@ -69,17 +69,19 @@ const markdownDa = (r: NonNullable<Apontado["research"]>) => r.secoes.map((s) =>
 const TIPOS_TEXTO = new Set(["texto", "diagrama", "codigo", "aula"]);
 const BEAT = /^[\w-]{1,64}$/;
 
-type Copia = { a: ArquivoRow; conteudo: string; meta: Record<string, unknown> | null; ref: { kind: string } | null; art?: ArtefatoRow; pesquisa?: true };
+type Copia = { a: ArquivoRow; conteudo: string; meta: Record<string, unknown> | null; ref: RefArquivo | null; art?: ArtefatoRow; pesquisa?: true };
 
 /** o que vai pra cópia de um arquivo (o apontado é o MESMO que entrou no hash) */
 function copiaDe(a: ArquivoRow, ap: Apontado | undefined, art: ArtefatoRow | undefined): Copia {
   const ref = (a.ref && typeof a.ref === "object" ? a.ref : {}) as { kind?: unknown };
-  const kind = typeof ref.kind === "string" ? { kind: ref.kind } : null;
+  // o kind abre do jeito certo e o lugar mantém o visual alinhado com o card; o id do Studio nunca vai para o curso
+  const lugar = lugarNaLicao(a.ref), junto: RefArquivo = { ...(typeof ref.kind === "string" ? { kind: ref.kind } : {}), ...lugar };
+  const kind = Object.keys(junto).length ? junto : null;
   if (ap?.research) return { a, conteudo: markdownDa(ap.research), meta: null, ref: kind, pesquisa: true };
   if (ap?.studio && art) {
     const s = ap.studio;
     return {
-      a, conteudo: a.conteudo ?? "", ref: { kind: s.kind }, art,
+      a, conteudo: a.conteudo ?? "", ref: { kind: s.kind, ...lugar }, art,
       // `arquivo` é interno (a extensão e o Content-Type do binário copiado): a leitura do curso nunca devolve no JSON
       meta: { tipo: "studio", kind: s.kind, titulo: s.title, status: s.status, temArquivo: !!s.storageRef, meta: s.meta ?? null, arquivo: { storageRef: s.storageRef, mime: art.mime } },
     };

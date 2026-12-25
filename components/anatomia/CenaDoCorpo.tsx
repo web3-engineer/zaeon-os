@@ -25,15 +25,19 @@ type Props = {
   aoErrar: (mensagem: string) => void;
   /** #764: dentro do cartão do chat (enquadra no cartão e sem o realce verde da seleção) — ver `montarCena` */
   cartao?: boolean;
+  /** dez/2026: a peça na lição — a parte tocada (ou null). Ver `estudo` em `montarCena` */
+  tocada?: string | null;
 };
 
-export default function CenaDoCorpo({ atlas, estado, aoSelecionar, aoProgredir, aoErrar, cartao }: Props) {
+export default function CenaDoCorpo({ atlas, estado, aoSelecionar, aoProgredir, aoErrar, cartao, tocada }: Props) {
   const hospede = useRef<HTMLDivElement>(null);
   // refs lidas pelo laço: sempre a versão mais recente, sem remontar a cena
   const estadoRef = useRef(estado);
   const selecionarRef = useRef(aoSelecionar);
   const progredirRef = useRef(aoProgredir);
   const errarRef = useRef(aoErrar);
+  const tocadaRef = useRef(tocada);
+  tocadaRef.current = tocada;
   estadoRef.current = estado;
   selecionarRef.current = aoSelecionar;
   progredirRef.current = aoProgredir;
@@ -50,6 +54,7 @@ export default function CenaDoCorpo({ atlas, estado, aoSelecionar, aoProgredir, 
       aoProgredir: (n) => progredirRef.current(n),
       aoErrar: (m) => errarRef.current(m),
       cartao,
+      estudo: tocadaRef.current !== undefined ? { tocada: () => tocadaRef.current ?? null } : undefined,
     });
   }, [atlas]);
 

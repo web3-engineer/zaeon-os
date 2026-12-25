@@ -12,17 +12,20 @@
  * estudo; o leitor do curso não é a sala, então o que só abre no centro da sala mostra a prévia em texto (ou o aviso).
  * Todo "Abrir" daqui sai com a origem "sala-estudo" (só a sala atende; o chat escondido ignora).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, HelpCircle, Pencil } from "lucide-react";
 import { secoesDoMarkdown } from "@/lib/estudo/secoes";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import { videoDoConteudo } from "@/lib/estudo/gerador/video";
 import DiagramView from "@/components/studio/DiagramView";
+import CadView from "@/components/studio/CadView";
+import MoleculeView from "@/components/studio/MoleculeView";
 import AulaView from "@/components/aula-interativa/AulaView";
 import { abrirDocumento, KINDS_EM_ABA, ORIGEM_SALA_ESTUDO } from "@/lib/chat/documentos";
 import { blocoEmMarkdown } from "./blocoLegivel";
+import Peca3D from "./Peca3D";
 import { MenuArquivo, type Destino } from "./MenuNo";
-import { caminhoDo, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
+import { caminhoDo, eh3D, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
 import { C, MONO, hora } from "./estilo";
 import { nomeDeExibicao } from "@/lib/estudo/progressoAluno";
@@ -33,6 +36,7 @@ const KIND: Partial<Record<TipoArquivo, string>> = { diagrama: "diagram", aula: 
 function autoria(a: ArquivoSala, eu?: string | null): string {
   const outro = !!(a.autorId && eu && a.autorId !== eu && a.autorNome);
   if (a.origem === "conselho") return `Ata do conselho, às ${hora(a.criadoEm)}`;
+  if (a.origem === "ia") return `Escrito pela Aura às ${hora(a.criadoEm)}`;
   if (a.origem === "chat") return `Salvo pela conversa${outro ? ` de ${a.autorNome}` : ""} às ${hora(a.criadoEm)}`;
   return `Escrito por ${outro ? a.autorNome : "você"} às ${hora(a.criadoEm)}`;
 }
@@ -53,6 +57,8 @@ type Comum = {
   onAbrirTcc?: (workId: string) => void;
   /** dez/2026: a dúvida sai de dentro do texto — o botãozinho depois de cada parte chama isto com o assunto dela */
   onDuvida?: (assunto: string) => void;
+  /** no palco da lição (ao lado dos cards): o 3D ocupa a altura toda */
+  palco?: boolean;
 };
 
 /** o que a sala escreve à mão: texto (notas, lista, tabela), diagrama e código — sem ref pro Studio/Pesquisa */
@@ -96,10 +102,10 @@ export default function Visor({ a, arvore, eu, onAbrirTcc, onDuvida, estudoId, f
 }
 
 /** só o conteúdo do arquivo, sem cabeçalho nem menu (o Visor e os cards da vista "Estudar") */
-export function ConteudoDoArquivo({ a, estudoId, fonte, eu, edita, onAbrirTcc, onDuvida }: Comum & { a: ArquivoSala }) {
+export function ConteudoDoArquivo({ a, estudoId, fonte, eu, edita, onAbrirTcc, onDuvida, palco }: Comum & { a: ArquivoSala }) {
   return (fonte || estudoId) && (a.ref?.studio || a.ref?.research)
-    ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} />
-    : <Corpo a={a} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} />;
+    ? <PeloEstudo key={a.id} a={a} estudoId={estudoId} fonte={fonte} eu={eu} edita={edita} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} palco={palco} />
+    : <Corpo a={a} onAbrirTcc={onAbrirTcc} onDuvida={onDuvida} palco={palco} />;
 }
 
 /** o editor da sala: markdown/mermaid/código cru num textarea; Ctrl/⌘+S salva, Esc cancela */
@@ -141,12 +147,13 @@ function Editor({ a, onSalvar, onFechar }: { a: ArquivoSala; onSalvar: (conteudo
 
 const abrirNaSala = (d: Omit<Parameters<typeof abrirDocumento>[0], "sala" | "origem">) => abrirDocumento({ sala: "estudos", ...d, origem: ORIGEM_SALA_ESTUDO });
 
-function Corpo({ a, onAbrirTcc, onDuvida }: { a: ArquivoSala; onAbrirTcc?: (workId: string) => void; onDuvida?: (assunto: string) => void }) {
+function Corpo({ a, onAbrirTcc, onDuvida, palco }: Pick<Comum, "onAbrirTcc" | "onDuvida" | "palco"> & { a: ArquivoSala }) {
   const research = a.ref?.research, studio = a.ref?.studio;
   if (research) {
     return <Abrir texto="Este arquivo é um trabalho da pesquisa. Ele abre no editor do trabalho." onClick={() => onAbrirTcc?.(research)} />;
   }
-  if (studio && a.tipo === "imagem") {
+  if (eh3D(a) && a.conteudo.trimStart().startsWith("{")) return <Guardado3D a={a} onDuvida={onDuvida} palco={palco} />;
+  if (studio && a.tipo === "imagem" && !eh3D(a)) {
     // a imagem do Studio mora no servidor: o arquivo vem pelo número do artefato
     return <img alt={a.nome} src={`/api/studio/${encodeURIComponent(studio)}/file`} className="w-full max-w-[560px] rounded-[3px]" />;
   }
@@ -164,6 +171,18 @@ function Corpo({ a, onAbrirTcc, onDuvida }: { a: ArquivoSala; onAbrirTcc?: (work
   if (a.tipo === "imagem") return <img alt={a.nome} src={`data:image/svg+xml;utf8,${encodeURIComponent(a.conteudo)}`} className="w-full max-w-[560px]" />;
   if (onDuvida && a.tipo === "texto") return <TextoComDuvidas texto={a.conteudo} nome={nomeDeExibicao(a.nome)} onDuvida={onDuvida} />;
   return <ChatMarkdown text={comCerca(a)} />;
+}
+
+/** o 3D: anatomia do atlas, molécula ou peça construída (os dados são o `meta` do artefato do Studio) */
+function Ver3D({ kind, dados, onDuvida, palco }: Pick<Comum, "onDuvida" | "palco"> & { kind: string; dados: any }) {
+  if (kind === "anatomia") return <Peca3D dados={dados} onDuvida={onDuvida} palco={palco} />;
+  const altura = palco ? "h-[max(150px,calc(100cqh-120px))]" : undefined;
+  return kind === "molecule" ? <MoleculeView data={dados} altura={altura} /> : <CadView data={dados} altura={altura} />;
+}
+/** o 3D com os dados no próprio arquivo (a prévia) */
+function Guardado3D({ a, onDuvida, palco }: Pick<Comum, "onDuvida" | "palco"> & { a: ArquivoSala }) {
+  const dados = useMemo(() => { try { return JSON.parse(a.conteudo) as unknown; } catch { return null; } }, [a.conteudo]);
+  return dados ? <Ver3D kind={a.ref!.kind!} dados={dados} onDuvida={onDuvida} palco={palco} /> : <Aviso texto="Não consegui abrir este 3D." />;
 }
 
 /** o texto da lição em partes (os "## "): cada parte termina com o botãozinho de dúvida sobre ela */
@@ -202,13 +221,13 @@ const Aviso = ({ texto, status }: { texto: string; status?: boolean }) => (
 );
 
 /** o artefato do Studio / trabalho da pesquisa lido pela rota do estudo (vale pra qualquer membro) ou pela `fonte` */
-function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc }: Comum & { a: ArquivoSala }) {
+function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc, onDuvida, palco }: Comum & { a: ArquivoSala }) {
   const base = fonte
     ? `${fonte}/${encodeURIComponent(a.id)}`
     : `/api/estudo/${encodeURIComponent(estudoId ?? "")}/arquivos/${encodeURIComponent(a.id)}/conteudo`;
   const studio = a.ref?.studio, kind = a.ref?.kind || (KIND[a.tipo] ?? "guide");
   // imagem e diagrama vêm direto do arquivo; o resto precisa do conteúdo (JSON)
-  const peloArquivo = !!studio && (a.tipo === "imagem" || kind === "diagram");
+  const peloArquivo = !!studio && ((a.tipo === "imagem" && !eh3D(a)) || kind === "diagram");
   const [lido, setLido] = useState<Lido | "erro" | null>(null);
   const [imagemFalhou, setImagemFalhou] = useState(false);
   useEffect(() => {
@@ -221,12 +240,12 @@ function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc }: Comum & { a: 
     return () => { vivo = false; };
   }, [base, peloArquivo]);
 
-  if (studio && a.tipo === "imagem") {
+  if (studio && a.tipo === "imagem" && !eh3D(a)) {
     return imagemFalhou ? <Aviso texto="Não consegui abrir a imagem." />
       : <img alt={a.nome} src={`${base}?arquivo=1`} onError={() => setImagemFalhou(true)} className="w-full max-w-[560px] rounded-[3px]" />;
   }
   if (studio && kind === "diagram") {
-    return <div className="h-[70vh] min-h-[360px]"><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
+    return <div className={palco ? "h-[calc(100cqh-2rem)]" : "h-[70vh] min-h-[360px]"}><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
   }
   if (lido === null) return <Aviso texto="Abrindo o arquivo…" status />;
   if (lido === "erro") return <Aviso texto="Não consegui abrir este arquivo." />;
@@ -249,6 +268,9 @@ function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc }: Comum & { a: 
       </div>
     );
   }
+
+  // o 3D não tem arquivo de imagem: o que ele mostra mora no `meta` (antes a sala pedia a imagem e dizia que não abriu)
+  if (eh3D({ ref: { kind: lido.kind } })) return lido.meta ? <Ver3D kind={lido.kind} dados={lido.meta} onDuvida={onDuvida} palco={palco} /> : <Aviso texto="Não consegui abrir este 3D." />;
 
   if (lido.kind === "aula") {
     const aula = lido.meta?.aula;

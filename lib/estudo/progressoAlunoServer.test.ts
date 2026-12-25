@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 const m = vi.hoisted(() => ({ papel: null as null | { estudo: { arvore: unknown }; papel: string } }));
 vi.mock("./server", () => ({ papelNoEstudo: async () => m.papel }));
-import { feitasNoEstudo, lerMapa, marcarLicao } from "./progressoAlunoServer";
+import { anotarResultado, feitasNoEstudo, lerMapa, marcarLicao } from "./progressoAlunoServer";
 
 const ARVORE = [{ id: "m1", tipo: "modulo", titulo: "M", filhos: [{ id: "l1", tipo: "licao", titulo: "L1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "L2", filhos: [] }] }];
 /** o banco só tem a conta "u1": ler outra conta não acha nada (pega leitura com o id errado) */
@@ -30,6 +30,18 @@ describe("#926 — progresso do aluno (servidor)", () => {
     expect(b.guardado()).toEqual({ outro: { feitas: ["z"], em: 1 }, e1: { feitas: ["l2"], em: 50 } });
     expect(await marcarLicao(b.db, "e1", "u1", "l2", false, 60)).toEqual({ ok: true, feitas: [] });
     expect(b.db.user.findUnique.mock.calls.every((c: any[]) => c[0].where.id === "u1")).toBe(true);
+  });
+
+  it("o resultado da lição junta com o guardado e não mexe nas feitas nem nos outros estudos; marcar não apaga o resultado", async () => {
+    m.papel = { estudo: { arvore: ARVORE }, papel: "leitor" };
+    const outro = { feitas: ["z"], em: 1 };
+    const b = banco({ outro, e1: { feitas: ["l1"], em: 2, licoes: { l1: { vistos: 6, total: 8, seg: 50, resp: { ab: 1 } } } } });
+    expect((await anotarResultado(b.db, "e1", "u1", "l1", { vistos: 2, total: 8, seg: 90, resp: { ab: 0, cd: -1 } }, 50)).ok).toBe(true);
+    const l1 = { vistos: 6, total: 8, seg: 90, resp: { ab: 1, cd: -1 } };
+    expect(b.guardado()).toEqual({ outro, e1: { feitas: ["l1"], em: 50, licoes: { l1 } } });
+    await marcarLicao(b.db, "e1", "u1", "l2", true, 60);
+    expect(b.guardado()).toEqual({ outro, e1: { feitas: ["l1", "l2"], em: 60, licoes: { l1 } } });
+    expect(await anotarResultado(b.db, "e1", "u1", "sumiu", l1)).toEqual({ ok: false, motivo: "invalida" });
   });
 
   it("a leitura falhou na hora de gravar = não grava (nunca apaga o progresso dos outros estudos)", async () => {
