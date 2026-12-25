@@ -50,7 +50,7 @@ export function avisarMarketplace(on: boolean): void {
 }
 export const estaNoMarketplace = (): boolean => noMarketplaceAgora;
 
-export type ItemMenu = "docs" | "about" | "laboratorio" | "marketplace" | "news";
+export type ItemMenu = "docs" | "about" | "laboratorio" | "marketplace" | "news" | "app";
 /** qual item do menu principal acende — PURO */
 export function itemAtivo(pathname: string, noMarketplace: boolean): ItemMenu | null {
   if (pathname.startsWith(ROTA_MARKETPLACE)) return "marketplace";
@@ -63,5 +63,5 @@ export function itemAtivo(pathname: string, noMarketplace: boolean): ItemMenu | 
 
 /** o endereço de cada item do menu (o menu do celular marca o atual por ele) */
 export const HREF_DO_ITEM: Record<ItemMenu, string> = {
-  docs: "/docs", about: "/about", laboratorio: "/research-lab", marketplace: ROTA_MARKETPLACE, news: "/news",
+  docs: "/docs", about: "/about", laboratorio: "/research-lab", marketplace: ROTA_MARKETPLACE, news: "/news", app: "/#app",
 };

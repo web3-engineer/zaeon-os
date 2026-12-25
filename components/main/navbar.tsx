@@ -152,6 +152,8 @@ export const Navbar = () => {
     { id: "laboratorio", href: "/research-lab", rotulo: t("siteNav.lab"), aoClicar: irAoLaboratorio },
     { id: "marketplace", href: ROTA_MARKETPLACE, rotulo: t("siteNav.market") },
     { id: "news", href: "/news", rotulo: t("siteNav.news") },
+    // a seção de download da página inicial (components/main/BaixarApp.tsx)
+    { id: "app", href: HREF_DO_ITEM.app, rotulo: t("siteNav.app") },
   ];
   // #917: fora do Laboratório o pop-up de notificação não abre (cobria o título da landing); fica um número no link
   // LABORATÓRIO, e o pop-up abre colado no ícone Perfil quando a pessoa entra. No Laboratório o número já está no Perfil.
