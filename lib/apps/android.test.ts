@@ -94,8 +94,9 @@ describe("app de Android · o site reconhece o app (assetlinks.json)", () => {
         target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] };
     }>;
 
-    it("é uma lista; vazia enquanto o dono não criou a chave de assinatura", () => {
+    it("é uma lista com a chave que assina o app (sem ela o app abre com a barra de endereço)", () => {
         expect(Array.isArray(lista)).toBe(true);
+        expect(lista.length).toBeGreaterThan(0);
     });
 
     it("cada entrada é deste app, com impressão digital no formato que o Google aceita", () => {

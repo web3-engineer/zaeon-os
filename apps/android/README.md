@@ -36,6 +36,10 @@ endereço do Chrome em cima**: o site só some com a barra para o app assinado c
 
 ## A chave de assinatura (parte do dono, uma vez)
 
+> **Feito em 25/12/2026.** A chave existe (em `~/zaeon-android/` no Mac do dono, com a senha em `senha.txt`),
+> está nos segredos do repositório e a impressão digital dela já está no `assetlinks.json`. Os passos abaixo
+> ficam como referência: **não crie outra chave**, ou as atualizações deixam de instalar por cima.
+
 A chave prova que uma atualização veio de quem publicou o app. **Sem ela não se publica atualização, nunca
 mais.** Ela nunca entra no git.
 
