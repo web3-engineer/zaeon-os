@@ -2811,7 +2811,7 @@ export class CyberEngine {
     // caminho até o buraco negro é a TRAVESSIA em Unity; de mochila ou de carro — e nas outras rotas —, o de sempre
     if (abreTravessia({ nivel: this.nivel, deMoto: this.moto !== null && !this.noCarro(), falhou: this.semTravessia }) && this.o.onTravessia) {
       this.fimDaAproximacao(); this.fluxoArmado = false; this.keys = {}; this.joy = { x: 0, y: 0, on: false };
-      const hub = f.saida && this.ehAdmin(); this.travessia = { para: f.saida ? (hub ? "zaeon" : "espaco") : f.sala, hub };
+      const hub = !!f.saida && this.ehAdmin(); this.travessia = { para: f.saida ? (hub ? "zaeon" : "espaco") : f.sala, hub };
       this.soltarMouse(); this.o.onTravessia(); return;
     }
     if (!z.doce) { this.passoAproximacao(f, z.k, dt); return; }
