@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "A janela da Zaeon. O site (origem remota) NÃO recebe nenhum comando nativo: a lista é só para a tela local de abertura.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

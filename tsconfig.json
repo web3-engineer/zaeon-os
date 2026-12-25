@@ -44,6 +44,7 @@
     ".next-ci/types/**/*.ts"
   ],
   "exclude": [
+    "apps",
     "tools",
     "solana",
     "node_modules",
