@@ -21,7 +21,7 @@ android {
         // A loja só aceita atualização com número maior que o anterior: o fluxo do GitHub passa o
         // número do run (-PcodigoDaVersao=…). À mão, vale 1.
         versionCode((project.findProperty('codigoDaVersao') ?: '1').toString().toInteger())
-        versionName '0.1.0'
+        versionName '0.1.1'
     }
 
     signingConfigs {
