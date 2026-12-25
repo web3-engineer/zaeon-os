@@ -71,14 +71,14 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 
 ### Fatia 0 — Base: flags e amigos visíveis (`juntos`)
 
-- [ ] PR aberto
+- [x] PR aberto: #1001
 - Faz: o módulo de flags; a fiação da variável; os amigos passam a aparecer dentro da nave submersa; a prévia ganha `?submersa=1`.
 - Arquivos: `lib/cyber/coworking/flags.ts` (+ teste), `.github/workflows/deploy.yml`, `docker-compose.beta.yml`, `Dockerfile`, `components/cyber/engine.ts` (`noMeuNivel`), `app/zz-cyber/tela/page.tsx`, este plano.
 - Teste: unidade das flags; `agenteCompose.test.ts` continua passando; na prévia, a Marina e o Téo aparecem na nave.
 
 ### Fatia 1 — Voz por proximidade (`voz`)
 
-- [ ] PR aberto
+- [x] PR aberto: #1002
 - Faz: botão "Ligar voz" (só aí o navegador pede o microfone); microfone aberto com botão de mudo; indicador de quem está falando (medido do som de verdade); conecta só com os mais próximos (até 6, a menos de 30 m; solta depois de 36 m); o volume cai com a distância (áudio posicional que já existe). Nada é gravado.
 - Arquivos: `lib/cyber/coworking/vozProximidade.ts` (+ teste, puro: quem conectar, quando "está falando"), `components/cyber/Voz.ts` (modo aberto, mudo, medidor, microfone injetável para teste), `components/cyber/coworking/BotaoVoz.tsx`, `components/cyber/CenaCyber.tsx`, `components/cyber/engine.ts` (lista de quem está perto).
 - Servidor: nenhuma mudança (usa `rtc` e `fala`, que já existem).
@@ -86,16 +86,16 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 
 ### Fatia 2 — Skins da nave numa tela (`skins`)
 
-- [ ] PR aberto
+- [x] PR aberto: #1003
 - Faz: perto do painel da cabine, "F — Skin da nave" abre uma tela com as skins (planta desenhada de cada uma); escolher troca a nave na hora e guarda a escolha.
 - Onde guarda: no aparelho (`zaeon.skinNave`) e na sala (`conteudo.skinNave`, para os amigos verem a mesma nave). Só o dono da sala troca.
 - Arquivos: `lib/cyber/coworking/skinNave.ts` (+ teste), `components/cyber/coworking/TelaSkins.tsx`, `engine.ts`, `CenaCyber.tsx`, `lib/lounge3d/conteudo` + `app/api/lounge3d/[id]/route.ts` (campo novo no PATCH), `CosmicLounge.tsx`.
 
 ### Fatia 3 — Telas clicáveis de estudos (`telas`)
 
-- [ ] PR aberto
-- Faz: os terminais (Tron) e a estante (Agradável) ganham "F — Estudos": lista os meus estudos com progresso, cria um estudo (título ou tema gerado pela IA) e "Abrir" leva ao tablet já naquele estudo. O telão do cinema mostra os estudos em andamento.
-- Arquivos: `lib/cyber/coworking/telasNave.ts` (+ teste: pontos, alcance), `lib/cyber/coworking/estudosNave.ts` (+ teste: cliente HTTP fino de `/api/estudo`), `components/cyber/coworking/TelaEstudos.tsx`, `engine.ts`, `CenaCyber.tsx`, `NaveMiniTron.ts` (telão vivo), `lib/ui/loungeHub.ts` + `app/research-lab/page.tsx` (mensagem nova cyber → laboratório: abrir estudo).
+- [x] PR aberto (empilhado sobre #1003)
+- Faz: os terminais (Tron) e a estante (Agradável) ganham "F — Estudos": lista os meus estudos com progresso, cria um estudo (título ou tema gerado pela IA) e "Abrir" leva ao tablet já naquele estudo. Também muda o título de um estudo (dono ou editor). O telão vivo com os estudos em andamento ficou para a fatia 7.
+- Arquivos: `lib/cyber/coworking/pontosDaNave.ts` (+ teste: pontos, alcance), `lib/cyber/coworking/estudosNave.ts` (+ teste: cliente HTTP fino de `/api/estudo`), `components/cyber/coworking/TelaEstudos.tsx`, `CenaCyber.tsx`, `TabletLab.tsx`, `lib/ui/loungeHub.ts` + `app/research-lab/page.tsx` (mensagem nova cyber → laboratório: abrir estudo).
 
 ### Fatia 4 — Tablet com chat 1:1 (`tablet`)
 
@@ -127,7 +127,7 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 ### Fatia 7 — Acabamento (`vivo`)
 
 - [ ] PR aberto
-- Faz: pequenos sinais de vida sem custo de fps: telão da janela com quem está a bordo e o que cada um estuda; aviso sonoro leve quando alguém chega; luz da mesa pulsa quando há debate; tudo respeitando o modo leve.
+- Faz: pequenos sinais de vida sem custo de fps: telão da janela com quem está a bordo e os estudos em andamento (veio da fatia 3); aviso sonoro leve quando alguém chega; luz da mesa pulsa quando há debate; tudo respeitando o modo leve.
 - Arquivos: `NaveMiniTron.ts`, `components/cyber/coworking/*`, `engine.ts`.
 - Régua: contagem de draw calls antes/depois na prévia; nada de asset novo.
 

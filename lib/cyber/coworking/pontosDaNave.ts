@@ -8,7 +8,7 @@
 import { NAVE_MINI, type SkinMini } from "@/lib/cyber/naveMini";
 import type { FatiaCoworking } from "./flags";
 
-export type IdPonto = "skins";
+export type IdPonto = "skins" | "estudos";
 export type PontoNave = {
   id: IdPonto;
   /** a fatia que liga este ponto */ fatia: FatiaCoworking;
@@ -19,8 +19,12 @@ export type PontoNave = {
 };
 
 /** todos os pontos da nave nesta skin (ligados ou não) */
-function todos(_skin: SkinMini): PontoNave[] {
+function todos(skin: SkinMini): PontoNave[] {
   return [
+    // a TELA DE ESTUDOS: na Tron, de frente pra estação de terminais (bombordo); na Agradável, na frente da estante
+    skin === "tron"
+      ? { id: "estudos", fatia: "telas", x: -6.9, z: -2.6, r: 1.9, rotulo: "Estudos (terminal)", titulo: "ESTUDOS", cor: 0x9affd0 }
+      : { id: "estudos", fatia: "telas", x: -7.6, z: -2.1, r: 1.6, rotulo: "Estudos (estante)", titulo: "ESTUDOS", cor: 0x2f9e6b },
     // a TELA DE SKINS: de pé entre as duas poltronas, de frente pro painel da cabine (igual nas duas skins)
     { id: "skins", fatia: "skins", x: 0, z: 12.9, r: 1.5, rotulo: "Skin da nave", titulo: "SKIN DA NAVE", cor: 0x45f0ff },
   ];

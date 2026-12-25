@@ -32,7 +32,7 @@ import { agenteChat, agentesDisponiveis, agenteValido, type AgenteChatId, agente
 import { avisarPersona } from "@/lib/research/zaeonEventos";
 import { usePluginsChat } from "@/lib/plugins/chatPlugins";
 import { usePresenca } from "@/components/agents/avatar/hooks";
-import { EVT_ESTUDOS_ABA, abaEstudosAtual, abrirBiblioteca, irPraAbaEstudos, type AbaEstudos, type AbaEstudosAnunciada } from "@/lib/chat/conversasNav";
+import { EVT_ESTUDOS_ABA, abaEstudosAtual, abrirBiblioteca, abrirEstudo, irPraAbaEstudos, type AbaEstudos, type AbaEstudosAnunciada } from "@/lib/chat/conversasNav";
 import { useMarketplaceNoLab } from "@/lib/ui/useMarketplaceNoLab";
 
 // Ramo da árvore sob o nome da sala na sidebar: o da sala aberta cresce e rola; o da outra é curto.
@@ -223,7 +223,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useRouter } from "next/navigation";
 import { musica } from "@/lib/audio/musica";
-import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, pedeFoco, pedeTablet, pedeTutorial } from "@/lib/ui/loungeHub";
+import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, MSG_LAB_PRONTO, ehMsgAbrirEstudo, pedeFoco, pedeTablet, pedeTutorial } from "@/lib/ui/loungeHub";
 import { instalarMonitorIA } from "@/lib/ui/monitorIA";
 import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
@@ -1734,7 +1734,17 @@ export default function HomeworkPage({
     if (noTablet.current && pedeTutorial(window.location.search)) setTutorialLab(true);
     if (!noTablet.current) return;
     // a CONCORRÊNCIA: o trabalho de IA que roda aqui (qualquer aba/sub-aba) vai pra barra de IA do HUD do cyberespaço
-    return instalarMonitorIA((estado) => window.parent.postMessage({ type: MSG_IA, estado }, window.location.origin));
+    const pararMonitor = instalarMonitorIA((estado) => window.parent.postMessage({ type: MSG_IA, estado }, window.location.origin));
+    // a tela de estudos da nave (coworking vivo) pede um estudo: abre nele, na Sala de Estudos. O id é validado na
+    // mensagem (mesma origem + formato); quem decide se a pessoa pode ver o estudo continua sendo a rota do estudo.
+    const aoPedido = (e: MessageEvent) => {
+      if (e.source !== window.parent || !ehMsgAbrirEstudo(e.data, e.origin, window.location.origin)) return;
+      abrirEstudo(e.data.estudoId);
+      window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "sala-de-estudos" }));
+    };
+    window.addEventListener("message", aoPedido);
+    window.parent.postMessage({ type: MSG_LAB_PRONTO }, window.location.origin);
+    return () => { pararMonitor(); window.removeEventListener("message", aoPedido); };
   }, []);
 
   // ?foco=1 (entrada pelo "Estudar" do cyberespaço): abre JÁ em modo foco — a navbar global ouve o evento e some

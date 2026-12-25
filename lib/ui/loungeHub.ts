@@ -83,3 +83,15 @@ export const ehMsgPesquisaSalva = (data: unknown, origin: string, esperada: stri
 export const MSG_TUTORIAL_ETAPA = "zaeon:tutorial:etapa";
 export const ehMsgTutorialEtapa = (data: unknown, origin: string, esperada: string): data is { type: string; etapa: string } =>
   origin === esperada && !!data && typeof data === "object" && (data as { type?: unknown }).type === MSG_TUTORIAL_ETAPA && typeof (data as { etapa?: unknown }).etapa === "string";
+
+// ── coworking vivo: o cyberespaço PEDE coisas ao laboratório que está no tablet (até aqui só o laboratório falava) ──
+/** o laboratório no tablet avisa que já está ouvindo (as mensagens de antes disso se perderiam) */
+export const MSG_LAB_PRONTO = "zaeon:tablet:pronto";
+export const ehMsgLabPronto = (data: unknown, origin: string, esperada: string): boolean =>
+  origin === esperada && !!data && typeof data === "object" && (data as { type?: unknown }).type === MSG_LAB_PRONTO;
+/** cyberespaço → laboratório: abra ESTE estudo na Sala de Estudos (a tela de estudos da nave). Só o id vai na mensagem. */
+export const MSG_ABRIR_ESTUDO = "zaeon:tablet:abrir-estudo";
+const ID_ESTUDO = /^[a-f0-9]{24}$/i;
+export const msgAbrirEstudo = (estudoId: string) => ({ type: MSG_ABRIR_ESTUDO, estudoId });
+export const ehMsgAbrirEstudo = (data: unknown, origin: string, esperada: string): data is { type: string; estudoId: string } =>
+  origin === esperada && !!data && typeof data === "object" && (data as { type?: unknown }).type === MSG_ABRIR_ESTUDO && typeof (data as { estudoId?: unknown }).estudoId === "string" && ID_ESTUDO.test((data as { estudoId: string }).estudoId);
