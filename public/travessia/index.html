@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Travessia · Cyberspace</title>
+<style>
+html,body{margin:0;height:100%;background:#020304;overflow:hidden;color:#e8ffff;font-family:"Space Grotesk",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none;display:block}
+#carga{position:fixed;inset:0;display:grid;place-content:center;gap:16px;background:#020304;transition:opacity .4s;text-align:center;padding:24px}
+#carga b{font-size:30px;font-weight:500}
+#trilho{width:min(320px,70vw);height:4px;background:#0a2e38;margin:auto}#barra{height:100%;width:0;background:#2ef2ff}
+#msg{font-size:16px;opacity:.8;max-width:36ch;margin:auto}
+#gire{position:fixed;inset:0;display:none;place-content:center;text-align:center;background:#020304;font-size:20px;padding:24px}
+@media (orientation:portrait) and (pointer:coarse){#gire{display:grid}}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="1" aria-label="Jogo Travessia"></canvas>
+<div id="carga" role="status"><b>Travessia</b><div id="trilho"><div id="barra"></div></div><span id="msg">Preparando a moto</span></div>
+<div id="gire">Gire o celular para jogar na horizontal.</div>
+<script src="jogo/ef8d7dc0d85f94ce2bc6250576c46fc7.loader.js"></script>
+<script>
+(function(){
+var c=document.getElementById("unity-canvas"),carga=document.getElementById("carga"),barra=document.getElementById("barra"),msg=document.getElementById("msg");
+var toque=matchMedia("(pointer: coarse)").matches;
+function falha(t){msg.textContent=t;document.getElementById("trilho").style.display="none";if(parent!==window)parent.postMessage({type:"zaeon:travessia",dados:{evento:"erro"}},location.origin)}
+if(!document.createElement("canvas").getContext("webgl2"))return falha("Este navegador não consegue abrir o jogo em 3D. Tente atualizar o navegador.");
+createUnityInstance(c,{
+  dataUrl:"jogo/a4c62207abb2914ba9a287ef88fb7994.data.br",frameworkUrl:"jogo/5905e43e6736b4cb74d081d2eee74f2e.framework.js.br",codeUrl:"jogo/88b70b11dc54317845ab1328a96061ef.wasm.br",
+  streamingAssetsUrl:"StreamingAssets",companyName:"Zaeon",productName:"Travessia",productVersion:"0.1.0",
+  devicePixelRatio:Math.min(window.devicePixelRatio||1,toque?1.25:1.5),autoSyncPersistentDataPath:true
+},function(p){barra.style.width=Math.round(p*100)+"%"}).then(function(u){window.jogo=u;carga.style.opacity=0;setTimeout(function(){carga.remove()},400);c.focus()})
+.catch(function(){falha("O jogo não carregou. Verifique a internet e tente de novo.")});
+addEventListener("pointerdown",function(){c.focus()});
+// a página que abriu o jogo pede para encerrar antes de tirar o quadro
+addEventListener("message",function(e){if(e.origin===location.origin&&e.data==="zaeon:travessia:encerrar"&&window.jogo)window.jogo.Quit()});
+})();
+</script>
+</body>
+</html>

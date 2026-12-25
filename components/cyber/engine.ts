@@ -101,6 +101,7 @@ import { definirNivel, NIVEIS_SEPARADOS, type IdNivel } from "@/lib/cyber/nivelA
 import { criarDetritos, type DetritosHandle } from "./DetritosBN";
 import { criarRaiosBN, type RaiosBNHandle } from "./RaiosBN";
 import { DETRITOS, baseDoTunel, empurraoDaBatida, inicioDaZona, naZona, novoAsteroide, passoAsteroide, puxaoDaZona, tamanhoDoCampo, vaiAcertar, type Asteroide } from "@/lib/cyber/detritos";
+import { abreTravessia, type FimDaTravessia } from "@/lib/cyber/travessia";
 import { CAPTURA, FIO as FIO_COSMICO, comecarTragada, fiosCosmicos, naAtracao, raioDeAtracao, naCaptura, progressoCaptura, passoTragada, pertoDoBuraco, posDaTragada, progressoTragada, saidaDaSala, type Tragada } from "@/lib/cyber/fiosCosmicos";
 import { nivelDoPonto, proximoNivel } from "@/lib/cyber/niveis";
 import { CARROS_NA_ZAEON, LOTES_CARRO, pisoDaVaga, posseDosCarros, vagaDoLote, vagasDeCarro, type CarroDirigido, type CarroLargado, type PosseCarro, type VagaCarro } from "@/lib/cyber/carros";
@@ -211,6 +212,8 @@ export type CyberOpts = {
   onBuracoDono?: (para: "dj" | "nave") => void;
   /** um buraco negro de CAMINHO ÚNICO (o fio cósmico → a sala; a sala → o hub): sem menu, só a travessia */
   onTunelDireto?: (d: { para: IdNo; nome: string }) => void;
+  /** saiu da nave DE MOTO rumo a um buraco negro: o React abre a TRAVESSIA (o jogo em Unity) e devolve por `fimDaTravessia` */
+  onTravessia?: () => void;
   /** um aviso curto pra pessoa (caiu no vazio, buraco negro só do dono…) */
   onAviso?: (msg: string) => void;
   /** NASCE num tubo de ensaio do berçário e faz o tour da anfitriã (o React decide: 1ª vez no hiperespaço novo) */
@@ -2804,6 +2807,13 @@ export class CyberEngine {
     } else for (const q of pistas) { const zz = naZona(p, q.bn, q.bn.r, inicioDaZona(q.boca, q.bn)); if (zz && (!z || zz.d < z.d)) { f = q; z = zz; } }
     if (!f || !z) { this.fluxoArmado = true; this.fimDaAproximacao(); return; }
     if (!this.fluxoArmado) return;   // (acabou de chegar de um túnel ali perto: só depois de se afastar)
+    // (dez/2026, o dono: "no lugar da atual, mas somente quando saímos da nave… de moto") DE MOTO, no espaço da nave, o
+    // caminho até o buraco negro é a TRAVESSIA em Unity; de mochila ou de carro — e nas outras rotas —, o de sempre
+    if (abreTravessia({ nivel: this.nivel, deMoto: this.moto !== null && !this.noCarro(), falhou: this.semTravessia }) && this.o.onTravessia) {
+      this.fimDaAproximacao(); this.fluxoArmado = false; this.keys = {}; this.joy = { x: 0, y: 0, on: false };
+      const hub = f.saida && this.ehAdmin(); this.travessia = { para: f.saida ? (hub ? "zaeon" : "espaco") : f.sala, hub };
+      this.soltarMouse(); this.o.onTravessia(); return;
+    }
     if (!z.doce) { this.passoAproximacao(f, z.k, dt); return; }
     this.fimDaAproximacao();
     this.fio = comecarTragada(f, p, this.minhaVel()); this.fluxoArmado = false;   // (a CAPTURA: segue no embalo de quem vinha)
@@ -2817,6 +2827,14 @@ export class CyberEngine {
       this.motoPousado = false; this.autoPouso = false; this.altoEm = null; this.yNav = 0; this.plat = null; this.ilhota = null;
       this.som.tocar("moto-partida", eu.av.group.position, { dist: DISTANCIA.eu });
     }
+  }
+  /** a viagem que a TRAVESSIA (Unity) está fazendo; `semTravessia` = ela não abriu neste aparelho: volta o caminho antigo */
+  private travessia: { para: DestinoDireto; hub: boolean } | null = null; private semTravessia = false;
+  /** o jogo fechou: `seguir` = chega no destino (terminou ou pulou); `nave` = volta pra nave; `erro` = não abriu, segue voando */
+  fimDaTravessia(fim: FimDaTravessia) {
+    const v = this.travessia; if (!v) return; this.travessia = null;
+    if (fim === "erro") { this.semTravessia = true; this.fluxoArmado = true; return; }
+    if (fim === "nave") this.abrirDireto("espaco"); else this.abrirDireto(v.para, v.hub ? this.chegadaPertoDoCarro() : undefined);
   }
   /** onde a tragada está levando agora (MUNDO) e o rumo — a pessoa, ou o carro/a moto com ela */
   private posNoFluxo() {
@@ -4004,6 +4022,8 @@ export class CyberEngine {
   setRitual(r: Ritual | null, offsetMs = 0) { this.ritual = r && !ritualDesligado(r) ? r : null; this.ritualOffset = offsetMs; }
   /** releitura das preferências de som (o React chama ao mudar liga/desliga ou volume) */
   aplicarPrefsSom() { this.som.aplicarPrefs(); }
+  /** cala (ou devolve) todo o som do cyberespaço sem mexer na preferência da pessoa — a travessia tem o som dela */
+  silenciar(on: boolean) { this.som.silenciar(on); }
 
   /** uma INSTÂNCIA animada (a moto de um piloto) do look da vaga `s`: do pool, ou nova */
   private pegarInst(s: number): InstMoto {

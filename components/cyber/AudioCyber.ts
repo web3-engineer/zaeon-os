@@ -38,6 +38,8 @@ export type AudioCyberHandle = {
   tocar(nome: NomeSom, em?: THREE.Vector3 | null, o?: { volume?: number; dist?: Dist; taxa?: number; seguir?: THREE.Object3D }): void;
   /** releitura das preferências (liga/desliga + volume mestre) */
   aplicarPrefs(): void;
+  /** cala tudo por um tempo, sem mudar a preferência */
+  silenciar(on: boolean): void;
   /** VOZ ao vivo de alguém (WebRTC) presa ao avatar dele: posicional (perto = mais alto). Antes do gesto que
    *  libera o áudio, fica na fila e liga sozinha depois. `remover()` desliga e solta. */
   voz(obj: THREE.Object3D, stream: MediaStream): { remover(): void };
@@ -149,6 +151,7 @@ export function criarAudioCyber(o: { camera: THREE.Camera; cena: THREE.Scene; lo
     } catch { /* sem áudio */ }
   };
   const ler = () => lerPrefs((k) => (typeof localStorage !== "undefined" ? localStorage.getItem(k) : null));
+  let calado = false;
   let prefs = ler();
   type Musica = { caixas: THREE.Object3D[]; el: HTMLMediaElement; volume: number; /** o abafamento (0..1) */ fator: number; /** por caixa (0..1) */ fatores: number[]; src: MediaElementAudioSourceNode | null; as: THREE.PositionalAudio[]; an: AnalyserNode | null; buf: Uint8Array<ArrayBuffer> | null };
   const musicas = new Set<Musica>();
@@ -395,9 +398,10 @@ export function criarAudioCyber(o: { camera: THREE.Camera; cena: THREE.Scene; lo
     },
     aplicarPrefs() {
       prefs = ler();
-      if (listener) listener.setMasterVolume(prefs.ligado ? prefs.volume : 0);
+      if (listener) listener.setMasterVolume(prefs.ligado && !calado ? prefs.volume : 0);
       if (abafo && listener) abafo.limpo.gain.value = listener.getMasterVolume();
     },
+    silenciar(on) { calado = on; this.aplicarPrefs(); },
     abafar(k) { abafaAlvo = Math.max(0, Math.min(1, k)); },
     atualizar(dt) {
       if (!listener) return;
