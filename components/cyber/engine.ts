@@ -229,10 +229,10 @@ export type CyberOpts = {
   /** o novato que nasceu na praça cruzou o portal pra Zaeon pela 1ª vez: já nasceu (não é mais novato) */
   onNasceu?: () => void;
   submersa?: boolean;
-  /** saiu da nave submersa pelo portal: `atravessou` = passou pela TRAVESSIA (chega no destino dela, não na nave de fora) */
-  onEmergir?: (atravessou: boolean) => void;
-  /** acabou de EMERGIR pela travessia: nasce no destino (o hub, pro admin; o Lounge, pros outros) */
-  atravessou?: boolean;
+  /** saiu da nave submersa (pelo portal, ou voando do teto até um buraco negro): `atravessou` = passou pela TRAVESSIA (chega no destino dela, não na nave de fora); `noLounge` = voou até o buraco negro do Lounge: é lá que chega */
+  onEmergir?: (atravessou: boolean, noLounge?: boolean) => void;
+  /** acabou de EMERGIR pela travessia: nasce no destino (o hub, pro admin; o Lounge, pros outros — e pra quem voou até o buraco negro dele) */
+  atravessou?: boolean | "lounge";
   nascer?: boolean;
   /** o passo do tour mudou (null = acabou/pulou) */
   onGuia?: (g: EstadoGuia | null) => void;
@@ -1944,7 +1944,7 @@ export class CyberEngine {
   /** ESPAÇO / VOAR: no chão, a DECOLAGEM com impulso — agacha um instante (parado mais; andando/correndo quase nada, o
    *  embalo segue) e só então lança (`decolarJa`), com um empuxo forte pra cima e a velocidade que tinha no chão */
   comandoJet(on: boolean) {
-    if (this.o.submersa && this.naMinha) return;
+    if (this.o.submersa && this.naMinha === "dentro") return;   // (dentro da nave submersa não se voa; no teto, sim)
     // um TOQUE curto no pulo (decolou e soltou logo): a BOLHA DE GRAVIDADE ZERO (out/2026, o dono: "algo divertido")
     if (!on && this.jet.tecla && this.tDecolou && this.agora - this.tDecolou < JET.zeroG.toque && !this.zeroG) this.zeroGQuer = true;
     this.jet.tecla = on;
@@ -2313,7 +2313,7 @@ export class CyberEngine {
   }
   /** no TETO de fora da sua nave (o espaço aberto): de quem chega por um buraco negro ("Sua nave") */
   private irParaEspaco() {
-    this.irParaMinhaNave(); this.naMinha = "fora"; this.pisoMini = TETO_MINI.y;
+    this.irParaMinhaNave(); this.montarFora(); this.naMinha = "fora"; this.pisoMini = TETO_MINI.y;
     const c = paraMundoMini(CHEGADA_TETO), y = MINHA_NAVE.y + TETO_MINI.y;
     this.eu.pos.set(c.x, 0, c.z); this.eu.facing = CHEGADA_TETO.rumo; this.camAz = CHEGADA_TETO.rumo + Math.PI; this.eu.alt = y; this.camT.set(c.x, y + 1.2, c.z);
     if (NIVEIS_SEPARADOS) { this.mudarNivel("espaco"); this.posNivel = { x: c.x, z: c.z, alt: y, ok: true }; }
@@ -2322,12 +2322,12 @@ export class CyberEngine {
     if (this.minha) return;
     const g = new THREE.Group(); g.position.set(MINHA_NAVE.x, MINHA_NAVE.y, MINHA_NAVE.z);
     const skin = this.skinNave;
-    const nave = criarNaveMini({ low: this.o.low, skin, submersa: this.o.submersa });
+    const nave = criarNaveMini({ low: this.o.low, skin, submersa: this.o.submersa, saida: true });
     // coworking vivo: os pontos de interação (telas) desta skin, só os das fatias ligadas (nenhuma ligada = nada muda)
     const pontos = this.o.onPontoDaNave ? pontosDaNave(skin, fatiasDe(process.env.NEXT_PUBLIC_COWORKING)) : [], marcos = criarMarcosDaNave(pontos);
     g.add(marcos.group);
-    // a Zaeon no centro: só onde dá pra conversar com ela (a nave de quem tem a conversa) e com a fatia ligada
-    const zaeon = this.o.onDesafiosDaNave && fatiaLigada("zaeon") ? criarZaeonCentro({ low: this.o.low }) : null;
+    // a Zaeon no centro: onde dá pra conversar com ela (a nave de quem tem a conversa). Ela aparece SEMPRE (dez/2026, o dono sentiu falta dela no meio da sala); a fatia "zaeon" liga só o que ela sabe dos estudos
+    const zaeon = this.o.onDesafiosDaNave ? criarZaeonCentro({ low: this.o.low }) : null;
     if (zaeon) { g.add(zaeon.group); zaeon.humor(this.humorZaeon); }
     // a mesa do Conselho: junto com o ponto dela (só existe onde há telas da nave e com a fatia ligada)
     const mesa = pontos.some((q) => q.id === "conselho") ? criarMesaConselho({ low: this.o.low }) : null;
@@ -2340,16 +2340,33 @@ export class CyberEngine {
       g.add(nave.group, mar.group);
       this.cena.scene.add(g);
       this.minha = { g, nave, mar, skin, pontos, marcos, zaeon, mesa, bordo };
-      return;
+      return;   // (o lado de FORA só monta pra quem pisa na escada: `montarFora`)
     }
-    const espaco = criarEspacoAberto({ low: this.o.low, skin, starTex: this.cena.starTex });
-    g.add(nave.group, espaco.group); this.cena.scene.add(g);
+    this.minha = { g, nave, skin, pontos, marcos, zaeon, mesa, bordo }; this.cena.scene.add(g);
+    this.montarFora();
+  }
+  /** o lado de FORA da sua nave: o teto (o sofá, a doca das motos), as estrelas e os buracos negros com as pistas de luz */
+  private montarFora() {
+    const m = this.minha; if (!m || m.espaco) return;
+    const { g, skin } = m, espaco = criarEspacoAberto({ low: this.o.low, skin, starTex: this.cena.starTex });
+    g.add(m.nave.group, espaco.group);
     // os BURACOS NEGROS do espaço aberto (as pistas de luz, o horizonte, a tempestade) — o MESMO desenho dos do hub, no referencial da ilha
     const fg = new THREE.Group(); fg.position.set(CIDADE.centro.x, CIDADE.pisoY, CIDADE.centro.z);
     const fios = criarFiosCosmicos({ pistas: pistasDoEspaco().map((p) => p.f), low: this.o.low, cores: { lounge: 0xff2fb4, jardim: 0xb98cff, garagem: 0xffb46b, biblioteca: 0x7fb8ff }, starTex: this.cena.starTex, alcanceVista: this.o.low ? 1800 : 3600 });
     fg.add(fios.group); this.cena.scene.add(fg);
-    this.minha = { g, nave, espaco, skin, fios, fg, pontos, marcos, zaeon, mesa, bordo };
+    m.espaco = espaco; m.fios = fios; m.fg = fg;
+    this.ladoDaSubmersa();
   }
+  /** na nave SUBMERSA, o que se vê em volta: de dentro, o mar; do teto, o casco e o espaço aberto (a cada quadro) */
+  private ladoDaSubmersa() {
+    const m = this.minha; if (!m?.mar) return;
+    const fora = this.nivel === "espaco";
+    m.mar.group.visible = !fora; m.nave.mostrarCasco(fora);
+    if (m.espaco) m.espaco.group.visible = fora;
+    if (m.fg) m.fg.visible = fora;
+  }
+  /** o mar está em volta agora? (então o céu de estrelas não é desenhado) */
+  private get noMar() { return !!this.minha?.mar && this.nivel !== "espaco"; }
   private desmontarMinha() { const m = this.minha; if (!m) return; this.minha = null; m.g.removeFromParent(); m.marcos.dispose(); m.zaeon?.dispose(); m.mesa?.dispose(); m.bordo?.dispose(); m.nave.dispose(); m.mar?.dispose(); m.espaco?.dispose(); m.fg?.removeFromParent(); m.fios?.dispose(); }
   /** o ELEVADOR DE LUZ: leva pelo caminho (sobe atravessando a cúpula até o teto, ou desce do teto até o anel lá dentro) */
   private passoElevadorMini(dt: number) {
@@ -2374,9 +2391,10 @@ export class CyberEngine {
     if (this.naCadeira) { this.passoNaCadeira(dt); return; }   // (na cadeira de sol: parado, ou levantando)
     const embalo = { x: (eu.pos.x - prev.x) / Math.max(dt, 1e-3), z: (eu.pos.z - prev.z) / Math.max(dt, 1e-3) };
     // a ESCADA ROLANTE: anda-se nela (a esteira só ajuda, devagar, pra cima); o andar (dentro/no teto) segue a altura
-    if (!this.o.submersa) { const fora = this.naMinha === "fora", l0 = paraLocalMini(eu.pos), l = this.naRolante ? { x: l0.x, z: l0.z + ESCADA_ROLANTE.esteira * dt } : l0;
+    { const fora = this.naMinha === "fora", l0 = paraLocalMini(eu.pos), l = this.naRolante ? { x: l0.x, z: l0.z + ESCADA_ROLANTE.esteira * dt } : l0;
       const r = passoDaRolante(l, this.naRolante, fora), estava = this.naRolante;
       if (r.naEscada || estava) {
+        this.montarFora();   // (na nave submersa, o lado de fora só existe pra quem sobe)
         this.naRolante = r.naEscada; const w = paraMundoMini(r.p); eu.pos.x = w.x; eu.pos.z = w.z; this.pisoMini = r.y;
         const lado: "dentro" | "fora" = r.y > TETO_MINI.y - 0.45 ? "fora" : "dentro";
         if (lado !== this.naMinha) { this.naMinha = lado; this.mudarNivel(lado === "fora" ? "espaco" : "minha-nave"); this.posNivel = { x: w.x, z: w.z, alt: MINHA_NAVE.y + r.y, ok: true };
@@ -2771,7 +2789,7 @@ export class CyberEngine {
   /** quem EMERGIU pela travessia nasce no destino dela: o hub (só admin) ou o Lounge */
   private spawnDaTravessia(): boolean {
     if (!NIVEIS_SEPARADOS || !this.cidade || !this.o.atravessou) return false;
-    if (this.ehAdmin()) this.irParaNo("zaeon", this.chegadaPertoDoCarro()); else this.irParaNo("lounge");
+    if (this.ehAdmin() && this.o.atravessou !== "lounge") this.irParaNo("zaeon", this.chegadaPertoDoCarro()); else this.irParaNo("lounge");
     return true;
   }
   private spawnPertoDoCarro(): boolean {
@@ -2821,6 +2839,7 @@ export class CyberEngine {
     // só vale pra quem monta o motor sem ela
     if (this.o.onTravessia) {
       this.fimDaAproximacao(); this.fluxoArmado = false;
+      if (this.o.submersa) { this.comecarTravessia(f.saida ? "emergir" : "emergir-lounge"); return; }   // (a sala da nave submersa é particular: o destino fica no mundo de todos)
       const hub = !!f.saida && this.ehAdmin(); this.comecarTravessia(f.saida ? (hub ? "zaeon" : "espaco") : f.sala, hub); return;
     }
     if (!z.doce) { this.passoAproximacao(f, z.k, dt); return; }
@@ -2841,8 +2860,8 @@ export class CyberEngine {
     this.som.tocar("moto-partida", eu.av.group.position, { dist: DISTANCIA.eu });
   }
   /** a viagem que a TRAVESSIA (Unity) está fazendo */
-  private travessia: { para: DestinoDireto | "emergir"; hub: boolean } | null = null;
-  private comecarTravessia(para: DestinoDireto | "emergir", hub = false) {
+  private travessia: { para: DestinoDireto | "emergir" | "emergir-lounge"; hub: boolean } | null = null;
+  private comecarTravessia(para: DestinoDireto | "emergir" | "emergir-lounge", hub = false) {
     this.travessia = { para, hub }; this.keys = {}; this.joy = { x: 0, y: 0, on: false }; this.alvo = null; this.alvoDepois = null;
     this.soltarMouse(); this.o.onTravessia?.();
   }
@@ -2853,7 +2872,11 @@ export class CyberEngine {
   /** o jogo fechou: `seguir` = chega no destino (terminou ou pulou); `nave` = volta pra nave; `erro` = não abriu: vai direto ao destino (de moto, o voo da nave ao Lounge nem alcança o buraco negro — o limite do mapa vem antes) */
   fimDaTravessia(fim: FimDaTravessia) {
     const v = this.travessia; if (!v) return; this.travessia = null;
-    if (v.para === "emergir") { if (fim !== "nave") this.o.onEmergir?.(true); return; }   // (voltou: fica na nave; o portal rearma ao sair de cima dele)
+    if (v.para === "emergir" || v.para === "emergir-lounge") {
+      if (fim !== "nave") this.o.onEmergir?.(true, v.para === "emergir-lounge");
+      else if (this.nivel === "espaco") { this.jet.noAr = false; this.jet.vy = 0; this.abrirDireto("espaco"); }   // (voltou do voo: pousa no teto da nave)
+      return;   // (voltou do portal: fica na nave; o portal rearma ao sair de cima dele)
+    }
     if (fim === "erro") this.o.onAviso?.("A Travessia não abriu neste aparelho. Você foi direto ao destino.");
     if (this.jet.noAr) { this.jet.noAr = false; this.jet.vy = 0; }
     this.motoNoBuraco();
@@ -5431,8 +5454,8 @@ export class CyberEngine {
         b.definir(conteudoABordo({ eu: this.o.eu.name, colegas, estudos: this.estudosABordo, mesa: mc && mc.m.fase !== "vazia" ? `${mc.demo ? "demonstração · " : ""}${fraseDaMesa(mc.m)}` : null }));
       }
     }
-    this.minha?.mar?.atualizar(t);
-    if (this.minha?.espaco && this.minha.fios && this.minha.fg) { this.minha.espaco.atualizar(dt, t, this.cam); this.minha.fios.vista(this.cam.far); if (this.moto === null && this.motoDaDoca >= 0) { this.minha.espaco.mostrarMoto(this.motoDaDoca, true); this.motoDaDoca = -1; } const fg = this.minha.fg.position; this.minha.fios.atualizar(dt, t, { x: this.eu.pos.x - fg.x, y: this.eu.alt - fg.y, z: this.eu.pos.z - fg.z }); }
+    this.ladoDaSubmersa(); if (this.noMar) this.minha?.mar?.atualizar(t);
+    if (this.minha?.espaco && !this.noMar && this.minha.fios && this.minha.fg) { this.minha.espaco.atualizar(dt, t, this.cam); this.minha.fios.vista(this.cam.far); if (this.moto === null && this.motoDaDoca >= 0) { this.minha.espaco.mostrarMoto(this.motoDaDoca, true); this.motoDaDoca = -1; } const fg = this.minha.fg.position; this.minha.fios.atualizar(dt, t, { x: this.eu.pos.x - fg.x, y: this.eu.alt - fg.y, z: this.eu.pos.z - fg.z }); }
     if (this.elevMini) this.passoElevadorMini(dt);
     if (this.somLounge) { this.somLounge.atualizar(dt); this.cidade?.somTocando(this.somLounge.tocando, this.somLounge.nivel); }
     this.atualizarShowLounge(dt); this.atualizarShowNave(dt, t);
@@ -5511,7 +5534,7 @@ export class CyberEngine {
     matrizesDaCena(this.cena.scene);   // o que está invisível no topo da cena não recalcula matrizes (components/cyber/matrizes)
     // transparentes de dupla face numa passada só (components/cyber/umaPassada) — de tempos em tempos pega os materiais novos
     if (now - this.passadaEm > 2000) { this.passadaEm = now; umaPassadaNosTransparentes(this.cena.scene); }
-    const desenhar = () => { this.R.clear(); if (!this.minha?.mar) this.cena.desenharFundo(this.R, this.qa.atual.nebulosa); this.R.clearDepth(); this.R.render(this.cena.scene, this.cam); this.desenharBalada(t); };
+    const desenhar = () => { this.R.clear(); if (!this.noMar) this.cena.desenharFundo(this.R, this.qa.atual.nebulosa); this.R.clearDepth(); this.R.render(this.cena.scene, this.cam); this.desenharBalada(t); };
     // moto rápida (components/cyber/VelocidadeTela): as LINHAS de velocidade estilo anime + vinheta ligam SEMPRE (são
     // baratas); o BLUR radial só quando a qualidade deixa (fora do modo low e dos degraus baixos — é uma tela inteira a mais)
     const onda = this.ondaT >= 0 && this.ondaT < 1 ? this.ondaT : -1;

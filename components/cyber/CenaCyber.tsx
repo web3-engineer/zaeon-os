@@ -42,7 +42,7 @@ import TelaEstudos from "./coworking/TelaEstudos";
 import PainelConselho from "./coworking/PainelConselho";
 import { useMesaConselho, type AssinarVerificacao } from "./coworking/useMesaConselho";
 import { servicoHttp, type ServicoEstudos } from "@/lib/cyber/coworking/estudosNave";
-import type { IdPonto } from "@/lib/cyber/coworking/pontosDaNave";
+import { CONSELHO_NA_NAVE, type IdPonto } from "@/lib/cyber/coworking/pontosDaNave";
 import { guardarSkinLocal, lerSkinLocal, podeTrocarSkin, skinEfetiva } from "@/lib/cyber/coworking/skinNave";
 import { fatiaLigada } from "@/lib/cyber/coworking/flags";
 import type { AcaoZaeon, LugarDaNave } from "@/lib/cyber/coworking/zaeonGuia";
@@ -227,7 +227,7 @@ export default function CenaCyber(p: CenaCyberProps) {
   const [temaSugerido, setTemaSugerido] = useState("");
   const guiaZaeon = useMemo(() => {
     if (!fatiaLigada("zaeon")) return undefined;
-    const lugares: LugarDaNave[] = [...(fatiaLigada("telas") ? ["estudos" as const] : []), ...(fatiaLigada("conselho") ? ["conselho" as const] : [])];
+    const lugares: LugarDaNave[] = [...(fatiaLigada("telas") ? ["estudos" as const] : []), ...(CONSELHO_NA_NAVE && fatiaLigada("conselho") ? ["conselho" as const] : [])];
     return {
       lugares,
       humor: (h: "parada" | "pensando" | "falando") => engine.current?.humorDaZaeon(h),
@@ -392,8 +392,8 @@ export default function CenaCyber(p: CenaCyberProps) {
       onTunelDireto: (d) => { engine.current?.soltarMouse(); setTunel({ tipo: "direto", para: d.para, nome: d.nome }); },   // (os níveis: o fio cósmico / o buraco negro da sala — sem menu)
       onAviso: avisar,
       submersa: cb.current.submersa,
-      onEmergir: (atravessou) => window.location.assign(`/lounge-cosmico?mundo=1${atravessou ? "&chegada=travessia" : ""}`),
-      atravessou: !cb.current.submersa && new URLSearchParams(window.location.search).get("chegada") === "travessia",
+      onEmergir: (atravessou, noLounge) => window.location.assign(`/lounge-cosmico?mundo=1${atravessou ? `&chegada=${noLounge ? "lounge" : "travessia"}` : ""}`),
+      atravessou: cb.current.submersa ? false : (({ travessia: true, lounge: "lounge" }) as const)[new URLSearchParams(window.location.search).get("chegada") as "travessia" | "lounge"] ?? false,
       nascer, nascerNa, retomar, motosLiberadas: !!p.motosLiberadas, examinerLiberado: !!p.examinerLiberado,
       skinNave: skinAgora(cb.current.skinDaSala),
       onPontoDaNave: (id) => { if (document.pointerLockElement) document.exitPointerLock(); setTelaDaNave(id); },
