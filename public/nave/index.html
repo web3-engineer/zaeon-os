@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Zaeon</title>
+<style>
+html,body{margin:0;height:100%;background:#020304;overflow:hidden;color:#e8ffff;font-family:"Space Grotesk",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none;display:block}
+#carga{position:fixed;inset:0;display:grid;place-content:center;gap:16px;background:#020304;transition:opacity .4s;text-align:center;padding:24px}
+#carga b{font-size:30px;font-weight:500}
+#trilho{width:min(320px,70vw);height:4px;background:#0a2e38;margin:auto}#barra{height:100%;width:0;background:#2ef2ff}
+#msg{font-size:16px;opacity:.8;max-width:36ch;margin:auto}
+#gire{position:fixed;inset:0;display:none;place-content:center;text-align:center;background:#020304;font-size:20px;padding:24px}
+@media (orientation:portrait) and (pointer:coarse){#gire{display:grid}}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="1" aria-label="Nave Zaeon"></canvas>
+<div id="carga" role="status"><b>Zaeon</b><div id="trilho"><div id="barra"></div></div><span id="msg">Descendo ao fundo do mar</span></div>
+<div id="gire">Gire o celular para jogar na horizontal.</div>
+<script>/* Unity 6.7 congela ao receber um toque quando o navegador tem JSPI (que so serve ao WebGPU, e aqui e WebGL): sem ele, a Unity usa o caminho antigo */try{delete WebAssembly.promising;delete WebAssembly.Suspending}catch(e){}</script>
+<script>window.modos={};/* os lugares baixados depois: nome:[arquivo,bytes] */</script>
+<script src="jogo/6873fdfef766f5479836408487ff9a08.loader.js"></script>
+<script>
+(function(){
+var c=document.getElementById("unity-canvas"),carga=document.getElementById("carga"),barra=document.getElementById("barra"),msg=document.getElementById("msg");
+var toque=matchMedia("(pointer: coarse)").matches;
+function falha(t){msg.textContent=t;document.getElementById("trilho").style.display="none";if(parent!==window)parent.postMessage({type:/[?&]site=1/.test(location.search)?"zaeon:nave":"zaeon:travessia",dados:{evento:"erro"}},location.origin)}
+if(!document.createElement("canvas").getContext("webgl2"))return falha("Este navegador não consegue abrir o jogo em 3D. Tente atualizar o navegador.");
+if(typeof createUnityInstance!=="function")return falha("O jogo não carregou. Verifique a internet e tente de novo.");
+createUnityInstance(c,{
+  dataUrl:"jogo/8b679395bce7a7910acb8ff9c0fd49bb.data.br",frameworkUrl:"jogo/d46ccafa7dfd6cd885e91f05079d3507.framework.js.br",codeUrl:"jogo/ace9c32690a7ec8f4088881f03a586e8.wasm.br",
+  streamingAssetsUrl:"StreamingAssets",companyName:"Zaeon",productName:"Zaeon",productVersion:"0.2.0",
+  devicePixelRatio:Math.min(window.devicePixelRatio||1,toque?1.25:1.5),autoSyncPersistentDataPath:true
+},function(p){barra.style.width=Math.round(p*100)+"%"}).then(function(u){window.jogo=u;carga.style.opacity=0;setTimeout(function(){carga.remove()},400);c.focus()})
+.catch(function(){falha("O jogo não carregou. Verifique a internet e tente de novo.")});
+addEventListener("pointerdown",function(){c.focus()});
+// a página que abriu o jogo pede para encerrar antes de tirar o quadro
+addEventListener("message",function(e){if(e.origin===location.origin&&e.data==="zaeon:travessia:encerrar"&&window.jogo)window.jogo.Quit()});
+})();
+</script>
+<script>
+// dentro do site (?site=1): a página encerra, pausa e retoma a nave
+addEventListener("message",function(e){var j=window.jogo;if(e.origin!==location.origin||typeof e.data!=="string"||!j)return;
+if(e.data==="zaeon:nave:encerrar")j.Quit();
+else if(e.data==="zaeon:nave:pausar")j.SendMessage("Campanha","Pausar",1);
+else if(e.data==="zaeon:nave:voltar"){j.SendMessage("Campanha","Pausar",0);window.focus();document.getElementById("unity-canvas").focus()}});
+</script>
+</body>
+</html>
