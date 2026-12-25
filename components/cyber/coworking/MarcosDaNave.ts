@@ -34,7 +34,8 @@ export function criarMarcosDaNave(pontos: readonly PontoNave[]): MarcosDaNaveHan
   const sprites: THREE.Sprite[] = [];
   pontos.forEach((p, i) => {
     aneis.setMatrixAt(i, m4.makeTranslation(p.x, 0.03, p.z)); aneis.setColorAt(i, cor.setHex(p.cor));
-    const e = etiqueta(p.titulo, p.cor); e.sprite.position.set(p.x, 2.35, p.z); group.add(e.sprite); sprites.push(e.sprite); soltar.push(e.soltar);
+    const e = etiqueta(p.titulo, p.cor); e.sprite.position.set(p.x, 2.35, p.z); e.sprite.visible = !!p.titulo; group.add(e.sprite);   // (sem título = o lugar já tem o letreiro dele, como a mesa do Conselho)
+    sprites.push(e.sprite); soltar.push(e.soltar);
   });
   aneis.instanceMatrix.needsUpdate = true; if (aneis.instanceColor) aneis.instanceColor.needsUpdate = true;
   group.add(aneis); soltar.push(() => { geo.dispose(); mat.dispose(); aneis.dispose(); });
