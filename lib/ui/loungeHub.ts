@@ -2,6 +2,8 @@
  * Cyberespaço (o Lounge Cósmico) como entrada da Zaeon — regras PURAS, testáveis.
  * Sem flag: vai direto pra produção. O nome visível é "cyberespaço"; a rota segue /lounge-cosmico.
  */
+import { fatiaLigada } from "@/lib/cyber/coworking/flags";
+
 export const LOUNGE_ROTA = "/lounge-cosmico";
 export const LAB_ROTA = "/research-lab";
 /**
@@ -16,8 +18,9 @@ export const LAB_TABLET_PRIMEIRA = `${LAB_ROTA}?tab=sala-de-estudos&estudo=chat&
 export const LAB_TABLET = `${LAB_ROTA}?foco=1&tablet=1`;
 /** já abriu o tablet alguma vez? (localStorage) */
 export const CHAVE_TABLET_JA_ABRIU = "zaeon.tablet.jaAbriu";
-/** a URL do laboratório no tablet: a da 1ª vez ou a de sempre */
-export const urlDoLabNoTablet = (jaAbriu: boolean) => (jaAbriu ? LAB_TABLET : LAB_TABLET_PRIMEIRA);
+/** a URL do laboratório no tablet: a da 1ª vez ou a de sempre. Coworking vivo (fatia "tablet"): `sempreNoChat` — o tablet
+ *  abre SEMPRE no chat ao carregar (guardar e reabrir na mesma visita continua voltando onde estava: o iframe não desmonta) */
+export const urlDoLabNoTablet = (jaAbriu: boolean, sempreNoChat = false) => (jaAbriu && !sempreNoChat ? LAB_TABLET : LAB_TABLET_PRIMEIRA);
 /** o laboratório no tablet avisa a janela de cima do trabalho de IA em andamento (lib/ui/monitorIA) */
 export const MSG_IA = "zaeon:ia";
 export type EstadoIALab = {
@@ -95,3 +98,16 @@ const ID_ESTUDO = /^[a-f0-9]{24}$/i;
 export const msgAbrirEstudo = (estudoId: string) => ({ type: MSG_ABRIR_ESTUDO, estudoId });
 export const ehMsgAbrirEstudo = (data: unknown, origin: string, esperada: string): data is { type: string; estudoId: string } =>
   origin === esperada && !!data && typeof data === "object" && (data as { type?: unknown }).type === MSG_ABRIR_ESTUDO && typeof (data as { estudoId?: unknown }).estudoId === "string" && ID_ESTUDO.test((data as { estudoId: string }).estudoId);
+/** cyberespaço → laboratório: volte pro CHAT da Aura (o botão "Chat" da moldura do tablet) */
+export const MSG_IR_PRO_CHAT = "zaeon:tablet:chat";
+export const msgIrProChat = () => ({ type: MSG_IR_PRO_CHAT });
+export const ehMsgIrProChat = (data: unknown, origin: string, esperada: string): boolean =>
+  origin === esperada && !!data && typeof data === "object" && (data as { type?: unknown }).type === MSG_IR_PRO_CHAT;
+/** a fatia "tablet" do coworking vivo está ligada? (o tablet 1:1 com o chat de produção) */
+export const tabletVivoLigado = (valor?: string | null): boolean => (valor === undefined ? fatiaLigada("tablet") : fatiaLigada("tablet", valor));
+/** no tablet estreito (celular), o laboratório mantém a barra de baixo (☰, Aura, Estudos…) mesmo em modo foco — sem ela
+ *  as conversas, a biblioteca e as outras salas ficavam fora de alcance. Fora do tablet, o foco do celular segue igual. */
+export const cascaDoCelular = (o: { celular: boolean; embutido: boolean; foco: boolean; tabletVivo: boolean }): { barra: boolean; saidaDoFoco: boolean } => ({
+  barra: o.celular && !o.embutido && (!o.foco || o.tabletVivo),
+  saidaDoFoco: o.celular && o.foco && !o.embutido && !o.tabletVivo,
+});

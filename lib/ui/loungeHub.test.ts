@@ -55,3 +55,38 @@ describe("coworking vivo: o cyberespaço pede um estudo ao laboratório do table
     expect(ehMsgLabPronto({ type: "zaeon:ia" }, O, O)).toBe(false);
   });
 });
+
+describe("coworking vivo: o tablet 1:1 com o chat (fatia tablet)", () => {
+  const O = "https://zaeon.com.br";
+  it("com a fatia ligada o tablet abre sempre no chat; desligada, segue como era", async () => {
+    const { urlDoLabNoTablet, LAB_TABLET, LAB_TABLET_PRIMEIRA } = await import("./loungeHub");
+    expect(urlDoLabNoTablet(false)).toBe(LAB_TABLET_PRIMEIRA);
+    expect(urlDoLabNoTablet(true)).toBe(LAB_TABLET);
+    expect(urlDoLabNoTablet(true, true)).toBe(LAB_TABLET_PRIMEIRA);
+    expect(urlDoLabNoTablet(false, true)).toBe(LAB_TABLET_PRIMEIRA);
+    const q = new URLSearchParams(LAB_TABLET_PRIMEIRA.split("?")[1]);
+    expect([q.get("tab"), q.get("estudo"), q.get("foco"), q.get("tablet")]).toEqual(["sala-de-estudos", "chat", "1", "1"]);
+  });
+  it("a chave é a palavra `tablet` da lista, e nasce desligada", async () => {
+    const { tabletVivoLigado } = await import("./loungeHub");
+    expect(tabletVivoLigado("")).toBe(false);
+    expect(tabletVivoLigado(null)).toBe(false);
+    expect(tabletVivoLigado("voz,skins")).toBe(false);
+    expect(tabletVivoLigado("voz,tablet")).toBe(true);
+  });
+  it("ir pro chat: só da mesma origem", async () => {
+    const { ehMsgIrProChat, msgIrProChat } = await import("./loungeHub");
+    expect(ehMsgIrProChat(msgIrProChat(), O, O)).toBe(true);
+    expect(ehMsgIrProChat(msgIrProChat(), "https://outro.site", O)).toBe(false);
+    expect(ehMsgIrProChat({ type: "zaeon:ia" }, O, O)).toBe(false);
+  });
+  it("celular: fora do tablet vivo o foco esconde a barra (como era); no tablet vivo a barra fica e não há saída do foco", async () => {
+    const { cascaDoCelular } = await import("./loungeHub");
+    const base = { celular: true, embutido: false, foco: true, tabletVivo: false };
+    expect(cascaDoCelular(base)).toEqual({ barra: false, saidaDoFoco: true });
+    expect(cascaDoCelular({ ...base, foco: false })).toEqual({ barra: true, saidaDoFoco: false });
+    expect(cascaDoCelular({ ...base, tabletVivo: true })).toEqual({ barra: true, saidaDoFoco: false });
+    expect(cascaDoCelular({ ...base, celular: false, tabletVivo: true })).toEqual({ barra: false, saidaDoFoco: false });
+    expect(cascaDoCelular({ ...base, embutido: true, tabletVivo: true })).toEqual({ barra: false, saidaDoFoco: false });
+  });
+});

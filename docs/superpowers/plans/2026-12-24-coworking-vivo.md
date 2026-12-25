@@ -99,14 +99,16 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 
 ### Fatia 4 — Tablet com chat 1:1 (`tablet`)
 
-- [ ] PR aberto
+- [x] PR aberto (empilhado sobre a fatia 3, #1004)
 - Diferenças achadas entre o tablet e o chat de produção:
   1. da 2ª abertura em diante o tablet não abre no chat (abre a última aba);
   2. em janela estreita o modo foco esconde o ☰, e somem as conversas, a biblioteca e as outras salas;
   3. a moldura (máx. 1320 px) deixa o iframe abaixo de 1024 px em telas comuns, e a biblioteca desce para baixo do chat;
   4. não há como o cyber pedir "abra este estudo" nem "comece uma conversa nova";
   5. a moldura do tablet não segue a skin do laboratório.
-- Faz: com a flag, o tablet sempre abre no chat; mantém ☰ e conversas no modo estreito; moldura mais larga; mensagens cyber → laboratório (`abrir estudo`, `ir para o chat`) e laboratório → cyber (`estudo criado`), para o telão atualizar.
+- Faz: com a flag, o tablet sempre abre no chat; no celular mantém a barra de baixo (☰, Aura, Estudos…) mesmo em foco; moldura mais larga; botão "Chat" na moldura; mensagens cyber → laboratório (`abrir estudo` veio na fatia 3, `ir para o chat` aqui).
+- Ficou de fora: o aviso laboratório → cyber de `estudo criado` (só serve ao telão, fatia 7) e a moldura seguir a skin do laboratório (item 5).
+- Não conferido no navegador: tudo o que acontece DENTRO do laboratório (precisa de login; e compilar o laboratório em dev encheu o disco do Mac em 25/12). O lado do cyberespaço foi conferido com o laboratório simulado no iframe.
 - Arquivos: `lib/ui/loungeHub.ts` (+ teste), `components/cyber/TabletLab.tsx`, `app/research-lab/page.tsx`.
 - Teste: unidade dos endereços e mensagens; no navegador, o laboratório no iframe em dev (deslogado mostra a casca; **logado não será conferido**, porque o `.env` local aponta para o banco de produção).
 
