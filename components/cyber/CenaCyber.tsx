@@ -25,6 +25,9 @@ import { CyberEngine, type EstadoGuia, type PessoaCyber } from "./engine";
 import { NOS, type IdNo } from "@/lib/cyber/buracos";
 import { CHAVE_ONBOARDING, CHAVE_PROGRESSO, decidirTutorial, lerProgresso, type ProgressoTutorial, tutorialLigado } from "@/lib/cyber/onboarding";
 import TunelBuracoNegro, { type ModoTunel } from "./TunelBuracoNegro";
+import TravessiaUnity from "./TravessiaUnity";
+import { lookDaVaga } from "@/lib/cyber/motos";
+import { corDaArmadura } from "@/lib/cyber/cores";
 import RespostaZaeon from "./RespostaZaeon";
 import CaixaDialogo from "./CaixaDialogo";
 import { DueloIngles, type DueloApi } from "./DueloIngles";
@@ -299,6 +302,8 @@ export default function CenaCyber(p: CenaCyberProps) {
   const [somAberto, setSomAberto] = useState<"lounge" | "nave" | null>(null);
   const [ritualAberto, setRitualAberto] = useState(false);
   const [recadoAberto, setRecadoAberto] = useState(false), [recadoTxt, setRecadoTxt] = useState(""), [recadoEnviando, setRecadoEnviando] = useState(false);
+  // a TRAVESSIA (Unity — lib/cyber/travessia): saindo da nave DE MOTO rumo a um buraco negro. Nada dela baixa antes de abrir; aberta, a cena para e cala
+  const [travessia, setTravessia] = useState(false);
   const mudarSom = (n: { ligado: boolean; volume: number }) => {
     setSom(n);
     try { localStorage.setItem(PREF_SFX, n.ligado ? "1" : "0"); localStorage.setItem(PREF_VOLUME, String(n.volume)); } catch { /* storage bloqueado */ }
@@ -383,6 +388,7 @@ export default function CenaCyber(p: CenaCyberProps) {
       // os BURACOS NEGROS: o da rede abre o túnel com os destinos (aberto a todos); o par do dono pede acesso antes
       onTunel: (t) => { engine.current?.soltarMouse(); setTunel({ tipo: "escolher", origem: t.origem, nomeOrigem: NOS[t.origem].nome, destinos: t.destinos }); },
       onBuracoDono: (para) => { void pedir("dj", () => setTunel({ tipo: "dono", para })); },
+      onTravessia: () => setTravessia(true),
       onTunelDireto: (d) => { engine.current?.soltarMouse(); setTunel({ tipo: "direto", para: d.para, nome: d.nome }); },   // (os níveis: o fio cósmico / o buraco negro da sala — sem menu)
       onAviso: avisar,
       submersa: cb.current.submersa,
@@ -679,6 +685,7 @@ export default function CenaCyber(p: CenaCyberProps) {
           <p className="max-w-[420px] text-sm text-red-100/75">O Droid não tolera desrespeito. Você foi desconectado e vai voltar pro início. Volte quando estiver pronto pra conversar com educação.</p>
         </div>
       )}
+      {travessia && <TravessiaUnity moto={lookDaVaga(0).cor} traje={p.souFundador ? null : corDaArmadura(p.eu.id)} onAberta={(on) => { engine.current?.pausar(on); engine.current?.silenciar(on); }} onFechar={(fim) => { setTravessia(false); engine.current?.fimDaTravessia(fim); }} />}
       {tunel && (
         <TunelBuracoNegro modo={tunel} onCoberto={(c) => engine.current?.pausar(c)}
           onEscolher={(id) => { if (tunel.tipo === "escolher") engine.current?.viajarPeloTunel(id as IdNo | null); else if (tunel.tipo === "direto") engine.current?.viajarDireto(); else engine.current?.atravessarBuracoDono(tunel.para); }}

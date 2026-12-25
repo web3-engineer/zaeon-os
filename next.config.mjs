@@ -140,6 +140,11 @@ const nextConfig = {
             // dez/2026: as peças do atlas do corpo (a lição abre o crânio a cada visita) e o índice delas
             { source: "/models/body/:caminho*", headers: CACHE_3D },
             { source: "/models/atlas.json", headers: CACHE_3D },
+            // a TRAVESSIA (Unity — lib/cyber/travessia): os arquivos já vão em Brotli e têm hash no nome (guarda pra sempre)
+            { source: "/travessia/jogo/:arquivo*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+            { source: "/travessia/jogo/:arquivo(.*\\.br)", headers: [{ key: "Content-Encoding", value: "br" }] },
+            { source: "/travessia/jogo/:arquivo(.*\\.js\\.br)", headers: [{ key: "Content-Type", value: "text/javascript" }] },
+            { source: "/travessia/jogo/:arquivo(.*\\.wasm\\.br)", headers: [{ key: "Content-Type", value: "application/wasm" }] },
             {
                 source: "/sw.js",
                 headers: [
