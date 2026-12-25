@@ -11,8 +11,8 @@ import { aparelhoDe, type Aparelho } from "@/lib/apps/aparelho";
  * Seção "App" da página inicial: a Zaeon no Windows, no Android e no iPhone.
  *
  * - Windows: o instalador (.exe) do lançamento atual (lib/apps/downloads.ts).
- * - Android: enquanto não há APK público (falta a chave de assinatura do dono), o cartão ensina a instalar pelo Chrome,
- *   que funciona hoje. Quando `LANCAMENTOS.android` ganhar uma versão, o botão de baixar aparece sozinho.
+ * - Android: o APK assinado do lançamento atual. O site reconhece a chave dele em public/.well-known/assetlinks.json,
+ *   e é isso que faz o app abrir sem a barra de endereço. Sem lançamento, o cartão cai no passo a passo do Chrome.
  * - iPhone e iPad: não há app na App Store; o caminho é a Tela de Início do Safari.
  *
  * O cartão do aparelho de quem está lendo vem marcado. Isso só se sabe no navegador, depois de montar.
