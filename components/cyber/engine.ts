@@ -71,6 +71,8 @@ import { CADEIRA_LOGIN, assentoDaCadeira, cadeiraPerto, levantaDaCadeira, CHEGAD
 import { fatiaLigada, fatiasDe } from "@/lib/cyber/coworking/flags";
 import { pontoPerto, pontosDaNave, type IdPonto, type PontoNave } from "@/lib/cyber/coworking/pontosDaNave";
 import { criarMarcosDaNave, type MarcosDaNaveHandle } from "./coworking/MarcosDaNave";
+import { criarZaeonCentro, type ZaeonCentroHandle } from "./coworking/ZaeonCentro";
+import type { HumorZaeon } from "@/lib/cyber/coworking/zaeonGuia";
 import { criarFiosCosmicos, type FiosCosmicosHandle } from "./FiosCosmicos";
 import { NAVE_MINI, SKIN_MINI_PADRAO, noCascoMini, type SkinMini } from "@/lib/cyber/naveMini";
 import { REGIAO_PADRAO, type Regiao as RegiaoReal } from "@/lib/cyber/regiaoUsuario";
@@ -435,7 +437,7 @@ export class CyberEngine {
   private emNaveCw: RegiaoReal | null = null; private pisoNaveCw = 0; private portalNaveArmado = true;
   /** a SUA NAVE (lib/cyber/minhaNave): montada (a nave mini + o espaço aberto), onde se está (dentro / no teto e nas pontes),
    *  o ELEVADOR da cúpula em curso e os gatilhos armados (o elevador, a descida, o portal da popa, os buracos negros) */
-  private minha: { g: THREE.Group; nave: NaveMiniHandle; skin: SkinMini; mar?: ReturnType<typeof criarMarDaNave>; espaco?: EspacoHandle; fios?: FiosCosmicosHandle; fg?: THREE.Group; /** coworking vivo: os pontos de interação desta skin e o desenho deles */ pontos: PontoNave[]; marcos: MarcosDaNaveHandle } | null = null; private avisoAnjos = -1e9;
+  private minha: { g: THREE.Group; nave: NaveMiniHandle; skin: SkinMini; mar?: ReturnType<typeof criarMarDaNave>; espaco?: EspacoHandle; fios?: FiosCosmicosHandle; fg?: THREE.Group; /** coworking vivo: os pontos de interação desta skin e o desenho deles */ pontos: PontoNave[]; marcos: MarcosDaNaveHandle; /** o rosto da Zaeon em holograma no centro (fatia "zaeon") */ zaeon: ZaeonCentroHandle | null } | null = null; private avisoAnjos = -1e9;
   /** a moto da DOCA (a vaga) com que se saiu, e a CUTSCENE do login (o personagem olhando o buraco negro pela janela) */
   private motoDaDoca = -1; private cenaLogin: { t: number; t0: number; barras: HTMLDivElement[] } | null = null;
   /** sentado numa CADEIRA DE SOL do teto (relaxado, olhando o buraco negro): a cadeira, a fase e há quanto tempo */
@@ -2201,6 +2203,9 @@ export class CyberEngine {
   // ───────────── a SUA NAVE (a mini) e o ESPAÇO ABERTO em volta dela — lib/cyber/minhaNave ─────────────
   private get skinNave(): SkinMini { return this.skinNaveAgora ?? this.o.skinNave ?? SKIN_MINI_PADRAO; }
   /** troca a skin da sua nave (o usuário escolhe): remonta se ela estiver na cena */
+  /** coworking vivo: o que a conversa com a Zaeon está fazendo (o holograma do centro pensa / mexe a boca) */
+  humorDaZaeon(h: HumorZaeon) { this.humorZaeon = h; this.minha?.zaeon?.humor(h); }
+  private humorZaeon: HumorZaeon = "parada";
   definirSkinNave(s: SkinMini) { this.skinNaveAgora = s; if (this.minha && this.minha.skin !== s) { this.desmontarMinha(); this.montarMinha(); } }
   /** começa (ou volta) DENTRO da sua nave, no anel da chegada, olhando pro meio */
   private irParaMinhaNave(cutscene = false) {
@@ -2304,11 +2309,14 @@ export class CyberEngine {
     // coworking vivo: os pontos de interação (telas) desta skin, só os das fatias ligadas (nenhuma ligada = nada muda)
     const pontos = this.o.onPontoDaNave ? pontosDaNave(skin, fatiasDe(process.env.NEXT_PUBLIC_COWORKING)) : [], marcos = criarMarcosDaNave(pontos);
     g.add(marcos.group);
+    // a Zaeon no centro: só onde dá pra conversar com ela (a nave de quem tem a conversa) e com a fatia ligada
+    const zaeon = this.o.onDesafiosDaNave && fatiaLigada("zaeon") ? criarZaeonCentro({ low: this.o.low }) : null;
+    if (zaeon) { g.add(zaeon.group); zaeon.humor(this.humorZaeon); }
     if (this.o.submersa) {
       const mar = criarMarDaNave(this.o.low);
       g.add(nave.group, mar.group);
       this.cena.scene.add(g);
-      this.minha = { g, nave, mar, skin, pontos, marcos };
+      this.minha = { g, nave, mar, skin, pontos, marcos, zaeon };
       return;
     }
     const espaco = criarEspacoAberto({ low: this.o.low, skin, starTex: this.cena.starTex });
@@ -2317,9 +2325,9 @@ export class CyberEngine {
     const fg = new THREE.Group(); fg.position.set(CIDADE.centro.x, CIDADE.pisoY, CIDADE.centro.z);
     const fios = criarFiosCosmicos({ pistas: pistasDoEspaco().map((p) => p.f), low: this.o.low, cores: { lounge: 0xff2fb4, jardim: 0xb98cff, garagem: 0xffb46b, biblioteca: 0x7fb8ff }, starTex: this.cena.starTex, alcanceVista: this.o.low ? 1800 : 3600 });
     fg.add(fios.group); this.cena.scene.add(fg);
-    this.minha = { g, nave, espaco, skin, fios, fg, pontos, marcos };
+    this.minha = { g, nave, espaco, skin, fios, fg, pontos, marcos, zaeon };
   }
-  private desmontarMinha() { const m = this.minha; if (!m) return; this.minha = null; m.g.removeFromParent(); m.marcos.dispose(); m.nave.dispose(); m.mar?.dispose(); m.espaco?.dispose(); m.fg?.removeFromParent(); m.fios?.dispose(); }
+  private desmontarMinha() { const m = this.minha; if (!m) return; this.minha = null; m.g.removeFromParent(); m.marcos.dispose(); m.zaeon?.dispose(); m.nave.dispose(); m.mar?.dispose(); m.espaco?.dispose(); m.fg?.removeFromParent(); m.fios?.dispose(); }
   /** o ELEVADOR DE LUZ: leva pelo caminho (sobe atravessando a cúpula até o teto, ou desce do teto até o anel lá dentro) */
   private passoElevadorMini(dt: number) {
     const e = this.elevMini; if (!e) return;
@@ -5350,6 +5358,7 @@ export class CyberEngine {
     if (this.naveCw) { this.naveCw.nave.atualizar(dt, t); this.naveCw.casco.atualizar(dt, t); }
     this.minha?.nave.atualizar(dt, t);
     if (this.minha?.pontos.length) this.minha.marcos.atualizar(t, this.naMinha === "dentro" ? pontoPerto(paraLocalMini(this.eu.pos), this.minha.pontos)?.id ?? null : null);
+    this.minha?.zaeon?.atualizar(dt, t, this.naMinha === "dentro" ? paraLocalMini(this.eu.pos) : null, this.cam.position);
     this.minha?.mar?.atualizar(t);
     if (this.minha?.espaco && this.minha.fios && this.minha.fg) { this.minha.espaco.atualizar(dt, t, this.cam); this.minha.fios.vista(this.cam.far); if (this.moto === null && this.motoDaDoca >= 0) { this.minha.espaco.mostrarMoto(this.motoDaDoca, true); this.motoDaDoca = -1; } const fg = this.minha.fg.position; this.minha.fios.atualizar(dt, t, { x: this.eu.pos.x - fg.x, y: this.eu.alt - fg.y, z: this.eu.pos.z - fg.z }); }
     if (this.elevMini) this.passoElevadorMini(dt);

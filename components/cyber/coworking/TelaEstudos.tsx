@@ -14,11 +14,11 @@ const quando = (iso: string | null): string => {
   return dias <= 0 ? "hoje" : dias === 1 ? "ontem" : dias < 30 ? `há ${dias} dias` : d.toLocaleDateString("pt-BR");
 };
 
-export default function TelaEstudos({ servico, abrir, fechar, onde }: { servico: ServicoEstudos; /** leva ao tablet, já neste estudo */ abrir: (estudoId: string) => void; fechar: () => void; /** de onde a tela abriu (o subtítulo) */ onde: string }) {
+export default function TelaEstudos({ servico, abrir, fechar, onde, temaInicial }: { /** a Zaeon sugeriu um tema: o campo já vem preenchido (quem cria é a pessoa) */ temaInicial?: string; servico: ServicoEstudos; /** leva ao tablet, já neste estudo */ abrir: (estudoId: string) => void; fechar: () => void; /** de onde a tela abriu (o subtítulo) */ onde: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [estudos, setEstudos] = useState<EstudoNave[] | null>(null);
   const [erro, setErro] = useState("");
-  const [texto, setTexto] = useState("");
+  const [texto, setTexto] = useState(() => (temaInicial ?? "").slice(0, LIMITE.temaMax));
   const [ocupado, setOcupado] = useState<"" | "criar" | "gerar" | "renomear">("");
   const [comIA, setComIA] = useState(false);
   const [editando, setEditando] = useState<{ id: string; titulo: string } | null>(null);
