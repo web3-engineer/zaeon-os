@@ -114,7 +114,7 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
       {temPalco && <Palco arquivos={visuais.map((id) => porId.get(id)!)} mostra={alcancados} i={iPalco} onTrocar={(i) => setEscolha({ no: doCard, i })} lado={!!p.lado} cor={p.cor} conteudoDoArquivo={p.conteudoDoArquivo} onVideo={p.onVideo} />}
       {/* ao lado do palco os cards encostam na esquerda: param antes dos botões de som */}
       <div ref={rolo} onScroll={rolou} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto ${temPalco && p.lado ? "mb-[60px]" : ""}`} data-rolo="">
-        <div className="relative mx-auto max-w-[680px] px-4 pb-[46vh] pt-4 md:px-6">
+        <div className="relative mx-auto max-w-[680px] px-4 pb-[calc(46*var(--z-vh,1vh))] pt-4 md:px-6">
           <div ref={cardTitulo} className="sticky top-3 z-10 mb-5 overflow-hidden rounded-[14px] border shadow-[0_14px_34px_-20px_rgba(0,0,0,.65)]"
             style={{ borderColor: p.cor, background: `color-mix(in srgb, ${p.cor} 20%, ${C.folha})` }}>
             <button type="button" onClick={p.onVoltar} title="Voltar ao anel" className="flex w-full items-center gap-3 px-5 py-3 text-left">
