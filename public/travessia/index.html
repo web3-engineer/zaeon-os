@@ -19,7 +19,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:n
 <canvas id="unity-canvas" tabindex="1" aria-label="Jogo Travessia"></canvas>
 <div id="carga" role="status"><b>Travessia</b><div id="trilho"><div id="barra"></div></div><span id="msg">Preparando a moto</span></div>
 <div id="gire">Gire o celular para jogar na horizontal.</div>
-<script src="jogo/ef8d7dc0d85f94ce2bc6250576c46fc7.loader.js"></script>
+<script>/* Unity 6.7 congela ao receber um toque quando o navegador tem JSPI (que so serve ao WebGPU, e aqui e WebGL): sem ele, a Unity usa o caminho antigo */try{delete WebAssembly.promising;delete WebAssembly.Suspending}catch(e){}</script>
+<script src="jogo/fb7c6f56cb145ea13b2313d9fbc8bb2b.loader.js"></script>
 <script>
 (function(){
 var c=document.getElementById("unity-canvas"),carga=document.getElementById("carga"),barra=document.getElementById("barra"),msg=document.getElementById("msg");
@@ -27,7 +28,7 @@ var toque=matchMedia("(pointer: coarse)").matches;
 function falha(t){msg.textContent=t;document.getElementById("trilho").style.display="none";if(parent!==window)parent.postMessage({type:"zaeon:travessia",dados:{evento:"erro"}},location.origin)}
 if(!document.createElement("canvas").getContext("webgl2"))return falha("Este navegador não consegue abrir o jogo em 3D. Tente atualizar o navegador.");
 createUnityInstance(c,{
-  dataUrl:"jogo/a4c62207abb2914ba9a287ef88fb7994.data.br",frameworkUrl:"jogo/5905e43e6736b4cb74d081d2eee74f2e.framework.js.br",codeUrl:"jogo/88b70b11dc54317845ab1328a96061ef.wasm.br",
+  dataUrl:"jogo/437f788fa981fb368236eb38229b6c35.data.br",frameworkUrl:"jogo/5905e43e6736b4cb74d081d2eee74f2e.framework.js.br",codeUrl:"jogo/c2c7b58857c5e8d25787414fb439152c.wasm.br",
   streamingAssetsUrl:"StreamingAssets",companyName:"Zaeon",productName:"Travessia",productVersion:"0.1.0",
   devicePixelRatio:Math.min(window.devicePixelRatio||1,toque?1.25:1.5),autoSyncPersistentDataPath:true
 },function(p){barra.style.width=Math.round(p*100)+"%"}).then(function(u){window.jogo=u;carga.style.opacity=0;setTimeout(function(){carga.remove()},400);c.focus()})
