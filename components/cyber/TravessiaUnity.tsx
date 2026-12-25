@@ -2,7 +2,7 @@
 /**
  * TravessiaUnity — a fase de moto (Unity) por cima do cyberespaço (lib/cyber/travessia). Só existe enquanto está aberta:
  * nada dela baixa antes. A cena 3D fica PAUSADA e o som dela calado (`onAberta`); fechar pede pro jogo encerrar (solta a
- * memória da placa de vídeo) e só então tira o iframe, e a viagem segue (chega no destino, volta pra nave, ou — se não abriu — o caminho antigo).
+ * memória da placa de vídeo) e só então tira o iframe, e a viagem segue (chega no destino, volta pra nave, ou, se não abriu, vai direto ao destino).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ENCERRAR_TRAVESSIA, lerEventoTravessia, urlDaTravessia, type FimDaTravessia } from "@/lib/cyber/travessia";

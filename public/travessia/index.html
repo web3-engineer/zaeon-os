@@ -27,6 +27,7 @@ var c=document.getElementById("unity-canvas"),carga=document.getElementById("car
 var toque=matchMedia("(pointer: coarse)").matches;
 function falha(t){msg.textContent=t;document.getElementById("trilho").style.display="none";if(parent!==window)parent.postMessage({type:"zaeon:travessia",dados:{evento:"erro"}},location.origin)}
 if(!document.createElement("canvas").getContext("webgl2"))return falha("Este navegador não consegue abrir o jogo em 3D. Tente atualizar o navegador.");
+if(typeof createUnityInstance!=="function")return falha("O jogo não carregou. Verifique a internet e tente de novo.");
 createUnityInstance(c,{
   dataUrl:"jogo/124a4e6907913b945d71707c54b55688.data.br",frameworkUrl:"jogo/090fc1098a7912d1c41e5fbf1c9c64a0.framework.js.br",codeUrl:"jogo/88a161a5df8e9065fd62a86631bd4f21.wasm.br",
   streamingAssetsUrl:"StreamingAssets",companyName:"Zaeon",productName:"Travessia",productVersion:"0.1.0",

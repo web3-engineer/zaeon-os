@@ -1,17 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ENDERECO_TRAVESSIA, TIPO_TRAVESSIA, abreTravessia, lerEventoTravessia, urlDaTravessia } from "./travessia";
+import { ENDERECO_TRAVESSIA, TIPO_TRAVESSIA, lerEventoTravessia, urlDaTravessia } from "./travessia";
 
 const msg = (dados: unknown) => ({ type: TIPO_TRAVESSIA, dados });
-
-describe("travessia — quando ela abre", () => {
-  it("só saindo da NAVE de moto; de mochila, de outro lugar ou depois de falhar, o caminho antigo", () => {
-    expect(abreTravessia({ nivel: "espaco", deMoto: true, falhou: false })).toBe(true);
-    expect(abreTravessia({ nivel: "espaco", deMoto: false, falhou: false })).toBe(false);
-    expect(abreTravessia({ nivel: "espaco", deMoto: true, falhou: true })).toBe(false);
-    for (const nivel of ["zaeon", "lounge", "jardim", "minha-nave", null, undefined]) expect(abreTravessia({ nivel, deMoto: true, falhou: false })).toBe(false);
-  });
-});
 
 describe("travessia — o endereço", () => {
   it("começa em voo, com a cor da moto e a do traje; cor estranha não entra no endereço", () => {
