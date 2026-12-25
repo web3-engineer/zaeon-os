@@ -1,0 +1,42 @@
+/**
+ * Cyberespaço — os PONTOS DE INTERAÇÃO da nave inicial (PURO): onde ficam as telas que se usam com F.
+ *
+ * O engine não tinha lista de pontos (era um `if` por coisa). Cada fatia do coworking vivo acrescenta os seus aqui e o
+ * engine pergunta "tem um ponto perto?" (components/cyber/engine `acaoPerto`). Coordenadas LOCAIS da nave mini
+ * (lib/cyber/naveMini: +z = proa, x = estibordo), em metros.
+ */
+import { NAVE_MINI, type SkinMini } from "@/lib/cyber/naveMini";
+import type { FatiaCoworking } from "./flags";
+
+export type IdPonto = "skins";
+export type PontoNave = {
+  id: IdPonto;
+  /** a fatia que liga este ponto */ fatia: FatiaCoworking;
+  /** onde a pessoa fica de pé pra usar, e o alcance (m) */ x: number; z: number; r: number;
+  /** o que o chip do F diz */ rotulo: string;
+  /** a etiqueta que flutua em cima do ponto (curta) */ titulo: string;
+  /** a cor do anel no piso */ cor: number;
+};
+
+/** todos os pontos da nave nesta skin (ligados ou não) */
+function todos(_skin: SkinMini): PontoNave[] {
+  return [
+    // a TELA DE SKINS: de pé entre as duas poltronas, de frente pro painel da cabine (igual nas duas skins)
+    { id: "skins", fatia: "skins", x: 0, z: 12.9, r: 1.5, rotulo: "Skin da nave", titulo: "SKIN DA NAVE", cor: 0x45f0ff },
+  ];
+}
+
+/** os pontos LIGADOS (pelas fatias) da nave nesta skin */
+export function pontosDaNave(skin: SkinMini, ligadas: readonly FatiaCoworking[]): PontoNave[] {
+  return todos(skin).filter((p) => ligadas.includes(p.fatia));
+}
+
+/** o ponto ao alcance de quem está em `l` (local da nave): o mais perto dentro do raio dele; nenhum → null */
+export function pontoPerto(l: { x: number; z: number }, pontos: readonly PontoNave[]): PontoNave | null {
+  let melhor: PontoNave | null = null, dMelhor = Infinity;
+  for (const p of pontos) { const d = Math.hypot(l.x - p.x, l.z - p.z); if (d <= p.r && d < dMelhor) { melhor = p; dMelhor = d; } }
+  return melhor;
+}
+
+/** onde a conversa com a Zaeon já mora (o centro) — os pontos novos não podem cair em cima dela */
+export const ZAEON_NO_CENTRO = { x: NAVE_MINI.roda.x, z: 0.3, r: 3 } as const;

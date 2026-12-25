@@ -15,6 +15,8 @@ import { aplicarOps, lerConteudo, sanitizarTexto } from "@/lib/lounge3d/sala";
 import { EV_CONTEUDO, canalSala, corDoUsuario } from "@/lib/lounge3d/tipos";
 import { isSuperAdmin } from "@/lib/auth/roles";
 import { lerPersonagem } from "@/lib/cyber/personagem";
+import { fatiaLigada } from "@/lib/cyber/coworking/flags";
+import { ehSkinMini } from "@/lib/cyber/naveMini";
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const off = exigirFlag(); if (off) return off;
@@ -34,7 +36,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   const b = await req.json().catch(() => ({}));
   // Autoria: tudo que o cliente faz upsert leva o autorId da SESSÃO (nunca o que ele mandou).
   const marca = (xs: unknown) => (Array.isArray(xs) ? xs.map((x) => (x && typeof x === "object" ? { ...(x as object), autorId: me.id } : x)) : []);
-  const ops = { upsertNotes: marca(b?.upsertNotes), removeNotes: Array.isArray(b?.removeNotes) ? b.removeNotes : [], upsertArtifacts: marca(b?.upsertArtifacts), removeArtifacts: Array.isArray(b?.removeArtifacts) ? b.removeArtifacts : [] };
+  // a SKIN da nave (coworking vivo): só o DONO da sala troca, e só com a fatia "skins" ligada — senão o campo é ignorado
+  const skinNave = fatiaLigada("skins") && s.ownerId === me.id && ehSkinMini(b?.skinNave) ? b.skinNave : undefined;
+  const ops = { upsertNotes: marca(b?.upsertNotes), removeNotes: Array.isArray(b?.removeNotes) ? b.removeNotes : [], upsertArtifacts: marca(b?.upsertArtifacts), removeArtifacts: Array.isArray(b?.removeArtifacts) ? b.removeArtifacts : [], ...(skinNave ? { skinNave } : {}) };
   const conteudo = aplicarOps(lerConteudo(s.content), ops);
   const title = sanitizarTexto(b?.title, 120) || s.title;
   const upd = await prisma.collabDoc.update({ where: { id: s.id }, data: { content: JSON.stringify(conteudo), title } });

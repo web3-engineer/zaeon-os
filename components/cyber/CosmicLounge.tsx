@@ -153,6 +153,7 @@ function Tela() {
       naveQG={sala.naveQG} salvarNave={sala.salvarNave}
       salaId={salaId} eventoRelicario={sala.eventoRelicario}
       canalVoz={sala.canalVoz} onlineIds={onlineIds}
+      skinDaSala={sala.sala?.conteudo.skinNave ?? null} donoDaSala={sala.sala?.isOwner === true} definirSkinDaSala={(s) => sala.patch({ skinNave: s })}
     />
   );
 }
