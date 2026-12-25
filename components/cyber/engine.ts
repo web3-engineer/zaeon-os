@@ -3927,6 +3927,16 @@ export class CyberEngine {
   /** está num andar de CIMA de um lounge estudantil (os outros precisam da altura: pela posição, seria o térreo) */
   private noAndarDeCima = false;
   private vozPendente = new Map<string, MediaStream>();
+  /** os COLEGAS à mostra em volta de mim, com a distância e se estão falando — a voz por proximidade do coworking vivo
+   *  decide com isto com quem conectar (lib/cyber/coworking/vozProximidade) e quem mostrar no indicador */
+  vizinhosDeVoz(): { eu: { x: number; y: number; z: number }; outros: { id: string; nome: string; x: number; y: number; z: number; d: number; falando: boolean }[] } {
+    const eu = { x: this.eu.pos.x, y: this.eu.alt, z: this.eu.pos.z }, outros = [];
+    for (const [id, a] of this.remotos) {
+      if (!this.vejoColega(a.pos, a.alt)) continue;   // (de outro nível: nem conecta)
+      outros.push({ id, nome: a.name, x: a.pos.x, y: a.alt, z: a.pos.z, d: Math.hypot(a.pos.x - eu.x, a.alt - eu.y, a.pos.z - eu.z), falando: a.falando === true });
+    }
+    return { eu, outros };
+  }
   /** a VOZ de alguém (WebRTC) chegou → sai pelo avatar dele (posicional); null = acabou. Se o avatar ainda não
    *  existe (a voz chegou antes da 1ª pose), espera ele aparecer. */
   vozDe(userId: string, stream: MediaStream | null) {
