@@ -302,7 +302,7 @@ export default function CenaCyber(p: CenaCyberProps) {
   const [somAberto, setSomAberto] = useState<"lounge" | "nave" | null>(null);
   const [ritualAberto, setRitualAberto] = useState(false);
   const [recadoAberto, setRecadoAberto] = useState(false), [recadoTxt, setRecadoTxt] = useState(""), [recadoEnviando, setRecadoEnviando] = useState(false);
-  // a TRAVESSIA (Unity — lib/cyber/travessia): saindo da nave DE MOTO rumo a um buraco negro. Nada dela baixa antes de abrir; aberta, a cena para e cala
+  // a TRAVESSIA (Unity — lib/cyber/travessia): todo voo até um buraco negro e o portal da nave submersa. Nada dela baixa antes de abrir; aberta, a cena para e cala
   const [travessia, setTravessia] = useState(false);
   const mudarSom = (n: { ligado: boolean; volume: number }) => {
     setSom(n);
@@ -392,7 +392,8 @@ export default function CenaCyber(p: CenaCyberProps) {
       onTunelDireto: (d) => { engine.current?.soltarMouse(); setTunel({ tipo: "direto", para: d.para, nome: d.nome }); },   // (os níveis: o fio cósmico / o buraco negro da sala — sem menu)
       onAviso: avisar,
       submersa: cb.current.submersa,
-      onEmergir: () => window.location.assign("/lounge-cosmico?mundo=1"),
+      onEmergir: (atravessou) => window.location.assign(`/lounge-cosmico?mundo=1${atravessou ? "&chegada=travessia" : ""}`),
+      atravessou: !cb.current.submersa && new URLSearchParams(window.location.search).get("chegada") === "travessia",
       nascer, nascerNa, retomar, motosLiberadas: !!p.motosLiberadas, examinerLiberado: !!p.examinerLiberado,
       skinNave: skinAgora(cb.current.skinDaSala),
       onPontoDaNave: (id) => { if (document.pointerLockElement) document.exitPointerLock(); setTelaDaNave(id); },

@@ -1,6 +1,6 @@
 /**
  * Cyberespaço — a TRAVESSIA (PURO): a fase de moto feita em Unity (dez/2026, o dono: "deixar tudo que já é leve e
- * acrescentar no Unity"). Mora em public/travessia (uns 8 MB, já comprimidos) e SÓ baixa quando alguém sai da nave de moto rumo a um buraco negro: o
+ * acrescentar no Unity"). Mora em public/travessia (uns 8 MB, já comprimidos) e SÓ baixa quando alguém voa rumo a um buraco negro: o
  * components/cyber/TravessiaUnity põe a página dela num iframe da mesma origem, por cima da cena pausada.
  *
  * A conversa é por postMessage: o jogo manda `{ type: "zaeon:travessia", dados: { evento, … } }`; a página manda
@@ -12,8 +12,6 @@ export const ENCERRAR_TRAVESSIA = "zaeon:travessia:encerrar";
 
 /** como a travessia terminou: chegou (ou pulou), voltou pra nave, ou não abriu neste aparelho */
 export type FimDaTravessia = "seguir" | "nave" | "erro";
-/** só sai pro jogo quem deixa a NAVE de moto; quem não conseguiu abrir uma vez continua no caminho antigo */
-export const abreTravessia = (o: { nivel: string | null | undefined; deMoto: boolean; falhou: boolean }) => o.nivel === "espaco" && o.deMoto && !o.falhou;
 
 /** o endereço do jogo, já começando em voo (`direto=1`): a cor da MOTO e a do TRAJE de quem joga (sem traje = o preto, do fundador); cor estranha fica de fora */
 export function urlDaTravessia(o: { moto?: string | null; traje?: string | null } = {}): string {

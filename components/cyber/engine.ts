@@ -101,7 +101,7 @@ import { definirNivel, NIVEIS_SEPARADOS, type IdNivel } from "@/lib/cyber/nivelA
 import { criarDetritos, type DetritosHandle } from "./DetritosBN";
 import { criarRaiosBN, type RaiosBNHandle } from "./RaiosBN";
 import { DETRITOS, baseDoTunel, empurraoDaBatida, inicioDaZona, naZona, novoAsteroide, passoAsteroide, puxaoDaZona, tamanhoDoCampo, vaiAcertar, type Asteroide } from "@/lib/cyber/detritos";
-import { abreTravessia, type FimDaTravessia } from "@/lib/cyber/travessia";
+import { type FimDaTravessia } from "@/lib/cyber/travessia";
 import { CAPTURA, FIO as FIO_COSMICO, comecarTragada, fiosCosmicos, naAtracao, raioDeAtracao, naCaptura, progressoCaptura, passoTragada, pertoDoBuraco, posDaTragada, progressoTragada, saidaDaSala, type Tragada } from "@/lib/cyber/fiosCosmicos";
 import { nivelDoPonto, proximoNivel } from "@/lib/cyber/niveis";
 import { CARROS_NA_ZAEON, LOTES_CARRO, pisoDaVaga, posseDosCarros, vagaDoLote, vagasDeCarro, type CarroDirigido, type CarroLargado, type PosseCarro, type VagaCarro } from "@/lib/cyber/carros";
@@ -212,7 +212,7 @@ export type CyberOpts = {
   onBuracoDono?: (para: "dj" | "nave") => void;
   /** um buraco negro de CAMINHO ÚNICO (o fio cósmico → a sala; a sala → o hub): sem menu, só a travessia */
   onTunelDireto?: (d: { para: IdNo; nome: string }) => void;
-  /** saiu da nave DE MOTO rumo a um buraco negro: o React abre a TRAVESSIA (o jogo em Unity) e devolve por `fimDaTravessia` */
+  /** voou rumo a um buraco negro (de qualquer nível, com qualquer veículo): o React abre a TRAVESSIA (o jogo em Unity) e devolve por `fimDaTravessia` */
   onTravessia?: () => void;
   /** um aviso curto pra pessoa (caiu no vazio, buraco negro só do dono…) */
   onAviso?: (msg: string) => void;
@@ -229,7 +229,10 @@ export type CyberOpts = {
   /** o novato que nasceu na praça cruzou o portal pra Zaeon pela 1ª vez: já nasceu (não é mais novato) */
   onNasceu?: () => void;
   submersa?: boolean;
-  onEmergir?: () => void;
+  /** saiu da nave submersa pelo portal: `atravessou` = passou pela TRAVESSIA (chega no destino dela, não na nave de fora) */
+  onEmergir?: (atravessou: boolean) => void;
+  /** acabou de EMERGIR pela travessia: nasce no destino (o hub, pro admin; o Lounge, pros outros) */
+  atravessou?: boolean;
   nascer?: boolean;
   /** o passo do tour mudou (null = acabou/pulou) */
   onGuia?: (g: EstadoGuia | null) => void;
@@ -1178,7 +1181,7 @@ export class CyberEngine {
       else this.eu.facing = lay?.nivel ? this.rotAssento() + Math.PI : Math.atan2(PRACA.x - sp.x, PRACA.z - sp.z);
       this.camT.set(this.eu.pos.x, 1.2 + this.yDoNivel(lay?.nivel), this.eu.pos.z);
       if (!this.menu && this.o.submersa) this.irParaMinhaNave();
-      else if (!this.menu && !(this.o.nascer && (this.o.retomar ? this.retomarTutorial(this.o.retomar) : this.nascerNoTubo())) && !this.spawnNaNave()) this.irParaMinhaNave(true);   // quem chega nasce no tubo; o dono, a bordo da nave-QG; o resto, na SUA NAVE (nov/2026)
+      else if (!this.menu && !(this.o.nascer && (this.o.retomar ? this.retomarTutorial(this.o.retomar) : this.nascerNoTubo())) && !this.spawnDaTravessia() && !this.spawnNaNave()) this.irParaMinhaNave(true);   // quem chega nasce no tubo; o dono, a bordo da nave-QG; o resto, na SUA NAVE (nov/2026)
       if (!this.menu) this.carregarInventario();   // a arma equipada (lib/cyber/inventario) já vai pra mão
     }
   }
@@ -1419,7 +1422,7 @@ export class CyberEngine {
       this.irParaMinhaNave();
     } else {
       const nasceu = this.o.nascer && (this.o.nascerNa === "tubo" ? (this.o.retomar ? this.retomarTutorial(this.o.retomar) : this.nascerNoTubo()) : this.nascerNaPraca());
-      if (!nasceu && !this.spawnNaCabana() && !this.spawnPertoDoCarro() && !this.spawnNaNave()) this.irParaMinhaNave(true);
+      if (!nasceu && !this.spawnDaTravessia() && !this.spawnNaCabana() && !this.spawnPertoDoCarro() && !this.spawnNaNave()) this.irParaMinhaNave(true);
     }
     this.o.onSessao?.(go);
   }
@@ -2385,7 +2388,7 @@ export class CyberEngine {
     if (this.naMinha === "dentro") {
       const w = empurrarParaFora(paraMundoMini(resolverNaMini(paraLocalMini(eu.pos), this.skinNave)), this.colisoresDeAtores()); eu.pos.x = w.x; eu.pos.z = w.z;
       const l = paraLocalMini(w);
-      if (Math.hypot(l.x - NAVE_MINI.portal.x, l.z - NAVE_MINI.portal.z) < NAVE_MINI.portal.r) { if (this.gatMini.portal) { this.gatMini.portal = false; if (this.o.submersa) this.o.onEmergir?.(); else this.abrirDireto("cowork"); } } else this.gatMini.portal = true;
+      if (Math.hypot(l.x - NAVE_MINI.portal.x, l.z - NAVE_MINI.portal.z) < NAVE_MINI.portal.r) { if (this.gatMini.portal) { this.gatMini.portal = false; if (this.o.submersa) this.sairDaSubmersa(); else this.abrirDireto("cowork"); } } else this.gatMini.portal = true;
       return;
     }
     const w = empurrarParaFora(paraMundoMini(resolverNoTeto(paraLocalMini(eu.pos))), this.colisoresDeAtores()); eu.pos.x = w.x; eu.pos.z = w.z;
@@ -2765,6 +2768,12 @@ export class CyberEngine {
     this.eu.alt = (l.poi.base ?? CHAO) + mn.nav.pisoY + this.boia(l);
     return true;
   }
+  /** quem EMERGIU pela travessia nasce no destino dela: o hub (só admin) ou o Lounge */
+  private spawnDaTravessia(): boolean {
+    if (!NIVEIS_SEPARADOS || !this.cidade || !this.o.atravessou) return false;
+    if (this.ehAdmin()) this.irParaNo("zaeon", this.chegadaPertoDoCarro()); else this.irParaNo("lounge");
+    return true;
+  }
   private spawnPertoDoCarro(): boolean {
     if (!NIVEIS_SEPARADOS || !this.cidade || !this.ehFundador(this.o.eu.id)) return false;
     this.irParaNo("zaeon", this.chegadaPertoDoCarro()); return true;
@@ -2807,12 +2816,12 @@ export class CyberEngine {
     } else for (const q of pistas) { const zz = naZona(p, q.bn, q.bn.r, inicioDaZona(q.boca, q.bn)); if (zz && (!z || zz.d < z.d)) { f = q; z = zz; } }
     if (!f || !z) { this.fluxoArmado = true; this.fimDaAproximacao(); return; }
     if (!this.fluxoArmado) return;   // (acabou de chegar de um túnel ali perto: só depois de se afastar)
-    // (dez/2026, o dono: "no lugar da atual, mas somente quando saímos da nave… de moto") DE MOTO, no espaço da nave, o
-    // caminho até o buraco negro é a TRAVESSIA em Unity; de mochila ou de carro — e nas outras rotas —, o de sempre
-    if (abreTravessia({ nivel: this.nivel, deMoto: this.moto !== null && !this.noCarro(), falhou: this.semTravessia }) && this.o.onTravessia) {
-      this.fimDaAproximacao(); this.fluxoArmado = false; this.keys = {}; this.joy = { x: 0, y: 0, on: false };
-      const hub = !!f.saida && this.ehAdmin(); this.travessia = { para: f.saida ? (hub ? "zaeon" : "espaco") : f.sala, hub };
-      this.soltarMouse(); this.o.onTravessia(); return;
+    // (dez/2026, o dono: "ver as lacunas que ainda deixam a maneira antiga de navegar") TODO voo até um buraco negro — da
+    // nave, do hub ou de uma sala; de moto, de mochila ou de carro — é a TRAVESSIA em Unity. O caminho antigo (abaixo)
+    // só vale pra quem monta o motor sem ela
+    if (this.o.onTravessia) {
+      this.fimDaAproximacao(); this.fluxoArmado = false;
+      const hub = !!f.saida && this.ehAdmin(); this.comecarTravessia(f.saida ? (hub ? "zaeon" : "espaco") : f.sala, hub); return;
     }
     if (!z.doce) { this.passoAproximacao(f, z.k, dt); return; }
     this.fimDaAproximacao();
@@ -2821,19 +2830,33 @@ export class CyberEngine {
     this.alvo = null; this.alvoDepois = null; this.sitT = 0;
     // (out/2026, o dono: no lugar do "rise" e do assobio, a TEMPESTADE CÓSMICA — o trovão de entrada; o resto, na atmosfera)
     this.som.tocar("trovao", eu.av.group.position, { dist: DISTANCIA.eu });
-    // a travessia é DE MOTO (quem já liberou as motos): a pé, ela se materializa embaixo — e sai com você do outro lado
-    if (this.moto === null && !this.noCarro() && this.podeMoto()) {
-      this.moto = MOTO_DO_BURACO; this.motoDe = undefined; this.motoEst = motoParada(eu.pos.x, eu.alt + 0.5, eu.pos.z, eu.facing);
-      this.motoPousado = false; this.autoPouso = false; this.altoEm = null; this.yNav = 0; this.plat = null; this.ilhota = null;
-      this.som.tocar("moto-partida", eu.av.group.position, { dist: DISTANCIA.eu });
-    }
+    this.motoNoBuraco();
   }
-  /** a viagem que a TRAVESSIA (Unity) está fazendo; `semTravessia` = ela não abriu neste aparelho: volta o caminho antigo */
-  private travessia: { para: DestinoDireto; hub: boolean } | null = null; private semTravessia = false;
-  /** o jogo fechou: `seguir` = chega no destino (terminou ou pulou); `nave` = volta pra nave; `erro` = não abriu, segue voando */
+  /** a travessia é DE MOTO (quem já liberou as motos): a pé, ela se materializa embaixo — e sai com você do outro lado */
+  private motoNoBuraco() {
+    if (this.moto !== null || this.noCarro() || !this.podeMoto()) return;
+    const eu = this.eu;
+    this.moto = MOTO_DO_BURACO; this.motoDe = undefined; this.motoEst = motoParada(eu.pos.x, eu.alt + 0.5, eu.pos.z, eu.facing);
+    this.motoPousado = false; this.autoPouso = false; this.altoEm = null; this.yNav = 0; this.plat = null; this.ilhota = null;
+    this.som.tocar("moto-partida", eu.av.group.position, { dist: DISTANCIA.eu });
+  }
+  /** a viagem que a TRAVESSIA (Unity) está fazendo */
+  private travessia: { para: DestinoDireto | "emergir"; hub: boolean } | null = null;
+  private comecarTravessia(para: DestinoDireto | "emergir", hub = false) {
+    this.travessia = { para, hub }; this.keys = {}; this.joy = { x: 0, y: 0, on: false }; this.alvo = null; this.alvoDepois = null;
+    this.soltarMouse(); this.o.onTravessia?.();
+  }
+  /** o portal da NAVE SUBMERSA (onde todo mundo começa): dela não se sai voando, então o portal É a saída — e abre a travessia */
+  private sairDaSubmersa() {
+    if (this.o.onTravessia) this.comecarTravessia("emergir"); else this.o.onEmergir?.(false);
+  }
+  /** o jogo fechou: `seguir` = chega no destino (terminou ou pulou); `nave` = volta pra nave; `erro` = não abriu: vai direto ao destino (de moto, o voo da nave ao Lounge nem alcança o buraco negro — o limite do mapa vem antes) */
   fimDaTravessia(fim: FimDaTravessia) {
     const v = this.travessia; if (!v) return; this.travessia = null;
-    if (fim === "erro") { this.semTravessia = true; this.fluxoArmado = true; return; }
+    if (v.para === "emergir") { if (fim !== "nave") this.o.onEmergir?.(true); return; }   // (voltou: fica na nave; o portal rearma ao sair de cima dele)
+    if (fim === "erro") this.o.onAviso?.("A Travessia não abriu neste aparelho. Você foi direto ao destino.");
+    if (this.jet.noAr) { this.jet.noAr = false; this.jet.vy = 0; }
+    this.motoNoBuraco();
     if (fim === "nave") this.abrirDireto("espaco"); else this.abrirDireto(v.para, v.hub ? this.chegadaPertoDoCarro() : undefined);
   }
   /** onde a tragada está levando agora (MUNDO) e o rumo — a pessoa, ou o carro/a moto com ela */
