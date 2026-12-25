@@ -15,11 +15,49 @@ fn tela_local(u: &Url) -> bool {
 /// `url` fica na janela? Só a tela local e a ORIGEM exata da Zaeon (mesmo esquema, mesmo nome, mesma porta).
 /// Um subdomínio, um nome parecido ("zaeon.com.br.evil.io") ou `http` no lugar de `https` NÃO são de casa.
 pub fn de_casa(url: &Url, app: &str) -> bool {
-    if tela_local(url) || url.as_str() == "about:blank" {
-        return true;
-    }
+    tela_local(url) || url.as_str() == "about:blank" || da_zaeon(url, app)
+}
+
+/// a origem exata da Zaeon (sem contar a tela local)
+fn da_zaeon(url: &Url, app: &str) -> bool {
     let Ok(casa) = Url::parse(app) else { return false };
     url.scheme() == casa.scheme() && url.host_str() == casa.host_str() && url.port_or_known_default() == casa.port_or_known_default()
+}
+
+// ── A PONTE DE LOGIN (lib/auth/appLogin.ts, na raiz do repositório, explica o desenho) ──────────────────────────────
+// O Google recusa login dentro de janela embutida. A tela de entrada do site, quando está nesta casca, navega para
+// /entrar-no-app; a casca manda ESSE endereço para o navegador do sistema, onde a pessoa entra de verdade. O navegador
+// devolve zaeon://entrar?codigo=…, e a casca leva a janela para /login/app?codigo=…, que troca o código pela sessão.
+
+/// mesmo sendo da Zaeon, este caminho abre no navegador do sistema
+pub fn vai_para_o_navegador(url: &Url, app: &str) -> bool {
+    da_zaeon(url, app) && url.path() == "/entrar-no-app"
+}
+
+/// `zaeon://entrar?codigo=<43 letras de base64url>` → o código. Qualquer outro endereço zaeon:// é ignorado: quem manda
+/// nesse endereço é qualquer página ou programa do computador, então só passa o que tem exatamente este formato.
+pub fn codigo_do_link(url: &Url) -> Option<String> {
+    if url.scheme() != "zaeon" || url.host_str() != Some("entrar") || !matches!(url.path(), "" | "/") {
+        return None;
+    }
+    if !url.username().is_empty() || url.password().is_some() || url.port().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    let mut pares = url.query_pairs();
+    let (chave, valor) = pares.next()?;
+    if pares.next().is_some() || chave != "codigo" {
+        return None;
+    }
+    let certo = valor.len() == 43 && valor.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    certo.then(|| valor.into_owned())
+}
+
+/// para onde a janela vai com o código: a página do site que faz a troca
+pub fn endereco_da_volta(app: &str, codigo: &str) -> Option<Url> {
+    let mut u = Url::parse(app).ok()?;
+    u.set_path("/login/app");
+    u.query_pairs_mut().clear().append_pair("codigo", codigo);
+    Some(u)
 }
 
 /// só `http(s)` e `mailto` saem para o navegador do sistema: `file:`, `javascript:` e esquemas de outros programas não
@@ -95,5 +133,52 @@ mod testes {
         assert!(!embutido_conhecido(&u("https://www.youtube.com/watch?v=abc")));
         assert!(!embutido_conhecido(&u("https://evil.io/embed/abc")));
         assert!(!embutido_conhecido(&u("http://www.youtube.com/embed/abc")));
+    }
+
+    #[test]
+    fn a_parada_de_login_abre_no_navegador_do_sistema() {
+        assert!(vai_para_o_navegador(&u("https://zaeon.com.br/entrar-no-app?desafio=abc"), APP));
+        assert!(!vai_para_o_navegador(&u("https://zaeon.com.br/login"), APP));
+        assert!(!vai_para_o_navegador(&u("https://zaeon.com.br/entrar-no-app/outra"), APP));
+        assert!(!vai_para_o_navegador(&u("https://evil.io/entrar-no-app?desafio=abc"), APP));
+        assert!(!vai_para_o_navegador(&u("tauri://localhost/entrar-no-app"), APP));
+    }
+
+    const COD: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+    #[test]
+    fn o_link_de_volta_traz_o_codigo() {
+        assert_eq!(codigo_do_link(&u(&format!("zaeon://entrar?codigo={COD}"))).as_deref(), Some(COD));
+        assert_eq!(codigo_do_link(&u(&format!("zaeon://entrar/?codigo={COD}"))).as_deref(), Some(COD));
+    }
+
+    #[test]
+    fn link_fora_do_formato_e_ignorado() {
+        for ruim in [
+            "zaeon://entrar".to_string(),
+            "zaeon://entrar?codigo=".to_string(),
+            "zaeon://entrar?codigo=curto".to_string(),
+            format!("zaeon://entrar?codigo={COD}A"),
+            format!("zaeon://entrar?codigo={}", COD.replace('-', "%2F")),
+            format!("zaeon://entrar?codigo={COD}&destino=https://evil.io"),
+            format!("zaeon://entrar?outro={COD}"),
+            format!("zaeon://abrir?codigo={COD}"),
+            format!("zaeon://entrar/x?codigo={COD}"),
+            format!("zaeon://evil@entrar?codigo={COD}"),
+            format!("zaeon://entrar?codigo={COD}#x"),
+            format!("https://entrar?codigo={COD}"),
+            format!("zaeon:entrar?codigo={COD}"),
+        ] {
+            assert_eq!(codigo_do_link(&u(&ruim)), None, "{ruim}");
+        }
+    }
+
+    #[test]
+    fn a_volta_e_sempre_a_pagina_de_troca_da_zaeon() {
+        let v = endereco_da_volta(APP, COD).unwrap();
+        assert_eq!(v.as_str(), format!("https://zaeon.com.br/login/app?codigo={COD}"));
+        assert!(de_casa(&v, APP));
+        assert!(!vai_para_o_navegador(&v, APP));
+        assert_eq!(endereco_da_volta("http://localhost:3101", COD).unwrap().as_str(), format!("http://localhost:3101/login/app?codigo={COD}"));
     }
 }

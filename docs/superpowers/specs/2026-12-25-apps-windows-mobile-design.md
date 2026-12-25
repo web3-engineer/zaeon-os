@@ -86,18 +86,29 @@ para o Android, se um dia for preciso recurso nativo que o TWA não dá.
 
 ## 6. Login com Google na casca de Windows
 
-O Google recusa login dentro de janela embutida. O caminho correto é o mesmo dos apps grandes:
+O Google recusa login dentro de janela embutida. O caminho correto é o mesmo dos apps grandes (OAuth com PKCE):
 
-1. Na casca, "Entrar com Google" abre o **navegador do sistema** em `https://zaeon.com.br/entrar-no-app?desafio=…`.
-   O `desafio` é o hash de um segredo que a casca acabou de criar e guarda só na memória.
-2. A pessoa entra normalmente (o NextAuth de sempre). No fim, o servidor cria um **código de uso único**, que vale
-   60 segundos e fica amarrado àquela conta e àquele desafio, e manda o navegador para `zaeon://entrar?codigo=…`.
-3. O Windows entrega esse endereço à casca. Ela chama, de dentro da janela, `POST /api/auth/app/trocar` com o código
-   e o segredo original. O servidor confere os dois, apaga o código e grava o cookie de sessão **na janela**.
+1. Na casca, "Entrar com Google" cria um **segredo** que fica só na janela (sessionStorage) e navega para
+   `/entrar-no-app?desafio=…`, onde o `desafio` é o SHA-256 do segredo. A casca manda esse endereço para o
+   **navegador do sistema**; a janela fica onde está.
+2. No navegador a pessoa entra normalmente (o NextAuth de sempre: Google ou código por e-mail) e confirma
+   "Continuar no app". O servidor cria um **código de uso único**, que vale 60 segundos e fica amarrado àquela conta e
+   àquele desafio (`POST /api/auth/app/codigo`), e a página abre `zaeon://entrar?codigo=…`.
+3. O sistema entrega esse endereço à casca. Ela leva a janela para `/login/app?codigo=…`, que junta o código com o
+   segredo guardado e chama `signIn("app", { codigo, segredo })`. O servidor confere os dois, apaga o código e o próprio
+   NextAuth grava o cookie de sessão **na janela**.
 
-Regras: o código serve uma vez só; sem o segredo certo não vale nada (quem interceptar o endereço `zaeon://` não
-entra); o código nunca é a sessão; 5 tentativas por minuto por IP; tudo atrás da chave `APP_LOGIN=1`, que nasce
-desligada. Nada disso muda o login do site.
+Como ficou construído (etapa 2): a troca é um provedor de credenciais `app` do NextAuth, e não uma rota
+`/api/auth/app/trocar` como o desenho previa — assim o cookie e o token saem do mesmo código do login do site, sem uma
+segunda fábrica de sessão para manter. O miolo está em `lib/auth/appLogin.ts`.
+
+Regras: o código serve uma tentativa só, certa ou errada; sem o segredo certo não vale nada (quem interceptar o endereço
+`zaeon://` não entra); o código nunca é a sessão e o banco guarda só o resumo dele; 5 pedidos e 5 trocas por minuto;
+a casca só aceita `zaeon://entrar?codigo=` com exatamente o formato do código; tudo atrás da chave `APP_LOGIN=1`, que
+nasce desligada (sem ela não existem a página, a rota nem o provedor). Nada disso muda o login do site.
+
+O que a sessão do app **não** carrega: a marca `google_verified` do token, que só nasce de um login direto no Google
+(hoje ela serve à prova de APK do Octa). Quem precisar dela usa o site.
 
 No Android (TWA) nada disso é necessário: lá o login acontece no Chrome de verdade.
 
