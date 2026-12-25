@@ -210,6 +210,13 @@ export default function CenaCyber(p: CenaCyberProps) {
   const abrirEstudoNoTablet = useCallback((id: string) => {
     setPedidoEstudo((a) => ({ id, n: (a?.n ?? 0) + 1 })); setTelaDaNave(null); engine.current?.abrirTablet();
   }, []);
+  // o quadro "A BORDO" (fatia "vivo"): os estudos de quem olha — relidos ao entrar e ao fechar a tela de estudos ou o tablet
+  useEffect(() => {
+    if (!tela || !pronto || !fatiaLigada("vivo") || telaDaNave === "estudos" || tabletAberto) return;   // (pronto = o motor já existe)
+    let vivo = true;
+    void servicoEstudos.listar().then((r) => { if (vivo && r.ok) engine.current?.definirEstudosABordo(r.valor.map((e) => ({ titulo: e.titulo, licoes: e.licoes, feitas: e.feitas }))); });
+    return () => { vivo = false; };
+  }, [tela, pronto, servicoEstudos, telaDaNave, tabletAberto]);
   // a MESA DO CONSELHO (fatia "conselho"): o estudo em foco é o último aberto pela nave; o estado vai pro 3D
   const conselho = useMesaConselho({ ligado: tela && fatiaLigada("conselho"), estudoId: pedidoEstudo?.id ?? null, assinar: p.assinarVerificacao });
   useEffect(() => { if (fatiaLigada("conselho")) engine.current?.definirMesaConselho(conselho.mesa, conselho.demo); }, [conselho.mesa, conselho.demo]);

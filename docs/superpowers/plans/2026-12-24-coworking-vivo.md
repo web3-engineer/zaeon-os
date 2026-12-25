@@ -132,10 +132,12 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 
 ### Fatia 7 — Acabamento (`vivo`)
 
-- [ ] PR aberto
-- Faz: pequenos sinais de vida sem custo de fps: telão da janela com quem está a bordo e os estudos em andamento (veio da fatia 3); aviso sonoro leve quando alguém chega; luz da mesa pulsa quando há debate; tudo respeitando o modo leve.
-- Arquivos: `NaveMiniTron.ts`, `components/cyber/coworking/*`, `engine.ts`.
-- Régua: contagem de draw calls antes/depois na prévia; nada de asset novo.
+- [x] PR aberto (empilhado sobre a fatia 6, #1007)
+- Faz: um quadro de luz "A BORDO" na copa: quem está na nave, quem está falando, os estudos em andamento de quem olha e, quando há debate, o que a mesa do Conselho faz. Quando alguém chega, um aviso curto ("Fulana chegou a bordo"), o som de chegada que já existia e um sorriso da Zaeon. A luz da mesa já pulsa durante o debate (veio na fatia 6).
+- Régua: **+1 desenho** na cena (161 com o quadro, 160 sem, mesma câmera, skin Tron). A textura do quadro só é redesenhada quando o conteúdo muda (conferido 1 vez por segundo; 2 s no modo leve). Nenhum asset novo.
+- Ficou de fora: um telão maior na janela; mostrar o que os colegas estudam (só os estudos de quem olha aparecem, de propósito).
+- Não conferido: modo leve e skin Agradável; chegada de uma pessoa de verdade pelo servidor (simulei a entrada na prévia).
+- Arquivos: `lib/cyber/coworking/aBordo.ts` (+ teste), `components/cyber/coworking/PainelABordo.ts`, `ZaeonCentro.ts`, `engine.ts`, `CenaCyber.tsx`.
 
 ## 4. Decisões que são do dono
 

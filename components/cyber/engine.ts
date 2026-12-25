@@ -73,7 +73,9 @@ import { pontoPerto, pontosDaNave, type IdPonto, type PontoNave } from "@/lib/cy
 import { criarMarcosDaNave, type MarcosDaNaveHandle } from "./coworking/MarcosDaNave";
 import { criarZaeonCentro, type ZaeonCentroHandle } from "./coworking/ZaeonCentro";
 import { criarMesaConselho, type MesaConselhoHandle } from "./coworking/MesaConselho";
-import type { EstadoMesa } from "@/lib/cyber/coworking/mesaConselho";
+import { criarPainelABordo, type PainelABordoHandle } from "./coworking/PainelABordo";
+import { avisoDeChegada, conteudoABordo } from "@/lib/cyber/coworking/aBordo";
+import { fraseDaMesa, type EstadoMesa } from "@/lib/cyber/coworking/mesaConselho";
 import type { HumorZaeon } from "@/lib/cyber/coworking/zaeonGuia";
 import { criarFiosCosmicos, type FiosCosmicosHandle } from "./FiosCosmicos";
 import { NAVE_MINI, SKIN_MINI_PADRAO, noCascoMini, type SkinMini } from "@/lib/cyber/naveMini";
@@ -439,7 +441,7 @@ export class CyberEngine {
   private emNaveCw: RegiaoReal | null = null; private pisoNaveCw = 0; private portalNaveArmado = true;
   /** a SUA NAVE (lib/cyber/minhaNave): montada (a nave mini + o espaço aberto), onde se está (dentro / no teto e nas pontes),
    *  o ELEVADOR da cúpula em curso e os gatilhos armados (o elevador, a descida, o portal da popa, os buracos negros) */
-  private minha: { g: THREE.Group; nave: NaveMiniHandle; skin: SkinMini; mar?: ReturnType<typeof criarMarDaNave>; espaco?: EspacoHandle; fios?: FiosCosmicosHandle; fg?: THREE.Group; /** coworking vivo: os pontos de interação desta skin e o desenho deles */ pontos: PontoNave[]; marcos: MarcosDaNaveHandle; /** o rosto da Zaeon em holograma no centro (fatia "zaeon") */ zaeon: ZaeonCentroHandle | null; /** a mesa do Conselho (fatia "conselho") */ mesa: MesaConselhoHandle | null } | null = null; private avisoAnjos = -1e9;
+  private minha: { g: THREE.Group; nave: NaveMiniHandle; skin: SkinMini; mar?: ReturnType<typeof criarMarDaNave>; espaco?: EspacoHandle; fios?: FiosCosmicosHandle; fg?: THREE.Group; /** coworking vivo: os pontos de interação desta skin e o desenho deles */ pontos: PontoNave[]; marcos: MarcosDaNaveHandle; /** o rosto da Zaeon em holograma no centro (fatia "zaeon") */ zaeon: ZaeonCentroHandle | null; /** a mesa do Conselho (fatia "conselho") */ mesa: MesaConselhoHandle | null; /** o quadro "A bordo" (fatia "vivo") */ bordo: PainelABordoHandle | null } | null = null; private avisoAnjos = -1e9;
   /** a moto da DOCA (a vaga) com que se saiu, e a CUTSCENE do login (o personagem olhando o buraco negro pela janela) */
   private motoDaDoca = -1; private cenaLogin: { t: number; t0: number; barras: HTMLDivElement[] } | null = null;
   /** sentado numa CADEIRA DE SOL do teto (relaxado, olhando o buraco negro): a cadeira, a fase e há quanto tempo */
@@ -2205,6 +2207,10 @@ export class CyberEngine {
   // ───────────── a SUA NAVE (a mini) e o ESPAÇO ABERTO em volta dela — lib/cyber/minhaNave ─────────────
   private get skinNave(): SkinMini { return this.skinNaveAgora ?? this.o.skinNave ?? SKIN_MINI_PADRAO; }
   /** troca a skin da sua nave (o usuário escolhe): remonta se ela estiver na cena */
+  /** coworking vivo (fatia "vivo"): os estudos de quem olha, pro quadro "A bordo" (vêm da sessão dela, pelo React) */
+  definirEstudosABordo(estudos: { titulo: string; licoes: number; feitas: number }[]) { this.estudosABordo = estudos; this.bordoEm = 0; }
+  private estudosABordo: { titulo: string; licoes: number; feitas: number }[] = [];
+  private bordoEm = 0;
   /** coworking vivo: o estado da mesa do Conselho (lib/cyber/coworking/mesaConselho) e se é a demonstração */
   definirMesaConselho(m: EstadoMesa, demo: boolean) { this.mesaConselho = { m, demo }; this.minha?.mesa?.definir(m, demo); }
   private mesaConselho: { m: EstadoMesa; demo: boolean } | null = null;
@@ -2320,11 +2326,14 @@ export class CyberEngine {
     // a mesa do Conselho: junto com o ponto dela (só existe onde há telas da nave e com a fatia ligada)
     const mesa = pontos.some((q) => q.id === "conselho") ? criarMesaConselho({ low: this.o.low }) : null;
     if (mesa) { g.add(mesa.group); if (this.mesaConselho) mesa.definir(this.mesaConselho.m, this.mesaConselho.demo); }
+    // o quadro "A bordo" (sinais de vida): só na nave de quem tem as telas, com a fatia ligada
+    const bordo = this.o.onPontoDaNave && fatiaLigada("vivo") ? criarPainelABordo({ low: this.o.low }) : null;
+    if (bordo) { g.add(bordo.group); this.bordoEm = 0; }
     if (this.o.submersa) {
       const mar = criarMarDaNave(this.o.low);
       g.add(nave.group, mar.group);
       this.cena.scene.add(g);
-      this.minha = { g, nave, mar, skin, pontos, marcos, zaeon, mesa };
+      this.minha = { g, nave, mar, skin, pontos, marcos, zaeon, mesa, bordo };
       return;
     }
     const espaco = criarEspacoAberto({ low: this.o.low, skin, starTex: this.cena.starTex });
@@ -2333,9 +2342,9 @@ export class CyberEngine {
     const fg = new THREE.Group(); fg.position.set(CIDADE.centro.x, CIDADE.pisoY, CIDADE.centro.z);
     const fios = criarFiosCosmicos({ pistas: pistasDoEspaco().map((p) => p.f), low: this.o.low, cores: { lounge: 0xff2fb4, jardim: 0xb98cff, garagem: 0xffb46b, biblioteca: 0x7fb8ff }, starTex: this.cena.starTex, alcanceVista: this.o.low ? 1800 : 3600 });
     fg.add(fios.group); this.cena.scene.add(fg);
-    this.minha = { g, nave, espaco, skin, fios, fg, pontos, marcos, zaeon, mesa };
+    this.minha = { g, nave, espaco, skin, fios, fg, pontos, marcos, zaeon, mesa, bordo };
   }
-  private desmontarMinha() { const m = this.minha; if (!m) return; this.minha = null; m.g.removeFromParent(); m.marcos.dispose(); m.zaeon?.dispose(); m.mesa?.dispose(); m.nave.dispose(); m.mar?.dispose(); m.espaco?.dispose(); m.fg?.removeFromParent(); m.fios?.dispose(); }
+  private desmontarMinha() { const m = this.minha; if (!m) return; this.minha = null; m.g.removeFromParent(); m.marcos.dispose(); m.zaeon?.dispose(); m.mesa?.dispose(); m.bordo?.dispose(); m.nave.dispose(); m.mar?.dispose(); m.espaco?.dispose(); m.fg?.removeFromParent(); m.fios?.dispose(); }
   /** o ELEVADOR DE LUZ: leva pelo caminho (sobe atravessando a cúpula até o teto, ou desce do teto até o anel lá dentro) */
   private passoElevadorMini(dt: number) {
     const e = this.elevMini; if (!e) return;
@@ -5368,6 +5377,17 @@ export class CyberEngine {
     if (this.minha?.pontos.length) this.minha.marcos.atualizar(t, this.naMinha === "dentro" ? pontoPerto(paraLocalMini(this.eu.pos), this.minha.pontos)?.id ?? null : null);
     this.minha?.zaeon?.atualizar(dt, t, this.naMinha === "dentro" ? paraLocalMini(this.eu.pos) : null, this.cam.position);
     this.minha?.mesa?.atualizar(dt, t, this.cam.position);
+    if (this.minha?.bordo) {
+      const b = this.minha.bordo; b.atualizar(t);
+      // o conteúdo é conferido 1×/s (2 s no modo leve); a textura só é redesenhada se ele mudou
+      if (t >= this.bordoEm) {
+        this.bordoEm = t + (this.o.low ? 2 : 1);
+        const colegas: { nome: string; falando: boolean }[] = [];
+        for (const a of this.remotos.values()) if (this.vejoColega(a.pos, a.alt)) colegas.push({ nome: a.name, falando: a.falando === true });
+        const mc = this.mesaConselho;
+        b.definir(conteudoABordo({ eu: this.o.eu.name, colegas, estudos: this.estudosABordo, mesa: mc && mc.m.fase !== "vazia" ? `${mc.demo ? "demonstração · " : ""}${fraseDaMesa(mc.m)}` : null }));
+      }
+    }
     this.minha?.mar?.atualizar(t);
     if (this.minha?.espaco && this.minha.fios && this.minha.fg) { this.minha.espaco.atualizar(dt, t, this.cam); this.minha.fios.vista(this.cam.far); if (this.moto === null && this.motoDaDoca >= 0) { this.minha.espaco.mostrarMoto(this.motoDaDoca, true); this.motoDaDoca = -1; } const fg = this.minha.fg.position; this.minha.fios.atualizar(dt, t, { x: this.eu.pos.x - fg.x, y: this.eu.alt - fg.y, z: this.eu.pos.z - fg.z }); }
     if (this.elevMini) this.passoElevadorMini(dt);
@@ -5476,6 +5496,8 @@ export class CyberEngine {
           a = this.novoAtor({ id, name: p.name, color: p.color }, p.x, p.z);
           a.facing = p.facing; this.remotos.set(id, a);
           if (this.tVivo > 3) this.som.tocar("join", a.pos);   // quem já estava quando entrei não "chega"
+          // coworking vivo: na nave, quem chega é anunciado (o som de chegada já toca acima) e a Zaeon sorri
+          if (this.tVivo > 3 && this.nivel === "minha-nave" && fatiaLigada("vivo")) { this.o.onAviso?.(avisoDeChegada(p.name)); this.minha?.zaeon?.sorrir(3); this.bordoEm = 0; }
           if (!this.pessoas.has(id)) this.setPessoas([...this.ordem.map((i) => this.pessoas.get(i)!), { id, name: p.name, color: p.color }]);
         }
         if (this.o.remotosSuaves) {
