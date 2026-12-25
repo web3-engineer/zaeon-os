@@ -839,6 +839,9 @@ export class CyberEngine {
   private cleanups: Array<() => void> = [];
 
   private gltf: GLTF | null;
+  /** a NAVE SUBMERSA sozinha (dez/2026): quem está nela só sai abrindo o mundo de novo (`onEmergir`), então a Cidade, as
+   *  bases, os personagens, os carros e as motos das vagas nem são montados — era o que mais pesava no celular */
+  private readonly soNave: boolean;
 
   /** Cria a engine e MONTA o mundo em etapas (lib/cyber/carregamento), avisando a tela de loading — só resolve com
    *  TUDO pronto: corpos, mundo, sons decodificados, imagens, shaders compilados e o primeiro quadro desenhado.
@@ -856,8 +859,9 @@ export class CyberEngine {
 
   private constructor(opts: CyberOpts, gltf: GLTF | null) {
     this.o = opts; this.menu = opts.menu; this.gltf = gltf;
+    this.soNave = !!opts.submersa && !opts.menu;
     this.examinerLiberado = !!opts.examinerLiberado; this.rotinaExaminer.guardia = NIVEIS_SEPARADOS;
-    this.motosLiberadas = !!opts.motosLiberadas; this.droidNoSaber = !opts.nascer;   // quem já fez o tutorial: o Droid espera na Sala do Saber
+    this.motosLiberadas = !!opts.motosLiberadas; this.droidNoSaber = !opts.nascer && !this.soNave;   // quem já fez o tutorial: o Droid espera na Sala do Saber
     this.solidosCidade = solidosDaCidade(!!opts.eu.fundador);
     const { container, low } = opts;
     this.w = Math.max(1, container.clientWidth); this.h = Math.max(1, container.clientHeight);
@@ -880,7 +884,7 @@ export class CyberEngine {
   /** MONTA o mundo em etapas, cedendo a vez pro navegador entre elas (a barra anda, a aba não congela). Para se a
    *  engine for descartada no meio (saiu da página durante o loading). */
   private async montarMundo(p: (c: Carregando) => void) {
-    const opts = this.o, { container, low } = opts;
+    const opts = this.o, { container, low } = opts, comMundo = !!opts.landmarks && !this.soNave;
     const etapa = async (id: IdEtapa, dentro = 0, detalhe?: string) => {
       p(carregando(id, dentro, detalhe));
       await new Promise<void>((r) => { let ok = false; const fim = () => { if (!ok) { ok = true; r(); } }; requestAnimationFrame(() => setTimeout(fim, 0)); setTimeout(fim, 80); });
@@ -897,14 +901,14 @@ export class CyberEngine {
     if (!NIVEIS_SEPARADOS) this.montarPraca();   // (com os níveis separados, a praça monta quando se chega nela)
     // a ARENA PvP (a praça inteira — lib/cyber/arena): o anel de combate, os pilares, a placa e os bonecos de treino
     if (!this.o.menu && ARENA_ATIVA) { this.arena = criarArena({ low }); this.cena.scene.add(this.arena.group); }   // (desmontada: a praça é dos novatos)
-    if (opts.landmarks) await etapa("mirantes");
-    if (opts.landmarks) for (const poi of POIS) {
+    if (comMundo) await etapa("mirantes");
+    if (comMundo) for (const poi of POIS) {
       const lm = criarLandmark(poi, { low, starTex: this.cena.starTex });
       camuflarGrupo(lm.group);   // holograma: sem PBR nem luzes (components/cyber/camuflagem)
       fundirEstaticos(lm.group, { passo: (k, t) => { lm.donoPresente(k % 2 === 0); lm.atualizar(1 / 30, t); }, manter: comDescendentes([...lm.alvos, lm.topo, lm.monitorTopo, lm.escada]) });
       this.cena.scene.add(lm.group); this.lms.push(lm);   // sem rótulo na tela (interface limpa); o nome sai no painel do clique
     }
-    if (opts.landmarks) {
+    if (comMundo) {
       await etapa("terra");
       await new THREE.TextureLoader().loadAsync(URL_TERRA).catch(() => null);   // (no cache: os telões e os globos usam essa)
       if (CAPELA_NA_ZAEON) { await etapa("veias"); gerarVeias({ low }); }   // (determinístico e memorizado: a cidade reaproveita; sem capela, sem coração)
@@ -964,16 +968,18 @@ export class CyberEngine {
         robo.group.position.set(b.x, y, b.z); this.cena.scene.add(robo.group, robo.efeito);
         this.fabricas.push({ lote: l, f: fabricaNova(), robo, pos: { x: b.x, y, z: b.z }, rumo: l.rot, efeitoEm: null });
       }
-      const marca = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.2, 40), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-      marca.rotation.x = -Math.PI / 2; marca.visible = false; this.cena.scene.add(marca);
-      const borda = new THREE.Mesh(new THREE.TorusGeometry(CIDADE.bordaR, 0.14, 6, low ? 64 : 128), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
-      borda.rotation.x = Math.PI / 2; borda.position.set(CIDADE.centro.x, CIDADE.pisoY, CIDADE.centro.z); borda.visible = false; this.cena.scene.add(borda);
-      this.hudVoo = { marca, borda, chave: "", t: 0 };
       // o FAROL do tour: uma coluna de luz no alvo do passo (some fora do tour)
       const farol = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 60, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffcf6e, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       farol.visible = false; this.cena.scene.add(farol); this.farol = farol;
     }
 
+    if (opts.landmarks) {   // o HUD de voo (na nave submersa, a moto do teto também tem altímetro)
+      const marca = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.2, 40), new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      marca.rotation.x = -Math.PI / 2; marca.visible = false; this.cena.scene.add(marca);
+      const borda = new THREE.Mesh(new THREE.TorusGeometry(CIDADE.bordaR, 0.14, 6, low ? 64 : 128), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+      borda.rotation.x = Math.PI / 2; borda.position.set(CIDADE.centro.x, CIDADE.pisoY, CIDADE.centro.z); borda.visible = false; this.cena.scene.add(borda);
+      this.hudVoo = { marca, borda, chave: "", t: 0 };
+    }
     // os SONS: espera a preparação terminar (a barra mostra quantos já foram)
     for (;;) { const ok = await Promise.race([sons.then(() => true), new Promise<false>((r) => setTimeout(() => r(false), 120))]); await etapa("sons", sonsFeitos / Math.max(1, sonsTotal), `${sonsFeitos}/${sonsTotal}`); if (ok) break; }
     await etapa("pessoas");
@@ -982,7 +988,7 @@ export class CyberEngine {
     if (sint) this.vozCache = criarCacheVoz(async (t) => { const b64 = await sint(t); return b64 ? base64ParaBuffer(b64) : null; });
     if (this.cidade?.caixasLounge.length && opts.urlMusica) { this.somLounge = criarSomLounge({ audio: this.som, caixas: this.cidade.caixasLounge, urlDe: opts.urlMusica }); if (NIVEIS_SEPARADOS && this.nivel) this.somLounge.silenciar(this.nivel !== "lounge"); }
     this.setPessoas([...opts.membros]);
-    if (this.cidade) this.criarDroid();
+    if (this.cidade || this.soNave) this.criarDroid();   // (na nave submersa: o companheiro do dono, tecla G)
     if (this.cidade && this.gltf && personagensLigados()) setTimeout(() => this.criarPersonagens(), 2500);   // depois que a cena montou (o VRM é pesado)
     if (this.cidade && !this.o.menu) this.ligarFrota();
     this.montarSom();
@@ -1154,9 +1160,9 @@ export class CyberEngine {
     this.ordem = ids;
     for (const a of [this.eu, ...(this.remotos?.values() ?? [])]) if (a) this.vestirFundador(a);   // o "founder" pode chegar depois do ator
     // bases especiais (só com os marcos na cena): o dono na ZAEON (céu)
-    this.layouts = basesDosMembros(ids, undefined, { ceu: this.cidade ? ids.filter((id) => this.ehFundador(id)) : [], todosNaZaeon: !!this.cidade });   // (a praça é a ARENA PvP: com a cidade, todo mundo mora na Zaeon)
+    this.layouts = basesDosMembros(ids, undefined, { ceu: this.cidade || this.soNave ? ids.filter((id) => this.ehFundador(id)) : [], todosNaZaeon: !!this.cidade || this.soNave });   // (a praça é a ARENA PvP: com a cidade, todo mundo mora na Zaeon)
     if (this.eu && !this.menu) this.carregarInventario();   // (o "fundador" pode chegar depois: a espada é só dele)
-    for (const [id, lay] of this.layouts) {
+    if (!this.soNave) for (const [id, lay] of this.layouts) {
       const existente = this.bases.get(id);
       if (existente) { if (existente.layout.x !== lay.x || existente.layout.z !== lay.z || existente.layout.nivel !== lay.nivel) existente.mover(lay); continue; }
       const b = criarBase(lay, this.corDe(id), this.cena.starTex, this.o.low); this.loteBase(b);
@@ -3512,7 +3518,7 @@ export class CyberEngine {
 
   /** caiu no VAZIO: renasce na praça, na frente da própria base (o fundador, na Zaeon) */
   private renascer() {
-    if (!this.ehAdmin()) { this.irParaMinhaNave(); this.o.onAviso?.("Você caiu no vazio — de volta à sua nave."); return; }
+    if (!this.ehAdmin() || this.soNave) { this.irParaMinhaNave(); this.o.onAviso?.("Você caiu no vazio — de volta à sua nave."); return; }
     const lay = this.layouts.get(this.o.eu.id);
     const naZaeon = lay?.nivel === "ceu" && !!this.cidade;
     if (naZaeon) this.irParaNo("zaeon");
@@ -3581,6 +3587,7 @@ export class CyberEngine {
   portalPraNave() {
     if (!this.podeNave(this.o.eu.id)) { this.o.onAviso?.("Só o dono convoca a nave."); return; }
     if (this.viagemNave) return;
+    if (this.soNave) { this.o.onEmergir?.(false); return; }   // (a nave-QG fica no mundo de todos: abre ele, e o dono nasce a bordo dela)
     if (this.bordo) { this.o.onAviso?.("Você já está dentro da nave."); return; }
     if (this.pilotando || this.moto !== null || this.nascendo || this.tunel || this.tabletQuer || this.labAberto) { this.o.onAviso?.("Pare (a pé) pra abrir o portal."); return; }
     if (!this.poseNave()) { this.o.onAviso?.("A nave não está no mundo agora."); return; }
@@ -3685,13 +3692,13 @@ export class CyberEngine {
     return largadasValidas([{ id: euId, moto: this.moto !== null ? { s: this.moto, y: 0, yaw: 0, de: this.motoDe } : null, motoLargada: this.motoLargada }, ...[...this.remotos.values()].map((a) => ({ id: a.id, moto: a.moto, motoLargada: a.motoLargada }))]);
   }
   /** a vaga `i` tem moto pronta (o robô não está fabricando nela)? */
-  private vagaPronta(i: number) { const v = vagas()[i]; return !!v && progressoDaVaga(this.fabricas[v.lote]!.f, i) >= 1; }
+  private vagaPronta(i: number) { const v = vagas()[i]; const fb = v && this.fabricas[v.lote]; return !!fb && progressoDaVaga(fb.f, i) >= 1; }
   /** o que dá pra montar perto (vaga pronta ou estacionada), no mesmo nível dos meus pés — a pé */
   private motoAoAlcance(): AlvoMoto | null { return this.podeMontar() ? motoParaMontar(this.eu.pos, this.eu.alt, (i) => this.vagaPronta(i), (v) => this.yDaVaga(v), this.largadasAgora()) : null; }
   /** a pé, no chão do mapa, no piso da Zaeon, numa PLATAFORMA flutuante (universidades, Solana, campi) ou numa ILHOTA
    *  — onde a moto pode ter sido estacionada (a altura/alcance de `motoParaMontar` garante que é a do MEU nível). Antes,
    *  plataforma e ilhota ficavam de fora: descia-se da moto ali e não dava mais pra montar de novo */
-  private podeMontar() { return !this.menu && !this.pilotando && this.moto === null && !this.jet.noAr && (!this.altoEm || this.noCeu) && !this.noTopo && !this.sobreNave && this.bordo === null && this.vagaMotos.length > 0; }
+  private podeMontar() { return !this.menu && !this.pilotando && this.moto === null && !this.jet.noAr && (!this.altoEm || this.noCeu) && !this.noTopo && !this.sobreNave && this.bordo === null && (this.vagaMotos.length > 0 || this.soNave); }
   /** ninguém (eu, os outros, motos estacionadas) em cima da vaga `s` — o robô espera liberar pra fabricar */
   private vagaLivre(s: number) {
     const v = vagas()[s]; if (!v) return false;
@@ -3781,6 +3788,7 @@ export class CyberEngine {
   /** o CARRO a cada quadro: nasce estacionado na praça; a cabine (as fases, com o som de cada porta e vidro), o motor
    *  (liga/desliga, os loops misturados pela velocidade) e o corpo dele no mundo */
   private passoCarro(t: number, dt: number) {
+    if (this.soNave) return;
     if (!this.carros.length) {
       const ilhaY = this.cidade ? this.cidade.ilha.position.y : CIDADE.pisoY;
       for (const v of vagasDeCarro()) {
@@ -4514,7 +4522,7 @@ export class CyberEngine {
     const sob = this.monitorSob(cx, cy);
     this.ray.setFromCamera(this.ndc(cx, cy), this.cam);
     // uma MOTO parada: perto = monta; longe = anda até a vaga
-    if (this.vagaMotos.length && (!this.altoEm || this.noCeu) && !this.noTopo) {
+    if ((this.vagaMotos.length || this.soNave) && (!this.altoEm || this.noCeu) && !this.noTopo) {
       // as candidatas: as motos prontas das vagas e as estacionadas, no MEU nível
       const cands: { alvo: AlvoMoto; alvos: THREE.Object3D[]; p: { x: number; y: number; z: number; yaw: number } }[] = [];
       vagas().forEach((v, i) => { if (this.vagaPronta(i)) cands.push({ alvo: { tipo: "vaga", s: i }, alvos: this.vagaMotos[i]!.alvos, p: { x: v.x, y: this.yDaVaga(v), z: v.z, yaw: v.yaw } }); });
