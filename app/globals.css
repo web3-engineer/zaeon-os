@@ -144,6 +144,18 @@ body {
   :root { --chat-font-tela: 0.78; }
 }
 
+/* Toque (celular e tablet): campo de texto com letra de 16 px ou mais. Abaixo disso o iPhone dá zoom na página inteira
+   ao focar o campo, e a pessoa tem de desfazer o zoom com dois dedos. Duas regras, de propósito:
+   - a 1ª pega o campo que HERDA a letra de quem está em volta (`1em` = a letra do pai): no mínimo 16 px, sem encolher
+     o que já é maior. É fraca: qualquer classe de tamanho no próprio campo ganha dela.
+   - a 2ª pega o campo que tem classe de letra pequena (text-xs, text-sm, text-[10px]…text-[15.5px]) e ganha da classe.
+   Campo com letra grande (o código de entrada, por exemplo) não muda. Editor de documento (contenteditable) fica de
+   fora: a letra dele é a do documento. Travado por lib/ui/campoNoToque.test.ts. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: max(16px, 1em); }
+  :is(input, textarea, select):is(.text-xs, .text-sm, [class*="text-[10"], [class*="text-[11"], [class*="text-[12"], [class*="text-[13"], [class*="text-[14"], [class*="text-[15"]) { font-size: 16px; }
+}
+
 /* Atlas de anatomia (/anatomia): a dica de hover é criada IMPERATIVAMENTE por lib/anatomia/cena.ts
    dentro do laço de três.js, fora do React — por isso ela precisa de CSS de verdade e não de
    utilitários Tailwind. `pointer-events: none` é obrigatório: a dica fica sob o cursor, e sem isso

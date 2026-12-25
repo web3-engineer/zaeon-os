@@ -36,7 +36,7 @@ export default function GenteDoEstudo({ gente, online, naoLidas, podeConversar, 
         return (
           <button key={p.userId} type="button" aria-label={rotulo} title={rotulo} aria-disabled={!podeConversar || undefined}
             onClick={() => { if (podeConversar) onAbrir(p.userId); }}
-            className={`z-foco relative rounded-full ${podeConversar ? "cursor-pointer hover:brightness-110" : "cursor-default"}`}>
+            className={`z-foco relative rounded-full [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-2 [@media(pointer:coarse)]:after:content-[''] ${podeConversar ? "cursor-pointer hover:brightness-110" : "cursor-default"}`}>
             <Foto p={p} />
             {on && <span data-online className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2" style={{ background: C.verde, borderColor: C.fundo }} />}
             {n > 0 && (

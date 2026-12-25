@@ -118,12 +118,13 @@ export const CSS = `
   .z-linha .z-menu { opacity: 0; }
   .z-linha:hover .z-menu, .z-linha:focus-within .z-menu, .z-menu[aria-expanded="true"] { opacity: 1; }
 }
-/* toque (celular, tablet): alvos de 40 px e letra de 13 px, sem mudar o desenho (#896, itens 03 e 04).
+/* toque (celular, tablet): alvos de 44 px (o tamanho do dedo; eram 40 até a revisão de celular de dez/2026) e letra de
+   13 px, sem mudar o desenho (#896, itens 03 e 04). Os fios da árvore acompanham: --z-meio é metade da linha.
    No mouse, a árvore segue compacta (os ícones têm no mínimo 24 px, WCAG 2.5.8). */
 @media (pointer: coarse) {
-  .z-fios { --z-meio: 20px; --z-trilho: path("M0 0 L0 15 L5.6 20.6 L12 20.6"); }
-  .z-alvo { min-height: 40px; }
-  .z-icone { min-width: 40px; min-height: 40px; }
+  .z-fios { --z-meio: 22px; --z-trilho: path("M0 0 L0 17 L5.6 22.6 L12 22.6"); }
+  .z-alvo { min-height: 44px; }
+  .z-icone { min-width: 44px; min-height: 44px; }
   /* #947: o "⋯" do estudo e o "×" do arquivo aberto, os que o dedo mais erra: 44 px (o tamanho do toque do iOS) */
   .z-icone.z-toque { min-width: 44px; min-height: 44px; }
   .z-sala .text-\\[12px\\], .z-sala .text-\\[12\\.5px\\] { font-size: 13px; }

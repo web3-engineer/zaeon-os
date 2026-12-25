@@ -41,6 +41,8 @@ import { pedidoPraConversa, rascunhoDaDuvida, rascunhoPraConversa, type ModeloAr
 import { larguras, soltarArraste, MEIO_MIN, type Painel } from "@/lib/estudo/paineis";
 import { estadoDoModulo, energiaSegue, type EstadoLicao } from "@/lib/estudo/engrenagens";
 import JanelasDeChat from "./JanelasDeChat";
+import { useIsMobile } from "@/lib/ui/useIsMobile";
+import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import { useChatDaSala, type ChatDaSala } from "./useChatDaSala";
 import RevisaoEPublicacao from "./RevisaoEPublicacao";
 import { C, CSS, ICONE, LETRA, MONO, tom } from "./estilo";
@@ -294,6 +296,10 @@ function Sala({ chat, fonte, outros = [], slotSidebar, inicial, conversa, compar
   // A prévia (/zz-estudo) mostra tudo aberto, como antes.
   const [chatAberto, setChatAberto] = useState(!!inicial);
   const [arvoreMovel, setArvoreMovel] = useState(false);
+  // celular: o ◀ do aparelho (e o gesto de voltar) fecha o que está por cima da sala antes de sair dela
+  const celular = useIsMobile();
+  useFecharNoVoltar(celular && arvoreMovel, () => setArvoreMovel(false));
+  useFecharNoVoltar(celular && chatAberto, () => setChatAberto(false));
   // #936: a gaveta "Lições" do celular também fecha com Esc (e pelo × no topo dela)
   useEffect(() => {
     if (!arvoreMovel) return;
