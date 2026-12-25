@@ -182,6 +182,24 @@ O quiz e os visuais nascem do texto já corrigido. Modelo fora do ar ou sem temp
   - as lições de código ainda ficam abaixo do tamanho-alvo (~1.570 palavras);
   - o roteiro de vídeo ainda lê números e símbolos crus ("0,7514", "η").
 
+**O Conselho verifica os estudos — fatia V1, o motor** (`lib/estudo/verificar/`, flag `ESTUDO_VERIFICAR`, desligada). O desenho está em `docs/superpowers/specs/2026-12-24-conselho-verifica-estudos-design.md`.
+- **O que faz:** quando a IA termina uma lição (e numa varredura a cada 15 min para as antigas e as que ficaram pela metade), o motor lê a lição inteira, separa cada afirmação verificável e cada pergunta do quiz, e põe três membros para votar às cegas:
+  - o **verificador** (o modelo principal), com as provas;
+  - o **especialista** e o **refutador**, em modelos de **outras famílias** no Hugging Face (`ESTUDO_VERIFICAR_MODELOS`, padrão `zai-org/GLM-5.3` e `moonshotai/Kimi-K3.1-Pro`). O refutador tenta derrubar a afirmação.
+- **Os vereditos** (`EstudoAfirmacao.veredito`):
+  - `comprovado`, por fonte citada que confere, por conta refeita, ou por acordo de modelos de famílias diferentes;
+  - `corrigido`: dois ou mais disseram que é falsa, e a troca passou pelo julgamento às cegas da conferência (`conferirTexto({ apontadas })`);
+  - `suposicao`: sem consenso, só no nível alto, com três itens — o que já é conhecido, onde a suposição começa e o teste que a confirmaria. No nível básico não existe: o trecho é reescrito de forma geral e verdadeira;
+  - `em_revisao`: a busca caiu, o modelo falhou ou o teto acabou (volta sozinha, até 3 vezes), ou espera gente (lição editada por uma pessoa, pergunta do quiz em disputa: o motor nunca mexe no quiz nem no texto de uma pessoa).
+- **As provas:** o *acervo da lição* — até 8 pedidos à Wikipédia por lição, um de cada vez, e os parágrafos de cada afirmação escolhidos localmente (`provas.ts`). A Wikipédia limita o pedido anônimo a cerca de 10 por janela de ~40 s; buscar afirmação por afirmação estoura isso na primeira lição. Busca na web e artigos ficam para o que é central ou é proposta.
+- **Tetos** de chamadas de modelo: 80 por lição, 1.500 por estudo por dia, 8.000 por dia (`flag.ts`).
+- **Para a tela e o coworking:** cada voto e cada veredito saem como evento `verificacao` no canal do estudo (`canalDoEstudo`), e ficam em `EstudoAfirmacao.votos`.
+- **Medição** (`scripts/estudo-laboratorio/verificar.mts --plantas`), em 4 lições de áreas diferentes com 13 erros e 4 suposições plantados, modelos reais: 11 de 13 erros pegos e 4 de 4 suposições reconhecidas na rodada completa; 30 a 40 chamadas e 1 a 4 minutos por lição.
+- **Pendências:**
+  - repetir a medição depois dos últimos ajustes (acervo da lição, contexto para os membros, encaixe da correção) e medir o nível básico: parou porque a chave do Hugging Face do laboratório ficou sem crédito (402);
+  - antes de ligar em produção: criar os índices únicos de `estudo_afirmacoes` e `estudo_verificacoes` (`prisma db push`) e pôr `vars.ESTUDO_VERIFICAR=1`;
+  - próximas fatias: V2 a tela (etiqueta, fonte ao toque, progresso), V3 o grafo e a memória (nó `hipotese`), V4 a mesa do Conselho no coworking.
+
 ---
 
 ## 4. Como construir — fases sugeridas (um PR por fase, atrás de flag)

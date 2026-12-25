@@ -79,6 +79,25 @@ it("trecho curto que se repete não é trocado em toda a página", () => {
   expect(trocar("Vale 0,5 aqui.", "0,5", "0,09")).toBe("Vale 0,09 aqui.");
 });
 
+describe("erros já apontados por outro (o Conselho)", () => {
+  it("não há leitura de revisor: só o julgamento às cegas e a troca do que os juízes preferirem", async () => {
+    const gen = modelo({ juiz: juizQueSabe("dois folhetos") });
+    const r = await conferirTexto({ ...base, texto: TEXTO, gen: gen as never, apontadas: [ERRO, { trecho: "ejeta o sangue na aorta", problema: "x", correcao: "ejeta o sangue na veia cava", busca: "" }] });
+    expect(gen.mock.calls.some(([system]) => /REVISOR/.test(system))).toBe(false);
+    expect(r.texto).toContain("A valva mitral tem dois folhetos finos");
+    expect(r.texto).not.toContain("três folhetos finos");
+    expect(r.texto).toContain("ejeta o sangue na aorta"); // a troca que os juízes não preferiram não entra
+    expect(r.trocas.map((t) => t.para)).toEqual([ERRO.correcao]);
+    expect(r.conferido).toBe(true);
+  });
+  it("apontada cujo trecho não está no texto é ignorada, sem chamar o modelo", async () => {
+    const gen = modelo({});
+    const r = await conferirTexto({ ...base, texto: TEXTO, gen: gen as never, apontadas: [{ ...ERRO, trecho: "frase que não existe na lição" }] });
+    expect(r.texto).toBe(TEXTO);
+    expect(gen).not.toHaveBeenCalled();
+  });
+});
+
 const PRATIQUE = "## Teoria\n\nVale 2.\n\n## Pratique\n\n1. **Um** – Some 1 e 1.\n\n   <details><summary>Resposta</summary>\n   1. Soma: 1 + 1 = 3.\n   </details>\n\n2. **Dois** – Some 2 e 2.\n\n## Fim\n\nx";
 it("o exercício vai do enunciado à resposta (a lista de passos dentro dela não corta); fora de exercício, null", () => {
   expect(exercicioEm(PRATIQUE, PRATIQUE.indexOf("= 3"))).toMatch(/^1\. \*\*Um\*\*[\s\S]*<\/details>$/);

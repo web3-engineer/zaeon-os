@@ -2255,6 +2255,57 @@ model EstudoPonto {
   @@map("estudo_pontos")
 }
 
+// ── O Conselho verifica os estudos (flag ESTUDO_VERIFICAR, lib/estudo/verificar) ───────────────────────────────
+// uma linha por AFIRMAÇÃO verificável de uma lição: o que foi provado, corrigido, ou é suposição, com as provas e os votos.
+// Fato que muda não é apagado: a linha antiga ganha `aposentadaEm`.
+model EstudoAfirmacao {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId     String    @db.ObjectId
+  noId         String
+  chave        String // hash da afirmação normalizada (o reaproveitamento entre estudos é por ela)
+  tipo         String // fato | numero | conta | definicao | proposta | quiz
+  texto        String // a afirmação, escrita para valer sozinha
+  trecho       String // onde ela está na lição, letra por letra
+  quizIndice   Int?
+  central      Boolean   @default(false)
+  veredito     String    @default("em_revisao") // comprovado | corrigido | suposicao | em_revisao
+  base         String? // fonte | conta | consenso | reuso (de onde vem o "comprovado")
+  pendencia    String? // busca | modelo | teto (tenta de novo) · sugestao | correcao | fundamento (espera gente)
+  fontes       Json? // [{ titulo, url?, citacao? }]
+  votos        Json? // [{ membro, papel, modelo, voto, porque }]
+  suposicao    Json? // { conhecido, ondeComeca, teste }
+  correcao     Json? // { de, para, motivo, aplicada }
+  verificadoEm DateTime?
+  aposentadaEm DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([estudoId, noId, chave])
+  @@index([chave, veredito])
+  @@map("estudo_afirmacoes")
+}
+
+// o andamento da verificação de cada lição (uma por lição): é o que o relógio varre
+model EstudoVerificacao {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId       String    @db.ObjectId
+  noId           String
+  estado         String    @default("pendente") // pendente | rodando | feita | parcial | falhou
+  hashGerado     String? // o texto como a IA deixou; diferente do atual = uma pessoa editou (correção vira sugestão)
+  hashVerificado String? // o texto que já foi verificado (igual = não gasta de novo)
+  tentativas     Int       @default(0)
+  chamadas       Int       @default(0)
+  chamadasDia    Json? // { dia: "2026-12-24", n: 31 } — os tetos por estudo e por dia
+  resumo         Json? // { comprovado, corrigido, suposicao, em_revisao }
+  proximaEm      DateTime? // não tentar antes disto
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([estudoId, noId])
+  @@index([estado, proximaEm])
+  @@map("estudo_verificacoes")
+}
+
 // o veredito da revisão dos agentes por lição (um por lição; o hash diz em que versão dos arquivos ele vale)
 model EstudoRevisao {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId

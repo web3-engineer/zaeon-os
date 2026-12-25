@@ -3,7 +3,7 @@
  * (os testes de envelope.test.ts e envelope.reserva-rapida.test.ts seguem valendo byte a byte).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { gerar, gerarJsonStreamRes, apelidoNoGateway, ErroLlm, _zerarDisjuntorVertex, type Deps, type RespostaBruta } from "./envelope";
+import { gerar, gerarJsonNoHf, gerarJsonStreamRes, apelidoNoGateway, ErroLlm, _zerarDisjuntorVertex, type Deps, type RespostaBruta } from "./envelope";
 import { alvoDe } from "./pool";
 import { USAGE_VAZIO } from "./usage";
 
@@ -174,5 +174,37 @@ describe("LLM_PRIMARIO=hf — gateway (camada autônoma)", () => {
     const r = await gerar({ user: "oi", rota: "gateway", ctx }, deps({ vertex, fetchImpl: f as any, env: { ...HFP, GATEWAY_URL: "http://g", GATEWAY_KEY_DEFAULT: "k" } }));
     expect(r.provedor).toBe("huggingface"); expect(vertex).not.toHaveBeenCalled();
     expect(String(f.mock.calls[1][0])).toBe("https://router.huggingface.co/v1/chat/completions");
+  });
+});
+
+describe("gerarJsonNoHf — um modelo do Hugging Face pedido pelo nome (a mesa que verifica os estudos)", () => {
+  it("chama o roteador com o modelo pedido, em JSON, sem Vertex e sem queda; o ledger sai como huggingface", async () => {
+    const vertex = vi.fn(async () => bruta("{}"));
+    const f = vi.fn(async () => new Response(JSON.stringify({ model: "zai-org/GLM-5.3", choices: [{ message: { content: '{"votos":[1]}' }, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } }), { status: 200 }));
+    const d = deps({ vertex, fetchImpl: f as any });
+    const { valor, res } = await gerarJsonNoHf<{ votos: number[] }>({ system: "s", user: "u", extra: { reasoning_effort: "medium" }, ctx }, "zai-org/GLM-5.3", d);
+    expect(valor).toEqual({ votos: [1] });
+    expect(res).toMatchObject({ provedor: "huggingface", alvo: "huggingface", modelo: "zai-org/GLM-5.3", jsonValido: true });
+    expect(vertex).not.toHaveBeenCalled();
+    const b = corpo(f);
+    expect(b.model).toBe("zai-org/GLM-5.3");
+    expect(b.response_format).toEqual({ type: "json_object" });
+    expect(b.reasoning_effort).toBe("medium");
+    expect(d.linhas[0]).toMatchObject({ provedor: "huggingface", ok: true, model: "zai-org/GLM-5.3", agentKey: "aura" });
+  });
+  it("o modelo falhou (402, sem crédito): lança ErroLlm e registra a falha — quem decide a reserva é quem chamou", async () => {
+    const vertex = vi.fn(async () => bruta("{}"));
+    const d = deps({ vertex, fetchImpl: (async () => erroHf(402)) as any });
+    const e: any = await gerarJsonNoHf({ user: "u", ctx }, "moonshotai/Kimi-K3.1-Pro", d).catch((x) => x);
+    expect(e).toBeInstanceOf(ErroLlm);
+    expect(vertex).not.toHaveBeenCalled();
+    expect(d.linhas).toHaveLength(1);
+    expect(d.linhas[0]).toMatchObject({ provedor: "huggingface", ok: false, model: "moonshotai/Kimi-K3.1-Pro" });
+  });
+  it("sem HF_TOKEN: provedor_fora, sem pedido nenhum", async () => {
+    const f = vi.fn();
+    const e: any = await gerarJsonNoHf({ user: "u", ctx }, "zai-org/GLM-5.3", deps({ env: {}, fetchImpl: f as any })).catch((x) => x);
+    expect(e).toBeInstanceOf(ErroLlm); expect(e.classe).toBe("provedor_fora");
+    expect(f).not.toHaveBeenCalled();
   });
 });

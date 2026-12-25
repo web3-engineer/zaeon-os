@@ -286,7 +286,7 @@ async function reescrever(a: Comum, texto: string, casos: Caso[]): Promise<Caso[
   });
 }
 
-export async function conferirTexto(a: Comum & { partes?: number; /** quantos revisores leem cada parte */ leituras?: number }): Promise<TextoConferido> {
+export async function conferirTexto(a: Comum & { partes?: number; /** quantos revisores leem cada parte */ leituras?: number; /** erros JÁ apontados por outro (o Conselho, lib/estudo/verificar): não há leitura de revisor, só o julgamento às cegas e a troca */ apontadas?: Suspeita[] }): Promise<TextoConferido> {
   let texto = a.texto, conferido = false;
   const trocas: Troca[] = [], duvidas: Suspeita[] = []; // dúvida = apontada, mas os juízes não ficaram com a correção
   const rodada = async (achados: (Suspeita[] | null)[]) => {
@@ -327,6 +327,10 @@ export async function conferirTexto(a: Comum & { partes?: number; /** quantos re
     return respondeu;
   };
   if (tempo(a) < MIN_TEMPO) return { texto, trocas, duvidas, conferido };
+  if (a.apontadas) {
+    conferido = await rodada([a.apontadas.filter((s) => s.trecho && s.correcao && trocar(texto, s.trecho, s.correcao) !== null)]);
+    return { texto, trocas, duvidas: duvidas.filter((s) => achar(texto, s.trecho).length), conferido };
+  }
   const leituras = a.leituras ?? 2;
   // o "g1" de um revisor não é o do outro
   const primeira = await Promise.all(partesDaLicao(texto, a.partes ?? 3).flatMap((p) => Array.from({ length: leituras }, () => p)).map(async (p, i) => (await revisar(a, texto, p, leituras > 1 ? FOCOS[(i % leituras) % FOCOS.length] : ""))?.map((s) => (s.grupo ? { ...s, grupo: `${i}:${s.grupo}` } : s)) ?? null));

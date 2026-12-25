@@ -140,6 +140,7 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   /** `chave` = lição-chave: vídeo curado */ video?: (licao: string, estudo: string, chave: boolean) => Promise<VideoAchado | null>;
   /** o que a lição mostra (padrão: a IA escolhe e as fontes conferem, ./visual) */ visuais?: (l: { titulo: string; estudo: string; texto: string; quiz: Quiz; area: Area; diagrama?: string }) => Promise<VisualPronto[]>;
   /** quem confere os fatos do texto e do quiz (padrão: o modelo pensando mais + provas da Wikipédia/web; null = não confere) */ conferencia?: { gen: GenConferencia; provas: (busca: string) => Promise<Prova[]> } | null;
+  /** a lição ficou pronta: o Conselho a verifica em segundo plano (padrão: lib/queue/estudoVerificar, só com ESTUDO_VERIFICAR=1) */ aoGerar?: (estudoId: string, noId: string, texto: string) => Promise<unknown>;
   /** as fontes reais da lição (padrão: a busca acadêmica de lib/scholar); [] = sem citação */ fontes?: (licao: string, tema: string, dominio?: string) => Promise<Fonte[]> }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
   const chave = (tipo: string) => `ia:${noId}:${tipo}`;
@@ -262,5 +263,7 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const g = await marcar(db, estudoId, noId, "prontas");
   await avisar("licao-pronta", { noId });
   if (g) await avisar("geracao", placar(g));
+  // o estudo nasce rápido e vai ficando mais confiável: a mesa do Conselho confere cada afirmação depois, sem segurar a lição
+  await (deps.aoGerar ?? (async (e, n, t) => (await import("@/lib/queue/estudoVerificar")).aoGerarLicao(e, n, t)))(estudoId, noId, c.texto).catch(() => undefined);
   return "feita";
 }

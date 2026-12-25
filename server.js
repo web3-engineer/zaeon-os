@@ -73,6 +73,27 @@ function startAcompanhante(port) {
     console.log(`> Acompanhante do Conselho ligado (a cada ${everyMin} min)`);
 }
 
+// ── O Conselho verifica os estudos: o relógio de RESERVA (lib/estudo/verificar/varredura) ──
+// POST /api/estudo/verificar a cada N min. O disparo normal é na hora em que a lição é gerada; este recolhe o que
+// falhou, o que esperou o teto do dia e os estudos antigos, aos poucos. Só liga com ESTUDO_VERIFICAR=1 (+ ESTUDO_ARTEFATO).
+function startVerificador(port) {
+    const token = process.env.WHATSAPP_INTERNAL_TOKEN;
+    const ligado = process.env.ESTUDO_VERIFICAR === "1" && process.env.ESTUDO_ARTEFATO === "1";
+    if (!ligado || !token) return;
+    if (EH_WORKER_DEDICADO) { console.log("> Verificador NÃO ligado (papel=worker; quem agenda é o web)"); return; }
+    const everyMin = Math.max(5, Number(process.env.ESTUDO_VERIFICAR_MIN) || 15);
+    const tick = async () => {
+        try {
+            const res = await fetch(`http://localhost:${port}/api/estudo/verificar`, { method: "POST", headers: { "x-internal-token": token } });
+            const b = await res.json().catch(() => ({}));
+            if (b && (b.retomadas || b.antigas)) console.log(`[estudo-verificar] na fila: retomadas=${b.retomadas} antigas=${b.antigas}`);
+        } catch (e) { console.warn("[estudo-verificar] tick falhou:", e?.message || e); }
+    };
+    setTimeout(tick, 180_000); // deixa o app aquecer
+    setInterval(tick, everyMin * 60_000);
+    console.log(`> Verificador dos estudos ligado (a cada ${everyMin} min)`);
+}
+
 // ── Chips da Zaeon: o OUVIDO (mensagens que chegam nos chips + estado de conexão), pelo bridge Redis ──
 // Um tick curto por vez (POST /api/whatsapp/chips/eventos) — sem processo novo pra manter vivo. Liga com o
 // adapter configurado (WA_OPERATOR_URL) + token interno. WA_EVENTOS=0 desliga.
@@ -138,5 +159,6 @@ app.prepare().then(() => {
         startWhatsAppScheduler(port);
         startChipsListener(port);
         startAcompanhante(port);
+        startVerificador(port);
     });
 });
