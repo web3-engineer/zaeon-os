@@ -114,8 +114,10 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 
 ### Fatia 5 — Zaeon no centro (`zaeon`)
 
-- [ ] PR aberto
+- [x] PR aberto (empilhado sobre a fatia 4, #1005)
 - Faz: o rosto de anime da Zaeon em holograma sobre a mesa do centro (pisca, fala, olha para quem chega). A conversa que já existe passa a saber dos estudos novos e do progresso, e a responder com **ações**: abrir tal estudo, criar um estudo sobre X, ir para o Conselho, ir para as telas.
+- Como ficou: as ações (botões) são montadas no servidor a partir da conta, nunca do texto do modelo: continuar o estudo em andamento, criar um estudo sobre o tema do perfil (só preenche a tela de estudos), ver os estudos e, com a fatia 6, ir à mesa do Conselho. O holograma pensa enquanto espera e mexe a boca quando a resposta chega.
+- Não conferido: a rota com conta e modelo de verdade (a prévia não tem login). No navegador a resposta foi simulada.
 - Dados da pessoa: lidos no servidor pela sessão. Nada pessoal em endereço; o navegador só manda o texto digitado.
 - Arquivos: `components/cyber/coworking/ZaeonCentro.ts` (holograma), `lib/cyber/coworking/zaeonGuia.ts` (+ teste: contexto → texto, validação das ações), `app/api/cyber/desafios/route.ts` (contexto de estudos + ações), `components/cyber/DesafiosDaNave.tsx` (botões de ação), `engine.ts`.
 

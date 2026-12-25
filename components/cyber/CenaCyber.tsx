@@ -40,6 +40,7 @@ import { servicoHttp, type ServicoEstudos } from "@/lib/cyber/coworking/estudosN
 import type { IdPonto } from "@/lib/cyber/coworking/pontosDaNave";
 import { guardarSkinLocal, lerSkinLocal, podeTrocarSkin, skinEfetiva } from "@/lib/cyber/coworking/skinNave";
 import { fatiaLigada } from "@/lib/cyber/coworking/flags";
+import type { AcaoZaeon, LugarDaNave } from "@/lib/cyber/coworking/zaeonGuia";
 import { transporteRealtime, vozLigada } from "@/lib/lounge3d/realtime";
 import { ehTeclaFalar } from "@/lib/cyber/voz";
 import { teclaDoRadio } from "@/lib/cyber/habilidades";
@@ -205,6 +206,22 @@ export default function CenaCyber(p: CenaCyberProps) {
   const abrirEstudoNoTablet = useCallback((id: string) => {
     setPedidoEstudo((a) => ({ id, n: (a?.n ?? 0) + 1 })); setTelaDaNave(null); engine.current?.abrirTablet();
   }, []);
+  // a ZAEON NO CENTRO como guia (fatia "zaeon"): os lugares que ela pode apontar e o que cada botão dela faz
+  const [temaSugerido, setTemaSugerido] = useState("");
+  const guiaZaeon = useMemo(() => {
+    if (!fatiaLigada("zaeon")) return undefined;
+    const lugares: LugarDaNave[] = [...(fatiaLigada("telas") ? ["estudos" as const] : [])];
+    return {
+      lugares,
+      humor: (h: "parada" | "pensando" | "falando") => engine.current?.humorDaZaeon(h),
+      agir: (a: AcaoZaeon) => {
+        setDesafiosDaNave(false);
+        if (a.tipo === "abrir-estudo") abrirEstudoNoTablet(a.estudoId);
+        else if (a.tipo === "criar-estudo") { setTemaSugerido(a.tema); setTelaDaNave("estudos"); }
+        else if (a.lugar === "estudos" || a.lugar === "skins") { setTemaSugerido(""); setTelaDaNave(a.lugar); }
+      },
+    };
+  }, [abrirEstudoNoTablet]);
   const [pergunta, setPergunta] = useState<(PerguntaZaeon & { n: number; total: number }) | null>(null);
   /** EXPULSO pelo Droid (desrespeitou a Zaeon): a tela vermelha e a saída */
   const [expulso, setExpulso] = useState(false);
@@ -637,9 +654,9 @@ export default function CenaCyber(p: CenaCyberProps) {
           <button type="button" onClick={() => engine.current?.guiaPular()} className="min-h-[28px] rounded-full border border-white/15 px-3 text-amber-50/75 hover:text-white">Pular</button>
         </div>
       )}
-      {!menu && telaDaNave === "estudos" && <TelaEstudos servico={servicoEstudos} onde={skinEmUso === "tron" ? "Terminal da nave" : "Estante da nave"} abrir={abrirEstudoNoTablet} fechar={() => setTelaDaNave(null)} />}
+      {!menu && telaDaNave === "estudos" && <TelaEstudos key={temaSugerido} temaInicial={temaSugerido} servico={servicoEstudos} onde={skinEmUso === "tron" ? "Terminal da nave" : "Estante da nave"} abrir={abrirEstudoNoTablet} fechar={() => { setTelaDaNave(null); setTemaSugerido(""); }} />}
       {!menu && telaDaNave === "skins" && <TelaSkins atual={skinEmUso} podeTrocar={podeTrocarSkin({ temSala: !!p.definirSkinDaSala, donoDaSala: !!p.donoDaSala })} escolher={escolherSkin} fechar={() => setTelaDaNave(null)} />}
-      {!menu && desafiosDaNave && <DesafiosDaNave key={p.eu.id} userId={p.eu.id} fechar={() => setDesafiosDaNave(false)} />}
+      {!menu && desafiosDaNave && <DesafiosDaNave key={p.eu.id} userId={p.eu.id} guia={guiaZaeon} fechar={() => setDesafiosDaNave(false)} />}
       {!menu && pergunta && <RespostaZaeon pergunta={pergunta} touch={touch} onResponder={responderZaeon} acimaDaCaixa={!!dialogo} />}
       {expulso && (
         <div role="alert" className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-3 bg-[#2a0404]/85 px-8 text-center text-red-50 backdrop-blur-sm">
