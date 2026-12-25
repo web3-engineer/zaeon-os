@@ -145,6 +145,11 @@ const nextConfig = {
             { source: "/travessia/jogo/:arquivo(.*\\.br)", headers: [{ key: "Content-Encoding", value: "br" }] },
             { source: "/travessia/jogo/:arquivo(.*\\.js\\.br)", headers: [{ key: "Content-Type", value: "text/javascript" }] },
             { source: "/travessia/jogo/:arquivo(.*\\.wasm\\.br)", headers: [{ key: "Content-Type", value: "application/wasm" }] },
+            // a NAVE do coworking no fundo do mar (Unity, public/nave): as mesmas regras
+            { source: "/nave/jogo/:arquivo*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+            { source: "/nave/jogo/:arquivo(.*\\.br)", headers: [{ key: "Content-Encoding", value: "br" }] },
+            { source: "/nave/jogo/:arquivo(.*\\.js\\.br)", headers: [{ key: "Content-Type", value: "text/javascript" }] },
+            { source: "/nave/jogo/:arquivo(.*\\.wasm\\.br)", headers: [{ key: "Content-Type", value: "application/wasm" }] },
             {
                 source: "/sw.js",
                 headers: [
