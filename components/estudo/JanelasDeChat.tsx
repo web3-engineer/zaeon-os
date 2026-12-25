@@ -13,6 +13,7 @@ import Conversa from "@/components/mensagens/Conversa";
 import type { ChatDaSala } from "./useChatDaSala";
 import { Foto } from "./GenteDoEstudo";
 import { C, LETRA } from "./estilo";
+import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
 
 export const LARGURA_JANELA = 320;
 const ALTURA_JANELA = 440, VAO = 12;
@@ -44,7 +45,7 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false, 
 }) {
   const [largura, setLargura] = useState(1280) /* a de verdade vem no efeito: o 1º desenho tem que ser igual ao do servidor */;
   useEffect(() => {
-    const ver = () => setLargura(window.innerWidth);
+    const ver = () => setLargura(naSala(window.innerWidth, escalaDe(document.querySelector(".z-sala"))));
     ver(); window.addEventListener("resize", ver);
     return () => window.removeEventListener("resize", ver);
   }, []);

@@ -85,7 +85,7 @@ export default function Peca3D({ dados, onDuvida, palco }: { dados: AnatomiaData
   // o estado com a mesma lista de peças (a cena compara por referência)
   return (
     <figure data-peca3d="" className={`m-0 ${palco ? "h-full" : ""}`} style={{ fontFamily: LETRA }}>
-      <div ref={caixa} className={`relative w-full overflow-hidden ${palco ? "h-full" : "h-[clamp(250px,40vh,340px)] md:h-[clamp(280px,54vh,460px)]"}`} style={{ background: FUNDO }}
+      <div ref={caixa} className={`relative w-full overflow-hidden ${palco ? "h-full" : "h-[clamp(250px,calc(40*var(--z-vh,1vh)),340px)] md:h-[clamp(280px,calc(54*var(--z-vh,1vh)),460px)]"}`} style={{ background: FUNDO }}
         onPointerDown={() => setMexeu(true)} onWheelCapture={palco ? () => setMexeu(true) : (e) => e.stopPropagation()}>
         {atlas && mostrar?.ok && !erro && (
           // só aparece inteira: os pedaços chegam fora de ordem (os dentes antes do crânio)
@@ -159,7 +159,7 @@ function TelaCheia({ nome, dados, atlas, ids, partes, onFechar, onDuvida }: {
   const botao = "z-foco z-alvo rounded-full border px-3.5 py-1.5 text-[13px]";
   return (
     <dialog ref={janela} aria-label={`${nome} em 3D`} onCancel={(e) => { e.preventDefault(); fecharRef.current(); }}
-      className="m-0 h-[100dvh] max-h-none w-screen max-w-none overflow-hidden p-0" style={{ background: C.folha, color: C.tinta, fontFamily: LETRA }}>
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden p-0" style={{ background: C.folha, color: C.tinta, fontFamily: LETRA }}>
       <div className="flex h-full flex-col md:flex-row">
         <div className="relative min-h-0 flex-1" style={{ background: FUNDO }} onPointerDown={() => setEstado((e) => (e.rotate ? { ...e, rotate: false } : e))}>
           {erro ? <p role="alert" className="absolute inset-0 grid place-items-center text-[14px]" style={{ color: C.suave }}>Não consegui carregar o 3D agora.</p>

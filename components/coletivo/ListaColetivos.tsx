@@ -1,12 +1,10 @@
 "use client";
 /**
- * ListaColetivos — a seção "Estudos coletivos" na lista da Sala de Estudos: as minhas salas e "Novo estudo coletivo"
- * (pede o tema; a IA monta os temas na hora). Só aparece com a flag ESTUDO_COLETIVO ligada (GET /api/coletivo/flag).
+ * ListaColetivos — as salas coletivas que a pessoa JÁ tem (não se cria mais sala coletiva: o estudo nasce em "Novo estudo").
+ * Só aparece com a flag ESTUDO_COLETIVO ligada (GET /api/coletivo/flag).
  * Abrir = a página da sala em tela cheia (/coletivo/:id).
  */
 import { useCallback, useEffect, useState } from "react";
-import { Users } from "lucide-react";
-import { pedirTexto } from "@/lib/ui/avisos";
 
 export type ResumoColetivo = { id: string; titulo: string; topico: string; souDono: boolean; pessoas: number };
 type Resumo = ResumoColetivo;
@@ -36,29 +34,11 @@ export function useColetivoFlag(): boolean | null {
   return on;
 }
 
-/** criar um estudo coletivo (pede o tema e vai para a sala). #930: a lista grande da Sala usa no botão "Estudo em grupo" */
-export function useNovoColetivo() {
-  const [ocupado, setOcupado] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const nova = async () => {
-    if (ocupado) return;
-    const tema = await pedirTexto({ titulo: "Tema do estudo coletivo", dica: "Ex.: Cálculo 1 — limites e derivadas", botao: "Criar" });
-    if (!tema) return;
-    setOcupado(true); setAviso("Montando os temas com a IA…");
-    const r = await fetch("/api/coletivo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo: tema, topico: tema }) }).catch(() => null);
-    const d = r ? await r.json().catch(() => null) : null;
-    setOcupado(false);
-    if (r?.ok && typeof d?.id === "string") { window.location.href = `/coletivo/${d.id}`; return; }
-    setAviso(typeof d?.error === "string" ? d.error : "Não consegui criar agora. Tente de novo.");
-  };
-  return { nova, ocupado, aviso };
-}
-
-/** `semNovo` (#930): o "Novo" fica no botão "Estudo em grupo", ao lado do "Novo estudo"; aqui só as salas (some se não há nenhuma) */
-export default function ListaColetivos({ naSidebar = false, semNovo = false, cores }: { naSidebar?: boolean; semNovo?: boolean; cores: { tinta: string; suave: string; destaque: string; erro: string } }) {
+/** só as salas que já existem (some se não há nenhuma). Criar sala coletiva saiu (dez/2026): o estudo nasce em "Novo estudo"
+ *  e as pessoas entram por dentro dele — duas portas de criar davam versões em conflito do mesmo estudo */
+export default function ListaColetivos({ naSidebar = false, cores }: { naSidebar?: boolean; cores: { tinta: string; suave: string; destaque: string; erro: string } }) {
   const on = useColetivoFlag();
   const [salas, setSalas] = useState<Resumo[] | null>(null);
-  const { nova, ocupado, aviso } = useNovoColetivo();
 
   const carregar = useCallback(async () => {
     const r = await fetch("/api/coletivo", { cache: "no-store" }).catch(() => null);
@@ -67,17 +47,10 @@ export default function ListaColetivos({ naSidebar = false, semNovo = false, cor
   }, []);
   useEffect(() => { if (on) void carregar(); }, [on, carregar]);
 
-  if (!on) return null;
-  if (semNovo && !salas?.length) return null;
+  if (!on || !salas?.length) return null;
   return (
     <section aria-label="Estudos coletivos" className={naSidebar ? "mt-2" : "mt-4"} style={{ color: cores.tinta }}>
-      <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: cores.suave }}>{semNovo ? "Estudos em grupo" : "Estudos coletivos"}</p>
-      {!semNovo && (
-        <button type="button" onClick={() => void nova()} disabled={ocupado} className="z-foco mb-1 flex items-center gap-1.5 rounded-[3px] px-2 py-1.5 text-[13px] font-semibold disabled:opacity-40" style={{ color: cores.destaque }}>
-          <Users className="h-3.5 w-3.5" aria-hidden /> Novo estudo coletivo
-        </button>
-      )}
-      {aviso && <p role="status" className="mb-1 px-2 text-[12.5px]" style={{ color: ocupado ? cores.suave : cores.erro }}>{aviso}</p>}
+      <p className="px-2 pb-1 pt-1 text-[12px]" style={{ color: cores.suave }}>Estudos em grupo</p>
       {salas?.map((s) => (
         <a key={s.id} href={`/coletivo/${s.id}`} className="z-foco flex w-full items-baseline gap-2 rounded-[10px] px-2 py-1.5 text-left text-[13px]">
           <span className="min-w-0 flex-1 truncate">{s.titulo}</span>

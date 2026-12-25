@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { licoesEmOrdem } from "@/lib/estudo/progressoAluno";
+import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import type { EventoLicao, ResultadoLicao } from "@/lib/estudo/resultado";
 import type { ArquivoSala } from "../useEstudo";
@@ -95,7 +96,8 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     if (!el || !r || menosMovimento() || typeof el.animate !== "function") return;
     const c = el.getBoundingClientRect();
     if (!c.width || !c.height) return;
-    const longe = { transform: `translate(${r.left + r.width / 2 - c.left - c.width / 2}px, ${r.top + r.height / 2 - c.top - c.height / 2}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
+    const k = escalaDe(el);   // tela enorme: a sala está ampliada e a distância medida vem em px da tela
+    const longe = { transform: `translate(${naSala(r.left + r.width / 2 - c.left - c.width / 2, k)}px, ${naSala(r.top + r.height / 2 - c.top - c.height / 2, k)}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
     const perto = { transform: "none", opacity: 1 };
     el.animate(volta ? [perto, longe] : [longe, perto], { duration: volta ? TEMPO.volta : TEMPO.card, easing: volta ? "cubic-bezier(.6,0,.4,1)" : "cubic-bezier(.25,.9,.3,1)", fill: volta ? "forwards" : "none" });
   };
