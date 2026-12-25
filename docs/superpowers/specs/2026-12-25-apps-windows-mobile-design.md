@@ -72,14 +72,21 @@ para o Android, se um dia for preciso recurso nativo que o TWA não dá.
 
 ## 5. O app de Android
 
-- **Pasta:** `apps/android/` (projeto gerado pelo Bubblewrap, a ferramenta do Google para TWA).
+- **Pasta:** `apps/android/`. O projeto foi escrito à mão sobre a biblioteca do Google para TWA
+  (`androidbrowserhelper`, a mesma que o Bubblewrap usa por baixo), com as versões do modelo do Bubblewrap.
+  Assim o app não tem código próprio, não depende da ferramenta e tudo que o define cabe em meia dúzia de
+  arquivos de texto. O que o Bubblewrap geraria é o mesmo app.
 - **O que precisa no site:** o arquivo `/.well-known/assetlinks.json`, que prova que o app e o site são do mesmo
   dono. Sem ele o app abre com a barra de endereço do Chrome em cima. Ele leva a impressão digital da chave que
   assina o app.
+  É um arquivo estático (`public/.well-known/assetlinks.json`), vazio até o dono criar a chave.
+  `lib/apps/android.test.ts` trava o app, o manifesto do site e esse arquivo no mesmo passo.
 - **A chave de assinatura** é criada uma vez e **não pode ser perdida** (sem ela não se publica atualização). Fica
   nos segredos do repositório e com o dono; nunca no git.
 - **O que sai:** um APK para instalar direto e um AAB para a Play Store, construídos no GitHub Actions
   (`.github/workflows/app-android.yml`), nunca no deploy.
+  Em PR sai um APK de teste (chave descartável, abre com a barra de endereço); a chave de verdade só é
+  usada em run à mão ou em etiqueta `app-android-v*`, e o run confere a impressão digital contra o site.
 - **Dentro do app:** tela de abertura com a cor de fundo da Zaeon (sem piscar branco), atalhos do ícone, botão de
   voltar do aparelho navegando no histórico, tela cheia.
 - **Notificações:** ficam fora desta etapa.

@@ -1,0 +1,9 @@
+# gerados pelo build
+.gradle/
+build/
+app/build/
+local.properties
+# chave de assinatura: nunca no git
+*.jks
+*.keystore
+*.p12
