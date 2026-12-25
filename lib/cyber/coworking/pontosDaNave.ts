@@ -8,15 +8,19 @@
 import { NAVE_MINI, type SkinMini } from "@/lib/cyber/naveMini";
 import type { FatiaCoworking } from "./flags";
 
-export type IdPonto = "skins" | "estudos";
+export type IdPonto = "skins" | "estudos" | "conselho";
 export type PontoNave = {
   id: IdPonto;
   /** a fatia que liga este ponto */ fatia: FatiaCoworking;
   /** onde a pessoa fica de pé pra usar, e o alcance (m) */ x: number; z: number; r: number;
   /** o que o chip do F diz */ rotulo: string;
-  /** a etiqueta que flutua em cima do ponto (curta) */ titulo: string;
+  /** a etiqueta que flutua em cima do ponto (curta); vazia = sem etiqueta */ titulo: string;
   /** a cor do anel no piso */ cor: number;
 };
+
+/** a MESA DO CONSELHO (components/cyber/coworking/MesaConselho): o centro, o raio do tampo e o raio dos três lugares.
+ *  É uma projeção de luz (sem colisão): cabe na popa a bombordo, longe da chegada, do portal e da torre/planta */
+export const MESA_CONSELHO = { x: -4.6, z: -9.4, raio: 0.95, lugares: 1.55 } as const;
 
 /** todos os pontos da nave nesta skin (ligados ou não) */
 function todos(skin: SkinMini): PontoNave[] {
@@ -27,6 +31,8 @@ function todos(skin: SkinMini): PontoNave[] {
       : { id: "estudos", fatia: "telas", x: -7.6, z: -2.1, r: 1.6, rotulo: "Estudos (estante)", titulo: "ESTUDOS", cor: 0x2f9e6b },
     // a TELA DE SKINS: de pé entre as duas poltronas, de frente pro painel da cabine (igual nas duas skins)
     { id: "skins", fatia: "skins", x: 0, z: 12.9, r: 1.5, rotulo: "Skin da nave", titulo: "SKIN DA NAVE", cor: 0x45f0ff },
+    // a MESA DO CONSELHO: uma mesa de luz na popa, a bombordo (o espelho da mesinha da copa) — igual nas duas skins
+    { id: "conselho", fatia: "conselho", x: MESA_CONSELHO.x, z: MESA_CONSELHO.z, r: 2.6, rotulo: "Mesa do Conselho", titulo: "", cor: 0xb98cff }   // (sem etiqueta: a mesa tem o letreiro dela),
   ];
 }
 

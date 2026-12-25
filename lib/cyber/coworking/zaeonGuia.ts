@@ -14,8 +14,8 @@ import type { IdPonto } from "./pontosDaNave";
 
 /** um estudo da pessoa, como a rota de estudos devolve (só o que a Zaeon usa) */
 export type EstudoDaPessoa = { id: string; titulo: string; licoes: number; feitas: number; /** a lição de agora */ onde?: string | null; /** ISO */ atualizadoEm?: string | null };
-/** os lugares que a Zaeon pode apontar (a mesa do Conselho entra na fatia "conselho") */
-export type LugarDaNave = IdPonto | "conselho";
+/** os lugares que a Zaeon pode apontar */
+export type LugarDaNave = IdPonto;
 export type AcaoZaeon =
   | { tipo: "abrir-estudo"; estudoId: string; rotulo: string }
   | { tipo: "criar-estudo"; tema: string; rotulo: string }

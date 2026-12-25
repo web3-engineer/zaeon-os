@@ -36,6 +36,8 @@ import { criarVoz, type VozHandle } from "./Voz";
 import VozProximidade from "./coworking/VozProximidade";
 import TelaSkins from "./coworking/TelaSkins";
 import TelaEstudos from "./coworking/TelaEstudos";
+import PainelConselho from "./coworking/PainelConselho";
+import { useMesaConselho, type AssinarVerificacao } from "./coworking/useMesaConselho";
 import { servicoHttp, type ServicoEstudos } from "@/lib/cyber/coworking/estudosNave";
 import type { IdPonto } from "@/lib/cyber/coworking/pontosDaNave";
 import { guardarSkinLocal, lerSkinLocal, podeTrocarSkin, skinEfetiva } from "@/lib/cyber/coworking/skinNave";
@@ -126,6 +128,8 @@ export type CenaCyberProps = {
   /** coworking vivo (fatia "telas"): de onde vêm os estudos da tela da nave. Padrão: as rotas do laboratório. Só a
    *  prévia de dev (/zz-cyber/tela) troca por um de mentira, porque lá não tem login. */
   servicoEstudos?: ServicoEstudos;
+  /** coworking vivo (fatia "conselho"): de onde vêm os eventos da mesa. Padrão: o canal do estudo no Pusher. */
+  assinarVerificacao?: AssinarVerificacao;
   onlineIds?: string[];
   /** a SALA do cyberespaço (vai no POST da entrega: a cena do Relicário vai pra todo mundo dela — EV_RELICARIO) */
   salaId?: string | null;
@@ -206,11 +210,14 @@ export default function CenaCyber(p: CenaCyberProps) {
   const abrirEstudoNoTablet = useCallback((id: string) => {
     setPedidoEstudo((a) => ({ id, n: (a?.n ?? 0) + 1 })); setTelaDaNave(null); engine.current?.abrirTablet();
   }, []);
+  // a MESA DO CONSELHO (fatia "conselho"): o estudo em foco é o último aberto pela nave; o estado vai pro 3D
+  const conselho = useMesaConselho({ ligado: tela && fatiaLigada("conselho"), estudoId: pedidoEstudo?.id ?? null, assinar: p.assinarVerificacao });
+  useEffect(() => { if (fatiaLigada("conselho")) engine.current?.definirMesaConselho(conselho.mesa, conselho.demo); }, [conselho.mesa, conselho.demo]);
   // a ZAEON NO CENTRO como guia (fatia "zaeon"): os lugares que ela pode apontar e o que cada botão dela faz
   const [temaSugerido, setTemaSugerido] = useState("");
   const guiaZaeon = useMemo(() => {
     if (!fatiaLigada("zaeon")) return undefined;
-    const lugares: LugarDaNave[] = [...(fatiaLigada("telas") ? ["estudos" as const] : [])];
+    const lugares: LugarDaNave[] = [...(fatiaLigada("telas") ? ["estudos" as const] : []), ...(fatiaLigada("conselho") ? ["conselho" as const] : [])];
     return {
       lugares,
       humor: (h: "parada" | "pensando" | "falando") => engine.current?.humorDaZaeon(h),
@@ -218,7 +225,7 @@ export default function CenaCyber(p: CenaCyberProps) {
         setDesafiosDaNave(false);
         if (a.tipo === "abrir-estudo") abrirEstudoNoTablet(a.estudoId);
         else if (a.tipo === "criar-estudo") { setTemaSugerido(a.tema); setTelaDaNave("estudos"); }
-        else if (a.lugar === "estudos" || a.lugar === "skins") { setTemaSugerido(""); setTelaDaNave(a.lugar); }
+        else { setTemaSugerido(""); setTelaDaNave(a.lugar); }
       },
     };
   }, [abrirEstudoNoTablet]);
@@ -655,6 +662,7 @@ export default function CenaCyber(p: CenaCyberProps) {
         </div>
       )}
       {!menu && telaDaNave === "estudos" && <TelaEstudos key={temaSugerido} temaInicial={temaSugerido} servico={servicoEstudos} onde={skinEmUso === "tron" ? "Terminal da nave" : "Estante da nave"} abrir={abrirEstudoNoTablet} fechar={() => { setTelaDaNave(null); setTemaSugerido(""); }} />}
+      {!menu && telaDaNave === "conselho" && <PainelConselho mesa={conselho.mesa} demo={conselho.demo} tocando={conselho.tocando} tocarDemo={conselho.tocarDemo} estudoEmFoco={!!pedidoEstudo} fechar={() => setTelaDaNave(null)} />}
       {!menu && telaDaNave === "skins" && <TelaSkins atual={skinEmUso} podeTrocar={podeTrocarSkin({ temSala: !!p.definirSkinDaSala, donoDaSala: !!p.donoDaSala })} escolher={escolherSkin} fechar={() => setTelaDaNave(null)} />}
       {!menu && desafiosDaNave && <DesafiosDaNave key={p.eu.id} userId={p.eu.id} guia={guiaZaeon} fechar={() => setDesafiosDaNave(false)} />}
       {!menu && pergunta && <RespostaZaeon pergunta={pergunta} touch={touch} onResponder={responderZaeon} acimaDaCaixa={!!dialogo} />}

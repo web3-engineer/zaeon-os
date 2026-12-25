@@ -123,10 +123,12 @@ Como cada uma é conferida: testes (vitest) das pastas tocadas, `eslint --quiet`
 
 ### Fatia 6 — Mesa do Conselho (`conselho`)
 
-- [ ] PR aberto
+- [x] PR aberto (empilhado sobre a fatia 5, #1006)
 - Faz: uma mesa redonda na popa com três lugares: Aura, Mentor do domínio e Crítico Científico. A mesa mostra a afirmação em debate, o voto de cada um e o veredito. "F — Ver o debate" abre o painel com o histórico.
 - Entrada: adaptador fino `lib/cyber/coworking/mesaConselho.ts`, que recebe eventos no formato de `EventoVerificacao` (copiado como tipo estrutural, sem importar a outra branch) e reduz para o estado da mesa. Fonte real: Pusher, canal do estudo em foco, evento `verificacao`. **Modo demonstração** (marcado como tal na mesa) enquanto o motor não chega à `main`.
-- Arquivos: `lib/cyber/coworking/mesaConselho.ts` (+ teste), `components/cyber/coworking/MesaConselho.ts` (3D), `components/cyber/coworking/PainelConselho.tsx`, `components/cyber/coworking/useVerificacao.ts`, `lib/cyber/naveMini.ts` (móvel novo), `engine.ts`, `CenaCyber.tsx`.
+- Como ficou: a mesa é uma projeção de luz (sem colisão, sem móvel novo na planta) na popa a bombordo. A Aura aparece com o rosto dela; o Mentor e o Crítico, com um emblema (não há retrato deles). O estudo "em foco" é o último aberto pela nave nesta visita. A demonstração só toca quando a pessoa pede, e fica marcada na mesa e no painel.
+- Não conferido: eventos de verdade pelo Pusher (o motor que emite `verificacao` não está na `main`).
+- Arquivos: `lib/cyber/coworking/mesaConselho.ts` (+ teste), `components/cyber/coworking/MesaConselho.ts` (3D), `components/cyber/coworking/PainelConselho.tsx`, `components/cyber/coworking/useMesaConselho.ts`, `lib/cyber/coworking/pontosDaNave.ts`, `engine.ts`, `CenaCyber.tsx`.
 
 ### Fatia 7 — Acabamento (`vivo`)
 
