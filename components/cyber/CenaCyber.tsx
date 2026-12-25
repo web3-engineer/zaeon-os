@@ -33,6 +33,8 @@ import type { Dialogo } from "@/lib/cyber/dialogo";
 import type { PesquisaSalva } from "@/lib/ui/loungeHub";
 import type { PedidoZaeon, PerfilZaeon, PerguntaZaeon, TurnoZaeon } from "@/lib/cyber/conversaZaeon";
 import { criarVoz, type VozHandle } from "./Voz";
+import VozProximidade from "./coworking/VozProximidade";
+import { fatiaLigada } from "@/lib/cyber/coworking/flags";
 import { transporteRealtime, vozLigada } from "@/lib/lounge3d/realtime";
 import { ehTeclaFalar } from "@/lib/cyber/voz";
 import { teclaDoRadio } from "@/lib/cyber/habilidades";
@@ -108,6 +110,8 @@ export type CenaCyberProps = {
   salvarNave?: (pose: { x: number; y: number; z: number; yaw: number }) => void;
   /** VOZ (push-to-talk, NEXT_PUBLIC_VOZ=on + colyseus): o signaling da room e quem está online (userIds) */
   canalVoz?: CanalVoz | null;
+  /** só na prévia (app/zz-cyber/tela?voz=1): um tom no lugar do microfone, pra testar a voz sem permissão */
+  microfoneDeTeste?: () => Promise<MediaStream>;
   onlineIds?: string[];
   /** a SALA do cyberespaço (vai no POST da entrega: a cena do Relicário vai pra todo mundo dela — EV_RELICARIO) */
   salaId?: string | null;
@@ -217,7 +221,9 @@ export default function CenaCyber(p: CenaCyberProps) {
   // RECADO pro QG: a caixa abre ao clicar na TV do lounge da Zaeon (só o dono)
   // VOZ: segurar G (ou o botão no celular) = falar
   const voz = useRef<VozHandle | null>(null), [falandoEu, setFalandoEu] = useState(false);
-  const comVoz = tela && vozLigada() && !!p.canalVoz && !instancia;   // no tutorial (a Zaeon só dele) não fala nem ouve ninguém
+  // a VOZ POR PROXIMIDADE do coworking vivo (microfone aberto + mudo, só com quem está perto) toma o lugar do aperte-pra-falar
+  const vozProx = tela && fatiaLigada("voz") && !!p.canalVoz && !instancia;
+  const comVoz = !vozProx && tela && vozLigada() && !!p.canalVoz && !instancia;   // no tutorial (a Zaeon só dele) não fala nem ouve ninguém
   const [somAberto, setSomAberto] = useState<"lounge" | "nave" | null>(null);
   const [ritualAberto, setRitualAberto] = useState(false);
   const [recadoAberto, setRecadoAberto] = useState(false), [recadoTxt, setRecadoTxt] = useState(""), [recadoEnviando, setRecadoEnviando] = useState(false);
@@ -460,6 +466,7 @@ export default function CenaCyber(p: CenaCyberProps) {
                   <span aria-hidden>🚀</span>Nave <kbd className="rounded border border-[#ffc46b]/40 px-1 font-mono text-[10px]">M</kbd>
                 </button>
               )}
+              {vozProx && p.canalVoz && <VozProximidade euId={p.eu.id} canal={p.canalVoz} motor={engine} avisar={avisar} tecla={teclaDoRadio(!!p.souFundador)} microfone={p.microfoneDeTeste} />}
               <div className="relative">
                 <button type="button" aria-label={som.ligado ? "Som (ligado)" : "Som (desligado)"} aria-expanded={painelSom} onClick={() => setPainelSom((v) => !v)} className="flex h-[44px] w-[44px] items-center justify-center rounded-full border border-white/15 bg-black/50 text-base text-white/85 backdrop-blur">{som.ligado && som.volume > 0 ? "🔊" : "🔇"}</button>
                 {painelSom && (
