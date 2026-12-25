@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>A Zaeon usa o microfone quando você fala com a Aura ou entra numa conversa de voz.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>A Zaeon usa a câmera quando você mostra algo para a Aura.</string>
+</dict>
+</plist>

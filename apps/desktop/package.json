@@ -1,0 +1,15 @@
+{
+  "name": "zaeon-desktop",
+  "private": true,
+  "version": "0.2.0",
+  "description": "A casca de computador da Zaeon (Windows e Mac): uma janela própria que abre o site.",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icones": "tauri icon ../../public/icons/icon-512.png",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
