@@ -223,7 +223,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useRouter } from "next/navigation";
 import { musica } from "@/lib/audio/musica";
-import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, MSG_LAB_PRONTO, ehMsgAbrirEstudo, pedeFoco, pedeTablet, pedeTutorial } from "@/lib/ui/loungeHub";
+import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, MSG_LAB_PRONTO, cascaDoCelular, ehMsgAbrirEstudo, ehMsgIrProChat, pedeFoco, pedeTablet, pedeTutorial, tabletVivoLigado } from "@/lib/ui/loungeHub";
 import { instalarMonitorIA } from "@/lib/ui/monitorIA";
 import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
@@ -1726,6 +1726,8 @@ export default function HomeworkPage({
   const noTablet = useRef(false);
   // o laboratório no tablet do TUTORIAL do novato (`?tutorial=1`): roda o tour da 1ª missão
   const [tutorialLab, setTutorialLab] = useState(false);
+  // coworking vivo (fatia "tablet"): no tablet, o celular mantém a barra de baixo mesmo em foco (lib/ui/loungeHub cascaDoCelular)
+  const [tabletVivo, setTabletVivo] = useState(false);
   // a raiz do laboratório: embutido na workstation, a skin de cores fica só aqui dentro (components/skins/SkinDoLab).
   // Fica AQUI, com os outros hooks — antes do retorno antecipado do carregamento.
   const raizDoLab = useRef<HTMLDivElement>(null);
@@ -1733,12 +1735,16 @@ export default function HomeworkPage({
     noTablet.current = window.parent !== window && (pedeTablet(window.location.search) || (() => { try { return window.parent.location.pathname.startsWith(LOUNGE_ROTA); } catch { return false; } })());
     if (noTablet.current && pedeTutorial(window.location.search)) setTutorialLab(true);
     if (!noTablet.current) return;
+    if (tabletVivoLigado()) setTabletVivo(true);
     // a CONCORRÊNCIA: o trabalho de IA que roda aqui (qualquer aba/sub-aba) vai pra barra de IA do HUD do cyberespaço
     const pararMonitor = instalarMonitorIA((estado) => window.parent.postMessage({ type: MSG_IA, estado }, window.location.origin));
     // a tela de estudos da nave (coworking vivo) pede um estudo: abre nele, na Sala de Estudos. O id é validado na
     // mensagem (mesma origem + formato); quem decide se a pessoa pode ver o estudo continua sendo a rota do estudo.
     const aoPedido = (e: MessageEvent) => {
-      if (e.source !== window.parent || !ehMsgAbrirEstudo(e.data, e.origin, window.location.origin)) return;
+      if (e.source !== window.parent) return;
+      // o botão "Chat" da moldura do tablet: volta pro chat da Aura
+      if (ehMsgIrProChat(e.data, e.origin, window.location.origin)) { window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "sala-de-estudos" })); irPraAbaEstudos("meus-estudos"); return; }
+      if (!ehMsgAbrirEstudo(e.data, e.origin, window.location.origin)) return;
       abrirEstudo(e.data.estudoId);
       window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "sala-de-estudos" }));
     };
@@ -1931,7 +1937,8 @@ export default function HomeworkPage({
     setIsFocusMode(false);
     window.dispatchEvent(new CustomEvent("zaeon-focus-mode", { detail: false }));
   };
-  const focoNoCelular = celular && isFocusMode && !isEmbedded;
+  const casca = cascaDoCelular({ celular, embutido: isEmbedded, foco: isFocusMode, tabletVivo });
+  const focoNoCelular = casca.saidaDoFoco;
   useFecharNoVoltar(focoNoCelular, sairDoFoco);
   // #991 (achado 2): a pessoa saiu da tela cheia pelo sistema (◀ ou gesto) → o Foco sai junto
   useEffect(() => {
@@ -2873,7 +2880,7 @@ export default function HomeworkPage({
   const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco });
   // Aberta, a sidebar passa POR CIMA do conteúdo — a página nunca se reorganiza por causa dela.
   const recuoSidebar: React.CSSProperties = isEmbedded || celular ? {} : { [isChatLeft ? "paddingRight" : "paddingLeft"]: SIDEBAR_FECHADA + 26 };
-  const barraCelular = celular && !isEmbedded && !isFocusMode;
+  const barraCelular = casca.barra;
   const mostrarBarra = barraCelular && !teclado && !(activeTab === "mensagens" && conversaNoCelular);
 
   return (
@@ -2944,7 +2951,7 @@ export default function HomeworkPage({
             bg-gradient-to-b from-sky-100/90 to-blue-200/80 border-blue-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]
             dark:from-transparent dark:to-transparent dark:border-white/10 dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.6)]
             ${celular ? "dark:bg-skgaveta/[0.96] bg-sky-50" : "dark:bg-skvidro/55"}
-            ${isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
+            ${isFocusMode && barraCelular ? "top-4 h-[calc(100dvh-16px-76px)]" : isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
         >
           {/* Conteúdo com LARGURA FIXA: a sidebar só recorta (54 ↔ 264 px) — nada se reorganiza no meio da animação.
               DESCANSADA (o trilho): cada ícone na sua pill, os rótulos somem; ABERTA: as pills se esticam com o nome. */}
