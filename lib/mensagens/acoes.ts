@@ -9,6 +9,7 @@
  * Nada sai do banco de verdade: apagar só MARCA (apagadaEm / apagadaPara). Reverter o código não perde dado.
  */
 import { EMOJIS_AGENTES, ehEmojiAgente } from "./emojisAgentes";
+import { legendaDe, lerAnexos } from "./extras";
 
 export const REACOES = ["👍", "❤️", "😂", "✅", "❓"] as const;
 /** #981: além dos 5 de sempre, as figurinhas dos agentes (código sem os dois-pontos, ex.: "aura-adorei") */
@@ -53,11 +54,14 @@ export function reacoesParaWire(r: Reacoes): { emoji: Reacao; quem: string[] }[]
   return TODAS_REACOES.flatMap((k) => (r[k]?.length ? [{ emoji: k, quem: r[k]! }] : []));
 }
 
-type MsgAcao = { autorTipo: string; autorId: string; createdAt: Date | string; apagadaEm?: Date | string | null };
+type MsgAcao = { autorTipo: string; autorId: string; createdAt: Date | string; apagadaEm?: Date | string | null; texto?: string; enquete?: unknown; anexos?: unknown };
 const idade = (m: MsgAcao, agora: number) => agora - new Date(m.createdAt).getTime();
 const minhaDeTexto = (m: MsgAcao, eu: string) => m.autorTipo === "humano" && m.autorId === eu && !m.apagadaEm;
 
-export const podeEditar = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && idade(m, agora) <= PRAZO_EDITAR_MS;
+/** #998 (item 4): a enquete não se edita (o cartão não mudaria); no PDF, só a legenda — e só quando tem uma */
+const temTextoParaEditar = (m: MsgAcao): boolean => !m.enquete && (!lerAnexos(m.anexos).length || !!legendaDe({ texto: m.texto ?? "", anexos: lerAnexos(m.anexos) }));
+
+export const podeEditar = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && temTextoParaEditar(m) && idade(m, agora) <= PRAZO_EDITAR_MS;
 export const podeApagarParaTodos = (m: MsgAcao, eu: string, agora = Date.now()): boolean => minhaDeTexto(m, eu) && idade(m, agora) <= PRAZO_APAGAR_TODOS_MS;
 
 /** o trecho da mensagem respondida (uma linha só) */
@@ -73,13 +77,14 @@ export function escondidaNaLista(e: { arquivada?: boolean; naoLidas: number; apa
 }
 
 // ── na tela (Conversa)
-type MsgTela = { id: string; autorAvatar?: string | null; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null };
+type MsgTela = { id: string; autorAvatar?: string | null; salva?: boolean; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null };
 
 /** a mensagem mudou (editada, apagada para todos, reação): troca pela nova. A foto que veio vazia no aviso fica a de antes;
  * quem respondia a uma mensagem que foi apagada passa a mostrar "Mensagem apagada" no trecho. */
 export function trocarMensagem<M extends MsgTela>(lista: readonly M[], nova: M): M[] {
   return lista.map((m) => {
-    if (m.id === nova.id) return { ...nova, autorAvatar: nova.autorAvatar ?? m.autorAvatar ?? null };
+    // #991 PR 2 (item 7): o aviso ao vivo não diz se EU salvei — fica o que a tela já sabia
+    if (m.id === nova.id) return { ...nova, autorAvatar: nova.autorAvatar ?? m.autorAvatar ?? null, ...(nova.salva === undefined && m.salva ? { salva: true } : {}) };
     if (nova.apagada && m.respondeA?.id === nova.id && !m.respondeA.apagada) return { ...m, respondeA: { ...m.respondeA, texto: TEXTO_APAGADA, apagada: true } };
     return m;
   });

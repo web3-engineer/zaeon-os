@@ -5,6 +5,7 @@
  */
 import type { SomLounge } from "./musica";
 import type { Ritual } from "@/lib/cyber/ritual";
+import type { SkinMini } from "@/lib/cyber/naveMini";
 
 /** Flag de BUILD (NEXT_PUBLIC_*): precisa ser build-arg no Dockerfile/compose, senão "some" em prod. */
 export const lounge3dOn = (): boolean => process.env.NEXT_PUBLIC_LOUNGE_3D === "1";
@@ -84,7 +85,9 @@ export type ConteudoSala = { notes: NotaCanvas[]; artifacts: ArtefatoCanvas[]; r
   /** o RITUAL da chegada do dono (lib/cyber/ritual): a tempestade no templo e os anunciadores */
   ritual?: Ritual | null;
   /** onde a NAVE-QG do dono ficou estacionada (todos a veem ali, mesmo com ele offline) */
-  naveQG?: { x: number; y: number; z: number; yaw: number } | null };
+  naveQG?: { x: number; y: number; z: number; yaw: number } | null;
+  /** a SKIN da nave inicial desta sala (coworking vivo, fatia "skins"): todos a bordo veem a mesma; só o dono da sala troca */
+  skinNave?: SkinMini };
 /** os CANAIS do toca-discos: as caixas do lounge e a nave do dono */
 export type CanalSom = "lounge" | "nave";
 export const CAMPO_DO_CANAL: Record<CanalSom, "somLounge" | "somNave"> = { lounge: "somLounge", nave: "somNave" };
@@ -93,6 +96,8 @@ export const canalDe = (v: unknown): CanalSom => (v === "nave" ? "nave" : "loung
 export type OpsSala = {
   upsertNotes?: unknown[]; removeNotes?: unknown[];
   upsertArtifacts?: unknown[]; removeArtifacts?: unknown[];
+  /** trocar a skin da nave (a rota só aceita do dono da sala, com a fatia "skins" ligada) */
+  skinNave?: unknown;
 };
 
 export type MensagemChat = { id: string; userId: string; name: string; color: string; texto: string; ts: number };

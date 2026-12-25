@@ -153,3 +153,19 @@ describe("canal e cor", () => {
     expect(sanitizarPresenca({ ...base, naveParada: true })?.naveParada).toBeUndefined();
   });
 });
+
+describe("skin da nave (coworking vivo)", () => {
+  it("lerConteudo: só skin que existe; lixo some", () => {
+    expect(lerConteudo(JSON.stringify({ skinNave: "agradavel" })).skinNave).toBe("agradavel");
+    expect(lerConteudo(JSON.stringify({ skinNave: "rosa" })).skinNave).toBeUndefined();
+    expect(lerConteudo(JSON.stringify({ skinNave: 3 })).skinNave).toBeUndefined();
+    expect("skinNave" in lerConteudo("{}")).toBe(false);
+  });
+  it("aplicarOps: editar notas não apaga a skin; a operação com skin válida troca; inválida mantém", () => {
+    const base = lerConteudo(JSON.stringify({ skinNave: "agradavel" }));
+    expect(aplicarOps(base, {}).skinNave).toBe("agradavel");
+    expect(aplicarOps(base, { skinNave: "tron" }).skinNave).toBe("tron");
+    expect(aplicarOps(base, { skinNave: "<script>" }).skinNave).toBe("agradavel");
+    expect("skinNave" in aplicarOps(lerConteudo("{}"), {})).toBe(false);
+  });
+});

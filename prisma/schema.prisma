@@ -1370,6 +1370,11 @@ model CanalMensagem {
   editadaEm   DateTime?                     // a autora editou (a tela mostra "editada")
   apagadaEm   DateTime?                     // apagada para todos: a tela mostra "Mensagem apagada"; o texto fica no banco
   apagadaPara String[]  @default([])        // apagada só para estas pessoas (some só da tela delas)
+  // #991 PR 2 — também opcionais ou vazios por padrão: sem db push
+  salvaPor    String[]  @default([])        // item 7: quem salvou para revisar (cada um só vê se ELE salvou)
+  mencionados String[]  @default([])        // item 8: PESSOAS marcadas com @ (userIds da conversa) — avisa mesmo silenciada
+  enquete     Json?                         // item 9: { pergunta, opcoes: [texto], votos: { userId: índice } }
+  anexos      Json?                         // item 13: [{ id, nome, bytes, paginas }] — o arquivo fica no GridFS (lib/mensagens/anexosServidor)
 
   @@index([canalId, createdAt])
   @@map("canal_mensagens")

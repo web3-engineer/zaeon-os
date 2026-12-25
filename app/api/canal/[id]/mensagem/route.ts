@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma, sessaoUsuario, exigirFlag, isObjectId, agentesDoCanal, pessoas } from "@/lib/canal/server";
 import { chamadasPeloNome, falaComPessoa, pedeOutraAgente } from "@/lib/canal/chamada";
-import { podeEscrever } from "@/lib/canal/gate";
+import { podeEscrever, podeLer } from "@/lib/canal/gate";
 import { montarAliases, parseMentions } from "@/lib/canal/mention";
 import { resolverAlvos, estaForaDaConversa, agentesPorRecencia } from "@/lib/canal/alvo";
 import { humanosNoCanal } from "@/lib/canal/convite";
@@ -32,6 +32,8 @@ import { genReal } from "@/lib/publicacao/exame";
 import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 import { coletivoOn } from "@/lib/coletivo/flag";
+import { ANEXOS_POR_MENSAGEM, lerAnexos, pessoasMencionadas, textoDosAnexos } from "@/lib/mensagens/extras";
+import { liberarAnexos, meusAnexos } from "@/lib/mensagens/anexosServidor";
 
 export const MAX_TEXTO = MAX_TEXTO_MENSAGEM;
 
@@ -51,7 +53,18 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!podeEscrever(canal, u.id)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
-  const texto = String(body?.texto ?? "").trim();
+  // #991 PR 2 (item 13): PDFs que esta pessoa subiu NESTA conversa (POST /anexo). Sem legenda, o texto é "📎 nome.pdf"
+  // (o que a lista e a notificação mostram) e nenhum agente responde — antes ia o pedido "Leia o que anexei…", feito
+  // para agente, até na conversa com pessoas
+  const pedidosAnexo = Array.isArray(body?.anexos) ? [...new Set((body.anexos as unknown[]).filter(isObjectId))].slice(0, ANEXOS_POR_MENSAGEM) : [];
+  // #998 (item 3): encaminhar uma mensagem com PDF leva o ARQUIVO junto (antes ia só o texto "📎 nome")
+  const encaminhada = body?.encaminhar ? await anexosDaEncaminhada(body.encaminhar, canal.id, u.id) : null;
+  if (encaminhada && !encaminhada.length) return NextResponse.json({ error: "O PDF dessa mensagem não está mais disponível." }, { status: 404 });
+  const anexos = encaminhada ?? (pedidosAnexo.length ? await meusAnexos(pedidosAnexo, canal.id, u.id) : []);
+  if (!encaminhada && pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O PDF não foi encontrado. Anexe de novo." }, { status: 400 });
+  const legenda = String(body?.texto ?? "").trim();
+  const soAnexo = !legenda && anexos.length > 0;
+  const texto = legenda || (anexos.length ? textoDosAnexos(anexos.map((a) => a.nome)) : "");
   if (!texto) return NextResponse.json({ error: "Mensagem vazia." }, { status: 400 });
   if (texto.length > MAX_TEXTO) return NextResponse.json({ error: `Máximo de ${MAX_TEXTO} caracteres.` }, { status: 413 });
 
@@ -60,6 +73,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   // #466: sem @, o NOME usado pra chamar também chama ("sim continue aura…") — nunca o nome de uma pessoa da conversa
   const gente = await pessoasDaConversa(canal);
   const chamadas = mencoes.length ? mencoes : chamadasPeloNome(texto, agentes, gente.map((p) => p.nome));
+  // #991 PR 2 (item 8): as PESSOAS marcadas com @ (só quem é da conversa e com o @Nome no texto)
+  const mencionados = pessoasMencionadas(texto, body?.mencionados, gente, u.id);
 
   // Quem responde: @menção manda; sem @, continua o último agente que falou no canal (ou a Aura,
   // no primeiro oi). Lê o histórico ANTES de gravar a mensagem atual. Ver lib/canal/alvo.ts.
@@ -83,7 +98,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const disponiveis = agentes.map((a) => a.agentKey);
   // #560: da agente que falou por último pra trás, só quem não saiu ("vocês duas", "explica você")
   const recencia = agentesPorRecencia(historico, disponiveis).filter((k) => !estaForaDaConversa(historico, k));
-  let alvos = comPessoa ? [] : resolvido.alvos;
+  let alvos = comPessoa || soAnexo ? [] : resolvido.alvos;
   // #560: "teo explicou mal, explica você" com o Téo da vez → responde a OUTRA agente da conversa (a última que falou)
   const daVez = resolvido.implicito && alvos.length === 1 ? agentes.find((a) => a.agentKey === alvos[0]) : undefined;
   const outra = daVez && pedeOutraAgente(texto, daVez) ? recencia.find((k) => k !== daVez.agentKey) : undefined;
@@ -99,13 +114,14 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const base = { ...saidas, voltando: chamadas.filter((k) => saidas.respondem.includes(k) && estaForaDaConversa(historico, k)) };
   // Mensagens (P1): na conversa 1:1 com um agente, só ele responde — sem dispensa, sem @ de outro (lib/mensagens/dmAgente)
   const dmAgente = canal.dmAgente ?? null;
-  const { dispensadas, respondem, chamados, voltando } = dmAgente ? respostaNoDmAgente(dmAgente, disponiveis) : base;
+  const { dispensadas, respondem, chamados, voltando } = dmAgente && !soAnexo ? respostaNoDmAgente(dmAgente, disponiveis) : base;
 
   // #978 PR 2 (item 7): resposta a uma mensagem — só desta conversa (id de outra conversa é ignorado)
   const respondida = isObjectId(body?.respondeA)
     ? await prisma.canalMensagem.findFirst({ where: { id: body.respondeA, canalId: canal.id } }).catch(() => null)
     : null;
-  const row = await prisma.canalMensagem.create({ data: { canalId: canal.id, autorTipo: "humano", autorId: u.id, texto, mencoes, ...(respondida ? { respondeA: respondida.id } : {}) } });
+  const row = await prisma.canalMensagem.create({ data: { canalId: canal.id, autorTipo: "humano", autorId: u.id, texto, mencoes, ...(respondida ? { respondeA: respondida.id } : {}),
+    ...(mencionados.length ? { mencionados } : {}), ...(anexos.length ? { anexos } : {}) } });
   // agente convocado passa a "estar" no canal (aparece na barra pra todo mundo); #440: a dispensada SAI da barra
   // #443: grava SEM apagar o que outra mensagem gravou ao mesmo tempo (lib/canal/atomico)
   const agentesNoCanal = (await atualizarAgentes(prisma as unknown as DbAtomico, canal.id, chamados, dispensadas).catch(() => null))
@@ -116,6 +132,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     id: row.id, canalId: row.canalId, autorTipo: "humano", autorId: u.id, texto, mencoes,
     createdAt: row.createdAt.toISOString(), autorNome: u.name || "Alguém", autorAvatar: u.image ?? null,
     ...(respondida ? { respondeA: trechoRespondido(respondida, agentes, gente) } : {}),
+    ...(mencionados.length ? { mencionados } : {}), ...(anexos.length ? { anexos } : {}),
   };
   await publicarPusher(canal.id, EV_MENSAGEM, wire);
   // #978 PR 2 (item 13): a lista e o selo de quem está na conversa (com ela fechada) ficam sabendo na hora
@@ -191,6 +208,23 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     ok: true, mensagem: wire, turnos: respondem.map((agentKey, i) => ({ agentKey, via: vias[i] })), agentesNoCanal,
     ...(dispensadas.length ? { dispensadas } : {}), ...(voltando.length ? { voltaram: voltando } : {}),
   }, { status: 201 });
+}
+
+/**
+ * #998 (item 3): os PDFs da mensagem que está sendo encaminhada, já liberados na conversa de destino. Só se quem
+ * encaminha LÊ a conversa de origem e a mensagem ainda aparece para ela (não apagada, nem antes do "apagar conversa").
+ */
+async function anexosDaEncaminhada(pedido: unknown, destino: string, eu: string) {
+  const { canalId, mensagemId } = (pedido ?? {}) as { canalId?: unknown; mensagemId?: unknown };
+  if (!isObjectId(canalId) || !isObjectId(mensagemId)) return [];
+  const origem = await prisma.canal.findUnique({ where: { id: canalId } });
+  if (!origem || !podeLer(origem, eu)) return [];
+  const [m, minha] = await Promise.all([
+    prisma.canalMensagem.findFirst({ where: { id: mensagemId, canalId: origem.id } }),
+    prisma.canalLeitura.findUnique({ where: { canalId_userId: { canalId: origem.id, userId: eu } }, select: { apagadaAte: true } }),
+  ]);
+  if (!m || m.apagadaEm || (m.apagadaPara ?? []).includes(eu) || (minha?.apagadaAte && m.createdAt <= minha.apagadaAte)) return [];
+  return liberarAnexos(lerAnexos(m.anexos).map((a) => a.id), origem.id, destino);
 }
 
 /**

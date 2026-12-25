@@ -38,7 +38,8 @@ describe("#947 PR 2 · Foco no celular", () => {
   // #991 (achado 2): o 'Sair do foco' foi para o alto e some sozinho — o pé não guarda mais lugar para ele
   it("o pé fica só com a margem do aparelho (o 'Sair do foco' foi para o alto)", () => {
     const lab = ler("app/research-lab/page.tsx");
-    expect(lab).toContain('focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)" }');
+    // #991 PR 2 (achado 17): e o topo desce enquanto a pílula "Sair do foco" aparece
+    expect(lab).toContain('focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)", paddingTop: saidaVisivel ? (deitado ? 48 : 40) : 0');
   });
 });
 

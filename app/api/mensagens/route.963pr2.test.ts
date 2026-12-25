@@ -42,7 +42,8 @@ vi.mock("@/lib/canal/server", () => ({
     canalMensagem: {
       findFirst: async () => null,
       count: async ({ where }: any) => st.msgs.filter((m: any) => m.canalId === where.canalId).length,
-      groupBy: async ({ where }: any) => where.OR.map((w: any) => ({ canalId: w.canalId, _count: { _all: st.msgs.filter((m: any) => m.canalId === w.canalId).length } })),
+      // #991 PR 2 (item 8): `mencionados.has` = só as que marcam a pessoa com @
+      groupBy: async ({ where }: any) => where.OR.map((w: any) => ({ canalId: w.canalId, _count: { _all: st.msgs.filter((m: any) => m.canalId === w.canalId && (!w.mencionados || (m.mencionados ?? []).includes(w.mencionados.has))).length } })),
     },
     estudo: {
       findMany: async ({ where }: any) => where.ownerId ? st.estudos.filter((e: any) => e.ownerId === where.ownerId) : st.estudos.filter((e: any) => where.id.in.includes(e.id)),

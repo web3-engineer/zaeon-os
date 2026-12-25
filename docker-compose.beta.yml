@@ -49,6 +49,7 @@ services:
         # realtime do cyberespaço (docs/REALTIME_COLYSEUS_VOZ.md): pusher (padrão) | colyseus; voz on|off
         NEXT_PUBLIC_REALTIME: ${NEXT_PUBLIC_REALTIME:-pusher}
         NEXT_PUBLIC_VOZ: ${NEXT_PUBLIC_VOZ:-off}
+        NEXT_PUBLIC_COWORKING: ${NEXT_PUBLIC_COWORKING:-}
         NEXT_PUBLIC_COLYSEUS_URL: ${NEXT_PUBLIC_COLYSEUS_URL:-}
     container_name: zaeon_web
     # .env = base (vive no VPS). .env.secrets = segredos de runtime escritos pelo

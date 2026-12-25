@@ -2,18 +2,24 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { EventoTerra } from "@/lib/cyber/terraAoVivo";
+import { acoesValidas, type AcaoZaeon, type HumorZaeon, type LugarDaNave } from "@/lib/cyber/coworking/zaeonGuia";
 
 type Proposta = { texto: string; passos: string[] };
 type Projeto = Proposta & { feito: boolean; revisao: number };
 type Turno = { role: "user" | "model"; text: string };
 
-export default function DesafiosDaNave({ userId, fechar }: { userId: string; fechar: () => void }) {
+export default function DesafiosDaNave({ userId, fechar, guia }: { userId: string; fechar: () => void;
+  /** coworking vivo (fatia "zaeon"): os botões de ação embaixo da resposta e o holograma acompanhando a conversa.
+   *  Sem isto (fatia desligada), o painel é o de sempre. */
+  guia?: { lugares: readonly LugarDaNave[]; agir: (a: AcaoZaeon) => void; humor?: (h: HumorZaeon) => void } }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const chave = `zaeon:nave:desafio:${userId}`;
   const [aba, setAba] = useState<"zaeon" | "terra" | "projetos">("zaeon");
   const [historico, setHistorico] = useState<Turno[]>([]);
   const [pedido, setPedido] = useState("");
   const [proposta, setProposta] = useState<Proposta | null>(null);
+  const [acoes, setAcoes] = useState<AcaoZaeon[]>([]);
+  const guiaRef = useRef(guia); guiaRef.current = guia;
   const [projeto, setProjeto] = useState<Projeto | null>(null);
   const [projetoPronto, setProjetoPronto] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -26,7 +32,7 @@ export default function DesafiosDaNave({ userId, fechar }: { userId: string; fec
 
   useEffect(() => {
     dialog.current?.showModal();
-    return () => requisicao.current?.abort();
+    return () => { requisicao.current?.abort(); guiaRef.current?.humor?.("parada"); };
   }, []);
 
   useEffect(() => {
@@ -85,7 +91,10 @@ export default function DesafiosDaNave({ userId, fechar }: { userId: string; fec
     setOcupado(true);
     setErro("");
     setProposta(null);
+    setAcoes([]);
     setAba("zaeon");
+    guiaRef.current?.humor?.("pensando");
+    let respondeu = false;
     try {
       const resposta = await fetch("/api/cyber/desafios", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -95,6 +104,8 @@ export default function DesafiosDaNave({ userId, fechar }: { userId: string; fec
       if (!resposta.ok) throw new Error(dados.erro || "A Zaeon está indisponível agora.");
       const nova: Proposta = dados.proposta;
       setProposta(nova);
+      if (guiaRef.current) setAcoes(acoesValidas(dados.acoes, guiaRef.current.lugares));
+      respondeu = true;
       setHistorico((anterior) => [
         ...anterior.slice(-4),
         { role: "user", text: texto },
@@ -106,6 +117,7 @@ export default function DesafiosDaNave({ userId, fechar }: { userId: string; fec
     } finally {
       requisicao.current = null;
       if (!ctl.signal.aborted) setOcupado(false);
+      if (!ctl.signal.aborted) guiaRef.current?.humor?.(respondeu ? "falando" : "parada");
     }
   }
 
@@ -173,6 +185,17 @@ export default function DesafiosDaNave({ userId, fechar }: { userId: string; fec
               <button type="button" disabled={!projetoPronto || salvando || (!!projeto && !projeto.feito)} onClick={() => void salvar("aceitar", proposta)}
                 className="rounded-lg bg-cyan-300 px-3 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">Aceitar desafio</button>
               {projeto && !projeto.feito && <p className="text-xs text-slate-300">Conclua o desafio ativo antes de aceitar outro.</p>}
+              {guia && acoes.length > 0 && (
+                <div className="border-t border-cyan-300/20 pt-3" data-acoes-zaeon>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-cyan-200/80">O que fazer agora</p>
+                  <div className="flex flex-wrap gap-2">
+                    {acoes.map((a, i) => (
+                      <button key={i} type="button" onClick={() => { dialog.current?.close(); guia.agir(a); }}
+                        className="min-h-[40px] rounded-lg border border-cyan-300/40 bg-cyan-300/10 px-3 py-2 text-left text-sm text-cyan-50 hover:bg-cyan-300/20">{a.rotulo}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </article>
           )}
         </div>

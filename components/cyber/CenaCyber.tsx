@@ -13,7 +13,7 @@ import CofrePainel from "./CofrePainel";
 import type { Carregando } from "@/lib/cyber/carregamento";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { SKIN_MINI_PADRAO, ehSkinMini } from "@/lib/cyber/naveMini";
+import { ehSkinMini, type SkinMini } from "@/lib/cyber/naveMini";
 import { LAB_ENTRADA, MSG_ENTRAR_ESTUDO, ehMsgEntrarEstudo } from "@/lib/ui/loungeHub";
 import { EVENTO_GRAFICOS, PREF_GRAFICOS, PREF_MOSTRAR_FPS, PREF_NITIDEZ, PREF_SUAVIZAR, comPreferencia, detectarPerfil, lerGpu, lerNitidez, lerPreferencia, lerSuavizar, precisaGirar, qualidadeDe } from "@/lib/cyber/dispositivo";
 import ContadorFps from "./ContadorFps";
@@ -33,6 +33,16 @@ import type { Dialogo } from "@/lib/cyber/dialogo";
 import type { PesquisaSalva } from "@/lib/ui/loungeHub";
 import type { PedidoZaeon, PerfilZaeon, PerguntaZaeon, TurnoZaeon } from "@/lib/cyber/conversaZaeon";
 import { criarVoz, type VozHandle } from "./Voz";
+import VozProximidade from "./coworking/VozProximidade";
+import TelaSkins from "./coworking/TelaSkins";
+import TelaEstudos from "./coworking/TelaEstudos";
+import PainelConselho from "./coworking/PainelConselho";
+import { useMesaConselho, type AssinarVerificacao } from "./coworking/useMesaConselho";
+import { servicoHttp, type ServicoEstudos } from "@/lib/cyber/coworking/estudosNave";
+import type { IdPonto } from "@/lib/cyber/coworking/pontosDaNave";
+import { guardarSkinLocal, lerSkinLocal, podeTrocarSkin, skinEfetiva } from "@/lib/cyber/coworking/skinNave";
+import { fatiaLigada } from "@/lib/cyber/coworking/flags";
+import type { AcaoZaeon, LugarDaNave } from "@/lib/cyber/coworking/zaeonGuia";
 import { transporteRealtime, vozLigada } from "@/lib/lounge3d/realtime";
 import { ehTeclaFalar } from "@/lib/cyber/voz";
 import { teclaDoRadio } from "@/lib/cyber/habilidades";
@@ -108,6 +118,18 @@ export type CenaCyberProps = {
   salvarNave?: (pose: { x: number; y: number; z: number; yaw: number }) => void;
   /** VOZ (push-to-talk, NEXT_PUBLIC_VOZ=on + colyseus): o signaling da room e quem está online (userIds) */
   canalVoz?: CanalVoz | null;
+  /** coworking vivo, fatia "skins": a skin da nave desta SALA (todos veem a mesma), quem pode trocar e como gravar na sala.
+   *  Sem `definirSkinDaSala` (prévia, sem sala) a escolha fica só no aparelho. */
+  skinDaSala?: SkinMini | null;
+  donoDaSala?: boolean;
+  definirSkinDaSala?: (s: SkinMini) => void | Promise<void>;
+  /** só na prévia (app/zz-cyber/tela?voz=1): um tom no lugar do microfone, pra testar a voz sem permissão */
+  microfoneDeTeste?: () => Promise<MediaStream>;
+  /** coworking vivo (fatia "telas"): de onde vêm os estudos da tela da nave. Padrão: as rotas do laboratório. Só a
+   *  prévia de dev (/zz-cyber/tela) troca por um de mentira, porque lá não tem login. */
+  servicoEstudos?: ServicoEstudos;
+  /** coworking vivo (fatia "conselho"): de onde vêm os eventos da mesa. Padrão: o canal do estudo no Pusher. */
+  assinarVerificacao?: AssinarVerificacao;
   onlineIds?: string[];
   /** a SALA do cyberespaço (vai no POST da entrega: a cena do Relicário vai pra todo mundo dela — EV_RELICARIO) */
   salaId?: string | null;
@@ -115,6 +137,14 @@ export type CenaCyberProps = {
   eventoRelicario?: EventoRelicario | null;
 };
 
+
+/** a skin da nave que vale agora: `?skin=` (prévia) → a da sala → a do aparelho → a padrão (lib/cyber/coworking/skinNave) */
+function skinAgora(daSala: unknown): SkinMini {
+  if (typeof window === "undefined") return skinEfetiva({ sala: daSala });
+  let url: string | null = null, local: SkinMini | null = null;
+  try { url = new URLSearchParams(window.location.search).get("skin"); local = lerSkinLocal(window.localStorage); } catch { /* sem acesso: segue a sala/padrão */ }
+  return skinEfetiva({ url, sala: daSala, local });
+}
 
 export default function CenaCyber(p: CenaCyberProps) {
   const router = useRouter();
@@ -160,6 +190,52 @@ export default function CenaCyber(p: CenaCyberProps) {
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);   // a caixa de diálogo RPG do tutorial
   /** a pergunta da Zaeon esperando resposta (o painel) */
   const [desafiosDaNave, setDesafiosDaNave] = useState(false);
+  // coworking vivo: a TELA da nave aberta agora (lib/cyber/coworking/pontosDaNave) e a skin em uso
+  const [telaDaNave, setTelaDaNave] = useState<IdPonto | null>(null);
+  const [skinEmUso, setSkinEmUso] = useState<SkinMini>(() => skinAgora(p.skinDaSala));
+  // a skin da SALA mudou (o dono trocou, ou a sala acabou de carregar): a nave de todo mundo acompanha
+  useEffect(() => {
+    if (!fatiaLigada("skins") || !ehSkinMini(p.skinDaSala)) return;
+    const s = skinAgora(p.skinDaSala); setSkinEmUso(s); engine.current?.definirSkinNave(s);
+  }, [p.skinDaSala]);
+  const escolherSkin = useCallback((s: SkinMini) => {
+    setSkinEmUso(s); engine.current?.definirSkinNave(s);
+    guardarSkinLocal(typeof window === "undefined" ? null : window.localStorage, s);
+    void cb.current.definirSkinDaSala?.(s);
+  }, []);
+  // a tela de ESTUDOS da nave: o serviço (as rotas do laboratório) e o pedido que leva o tablet a um estudo
+  const euId = p.eu.id;
+  const servicoEstudos = useMemo(() => p.servicoEstudos ?? servicoHttp(undefined, euId), [p.servicoEstudos, euId]);
+  const [pedidoEstudo, setPedidoEstudo] = useState<{ id: string; n: number } | null>(null);
+  const abrirEstudoNoTablet = useCallback((id: string) => {
+    setPedidoEstudo((a) => ({ id, n: (a?.n ?? 0) + 1 })); setTelaDaNave(null); engine.current?.abrirTablet();
+  }, []);
+  // o quadro "A BORDO" (fatia "vivo"): os estudos de quem olha — relidos ao entrar e ao fechar a tela de estudos ou o tablet
+  useEffect(() => {
+    if (!tela || !pronto || !fatiaLigada("vivo") || telaDaNave === "estudos" || tabletAberto) return;   // (pronto = o motor já existe)
+    let vivo = true;
+    void servicoEstudos.listar().then((r) => { if (vivo && r.ok) engine.current?.definirEstudosABordo(r.valor.map((e) => ({ titulo: e.titulo, licoes: e.licoes, feitas: e.feitas }))); });
+    return () => { vivo = false; };
+  }, [tela, pronto, servicoEstudos, telaDaNave, tabletAberto]);
+  // a MESA DO CONSELHO (fatia "conselho"): o estudo em foco é o último aberto pela nave; o estado vai pro 3D
+  const conselho = useMesaConselho({ ligado: tela && fatiaLigada("conselho"), estudoId: pedidoEstudo?.id ?? null, assinar: p.assinarVerificacao });
+  useEffect(() => { if (fatiaLigada("conselho")) engine.current?.definirMesaConselho(conselho.mesa, conselho.demo); }, [conselho.mesa, conselho.demo]);
+  // a ZAEON NO CENTRO como guia (fatia "zaeon"): os lugares que ela pode apontar e o que cada botão dela faz
+  const [temaSugerido, setTemaSugerido] = useState("");
+  const guiaZaeon = useMemo(() => {
+    if (!fatiaLigada("zaeon")) return undefined;
+    const lugares: LugarDaNave[] = [...(fatiaLigada("telas") ? ["estudos" as const] : []), ...(fatiaLigada("conselho") ? ["conselho" as const] : [])];
+    return {
+      lugares,
+      humor: (h: "parada" | "pensando" | "falando") => engine.current?.humorDaZaeon(h),
+      agir: (a: AcaoZaeon) => {
+        setDesafiosDaNave(false);
+        if (a.tipo === "abrir-estudo") abrirEstudoNoTablet(a.estudoId);
+        else if (a.tipo === "criar-estudo") { setTemaSugerido(a.tema); setTelaDaNave("estudos"); }
+        else { setTemaSugerido(""); setTelaDaNave(a.lugar); }
+      },
+    };
+  }, [abrirEstudoNoTablet]);
   const [pergunta, setPergunta] = useState<(PerguntaZaeon & { n: number; total: number }) | null>(null);
   /** EXPULSO pelo Droid (desrespeitou a Zaeon): a tela vermelha e a saída */
   const [expulso, setExpulso] = useState(false);
@@ -217,7 +293,9 @@ export default function CenaCyber(p: CenaCyberProps) {
   // RECADO pro QG: a caixa abre ao clicar na TV do lounge da Zaeon (só o dono)
   // VOZ: segurar G (ou o botão no celular) = falar
   const voz = useRef<VozHandle | null>(null), [falandoEu, setFalandoEu] = useState(false);
-  const comVoz = tela && vozLigada() && !!p.canalVoz && !instancia;   // no tutorial (a Zaeon só dele) não fala nem ouve ninguém
+  // a VOZ POR PROXIMIDADE do coworking vivo (microfone aberto + mudo, só com quem está perto) toma o lugar do aperte-pra-falar
+  const vozProx = tela && fatiaLigada("voz") && !!p.canalVoz && !instancia;
+  const comVoz = !vozProx && tela && vozLigada() && !!p.canalVoz && !instancia;   // no tutorial (a Zaeon só dele) não fala nem ouve ninguém
   const [somAberto, setSomAberto] = useState<"lounge" | "nave" | null>(null);
   const [ritualAberto, setRitualAberto] = useState(false);
   const [recadoAberto, setRecadoAberto] = useState(false), [recadoTxt, setRecadoTxt] = useState(""), [recadoEnviando, setRecadoEnviando] = useState(false);
@@ -310,7 +388,8 @@ export default function CenaCyber(p: CenaCyberProps) {
       submersa: cb.current.submersa,
       onEmergir: () => window.location.assign("/lounge-cosmico?mundo=1"),
       nascer, nascerNa, retomar, motosLiberadas: !!p.motosLiberadas, examinerLiberado: !!p.examinerLiberado,
-      skinNave: (() => { try { const q = new URLSearchParams(location.search).get("skin") ?? localStorage.getItem("zaeon.skinNave"); return ehSkinMini(q) ? q : SKIN_MINI_PADRAO; } catch { return SKIN_MINI_PADRAO; } })(),   // (a skin da SUA nave: ?skin=agradavel pra testar; a escolha do usuário fica no aparelho)
+      skinNave: skinAgora(cb.current.skinDaSala),
+      onPontoDaNave: (id) => { if (document.pointerLockElement) document.exitPointerLock(); setTelaDaNave(id); },
       regiao: p.regiao ?? (() => { try { const f = regiaoDoFuso(Intl.DateTimeFormat().resolvedOptions().timeZone); return f && f !== "exterior" ? f : null; } catch { return null; } })() ?? REGIAO_PADRAO,
       onDuelo: p.dueloIngles ? (abrir) => { if (abrir && document.pointerLockElement) document.exitPointerLock(); setDuelo(abrir); } : undefined,
       onNasceu: () => { cb.current.marcarNascimento?.(); try { localStorage.setItem(CHAVE_ONBOARDING, "1"); } catch { /* storage bloqueado */ } },   // o novato chegou na Zaeon pelo portal
@@ -430,7 +509,7 @@ export default function CenaCyber(p: CenaCyberProps) {
       <div ref={cont} className="absolute inset-0" />
       <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" />
       {/* o laboratório no TABLET, por cima da cena (o cyberespaço segue vivo atrás) */}
-      <TabletLab aberto={tabletAberto} tutorial={!!guia} onPesquisaSalva={(p) => engine.current?.pesquisaSalva(p)} onEtapaTutorial={(e) => engine.current?.etapaDoTablet(e)} onIA={(e) => setIaLab((antes) => juntarEstadoIA(antes, e))} onFechar={() => { engine.current?.fecharTablet(); setTabletAberto(false); }} />
+      <TabletLab aberto={tabletAberto} pedidoEstudo={pedidoEstudo} tutorial={!!guia} onPesquisaSalva={(p) => engine.current?.pesquisaSalva(p)} onEtapaTutorial={(e) => engine.current?.etapaDoTablet(e)} onIA={(e) => setIaLab((antes) => juntarEstadoIA(antes, e))} onFechar={() => { engine.current?.fecharTablet(); setTabletAberto(false); }} />
       {/* as barras do HUD: SAÚDE, VIGOR e o uso CONCORRENTE de IA (o laboratório do tablet) */}
       {tela && !menu && !tabletAberto && <BarrasHud ler={lerBarras} ia={iaLab} touch={touch} />}
       {tela && <ContadorFps mostrar={prefs.fps} gpu={gpu} classe={perfil.gpu} ler={lerFps} />}
@@ -460,6 +539,7 @@ export default function CenaCyber(p: CenaCyberProps) {
                   <span aria-hidden>🚀</span>Nave <kbd className="rounded border border-[#ffc46b]/40 px-1 font-mono text-[10px]">M</kbd>
                 </button>
               )}
+              {vozProx && p.canalVoz && <VozProximidade euId={p.eu.id} canal={p.canalVoz} motor={engine} avisar={avisar} tecla={teclaDoRadio(!!p.souFundador)} microfone={p.microfoneDeTeste} />}
               <div className="relative">
                 <button type="button" aria-label={som.ligado ? "Som (ligado)" : "Som (desligado)"} aria-expanded={painelSom} onClick={() => setPainelSom((v) => !v)} className="flex h-[44px] w-[44px] items-center justify-center rounded-full border border-white/15 bg-black/50 text-base text-white/85 backdrop-blur">{som.ligado && som.volume > 0 ? "🔊" : "🔇"}</button>
                 {painelSom && (
@@ -588,7 +668,10 @@ export default function CenaCyber(p: CenaCyberProps) {
           <button type="button" onClick={() => engine.current?.guiaPular()} className="min-h-[28px] rounded-full border border-white/15 px-3 text-amber-50/75 hover:text-white">Pular</button>
         </div>
       )}
-      {!menu && desafiosDaNave && <DesafiosDaNave key={p.eu.id} userId={p.eu.id} fechar={() => setDesafiosDaNave(false)} />}
+      {!menu && telaDaNave === "estudos" && <TelaEstudos key={temaSugerido} temaInicial={temaSugerido} servico={servicoEstudos} onde={skinEmUso === "tron" ? "Terminal da nave" : "Estante da nave"} abrir={abrirEstudoNoTablet} fechar={() => { setTelaDaNave(null); setTemaSugerido(""); }} />}
+      {!menu && telaDaNave === "conselho" && <PainelConselho mesa={conselho.mesa} demo={conselho.demo} tocando={conselho.tocando} tocarDemo={conselho.tocarDemo} estudoEmFoco={!!pedidoEstudo} fechar={() => setTelaDaNave(null)} />}
+      {!menu && telaDaNave === "skins" && <TelaSkins atual={skinEmUso} podeTrocar={podeTrocarSkin({ temSala: !!p.definirSkinDaSala, donoDaSala: !!p.donoDaSala })} escolher={escolherSkin} fechar={() => setTelaDaNave(null)} />}
+      {!menu && desafiosDaNave && <DesafiosDaNave key={p.eu.id} userId={p.eu.id} guia={guiaZaeon} fechar={() => setDesafiosDaNave(false)} />}
       {!menu && pergunta && <RespostaZaeon pergunta={pergunta} touch={touch} onResponder={responderZaeon} acimaDaCaixa={!!dialogo} />}
       {expulso && (
         <div role="alert" className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-3 bg-[#2a0404]/85 px-8 text-center text-red-50 backdrop-blur-sm">

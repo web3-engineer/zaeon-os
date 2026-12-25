@@ -13,12 +13,14 @@
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArchiveRestore, ArrowDown, Bell, BellOff, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, FileUp, Forward, ListChecks, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, WifiOff, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, BarChart3, Bell, BellOff, Bookmark, BookmarkMinus, Check, ChevronDown, ChevronLeft, ChevronUp, Copy, FileUp, Forward, ListChecks, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, WifiOff, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
 import Aviso from "./Aviso";
+import AvisoCurto from "./AvisoCurto";
 import Encaminhar, { textoFeito, type Destino } from "./Encaminhar";
+import { avisarSalva, ouvirSalva } from "@/lib/mensagens/salvaMudou";
 import { assinar, aoMudarConexao } from "@/lib/mensagens/pusherCompartilhado";
 import { continuaBloco } from "@/lib/mensagens/sequencia";
 import { guardarRascunho, lerRascunho } from "@/lib/mensagens/rascunho";
@@ -41,6 +43,12 @@ import { chegouAoVivo, confirmarEnviada, mensagemDeErro, PREFIXO_ENVIANDO } from
 import { deveAvisarDigitando, TTL_DIGITANDO_MS } from "@/lib/canal/presenca";
 import { estaAtivo, normalizarEstado } from "@/lib/canal/estadoAgente";
 import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
+import type { AnexoWire } from "@/lib/canal/wire";
+import { ANEXO_MAX_BYTES, ANEXOS_POR_MENSAGEM, inserirMencao, legendaDe, mencaoNoCursor, textoDosAnexos, votarNaTela } from "@/lib/mensagens/extras";
+import { subirAnexo } from "@/lib/mensagens/subirAnexo";
+import BandejaAnexos, { type AnexoNaBandeja } from "./BandejaAnexos";
+import NovaEnquete from "./NovaEnquete";
+import PopupMencao, { filtrarMencionaveis, idDaOpcaoMencao, type Mencionavel } from "./PopupMencao";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_BOLHA, VIDRO_INPUT, VIDRO_POPOVER_SOLIDO } from "@/lib/canal/vidro";
 
@@ -62,6 +70,9 @@ export function textoDoStatus(tipo: ItemLista["tipo"], agenteDigitando: boolean,
 /** #963 PR 2: a busca dentro da conversa — as mensagens que têm o termo (sem acento, sem maiúscula); sem termo, todas */
 export const filtrarMensagens = (msgs: readonly MensagemWire[], termo: string): MensagemWire[] =>
   termo.trim() ? msgs.filter((m) => m.autorTipo !== "sistema" && casaBusca(m.texto, termo)) : [...msgs];
+
+/** #998 (item 3): dá para encaminhar o que tem texto ou PDF; a enquete não (chegaria só a pergunta) */
+export const podeEncaminhar = (m: MensagemWire): boolean => !!m.texto && !m.enquete;
 
 const BOTAO_TOPO = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10";
 /** #988: o campo cresce com o texto até esta altura (~6 linhas) e depois rola */
@@ -116,6 +127,10 @@ function marcarBusca(lista: HTMLElement | null, ids: readonly string[], termo: s
 const ESPERA_LIDA_MS = 1_500;
 /** #978: a quantos px do fim ainda conta como "no fim" (rola sozinho e marca como lida) */
 export const PERTO_DO_FIM_PX = 80;
+/** #998 (item 2): a quantos px do alto a conversa já vai buscar as mais antigas (chegam antes de a pessoa bater no topo) */
+export const PERTO_DO_TOPO_PX = 300;
+/** #998: quanto esperar, parada a digitação, para buscar na conversa toda */
+export const ESPERA_BUSCA_MS = 300;
 /** #978 (item 6): os emojis mais usados — sem biblioteca nova */
 /** #981: a reação que já é minha (no menu) */
 const MARCADA = "bg-cyan-700/10 ring-1 ring-cyan-600/40 dark:bg-cyan-300/15 dark:ring-cyan-300/40";
@@ -123,7 +138,16 @@ export const EMOJIS = ["😀", "😂", "😊", "😍", "🤔", "😅", "😢", "
 /** #978 (item 1): o texto do botão que leva ao fim — "1 nova", "3 novas" (sem novas, só a seta) */
 export const textoNovasAbaixo = (n: number) => (n === 1 ? "1 nova" : `${n > 99 ? "99+" : n} novas`);
 
-type Detalhe = { mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null } };
+type Detalhe = {
+  mensagens: MensagemWire[]; eu: { id: string; nome: string; avatar: string | null };
+  // #991 PR 2 (item 8): quem dá para marcar com @ no grupo
+  pessoas?: { id: string; nome: string; avatar: string | null }[];
+  agentes?: { agentKey: string; nome: string; avatarUrl?: string | null; ativo?: boolean }[];
+  /** #998 (item 2): há mais antigas — de onde continuar */
+  antigas?: string | null;
+};
+/** #991 PR 2 (item 13): o PDF na bandeja — o arquivo (para tentar de novo) e, depois de subir, o anexo guardado */
+type AnexoTela = AnexoNaBandeja & { arquivo?: File; anexo?: AnexoWire };
 
 /** #978 PR 2: o item do menu da mensagem e do menu do topo */
 /** #983 PR 2: quanto tempo o "Copiado" fica na tela */
@@ -146,7 +170,7 @@ const ITEM_MENU_PERIGO = "flex min-h-[40px] w-full items-center gap-2 rounded-xl
 const BOTAO_SEL = "flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold transition-colors hover:bg-black/5 disabled:opacity-40 dark:hover:bg-white/10";
 const BOTAO_SEL_PERIGO = `${BOTAO_SEL} text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10`;
 
-export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, onFixar, onArquivar, onApagarConversa, semCabecalho = false }: {
+export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou, onSilenciar, onFixar, onArquivar, onApagarConversa, semCabecalho = false, irParaMensagem = null, onIrParaFeito }: {
   item: ItemLista & { id: string };
   /** celular: volta pra lista */
   onVoltar?: () => void;
@@ -165,6 +189,9 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   onApagarConversa?: () => Promise<boolean>;
   /** dentro de uma janelinha que já tem a barra com o nome (a Sala de Estudo): sem o cabeçalho, só o "digitando…" */
   semCabecalho?: boolean;
+  /** #991 PR 2 (item 7): abrir já indo até esta mensagem (o "Ir até ela" das Salvas) */
+  irParaMensagem?: string | null;
+  onIrParaFeito?: () => void;
 }) {
   // #963 PR 2: buscar na conversa e o menu (silenciar)
   const [buscando, setBuscando] = useState(false);
@@ -180,9 +207,10 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     document.addEventListener("mousedown", fora); window.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", fora); window.removeEventListener("keydown", esc); };
   }, [menuAberto]);
-  const fecharBusca = () => { setBuscando(false); setTermo(""); setAchado(0); };
-  // #988: qual achado da busca está em foco (0 = o mais antigo; ao buscar, vai para o mais recente)
-  const [achado, setAchado] = useState(0);
+  const fecharBusca = () => { setBuscando(false); setTermo(""); setFocoBusca(null); };
+  // #988: qual achado da busca está em foco (null = o mais recente). #998: guarda QUAL mensagem, não a posição — os
+  // achados mais antigos chegam depois, do servidor, e mudariam a conta
+  const [focoBusca, setFocoBusca] = useState<string | null>(null);
   // #988 (ideia 5): a internet ou a conexão ao vivo caiu
   const [semConexao, setSemConexao] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   // #988 (ideia 9): a mensagem que vai ser encaminhada (abre a janelinha)
@@ -211,7 +239,18 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [outroLidoAte, setOutroLidoAte] = useState<string | null>(null);
   const [agenteDigitando, setAgenteDigitando] = useState(false);
   const [pessoaDigitando, setPessoaDigitando] = useState<{ nome: string; ate: number } | null>(null);
-  const [anexos, setAnexos] = useState<{ chave: string; nome: string; estado: EstadoEnvio }[]>([]);
+  const [anexos, setAnexos] = useState<AnexoTela[]>([]);
+  // #991 PR 2 (item 13): o ✕ cancela a subida que ainda está indo
+  const subidas = useRef(new Map<string, () => void>());
+  // #991 PR 2 (item 8): quem dá para marcar com @ (pessoas da conversa, fora eu, e os agentes), o @ sendo digitado
+  // e quem já foi escolhido na lista (vai para o servidor se o @Nome continuar no texto)
+  const [mencionaveis, setMencionaveis] = useState<Mencionavel[]>([]);
+  const [mencao, setMencao] = useState<{ inicio: number; busca: string } | null>(null);
+  const [mencaoAtiva, setMencaoAtiva] = useState(0);
+  const escolhidos = useRef<Mencionavel[]>([]);
+  // #991 PR 2 (item 9): o clipe do grupo abre "PDF" e "Enquete"
+  const [menuClipe, setMenuClipe] = useState(false);
+  const [criandoEnquete, setCriandoEnquete] = useState(false);
   const fimRef = useRef<HTMLDivElement>(null);
   const campoRef = useRef<HTMLTextAreaElement>(null);
   // #978 (item 1): quem está lendo lá em cima não é puxado para o fim; as que chegam nesse meio-tempo viram "↓ N novas"
@@ -219,10 +258,23 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const noFimRef = useRef(true);
   const [novasAbaixo, setNovasAbaixo] = useState(0);
   const qtdAntes = useRef(0);
+  const primeiraAntes = useRef<string | null>(null);
+  // #998 (item 2): as mensagens antigas — de onde continuar (null = já está no começo), se está buscando e se falhou
+  const cursorAntigas = useRef<string | null>(null);
+  const filaAntigas = useRef<Promise<unknown>>(Promise.resolve());
+  const rolandoAntigas = useRef(false);
+  const [carregandoAntigas, setCarregandoAntigas] = useState(false);
+  const [erroAntigas, setErroAntigas] = useState(false);
+  // a mensagem que estava no alto antes de as antigas entrarem: ela fica no mesmo lugar da tela
+  const ancora = useRef<{ id: string; y: number } | null>(null);
+  // a mensagem para onde ir assim que ela aparecer na tela
+  const [alvo, setAlvo] = useState<{ id: string; destacar: boolean } | null>(null);
+  const pedidoDeIr = useRef(0);
   // #978 (item 6): emojis
   const [emojisAbertos, setEmojisAbertos] = useState(false);
   const emojisRef = useRef<HTMLDivElement>(null);
   const listaRef = useRef<HTMLDivElement>(null);
+  const conteudoRef = useRef<HTMLDivElement>(null);
   // #978 PR 2 (itens 7–9): o menu de uma mensagem (id), a pergunta "apagar?", responder e editar
   const [menuMsg, setMenuMsg] = useState<string | null>(null);
   const [confirmaApagar, setConfirmaApagar] = useState(false);
@@ -257,24 +309,81 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     });
   }, [id]);
 
-  // #978 PR 2: uma mensagem antiga mudou e o aviso veio sem ela (grande demais) → baixa a conversa de novo
-  const recarregarTudo = useCallback(async () => {
-    const r = await fetch(`/api/canal/${id}`).catch(() => null);
+  const buscarAntigas = useCallback((antes: string, ate?: string) =>
+    fetch(`/api/canal/${id}/antigas?antes=${encodeURIComponent(antes)}${ate ? `&ate=${ate}` : ""}`).catch(() => null), [id]);
+
+  // #978 PR 2: uma mensagem antiga mudou e o aviso veio sem ela (grande demais) → baixa essa mensagem de novo
+  // #998: só ela (baixar a conversa de novo jogaria fora as antigas que já estão na tela)
+  const recarregarUma = useCallback(async (m: { id: string; createdAt: string }) => {
+    const r = await buscarAntigas(new Date(new Date(m.createdAt).getTime() + 1).toISOString());
     if (!r?.ok) return;
-    const j = (await r.json()) as Detalhe;
-    setMsgs((atual) => [...(j.mensagens ?? []), ...atual.filter((m) => m.id.startsWith(PREFIXO_ENVIANDO))]);
-  }, [id]);
+    const nova = ((await r.json()) as Detalhe).mensagens?.find((x) => x.id === m.id);
+    if (nova) setMsgs((atual) => trocarMensagem(atual, nova));
+  }, [buscarAntigas]);
+
+  // #998 (item 2): traz mais uma página de antigas (com `ate`, até aquela mensagem). Um pedido por vez, na ordem: dois
+  // juntos partiriam do mesmo cursor
+  const trazerAntigas = useCallback((ate?: string): Promise<{ estado: "ok" | "fim" | "erro" | "sumiu"; novas: string[] }> => {
+    const fazer = async () => {
+      const cursor = cursorAntigas.current;
+      if (!cursor) return { estado: "fim" as const, novas: [] };
+      const r = await buscarAntigas(cursor, ate);
+      if (ate && r?.status === 404) return { estado: "sumiu" as const, novas: [] };
+      const j = r?.ok ? ((await r.json().catch(() => null)) as { mensagens?: MensagemWire[]; antigas?: string | null } | null) : null;
+      if (!j?.mensagens) return { estado: "erro" as const, novas: [] };
+      cursorAntigas.current = j.antigas ?? null;
+      const ja = new Set(msgsRef.current.map((m) => m.id));
+      const novas = j.mensagens.filter((m) => !ja.has(m.id));
+      const lista = listaRef.current;
+      if (novas.length && lista) {
+        const topo = lista.getBoundingClientRect().top;
+        const el = [...lista.querySelectorAll<HTMLElement>("[data-msg-id]")].find((e) => e.getBoundingClientRect().bottom > topo);
+        ancora.current = el ? { id: el.dataset.msgId!, y: el.getBoundingClientRect().top } : null;
+      }
+      if (novas.length) setMsgs((atual) => { const tem = new Set(atual.map((m) => m.id)); return [...novas.filter((m) => !tem.has(m.id)), ...atual]; });
+      return { estado: "ok" as const, novas: novas.map((m) => m.id) };
+    };
+    const p = filaAntigas.current.then(fazer);
+    filaAntigas.current = p.catch(() => undefined);
+    return p;
+  }, [buscarAntigas]);
+
+  // chegou perto do alto → busca as de antes (uma página só de mensagens que eu apaguei para mim vem vazia: segue)
+  const carregarAntigas = useCallback(async () => {
+    if (rolandoAntigas.current || !cursorAntigas.current) return;
+    rolandoAntigas.current = true;
+    setCarregandoAntigas(true); setErroAntigas(false);
+    try {
+      let r = await trazerAntigas();
+      while (r.estado === "ok" && !r.novas.length && cursorAntigas.current) r = await trazerAntigas();
+      if (r.estado === "erro") setErroAntigas(true);
+    } finally {
+      rolandoAntigas.current = false;
+      setCarregandoAntigas(false);
+    }
+  }, [trazerAntigas]);
+
+  // #998 (item 5): tirou dos salvos (ou a rede falhou e voltou) pela lista das Salvas → o 🔖 da bolha acompanha
+  useEffect(() => ouvirSalva(({ id: mid, salva }) => {
+    setMsgs((xs) => (xs.some((x) => x.id === mid && !!x.salva !== salva) ? xs.map((x) => (x.id === mid ? { ...x, salva } : x)) : xs));
+  }), []);
 
   useEffect(() => {
     let vivo = true;
     setCarregando(true); setErro(null); setErroAoAbrir(false); setMsgs([]); setOutroLidoAte(null);
+    cursorAntigas.current = null; setErroAntigas(false);
     (async () => {
       try {
         const r = await fetch(`/api/canal/${id}`);
         if (!r.ok) throw new Error(`status ${r.status}`);
         const j = (await r.json()) as Detalhe;
         if (!vivo) return;
+        cursorAntigas.current = j.antigas ?? null;
         setMsgs(j.mensagens ?? []); setEu(j.eu ?? null);
+        setMencionaveis([
+          ...(j.pessoas ?? []).filter((p) => p.id !== j.eu?.id).map((p) => ({ tipo: "pessoa" as const, id: p.id, nome: p.nome, avatar: p.avatar })),
+          ...(j.agentes ?? []).filter((a) => a.ativo !== false).map((a) => ({ tipo: "agente" as const, id: a.agentKey, nome: a.nome, avatar: a.avatarUrl ?? null })),
+        ]);
         if (item.tipo === "pessoa") {
           const l = await fetch(`/api/canal/${id}/lida`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
           if (vivo && l?.leituras?.[0]) setOutroLidoAte(l.leituras[0].lidoAte);
@@ -306,7 +415,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       }],
       // #978 PR 2: uma mensagem foi editada, apagada para todos ou ganhou reação → troca na hora
       [EV_MENSAGEM_MUDOU, (m: AvisoMensagem) => {
-        if (m.cortada) { void recarregarTudo(); return; }
+        if (m.cortada) { void recarregarUma(m); return; }
         setMsgs((atual) => trocarMensagem(atual, m));
         onMudou();
       }],
@@ -316,7 +425,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       }],
       [EV_LIDA, (d: { userId: string; lidoAte: string }) => { if (d?.userId && d.userId !== euIdRef.current) setOutroLidoAte(d.lidoAte); }],
     ]);
-  }, [id, atualizarDesde, recarregarTudo, onMudou]);
+  }, [id, atualizarDesde, recarregarUma, onMudou]);
 
   // #988 (ideia 5): sem internet (ou a conexão ao vivo caiu) → o aviso no alto; voltou → some e busca o que perdeu
   useEffect(() => {
@@ -348,14 +457,40 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const fim = el.scrollHeight - el.scrollTop - el.clientHeight <= PERTO_DO_FIM_PX;
     if (fim !== noFimRef.current) { noFimRef.current = fim; setNoFim(fim); }
     if (fim) setNovasAbaixo(0);
+    if (el.scrollTop < PERTO_DO_TOPO_PX && el.scrollHeight > el.clientHeight && !erroAntigas) void carregarAntigas();
   };
+  // #998 (item 2): as antigas entraram em cima → a mensagem que a pessoa estava lendo não sai do lugar
+  useLayoutEffect(() => {
+    const a = ancora.current, lista = listaRef.current;
+    if (!a || !lista) return;
+    ancora.current = null;
+    const el = lista.querySelector<HTMLElement>(`[data-msg-id="${a.id}"]`);
+    if (el) lista.scrollTop += el.getBoundingClientRect().top - a.y;
+  }, [msgs]);
+  // a conversa não enche a tela (não dá para rolar) e há mais antigas → já traz
+  useEffect(() => {
+    const el = listaRef.current;
+    if (!carregando && el && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight && !erroAntigas) void carregarAntigas();
+  }, [msgs.length, carregando, carregarAntigas, erroAntigas]);
+  // #998 (item 7): quem está no fim continua no fim quando a área encolhe (a bandeja do PDF, a citação, o campo que
+  // cresce, o teclado) ou o conteúdo cresce (a enquete com votos, uma prévia que chega). Lendo mais acima, nada se mexe.
+  useEffect(() => {
+    const lista = listaRef.current, conteudo = conteudoRef.current;
+    if (!lista || !conteudo || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => { if (noFimRef.current) lista.scrollTop = lista.scrollHeight; });
+    ro.observe(lista); ro.observe(conteudo);
+    return () => ro.disconnect();
+  }, []);
   const irParaOFim = () => {
     fimRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
     noFimRef.current = true; setNoFim(true); setNovasAbaixo(0);
   };
   useEffect(() => {
-    const antes = qtdAntes.current;
+    // #998: as antigas entram por cima — não contam como "chegaram"
+    const porCima = primeiraAntes.current ? Math.max(0, msgs.findIndex((m) => m.id === primeiraAntes.current)) : 0;
+    const antes = qtdAntes.current ? qtdAntes.current + porCima : 0;
     qtdAntes.current = msgs.length;
+    primeiraAntes.current = msgs[0]?.id ?? null;
     const chegaram = msgs.slice(antes);
     // no fim, abrindo a conversa, ou fui eu que mandei: vai para o fim (como antes)
     if (noFimRef.current || antes === 0 || chegaram.some((m) => m.autorId === euIdRef.current)) {
@@ -501,6 +636,51 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     }
   };
 
+  // #991 PR 2 (item 7): salvar para revisar (só eu vejo) — aparece em "Salvas", na lista
+  const salvar = async (m: MensagemWire, salva: boolean) => {
+    fecharMenuMsg();
+    setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, salva } : x)));
+    try {
+      const r = await fetch(`/api/canal/${id}/mensagem/${m.id}/salvar`, { method: "POST", headers: H, body: JSON.stringify({ salva }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error || `status ${r.status}`);
+      setAviso(salva ? "Salva para revisar" : "Tirada dos salvos");
+      avisarSalva({ id: m.id, salva }); // #998: a lista das Salvas, se estiver aberta, acompanha
+    } catch (e) {
+      setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, salva: m.salva } : x)));
+      setErro(mensagemDeErro(e, salva ? "não deu pra salvar a mensagem" : "não deu pra tirar dos salvos"));
+    }
+  };
+
+  // #991 PR 2 (item 9): votar, trocar o voto ou tirar (o resultado muda na hora; os outros veem ao vivo)
+  const votar = async (m: MensagemWire, opcao: number | null) => {
+    if (!euId || !m.enquete) return;
+    setMsgs((xs) => xs.map((x) => (x.id === m.id && x.enquete ? { ...x, enquete: votarNaTela(x.enquete, euId, opcao) } : x)));
+    try {
+      const r = await fetch(`/api/canal/${id}/mensagem/${m.id}/voto`, { method: "POST", headers: H, body: JSON.stringify({ opcao }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
+      setMsgs((xs) => trocarMensagem(xs, j.mensagem as MensagemWire));
+    } catch (e) {
+      setMsgs((xs) => trocarMensagem(xs, m));
+      setErro(mensagemDeErro(e, "não deu pra votar"));
+    }
+  };
+
+  const criarEnquete = async (pergunta: string, opcoes: string[]): Promise<string | null> => {
+    try {
+      const r = await fetch(`/api/canal/${id}/enquete`, { method: "POST", headers: H, body: JSON.stringify({ pergunta, opcoes }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j?.mensagem) return j?.error || "Não deu para criar a enquete. Tente de novo.";
+      setMsgs((xs) => chegouAoVivo(xs, j.mensagem as MensagemWire, euId));
+      setCriandoEnquete(false); setNovasAoAbrir(0);
+      onMudou();
+      return null;
+    } catch {
+      return "Sem conexão. Tente de novo.";
+    }
+  };
+
   const apagar = async (m: MensagemWire, para: "mim" | "todos") => {
     fecharMenuMsg();
     if (respondendo?.id === m.id) setRespondendo(null);
@@ -534,18 +714,51 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   };
 
   // tocar no trecho respondido: leva até a original e pisca a borda
-  const irPara = (alvo: string) => {
-    const el = listaRef.current?.querySelector<HTMLElement>(`[data-msg-id="${alvo}"]`);
-    if (!el) { setErro("A mensagem respondida é mais antiga do que as que estão na tela."); return; }
-    el.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    setDestacada(alvo);
-    setTimeout(() => setDestacada((d) => (d === alvo ? null : d)), 1600);
-  };
+  // #998 (item 2): se ela é mais antiga do que as que estão na tela, busca até ela e vai (antes só avisava)
+  const destacar = useCallback((mid: string) => {
+    setDestacada(mid);
+    setTimeout(() => setDestacada((d) => (d === mid ? null : d)), 1600);
+  }, []);
+  const irAte = useCallback(async (mid: string, piscar = true): Promise<"ok" | "erro" | "sumiu" | "outra"> => {
+    const meu = ++pedidoDeIr.current;
+    setAlvo(null);
+    const el = listaRef.current?.querySelector<HTMLElement>(`[data-msg-id="${mid}"]`);
+    if (el) {
+      el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      if (piscar) destacar(mid);
+      return "ok";
+    }
+    setCarregandoAntigas(true);
+    try {
+      let r = await trazerAntigas(mid);
+      // uma conversa enorme vem em partes; e a página pedida antes desta pode já ter trazido a mensagem
+      while (r.estado === "ok" && !r.novas.includes(mid) && cursorAntigas.current && meu === pedidoDeIr.current) r = await trazerAntigas(mid);
+      if (meu !== pedidoDeIr.current) return "outra";
+      if (r.novas.includes(mid) || msgsRef.current.some((m) => m.id === mid)) { setAlvo({ id: mid, destacar: piscar }); return "ok"; }
+      return r.estado === "erro" ? "erro" : "sumiu";
+    } finally {
+      if (!rolandoAntigas.current && meu === pedidoDeIr.current) setCarregandoAntigas(false);
+    }
+  }, [trazerAntigas, destacar]);
+  const aoIr = useCallback((r: "ok" | "erro" | "sumiu" | "outra") => {
+    if (r === "erro") setErro("Não deu para carregar as mensagens antigas. Tente de novo.");
+    else if (r === "sumiu") setAviso("Essa mensagem não está mais nesta conversa.");
+  }, []);
+  const irPara = (mid: string) => { void irAte(mid).then(aoIr); };
+  // a mensagem buscada entrou na tela → vai direto (sem a rolagem animada, que passaria por centenas de mensagens)
+  useEffect(() => {
+    if (!alvo) return;
+    const el = listaRef.current?.querySelector<HTMLElement>(`[data-msg-id="${alvo.id}"]`);
+    if (!el) return;
+    el.scrollIntoView?.({ block: "center" });
+    if (alvo.destacar) destacar(alvo.id);
+    setAlvo(null);
+  }, [alvo, msgs, destacar]);
 
   const jaReagi = (m: MensagemWire, e: string) => !!euId && !!m.reacoes?.some((r) => r.emoji === e && r.quem.includes(euId));
   const menuDaMensagem = (m: MensagemWire, minha: boolean) => {
     const agora = Date.now();
-    const meuWire = { autorTipo: m.autorTipo, autorId: m.autorId, createdAt: m.createdAt, apagadaEm: m.apagada ? m.createdAt : null };
+    const meuWire = { autorTipo: m.autorTipo, autorId: m.autorId, createdAt: m.createdAt, apagadaEm: m.apagada ? m.createdAt : null, texto: m.texto, enquete: m.enquete, anexos: m.anexos };
     const todos = !!euId && podeApagarParaTodos(meuWire, euId, agora);
     return (
       <div ref={menuMsgRef} role="menu" aria-label="Ações da mensagem" data-menu-mensagem="" data-lado={minha ? "direita" : "esquerda"}
@@ -574,8 +787,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
             {!m.apagada && <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => responder(m)}><Reply className="h-4 w-4" aria-hidden /> Responder</button>}
             {/* #983 PR 2 (achado L): figurinha não tem texto para copiar */}
             {!m.apagada && m.texto && !figurinhasSoltas(m.texto).length && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void copiar(m)}><Copy className="h-4 w-4" aria-hidden /> Copiar texto</button>}
-            {/* #988 (ideia 9): encaminhar para outra conversa */}
-            {!m.apagada && m.texto && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { fecharMenuMsg(); setEncaminhando([m]); }}><Forward className="h-4 w-4" aria-hidden /> Encaminhar</button>}
+            {/* #988 (ideia 9): encaminhar para outra conversa. #998 (item 3): a enquete não — os votos são daquele grupo */}
+            {!m.apagada && podeEncaminhar(m) && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { fecharMenuMsg(); setEncaminhando([m]); }}><Forward className="h-4 w-4" aria-hidden /> Encaminhar</button>}
+            {/* #991 PR 2 (item 7): salvar para revisar depois (só eu vejo) */}
+            {!m.apagada && m.autorTipo !== "sistema" && !m.id.startsWith(PREFIXO_ENVIANDO) && (m.salva
+              ? <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void salvar(m, false)}><BookmarkMinus className="h-4 w-4" aria-hidden /> Tirar dos salvos</button>
+              : <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => void salvar(m, true)}><Bookmark className="h-4 w-4" aria-hidden /> Salvar</button>)}
             {/* #991 (item 6): marcar esta e outras (encaminhar, copiar ou apagar de uma vez) */}
             {!m.apagada && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { fecharMenuMsg(); setConfirmaApagarSel(false); setSelecao([m.id]); }}><ListChecks className="h-4 w-4" aria-hidden /> Selecionar</button>}
             {/* #983: figurinha não se edita */}
@@ -592,9 +809,17 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   // `direto`: o texto de uma sugestão ou do "Dizer oi" (#968) — vai sem mexer no que está escrito no campo
   // `figurinha` (#983): o `direto` é uma figurinha — também não mexe no campo, mas pode ser a resposta a uma mensagem
   /** manda ao servidor a mensagem que já está na tela (tempId); deu errado → fica marcada "Não enviada" */
-  const postar = useCallback(async (tempId: string, t: string, respondeAId?: string) => {
+  // #991 PR 2: `extras` — os PDFs (item 13; sem legenda, o texto vai vazio e o servidor põe o "📎 nome") e as pessoas
+  // marcadas com @ (item 8)
+  const postar = useCallback(async (tempId: string, t: string, respondeAId?: string, extras?: { anexos?: AnexoWire[]; mencionados?: string[] }) => {
     try {
-      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(respondeAId ? { texto: t, respondeA: respondeAId } : { texto: t }) });
+      const anx = extras?.anexos ?? [];
+      const legenda = anx.length && t === textoDosAnexos(anx.map((a) => a.nome)) ? "" : t;
+      const corpo = {
+        texto: legenda, ...(respondeAId ? { respondeA: respondeAId } : {}),
+        ...(anx.length ? { anexos: anx.map((a) => a.id) } : {}), ...(extras?.mencionados?.length ? { mencionados: extras.mencionados } : {}),
+      };
+      const r = await fetch(`/api/canal/${id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(corpo) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j?.mensagem) throw new Error(j?.error || `status ${r.status}`);
       setMsgs((m) => confirmarEnviada(m, tempId, j.mensagem as MensagemWire));
@@ -608,38 +833,47 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
 
   const enviar = useCallback(async (direto?: string, figurinha = false) => {
     if (!direto && editando) { void salvarEdicao(); return; }
-    const guardados = direto ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
-    const t = (direto ?? mensagemComAnexos(texto.trim(), guardados)).trim();
+    // conversa com agente: o PDF foi para a base dele (o pedido "Leia o que anexei…" continua). Com pessoa e no grupo
+    // (#991 PR 2, item 13), o PDF vai junto da mensagem, como cartão que abre
+    const comAgente = item.tipo === "agente";
+    const prontos = direto || comAgente ? [] : anexos.flatMap((a) => (a.estado === "guardado" && a.anexo ? [a.anexo] : []));
+    const guardados = direto || !comAgente ? [] : anexos.filter((a) => a.estado === "guardado").map((a) => a.nome);
+    const t = (direto ?? (prontos.length && !texto.trim() ? textoDosAnexos(prontos.map((a) => a.nome)) : mensagemComAnexos(texto.trim(), guardados))).trim();
     if (!t || (!direto && subindo) || !euId) return;
+    // #991 PR 2 (item 8): só quem foi escolhido na lista do @ e continua com o @Nome no texto
+    const mencionados = direto ? [] : [...new Set(escolhidos.current.filter((p) => p.tipo === "pessoa" && t.toLowerCase().includes(`@${p.nome.toLowerCase()}`)).map((p) => p.id))];
     // #986 (achado V): passou do limite → avisa e o texto FICA no campo (antes ia embora e a rota recusava)
     if (t.length > MAX_TEXTO_MENSAGEM) { setErro(textoLimite()); return; }
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
     // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
     const resp = direto && !figurinha ? null : respondendo;
     const respondeA = resp ? { id: resp.id, autorId: resp.autorId, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
-    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}) };
+    const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}),
+      ...(prontos.length ? { anexos: prontos } : {}), ...(mencionados.length ? { mencionados } : {}) };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
-    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); }
+    if (!direto) { setTexto(""); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); escolhidos.current = []; setMencao(null); }
     if (figurinha) setRespondendo(null);
     if (item.tipo === "agente") setAgenteDigitando(true);
-    await postar(tempId, t, resp?.id);
+    await postar(tempId, t, resp?.id, { anexos: prontos, mencionados });
   }, [anexos, texto, subindo, euId, eu, id, item.tipo, respondendo, editando, salvarEdicao, postar]);
 
   // #988 (ideia 9): encaminhar = mandar o mesmo texto para outra conversa (o mesmo POST de sempre)
   // #991 (item 4): para até 5 conversas de uma vez, cada uma com as mensagens na ordem e a nota no fim; devolve as que
   // falharam (a janela fica aberta só com elas, para tentar de novo)
-  const encaminhar = async (destinos: Destino[], textos: string[], nota: string): Promise<Destino[]> => {
+  // #998 (item 3): a que tem PDF leva o arquivo — o servidor o libera na outra conversa (sem mandar o arquivo de novo)
+  const encaminhar = async (destinos: Destino[], mensagens: MensagemWire[], nota: string): Promise<Destino[]> => {
+    const corpos = mensagens.map((m) => (m.anexos?.length ? { texto: legendaDe(m), encaminhar: { canalId: id, mensagemId: m.id } } : { texto: m.texto }));
     const falharam: Destino[] = [];
     await Promise.all(destinos.map(async (d) => {
       try {
-        for (const t of nota ? [...textos, nota] : textos) {
-          const r = await fetch(`/api/canal/${d.id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify({ texto: t }) });
+        for (const corpo of nota ? [...corpos, { texto: nota }] : corpos) {
+          const r = await fetch(`/api/canal/${d.id}/mensagem`, { method: "POST", headers: H, body: JSON.stringify(corpo) });
           if (!r.ok) throw new Error(`status ${r.status}`);
         }
       } catch { falharam.push(d); }
     }));
     const foram = destinos.filter((d) => !falharam.includes(d));
-    if (foram.length) { setAviso(textoFeito(textos.length > 1 ? "Encaminhadas" : "Encaminhada", foram)); onMudou(); }
+    if (foram.length) { setAviso(textoFeito(mensagens.length > 1 ? "Encaminhadas" : "Encaminhada", foram)); onMudou(); }
     return falharam;
   };
 
@@ -670,19 +904,36 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       setErro("Não deu para copiar. Selecione o texto e copie pelo teclado.");
     }
   };
+  // #991 PR 2 (achado 16): todas de uma vez, num pedido só (antes ia uma por uma, esperando cada uma)
   const apagarSelecionadas = async (para: "mim" | "todos") => {
     const lista = selecionadas;
     sairDaSelecao();
-    for (const m of lista) await apagar(m, para);
+    if (!lista.length) return;
+    const ids = new Set(lista.map((m) => m.id));
+    if (respondendo && ids.has(respondendo.id)) setRespondendo(null);
+    if (editando && ids.has(editando.m.id)) cancelarEdicao();
+    const antes = msgsRef.current;
+    setMsgs((xs) => (para === "mim" ? xs.filter((x) => !ids.has(x.id)) : xs.map((x) => (ids.has(x.id) ? { ...x, apagada: true, texto: "", reacoes: undefined } : x))));
+    try {
+      const r = await fetch(`/api/canal/${id}/apagar-varias`, { method: "POST", headers: H, body: JSON.stringify({ ids: [...ids], para }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error || `status ${r.status}`);
+      for (const nova of (j?.mensagens ?? []) as MensagemWire[]) setMsgs((xs) => trocarMensagem(xs, nova));
+      setAviso(lista.length === 1 ? "Mensagem apagada" : `${lista.length} mensagens apagadas`);
+      onMudou();
+    } catch (e) {
+      setMsgs(antes);
+      setErro(mensagemDeErro(e, lista.length === 1 ? "não deu pra apagar a mensagem" : "não deu pra apagar as mensagens"));
+    }
   };
-  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), COPIADO_MS); return () => clearTimeout(t); }, [aviso]);
+  const fecharAviso = useCallback(() => setAviso(null), []);
 
   // #988 (ideia 6): a seta ↑ no campo vazio edita a minha última mensagem (como no Slack e no Discord)
   const editarAUltima = (): boolean => {
     if (!euId) return false;
     const agora = Date.now();
     const ult = [...msgsRef.current].reverse().find((x) => x.autorId === euId && x.autorTipo === "humano" && !x.apagada && !x.id.startsWith(PREFIXO_ENVIANDO)
-      && !figurinhasSoltas(x.texto).length && podeEditar({ autorTipo: x.autorTipo, autorId: x.autorId, createdAt: x.createdAt, apagadaEm: null }, euId, agora));
+      && !figurinhasSoltas(x.texto).length && podeEditar({ autorTipo: x.autorTipo, autorId: x.autorId, createdAt: x.createdAt, apagadaEm: null, texto: x.texto, enquete: x.enquete, anexos: x.anexos }, euId, agora));
     if (!ult) return false;
     comecarEdicao(ult);
     return true;
@@ -693,12 +944,28 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const tentarDeNovo = (m: MensagemWire) => {
     tirarFalha(m.id); setErro(null);
     if (item.tipo === "agente") setAgenteDigitando(true);
-    void postar(m.id, m.texto, m.respondeA?.id);
+    void postar(m.id, m.texto, m.respondeA?.id, { anexos: m.anexos, mencionados: m.mencionados });
   };
   const descartar = (m: MensagemWire) => { tirarFalha(m.id); setMsgs((ms) => ms.filter((x) => x.id !== m.id)); };
 
-  const aoDigitar = (v: string) => {
+  // #991 PR 2 (item 8): no grupo, "@" abre a lista de quem marcar
+  const olharMencao = (v: string, cursor: number | null | undefined) => {
+    if (item.tipo !== "grupo" || editando) { setMencao(null); return; }
+    const m = mencaoNoCursor(v, cursor ?? v.length);
+    setMencao(m); setMencaoAtiva(0);
+  };
+  const opcoesMencao = mencao ? filtrarMencionaveis(mencionaveis, mencao.busca) : [];
+  const escolherMencao = (p: Mencionavel) => {
+    const el = campoRef.current;
+    const r = inserirMencao(texto, el?.selectionStart ?? texto.length, p.nome);
+    escolhidos.current = [...escolhidos.current.filter((x) => x.id !== p.id), p];
+    setMencao(null);
+    aoDigitar(r.valor, false);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange?.(r.cursor, r.cursor); });
+  };
+  const aoDigitar = (v: string, olhar = true) => {
     setTexto(v);
+    if (olhar) olharMencao(v, campoRef.current?.selectionStart);
     // #978 PR 2: o texto em edição não vira rascunho (o rascunho de antes volta ao terminar)
     if (!editando) guardarRascunho(id, v);
     const agora = Date.now();
@@ -725,18 +992,50 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     return () => { document.removeEventListener("mousedown", fora); window.removeEventListener("keydown", esc); };
   }, [emojisAbertos]);
 
+  // #991 PR 2 (item 13): com pessoa e no grupo, cada PDF sobe para a conversa (com a barrinha); com agente, para a base dele
+  const subir = (chave: string, arquivo: File) => {
+    const mudar = (x: Partial<AnexoTela>) => setAnexos((xs) => xs.map((a) => (a.chave === chave ? { ...a, ...x } : a)));
+    mudar({ estado: "enviando", porcento: 0, erro: undefined });
+    const s = subirAnexo(id, arquivo, (porcento) => mudar({ porcento }));
+    subidas.current.set(chave, s.cancelar);
+    s.promessa.then((anexo) => mudar({ estado: "guardado", anexo, bytes: anexo.bytes }))
+      .catch((e: Error) => { if (e.message !== "cancelado") mudar({ estado: "erro", erro: e.message === "Não subiu" ? "Não subiu" : e.message }); })
+      .finally(() => subidas.current.delete(chave));
+  };
   const anexar = async (lista: File[]) => {
     const { pdfs, recusados } = separarArquivos(lista);
     if (recusados.length) setErro(`Por aqui vai PDF: ${recusados.map((f) => f.name).join(", ")} ficou de fora.`);
     if (!pdfs.length) return;
     const base = Date.now();
-    const novos = pdfs.map((f, i) => ({ chave: `${base}-${i}`, nome: f.name, estado: "na_fila" as EstadoEnvio }));
+    if (item.tipo !== "agente") {
+      const cabem = Math.max(0, ANEXOS_POR_MENSAGEM - anexos.length);
+      if (pdfs.length > cabem) setErro(`Até ${ANEXOS_POR_MENSAGEM} PDFs por mensagem.`);
+      const novos: AnexoTela[] = pdfs.slice(0, cabem).map((f, i) => ({ chave: `${base}-${i}`, nome: f.name, bytes: f.size, arquivo: f,
+        ...(f.size > ANEXO_MAX_BYTES ? { estado: "erro" as const, erro: "Maior que 20 MB" } : { estado: "na_fila" as const }) }));
+      setAnexos((xs) => [...xs, ...novos]);
+      for (const n of novos) if (n.estado === "na_fila") subir(n.chave, n.arquivo!);
+      return;
+    }
+    const novos = pdfs.map((f, i) => ({ chave: `${base}-${i}`, nome: f.name, bytes: f.size, estado: "na_fila" as EstadoEnvio }));
     setAnexos((xs) => [...xs, ...novos]);
     const r = await enviarLote(pdfs, { aoMudar: (i, estado) => setAnexos((xs) => xs.map((a) => (a.chave === novos[i].chave ? { ...a, estado } : a))) });
     if (r === "nao_logado") { setAnexos([]); setErro("Entre na sua conta para anexar arquivos."); }
   };
+  const tirarAnexo = (chave: string) => { subidas.current.get(chave)?.(); setAnexos((xs) => xs.filter((a) => a.chave !== chave)); };
+  const tentarAnexoDeNovo = (chave: string) => { const a = anexos.find((x) => x.chave === chave); if (a?.arquivo && a.arquivo.size <= ANEXO_MAX_BYTES) subir(chave, a.arquivo); };
+  // trocou de conversa ou fechou: as subidas que ainda iam são canceladas
+  useEffect(() => { const s = subidas.current; return () => { for (const c of s.values()) c(); s.clear(); }; }, [id]);
+
+  // #991 PR 2 (item 7): veio das Salvas → assim que a mensagem estiver na tela, vai até ela
+  useEffect(() => {
+    if (!irParaMensagem || carregando) return;
+    void irAte(irParaMensagem).then(aoIr); // #998: mais antiga do que as que estão na tela → busca até ela
+    onIrParaFeito?.();
+  }, [irParaMensagem, carregando, msgs.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── derivados
+  // #991 PR 2 (item 8): os nomes que ficam em destaque depois de um @ (só no grupo)
+  const nomesMencao = useMemo(() => (item.tipo === "grupo" ? [...mencionaveis.map((p) => p.nome), ...(eu?.nome ? [eu.nome] : [])] : []), [item.tipo, mencionaveis, eu?.nome]);
   const agenteRespondeuEm = useMemo(() => msgs.filter((m) => m.autorTipo === "agente").at(-1)?.createdAt ?? null, [msgs]);
   // #972: o agente digitando já leu o que eu mandei — ✓✓ desde já (antes o ✓✓ só vinha com a resposta)
   const agenteLeuEm = agenteDigitando ? new Date().toISOString() : agenteRespondeuEm;
@@ -767,18 +1066,46 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [id, carregando]);
   const msgDoMenu = menuMsg ? msgs.find((x) => x.id === menuMsg) : undefined;
   // #988: a busca não esconde as outras mensagens (perdia-se o que estava em volta) — ela acha, e as setas pulam
-  const achados = useMemo(() => (buscando && termo.trim() ? filtrarMensagens(msgs, termo).map((m) => m.id) : []), [msgs, buscando, termo]);
-  useEffect(() => { setAchado(Math.max(0, achados.length - 1)); }, [termo, buscando]); // eslint-disable-line react-hooks/exhaustive-deps
-  const emFoco = achados.length ? achados[Math.min(achado, achados.length - 1)] ?? null : null;
+  // #998 (item 2): e procura na conversa TODA — o servidor diz quais são os achados que ainda não estão na tela
+  const [remotos, setRemotos] = useState<string[]>([]);
+  const [procurando, setProcurando] = useState(false);
+  useEffect(() => {
+    const q = termo.trim();
+    setRemotos([]);
+    if (!buscando || !q || !cursorAntigas.current) { setProcurando(false); return; }
+    let vivo = true;
+    setProcurando(true);
+    const t = setTimeout(async () => {
+      const r = await fetch(`/api/canal/${id}/buscar?q=${encodeURIComponent(q)}`).catch(() => null);
+      const j = r?.ok ? await r.json().catch(() => null) : null;
+      if (!vivo) return;
+      setProcurando(false);
+      if (Array.isArray(j?.ids)) setRemotos(j.ids);
+      else setErro("Não deu para buscar nas mensagens antigas. Tente de novo.");
+    }, ESPERA_BUSCA_MS);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [id, buscando, termo]);
+  const achados = useMemo(() => {
+    if (!buscando || !termo.trim()) return [];
+    const naTela = new Set(msgs.map((m) => m.id));
+    return [...remotos.filter((x) => !naTela.has(x)), ...filtrarMensagens(msgs, termo).map((m) => m.id)];
+  }, [msgs, buscando, termo, remotos]);
+  const posFoco = focoBusca ? achados.indexOf(focoBusca) : -1;
+  const achado = posFoco >= 0 ? posFoco : achados.length - 1;
+  const emFoco = achados[achado] ?? null;
   useEffect(() => {
     if (!emFoco) return;
-    listaRef.current?.querySelector<HTMLElement>(`[data-msg-id="${emFoco}"]`)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  }, [emFoco]);
+    setFocoBusca(emFoco);
+    void irAte(emFoco, false).then((r) => {
+      if (r === "sumiu") setRemotos((xs) => xs.filter((x) => x !== emFoco));
+      else aoIr(r);
+    });
+  }, [emFoco, irAte, aoIr]);
   useEffect(() => {
     marcarBusca(listaRef.current, achados, buscando ? termo : "");
     return () => marcarBusca(null, [], "");
   }, [achados, termo, buscando]);
-  const pularAchado = (passo: number) => { if (achados.length) setAchado((a) => (Math.min(a, achados.length - 1) + passo + achados.length) % achados.length); };
+  const pularAchado = (passo: number) => { if (achados.length) setFocoBusca(achados[(achado + passo + achados.length) % achados.length]!); };
   const grupos = useMemo(() => agruparPorDia(msgs, new Date()), [msgs]);
   const statusBase = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
   // #968 PR 2: no topo, o agente diz o que faz (no lugar do "online" de sempre) e o grupo diz quem está nele; o
@@ -871,13 +1198,13 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         // #988 PR 2 (item 12): o Esc fecha a busca de qualquer lugar dela (o campo, as setas ou o X)
         <div data-busca-conversa="" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fecharBusca(); } }}
           className="flex shrink-0 items-center gap-2 border-b border-white/40 px-3 py-2 dark:border-white/10">
-          <input autoFocus id="mensagens-buscar-na-conversa" name="buscar-na-conversa" autoComplete="off" value={termo} onChange={(e) => setTermo(e.target.value)}
+          <input autoFocus id="mensagens-buscar-na-conversa" name="buscar-na-conversa" autoComplete="off" value={termo} onChange={(e) => { setTermo(e.target.value); setFocoBusca(null); }}
             onKeyDown={(e) => {
               // #988: o Esc é da barra inteira (logo acima); Enter vai para o achado anterior (mais antigo); Shift+Enter, para o seguinte
               if (e.key === "Enter") { e.preventDefault(); pularAchado(e.shiftKey ? 1 : -1); }
             }}
             placeholder="Buscar nesta conversa" aria-label="Buscar nesta conversa" className={`h-9 min-w-0 flex-1 rounded-full px-3.5 text-[13px] outline-none ${VIDRO_INPUT}`} />
-          {termo.trim() && <span role="status" className={`shrink-0 text-[12px] tabular-nums ${TXT_MUDO}`}>{textoAchado(Math.min(achado, achados.length - 1), achados.length)}</span>}
+          {termo.trim() && <span role="status" className={`shrink-0 text-[12px] tabular-nums ${TXT_MUDO}`}>{procurando && !achados.length ? "Buscando…" : textoAchado(achado, achados.length)}</span>}
           {/* #988: as setas pulam entre os achados (↑ mais antigo, ↓ mais recente), sem esconder o resto da conversa */}
           {termo.trim() && achados.length > 0 && <>
             <button type="button" onClick={() => pularAchado(-1)} aria-label="Achado anterior" title="Anterior (Enter)" className={`${BOTAO_TOPO} h-9 w-9 ${TXT_2}`}><ChevronUp className="h-4 w-4" /></button>
@@ -896,6 +1223,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         </div>
       )}
       <div ref={listaRef} data-conversa-rolagem="" onScroll={aoRolar} className="h-full overflow-y-auto px-3 py-2" style={ESMAECER_BORDAS}>
+      <div ref={conteudoRef}>
         {carregando && <p className={`py-6 text-center text-sm ${TXT_MUDO}`}>Abrindo a conversa…</p>}
         {!carregando && !msgs.length && !erro && (
           item.tipo === "agente" ? (
@@ -953,6 +1281,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                   <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} ultimaDaSequencia={ultima} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
                     tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null}
                     eu={euId} destacada={destacada === m.id || emFoco === m.id} onIrPara={irPara}
+                    nomesMencao={nomesMencao} onVotar={m.enquete ? (op) => void votar(m, op) : undefined}
                     onResponder={enviandoEsta || m.apagada ? undefined : () => responder(m)}
                     onToqueDuplo={enviandoEsta || m.apagada ? undefined : () => { if (!jaReagi(m, "❤️")) void reagir(m, "❤️"); }}
                     onAbrirMenu={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : () => { setConfirmaApagar(false); setMenuMsg((x) => (x === m.id ? null : m.id)); }}
@@ -997,6 +1326,15 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         )}
         <div ref={fimRef} />
       </div>
+      </div>
+      {/* #998 (item 2): buscando as antigas — flutua no alto, para a conversa não pular quando aparece e some */}
+      {!semConexao && (carregandoAntigas || erroAntigas) && (
+        <div data-antigas="" className="pointer-events-none absolute inset-x-3 top-2 z-20 flex justify-center">
+          {carregandoAntigas
+            ? <span role="status" className="rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-600 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.25)] ring-1 ring-slate-900/[0.06] dark:bg-[#1a2540] dark:text-slate-300 dark:ring-white/10">Carregando mensagens antigas…</span>
+            : <button type="button" onClick={() => void carregarAntigas()} className="pointer-events-auto min-h-[40px] rounded-full bg-white px-4 text-[12px] font-semibold text-cyan-800 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.25)] ring-1 ring-slate-900/[0.08] transition-colors hover:bg-slate-50 dark:bg-[#1a2540] dark:text-cyan-200 dark:ring-white/10 dark:hover:bg-[#22304f]">Não deu para carregar as antigas. Tentar de novo</button>}
+        </div>
+      )}
       {/* #978 (item 1): lendo lá em cima — a seta leva ao fim e conta as que chegaram */}
       {!noFim && (
         <button type="button" data-ir-fim="" onClick={irParaOFim} aria-label={novasAbaixo ? `Ir para o fim: ${textoNovasAbaixo(novasAbaixo)}` : "Ir para o fim"}
@@ -1005,11 +1343,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           <ArrowDown className="h-4 w-4" aria-hidden />
         </button>
       )}
-      {aviso && (
-        <div role="status" data-aviso-curto="" className="pointer-events-none absolute bottom-3 left-1/2 z-20 max-w-[90%] -translate-x-1/2 truncate rounded-full bg-slate-900/90 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(15,23,42,0.45)] dark:bg-white/95 dark:text-slate-900">
-          {aviso}
-        </div>
-      )}
+      {/* #991 PR 2 (achado 19): fica 4,5 s e não some com o mouse ou o dedo em cima */}
+      {aviso && <AvisoCurto data-aviso-curto="" texto={aviso} onSumir={fecharAviso} className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2" />}
       {copiado && (
         <div role="status" data-copiado="" className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-slate-900/90 px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(15,23,42,0.45)] dark:bg-white/95 dark:text-slate-900">
           Copiado
@@ -1022,14 +1357,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       {msgDoMenu && createPortal(menuDaMensagem(msgDoMenu, msgDoMenu.autorId === euId), document.body)}
       {encaminhando && (
         <Encaminhar texto={encaminhando.length === 1 ? encaminhando[0].texto : `${encaminhando.length} mensagens`} canalAtual={id} onFechar={() => setEncaminhando(null)}
-          onEnviar={async (ds, { nota }) => { const f = await encaminhar(ds, encaminhando.map((m) => m.texto), nota); if (!f.length) sairDaSelecao(); return f; }} />
+          onEnviar={async (ds, { nota }) => { const f = await encaminhar(ds, encaminhando, nota); if (!f.length) sairDaSelecao(); return f; }} />
       )}
       {erro && <Aviso texto={erro} onFechar={fecharErro} fixo={erroAoAbrir} className="mx-3 mb-1 mt-2" />}
-      {anexos.length > 0 && (
-        <div className={`flex flex-wrap gap-2 px-4 pb-1 text-[12px] ${TXT_2}`}>
-          {anexos.map((a) => <span key={a.chave}>📎 {a.nome} · {a.estado === "guardado" ? "pronto" : a.estado === "erro" ? "não subiu" : "subindo…"}</span>)}
-        </div>
-      )}
+      {/* #991 PR 2 (item 13): a bandeja com um cartão por PDF (antes: uma linha "📎 nome · pronto") */}
+      {!selecao && <BandejaAnexos anexos={anexos} onTirar={tirarAnexo} onTentarDeNovo={item.tipo === "agente" ? undefined : tentarAnexoDeNovo} />}
+      {criandoEnquete && <NovaEnquete onFechar={() => setCriandoEnquete(false)} onEnviar={criarEnquete} />}
       {/* #991 (item 6): na seleção, a barra de baixo troca o campo: Encaminhar, Copiar e Apagar (só as minhas) */}
       {selecao ? (
         <div role="toolbar" aria-label="Mensagens selecionadas" data-barra-selecao=""
@@ -1044,7 +1377,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           ) : (<>
             <button type="button" onClick={sairDaSelecao} aria-label="Sair da seleção" title="Sair da seleção (Esc)" className={`${BOTAO_TOPO} ${TXT_2}`}><X className="h-5 w-5" /></button>
             <span role="status" className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${TXT}`}>{selecionadas.length === 1 ? "1 selecionada" : `${selecionadas.length} selecionadas`}</span>
-            <button type="button" onClick={() => setEncaminhando(selecionadas.filter((m) => m.texto))} disabled={!selecionadas.some((m) => m.texto)} aria-label="Encaminhar as selecionadas" title="Encaminhar" className={`${BOTAO_SEL} ${TXT}`}>
+            <button type="button" onClick={() => setEncaminhando(selecionadas.filter(podeEncaminhar))} disabled={!selecionadas.some(podeEncaminhar)} aria-label="Encaminhar as selecionadas" title="Encaminhar" className={`${BOTAO_SEL} ${TXT}`}>
               <Forward className="h-[18px] w-[18px]" aria-hidden /><span className="hidden sm:inline">Encaminhar</span>
             </button>
             <button type="button" onClick={() => void copiarSelecionadas()} aria-label="Copiar as selecionadas" title="Copiar" className={`${BOTAO_SEL} ${TXT}`}>
@@ -1079,8 +1412,24 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         onSubmit={(e) => { e.preventDefault(); void enviar(); }}
       >
         <input ref={arquivoRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        {/* #991 PR 2 (item 9): no grupo, o clipe abre "PDF" e "Enquete" */}
+        {item.tipo === "grupo" ? (
+          <div className="relative shrink-0">
+            <button type="button" onClick={() => setMenuClipe((v) => !v)} aria-label="Anexar" title="Anexar PDF ou criar enquete" aria-haspopup="menu" aria-expanded={menuClipe}
+              className={`flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]`}><Paperclip className="h-[18px] w-[18px]" aria-hidden /></button>
+            {menuClipe && (<>
+              <div aria-hidden className="fixed inset-0 z-20" onClick={() => setMenuClipe(false)} />
+              <div role="menu" aria-label="Anexar" data-menu-clipe="" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMenuClipe(false); } }}
+                className={`absolute bottom-full left-0 z-30 mb-2 w-[200px] rounded-2xl p-1.5 ${VIDRO_POPOVER_SOLIDO}`}>
+                <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => { setMenuClipe(false); arquivoRef.current?.click(); }}><FileUp className="h-4 w-4" aria-hidden /> PDF</button>
+                <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { setMenuClipe(false); setCriandoEnquete(true); }}><BarChart3 className="h-4 w-4" aria-hidden /> Enquete</button>
+              </div>
+            </>)}
+          </div>
+        ) : (
         <button type="button" onClick={() => arquivoRef.current?.click()} aria-label="Anexar PDF" title="Anexar PDF"
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white/70 text-slate-700 hover:bg-white dark:border-white/20 dark:bg-white/[0.06] dark:text-white/85 dark:hover:bg-white/[0.12]`}><Paperclip className="h-[18px] w-[18px]" aria-hidden /></button>
+        )}
         {/* na janelinha da Sala de Estudos (320px) o campo ficaria com 140px — ali o emoji fica com o teclado do aparelho */}
         {!semCabecalho && <div ref={emojisRef} className="shrink-0">
           <button type="button" onClick={() => setEmojisAbertos((v) => !v)} aria-label="Emojis" title="Emojis" aria-haspopup="dialog" aria-expanded={emojisAbertos}
@@ -1128,7 +1477,14 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           onChange={(e) => aoDigitar(e.target.value)}
           // #991 (item 10): Ctrl+V com um PDF copiado anexa (texto colado continua indo para o campo)
           onPaste={(e) => { const arqs = [...(e.clipboardData?.files ?? [])]; if (!arqs.length) return; e.preventDefault(); void anexar(arqs); }}
+          onClick={(e) => olharMencao(texto, e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
+            // #991 PR 2 (item 8): com a lista do @ aberta, as setas escolhem, Enter/Tab põe e Esc fecha
+            if (opcoesMencao.length && !e.nativeEvent.isComposing) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMencaoAtiva((i) => (i + (e.key === "ArrowDown" ? 1 : opcoesMencao.length - 1)) % opcoesMencao.length); return; }
+              if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); escolherMencao(opcoesMencao[Math.min(mencaoAtiva, opcoesMencao.length - 1)]!); return; }
+              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMencao(null); return; }
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void enviar(); }
             else if (e.key === "Escape" && (editando || respondendo)) { e.preventDefault(); if (editando) cancelarEdicao(); else setRespondendo(null); }
             else if (e.key === "ArrowUp" && !texto && !editando && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) { if (editarAUltima()) e.preventDefault(); }
@@ -1136,10 +1492,16 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           rows={1}
           id="mensagens-campo"
           name="mensagem"
-          placeholder="Mensagem"
+          placeholder={anexos.length && item.tipo !== "agente" ? "Adicione uma legenda…" : "Mensagem"}
           aria-label="Mensagem"
+          role={item.tipo === "grupo" ? "combobox" : undefined}
+          aria-autocomplete={item.tipo === "grupo" ? "list" : undefined}
+          aria-expanded={item.tipo === "grupo" ? opcoesMencao.length > 0 : undefined}
+          aria-controls={opcoesMencao.length ? "mencao-lista" : undefined}
+          aria-activedescendant={opcoesMencao.length ? idDaOpcaoMencao(Math.min(mencaoAtiva, opcoesMencao.length - 1)) : undefined}
           className={`max-h-40 min-h-[44px] flex-1 resize-none overflow-y-hidden rounded-3xl px-4 py-2.5 text-[15px] leading-6 outline-none ${VIDRO_INPUT} ${TXT}`}
         />
+        {opcoesMencao.length > 0 && <PopupMencao opcoes={opcoesMencao} ativa={Math.min(mencaoAtiva, opcoesMencao.length - 1)} onEscolher={escolherMencao} onPassar={setMencaoAtiva} />}
         {/* #986 (achado V): perto do limite, o contador (vermelho quando passa) */}
         {texto.length >= CONTADOR_A_PARTIR && (
           <span data-contador="" aria-live="polite" className={`pointer-events-none absolute -top-4 right-16 rounded-full px-2 text-[11px] font-semibold ${texto.length > MAX_TEXTO_MENSAGEM ? "text-rose-600 dark:text-rose-300" : TXT_MUDO}`}>

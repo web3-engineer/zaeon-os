@@ -28,7 +28,7 @@ vi.mock("@/lib/canal/server", () => ({
       findFirst: async ({ where }: any) => (state.findFirsts++, state.msgs).filter((m) => m.canalId === where.canalId).sort((x, y) => y.createdAt - x.createdAt)[0] ?? null,
       count: async ({ where }: any) => state.msgs.filter((m) => m.canalId === where.canalId && m.autorId !== where.autorId.not && m.autorTipo !== "sistema" && (!where.createdAt || m.createdAt > where.createdAt.gt)).length,
       // #978 PR 2: as não lidas de todas as conversas numa consulta só (OR de um filtro por conversa)
-      groupBy: async ({ where }: any) => (state.groupBys++, where.OR).map((w: any) => ({ canalId: w.canalId, _count: { _all: state.msgs.filter((m) => m.canalId === w.canalId && m.autorId !== w.autorId.not && m.autorTipo !== "sistema" && (!w.createdAt || m.createdAt > w.createdAt.gt)).length } })).filter((r: any) => r._count._all > 0),
+      groupBy: async ({ where }: any) => (state.groupBys++, where.OR).map((w: any) => ({ canalId: w.canalId, _count: { _all: state.msgs.filter((m) => m.canalId === w.canalId && m.autorId !== w.autorId.not && m.autorTipo !== "sistema" && (!w.createdAt || m.createdAt > w.createdAt.gt) && (!w.mencionados || (m.mencionados ?? []).includes(w.mencionados.has))).length } })).filter((r: any) => r._count._all > 0),
     },
   },
 }));
@@ -99,7 +99,8 @@ describe("GET /api/mensagens", () => {
     state.groupBys = 0;
     const l = await get();
     expect((await l.json()).conversas.map((c: any) => [c.id, c.naoLidas])).toEqual([["p1", 2], ["p2", 1]]);
-    expect(state.groupBys).toBe(1);
+    // #991 PR 2 (item 8): + 1, ao mesmo tempo, para as que me marcam com @ (o "@" na lista)
+    expect(state.groupBys).toBe(2);
     expect(l.headers.get("Server-Timing")).toMatch(/ultimas;dur=\d+, nomes;dur=\d+$/);
   });
   it("primeira vez nas Mensagens (nenhum cursor): o histórico antigo NÃO vira não lido — os cursores nascem agora", async () => {

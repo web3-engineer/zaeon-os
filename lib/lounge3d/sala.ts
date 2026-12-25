@@ -5,6 +5,7 @@
  */
 import { sanitizarSom } from "./musica";
 import { ritualDesligado, sanitizarRitual } from "@/lib/cyber/ritual";
+import { ehSkinMini } from "@/lib/cyber/naveMini";
 import {
   LIMITE_SALA, MAX_ARTEFATOS, MAX_NOTAS, MAX_TEXTO_CHAT, MAX_TEXTO_NOTA, MAX_TEXTO_RECADO,
   type ArtefatoCanvas, type ConteudoSala, type NotaCanvas, type OpsSala, type Presenca, type RecadoQG,
@@ -88,7 +89,7 @@ export function lerConteudo(json: unknown): ConteudoSala {
   const artifacts = Array.isArray(o?.artifacts) ? o.artifacts.map(sanitizarArtefato).filter((a: ArtefatoCanvas | null): a is ArtefatoCanvas => !!a).slice(0, MAX_ARTEFATOS) : [];
   const recadoQG = sanitizarRecado(o?.recadoQG), somLounge = sanitizarSom(o?.somLounge), somNave = sanitizarSom(o?.somNave), naveQG = naveParadaDe(o?.naveQG).naveParada;
   const ritual = sanitizarRitual(o?.ritual);
-  return { notes, artifacts, ...(recadoQG ? { recadoQG } : {}), ...(somLounge && somLounge.faixas.length ? { somLounge } : {}), ...(somNave && somNave.faixas.length ? { somNave } : {}), ...(ritualDesligado(ritual) ? {} : { ritual }), ...(naveQG ? { naveQG } : {}) };
+  return { notes, artifacts, ...(recadoQG ? { recadoQG } : {}), ...(somLounge && somLounge.faixas.length ? { somLounge } : {}), ...(somNave && somNave.faixas.length ? { somNave } : {}), ...(ritualDesligado(ritual) ? {} : { ritual }), ...(naveQG ? { naveQG } : {}), ...(ehSkinMini(o?.skinNave) ? { skinNave: o.skinNave } : {}) };
 }
 
 /**
@@ -112,6 +113,9 @@ export function aplicarOps(atual: ConteudoSala, ops: OpsSala): ConteudoSala {
   if (atual.somNave) out.somNave = atual.somNave;         // …nem a da nave…
   if (atual.ritual) out.ritual = atual.ritual;            // …nem o ritual do dono…
   if (atual.naveQG) out.naveQG = atual.naveQG;            // …nem onde a nave-QG está estacionada
+  // a skin da nave: fica a que estava, a menos que a operação traga uma válida (quem pode mandar é a rota que decide)
+  const skin = ehSkinMini(ops.skinNave) ? ops.skinNave : atual.skinNave;
+  if (skin) out.skinNave = skin;
   return out;
 }
 

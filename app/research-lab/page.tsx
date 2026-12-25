@@ -32,7 +32,7 @@ import { agenteChat, agentesDisponiveis, agenteValido, type AgenteChatId, agente
 import { avisarPersona } from "@/lib/research/zaeonEventos";
 import { usePluginsChat } from "@/lib/plugins/chatPlugins";
 import { usePresenca } from "@/components/agents/avatar/hooks";
-import { EVT_ESTUDOS_ABA, abaEstudosAtual, abrirBiblioteca, irPraAbaEstudos, type AbaEstudos, type AbaEstudosAnunciada } from "@/lib/chat/conversasNav";
+import { EVT_ESTUDOS_ABA, abaEstudosAtual, abrirBiblioteca, abrirEstudo, irPraAbaEstudos, type AbaEstudos, type AbaEstudosAnunciada } from "@/lib/chat/conversasNav";
 import { useMarketplaceNoLab } from "@/lib/ui/useMarketplaceNoLab";
 
 // Ramo da árvore sob o nome da sala na sidebar: o da sala aberta cresce e rola; o da outra é curto.
@@ -46,13 +46,13 @@ const SIDEBAR_ABERTA = 264;
 // mostrava só "+ Nova" e a busca.) Quando o mínimo não cabe, a barra rola.
 const RAMO_ATIVO = "ml-4 pl-2 border-l border-slate-300 dark:border-white/10 max-h-[var(--ramo-max,min(46vh,420px))] min-h-0 flex flex-col text-slate-900 dark:text-white";
 /** #936: `custom-scrollbar` e `no-scrollbar` são usadas aqui (sidebar, listas), mas só o Escritório definia as duas — no
- *  Laboratório saía a barra cinza do Windows, com setas. Aqui: fina, na cor da Zaeon; e escondida onde é no-scrollbar. */
+ *  Laboratório saía a barra cinza do Windows, com setas. Aqui: fina, na cor da Zaeon; e escondida onde é no-scrollbar.
+ *  #998: o desenho (cor do tema, sem setas) é o de app/globals.css; `scrollbar-width`/`scrollbar-color` só no Firefox — no
+ *  Chrome novo elas DESLIGAM esse desenho, e a barra do sistema, com setas, voltava. */
 const BARRAS_DE_ROLAGEM = `
-.custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.3) transparent; }
-.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.custom-scrollbar::-webkit-scrollbar-button { display: none; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(127,224,255,.3); border-radius: 6px; }
+.custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+.custom-scrollbar::-webkit-scrollbar-thumb { border-width: 2px; }
+@supports not selector(::-webkit-scrollbar) { .custom-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(127,224,255,.3) transparent; } }
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 `;
@@ -223,7 +223,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { useRouter } from "next/navigation";
 import { musica } from "@/lib/audio/musica";
-import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, pedeFoco, pedeTablet, pedeTutorial } from "@/lib/ui/loungeHub";
+import { LOUNGE_ROTA, MSG_FECHAR_TABLET, MSG_IA, MSG_LAB_PRONTO, cascaDoCelular, ehMsgAbrirEstudo, ehMsgIrProChat, pedeFoco, pedeTablet, pedeTutorial, tabletVivoLigado } from "@/lib/ui/loungeHub";
 import { instalarMonitorIA } from "@/lib/ui/monitorIA";
 import { onEnterSubmit } from "@/lib/ui/enterSubmit";
 import { escritorioCowork } from "@/lib/canal/flags";
@@ -1726,6 +1726,8 @@ export default function HomeworkPage({
   const noTablet = useRef(false);
   // o laboratório no tablet do TUTORIAL do novato (`?tutorial=1`): roda o tour da 1ª missão
   const [tutorialLab, setTutorialLab] = useState(false);
+  // coworking vivo (fatia "tablet"): no tablet, o celular mantém a barra de baixo mesmo em foco (lib/ui/loungeHub cascaDoCelular)
+  const [tabletVivo, setTabletVivo] = useState(false);
   // a raiz do laboratório: embutido na workstation, a skin de cores fica só aqui dentro (components/skins/SkinDoLab).
   // Fica AQUI, com os outros hooks — antes do retorno antecipado do carregamento.
   const raizDoLab = useRef<HTMLDivElement>(null);
@@ -1733,8 +1735,22 @@ export default function HomeworkPage({
     noTablet.current = window.parent !== window && (pedeTablet(window.location.search) || (() => { try { return window.parent.location.pathname.startsWith(LOUNGE_ROTA); } catch { return false; } })());
     if (noTablet.current && pedeTutorial(window.location.search)) setTutorialLab(true);
     if (!noTablet.current) return;
+    if (tabletVivoLigado()) setTabletVivo(true);
     // a CONCORRÊNCIA: o trabalho de IA que roda aqui (qualquer aba/sub-aba) vai pra barra de IA do HUD do cyberespaço
-    return instalarMonitorIA((estado) => window.parent.postMessage({ type: MSG_IA, estado }, window.location.origin));
+    const pararMonitor = instalarMonitorIA((estado) => window.parent.postMessage({ type: MSG_IA, estado }, window.location.origin));
+    // a tela de estudos da nave (coworking vivo) pede um estudo: abre nele, na Sala de Estudos. O id é validado na
+    // mensagem (mesma origem + formato); quem decide se a pessoa pode ver o estudo continua sendo a rota do estudo.
+    const aoPedido = (e: MessageEvent) => {
+      if (e.source !== window.parent) return;
+      // o botão "Chat" da moldura do tablet: volta pro chat da Aura
+      if (ehMsgIrProChat(e.data, e.origin, window.location.origin)) { window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "sala-de-estudos" })); irPraAbaEstudos("meus-estudos"); return; }
+      if (!ehMsgAbrirEstudo(e.data, e.origin, window.location.origin)) return;
+      abrirEstudo(e.data.estudoId);
+      window.dispatchEvent(new CustomEvent("zaeon:set-tab", { detail: "sala-de-estudos" }));
+    };
+    window.addEventListener("message", aoPedido);
+    window.parent.postMessage({ type: MSG_LAB_PRONTO }, window.location.origin);
+    return () => { pararMonitor(); window.removeEventListener("message", aoPedido); };
   }, []);
 
   // ?foco=1 (entrada pelo "Estudar" do cyberespaço): abre JÁ em modo foco — a navbar global ouve o evento e some
@@ -1921,7 +1937,8 @@ export default function HomeworkPage({
     setIsFocusMode(false);
     window.dispatchEvent(new CustomEvent("zaeon-focus-mode", { detail: false }));
   };
-  const focoNoCelular = celular && isFocusMode && !isEmbedded;
+  const casca = cascaDoCelular({ celular, embutido: isEmbedded, foco: isFocusMode, tabletVivo });
+  const focoNoCelular = casca.saidaDoFoco;
   useFecharNoVoltar(focoNoCelular, sairDoFoco);
   // #991 (achado 2): a pessoa saiu da tela cheia pelo sistema (◀ ou gesto) → o Foco sai junto
   useEffect(() => {
@@ -1936,9 +1953,11 @@ export default function HomeworkPage({
   useEffect(() => { setSaidaVisivel(focoNoCelular); }, [focoNoCelular]);
   useEffect(() => {
     if (!focoNoCelular) return;
+    // #991 PR 2 (achado 17): no SOLTAR o dedo (antes era no encostar) — a pílula agora empurra a tela para baixo, e um toque
+    // no ‹ da conversa precisa terminar antes de a tela andar
     const toque = (e: PointerEvent) => { if (e.clientY <= TOPO_SAIDA_FOCO_PX) setSaidaVisivel(true); };
-    window.addEventListener("pointerdown", toque, { capture: true, passive: true });
-    return () => window.removeEventListener("pointerdown", toque, { capture: true });
+    window.addEventListener("pointerup", toque, { capture: true, passive: true });
+    return () => window.removeEventListener("pointerup", toque, { capture: true });
   }, [focoNoCelular]);
   useEffect(() => {
     if (!saidaVisivel || !focoNoCelular) return;
@@ -2861,7 +2880,7 @@ export default function HomeworkPage({
   const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco });
   // Aberta, a sidebar passa POR CIMA do conteúdo — a página nunca se reorganiza por causa dela.
   const recuoSidebar: React.CSSProperties = isEmbedded || celular ? {} : { [isChatLeft ? "paddingRight" : "paddingLeft"]: SIDEBAR_FECHADA + 26 };
-  const barraCelular = celular && !isEmbedded && !isFocusMode;
+  const barraCelular = casca.barra;
   const mostrarBarra = barraCelular && !teclado && !(activeTab === "mensagens" && conversaNoCelular);
 
   return (
@@ -2870,8 +2889,14 @@ export default function HomeworkPage({
     <style>{BARRAS_DE_ROLAGEM}</style>
     <div
       ref={raizDoLab}
+      // #991 PR 2 (achado 14): a altura é a da tela VISÍVEL (100dvh). Antes as duas classes vinham juntas ("h-screen
+      // h-[100dvh]") e no CSS gerado a .h-screen (100vh) vinha depois e vencia: no Chrome do Android 100vh conta a tela
+      // sem a barra de endereço, então a página ficava ~56px mais alta que o que se vê — rolava, o topo da conversa
+      // sumia debaixo da barra da ZAEON e o campo ficava cortado (no Foco, sem a barra de endereço, cabia). No estilo, o
+      // 100dvh sempre vence; navegador antigo, sem dvh, ignora e fica a .h-screen.
+      style={isEmbedded ? undefined : { height: "100dvh" }}
       className={`relative transition-all duration-500 overflow-hidden flex font-sans w-full bg-slate-100 dark:bg-skfundo
-            ${isEmbedded ? "h-full" : "h-screen h-[100dvh]"}
+            ${isEmbedded ? "h-full" : "h-screen"}
             ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]") : `pt-[68px] md:pt-[100px] [@media(min-width:768px)_and_(max-height:720px)]:!pt-[84px]`) : ""}
         `}
     >
@@ -2926,7 +2951,7 @@ export default function HomeworkPage({
             bg-gradient-to-b from-sky-100/90 to-blue-200/80 border-blue-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]
             dark:from-transparent dark:to-transparent dark:border-white/10 dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.6)]
             ${celular ? "dark:bg-skgaveta/[0.96] bg-sky-50" : "dark:bg-skvidro/55"}
-            ${isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
+            ${isFocusMode && barraCelular ? "top-4 h-[calc(100dvh-16px-76px)]" : isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
         >
           {/* Conteúdo com LARGURA FIXA: a sidebar só recorta (54 ↔ 264 px) — nada se reorganiza no meio da animação.
               DESCANSADA (o trilho): cada ícone na sua pill, os rótulos somem; ABERTA: as pills se esticam com o nome. */}
@@ -2936,7 +2961,7 @@ export default function HomeworkPage({
           {/* #963: numa tela baixa (o notebook, 1366×768) a lista não cabia e o último ícone (o Perfil, com o número das
               notificações) saía cortado ao meio, com a linha passando nele: os vãos encolhem e o pé esmaece — quando
               ainda não couber, dá para ver que a lista rola */}
-          <div ref={listaDaBarra} data-lista-barra="" className={`flex-1 min-h-0 flex flex-col gap-3 [@media(min-width:768px)_and_(max-height:720px)]:gap-2 px-[7px] overflow-y-auto overflow-x-hidden no-scrollbar`} style={ESMAECER_PE}>
+          <div ref={listaDaBarra} data-lista-barra="" className={`flex-1 min-h-0 flex flex-col gap-3 [@media(min-width:768px)_and_(max-height:720px)]:gap-2 px-[7px] overflow-y-auto overflow-x-hidden ${sidebarAberta ? "custom-scrollbar" : "no-scrollbar"}`} style={ESMAECER_PE}>
             {/* O CHAT tem a aba dele: a FOTO e o NOME do agente (o nome brilha enquanto a resposta é processada), com as
                 conversas embaixo. Depois a "Sala de Estudos" (o board). O "Marketplace" (a vitrine, destacado) mora no pé da
                 lista, acima do Perfil. Sem pills no topo da sala — tudo aqui. */}
@@ -3187,19 +3212,24 @@ export default function HomeworkPage({
           tocar no alto da tela traz de volta */}
       {focoNoCelular && (
         <>
+          {/* #991 PR 2 (achados 15 e 17): uma peça só, menor e colada no alto — a dica vai DENTRO da pílula, numa linha menor
+              e cinza (antes era um balão claro solto no tema escuro); enquanto ela aparece, a tela desce (o <main> abaixo)
+              e nada do cabeçalho da conversa fica coberto */}
           <div data-saida-foco={saidaVisivel ? "sim" : "nao"}
-            className={`fixed left-1/2 z-[592] flex -translate-x-1/2 flex-col items-center gap-1.5 transition-opacity duration-300 ${saidaVisivel ? "opacity-100" : "pointer-events-none opacity-0"}`}
-            style={{ top: "calc(8px + env(safe-area-inset-top))" }}>
+            className={`fixed left-1/2 z-[592] flex -translate-x-1/2 justify-center transition-opacity duration-300 ${saidaVisivel ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            style={{ top: "calc(4px + env(safe-area-inset-top))" }}>
             <button type="button" onClick={sairDoFoco} onFocus={mostrarSaida}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-cyan-500/40 bg-white/95 px-4 text-[13px] font-bold text-slate-800 shadow-lg backdrop-blur-xl dark:bg-[#0b0b16]/95 dark:text-white">
-              <EyeIcon className="h-4 w-4 text-cyan-500 dark:text-cyan-300" aria-hidden />
-              {t("labSidebar.exitFocus")}
-            </button>
-            {telaCheiaFoco && (
-              <span data-dica-tela-cheia="" className="rounded-full bg-slate-900/85 px-3 py-1 text-[11px] font-semibold text-white dark:bg-white/90 dark:text-slate-900">
-                {t("labSidebar.exitFocusHint", "Deslize da borda para ver os botões do celular")}
+              className={`inline-flex items-center gap-2 border border-cyan-500/40 bg-white/95 px-4 text-slate-800 shadow-lg backdrop-blur-xl dark:bg-[#0b0b16]/95 dark:text-white ${telaCheiaFoco ? "min-h-[44px] rounded-[22px] py-1" : "min-h-[40px] rounded-full"}`}>
+              <EyeIcon className="h-4 w-4 shrink-0 text-cyan-500 dark:text-cyan-300" aria-hidden />
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-[13px] font-bold">{t("labSidebar.exitFocus")}</span>
+                {telaCheiaFoco && (
+                  <span data-dica-tela-cheia="" className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {t("labSidebar.exitFocusHint", "Deslize da borda para ver os botões do celular")}
+                  </span>
+                )}
               </span>
-            )}
+            </button>
           </div>
         </>
       )}
@@ -3216,7 +3246,9 @@ export default function HomeworkPage({
         // #991 (achado 2): o "Sair do foco" foi para o alto e some sozinho — o pé não precisa mais ficar livre (#947 PR 2 guardava
         // 44 px + 12 embaixo para ele, mas nas Mensagens ele ainda cobria o enviar). Antes do #947
         // ele cobria o fim da lista e o canto do quadro
-        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)" } : recuoSidebar}
+        // #991 PR 2 (achado 17): no Foco do celular, enquanto a pílula "Sair do foco" aparece, a tela desce a altura dela
+        style={barraCelular ? { ...recuoSidebar, paddingBottom: mostrarBarra ? `calc(${deitado ? 48 : 66}px + env(safe-area-inset-bottom))` : "env(safe-area-inset-bottom)" } : focoNoCelular ? { ...recuoSidebar, paddingBottom: "env(safe-area-inset-bottom)", paddingTop: saidaVisivel ? (deitado ? 48 : 40) : 0, transition: "padding-top 200ms ease" } : recuoSidebar}
+        data-foco-desce={focoNoCelular ? (saidaVisivel ? "sim" : "nao") : undefined}
         className={`flex-1 flex flex-col h-full overflow-hidden ${barraCelular
           // celular: largura toda e o pé livre pra barra de baixo (60px + a área segura do iPhone)
           ? `px-1.5 pt-1 gap-3 ${activeTab === "sala-de-estudos" || activeTab === "pesquisa" || activeTab === "escritorio" || activeTab === "mensagens" ? "" : "px-3"}`

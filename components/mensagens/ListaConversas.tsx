@@ -13,7 +13,9 @@
  */
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { separarFixadas, type ItemLista } from "@/lib/mensagens/lista";
-import { Archive, BellOff, ChevronDown, Pin, SquarePen, X } from "lucide-react";
+import { casaBusca } from "@/lib/mensagens/busca";
+import { Archive, BellOff, Bookmark, ChevronDown, Pin, SquarePen, X } from "lucide-react";
+import Salvas from "./Salvas";
 import { useState } from "react";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { estaOnline } from "@/lib/mensagens/presenca";
@@ -21,8 +23,7 @@ import { useRascunhos } from "@/lib/mensagens/rascunho";
 import { textoDaPrevia, textoLegivel } from "@/lib/mensagens/emojisAgentes";
 import { TXT, TXT_2, TXT_MUDO, VIDRO_INPUT } from "@/lib/canal/vidro";
 
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-export const casaBusca = (titulo: string, busca: string) => !busca.trim() || semAcento(titulo).includes(semAcento(busca.trim()));
+export { casaBusca };
 
 export function horaCurta(iso: string, agora = new Date()): string {
   const d = new Date(iso);
@@ -67,7 +68,9 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
       aria-current={ativo ? "true" : undefined}
       className={`flex w-full min-h-[64px] items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${ativo ? "bg-blue-500/15 dark:bg-cyan-400/10" : "hover:bg-white/60 dark:hover:bg-white/[0.06]"}`}
     >
-      <span className="relative shrink-0">
+      {/* #991 PR 2 (achado 18): a foto fica fora do que o leitor de tela lê — no grupo, o nome do agente da foto vinha
+          grudado no nome do grupo ("Aura Meu escritório"); o "online" vai no fim do nome */}
+      <span aria-hidden className="relative shrink-0">
         {item.tipo === "agente"
           ? <AgentAvatar src={item.avatar} nome={item.titulo} size={44} agentId={item.chave} decorativa />
           : item.tipo === "grupo"
@@ -77,7 +80,7 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={`truncate ${nova ? "font-extrabold" : "font-semibold"} ${TXT}`}>{item.titulo}</span>
+          <span className={`truncate ${nova ? "font-extrabold" : "font-semibold"} ${TXT}`}>{item.titulo}{item.tipo === "pessoa" && estaOnline(item.vistoEm) && <span className="sr-only">, online</span>}</span>
           {item.ultima && <span className={`shrink-0 text-[11px] ${item.naoLidas ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{horaCurta(item.ultima.em)}</span>}
         </span>
         <span className="flex items-center justify-between gap-2">
@@ -89,6 +92,10 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
           {/* #978 PR 2 (item 11): como no Telegram — com mensagem nova, o número fica no lugar do 📌 (nada anda de lugar) */}
           {item.fixada && !(item.naoLidas > 0) && <Pin data-fixada="" aria-label="fixada" className="h-3.5 w-3.5 shrink-0 rotate-45 fill-current text-cyan-700 dark:text-cyan-300" />}
           {item.silenciada && <BellOff data-silenciada="" aria-label="silenciada" className={`h-3.5 w-3.5 shrink-0 ${TXT_MUDO}`} />}
+          {/* #991 PR 2 (item 8): alguém me marcou com @ — o "@" sempre colorido, mesmo silenciada (como no WhatsApp) */}
+          {item.mencionado && item.naoLidas > 0 && (
+            <span data-mencionado="" aria-label="você foi mencionado" className="grid h-[19px] w-[19px] shrink-0 place-items-center rounded-full bg-blue-600 text-[11px] font-bold leading-none text-white dark:bg-cyan-400 dark:text-slate-900">@</span>
+          )}
           {item.naoLidas > 0 && (
             <span aria-label={`${item.naoLidas} não lidas`} className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none ${item.silenciada ? "bg-slate-400/70 text-white dark:bg-white/25 dark:text-white" : "bg-blue-600 text-white dark:bg-cyan-400 dark:text-slate-900"}`}>
               {textoSelo(item.naoLidas)}
@@ -140,7 +147,7 @@ function Esqueleto() {
   );
 }
 
-export default function ListaConversas({ agentes, conversas, arquivadas = [], busca, onBusca, ativoId, ativoChave, onAbrir, onNova, carregando = false }: {
+export default function ListaConversas({ agentes, conversas, arquivadas = [], busca, onBusca, ativoId, ativoChave, onAbrir, onNova, carregando = false, onIrParaSalva }: {
   agentes: ItemLista[];
   conversas: ItemLista[];
   /** #978 PR 2 (item 10): as que eu arquivei — embaixo, num grupo que abre e fecha */
@@ -153,7 +160,10 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
   onNova: () => void;
   /** #972: a primeira lista ainda não chegou do servidor */
   carregando?: boolean;
+  /** #991 PR 2 (item 7): tocar numa salva — abre a conversa dela, já indo até a mensagem */
+  onIrParaSalva?: (canalId: string, mensagemId: string) => void;
 }) {
+  const [vendoSalvas, setVendoSalvas] = useState(false);
   const [todos, setTodos] = useState(false);
   const [verArquivadas, setVerArquivadas] = useState(false);
   const arqs = arquivadas.filter((c) => casaBusca(c.titulo, busca));
@@ -194,11 +204,23 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
             </button>
           )}
         </div>
+        {/* #998 (item 6): discreto — sem borda e sem fundo; aberto, o ícone fica cheio e na cor da Zaeon */}
+        {onIrParaSalva && (
+          <button type="button" data-ver-salvas="" onClick={() => setVendoSalvas((v) => !v)} aria-label="Mensagens salvas" title="Mensagens salvas" aria-pressed={vendoSalvas}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/5 dark:hover:bg-white/10 ${vendoSalvas ? "text-cyan-700 dark:text-cyan-300" : TXT_2}`}>
+            <Bookmark className={`h-[17px] w-[17px] ${vendoSalvas ? "fill-current" : ""}`} aria-hidden />
+          </button>
+        )}
         <button type="button" data-nova-conversa="" onClick={onNova} aria-label="Nova conversa" title="Nova conversa"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-cyan-700 bg-cyan-700 text-white shadow-[0_8px_20px_-10px_rgba(14,116,144,0.7)] transition-colors hover:bg-cyan-800 dark:border-cyan-300/40 dark:bg-cyan-700 dark:hover:bg-cyan-600">
           <SquarePen className="h-[17px] w-[17px]" />
         </button>
       </div>
+      {/* #991 PR 2 (item 7): as salvas ocupam o lugar da lista; ◀ volta */}
+      {vendoSalvas && onIrParaSalva ? (
+        <Salvas onVoltar={() => setVendoSalvas(false)} onIr={onIrParaSalva}
+          conversaDe={(cid) => [...conversas, ...agentes, ...arquivadas].find((c) => c.id === cid)} />
+      ) : (<>
       <div data-lista-conversas="" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" style={ESMAECER_BORDAS}>
         {carregando ? <Esqueleto /> : <>
         {ags.length > 0 && (
@@ -249,6 +271,7 @@ export default function ListaConversas({ agentes, conversas, arquivadas = [], bu
         )}
         </>}
       </div>
+      </>)}
     </div>
   );
 }
