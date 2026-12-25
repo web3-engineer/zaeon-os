@@ -24,6 +24,8 @@ export type ZaeonCentroHandle = {
   group: THREE.Group;
   /** o que a conversa está fazendo agora */
   humor(h: HumorZaeon): void;
+  /** sorri por `seg` segundos (alguém chegou a bordo) */
+  sorrir(seg: number): void;
   /** `eu` = onde a pessoa está (local da nave) ou null se não está dentro; `cam` = a câmera no MUNDO */
   atualizar(dt: number, t: number, eu: { x: number; z: number } | null, cam: THREE.Vector3): void;
   dispose(): void;
@@ -56,6 +58,7 @@ export function criarZaeonCentro(o: { low: boolean }): ZaeonCentroHandle {
   return {
     group: g,
     humor(h) { if (h === "falando" && humor !== "falando") falaAte = agora + 4; humor = h; },
+    sorrir(seg) { sorriAte = Math.max(sorriAte, agora + seg); },
     atualizar(dt, t, eu, cam) {
       agora = t; uni.uT.value = t;
       alfa = Math.min(1, alfa + dt / 1.2); uni.uAlpha.value = alfa;   // acende devagar quando a nave monta
