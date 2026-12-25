@@ -67,7 +67,8 @@ import { ANDAR2, NAVE_COWORK, noCasco } from "@/lib/cyber/naveCoworking";
 import { criarNaveMini, type NaveMiniHandle } from "./NaveMini";
 import { criarMarDaNave } from "./MarDaNave";
 import { criarEspacoAberto, type EspacoHandle } from "./EspacoAberto";
-import { CADEIRA_LOGIN, assentoDaCadeira, cadeiraPerto, levantaDaCadeira, CHEGADA_TETO, DURACAO_ELEVADOR, ESCADA_ROLANTE, ESPACO, passoDaRolante, MINHA_NAVE, NAVE_NA_ILHA, TETO_MINI, VAGAS_DOCA, ZONA_DEPOIS_DA_NAVE, vagaDaDocaPerto, buracoAberto, caminhoDoElevador, chaoNoEspaco, paraLocalMini, paraMundoMini, pistasDoEspaco, resolverNaMini, resolverNoTeto, tetoNaMini, pousaNoConves } from "@/lib/cyber/minhaNave";
+import { CADEIRA_LOGIN, assentoDaCadeira, cadeiraPerto, levantaDaCadeira, CHEGADA_TETO, DURACAO_ELEVADOR, ESCADA_ROLANTE, ESPACO, passoDaRolante, MINHA_NAVE, nivelDaMinhaNave, NAVE_NA_ILHA, TETO_MINI, VAGAS_DOCA, ZONA_DEPOIS_DA_NAVE, vagaDaDocaPerto, buracoAberto, caminhoDoElevador, chaoNoEspaco, paraLocalMini, paraMundoMini, pistasDoEspaco, resolverNaMini, resolverNoTeto, tetoNaMini, pousaNoConves } from "@/lib/cyber/minhaNave";
+import { fatiaLigada } from "@/lib/cyber/coworking/flags";
 import { criarFiosCosmicos, type FiosCosmicosHandle } from "./FiosCosmicos";
 import { NAVE_MINI, SKIN_MINI_PADRAO, noCascoMini, type SkinMini } from "@/lib/cyber/naveMini";
 import { REGIAO_PADRAO, type Regiao as RegiaoReal } from "@/lib/cyber/regiaoUsuario";
@@ -4493,6 +4494,12 @@ export class CyberEngine {
   }
   /** o nível de um ponto do mundo está à mostra? (sem níveis: sempre) */
   private noMeuNivel(p: { x: number; z: number }, y: number) { if (this.nivel === "minha-nave") return false; return !this.nivel || nivelDoPonto(p, y) === this.nivel; }   // (a sua nave é SÓ SUA: os outros, cada um na dele no mesmo ponto, não aparecem — os convites vêm depois)
+  /** um COLEGA está à mostra? Igual ao resto do mundo, menos na nave SUBMERSA (a sala por convite, até 4): lá os amigos
+   *  estão na MESMA nave e se veem (fatia "juntos" do coworking vivo). Fora do submerso a sua nave continua só sua. */
+  private vejoColega(p: { x: number; z: number }, y: number) {
+    if (this.nivel === "minha-nave" && this.o.submersa && fatiaLigada("juntos")) return nivelDaMinhaNave(p, y) === "minha-nave";
+    return this.noMeuNivel(p, y);
+  }
   /** a cada quadro: em que nível estou (um salto grande = teleporte) — trocou: só o novo aparece */
   private atualizarNivel() {
     if (!NIVEIS_SEPARADOS) return;
@@ -5284,7 +5291,7 @@ export class CyberEngine {
       // nem desenha (a malha com skinning não tem esfera confiável: frustumCulled=false) — perto continua animando
       // mesmo atrás de mim (o passo dele soa)
       const dCam = this.cam.position.distanceTo(a.av.group.position), naTela = this.frustum.intersectsSphere(this.esfAtor.set(a.av.group.position, 2.2)) || dCam < 4;
-      a.av.group.visible = naTela && this.noMeuNivel(a.pos, a.alt);   // (de outro nível: não existe pra mim)
+      a.av.group.visible = naTela && this.vejoColega(a.pos, a.alt);   // (de outro nível: não existe pra mim)
       const cada = dCam < 12 ? 0 : !naTela ? (dCam < 60 ? 0.1 : Infinity) : dCam > 120 ? 0.1 : dCam > 40 ? 0.05 : 1 / 40;   // 12–40 m: um quadro sim, um não (LOD de animação)
       a.acum = (a.acum ?? 0) + dt;
       const animou = a.acum >= cada;
