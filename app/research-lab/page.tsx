@@ -2897,7 +2897,7 @@ export default function HomeworkPage({
       style={isEmbedded ? undefined : { height: "100dvh" }}
       className={`relative transition-all duration-500 overflow-hidden flex font-sans w-full bg-slate-100 dark:bg-skfundo
             ${isEmbedded ? "h-full" : "h-screen"}
-            ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]") : `pt-[68px] md:pt-[100px] [@media(min-width:768px)_and_(max-height:720px)]:!pt-[84px]`) : ""}
+            ${!isEmbedded ? (isFocusMode ? (deitado ? "pt-1" : "pt-[max(1rem,env(safe-area-inset-top))]") : celular ? (deitado ? "pt-[46px]" : "pt-[calc(68px+env(safe-area-inset-top))]") : `pt-[68px] md:pt-[100px] [@media(min-width:768px)_and_(max-height:720px)]:!pt-[84px]`) : ""}
         `}
     >
       {/* NOTIFICAÇÃO FLUTUANTE (TOAST) */}
@@ -2951,7 +2951,7 @@ export default function HomeworkPage({
             bg-gradient-to-b from-sky-100/90 to-blue-200/80 border-blue-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]
             dark:from-transparent dark:to-transparent dark:border-white/10 dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.6)]
             ${celular ? "dark:bg-skgaveta/[0.96] bg-sky-50" : "dark:bg-skvidro/55"}
-            ${isFocusMode && barraCelular ? "top-4 h-[calc(100dvh-16px-76px)]" : isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[68px] h-[calc(100dvh-68px-76px)]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
+            ${isFocusMode && barraCelular ? "top-[max(1rem,env(safe-area-inset-top))] h-[calc(100dvh-76px-max(1rem,env(safe-area-inset-top))-env(safe-area-inset-bottom))]" : isFocusMode ? "top-4 h-[calc(100vh-32px)]" : celular ? "top-[calc(68px+env(safe-area-inset-top))] h-[calc(100dvh-68px-76px-env(safe-area-inset-top)-env(safe-area-inset-bottom))]" : `top-[100px] h-[calc(100vh-140px)] [@media(min-width:768px)_and_(max-height:720px)]:!top-[84px] [@media(min-width:768px)_and_(max-height:720px)]:!h-[calc(100vh-108px)]`}`}
         >
           {/* Conteúdo com LARGURA FIXA: a sidebar só recorta (54 ↔ 264 px) — nada se reorganiza no meio da animação.
               DESCANSADA (o trilho): cada ícone na sua pill, os rótulos somem; ABERTA: as pills se esticam com o nome. */}

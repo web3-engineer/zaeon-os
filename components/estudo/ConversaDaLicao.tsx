@@ -383,7 +383,7 @@ function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; env
           placeholder={travado ? "Escolha onde salvar primeiro" : exemplo}
           className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
         />
-        <button type="submit" disabled={!pode} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}><Send className="h-4 w-4" /></button>
+        <button type="submit" disabled={!pode} aria-label="Enviar" className="z-foco z-icone grid h-8 w-8 shrink-0 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}><Send className="h-4 w-4" /></button>
       </div>
     </form>
   );

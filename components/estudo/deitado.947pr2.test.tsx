@@ -18,7 +18,7 @@ describe("#947 PR 2 · celular deitado", () => {
   });
   it("o laboratório começa logo abaixo da barra mais baixa (46 px; no Foco, 4 px)", () => {
     const lab = ler("app/research-lab/page.tsx");
-    expect(lab).toContain('isFocusMode ? (deitado ? "pt-1" : "pt-4") : celular ? (deitado ? "pt-[46px]" : "pt-[68px]")');
+    expect(lab).toContain('isFocusMode ? (deitado ? "pt-1" : "pt-[max(1rem,env(safe-area-inset-top))]") : celular ? (deitado ? "pt-[46px]" : "pt-[calc(68px+env(safe-area-inset-top))]")');
   });
   it("a lista: título e margens menores", () => {
     const sala = ler("components/estudo/SalaEstudos.tsx");

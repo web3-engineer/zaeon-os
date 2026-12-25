@@ -19,6 +19,8 @@ import AnelMapa from "./AnelMapa";
 import FeedDaLicao from "./FeedDaLicao";
 import { corDaFase, CSS_MODO, menosMovimento, TEMPO } from "./estilo";
 import { useSomDeEstudo } from "./useSomDeEstudo";
+import { QUERY_CELULAR, useIsMobile } from "@/lib/ui/useIsMobile";
+import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 
 /** os cards com o palco ao lado pedem isto; e abaixo de LUGAR_MIN não adianta chegar para o lado */
 const LADO_MIN = 720, LUGAR_MIN = 520;
@@ -148,6 +150,9 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     await espera(TEMPO.respira);
     if (eu === vez.current) void estudar(proxima.no.id);
   };
+  // celular: o ◀ do aparelho (e o gesto de voltar) com a lição aberta volta para o anel, em vez de sair da sala
+  const celular = useIsMobile(QUERY_CELULAR);
+  useFecharNoVoltar(celular && aberta !== null, () => { if (aberta && !ocupado.current) void recolher(aberta); });
   // com o feed aberto, escolher outra lição na árvore troca o feed
   useEffect(() => { if (aberta && atual && atual !== aberta && !ocupado.current) { setFica(atual); setAberta(atual); } }, [aberta, atual]);
 
@@ -177,7 +182,7 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
       </div>
       <p role="status" className="pointer-events-none absolute inset-x-4 top-2.5 text-center text-[14px] font-semibold md:inset-x-14 md:text-[15px]" style={{ color: C.tinta }}>{!aberta && recado ? <span className="z-recado inline-block">{recado}</span> : null}</p>
       {/* no celular o anel é pequeno: a frase do Play sai de dentro dele */}
-      {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute inset-x-[108px] bottom-[62px] text-center text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
+      {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute bottom-[62px] left-[164px] right-3 text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
       {daLicao && (
         <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-y-0 left-0" style={{ right: recuo }}>
           <FeedDaLicao ref={aoNascer} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
@@ -189,13 +194,14 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
             onVoltar={() => { if (!ocupado.current) void recolher(daLicao.no.id); }} onFim={() => void terminar(daLicao.no.id)} />
         </div>
       )}
-      <div className="absolute bottom-14 left-[60px] z-20 md:hidden"><EscolhaDeSkin className="z-foco grid h-10 w-10 place-items-center rounded-full border" abre="bottom-full left-0 mb-2" /></div>
+      {/* celular, lição aberta: cores e música somem (cobriam o texto) e voltam no anel; o som fica à mão */}
+      {!aberta && <div className="absolute bottom-14 left-[60px] z-20 md:hidden"><EscolhaDeSkin className="z-foco grid h-11 w-11 place-items-center rounded-full border" abre="bottom-full left-0 mb-2" /></div>}
       <button type="button" onClick={som.alternar} aria-pressed={som.tocando} aria-label={som.tocando ? "Desligar o som" : "Ligar o som"} title={som.tocando ? "Desligar o som" : "Ligar o som"}
-        className="z-foco absolute bottom-14 left-3 z-20 md:bottom-3 grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: C.fio, background: C.folha, color: som.tocando ? C.ambarTexto : C.suave }}>
+        className="z-foco absolute bottom-14 left-3 z-20 md:bottom-3 grid h-11 w-11 place-items-center rounded-full border md:h-10 md:w-10" style={{ borderColor: C.fio, background: C.folha, color: som.tocando ? C.ambarTexto : C.suave }}>
         {som.tocando ? <Volume2 className="h-4 w-4" aria-hidden /> : <VolumeX className="h-4 w-4" aria-hidden />}
       </button>
-      <div className="absolute bottom-14 left-[108px] z-20 md:bottom-3 md:left-[60px]">
-        <EscolhaDeMusica faixa={som.faixa} tocando={som.comMusica} onEscolher={som.escolher} onSemMusica={som.semMusica} className="z-foco grid h-10 w-10 place-items-center rounded-full border" />
+      <div className={`absolute bottom-14 left-[108px] z-20 md:bottom-3 md:left-[60px] ${aberta ? "max-md:hidden" : ""}`}>
+        <EscolhaDeMusica faixa={som.faixa} tocando={som.comMusica} onEscolher={som.escolher} onSemMusica={som.semMusica} className="z-foco grid h-11 w-11 place-items-center rounded-full border md:h-10 md:w-10" />
       </div>
     </div>
   );

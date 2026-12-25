@@ -186,7 +186,7 @@ export const Navbar = () => {
           shadow-[inset_0_1px_0_0_rgba(255,255,255,0.75)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)]">
         <div className="w-full zaeon-borda flex items-center justify-between">
 
-          <Link href="/" className="transition-opacity hover:opacity-80">
+          <Link href="/" className="flex min-h-[44px] items-center transition-opacity hover:opacity-80">
             <Image src={logoPng} alt="Zaeon" width={220} height={100} priority className="h-9 [@media(max-height:500px)_and_(pointer:coarse)]:h-7 w-auto invert dark:invert-0" />
           </Link>
 
