@@ -499,7 +499,8 @@ describe("#926 — o meu progresso na sala", () => {
     expect(screen.queryByRole("button", { name: "Tirar dúvida" })).toBeNull();
     expect(screen.getByLabelText("Legenda: feita, agora, depois")).toBeTruthy();
     // a engrenagem diz o estado pela cor (e só a de agora gira); o leitor de tela lê o estado em texto
-    expect(screen.getAllByText("(feita)").length).toBeGreaterThan(0);
+    // os módulos abrem num efeito logo depois do topo: espera a lição aparecer
+    expect((await screen.findAllByText("(feita)")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("(agora)").length).toBeGreaterThan(0);
     expect(document.querySelector('[data-engrenagem="feita"] .z-gira-agora')).toBeNull();
     expect(document.querySelector('[data-engrenagem="agora"] .z-gira-agora')).not.toBeNull();
