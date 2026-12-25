@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Seção App da página inicial: o botão de Windows, o caminho do Android enquanto não há APK, e o destaque do aparelho. */
+/** Seção App da página inicial: o botão de Windows, o APK do Android, e o destaque do aparelho. */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup, waitFor } from "@testing-library/react";
 import { LANCAMENTOS } from "@/lib/apps/downloads";
@@ -25,12 +25,15 @@ describe("seção App", () => {
     expect(container.textContent).toContain(`landing.interface.app_windows_nota|${LANCAMENTOS.windows!.versao}`);
   });
 
-  it("sem APK publicado, o Android mostra o passo a passo do Chrome e nenhum botão de baixar", () => {
-    expect(LANCAMENTOS.android).toBeNull();
+  it("o Android baixa o APK pela rota fixa, com a versão na nota, e não manda mais instalar pelo Chrome", () => {
     const { container } = render(<BaixarApp />);
     const android = container.querySelector('[data-app="android"]')!;
-    expect(android.textContent).toContain("landing.interface.app_android_passos");
-    expect(android.querySelector("a")).toBeNull();
+    const botao = android.querySelector<HTMLAnchorElement>('a[data-baixar="android"]')!;
+    expect(botao.getAttribute("href")).toBe("/baixar/android");
+    expect(botao.textContent).toContain("landing.interface.app_android_baixar");
+    expect(botao.className).toContain("min-h-[44px]");
+    expect(android.textContent).toContain(`landing.interface.app_android_nota|${LANCAMENTOS.android!.versao}`);
+    expect(android.textContent).not.toContain("landing.interface.app_android_passos");
   });
 
   it("o iPhone não promete loja: só o caminho da Tela de Início", () => {

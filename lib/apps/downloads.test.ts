@@ -26,10 +26,26 @@ describe("instaladores · de onde vêm", () => {
     expect(w!.arquivo).toBe(`Zaeon_${w!.versao}_x64-setup.exe`);
   });
 
-  it("sem a chave de assinatura não há APK anunciado: o app de Android só entra com um lançamento de etiqueta", () => {
+  it("o app de Android é o APK assinado que o fluxo publica no lançamento da etiqueta", () => {
     const a = LANCAMENTOS.android;
-    if (a) expect(a.arquivo).toBe("zaeon-android.apk");
-    else expect(enderecoDoArquivo("android")).toBeNull();
+    expect(a).not.toBeNull();
+    expect(a!.arquivo).toBe("zaeon-android.apk");
+    expect(a!.etiqueta).toBe(`app-android-v${a!.versao}`);
+    expect(enderecoDoArquivo("android")).toBe(`https://github.com/${REPOSITORIO}/releases/download/${a!.etiqueta}/zaeon-android.apk`);
+  });
+
+  // sem esta linha o app instala e abre, mas com a barra de endereço do Chrome em cima
+  it("o site reconhece a chave que assina o APK anunciado (assetlinks.json)", () => {
+    const lista = JSON.parse(ler("public/.well-known/assetlinks.json")) as Array<{
+      relation: string[]; target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] };
+    }>;
+    expect(lista.length).toBeGreaterThan(0);
+    for (const e of lista) {
+      expect(e.relation).toContain("delegate_permission/common.handle_all_urls");
+      expect(e.target).toMatchObject({ namespace: "android_app", package_name: "br.com.zaeon.app" });
+      expect(e.target.sha256_cert_fingerprints.length).toBeGreaterThan(0);
+      for (const d of e.target.sha256_cert_fingerprints) expect(d).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    }
   });
 
   // a casca e os fluxos chegam por outros PRs; quando estiverem na árvore, a página não pode anunciar outra coisa
@@ -50,10 +66,13 @@ describe("instaladores · de onde vêm", () => {
 
 describe("instaladores · a rota fixa /baixar/<plataforma>", () => {
   it("manda para o arquivo do lançamento atual e não deixa o navegador guardar a resposta", () => {
-    const r = pedir("windows");
-    expect(r.status).toBe(302);
-    expect(r.headers.get("Location")).toBe(enderecoDoArquivo("windows"));
-    expect(r.headers.get("Cache-Control")).toBe("no-store");
+    for (const p of ["windows", "android"] as const) {
+      const r = pedir(p);
+      expect(r.status, p).toBe(302);
+      expect(r.headers.get("Location"), p).toBe(enderecoDoArquivo(p));
+      expect(r.headers.get("Location"), p).toMatch(/^https:\/\/github\.com\//);
+      expect(r.headers.get("Cache-Control"), p).toBe("no-store");
+    }
   });
 
   it("plataforma sem instalador ou nome desconhecido voltam para a seção, nunca para fora do site", () => {

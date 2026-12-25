@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.zaeon.app",
+      "sha256_cert_fingerprints": [
+        "F8:1B:35:1C:41:CA:E4:BA:90:FD:90:F4:80:34:D5:36:F1:04:2D:DB:D4:4C:BB:A9:52:85:6F:CF:2A:11:E9:52"
+      ]
+    }
+  }
+]

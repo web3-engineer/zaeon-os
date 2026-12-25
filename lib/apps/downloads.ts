@@ -7,7 +7,8 @@
  *
  * Para trocar de versão: publique a etiqueta nova, espere o lançamento aparecer e mude a linha aqui.
  * `null` = ainda não existe instalador público daquela plataforma; a seção mostra só o caminho pelo navegador.
- *  - Android: falta a chave de assinatura do dono (apps/android/README.md). Sem ela não há APK que possa ser atualizado depois.
+ *  - Android: o APK é assinado com a chave do dono (segredos do repositório). A impressão digital dela tem de estar em
+ *    public/.well-known/assetlinks.json, senão o app abre com a barra de endereço do Chrome.
  */
 export const REPOSITORIO = "web3-engineer/zaeon-os";
 
@@ -25,7 +26,7 @@ export type Lancamento = {
 
 export const LANCAMENTOS: Record<Plataforma, Lancamento | null> = {
   windows: { versao: "0.2.0", etiqueta: "app-windows-v0.2.0", arquivo: "Zaeon_0.2.0_x64-setup.exe" },
-  android: null,
+  android: { versao: "0.1.1", etiqueta: "app-android-v0.1.1", arquivo: "zaeon-android.apk" },
 };
 
 export const ehPlataforma = (s: string): s is Plataforma => (PLATAFORMAS as readonly string[]).includes(s);
