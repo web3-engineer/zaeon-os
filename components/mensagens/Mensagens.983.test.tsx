@@ -125,7 +125,7 @@ describe("#983 · figurinhas dos agentes", () => {
     const chip = await screen.findByRole("button", { name: /Zaeon: adorei 2, você reagiu/ });
     expect(within(chip).getByAltText("Zaeon: adorei").getAttribute("src")).toBe("/emojis/agentes/zaeon-adorei.webp");
     fireEvent.click(chip);
-    await waitFor(() => expect(st.chamadas).toContainEqual(["POST", `/api/canal/${CANAL_GI}/mensagem/${M1}/reacao`, { emoji: "zaeon-adorei" }]));
+    await waitFor(() => expect(st.chamadas).toContainEqual(["POST", `/api/canal/${CANAL_GI}/mensagem/${M1}/reacao`, { emoji: "zaeon-adorei", ligar: false }]));
   });
 
   it("editando uma mensagem, a aba Figurinhas pede para terminar a edição", async () => {

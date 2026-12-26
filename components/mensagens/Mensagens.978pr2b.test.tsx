@@ -102,7 +102,7 @@ describe("#978 PR 2 · 8. reações", () => {
     await abrirGiulia();
     fireEvent.click(within(abrirMenu("qual é a prova de amanhã?")).getByRole("button", { name: "Reagir com 👍" }));
     expect(within(balao("qual é a prova de amanhã?").parentElement!.parentElement!).getByRole("button", { name: /👍 1, você reagiu/ })).toBeTruthy();
-    await waitFor(() => expect(st.chamadas).toContainEqual(["POST", `/api/canal/${CANAL_GI}/mensagem/${M1}/reacao`, { emoji: "👍" }]));
+    await waitFor(() => expect(st.chamadas).toContainEqual(["POST", `/api/canal/${CANAL_GI}/mensagem/${M1}/reacao`, { emoji: "👍", ligar: true }]));
   });
   it("reação de outra pessoa chega ao vivo (mensagem-mudou) e troca a mensagem no lugar", async () => {
     vi.stubEnv("NEXT_PUBLIC_PUSHER_KEY", "k"); vi.stubEnv("NEXT_PUBLIC_PUSHER_CLUSTER", "c");

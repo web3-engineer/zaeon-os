@@ -1,6 +1,6 @@
 /**
  * GET /api/canal/[id]/anexo/[aid] — #991 PR 2 (item 13): abrir o PDF mandado na conversa (`?baixar=1` baixa).
- * Só quem lê a conversa. Sempre como PDF (nunca como página), sem guardar em cache compartilhado.
+ * Só quem lê a conversa. Sempre como PDF ou, #998 PR 2, como a foto que é (nunca como página), sem cache compartilhado.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,9 +21,9 @@ export async function GET(req: Request, { params }: { params: { id: string; aid:
   const baixar = new URL(req.url).searchParams.get("baixar") === "1";
   return new Response(a.corpo, {
     headers: {
-      "Content-Type": "application/pdf",
+      "Content-Type": a.tipo,
       "Content-Length": String(a.info.bytes),
-      "Content-Disposition": disposicao(a.info.nome, baixar),
+      "Content-Disposition": disposicao(a.info.nome, baixar, a.tipo),
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, max-age=3600",
     },

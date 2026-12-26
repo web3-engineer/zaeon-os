@@ -1317,6 +1317,8 @@ model Canal {
   dmCom       String?  @db.ObjectId        // conversa privada 1 a 1 (#396): o outro lado; só os dois leem
   dmAgente    String?                      // Mensagens (P1): conversa 1 a 1 do dono com ESTE agentKey (só ele responde)
   salaColetivaId String? @db.ObjectId   // estudo coletivo: canal da turma de uma SalaColetiva (fica fora da lista do Escritório)
+  fixadaId    String?  @db.ObjectId        // #998 PR 2: a mensagem fixada no topo da conversa (uma por conversa, para todos)
+  fixadaPor   String?  @db.ObjectId        // #998 PR 2: quem fixou
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

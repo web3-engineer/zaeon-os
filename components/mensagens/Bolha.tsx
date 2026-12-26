@@ -21,7 +21,7 @@ import { useRef, useState } from "react";
 import { Ban, Bookmark, ChevronDown, Reply } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import AgentAvatar from "@/components/agents/AgentAvatar";
-import type { MensagemWire } from "@/lib/canal/wire";
+import type { AnexoWire, MensagemWire } from "@/lib/canal/wire";
 import type { Tique } from "@/lib/mensagens/leitura";
 import { TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
@@ -34,8 +34,8 @@ import { emojisSoltos } from "@/lib/mensagens/soEmoji";
 import { cantosDaBolha, posicaoNoBloco } from "@/lib/mensagens/sequencia";
 import { linkDaMensagem } from "@/lib/mensagens/previaLink";
 import PreviaLink from "./PreviaLink";
-import { CartaoAnexo, CartaoEnquete, TextoComMencoes } from "./ExtrasDaBolha";
-import { textoDosAnexos } from "@/lib/mensagens/extras";
+import { CartaoAnexo, CartaoEnquete, FotosDaBolha, TextoComMencoes } from "./ExtrasDaBolha";
+import { legendaDe } from "@/lib/mensagens/extras";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
@@ -50,8 +50,10 @@ export function vibrar(ms = 12): void {
   try { (navigator as Navigator & { vibrate?: (p: number) => boolean }).vibrate?.(ms); } catch { /* ignore */ }
 }
 
-export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false, nomesMencao = [], onVotar }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false, nomesMencao = [], onVotar, onAbrirAnexo }: {
   m: MensagemWire;
+  /** #998 PR 2 (itens 9 e 14): abrir o PDF ou a foto por cima da conversa */
+  onAbrirAnexo?: (a: AnexoWire) => void;
   /** #991 PR 2 (item 8): os nomes (pessoas e agentes) que ficam em destaque quando vêm depois de um @ */
   nomesMencao?: readonly string[];
   /** #991 PR 2 (item 9): votar na enquete desta mensagem (null tira o voto) */
@@ -145,7 +147,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
   // #988: só emoji (de 1 a 3, sem texto) também fica solto e grande
   const emojis = !m.apagada && !comExtra && m.autorTipo !== "agente" && !soltas.length ? emojisSoltos(m.texto) : [];
   // #991 PR 2 (item 13): o texto automático "📎 nome.pdf" não aparece embaixo do cartão; a legenda sim
-  const legenda = m.anexos?.length ? (m.texto === textoDosAnexos(m.anexos.map((a) => a.nome)) ? "" : m.texto) : m.texto;
+  const legenda = legendaDe(m);
+  const fotos = m.anexos?.filter((a) => a.tipo === "foto") ?? [];
   const solta = soltas.length > 0 || emojis.length > 0;
   const cantos = cantosDaBolha(posicaoNoBloco(primeiraDaSequencia, ultimaDaSequencia), minha);
   // #988 (ideia 8): o primeiro link da mensagem de uma pessoa ganha o cartão da prévia (as respostas dos agentes trazem
@@ -228,7 +231,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
               <CartaoEnquete e={m.enquete} eu={eu} minha={minha} onVotar={enviando ? undefined : onVotar} />
             ) : (
               <>
-                {m.anexos?.map((a) => <CartaoAnexo key={a.id} canalId={m.canalId} a={a} minha={minha} />)}
+                {fotos.length > 0 && <FotosDaBolha canalId={m.canalId} fotos={fotos} onAbrir={onAbrirAnexo} />}
+                {m.anexos?.map((a) => a.tipo !== "foto" && <CartaoAnexo key={a.id} canalId={m.canalId} a={a} minha={minha} onAbrir={onAbrirAnexo} />)}
                 {legenda && (
                   <div className="break-words text-[15px] leading-relaxed">
                     {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(legenda)} />

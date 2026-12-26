@@ -237,10 +237,10 @@ describe("#991 PR 2 · item 9: enquete no grupo", () => {
     fireEvent.click(within(e).getByRole("button", { name: /domingo/ }));
     await waitFor(() => expect(chamadas("/voto").at(-1)[2]).toEqual({ opcao: null }));
   });
-  it("na conversa a dois o clipe é só PDF", async () => {
+  it("na conversa a dois o clipe tem Foto e PDF (#998 PR 2), sem Enquete", async () => {
     await abrir("Giulia", "qual é a prova?");
-    expect(screen.getByRole("button", { name: "Anexar PDF" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Anexar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Anexar" }));
+    expect(within(screen.getByRole("menu", { name: "Anexar" })).getAllByRole("menuitem").map((b) => b.textContent?.trim())).toEqual(["Foto", "PDF"]);
   });
   it("regras: 2 a 10 opções, sem repetir; votar troca e tira", () => {
     expect(montarEnquete("  ", ["a", "b"])).toEqual({ erro: "Escreva a pergunta." });

@@ -148,7 +148,7 @@ describe("#988 · ideias 2, 3 e 4: gestos no celular", () => {
     tocar(b); fireEvent.touchEnd(b);
     tocar(b); fireEvent.touchEnd(b);
     await waitFor(() => expect(st.chamadas.filter((c: any[]) => c[1].endsWith("/reacao"))).toHaveLength(1));
-    expect(st.chamadas.find((c: any[]) => c[1].endsWith("/reacao"))[2]).toEqual({ emoji: "❤️" });
+    expect(st.chamadas.find((c: any[]) => c[1].endsWith("/reacao"))[2]).toEqual({ emoji: "❤️", ligar: true });
   });
 });
 

@@ -295,15 +295,15 @@ describe("#991 · item 6: selecionar várias mensagens", () => {
 
 describe("#991 · item 10: arrastar e colar arquivo", () => {
   const dt = (files: File[]) => ({ types: ["Files"], files, dropEffect: "none" });
-  it("arrastando um arquivo aparece 'Solte aqui para enviar'; soltar anexa (o que não é PDF é avisado)", async () => {
+  it("arrastando um arquivo aparece 'Solte aqui para enviar'; soltar anexa (o que não é PDF nem foto é avisado)", async () => {
     await abrirGiulia();
     const area = screen.getByRole("region", { name: "Conversa" }).firstElementChild as HTMLElement;
-    const png = new File(["x"], "foto.png", { type: "image/png" });
-    fireEvent.dragEnter(area, { dataTransfer: dt([png]) });
+    const zip = new File(["x"], "coisas.zip", { type: "application/zip" });
+    fireEvent.dragEnter(area, { dataTransfer: dt([zip]) });
     expect(screen.getByText("Solte aqui para enviar")).toBeTruthy();
-    fireEvent.drop(area, { dataTransfer: dt([png]) });
+    fireEvent.drop(area, { dataTransfer: dt([zip]) });
     expect(screen.queryByText("Solte aqui para enviar")).toBeNull();
-    expect(await screen.findByText(/foto\.png ficou de fora/)).toBeTruthy();
+    expect(await screen.findByText(/coisas\.zip ficou de fora/)).toBeTruthy();
   });
   it("arrastar texto (não arquivo) não mostra a faixa", async () => {
     await abrirGiulia();

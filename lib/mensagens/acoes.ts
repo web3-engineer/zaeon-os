@@ -14,7 +14,7 @@ import { legendaDe, lerAnexos } from "./extras";
 export const REACOES = ["👍", "❤️", "😂", "✅", "❓"] as const;
 /** #981: além dos 5 de sempre, as figurinhas dos agentes (código sem os dois-pontos, ex.: "aura-adorei") */
 export type Reacao = (typeof REACOES)[number] | (string & {});
-const TODAS_REACOES: readonly string[] = [...REACOES, ...EMOJIS_AGENTES.map((e) => e.codigo)];
+export const TODAS_REACOES: readonly string[] = [...REACOES, ...EMOJIS_AGENTES.map((e) => e.codigo)];
 export const ehReacao = (v: unknown): v is Reacao => typeof v === "string" && ((REACOES as readonly string[]).includes(v) || ehEmojiAgente(v));
 
 export const PRAZO_EDITAR_MS = 15 * 60_000;
@@ -88,6 +88,15 @@ export function trocarMensagem<M extends MsgTela>(lista: readonly M[], nova: M):
     if (nova.apagada && m.respondeA?.id === nova.id && !m.respondeA.apagada) return { ...m, respondeA: { ...m.respondeA, texto: TEXTO_APAGADA, apagada: true } };
     return m;
   });
+}
+
+/** a minha reação nesta mensagem (null = nenhuma) */
+export const minhaReacao = (m: { reacoes?: { emoji: string; quem: string[] }[] }, eu: string): string | null => m.reacoes?.find((r) => r.quem.includes(eu))?.emoji ?? null;
+/** #998 PR 2 (item 15): a minha reação passa a ser esta (null = nenhuma) — repetir não muda nada (não é um liga/desliga) */
+export function porMinhaReacao<M extends MsgTela>(m: M, emoji: string | null, eu: string): M {
+  const atual = minhaReacao(m, eu);
+  if (atual === emoji) return m;
+  return reagirNaTela(m, emoji ?? atual!, eu);
 }
 
 /** eu reajo na tela, antes de o servidor responder (otimista) */

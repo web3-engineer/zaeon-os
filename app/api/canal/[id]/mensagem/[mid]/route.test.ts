@@ -26,7 +26,20 @@ vi.mock("@/lib/canal/server", () => ({
   comRespostas: async (_r: unknown, wires: unknown[]) => wires,
   prisma: {
     canal: { findUnique: async ({ where }: any) => (where.id === st.canal?.id ? st.canal : null) },
+    // #998 PR 2 (item 15): a reação grava só a de quem tocou ($pull/$addToSet) — aplicado aqui como o banco faria
+    $runCommandRaw: async (cmd: any) => {
+      for (const { q, u } of cmd.updates) {
+        const m = st.msgs.find((x: any) => x.id === q._id.$oid);
+        if (!m || ("reacoes" in q && m.reacoes != null)) continue;
+        if (u.$set) Object.assign(m, structuredClone(u.$set));
+        for (const [k, quem] of Object.entries(u.$pull ?? {})) { const e = k.slice(8); if (m.reacoes[e]) m.reacoes[e] = m.reacoes[e].filter((x: string) => x !== quem); }
+        for (const [k, quem] of Object.entries(u.$addToSet ?? {})) { const e = k.slice(8); m.reacoes[e] = [...new Set([...(m.reacoes[e] ?? []), quem])]; }
+        for (const k of Object.keys(m.reacoes)) if (!m.reacoes[k].length) delete m.reacoes[k]; // a leitura ignora as vazias
+      }
+      return { ok: 1 };
+    },
     canalMensagem: {
+      findUnique: async ({ where }: any) => st.msgs.find((m: any) => m.id === where.id) ?? null,
       findFirst: async ({ where }: any) => st.msgs.find((m: any) => m.id === where.id && m.canalId === where.canalId) ?? null,
       update: async ({ where, data }: any) => {
         st.updates.push({ id: where.id, data });
@@ -127,6 +140,15 @@ describe("POST reacao (item 8)", () => {
     expect((await (await reagir("❤️")).json()).mensagem.reacoes).toEqual([{ emoji: "❤️", quem: [B] }]);
     expect((await (await reagir("❤️")).json()).mensagem.reacoes).toBeUndefined();
     expect(st.publicados.every(([, ev]: any) => ev === "mensagem-mudou")).toBe(true);
+  });
+  it("#998 PR 2 (item 15) · com `ligar`, repetir não inverte: tirar duas vezes continua tirada; a de outra pessoa fica", async () => {
+    const pedir = (ligar: boolean) => REAGIR(new Request("http://x", { method: "POST", body: JSON.stringify({ emoji: "👍", ligar }) }), params());
+    st.user = user(A); await pedir(true);
+    st.user = user(B);
+    await Promise.all([pedir(true), pedir(true)]);
+    expect(st.msgs[0].reacoes["👍"]).toEqual([A, B]);
+    await Promise.all([pedir(false), pedir(false)]);
+    expect(st.msgs[0].reacoes["👍"]).toEqual([A]);
   });
   it("#981 · figurinha dos agentes: aceita o código da lista (sem os dois-pontos)", async () => {
     st.user = user(B);

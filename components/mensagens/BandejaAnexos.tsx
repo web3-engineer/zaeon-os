@@ -16,6 +16,8 @@ export type AnexoNaBandeja = {
   estado: "na_fila" | "enviando" | "guardado" | "erro";
   porcento?: number;
   erro?: string;
+  /** #998 PR 2 (item 9): é uma foto — a miniatura no lugar do ícone (vazio enquanto não há) */
+  previa?: string;
 };
 
 export default function BandejaAnexos({ anexos, onTirar, onTentarDeNovo }: {
@@ -32,7 +34,10 @@ export default function BandejaAnexos({ anexos, onTirar, onTentarDeNovo }: {
         return (
           <li key={a.chave} data-anexo-bandeja={a.estado}
             className={`relative flex w-[min(250px,100%)] items-center gap-2.5 overflow-hidden rounded-[14px] border bg-white/70 py-1.5 pl-2 pr-1.5 dark:bg-white/[0.06] ${a.estado === "erro" ? "border-rose-400/60" : "border-slate-900/10 dark:border-white/[0.12]"}`}>
-            <IconePdf pequeno />
+            {a.previa !== undefined ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={a.previa} alt="" data-miniatura="" className="h-10 w-10 shrink-0 rounded-lg bg-slate-200 object-cover dark:bg-white/10" />
+            ) : <IconePdf pequeno />}
             <span className="min-w-0 flex-1">
               <span className={`block truncate text-[12.5px] font-semibold ${TXT}`} title={a.nome}>{a.nome}</span>
               <span role="status" className={`block truncate text-[11px] ${a.estado === "guardado" ? "text-emerald-700 dark:text-emerald-300" : a.estado === "erro" ? "text-rose-600 dark:text-rose-300" : TXT_2}`}>
