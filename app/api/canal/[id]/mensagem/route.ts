@@ -32,7 +32,7 @@ import { genReal } from "@/lib/publicacao/exame";
 import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 import { coletivoOn } from "@/lib/coletivo/flag";
-import { ANEXOS_POR_MENSAGEM, lerAnexos, pessoasMencionadas, textoDosAnexos } from "@/lib/mensagens/extras";
+import { ANEXOS_POR_MENSAGEM, lerAnexos, pessoasMencionadas, textoSemLegenda } from "@/lib/mensagens/extras";
 import { liberarAnexos, meusAnexos } from "@/lib/mensagens/anexosServidor";
 
 export const MAX_TEXTO = MAX_TEXTO_MENSAGEM;
@@ -59,12 +59,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const pedidosAnexo = Array.isArray(body?.anexos) ? [...new Set((body.anexos as unknown[]).filter(isObjectId))].slice(0, ANEXOS_POR_MENSAGEM) : [];
   // #998 (item 3): encaminhar uma mensagem com PDF leva o ARQUIVO junto (antes ia só o texto "📎 nome")
   const encaminhada = body?.encaminhar ? await anexosDaEncaminhada(body.encaminhar, canal.id, u.id) : null;
-  if (encaminhada && !encaminhada.length) return NextResponse.json({ error: "O PDF dessa mensagem não está mais disponível." }, { status: 404 });
+  if (encaminhada && !encaminhada.length) return NextResponse.json({ error: "O arquivo dessa mensagem não está mais disponível." }, { status: 404 });
   const anexos = encaminhada ?? (pedidosAnexo.length ? await meusAnexos(pedidosAnexo, canal.id, u.id) : []);
-  if (!encaminhada && pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O PDF não foi encontrado. Anexe de novo." }, { status: 400 });
+  if (!encaminhada && pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O arquivo não foi encontrado. Anexe de novo." }, { status: 400 });
   const legenda = String(body?.texto ?? "").trim();
   const soAnexo = !legenda && anexos.length > 0;
-  const texto = legenda || (anexos.length ? textoDosAnexos(anexos.map((a) => a.nome)) : "");
+  const texto = legenda || (anexos.length ? textoSemLegenda(anexos) : "");
   if (!texto) return NextResponse.json({ error: "Mensagem vazia." }, { status: 400 });
   if (texto.length > MAX_TEXTO) return NextResponse.json({ error: `Máximo de ${MAX_TEXTO} caracteres.` }, { status: 413 });
 

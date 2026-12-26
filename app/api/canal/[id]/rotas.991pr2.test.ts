@@ -73,7 +73,7 @@ vi.mock("@/lib/mensagens/anexosServidor", async () => {
     ...real,
     guardarAnexo: async (bytes: Uint8Array, meta: any) => { st.guardados.push(meta); return { id: ANX, nome: meta.nome, bytes: bytes.byteLength, paginas: meta.paginas }; },
     abrirAnexo: async (id: string, canalId: string) => (id === ANX && canalId === CANAL
-      ? { info: { id: ANX, nome: "Resumo ção.pdf", bytes: 4, paginas: 1 }, corpo: new Blob(["%PDF"]).stream() } : null),
+      ? { info: { id: ANX, nome: "Resumo ção.pdf", bytes: 4, paginas: 1 }, tipo: "application/pdf", corpo: new Blob(["%PDF"]).stream() } : null),
   };
 });
 

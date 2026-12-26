@@ -14,6 +14,7 @@ import { anunciarEntrada } from "@/lib/canal/presenca";
 import { entrarComoMembro, sairComoMembro, type DbAtomico } from "@/lib/canal/atomico";
 import { EV_MENSAGEM, EV_REMOVIDO, publicarPusher } from "@/lib/canal/realtime";
 import { semFotoEmbutida } from "@/lib/canal/aviso";
+import { fixadaDoCanal } from "@/lib/mensagens/fixadaServidor";
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const off = exigirFlag(); if (off) return off;
@@ -39,8 +40,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const msgs = [...desc].reverse().filter((m) => !(m.apagadaPara ?? []).includes(u.id));
   const autores = msgs.filter((m) => m.autorTipo !== "agente").map((m) => m.autorId); // humano e o aviso "fulano entrou" (#423)
   const gente = await pessoas(parcial ? autores : [canal.ownerId, ...canal.membros, ...(canal.dmCom ? [canal.dmCom] : []), ...autores]);
+  // #998 PR 2 (item 11): a mensagem fixada no topo
+  const fixada = await fixadaDoCanal(canal, u.id, minha?.apagadaAte ?? null).catch(() => null);
   return NextResponse.json({
     canal: { ...canal, souDono: canal.ownerId === u.id },
+    fixada,
     eu: { id: u.id, nome: u.name || "Você", avatar: u.image ?? null },
     // #645: a foto guardada inteira vai uma vez só (em `pessoas`/`eu`), não em cada mensagem
     // #978 PR 2 (item 7): cada resposta leva o trecho da mensagem respondida

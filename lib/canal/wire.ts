@@ -61,7 +61,12 @@ export type MensagemWire = {
   anexos?: AnexoWire[];
 };
 export type EnqueteWire = { pergunta: string; opcoes: { texto: string; quem: string[] }[] };
-export type AnexoWire = { id: string; nome: string; bytes: number; paginas?: number | null };
+/** #998 PR 2 (item 9): `tipo` "foto" = imagem (com a largura e a altura, para o lugar dela já ficar guardado); sem `tipo` = PDF */
+export type AnexoWire = { id: string; nome: string; bytes: number; paginas?: number | null; tipo?: "foto"; largura?: number; altura?: number };
+/** #998 PR 2 (item 11): a mensagem fixada no topo — vale para todos da conversa */
+export type FixadaWire = { id: string; texto: string; autorNome: string; porId: string | null; porNome: string };
+/** #998 PR 2 (item 11): fixaram ou desafixaram uma mensagem (payload { fixada: FixadaWire | null }) */
+export const EV_FIXADA = "fixada";
 /** #991 PR 2 (item 13): o endereço do PDF anexado (`baixar`: vem como download, não abre no navegador) */
 export const urlDoAnexo = (canalId: string, anexoId: string, baixar = false) => `/api/canal/${canalId}/anexo/${anexoId}${baixar ? "?baixar=1" : ""}`;
 /** #978 PR 2: uma mensagem mudou (editada, apagada para todos, reação) — payload: a MensagemWire nova inteira */

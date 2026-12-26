@@ -202,7 +202,9 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   const abertaAtual = useMemo(() => {
     if (!aberta) return null;
     const fresca = [...lista.agentes, ...lista.conversas, ...(lista.arquivadas ?? [])].find((i) => i.id === aberta.id);
-    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada, fixada: fresca.fixada, arquivada: fresca.arquivada } : aberta;
+    return fresca ? { ...aberta, vistoEm: fresca.vistoEm, silenciada: fresca.silenciada, fixada: fresca.fixada, arquivada: fresca.arquivada,
+      // #998 PR 2 (item 12): trocaram o nome do grupo ou entrou gente
+      ...(aberta.tipo === "grupo" ? { titulo: fresca.titulo, membros: fresca.membros, agentesNoGrupo: fresca.agentesNoGrupo, pessoasNoGrupo: fresca.pessoasNoGrupo } : {}) } : aberta;
   }, [aberta, lista]);
 
   // #963 PR 2: silenciar/reativar e (#968) fixar/desafixar — a lista muda na hora; se o servidor recusar, volta e avisa
@@ -287,6 +289,17 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
     setLista((x) => ({ agentes: x.agentes.map(limpa), conversas: x.conversas.filter((i) => i.id !== canalId), arquivadas: (x.arquivadas ?? []).filter((i) => i.id !== canalId) }));
     void carregar();
     return true;
+  }, [carregar]);
+
+  // #998 PR 2 (item 12): saí do grupo — a conversa fecha e some da lista (o servidor já não a mostra para mim)
+  const saiuDoGrupo = useCallback((canalId: string, titulo: string) => {
+    const it = [...listaAgora.current.conversas, ...(listaAgora.current.arquivadas ?? [])].find((i) => i.id === canalId);
+    if (it && it.naoLidas > 0 && !it.silenciada) avisarQueLeu(it.naoLidas);
+    guardarRascunho(canalId, "");
+    setAberta((a) => (a?.id === canalId ? null : a));
+    setLista((x) => ({ agentes: x.agentes, conversas: x.conversas.filter((i) => i.id !== canalId), arquivadas: (x.arquivadas ?? []).filter((i) => i.id !== canalId) }));
+    setFeito(`Você não está mais em ${titulo}`);
+    void carregar();
   }, [carregar]);
 
   // #991 (item 5): "Enviar para várias" — a mesma mensagem, separada, para até 5 conversas (o mesmo POST de sempre)
@@ -386,6 +399,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
               onFixar={(v) => marcar("fixada", abertaAtual.id, v)}
               onArquivar={(v) => arquivar(abertaAtual.id, v)}
               onApagarConversa={() => apagarConversa(abertaAtual.id)}
+              onSaiuDoGrupo={() => saiuDoGrupo(abertaAtual.id, abertaAtual.titulo)}
               irParaMensagem={irPara?.canalId === abertaAtual.id ? irPara.mid : null}
               onIrParaFeito={() => setIrPara(null)}
               textoInicial={textoInicial}

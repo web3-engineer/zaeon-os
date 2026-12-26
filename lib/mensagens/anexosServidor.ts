@@ -11,10 +11,14 @@
 // import dinâmico deste módulo (que exporta uma FUNÇÃO) volta só com `default`: `Readable` vinha undefined e abrir dava 500
 import { Readable } from "node:stream";
 import type { AnexoWire } from "@/lib/canal/wire";
+import type { TipoFoto } from "./extras";
 
 export const BALDE_ANEXOS = "mensagem_anexos";
 
-type Meta = { canalId: string; autorId: string; nome: string; paginas: number | null; tipo: "application/pdf" };
+/** #998 PR 2 (item 9): além do PDF, foto (com a largura e a altura) */
+export type TipoAnexo = "application/pdf" | TipoFoto;
+const EXTENSAO: Record<TipoAnexo, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+type Meta = { canalId: string; autorId: string; nome: string; paginas: number | null; tipo: TipoAnexo; largura?: number; altura?: number };
 type ArquivoGuardado = { _id: { toHexString(): string }; length: number; metadata?: Partial<Meta> };
 
 const banco = async () => (await (await import("@/src/lib/db")).clientPromise).db();
@@ -25,14 +29,21 @@ async function balde() {
 /** o arquivo é desta conversa: subiu nela ou foi encaminhado para ela */
 const destaConversa = (canalId: string) => ({ $or: [{ "metadata.canalId": canalId }, { "metadata.canais": canalId }] });
 
-const paraWire = (f: ArquivoGuardado): AnexoWire => ({ id: f._id.toHexString(), nome: f.metadata?.nome ?? "arquivo.pdf", bytes: f.length, paginas: f.metadata?.paginas ?? null });
+/** o tipo guardado — só os da lista (qualquer outra coisa é tratada como PDF, o que sempre foi) */
+const tipoDe = (m?: Partial<Meta>): TipoAnexo => (m?.tipo && m.tipo in EXTENSAO ? m.tipo : "application/pdf");
+const comoVai = (id: string, bytes: number, m: Partial<Meta> = {}): AnexoWire => ({
+  id, nome: m.nome ?? "arquivo.pdf", bytes, paginas: m.paginas ?? null,
+  ...(tipoDe(m) === "application/pdf" ? {} : { tipo: "foto" as const, ...(m.largura && m.altura ? { largura: m.largura, altura: m.altura } : {}) }),
+});
+const paraWire = (f: ArquivoGuardado): AnexoWire => comoVai(f._id.toHexString(), f.length, f.metadata);
 
-/** guarda o PDF; devolve como ele vai na mensagem */
-export async function guardarAnexo(bytes: Uint8Array, meta: Omit<Meta, "tipo">): Promise<AnexoWire> {
+/** guarda o PDF ou a foto; devolve como ele vai na mensagem */
+export async function guardarAnexo(bytes: Uint8Array, dados: Omit<Meta, "tipo"> & { tipo?: TipoAnexo }): Promise<AnexoWire> {
+  const meta: Meta = { ...dados, tipo: dados.tipo ?? "application/pdf" };
   const b = await balde();
-  const up = b.openUploadStream(meta.nome, { metadata: { ...meta, tipo: "application/pdf" } });
+  const up = b.openUploadStream(meta.nome, { metadata: { ...meta } });
   await new Promise<void>((ok, falhou) => { up.once("finish", () => ok()); up.once("error", falhou); up.end(Buffer.from(bytes)); });
-  return { id: up.id.toString(), nome: meta.nome, bytes: bytes.byteLength, paginas: meta.paginas };
+  return comoVai(up.id.toString(), bytes.byteLength, meta);
 }
 
 /** os anexos que ESTA pessoa subiu NESTA conversa, na ordem pedida (id de outra conversa ou de outra pessoa é ignorado) */
@@ -45,12 +56,12 @@ export async function meusAnexos(ids: readonly string[], canalId: string, autorI
 }
 
 /** o arquivo para abrir (só desta conversa) — null se não existe */
-export async function abrirAnexo(id: string, canalId: string): Promise<{ info: AnexoWire; corpo: ReadableStream<Uint8Array> } | null> {
+export async function abrirAnexo(id: string, canalId: string): Promise<{ info: AnexoWire; tipo: TipoAnexo; corpo: ReadableStream<Uint8Array> } | null> {
   const [b, { ObjectId }] = await Promise.all([balde(), import("mongodb")]);
   const [f] = (await b.find({ _id: new ObjectId(id), ...destaConversa(canalId) }).limit(1).toArray()) as unknown as ArquivoGuardado[];
   if (!f) return null;
   const corpo = Readable.toWeb(b.openDownloadStream(f._id as never)) as unknown as ReadableStream<Uint8Array>;
-  return { info: paraWire(f), corpo };
+  return { info: paraWire(f), tipo: tipoDe(f.metadata), corpo };
 }
 
 /** #998 (item 3): os PDFs da conversa `de` passam a abrir também na conversa `para`; devolve os que existem, na ordem */
@@ -65,15 +76,17 @@ export async function liberarAnexos(ids: readonly string[], de: string, para: st
   return ids.flatMap((i) => (porId.has(i) ? [paraWire(porId.get(i)!)] : []));
 }
 
-/** o nome que o navegador usa ao baixar (sem barra, aspas nem controle; termina em .pdf) */
-export function nomeSeguro(nome: string): string {
+/** o nome que o navegador usa ao baixar (sem barra, aspas nem controle; termina na extensão do tipo dele) */
+export function nomeSeguro(nome: string, tipo: TipoAnexo = "application/pdf"): string {
+  const ext = EXTENSAO[tipo];
   const limpo = nome.replace(/[\u0000-\u001f\u007f"\\/]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "arquivo";
-  return /\.pdf$/i.test(limpo) ? limpo : `${limpo}.pdf`;
+  if (tipo === "application/pdf") return /\.pdf$/i.test(limpo) ? limpo : `${limpo}.pdf`;
+  return `${limpo.replace(/\.[a-z0-9]{2,5}$/i, "") || "foto"}.${ext}`;
 }
 
 /** Content-Disposition com o nome em UTF-8 (acentos) e um nome ASCII de reserva */
-export function disposicao(nome: string, baixar: boolean): string {
-  const n = nomeSeguro(nome);
-  const ascii = n.normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/[%;]/g, "") || "arquivo.pdf";
+export function disposicao(nome: string, baixar: boolean, tipo: TipoAnexo = "application/pdf"): string {
+  const n = nomeSeguro(nome, tipo);
+  const ascii = n.normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/[%;]/g, "") || `arquivo.${EXTENSAO[tipo]}`;
   return `${baixar ? "attachment" : "inline"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(n)}`;
 }
