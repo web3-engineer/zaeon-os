@@ -98,13 +98,13 @@ describe("lib/mensagens/presenca", () => {
     const chamadas: any[] = [];
     const agora = t("2026-12-12T15:00:00Z");
     await baterPresenca({ user: { updateMany: async (a: any) => { chamadas.push(a); }, findMany: async () => [] } }, EU, agora);
-    expect(chamadas[0].data).toEqual({ vistoEm: agora });
-    expect(chamadas[0].where).toEqual({ id: EU, OR: [{ vistoEm: null }, { vistoEm: { isSet: false } }, { vistoEm: { lt: new Date(agora.getTime() - BATIDA_MS) } }] });
+    expect(chamadas[0].data).toEqual({ vistoEm: agora, saiuEm: null });
+    expect(chamadas[0].where).toEqual({ id: EU, OR: [{ vistoEm: null }, { vistoEm: { isSet: false } }, { vistoEm: { lt: new Date(agora.getTime() - BATIDA_MS) } }, { saiuEm: { gt: new Date(0) } }] });
     await expect(baterPresenca({ user: { updateMany: async () => { throw new Error("caiu"); }, findMany: async () => [] } }, EU)).resolves.toBeUndefined();
   });
   it("vistosDe: ISO de cada um; falha do banco = mapa vazio", async () => {
     const m = await vistosDe({ user: { updateMany: async () => 0, findMany: async () => [{ id: GI, vistoEm: t("2026-12-12T14:00:00Z") }, { id: AN, vistoEm: null }] } }, [GI, AN, GI]);
-    expect([...m]).toEqual([[GI, "2026-12-12T14:00:00.000Z"], [AN, null]]);
+    expect([...m]).toEqual([[GI, { vistoEm: "2026-12-12T14:00:00.000Z", saiuEm: null }], [AN, { vistoEm: null, saiuEm: null }]]);
     expect((await vistosDe({ user: { updateMany: async () => 0, findMany: async () => { throw new Error("x"); } } }, [GI])).size).toBe(0);
   });
 });

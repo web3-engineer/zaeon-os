@@ -12,13 +12,13 @@ import "@/src/i18n";
 
 // --- IMPORTS ---
 import { Navbar } from "@/components/main/navbar";
-import { Mic, MicOff, Code2, Building2, Loader2, Library, MessageCircle } from "lucide-react";
+import { ChevronDown, Mic, MicOff, Code2, Building2, Loader2, Library, MessageCircle } from "lucide-react";
 import { ConversasSlotContext } from "@/components/chat/ConversasSlot";
 import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
 import ConversasDaSala from "@/components/chat/ConversasDaSala";
 import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { useSidebarHover, focoDeTeclado } from "@/components/lab/useSidebarHover";
-import { ramosAbertos, type GrupoDaBarra } from "@/lib/lab/ramosDaBarra";
+import { podeTerEstudos, ramosAbertos, type GrupoDaBarra } from "@/lib/lab/ramosDaBarra";
 import { useAlturaDoRamo, useGrupoEmFoco } from "@/lib/lab/useRamosDaBarra";
 import { useIsMobile, QUERY_CELULAR, QUERY_CELULAR_DEITADO } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
@@ -931,6 +931,9 @@ export default function HomeworkPage({
   const [gaveta, setGaveta] = useState(false);
   // #832: o ◀ do Android fecha a gaveta (antes voltava para a página anterior com ela aberta)
   useFecharNoVoltar(celular && gaveta, () => setGaveta(false));
+  // #1026 (item 6): a escolha na setinha dos Estudos vale enquanto o Menu está aberto
+  const [estudosNaSetinha, setEstudosNaSetinha] = useState<boolean | null>(null);
+  useEffect(() => { if (!gaveta) setEstudosNaSetinha(null); }, [gaveta]);
   // #713: celular — escolher um destino na gaveta fecha a gaveta (menus/campos dentro dela, não). Ouvinte do DOM porque a
   // lista de conversas é um portal: o clique de dentro dele não chegava a um onClickCapture do React.
   useEffect(() => {
@@ -2918,7 +2921,9 @@ export default function HomeworkPage({
     </div>
   );
   // #938: quais listas da barra ficam abertas — uma por vez (celular: pela aba; computador: pelo mouse)
-  const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco });
+  const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco, estudosNaSetinha });
+  // #1026 (item 6): celular — a setinha que abre e fecha a lista dos estudos em qualquer tela
+  const setinhaEstudos = celular && podeTerEstudos({ sidebarAberta, activeTab, abaEstudos, estudoArtefato });
   // Aberta, a sidebar passa POR CIMA do conteúdo — a página nunca se reorganiza por causa dela.
   const recuoSidebar: React.CSSProperties = isEmbedded || celular ? {} : { [isChatLeft ? "paddingRight" : "paddingLeft"]: SIDEBAR_FECHADA + 26 };
   const barraCelular = casca.barra;
@@ -3071,6 +3076,7 @@ export default function HomeworkPage({
                 com "Em grupo" (coletivos e boards) embaixo. Sem a flag, a Sala de antes desenha os blueprints aqui por
                 portal (components/blueprint/BlueprintsSlot), só com ela na tela. */}
             <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, "sala")} className="flex shrink-0 flex-col gap-3">
+            <div className="relative flex flex-col">
             <button
               data-tour="tab-feed"
               onClick={() => irEstudos("feed")}
@@ -3080,6 +3086,13 @@ export default function HomeworkPage({
               {/* #845: no celular, o mesmo nome da barra de baixo ("Estudos") */}
               <Rotulo v={sidebarAberta}>{celular ? t("labSidebar.studies") : t("labSidebar.study")}</Rotulo>
             </button>
+            {setinhaEstudos && (
+              <button type="button" data-setinha-estudos="" data-gaveta-fica="" onClick={() => setEstudosNaSetinha(!ramos.sala)} aria-expanded={ramos.sala} aria-label={t("labSidebar.studiesList")}
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-600 hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60 dark:text-white/70 dark:hover:bg-white/10">
+                <ChevronDown className={`h-5 w-5 transition-transform duration-200 motion-reduce:transition-none ${ramos.sala ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+            )}
+            </div>
             <Ramo aberto={ramos.sala}>
               {estudoArtefato
                 ? <div className={`${RAMO_ATIVO} overflow-y-auto custom-scrollbar`}><EstudosNaSidebar ativo={ramos.sala} onEntrar={() => setActiveTab("sala-de-estudos")} /></div>

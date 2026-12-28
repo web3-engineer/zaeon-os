@@ -37,19 +37,21 @@ import { agruparPorDia } from "@/lib/mensagens/agrupar";
 import { canalChannel, EV_DIGITANDO, EV_FIXADA, EV_HUMANO_DIGITANDO, EV_LIDA, EV_MENSAGEM, EV_MENSAGEM_MUDOU, EV_REMOVIDO, type FixadaWire, type MensagemWire } from "@/lib/canal/wire";
 import { EMOJIS_AGENTES, AGENTES_EMOJI, codigoNoTexto, figurinhasSoltas, textoDaPrevia, textoLegivel, type EmojiAgente } from "@/lib/mensagens/emojisAgentes";
 import { Figurinha } from "./Figurinha";
-import { CONTADOR_A_PARTIR, MAX_TEXTO_MENSAGEM, REACOES, ehReacao, minhaReacao, podeApagarParaTodos, podeEditar, porMinhaReacao, previaDaResposta, textoLimite, trocarMensagem as trocarSemOlhar } from "@/lib/mensagens/acoes";
+import { CONTADOR_A_PARTIR, MAX_TEXTO_MENSAGEM, REACOES, ehReacao, minhaReacao, podeApagarParaTodos, podeEditar, porMinhaReacao, previaDaResposta, textoLimite, trechoDaMensagem, trocarMensagem as trocarSemOlhar } from "@/lib/mensagens/acoes";
 import type { AvisoMensagem } from "@/lib/canal/aviso";
 import { chegouAoVivo, confirmarEnviada, mensagemDeErro, PREFIXO_ENVIANDO } from "@/lib/canal/conexao";
 import { deveAvisarDigitando, TTL_DIGITANDO_MS } from "@/lib/canal/presenca";
 import { estaAtivo, normalizarEstado } from "@/lib/canal/estadoAgente";
 import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
 import type { AnexoWire } from "@/lib/canal/wire";
-import { ANEXO_MAX_BYTES, ANEXOS_POR_MENSAGEM, inserirMencao, legendaDe, mencaoNoCursor, meuVoto, pareceFoto, textoSemLegenda, votarNaTela } from "@/lib/mensagens/extras";
+import { ANEXO_MAX_BYTES, ANEXOS_POR_MENSAGEM, inserirMencao, legendaDe, mencaoNoCursor, meuVoto, pareceFoto, primeiraFoto, textoComFoto, textoSemLegenda, votarNaTela } from "@/lib/mensagens/extras";
 import { subirAnexo } from "@/lib/mensagens/subirAnexo";
 import { prepararFoto } from "@/lib/mensagens/prepararFoto";
 import { UltimoToque } from "@/lib/mensagens/ultimoToque";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import VerAnexo from "./VerAnexo";
+import MiniaturaFoto from "./MiniaturaFoto";
+import { fotosDasMensagens, guardarCopia, type FotoAberta } from "@/lib/mensagens/fotosDaTela";
 import ArquivosDaConversa from "./ArquivosDaConversa";
 import InfoGrupo, { type DadosGrupo } from "./InfoGrupo";
 import QuemLeu from "./QuemLeu";
@@ -66,11 +68,11 @@ const POLL_SEM_PUSHER_MS = 5_000;
  * #963: o que aparece embaixo do nome. Na conversa a dois, "digitando…" (o nome já está logo acima — antes saía
  * "Fulano está digitando…" embaixo de "Fulano"); no grupo, quem está digitando.
  */
-export function textoDoStatus(tipo: ItemLista["tipo"], agenteDigitando: boolean, pessoaDigitando: string | null, vistoEm?: string | null, agora: Date = new Date()): string {
+export function textoDoStatus(tipo: ItemLista["tipo"], agenteDigitando: boolean, pessoaDigitando: string | null, vistoEm?: string | null, agora: Date = new Date(), saiuEm?: string | null): string {
   if (agenteDigitando) return "digitando…";
   if (pessoaDigitando) return tipo === "grupo" ? `${pessoaDigitando} está digitando…` : "digitando…";
   // #963 PR 2: a pessoa também tem "online" / "visto por último" (lib/mensagens/presenca)
-  if (tipo === "pessoa") return estaOnline(vistoEm, agora.getTime()) ? "online" : textoVisto(vistoEm, agora) ?? "";
+  if (tipo === "pessoa") return estaOnline(vistoEm, agora.getTime(), saiuEm) ? "online" : textoVisto(vistoEm, agora) ?? "";
   return tipo === "agente" ? "online" : tipo === "grupo" ? "grupo" : "";
 }
 
@@ -267,7 +269,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const [criandoEnquete, setCriandoEnquete] = useState(false);
   // #998 PR 2: o que abre por cima da conversa — o PDF ou a foto (9 e 14), os arquivos (10), o grupo (12), quem leu (13).
   // O ◀ do Android fecha só o de cima.
-  const [vendo, setVendo] = useState<AnexoWire | null>(null);
+  // #1026 (item 11): com a foto vão as outras da conversa, para passar de uma a outra
+  const [vendo, setVendo] = useState<{ a: AnexoWire; fotos?: FotoAberta[] } | null>(null);
   const [vendoArquivos, setVendoArquivos] = useState(false);
   const [vendoGrupo, setVendoGrupo] = useState(false);
   const [quemLeu, setQuemLeu] = useState<string | null>(null);
@@ -928,7 +931,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const tempId = `${PREFIXO_ENVIANDO}${Date.now()}`;
     // #978 PR 2 (item 7): a resposta leva o trecho da mensagem respondida (o sugerido/"Dizer oi" nunca é resposta)
     const resp = direto && !figurinha ? null : respondendo;
-    const respondeA = resp ? { id: resp.id, autorId: resp.autorId, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", texto: previaDaResposta(resp.texto) } : null;
+    const respondeA = resp ? { id: resp.id, autorId: resp.autorId, autorNome: resp.autorId === euId ? "Você" : resp.autorNome ?? "Alguém", ...trechoDaMensagem(resp) } : null;
     const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}),
       ...(prontos.length ? { anexos: prontos } : {}), ...(mencionados.length ? { mencionados } : {}) };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
@@ -1082,13 +1085,18 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     let cancelada = false;
     let cancelar = () => { cancelada = true; };
     subidas.current.set(chave, () => cancelar());
-    const mandar = (arq: File, medidas?: { largura: number; altura: number }) => {
+    const mandar = (arq: File, medidas?: { largura: number; altura: number; mini?: string }) => {
       if (cancelada) throw new Error("cancelado");
       const s = subirAnexo(id, arq, (porcento) => mudar({ porcento }), medidas);
       cancelar = s.cancelar;
       return s.promessa;
     };
-    const vai = ehPdf(arquivo) ? mandar(arquivo) : prepararFoto(arquivo).then((f) => mandar(f.arquivo, { largura: f.largura, altura: f.altura }));
+    const vai = ehPdf(arquivo) ? mandar(arquivo) : prepararFoto(arquivo).then(async (f) => {
+      const anexo = await mandar(f.arquivo, { largura: f.largura, altura: f.altura, mini: f.mini });
+      // #1026 (item 8): quem envia vê esta cópia, em vez de baixar de volta a foto que acabou de subir
+      guardarCopia(anexo.id, f.arquivo);
+      return anexo;
+    });
     vai.then((anexo) => mudar({ estado: "guardado", anexo, bytes: anexo.bytes }))
       .catch((e: Error) => { if (e.message !== "cancelado") mudar({ estado: "erro", erro: e.message === "Não subiu" ? "Não subiu" : e.message }); })
       .finally(() => subidas.current.delete(chave));
@@ -1204,14 +1212,14 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [achados, termo, buscando]);
   const pularAchado = (passo: number) => { if (achados.length) setFocoBusca(achados[(achado + passo + achados.length) % achados.length]!); };
   const grupos = useMemo(() => agruparPorDia(msgs, new Date()), [msgs]);
-  const statusBase = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm);
+  const statusBase = textoDoStatus(item.tipo, agenteDigitando, pessoaDigitando?.nome ?? null, item.vistoEm, new Date(), item.saiuEm);
   // #968 PR 2: no topo, o agente diz o que faz (no lugar do "online" de sempre) e o grupo diz quem está nele; o
   // "digitando…" continua valendo mais. Na janelinha da Sala de Estudos (semCabecalho) fica como era.
   const status = semCabecalho || agenteDigitando || pessoaDigitando ? statusBase
     : item.tipo === "agente" ? item.papel ?? statusBase
     : item.tipo === "grupo" ? textoDoGrupo(item.membros, item.pessoasNoGrupo, item.agentesNoGrupo)
     : statusBase;
-  const online = item.tipo === "pessoa" && estaOnline(item.vistoEm);
+  const online = item.tipo === "pessoa" && estaOnline(item.vistoEm, Date.now(), item.saiuEm);
   const inicioNovas = useMemo(() => (buscando || !euId ? null : primeiraNova(msgs, euId, novasAoAbrir)), [msgs, euId, novasAoAbrir, buscando]);
 
   return (
@@ -1394,7 +1402,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
                   <Bolha m={m} minha={minha} primeiraDaSequencia={primeira} ultimaDaSequencia={ultima} mostrarNome={item.tipo === "grupo"} erro={falhou.has(m.id)}
                     tique={euId ? tique(m, euId, { tipo: item.tipo, lidoAte: outroLidoAte, agenteRespondeuEm: agenteLeuEm }) : null}
                     eu={euId} destacada={destacada === m.id || emFoco === m.id} onIrPara={irPara}
-                    nomesMencao={nomesMencao} onAbrirAnexo={setVendo} onVotar={m.enquete ? (op) => void votar(m, op) : undefined}
+                    nomesMencao={nomesMencao} onAbrirAnexo={(a) => setVendo({ a, ...(a.tipo === "foto" ? { fotos: fotosDasMensagens(msgs, euId) } : {}) })} onVotar={m.enquete ? (op) => void votar(m, op) : undefined}
                     onResponder={enviandoEsta || m.apagada ? undefined : () => responder(m)}
                     onToqueDuplo={enviandoEsta || m.apagada ? undefined : () => { if (!jaReagi(m, "❤️")) void reagir(m, "❤️"); }}
                     onAbrirMenu={m.id.startsWith(PREFIXO_ENVIANDO) ? undefined : () => { setConfirmaApagar(false); setMenuMsg((x) => (x === m.id ? null : m.id)); }}
@@ -1469,20 +1477,21 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           nem ser cortado pelo vidro da conversa) */}
       {msgDoMenu && createPortal(menuDaMensagem(msgDoMenu, msgDoMenu.autorId === euId), document.body)}
       {encaminhando && (
-        <Encaminhar texto={encaminhando.length === 1 ? encaminhando[0].texto : `${encaminhando.length} mensagens`} canalAtual={id} onFechar={() => setEncaminhando(null)}
+        <Encaminhar texto={encaminhando.length === 1 ? textoComFoto(encaminhando[0]) : `${encaminhando.length} mensagens`}
+          foto={encaminhando.length === 1 && primeiraFoto(encaminhando[0]) ? { canalId: id, id: primeiraFoto(encaminhando[0])! } : undefined} canalAtual={id} onFechar={() => setEncaminhando(null)}
           onEnviar={async (ds, { nota }) => { const f = await encaminhar(ds, encaminhando, nota); if (!f.length) sairDaSelecao(); return f; }} />
       )}
       {erro && <Aviso texto={erro} onFechar={fecharErro} fixo={erroAoAbrir} className="mx-3 mb-1 mt-2" />}
       {/* #991 PR 2 (item 13): a bandeja com um cartão por PDF (antes: uma linha "📎 nome · pronto") */}
       {!selecao && <BandejaAnexos anexos={anexos} onTirar={tirarAnexo} onTentarDeNovo={item.tipo === "agente" ? undefined : tentarAnexoDeNovo} />}
       {quemLeu && <QuemLeu canalId={id} mensagemId={quemLeu} onFechar={fecharQuemLeu} />}
-      {vendoArquivos && <ArquivosDaConversa canalId={id} onAbrir={setVendo} onFechar={fecharArquivos} />}
+      {vendoArquivos && <ArquivosDaConversa canalId={id} onAbrir={(a, fotos) => setVendo({ a, fotos })} onFechar={fecharArquivos} />}
       {vendoGrupo && <InfoGrupo canalId={id} eu={euId} onFechar={fecharGrupo} onSaiu={() => { setVendoGrupo(false); onSaiuDoGrupo?.(); }}
         onMudou={(g: DadosGrupo) => {
           onMudou();
           setMencionaveis((xs) => [...g.pessoas.filter((p) => p.id !== euId).map((p) => ({ tipo: "pessoa" as const, id: p.id, nome: p.nome, avatar: p.avatar })), ...xs.filter((x) => x.tipo === "agente")]);
         }} />}
-      {vendo && <VerAnexo canalId={id} a={vendo} onFechar={fecharAnexo} />}
+      {vendo && <VerAnexo canalId={id} a={vendo.a} fotos={vendo.fotos} onFechar={fecharAnexo} />}
       {criandoEnquete && <NovaEnquete onFechar={() => setCriandoEnquete(false)} onEnviar={criarEnquete} />}
       {/* #991 (item 6): na seleção, a barra de baixo troca o campo: Encaminhar, Copiar e Apagar (só as minhas) */}
       {selecao ? (
@@ -1517,11 +1526,13 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         <div data-respondendo={respondendo ? "" : undefined} data-editando={editando ? "" : undefined}
           className="mx-3 mt-2 flex items-center gap-2 rounded-2xl border-l-4 border-cyan-600 bg-cyan-700/[0.06] py-1.5 pl-3 pr-1 dark:border-cyan-300 dark:bg-white/[0.06]">
           {editando ? <Pencil className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden /> : <Reply className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden />}
+          {/* #1026 (item 3): respondendo a uma foto → a miniatura */}
+          {respondendo && !editando && primeiraFoto(respondendo) && <MiniaturaFoto key={respondendo.id} canalId={id} id={primeiraFoto(respondendo)!} />}
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-semibold text-cyan-800 dark:text-cyan-200">
               {editando ? "Editando mensagem" : `Respondendo a ${respondendo!.autorId === euId ? "você" : respondendo!.autorNome ?? "alguém"}`}
             </p>
-            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta(textoDaPrevia((editando?.m ?? respondendo!).texto))}</p>
+            <p className={`truncate text-[13px] ${TXT_2}`}>{previaDaResposta(textoDaPrevia(editando ? editando.m.texto : textoComFoto(respondendo!)))}</p>
           </div>
           <button type="button" onClick={() => (editando ? cancelarEdicao() : setRespondendo(null))} aria-label={editando ? "Cancelar a edição" : "Cancelar a resposta"}
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/10 ${TXT_2}`}><X className="h-4 w-4" aria-hidden /></button>

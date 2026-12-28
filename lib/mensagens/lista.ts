@@ -19,6 +19,8 @@ export type ItemLista = {
   naoLidas: number;
   /** #963: conversa com pessoa — a última vez que ela apareceu (ISO; null = nunca). Ausente nos outros tipos. */
   vistoEm?: string | null;
+  /** #1026 (item 9): quando ela avisou que saiu (ISO); null = não saiu */
+  saiuEm?: string | null;
   /** #963: eu silenciei esta conversa (não conta no selo) */
   silenciada?: boolean;
   /** #968: eu fixei esta conversa no topo de "Conversas" */

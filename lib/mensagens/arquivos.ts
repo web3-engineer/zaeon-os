@@ -3,9 +3,9 @@
  */
 import type { AnexoWire } from "@/lib/canal/wire";
 import { urlsDoTexto } from "@/lib/agent/urls";
-import { lerAnexos } from "./extras";
+import { legendaDe, lerAnexos } from "./extras";
 
-export type ItemArquivo = { mensagemId: string; autorNome: string; em: string; anexo: AnexoWire };
+export type ItemArquivo = { mensagemId: string; autorNome: string; em: string; anexo: AnexoWire; /** #1026 (item 12): a legenda, na foto aberta */ legenda?: string };
 export type ItemLink = { mensagemId: string; autorNome: string; em: string; url: string };
 export type ArquivosDaConversa = { pdfs: ItemArquivo[]; fotos: ItemArquivo[]; links: ItemLink[] };
 
@@ -21,7 +21,11 @@ export function separarArquivosDaConversa(
   for (const m of linhas) {
     if (m.autorTipo !== "humano") continue;
     const base = { mensagemId: m.id, autorNome: nomeDe(m.autorId), em: m.createdAt.toISOString() };
-    for (const anexo of lerAnexos(m.anexos)) (anexo.tipo === "foto" ? r.fotos : r.pdfs).push({ ...base, anexo });
+    const anexos = lerAnexos(m.anexos), legenda = legendaDe({ texto: m.texto, anexos });
+    for (const anexo of anexos) {
+      if (anexo.tipo === "foto") r.fotos.push({ ...base, anexo, ...(legenda ? { legenda } : {}) });
+      else r.pdfs.push({ ...base, anexo });
+    }
     for (const url of urlsDoTexto(m.texto, MAX_LINKS_POR_MENSAGEM)) r.links.push({ ...base, url });
   }
   return r;

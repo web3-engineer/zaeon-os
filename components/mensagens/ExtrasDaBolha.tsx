@@ -12,6 +12,7 @@ import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 import { Check, Download, Loader2 } from "lucide-react";
 import { urlDoAnexo, type AnexoWire, type EnqueteWire } from "@/lib/canal/wire";
 import { carregarPdfjs } from "@/lib/mensagens/pdfjs";
+import { enderecoDaFoto } from "@/lib/mensagens/fotosDaTela";
 import { detalheDoAnexo, meuVoto, partesComMencao, porcento, PREVIA_MAX_BYTES, totalDeVotos } from "@/lib/mensagens/extras";
 import { TextoComFigurinhas } from "./Figurinha";
 
@@ -82,21 +83,48 @@ const aoTocar = (a: AnexoWire, onAbrir?: (a: AnexoWire) => void) => (e: MouseEve
   onAbrir(a);
 };
 
+/** #1026 (item 2): a altura máxima da foto na conversa, e a proporção (largura ÷ altura) a partir da qual ela é cortada */
+const FOTO_ALTURA_MAX_PX = 390;
+const FOTO_RAZAO_MIN = 0.45;
+
+/** uma foto: a cópia do aparelho aparece na hora; a do servidor, desfocada até completar (#1026, item 8) */
+function FotoNaBolha({ canalId, a }: { canalId: string; a: AnexoWire }) {
+  const doServidor = urlDoAnexo(canalId, a.id);
+  const [src, setSrc] = useState(() => enderecoDaFoto(canalId, a.id));
+  const [pronta, setPronta] = useState(false);
+  const local = src !== doServidor;
+  const img = useRef<HTMLImageElement>(null);
+  // já estava guardada pelo navegador: o aviso de "carregou" pode ter vindo antes de a tela ouvir
+  useEffect(() => { if (img.current?.complete && img.current.naturalWidth) setPronta(true); }, [src]);
+  const visivel = pronta || local;
+  return (
+    <>
+      {!visivel && (a.mini
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img data-foto-mini="" src={a.mini} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover object-top blur-md" />
+        : <Loader2 data-foto-girando="" className="absolute left-1/2 top-1/2 -ml-3 -mt-3 h-6 w-6 animate-spin opacity-60" aria-hidden />)}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={img} src={src} alt="" loading={local ? "eager" : "lazy"} decoding={local ? "sync" : "async"} draggable={false}
+        onLoad={() => setPronta(true)} onError={() => { if (local) setSrc(doServidor); else setPronta(true); }}
+        className={`relative h-full w-full object-cover object-top transition-opacity duration-200 motion-reduce:transition-none ${visivel ? "opacity-100" : "opacity-0"}`} />
+    </>
+  );
+}
+
 export function FotosDaBolha({ canalId, fotos, onAbrir }: { canalId: string; fotos: readonly AnexoWire[]; onAbrir?: (a: AnexoWire) => void }) {
   const varias = fotos.length > 1;
+  // #1026 (item 2): a foto em pé aparece INTEIRA (fica mais estreita, como no WhatsApp); só a muito comprida é cortada, e
+  // mostra o começo — antes sumiam o alto e o pé, e com eles o título da página. O lugar dela já fica guardado.
+  const u = fotos[0];
+  const razao = varias || !u ? 1 : Math.min(2.2, Math.max(FOTO_RAZAO_MIN, u.largura && u.altura ? u.largura / u.altura : 4 / 3));
   return (
-    <div data-fotos={fotos.length} className={`mb-1 w-[290px] max-w-full ${varias ? "grid grid-cols-2 gap-1" : ""}`}>
-      {fotos.map((a) => {
-        // o lugar da foto já fica guardado: a conversa não pula quando ela chega (muito comprida, mostra o meio)
-        const razao = varias ? 1 : Math.min(2.2, Math.max(0.75, a.largura && a.altura ? a.largura / a.altura : 4 / 3));
-        return (
-          <a key={a.id} data-foto={a.id} href={urlDoAnexo(canalId, a.id)} onClick={aoTocar(a, onAbrir)} draggable={false} aria-label="Abrir a foto"
-            className="block overflow-hidden rounded-[14px] bg-slate-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 dark:bg-white/10" style={{ aspectRatio: String(razao) }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={urlDoAnexo(canalId, a.id)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-          </a>
-        );
-      })}
+    <div data-fotos={fotos.length} className={`mb-1 max-w-full ${varias ? "grid grid-cols-2 gap-1" : ""}`} style={{ width: varias ? 290 : Math.min(290, Math.round(FOTO_ALTURA_MAX_PX * razao)) }}>
+      {fotos.map((a) => (
+        <a key={a.id} data-foto={a.id} href={urlDoAnexo(canalId, a.id)} onClick={aoTocar(a, onAbrir)} draggable={false} aria-label="Abrir a foto"
+          className="relative block overflow-hidden rounded-[14px] bg-slate-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 dark:bg-white/10" style={{ aspectRatio: String(razao) }}>
+          <FotoNaBolha canalId={canalId} a={a} />
+        </a>
+      ))}
     </div>
   );
 }

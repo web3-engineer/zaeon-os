@@ -18,7 +18,7 @@ export const BALDE_ANEXOS = "mensagem_anexos";
 /** #998 PR 2 (item 9): além do PDF, foto (com a largura e a altura) */
 export type TipoAnexo = "application/pdf" | TipoFoto;
 const EXTENSAO: Record<TipoAnexo, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
-type Meta = { canalId: string; autorId: string; nome: string; paginas: number | null; tipo: TipoAnexo; largura?: number; altura?: number };
+type Meta = { canalId: string; autorId: string; nome: string; paginas: number | null; tipo: TipoAnexo; largura?: number; altura?: number; mini?: string };
 type ArquivoGuardado = { _id: { toHexString(): string }; length: number; metadata?: Partial<Meta> };
 
 const banco = async () => (await (await import("@/src/lib/db")).clientPromise).db();
@@ -33,7 +33,7 @@ const destaConversa = (canalId: string) => ({ $or: [{ "metadata.canalId": canalI
 const tipoDe = (m?: Partial<Meta>): TipoAnexo => (m?.tipo && m.tipo in EXTENSAO ? m.tipo : "application/pdf");
 const comoVai = (id: string, bytes: number, m: Partial<Meta> = {}): AnexoWire => ({
   id, nome: m.nome ?? "arquivo.pdf", bytes, paginas: m.paginas ?? null,
-  ...(tipoDe(m) === "application/pdf" ? {} : { tipo: "foto" as const, ...(m.largura && m.altura ? { largura: m.largura, altura: m.altura } : {}) }),
+  ...(tipoDe(m) === "application/pdf" ? {} : { tipo: "foto" as const, ...(m.largura && m.altura ? { largura: m.largura, altura: m.altura } : {}), ...(m.mini ? { mini: m.mini } : {}) }),
 });
 const paraWire = (f: ArquivoGuardado): AnexoWire => comoVai(f._id.toHexString(), f.length, f.metadata);
 

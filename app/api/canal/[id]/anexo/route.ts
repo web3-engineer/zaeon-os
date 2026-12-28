@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 import { prisma, sessaoUsuario, exigirFlag, isObjectId } from "@/lib/canal/server";
 import { podeEscrever } from "@/lib/canal/gate";
 import { jsonSemCache } from "@/lib/mensagens/acoesServidor";
-import { ANEXO_MAX_BYTES, FOTO_MAX_BYTES, contarPaginasPdf, ehPdf, medidaDaFoto, tipoDaFoto } from "@/lib/mensagens/extras";
+import { ANEXO_MAX_BYTES, FOTO_MAX_BYTES, contarPaginasPdf, ehPdf, medidaDaFoto, miniDaFoto, tipoDaFoto } from "@/lib/mensagens/extras";
 import { guardarAnexo, nomeSeguro } from "@/lib/mensagens/anexosServidor";
 import { mesmaOrigem } from "@/lib/estudo/rota";
 
@@ -33,8 +33,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const foto = tipoDaFoto(bytes);
   if (foto) {
     if (bytes.byteLength > FOTO_MAX_BYTES) return jsonSemCache({ error: "A foto pode ter até 10 MB." }, 413);
-    const [largura, altura] = [medidaDaFoto(form?.get("largura")), medidaDaFoto(form?.get("altura"))];
-    const anexo = await guardarAnexo(bytes, { canalId: canal.id, autorId: u.id, nome: nomeSeguro(arq.name || "foto", foto), paginas: null, tipo: foto, ...(largura && altura ? { largura, altura } : {}) });
+    const [largura, altura] = [medidaDaFoto(form?.get("largura")), medidaDaFoto(form?.get("altura"))], mini = miniDaFoto(form?.get("mini"));
+    const anexo = await guardarAnexo(bytes, { canalId: canal.id, autorId: u.id, nome: nomeSeguro(arq.name || "foto", foto), paginas: null, tipo: foto, ...(largura && altura ? { largura, altura } : {}), ...(mini ? { mini } : {}) });
     return jsonSemCache({ anexo }, 201);
   }
   if (!ehPdf(bytes)) return jsonSemCache({ error: "Só dá para mandar PDF ou foto (JPG, PNG, WebP ou GIF)." }, 415);
