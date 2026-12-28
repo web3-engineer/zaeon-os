@@ -145,7 +145,7 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
   // #972: embaixo do nome, o que ajuda a escolher — no lugar de "Contato" e "Grupo", que não diziam nada
   const subtitulo = (i: ItemLista) => i.tipo === "agente" ? i.papel ?? "Agente da Zaeon"
     : i.tipo === "grupo" ? textoDoGrupo(i.membros, i.pessoasNoGrupo, i.agentesNoGrupo)
-    : estaOnline(i.vistoEm) ? "online" : textoVisto(i.vistoEm) ?? "Conversa privada";
+    : estaOnline(i.vistoEm, Date.now(), i.saiuEm) ? "online" : textoVisto(i.vistoEm) ?? "Conversa privada";
   const linha = (i: ItemLista) => (
     <li key={`${i.tipo}:${i.id ?? i.chave}`}>
       <button type="button" onClick={() => abrir(i)}
@@ -155,7 +155,7 @@ export default function NovaConversa({ agentes, conversas, onAbrir, onConvidar, 
           : i.tipo === "grupo" ? <AvatarGrupo membros={i.membros} agentes={i.agentesNoGrupo} tam={38} /> : <AvatarPessoa src={i.avatar} nome={i.titulo} chave={i.chave} tam={38} />}
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[14px] font-semibold ${TXT}`}>{i.titulo}</span>
-          <span data-subtitulo="" className={`block truncate text-[12px] ${i.tipo === "pessoa" && estaOnline(i.vistoEm) ? "text-emerald-700 dark:text-emerald-300" : TXT_MUDO}`}>{subtitulo(i)}</span>
+          <span data-subtitulo="" className={`block truncate text-[12px] ${i.tipo === "pessoa" && estaOnline(i.vistoEm, Date.now(), i.saiuEm) ? "text-emerald-700 dark:text-emerald-300" : TXT_MUDO}`}>{subtitulo(i)}</span>
         </span>
         <span className="text-[12px] font-semibold text-cyan-700 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-cyan-300">Conversar</span>
       </button>

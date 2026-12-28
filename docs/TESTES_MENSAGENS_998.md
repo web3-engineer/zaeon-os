@@ -145,7 +145,59 @@ Deploy em 14 min 32 s, de primeira.
 7. **Quem leu:** antes e depois de a outra conta abrir a conversa.
 8. **Celular a 375px:** a prévia do PDF e a enquete. Deitado: o Menu com a lista.
 
+## Resultado da PR 2 em produção (26/12, web3-engineer/zaeon-os#1025, conta de teste)
+Deploy terminou às 14:59, de primeira. No navegador, a 1366×768, e com a tela do celular simulada.
+
+| Item | Resultado |
+|---|---|
+| 9. Foto | ✅ uma foto de 3000×2000 chegou com 1600×1067, em JPG, pronta em 1,3 s; duas coladas juntas foram numa mensagem; a legenda foi junto; abre grande |
+| 10. Arquivos | ✅ PDFs, fotos e links com quem mandou; fechar o PDF volta para os arquivos |
+| 11. Fixar | ✅ fixa, troca, desafixa; tocar na faixa vai até a mensagem; apagar a mensagem tira a faixa |
+| 12. Grupo | ✅ pessoas e nome novo, que muda na lista na hora; quem não criou recebe 403; conversa a dois, 404 |
+| 13. Quem leu | ✅ mostra quem ainda não leu e, depois que ela abriu a conversa, "Lida por 1" |
+| 14. PDF | ✅ abre por cima da conversa; o ✕ e o voltar fecham só ele. No Android de verdade, o ✕ e a seta ◀ também |
+| 15. Toques rápidos | ✅ 5 de 5 no voto e 5 de 5 na reação: nada voltou, na tela nem no servidor (antes, a reação voltava 3 de 3) |
+| 16. Prévia | ✅ PDF de 4 MB: só o cartão. O pequeno mostrou a 1ª página |
+| 17. Prévia no celular | ✅ a 375px, a página inteira em 225px, sem corte |
+| 18. Enquete | ✅ a 375px, nada passa do balão e não há rolagem para o lado |
+| 19. Menu deitado | ✅ a 740×340, a lista tem 174px (antes, 0) e o último botão aparece rolando |
+
 ## Falta e limites da PR 2
-- Nada testado em produção nem num celular de verdade ainda.
-- Pusher, GridFS e a gravação da reação no Mongo foram testados com substitutos.
+- ✅ No Android de verdade (26/12): o PDF abriu dentro da Zaeon, com as páginas desenhadas, e tanto o ✕ quanto a seta ◀ voltaram para a conversa. A prévia apareceu inteira.
+- ✅ No Android de verdade (26/12): votar e tirar o voto várias vezes, bem rápido, ficou normal; o voto não voltou sozinho.
+- ✅ No Android de verdade (26/12, deitado): a lista do Menu aparece e rola até o Cyberespaço.
+- ✅ No Android de verdade (26/12): foto da galeria enviada pelo clipe; apareceu inteira na conversa e abriu grande, também com o celular deitado.
+- Falta no Android de verdade: foto tirada na hora com a câmera (ver se chega em pé).
+- ✅ Com duas contas (26/12): a foto e o voto do celular chegaram na outra conta, a mensagem fixada apareceu para as duas, e "Quem leu" passou a mostrar "Lida por 1".
+- ✅ Com duas contas (26/12): a faixa fixada mudou sozinha no Android, com a conversa aberta; sair do grupo voltou para a lista, com o aviso, e o grupo sumiu dela (no servidor, ficou 1 pessoa).
+- Adicionar uma pessoa (26/12): funcionou para quem criou o grupo, que voltou a ter 2 pessoas. ✅ No Android (28/12), o grupo reapareceu para quem foi adicionado, com as mensagens antigas e os avisos "saiu do grupo" e "entrou no grupo".
 - A lentidão para baixar arquivos (achado F) continua: a PR só evita a prévia pesada e mostra o carregando.
+- **Achado (pequeno, visto no Android de verdade):** com o PDF aberto e sem zoom, aparece uma barra de rolagem deitada embaixo. Causa provável: em `components/mensagens/VerAnexo.tsx`, a largura da tela é arredondada para cima, e a página fica com uma fração de pixel a mais. Não atrapalha a leitura. Sugestão: arredondar para baixo.
+- **Achado (visto no Android de verdade):** votar e tirar o voto bem rápido na enquete manda um ❤️ sem querer. Dois toques em menos de 0,3 s em qualquer lugar do balão contam como o atalho do coração (`components/mensagens/Bolha.tsx`), até em cima dos botões da enquete. Vem do #988. Sugestão: o atalho não valer em cima de botões e links.
+- **Melhoria (ideia do teste no Android):** no celular, o Menu abre com a lista de Estudos aberta em qualquer tela fora da Aura e da Pesquisa, até nas Mensagens. É a regra do #938 (`lib/lab/ramosDaBarra.ts`), não um erro, mas confunde e empurra Marketplace, Perfil e Foco para baixo. Sugestão: a lista só abrir sozinha nos Estudos; nas outras telas, abrir com um toque numa setinha.
+- **A confirmar (foto):** em Chrome no Android 14 ou mais novo, há relatos de que o campo de foto só com `image/*` abre a galeria sem oferecer a câmera. É o que a Zaeon usa em `components/mensagens/Conversa.tsx`.
+
+## Fotos: teste por outra IA (26/12, tela simulada) e conferência no código
+- **Defeito confirmado: o zoom da foto empurra a imagem para fora da tela.** Em `components/mensagens/VerAnexo.tsx`, a área cresce, mas a rolagem fica no canto de cima, à esquerda. No PDF isso já é tratado; na foto, não. No notebook, no zoom máximo, a tela fica quase vazia.
+- **Confirmados:** responder e encaminhar não mostram a miniatura; a foto em pé aparece com o topo e o pé cortados no balão; a resposta apagada continua com a citação; na bandeja não dá para ver grande nem mudar a ordem.
+- **Não confirmado: Ctrl+V não anexar a foto.** O código trata a colagem no campo, e colar funcionou no teste da PR 2. O relato usou um evento simulado. Falta um Ctrl+V de verdade.
+- **PNG com fundo transparente:** pelo código, o fundo vira branco. Falta ver na tela.
+- **A confirmar, fora das fotos:** no grupo de teste, a Aura respondeu sem ser chamada, com "Deu um problema aqui. Tenta de novo em instantes.", nas 2 mensagens com texto. Causa não investigada.
+- **Não testado:** 5 fotos juntas, foto muito comprida, arquivo acima de 10 MB e internet caindo no envio.
+
+## "Online" sem a pessoa estar (relato do Martinez, 28/12): confirmado
+- **Defeito, reproduzido num teste temporário:** com as Mensagens abertas numa aba escondida, chegar uma mensagem recarrega a lista (`EV_CHEGOU_JANELA` → `carregar`, em `components/mensagens/Mensagens.tsx`). Esse pedido vai sem `fundo=1`, e a rota `/api/mensagens` marca a pessoa como vista agora. Ela aparece "online" por até 3 minutos, e o "visto" também fica errado. Sem mensagem chegando, a aba escondida não marca nada.
+- **Pela regra atual (#963):** "online" quer dizer visto há menos de 3 minutos. Quem fecha a Zaeon continua "online" até esse tempo passar. Quem deixa a tela aberta e sai de perto também continua.
+- **Sugestão:** a aba escondida nunca conta como "online"; avisar ao fechar ou esconder; sem mexer no mouse, no teclado ou na tela por alguns minutos, deixa de contar.
+- Não dá para provar que foi exatamente isso no caso que ele viu.
+
+## Ideia (28/12): remover uma pessoa do grupo
+- Nas Mensagens, hoje dá para adicionar e sair, mas não há como remover alguém. A linha é sempre "Fulana saiu do grupo".
+- No escritório existe "Remover", e a linha é "Fulana não está mais no escritório". Quem foi removido só vê o aviso "Você não está mais em…" se estiver com a conversa aberta nas Mensagens.
+- Sugestão: só quem criou o grupo remove; no grupo, "Ana removeu Leo"; para quem saiu à força, um aviso claro, mesmo com a conversa fechada.
+
+## Câmera no Android (28/12): confirmado que não aparece
+- 📎 → "Foto" abre direto a galeria (Google Fotos), sem opção de câmera à vista. Para mandar uma foto na hora, é preciso sair da Zaeon, tirar a foto e voltar. A solução já está prevista na PR 2 do card das fotos (câmera separada da galeria).
+- ✅ Foto feita com a câmera do celular e escolhida na galeria: chegou em pé, com os números do calendário legíveis.
+- **Achado:** depois de enviar, a foto aparece aos pedaços, de cima para baixo (o quadro fica vazio até completar). Causa: ao enviar, `Conversa.tsx` joga fora a cópia que já está no aparelho (`soltarPrevia`), e o balão baixa a mesma foto de volta do servidor (`FotosDaBolha`, `urlDoAnexo`). Quem envia espera subir e depois baixar.
+- **Sugestão:** quem envia continua vendo a cópia do aparelho; quem recebe vê uma versão pequena e desfocada até a foto completar.

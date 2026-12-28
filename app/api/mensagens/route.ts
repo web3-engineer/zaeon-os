@@ -59,7 +59,7 @@ export async function GET(req: Request) {
   // #963: cada pergunta (o selo, a cada minuto, em toda tela do Laboratório; a lista) diz "estou aqui"
   const pdb = prisma as unknown as PresencaDb;
   // espera (no servidor da Vercel, o que fica solto depois da resposta pode não rodar); a batida nunca lança erro.
-  // ?fundo=1: a aba está escondida (o selo continua perguntando) — isso não é "estou aqui"
+  // ?fundo=1: a aba está escondida ou parada há 5 min (#1026, lib/mensagens/estouAqui) — isso não é "estou aqui"
   // #978 PR 2: a batida e a busca das conversas não dependem uma da outra — vão juntas
   const [, achados] = await Promise.all([
     new URL(req.url).searchParams.get("fundo") !== "1" ? baterPresenca(pdb, u.id) : Promise.resolve(),
@@ -138,7 +138,7 @@ export async function GET(req: Request) {
     pessoas: gente,
   });
   // #963: o "visto por último" só de quem tem conversa privada comigo; o silêncio (e, #968, o fixar), de qualquer conversa
-  for (const c of lista.conversas) if (c.tipo === "pessoa") c.vistoEm = vistos.get(c.chave) ?? null;
+  for (const c of lista.conversas) if (c.tipo === "pessoa") Object.assign(c, vistos.get(c.chave) ?? { vistoEm: null, saiuEm: null });
   for (const c of [...lista.agentes, ...lista.conversas]) {
     if (c.id && silenciadas.has(c.id)) c.silenciada = true;
     if (c.id && fixadas.has(c.id)) c.fixada = true;

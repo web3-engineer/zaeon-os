@@ -2,7 +2,7 @@
  * lib/canal/server.ts — helpers SERVER das rotas /api/canal (sessão, roster do canal, wire).
  * Prisma singleton; nada de UI. Flag: todas as rotas chamam `exigirFlag()` primeiro.
  */
-import { lerReacoes, reacoesParaWire, previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
+import { lerReacoes, reacoesParaWire, trechoDaMensagem, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { lerEnquete, enqueteParaWire, lerAnexos } from "@/lib/mensagens/extras";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -132,7 +132,7 @@ export async function comRespostas(rows: readonly MsgRow[], wires: MensagemWire[
     const nome = ag?.nome ?? gente.get(alvo.autorId)?.nome ?? maisGente.get(alvo.autorId)?.nome ?? (alvo.autorTipo === "agente" ? alvo.autorId : "Alguém");
     return { ...w, respondeA: alvo.apagadaEm
       ? { id: alvo.id, autorId: alvo.autorId, autorNome: nome, texto: TEXTO_APAGADA, apagada: true }
-      : { id: alvo.id, autorId: alvo.autorId, autorNome: nome, texto: previaDaResposta(alvo.texto) } };
+      : { id: alvo.id, autorId: alvo.autorId, autorNome: nome, ...trechoDaMensagem(alvo) } };
   });
 }
 

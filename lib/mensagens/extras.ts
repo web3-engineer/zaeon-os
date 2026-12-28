@@ -138,6 +138,9 @@ export function medidaDaFoto(v: unknown): number | undefined {
   const n = Math.round(Number(v));
   return Number.isFinite(n) && n >= 1 && n <= 20_000 ? n : undefined;
 }
+/** #1026 (item 8): a foto pequenina que a tela mandou — só um JPG embutido e curto; qualquer outra coisa é ignorada */
+export const MINI_MAX = 2_000;
+export const miniDaFoto = (v: unknown): string | undefined => (typeof v === "string" && v.length <= MINI_MAX && /^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(v) ? v : undefined);
 /** o que dá para mandar numa conversa com pessoas: PDF e foto (o resto a tela avisa que ficou de fora) */
 export const pareceFoto = (f: { name: string; type?: string }) =>
   (/^image\//i.test(f.type ?? "") && !/svg/i.test(f.type ?? "")) || (!f.type && /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(f.name));
@@ -152,9 +155,9 @@ export function lerAnexos(v: unknown): AnexoWire[] {
     if (!a || typeof a !== "object") return [];
     const x = a as Record<string, unknown>;
     if (typeof x.id !== "string" || !OBJ_ID.test(x.id) || typeof x.nome !== "string" || typeof x.bytes !== "number") return [];
-    const [largura, altura] = [medidaDaFoto(x.largura), medidaDaFoto(x.altura)];
+    const [largura, altura] = [medidaDaFoto(x.largura), medidaDaFoto(x.altura)], mini = miniDaFoto(x.mini);
     return [{ id: x.id, nome: x.nome, bytes: x.bytes, paginas: typeof x.paginas === "number" ? x.paginas : null,
-      ...(x.tipo === "foto" ? { tipo: "foto" as const, ...(largura && altura ? { largura, altura } : {}) } : {}) }];
+      ...(x.tipo === "foto" ? { tipo: "foto" as const, ...(largura && altura ? { largura, altura } : {}), ...(mini ? { mini } : {}) } : {}) }];
   });
 }
 
@@ -194,4 +197,15 @@ export const ehPdf = (bytes: Uint8Array) => bytes.length > 4 && bytes[0] === 0x2
 export function comSalva<W extends { id: string; salva?: boolean }>(rows: readonly { id: string; salvaPor?: string[] | null }[], wires: W[], eu: string): W[] {
   const minhas = new Set(rows.filter((r) => (r.salvaPor ?? []).includes(eu)).map((r) => r.id));
   return minhas.size ? wires.map((w) => (minhas.has(w.id) ? { ...w, salva: true } : w)) : wires;
+}
+
+// ── #1026 (item 3): a foto na resposta e no encaminhar ─────────────────────────────────
+type ComFoto = { texto: string; anexos?: readonly { id: string; nome: string; tipo?: string }[] | null };
+/** a foto que vira miniatura: a primeira da mensagem */
+export const primeiraFoto = (m: ComFoto): string | undefined => m.anexos?.find((a) => a.tipo === "foto")?.id;
+/** o texto ao lado da miniatura: "📷 Foto", "📷 Foto · a legenda", "📷 3 fotos · a legenda" (sem foto, o texto de sempre) */
+export function textoComFoto(m: ComFoto): string {
+  const a = m.anexos ?? [];
+  const legenda = legendaDe(m);
+  return a.length && a.every((x) => x.tipo === "foto") && legenda ? `${textoSemLegenda(a)} · ${legenda}` : m.texto;
 }

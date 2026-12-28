@@ -44,7 +44,7 @@ export type MensagemWire = {
   autorNome?: string | null;
   autorAvatar?: string | null;
   /** #978 PR 2: esta é uma resposta — o trecho da mensagem respondida (apagada = "Mensagem apagada") */
-  respondeA?: { id: string; /** #983 PR 2: quem escreveu (a citação de uma mensagem minha mostra "Você") */ autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null;
+  respondeA?: { id: string; /** #983 PR 2: quem escreveu (a citação de uma mensagem minha mostra "Você") */ autorId?: string; autorNome: string; texto: string; apagada?: boolean; /** #1026 (item 3): a 1ª foto da mensagem respondida (a miniatura) */ foto?: string } | null;
   /** #978 PR 2: reações, na ordem de lib/mensagens/acoes REACOES (quem = userIds) */
   reacoes?: { emoji: string; quem: string[] }[];
   /** #978 PR 2: a autora editou */
@@ -62,7 +62,7 @@ export type MensagemWire = {
 };
 export type EnqueteWire = { pergunta: string; opcoes: { texto: string; quem: string[] }[] };
 /** #998 PR 2 (item 9): `tipo` "foto" = imagem (com a largura e a altura, para o lugar dela já ficar guardado); sem `tipo` = PDF */
-export type AnexoWire = { id: string; nome: string; bytes: number; paginas?: number | null; tipo?: "foto"; largura?: number; altura?: number };
+export type AnexoWire = { id: string; nome: string; bytes: number; paginas?: number | null; tipo?: "foto"; largura?: number; altura?: number; /** #1026 (item 8): a foto bem pequenina (data:), que aparece desfocada até a de verdade chegar */ mini?: string };
 /** #998 PR 2 (item 11): a mensagem fixada no topo — vale para todos da conversa */
 export type FixadaWire = { id: string; texto: string; autorNome: string; porId: string | null; porNome: string };
 /** #998 PR 2 (item 11): fixaram ou desafixaram uma mensagem (payload { fixada: FixadaWire | null }) */

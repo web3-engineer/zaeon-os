@@ -19,7 +19,7 @@ import { resolverAlvos, estaForaDaConversa, agentesPorRecencia } from "@/lib/can
 import { humanosNoCanal } from "@/lib/canal/convite";
 import { EV_DIGITANDO, EV_MENSAGEM, publicarPusher, type MensagemWire } from "@/lib/canal/realtime";
 import { avisarQueChegou } from "@/lib/mensagens/aoVivo.server";
-import { MAX_TEXTO_MENSAGEM, previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
+import { MAX_TEXTO_MENSAGEM, trechoDaMensagem, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { dispararTurnos, depsReais } from "@/lib/canal/queue";
 import { pedidoDeChore } from "@/lib/chore/triagem";
 import { saidasDaMensagem, textoDespedida, textoSaiu, textoVoltou, agentesDepois } from "@/lib/canal/dispensa";
@@ -38,9 +38,9 @@ import { liberarAnexos, meusAnexos } from "@/lib/mensagens/anexosServidor";
 export const MAX_TEXTO = MAX_TEXTO_MENSAGEM;
 
 /** #978 PR 2: o trecho da mensagem respondida que vai junto com a resposta */
-function trechoRespondido(m: { id: string; autorTipo: string; autorId: string; texto: string; apagadaEm?: Date | null }, agentes: { agentKey: string; nome: string }[], gente: { id: string; nome: string }[]) {
+function trechoRespondido(m: { id: string; autorTipo: string; autorId: string; texto: string; anexos?: unknown; apagadaEm?: Date | null }, agentes: { agentKey: string; nome: string }[], gente: { id: string; nome: string }[]) {
   const nome = m.autorTipo === "agente" ? agentes.find((a) => a.agentKey === m.autorId)?.nome ?? m.autorId : gente.find((p) => p.id === m.autorId)?.nome ?? "Alguém";
-  return m.apagadaEm ? { id: m.id, autorId: m.autorId, autorNome: nome, texto: TEXTO_APAGADA, apagada: true } : { id: m.id, autorId: m.autorId, autorNome: nome, texto: previaDaResposta(m.texto) };
+  return m.apagadaEm ? { id: m.id, autorId: m.autorId, autorNome: nome, texto: TEXTO_APAGADA, apagada: true } : { id: m.id, autorId: m.autorId, autorNome: nome, ...trechoDaMensagem(m) };
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {

@@ -8,6 +8,7 @@ import { Download, Link2 } from "lucide-react";
 import { urlDoAnexo, type AnexoWire } from "@/lib/canal/wire";
 import { agruparPorMes, type ArquivosDaConversa as Arquivos } from "@/lib/mensagens/arquivos";
 import { tamanhoLegivel } from "@/lib/mensagens/extras";
+import { fotosDosArquivos, type FotoAberta } from "@/lib/mensagens/fotosDaTela";
 import { TXT, TXT_2, TXT_MUDO } from "@/lib/canal/vidro";
 import { IconePdf } from "./ExtrasDaBolha";
 import TelaPorCima from "./TelaPorCima";
@@ -19,7 +20,7 @@ const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2
 const siteDe = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const LINHA = "flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-cyan-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60";
 
-export default function ArquivosDaConversa({ canalId, onAbrir, onFechar }: { canalId: string; onAbrir: (a: AnexoWire) => void; onFechar: () => void }) {
+export default function ArquivosDaConversa({ canalId, onAbrir, onFechar }: { canalId: string; onAbrir: (a: AnexoWire, fotos?: FotoAberta[]) => void; onFechar: () => void }) {
   const [aba, setAba] = useState<Aba>("pdfs");
   const [tudo, setTudo] = useState<Arquivos | null>(null);
   const [erro, setErro] = useState(false);
@@ -71,7 +72,7 @@ export default function ArquivosDaConversa({ canalId, onAbrir, onFechar }: { can
             <section key={g.mes} aria-label={g.mes}>{mes(g.mes)}
               <ul className="grid grid-cols-3 gap-1.5 px-2 sm:grid-cols-4">{g.itens.map((i) => (
                 <li key={`${i.mensagemId}:${i.anexo.id}`}>
-                  <button type="button" onClick={() => onAbrir(i.anexo)} aria-label={`Abrir a foto, ${quem(i)}`} title={quem(i)}
+                  <button type="button" onClick={() => onAbrir(i.anexo, fotosDosArquivos(tudo.fotos))} aria-label={`Abrir a foto, ${quem(i)}`} title={quem(i)}
                     className="block aspect-square w-full overflow-hidden rounded-xl bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500 dark:bg-white/10">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={urlDoAnexo(canalId, i.anexo.id)} alt="" loading="lazy" className="h-full w-full object-cover" />
