@@ -9,7 +9,7 @@
  * O modelo é injetável (`genJson`); sem ele, ou se falhar, cai na heurística + backbone genérico
  * (degraded=true) — o cérebro NUNCA fica sem percurso.
  */
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import { ARQUETIPOS, CLASSIFICAR_SYSTEM, classificarHeuristica, sanitizeClassificacao, type Classificacao } from "@/lib/map/arquetipo";
 import { backboneValido, completudes, normalizarBackbone } from "@/lib/map/backbone";
 import { fundirNoGrafo } from "@/lib/map/grafo";
@@ -19,8 +19,8 @@ import type { MapaView, TipoTopico } from "@/lib/map/tipos";
 export type GenJson = <T>(system: string, user: string, opts?: { temperature?: number; model?: string; timeoutMs?: number }) => Promise<T>;
 
 const defaultGenJson: GenJson = async (system, user, opts) => {
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  return geminiJson(system, user, opts);
+  const { llmJson } = await import("@/lib/scholar/llm");
+  return llmJson(system, user, opts);
 };
 
 export const BACKBONE_SYSTEM =
@@ -67,7 +67,7 @@ export type GenerateMapResult = { mapa: MapaView; criado: boolean; regerado: boo
 export async function classificarTopico(topico: string, contexto?: string, genJson: GenJson | null = defaultGenJson): Promise<Classificacao> {
   if (genJson) {
     try {
-      const raw = await genJson<unknown>(CLASSIFICAR_SYSTEM, promptClassificar(topico, contexto), { temperature: 0.1, model: GEMINI_MODEL_FLASH, timeoutMs: 20_000 });
+      const raw = await genJson<unknown>(CLASSIFICAR_SYSTEM, promptClassificar(topico, contexto), { temperature: 0.1, model: MODELO_PADRAO, timeoutMs: 20_000 });
       const c = sanitizeClassificacao(raw, topico);
       if (c) return c;
     } catch { /* cai na heurística */ }
@@ -90,7 +90,7 @@ export async function generateMap(input: GenerateMapInput): Promise<GenerateMapR
   let bb = null as ReturnType<typeof normalizarBackbone>;
   if (genJson) {
     try {
-      const raw = await genJson<unknown>(BACKBONE_SYSTEM, promptBackbone(classificacao, input.topico, jaEstudado), { temperature: 0.3, model: GEMINI_MODEL_FLASH, timeoutMs: 30_000 });
+      const raw = await genJson<unknown>(BACKBONE_SYSTEM, promptBackbone(classificacao, input.topico, jaEstudado), { temperature: 0.3, model: MODELO_PADRAO, timeoutMs: 30_000 });
       bb = normalizarBackbone(raw, classificacao.tipoTopico, existente?.nos ?? []);
     } catch { /* fallback abaixo */ }
   }

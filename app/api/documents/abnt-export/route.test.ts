@@ -5,8 +5,6 @@ vi.mock("next-auth", () => ({ getServerSession: async () => m.session }));
 vi.mock("@/src/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/solana/hooks", () => ({ onWorkFinalized: vi.fn() }));
-vi.mock("@/lib/ai/vertex-credentials", () => ({ vertexCredentials: () => ({}), vertexTextClientOpts: () => ({}) }));
-vi.mock("@google-cloud/vertexai", () => ({ VertexAI: class { getGenerativeModel() { return { generateContent: async () => { throw new Error("sem vertex no teste"); } }; } } }));
 
 import { POST } from "@/app/api/documents/abnt-export/route";
 

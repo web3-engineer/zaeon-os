@@ -40,7 +40,8 @@ def test_lista_motores_formato(http):
 
 
 def test_motor_disponivel_com_credencial(http, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GATEWAY_URL", "http://litellm:4000")
+    monkeypatch.setenv("GATEWAY_KEY_DEFAULT", "k")
     zs = next(m for m in http.get("/motor/v1/motores").json() if m["id"] == "zaeon-sugestao")
     assert zs["disponivel"] is True
 
@@ -54,7 +55,7 @@ def test_tarefa_forma_do_contrato(http, cliente):
     assert set(corpo) == CHAVES_RESULTADO
     assert corpo["motor"] == "zaeon-sugestao"
     assert corpo["uso"] == {"prompt_tokens": 300, "completion_tokens": 120, "chamadas": 1}
-    assert corpo["modelos"] == ["gemini-3.5-flash"]
+    assert corpo["modelos"] == ["claude-sonnet"]
     assert corpo["passos"] == 1 and corpo["degradado"] is False
     assert corpo["evidencias"] == EVID  # entrada volta intacta
     assert "[E2][E1]" in corpo["texto"] and corpo["texto"].startswith("### ")
@@ -73,13 +74,13 @@ def test_tarefa_sem_evidencias_degradada(http, cliente):
     corpo = http.post("/motor/v1/tarefas", json=tarefa(evidencias=[])).json()
     assert corpo["evidencias"] == [] and corpo["degradado"] is True
     assert "não lastreada" in corpo["texto"]
-    assert "REFERÊNCIAS FORNECIDAS: nenhuma" in c.chamadas[0]["contents"]
+    assert "REFERÊNCIAS FORNECIDAS: nenhuma" in c.chamadas[0]["mensagem"]
 
 
 def test_tarefa_nivel_vem_da_intent(http, cliente):
     c = cliente(resp(SAIDA_OK))
     http.post("/motor/v1/tarefas", json=tarefa(intent="sugestao", contexto="aluno de mestrado"))
-    assert "MESTRANDO" in c.chamadas[0]["config"].system_instruction
+    assert "MESTRANDO" in c.chamadas[0]["sistema"]
 
 
 def test_tarefa_retenta_429(http, cliente):

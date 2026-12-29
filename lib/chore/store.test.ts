@@ -20,9 +20,9 @@ describe("store — puras", () => {
   });
   it("rotaDaChore × 3 origens: só web vai ao pool (§8.10)", () => {
     expect(rotaDaChore("web")).toBe("gateway");
-    expect(rotaDaChore("anexo")).toBe("vertex");
-    expect(rotaDaChore("canal")).toBe("vertex");
-    expect(rotaDaChore("qualquer")).toBe("vertex");
+    expect(rotaDaChore("anexo")).toBe("principal");
+    expect(rotaDaChore("canal")).toBe("principal");
+    expect(rotaDaChore("qualquer")).toBe("principal");
   });
   it("9 tipos", () => {
     expect(TIPOS_CHORE).toHaveLength(9);

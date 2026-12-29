@@ -24,7 +24,7 @@ vi.mock("@/lib/search/videos", () => ({
   buscaDeVideoConfigurada: () => true,
   buscarVideos: async (q: string) => { m.buscas.push(q); return m.busca; },
 }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: async (_s: string, u: string) => { if (u.includes("recusou")) return { busca: "busca reescrita" }; if (m.ia instanceof Error) throw m.ia; return { resposta: m.ia }; } }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: async (_s: string, u: string) => { if (u.includes("recusou")) return { busca: "busca reescrita" }; if (m.ia instanceof Error) throw m.ia; return { resposta: m.ia }; } }));
 const novoId = () => (++m.seq).toString(16).padStart(24, "0");
 vi.mock("@/src/lib/prisma", () => ({
   prisma: {

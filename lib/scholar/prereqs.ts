@@ -1,7 +1,7 @@
 // Engine de contexto "Conhecimentos Prévios": dado o contexto de uma pesquisa
 // (tópico + referências + insights), recomenda o que estudar ANTES para entendê-la.
-// Usa o Gemini "pesado" (2.5-pro) via geminiJson. Pure parts testadas; o call fica no route.
-import { geminiJson } from "./gemini";
+// Usa o Gemini "pesado" (2.5-pro) via llmJson. Pure parts testadas; o call fica no route.
+import { llmJson } from "./llm";
 import type { Paper } from "./types";
 
 export type PrereqDepth = "básico" | "intermediário" | "avançado";
@@ -72,7 +72,7 @@ export async function generatePrereqs(opts: {
   references?: Paper[];
   insights?: { summary?: string } | null;
 }): Promise<PrereqsResult> {
-  const raw = await geminiJson<PrereqsResult>(
+  const raw = await llmJson<PrereqsResult>(
     buildPrereqsSystemPrompt(),
     buildPrereqsUserMessage(opts),
     { temperature: 0.4 }

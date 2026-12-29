@@ -10,7 +10,7 @@ import { skinDaVitrine } from "@/lib/estudos/skinVitrine";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { guard } from "@/src/lib/ratelimit";
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { studioUid } from "@/lib/studio/auth";
 import { loadStudyContext, sameIdSet } from "@/lib/studio/content";
 import { materialDoPedido } from "@/lib/studio/materialDoPedido";
@@ -82,11 +82,11 @@ async function generateTextArtifact(
     await prisma.studioArtifact.update({ where: { id: artId }, data: { status: "running" } }).catch(() => {});
     let parsed: unknown;
     try {
-      parsed = spec.normalize(await geminiJson<any>(system, user));
+      parsed = spec.normalize(await llmJson<any>(system, user));
     } catch {
       // 1 retry com instrução reforçada de formato (§8).
       parsed = spec.normalize(
-        await geminiJson<any>(system, `${user}\n\nIMPORTANTE: responda APENAS com JSON válido no formato exato pedido.`),
+        await llmJson<any>(system, `${user}\n\nIMPORTANTE: responda APENAS com JSON válido no formato exato pedido.`),
       );
     }
     await prisma.studioArtifact.update({

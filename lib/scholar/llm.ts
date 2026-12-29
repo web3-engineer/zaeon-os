@@ -1,6 +1,6 @@
 /**
- * lib/scholar/gemini.ts — utilitários de LLM da pesquisa. O NOME do arquivo é histórico: desde dez/2026 nada
- * aqui fala com o Google — `geminiJson` é um wrapper fino do envelope (lib/llm/envelope), que só conhece o
+ * lib/scholar/llm.ts — utilitários de LLM da pesquisa (chamava-se gemini.ts até dez/2026; nada aqui fala com o
+ * Google) — `llmJson` é um wrapper fino do envelope (lib/llm/envelope), que só conhece o
  * Claude e os modelos locais. Saíram `makeVertex`, `getGeminiModel` e `getGeminiChatModel` (SDK do Vertex).
  */
 import { MODELO_PADRAO } from "@/lib/llm/modelos";
@@ -23,7 +23,7 @@ export function extractText(result: any): string {
 // Timeout p/ as chamadas ao modelo: sem isso, uma chamada que pendura (rede/credencial/
 // modelo lento) trava a pesquisa inteira (ex.: planning preso em ~13%). Com timeout, quem
 // chama (planQuery) cai no fallback e a pesquisa SEGUE.
-const GEMINI_TIMEOUT_MS = Number(process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30000);
+const PRAZO_PADRAO_MS = Number(process.env.SCHOLAR_TIMEOUT_MS || process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30000);
 export function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
     p,
@@ -36,11 +36,11 @@ export function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promis
  * Modelo HEAVY_MODEL, mesmo timeout e os mesmos erros diagnósticos; cada chamada grava usage no TokenLedger
  * (best-effort). `ctx` é opcional. A temperatura só vale em modelo local (o Claude a recusa; o envelope a tira).
  */
-export async function geminiJson<T>(systemInstruction: string, userPrompt: string, opts?: { temperature?: number; model?: string; timeoutMs?: number; ctx?: import("@/lib/llm/ledger").LedgerCtx; pensar?: import("@/lib/llm/pensar").NivelPensar }): Promise<T> {
+export async function llmJson<T>(systemInstruction: string, userPrompt: string, opts?: { temperature?: number; model?: string; timeoutMs?: number; ctx?: import("@/lib/llm/ledger").LedgerCtx; pensar?: import("@/lib/llm/pensar").NivelPensar }): Promise<T> {
   const { gerarJson } = await import("@/lib/llm/envelope");
   return gerarJson<T>({
     system: systemInstruction, user: userPrompt, json: true, pensar: opts?.pensar,
-    model: opts?.model || HEAVY_MODEL, temperature: opts?.temperature ?? 0.2, timeoutMs: opts?.timeoutMs ?? GEMINI_TIMEOUT_MS,
+    model: opts?.model || HEAVY_MODEL, temperature: opts?.temperature ?? 0.2, timeoutMs: opts?.timeoutMs ?? PRAZO_PADRAO_MS,
     ctx: opts?.ctx ?? { agentKey: "aura", surface: "pesquisa" },
   });
 }

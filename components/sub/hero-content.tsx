@@ -18,62 +18,6 @@ import MarCardumes from "./MarCardumes";
 /** o botão do cyberespaço (lá embaixo, em cima do módulo) pede o login daqui quando a pessoa está deslogada */
 export const EVENTO_ABRIR_LOGIN = "zaeon:abrir-login";
 
-// Mural de modelos (v2): as IAs que o público já conhece, num lugar só.
-// Texto, não logos oficiais (limpo + evita marca de terceiros). Os "extras"
-// ficam mais discretos que os quatro principais.
-const MODELS_MAIN = [
-  { name: "GPT", org: "OpenAI", slug: "openai" },
-  { name: "Claude", org: "Anthropic", slug: "anthropic" },
-  { name: "Gemini", org: "Google", slug: "google" },
-  { name: "Grok", org: "xAI", slug: "xai" },
-];
-const MODELS_MORE = [
-  { name: "Llama", slug: "meta" },
-  { name: "DeepSeek", slug: "deepseek" },
-  { name: "Mistral", slug: "mistral" },
-];
-
-/**
- * Logo do provedor, com o nome como rede de segurança.
- *
- * Os arquivos oficiais entram em `public/assets/models/<slug>.svg`. Enquanto não
- * estiverem lá, o `onError` devolve o texto e a página não quebra — então este
- * componente pode subir antes dos assets.
- *
- * NÃO desenhamos marca de terceiro à mão: logo de fabricante se pega no press
- * kit dele, não se aproxima no olho.
- *
- * `dark:brightness-0 dark:invert` pinta tudo de branco no escuro, o que deixa os
- * sete coerentes entre si. Algumas diretrizes de marca proíbem recolorir — se
- * for o caso de alguma, é só tirar essas duas classes.
- */
-function LogoModelo({ slug, name, org }: { slug: string; name: string; org?: string }) {
-  const [falhou, setFalhou] = useState(false);
-
-  // Logo E nome, não logo NO LUGAR do nome. Duas razões concretas, descobertas
-  // olhando o resultado: (1) nem toda marca tem glifo disponível — GPT e Grok
-  // ficaram sem, e a fileira virou duas gramáticas misturadas; (2) glifo sozinho
-  // funciona pra quem já conhece a marca, e some pra quem não conhece, que é
-  // justamente o público que o mural existe pra impressionar.
-  return (
-    <span className="inline-flex items-center gap-2">
-      {falhou ? null : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`/assets/models/${slug}.svg`}
-          alt=""
-          aria-hidden="true"
-          onError={() => setFalhou(true)}
-          loading="lazy"
-          className="h-4 w-4 shrink-0 object-contain opacity-90 dark:brightness-0 dark:invert"
-        />
-      )}
-      <span className="font-medium">{name}</span>
-      {org ? <span className="text-slate-400 dark:text-slate-500">· {org}</span> : null}
-    </span>
-  );
-}
-
 // H1: a promessa — "Aprenda a fazer" + "qualquer coisa." (em destaque). Somos uma plataforma onde dá pra construir de
 // tudo: hardware, software, artigos, pesquisas. O sub-header diz isso, com a palavra que gira (ideias/estudos/…).
 /** pra onde "Iniciar chat" leva quem já está logado: o chat da Aura (Sala de Estudos) */

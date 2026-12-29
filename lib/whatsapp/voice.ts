@@ -1,6 +1,6 @@
 /**
  * lib/whatsapp/voice.ts — reescreve "fatos" (agenda, revisão, prazo, conquista) na VOZ do mentor
- * ativo do aluno, como mensagem curta de WhatsApp. Gemini Flash via `geminiJson`; se a IA falhar
+ * ativo do aluno, como mensagem curta de WhatsApp. Gemini Flash via `llmJson`; se a IA falhar
  * ou não houver credencial, cai num texto determinístico (os fatos crus) — o disparo nunca some.
  * `genJson` é injetável (teste sem rede).
  */
@@ -30,8 +30,8 @@ const KIND_HINT: Record<string, string> = {
 export const WHATSAPP_STYLE = `Você está falando pelo WhatsApp. Regras: português do Brasil; mensagem curta (1 a 4 frases, no máximo ~450 caracteres); sem títulos markdown, sem tabelas, sem listas com "-"; pode usar *negrito* com asteriscos simples e emoji com parcimônia (no máximo 1). Nunca invente compromissos, prazos ou notas que não estejam nos fatos.`;
 
 const defaultGenJson: GenJson = async (system, user, opts) => {
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  return geminiJson(system, user, opts);
+  const { llmJson } = await import("@/lib/scholar/llm");
+  return llmJson(system, user, opts);
 };
 
 /** Fallback determinístico: os fatos, com um prefixo humano por kind. */

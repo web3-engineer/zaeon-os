@@ -279,7 +279,7 @@ export const gerarComHarness: Gerar = async ({ agente, objective, history, canal
     systemContext: soFigurinha ? [INSTRUCAO_FIGURINHA, systemContext].join("\n\n") : systemContext, history, transformarSystem, baseConhecimento,
     // o harness já emite cada fase em step.detail; aqui só repassamos pro estado visível no canal
     onStep: (s) => onFase?.(String(s?.detail ?? "")),
-    rota: gatewayLigado() ? "gateway" : "vertex",
+    rota: gatewayLigado() ? "gateway" : "principal",
     ledger: { agentKey: agente.agentKey, mentorSlug: agente.tipo === "mentor" ? agente.agentKey : null, surface: "canal", scopeId: canal.id, userId: userId ?? null },
   });
   // o harness não muda aqui: só o roteamento deste turno vira "conversa" (modo rápido, que nunca chega na coleta)

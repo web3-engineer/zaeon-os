@@ -67,8 +67,8 @@ describe("infra/litellm.config.yaml — Claude + modelos locais (dez/2026)", () 
     const linha = ativas.find((l) => /^\s*fallbacks:/.test(l))!;
     return Object.assign({}, ...JSON.parse(linha.replace(/^\s*fallbacks:\s*/, "")));
   };
-  /** grupos EM RETIRADA (etapa 5): ninguém do envelope os pede; só o Octa e chamadas diretas, até migrarem */
-  const emRetirada = (n: string) => /^(zaeon-flash|zaeon-pro|zaeon-hf-|zaeon-reserva-google|zaeon-codex|vertex_ai\/)/.test(n);
+  /** grupos que SAÍRAM em dez/2026 (Google, Hugging Face, OpenAI): não podem voltar ao arquivo */
+  const saiu = (n: string) => /^(zaeon-flash|zaeon-pro|zaeon-hf-|zaeon-reserva-google|zaeon-codex|vertex_ai\/)/.test(n);
 
   it("quedas do Claude: opus → sonnet → haiku, sonnet → haiku; nunca Google, HF nem modelo local", () => {
     const c = cadeias();
@@ -82,11 +82,10 @@ describe("infra/litellm.config.yaml — Claude + modelos locais (dez/2026)", () 
     expect(cadeias()["zaeon-pool-lite"]).toEqual(["claude-haiku"]);
   });
 
-  it("FRONTEIRA: nenhum grupo vivo cai num grupo em retirada (Google/HF), e todo destino de queda existe", () => {
+  it("FRONTEIRA: toda origem e todo destino de queda existem, e nenhum é de provedor que saiu", () => {
     const nomes = new Set(deps.map((d) => d.nome));
     for (const [origem, destinos] of Object.entries(cadeias())) {
-      for (const d of destinos) expect(nomes.has(d), `${origem} → ${d}`).toBe(true);
-      if (!emRetirada(origem)) for (const d of destinos) expect(emRetirada(d), `${origem} → ${d}`).toBe(false);
+      for (const n of [origem, ...destinos]) { expect(nomes.has(n), `${origem} → ${n}`).toBe(true); expect(saiu(n), n).toBe(false); }
     }
   });
 
@@ -107,9 +106,18 @@ describe("infra/litellm.config.yaml — Claude + modelos locais (dez/2026)", () 
     const linha = ativas.find((l) => /^\s*fallbacks:/.test(l));
     expect(linha).not.toMatch(/zaeon-local-/);
   });
-  it("os grupos em retirada estão marcados e não ganharam vizinho novo (etapa 5 remove todos)", () => {
-    expect(deps.filter((d) => emRetirada(d.nome)).map((d) => d.nome).sort())
-      .toEqual(["vertex_ai/*", "zaeon-codex", "zaeon-flash", "zaeon-hf-flash", "zaeon-hf-flash-groq", "zaeon-hf-pro", "zaeon-pro", "zaeon-reserva-google"]);
-    expect(yaml).toMatch(/EM RETIRADA \(etapa 5/);
+  it("o arquivo INTEIRO só tem Anthropic e os nossos modelos: nenhum grupo do Google, do Hugging Face ou da OpenAI", () => {
+    expect(deps.map((d) => d.nome).sort()).toEqual([
+      "claude-haiku", "claude-opus", "claude-sonnet", "zaeon-claude",
+      "zaeon-local-coder", "zaeon-local-embed", "zaeon-local-lfm2", "zaeon-local-rerank", "zaeon-pool-lite",
+    ]);
+    expect(deps.filter((d) => saiu(d.nome))).toEqual([]);
+    for (const d of deps) {
+      const corpo = d.linhas.join("\n");
+      expect(corpo, d.nome).toMatch(/model:\s*(anthropic|litellm_proxy)\//);
+      expect(corpo, d.nome).not.toMatch(/vertex|GOOGLE_|GEMINI_|HF_TOKEN|huggingface|OPENAI_API_KEY|openai\//i);
+    }
+    // nem nas linhas ativas fora dos grupos (quedas, ajustes)
+    expect(ativas.join("\n")).not.toMatch(/vertex_ai|zaeon-flash|zaeon-pro\b|zaeon-hf-|zaeon-codex|zaeon-reserva-google|huggingface|GOOGLE_CREDENTIALS/);
   });
 });

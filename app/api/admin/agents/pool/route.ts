@@ -13,7 +13,8 @@ import { TETOS_DIA, poolConfigurado } from "@/lib/llm/pool";
 import { alertaJson, chores, cooldown, custoZero, desdePool, porAlvo, rangePoolValido, taxa429, tokensPorChore, type LinhaChore, type LinhaLedgerPool, type RangePool } from "@/lib/metrics/pool";
 
 export const TAKE_MAX = 50_000;
-const ALVOS_POOL = ["gemini-free", "cloudflare", "groq", "glm"];
+// "contabo" = o pool de hoje (nosso servidor); os demais são linhas antigas do ledger.
+const ALVOS_POOL = ["contabo", "gemini-free", "cloudflare", "groq", "glm"];
 
 export async function GET(req: Request) {
   if (!agentsAdmin()) return NextResponse.json({ error: "Not found" }, { status: 404 });

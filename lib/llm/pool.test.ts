@@ -40,23 +40,17 @@ describe("alvoDe", () => {
     // o pool caiu no Claude rápido (fallback do gateway): quem serviu foi a Anthropic, não a Contabo
     expect(alvoDe("claude-haiku-5-5", "anthropic-haiku")).not.toBe("contabo");
   });
-  it("vazio/null → vertex", () => {
-    expect(alvoDe(null)).toBe("vertex");
-    expect(alvoDe("")).toBe("vertex");
+  it("vazio/null/desconhecido → anthropic (o pago de hoje; nunca mais \"vertex\")", () => {
+    expect(alvoDe(null)).toBe("anthropic");
+    expect(alvoDe("")).toBe("anthropic");
+    expect(alvoDe("um-modelo-que-ninguem-conhece")).toBe("anthropic");
   });
 });
 
 describe("poolConfigurado", () => {
-  it("lê UMA env por provedor; vazio/espaço não conta", () => {
+  it("não há mais provedor de terceiros: chave que sobrou no ambiente não conta", () => {
     expect(poolConfigurado({})).toEqual([]);
-    expect(poolConfigurado({ GEMINI_FREE_API_KEY: "k", GROQ_API_KEY: "  " })).toEqual(["gemini-free"]);
-    expect(poolConfigurado({ GEMINI_FREE_API_KEY: "k", CLOUDFLARE_API_KEY: "c", CLOUDFLARE_ACCOUNT_ID: "a", GROQ_API_KEY: "g" })).toEqual(["gemini-free", "cloudflare", "groq"]);
-  });
-  it("Cloudflare exige key E account id", () => {
-    expect(poolConfigurado({ CLOUDFLARE_API_KEY: "c" })).toEqual([]);
-  });
-  it("GLM só com ZHIPU_API_KEY", () => {
-    expect(poolConfigurado({ ZHIPU_API_KEY: "z" })).toEqual(["glm"]);
+    expect(poolConfigurado({ GEMINI_FREE_API_KEY: "k", GROQ_API_KEY: "g", CEREBRAS_API_KEY: "c", ZHIPU_API_KEY: "z" })).toEqual([]);
   });
 });
 

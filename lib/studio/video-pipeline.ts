@@ -11,7 +11,7 @@ import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
 import { prisma } from "@/src/lib/prisma";
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { generateImageResult, imagenAvailable, IMAGEM_DESLIGADA } from "@/lib/studio/imagen";
 import { sintetizarVoz } from "@/lib/voice/sintetizar";
 import { writeStudioFile, studioDir } from "@/lib/studio/storage";
@@ -48,7 +48,7 @@ export async function runVideoGeneration(artId: string, content: string, options
     if (!imagenAvailable()) throw new Error(`Nenhuma cena pôde ser gerada: ${IMAGEM_DESLIGADA}`);
 
     const sp = buildVideoScriptPrompt(content, options);
-    const script = normalizeVideoScript(await geminiJson<any>(sp.system, sp.user, { timeoutMs: 60_000 }));
+    const script = normalizeVideoScript(await llmJson<any>(sp.system, sp.user, { timeoutMs: 60_000 }));
 
     await fs.mkdir(tmp, { recursive: true });
 

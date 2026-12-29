@@ -90,7 +90,7 @@ describe("tools LLM", () => {
     expect((c.deps.gerar as any).mock.calls[0][0]).toMatchObject({ model: MODELO_POOL, rota: "gateway", ctx: { surface: "chore", agentKey: "aura" } });
     const v = ctx({ row: { origemConteudo: "anexo" } });
     await runChoreTool("summarize_short", { texto: "abc" }, "ler", v);
-    expect((v.deps.gerar as any).mock.calls[0][0].rota).toBe("vertex");
+    expect((v.deps.gerar as any).mock.calls[0][0].rota).toBe("principal");
     expect((v.deps.gerar as any).mock.calls[0][0].model).not.toBe(MODELO_POOL);
   });
   it("conteúdo entra DELIMITADO, com a instrução fixa, e não fecha o bloco", async () => {

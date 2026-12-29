@@ -16,7 +16,8 @@ describe("lib/llm/modelos — só local e Claude", () => {
     };
     for (const [antigo, grupo] of Object.entries(esperado)) expect(grupoDoModelo(antigo, {}), antigo || "(vazio)").toBe(grupo);
     expect(grupoDoModelo(undefined, {})).toBe("claude-sonnet");
-    expect(grupoDoModelo("meu-pro-custom", { GEMINI_MODEL_PRO: "meu-pro-custom" })).toBe("claude-opus");
+    // variável antiga do Google que sobrou no ambiente não muda nada
+    expect(grupoDoModelo("meu-modelo-custom", { GEMINI_MODEL_PRO: "meu-modelo-custom" })).toBe("claude-sonnet");
   });
   it("NENHUM nome pedido sai do envelope como modelo de outro provedor", () => {
     for (const m of ["gemini-2.5-flash", "gemini-2.5-pro", "gpt-4o", "zaeon-hf-pro", "zaeon-codex", "deepseek-chat", "llama-3.3-70b", "qualquer coisa", ""]) {

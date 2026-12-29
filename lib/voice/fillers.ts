@@ -7,7 +7,7 @@
  * na MESMA voz que o usuário escolheu — sem trocar de voz no meio (mantém a personalidade).
  *
  * Clipes em public/agents/voice-fillers/<id-da-voz>/, gerados uma vez pelo
- * scripts/generate-voice-fillers.mjs. O manifest.json é indexado por voz:
+ * um gerador que saiu do repositório em dez/2026 (os clipes ficam). O manifest.json é indexado por voz:
  *   { "kore": ["/agents/voice-fillers/kore/filler-01.wav", ...], "aoede": [...], ... }
  * Sem clipes → pickFiller() devolve null e a fala se comporta como antes.
  */

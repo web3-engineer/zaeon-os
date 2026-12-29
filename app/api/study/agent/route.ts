@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { guard } from "@/src/lib/ratelimit";
 import { cacheJson, hashKey } from "@/src/lib/cache";
 import { buildStudy } from "@/lib/study/studyAgentParse";
@@ -48,10 +48,10 @@ export async function POST(req: Request) {
 
   try {
     const result = await cacheJson(hashKey("studyagent2", command.toLowerCase()), 60 * 60 * 24 * 7, async () => {
-      const first = await geminiText({ temperature: 0.5, system: SYSTEM, prompt: `Comando do aluno: ${command}`, json: true });
+      const first = await llmTexto({ temperature: 0.5, system: SYSTEM, prompt: `Comando do aluno: ${command}`, json: true });
       let study = buildStudy(first, command);
       if (!study) {
-        const second = await geminiText({ temperature: 0.2, system: SYSTEM, prompt: `Comando do aluno: ${command}${RETRY_HINT}`, json: true });
+        const second = await llmTexto({ temperature: 0.2, system: SYSTEM, prompt: `Comando do aluno: ${command}${RETRY_HINT}`, json: true });
         study = buildStudy(second, command);
       }
       if (!study) throw new Error("ai_degenerate"); // não cacheia; vira 502 abaixo

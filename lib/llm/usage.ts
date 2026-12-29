@@ -3,7 +3,7 @@
  * implicitamente). Especificado em docs/VERIFICACAO_CHAVES_GATEWAY.md §4; consumido pelo
  * envelope (lib/llm/envelope.ts, Fatia 1) e pela fila (lib/queue/reenfileirar.ts, Fatia 7).
  *
- *  - usageDoVertex / usageDoOpenAI → tokens normalizados. `cached` é contado À PARTE e descontado
+ *  - usageDoOpenAI → tokens normalizados (o formato do gateway). `cached` é contado À PARTE e descontado
  *    do prompt: somar tudo como token cheio infla o custo justamente quando o contextCache funciona.
  *    Sem bloco de usage → zeros com `reportado:false`. NUNCA inventar número.
  *  - classificarErroLlm → 11 classes. reenfileiravel() = a fila tenta de novo; declaravel() = o
@@ -23,17 +23,6 @@ export type Usage = {
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
 export const USAGE_VAZIO: Usage = { promptTokens: 0, completionTokens: 0, cachedTokens: 0, totalTokens: 0, reportado: false };
-
-/** Vertex / Gemini: `response.usageMetadata` ({promptTokenCount, candidatesTokenCount, cachedContentTokenCount, totalTokenCount}). */
-export function usageDoVertex(meta: unknown): Usage {
-  const m = (meta ?? null) as Record<string, unknown> | null;
-  if (!m || typeof m !== "object") return USAGE_VAZIO;
-  const prompt = n(m.promptTokenCount), out = n(m.candidatesTokenCount), cached = n(m.cachedContentTokenCount);
-  const reportado = "promptTokenCount" in m || "candidatesTokenCount" in m || "totalTokenCount" in m;
-  if (!reportado) return USAGE_VAZIO;
-  const total = "totalTokenCount" in m ? n(m.totalTokenCount) : prompt + out;
-  return { promptTokens: Math.max(0, prompt - cached), completionTokens: out, cachedTokens: Math.min(cached, prompt), totalTokens: total, reportado: true };
-}
 
 /** OpenAI-compatible (LiteLLM, Groq, OpenRouter, Cloudflare, GLM…): `usage` ({prompt_tokens, completion_tokens, total_tokens, prompt_tokens_details.cached_tokens}). */
 export function usageDoOpenAI(usage: unknown): Usage {

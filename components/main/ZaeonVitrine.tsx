@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DaCena, ParaCena } from "@/components/research/avatarMensagens";
 import { segurarPrecarga } from "@/lib/cyber/precarga";
 
-/** o que ela fala quando clicam nela: as 3 saudações + as 10 falas da landing (scripts/avatars/gerar-saudacao.mjs
+/** o que ela fala quando clicam nela: as 3 saudações + as 10 falas da landing (clipes já gravados em public/avatars
  *  zaeon-landing — o dono: "ela tem que falar outras frases, e não apenas essa") */
 const VOZES = [
   ...[1, 2, 3].map((n) => `/avatars/zaeon/voz/saudacao-0${n}.wav`),

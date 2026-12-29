@@ -45,15 +45,14 @@ export const ehNomeClaude = (model: string | null | undefined): boolean => /^(cl
 /**
  * De que degrau é um nome de modelo QUALQUER (inclusive os antigos)?
  *   "…flash-lite", "…haiku", "zaeon-reserva-google"          → rapido
- *   "…-pro", "zaeon-pro", "zaeon-hf-pro", "…opus", GEMINI_MODEL_PRO → profundo
+ *   "…-pro", "zaeon-pro", "zaeon-hf-pro", "…opus"                 → profundo
  *   o resto ("gemini-2.5-flash", "zaeon-flash", "gpt-oss-120b", vazio) → padrao
  */
-export function degrauDoModelo(modelo: string | null | undefined, env: Env = process.env): Degrau {
+export function degrauDoModelo(modelo: string | null | undefined, _env: Env = process.env): Degrau {
   const m = String(modelo ?? "").trim().toLowerCase();
   if (!m) return "padrao";
   if (/haiku|flash-lite|reserva-google/.test(m)) return "rapido";
-  const pro = env.GEMINI_MODEL_PRO?.trim().toLowerCase();
-  if (/opus/.test(m) || /(^|[-/])pro($|-)/.test(m) || (pro && m === pro)) return "profundo";
+  if (/opus/.test(m) || /(^|[-/])pro($|-)/.test(m)) return "profundo";
   return "padrao";
 }
 

@@ -488,7 +488,7 @@ export type DiagramaGerado = { ok: true; tipo: TipoDiagrama; titulo: string; ir:
 
 /**
  * O pipeline inteiro. `deps` existe pros testes (modelo e archify falsos); em produção os padrões
- * são o Gemini (via lib/scholar/gemini) e o archify vendorizado.
+ * são o Gemini (via lib/scholar/llm) e o archify vendorizado.
  */
 export async function gerarDiagrama(
   o: { topic: string; contexto?: string; sala?: string; formato?: FormatoDiagrama },
@@ -497,8 +497,8 @@ export async function gerarDiagrama(
   const topic = (o.topic || "").trim();
   if (!topic) return { ok: false, motivo: "Sem assunto pra diagramar." };
   const gerarJson: GerarJson = deps.gerarJson ?? (async (s, u, op) => {
-    const { geminiJson } = await import("@/lib/scholar/gemini");
-    return geminiJson(s, u, op);
+    const { llmJson } = await import("@/lib/scholar/llm");
+    return llmJson(s, u, op);
   });
   const archify = deps.archify ?? rodarArchify;
   const exemplos = deps.exemplos ?? (await import("@/lib/studio/diagram-exemplos")).EXEMPLOS;

@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/tcc/store", async (orig) => ({ ...(await orig<any>()), getTccForUser: m.getTcc, aplicarNoTcc: m.aplicar, marcarStatus: m.marcar }));
 vi.mock("@/lib/paper-orquestra/pipeline", async (orig) => ({ ...(await orig<any>()), rodarPaperOrquestra: m.rodar }));
 vi.mock("@/lib/ai/proNasPesadas", () => ({ podeProNasPesadas: async () => false }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: vi.fn() }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: vi.fn() }));
 
 import { gerarComPaperOrquestra } from "@/lib/tcc/gerar";
 import { aplicarOps } from "@/lib/tcc/secoes";

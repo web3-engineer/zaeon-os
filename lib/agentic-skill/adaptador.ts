@@ -7,7 +7,8 @@
  * isso em saída vazia, que falha o contrato, e o veredito nomeia o modelo que faltou — honesto.
  *
  *   claude → API da Anthropic (/v1/messages), chave ANTHROPIC_API_KEY, modelo ANTHROPIC_OPUS_MODEL.
- *   codex  → API OpenAI-compatível (/v1/chat/completions), OPENAI_API_KEY, modelo OPENAI_CODEX_MODEL.
+ *   codex  → nome HISTÓRICO do segundo lugar do contrato. O Codex (OpenAI) saiu em dez/2026; quem responde nesse
+ *            lugar é o modelo de código LOCAL (grupo `zaeon-local-coder` do gateway; AGENTIC_MODELO_CODIGO troca).
  *   octa   → o caminho da CASA (lib/ai/router → envelope: Claude ou modelo local), onde o Octa roda.
  *
  * Sem SDK novo — fetch puro, como o `callOpenRouter`/`callLocal` do router já fazem. O vetting do CI
@@ -21,7 +22,7 @@ async function chamarClaude(system: string, user: string): Promise<string> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY ausente — não dá para chamar o Claude");
   const base = process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com";
-  const model = process.env.ANTHROPIC_OPUS_MODEL || "claude-opus-4-8";
+  const model = process.env.ANTHROPIC_OPUS_MODEL || "claude-opus-5-5";
   const r = await fetch(`${base.replace(/\/$/, "")}/v1/messages`, {
     method: "POST",
     headers: {
@@ -37,23 +38,14 @@ async function chamarClaude(system: string, user: string): Promise<string> {
   return (j.content ?? []).map((p) => p.text ?? "").join("");
 }
 
-async function chamarCodex(system: string, user: string): Promise<string> {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error("OPENAI_API_KEY ausente — não dá para chamar o Codex");
-  const base = process.env.OPENAI_BASE_URL || "https://api.openai.com";
-  const model = process.env.OPENAI_CODEX_MODEL || "gpt-5-codex";
-  const r = await fetch(`${base.replace(/\/$/, "")}/v1/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-    }),
-    signal: AbortSignal.timeout(PRAZO_MS),
+/** O lugar "codex" do contrato (nome histórico) é servido pelo modelo de CÓDIGO local, pelo gateway da casa. */
+async function chamarCodigoLocal(system: string, user: string): Promise<string> {
+  const { gerar } = await import("@/lib/llm/envelope");
+  const r = await gerar({
+    system, user, model: process.env.AGENTIC_MODELO_CODIGO?.trim() || "zaeon-local-coder", temperature: 0.3, timeoutMs: PRAZO_MS,
+    ctx: { agentKey: "sistema", surface: "outro", phase: "agentic-e2e" },
   });
-  if (!r.ok) throw new Error(`Codex status ${r.status}`);
-  const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
-  return j.choices?.[0]?.message?.content ?? "";
+  return r.texto ?? "";
 }
 
 async function chamarOcta(system: string, user: string): Promise<string> {
@@ -69,6 +61,6 @@ async function chamarOcta(system: string, user: string): Promise<string> {
 /** O `ChamarModelo` real para o e2e. */
 export const chamarModeloReal: ChamarModelo = (modelo, system, user) => {
   if (modelo === "claude") return chamarClaude(system, user);
-  if (modelo === "codex") return chamarCodex(system, user);
+  if (modelo === "codex") return chamarCodigoLocal(system, user);
   return chamarOcta(system, user);
 };

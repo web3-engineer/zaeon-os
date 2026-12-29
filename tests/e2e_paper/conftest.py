@@ -21,7 +21,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
 from cliente import Aluno  # noqa: E402
-from infra import RAIZ, Infra, credenciais_vertex  # noqa: E402
+from infra import RAIZ, Infra, credenciais_gateway, tem_gateway  # noqa: E402
 
 SAIDA = AQUI / ".saida"
 
@@ -46,9 +46,9 @@ def infra(request):
     faltam = [k for k in ("MONGOD_BIN", "PG_BIN", "PDF_LOADER_PY", "JAVA_HOME", "ZAEON_ENV_PRINCIPAL") if not os.environ.get(k)]
     if faltam:
         pytest.skip(f"infra E2E não configurada (faltam {', '.join(faltam)}) — ver README")
-    vertex = credenciais_vertex(Path(os.environ["ZAEON_ENV_PRINCIPAL"]))
-    if not vertex.get("GOOGLE_PRIVATE_KEY") and not vertex.get("GOOGLE_CREDENTIALS"):
-        pytest.skip("sem credenciais do Vertex (GOOGLE_*) no .env principal")
+    gateway = credenciais_gateway(Path(os.environ["ZAEON_ENV_PRINCIPAL"]))
+    if not tem_gateway(gateway):
+        pytest.skip("sem acesso ao gateway de IA (GATEWAY_URL + uma GATEWAY_KEY_*) no .env principal")
     i = Infra()
     SAIDA.mkdir(exist_ok=True)
     (SAIDA / "pasta-da-infra.txt").write_text(str(i.pasta))
@@ -56,12 +56,12 @@ def infra(request):
         i.subir_mongo(os.environ["MONGOD_BIN"])
         i.subir_postgres(os.environ["PG_BIN"])
         i.subir_pdf_loader(os.environ["PDF_LOADER_PY"], os.environ["JAVA_HOME"])
-        i.subir_app(vertex)
+        i.subir_app(gateway)
     except Exception:
         print("\n── log do app ──\n" + i.log_app(120), file=sys.stderr)
         i.descer(manter=True)
         raise
-    del vertex  # as credenciais vivem só no ambiente do processo do app
+    del gateway  # as chaves vivem só no ambiente do processo do app
     yield i
     i.descer(manter=request.config.getoption("--manter"))
 

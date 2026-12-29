@@ -44,7 +44,7 @@ async function main() {
   const perguntas = PERGUNTAS.slice(0, n);
   const tempos: Record<string, { ttft: number[]; total: number[] }> = Object.fromEntries(VARIANTES.map((v) => [v.id, { ttft: [], total: [] }]));
   const respostas: Record<string, string[]> = Object.fromEntries(VARIANTES.map((v) => [v.id, []]));
-  let reservas = 0;   // respostas que vieram da reserva (HF), não do Vertex — sujam a comparação
+  let reservas = 0;   // respostas que NÃO vieram do gateway da casa — sujam a comparação
 
   for (const [qi, objetivo] of perguntas.entries()) {
     // a MESMA evidência real pra todas as variantes
@@ -59,7 +59,7 @@ async function main() {
           const { valor, res } = o?.onTexto
             ? await envelope.gerarJsonStreamRes<any>(req, (acc) => { if (!primeiro) primeiro = performance.now() - t0; o.onTexto(acc); }, semLedger)
             : await envelope.gerarJsonRes<any>(req, semLedger);
-          if (res.provedor !== "vertex") reservas++;
+          if (res.provedor !== "litellm") reservas++;
           return valor;
         } catch (e) {
           // o harness engole o erro (o turno nunca cai) — o eval NÃO: comparar resposta quebrada não mede nada

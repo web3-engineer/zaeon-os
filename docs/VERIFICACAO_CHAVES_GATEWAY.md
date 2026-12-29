@@ -1,5 +1,7 @@
 # Verificação de chaves e gateway — mecanismo, provas e ferramentas
 
+> **Atualização (dez/2026).** O gateway hoje só tem os grupos do Claude (`claude-haiku|sonnet|opus`, `zaeon-claude`) e os locais (`zaeon-local-*`, `zaeon-pool-lite`). O que este documento diz sobre Vertex, Hugging Face, Groq, Cloudflare e demais provedores é histórico; `scripts/provar-chaves.mjs` hoje só prova o gateway.
+
 > **2026-10-07.** Investigação do mecanismo de chave do OmniRoute (lendo o código, não o README)
 > + as ferramentas de verificação. Complementa o `PR-G3` do handoff
 > (`docs/HANDOFF_ESCRITORIO_AGENTES_V2.md`) e os prompts das Fatias 1 e 7.

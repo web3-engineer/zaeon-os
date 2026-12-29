@@ -66,14 +66,14 @@ describe("gerar — a única saída é o gateway", () => {
     await tick();
     expect(d.linhas).toEqual([expect.objectContaining({ agentKey: "aura", surface: "estudos", model: "claude-sonnet-5-5", alvo: "anthropic", ok: true, erro: null })]);
   });
-  it("sem `model` → o Claude padrão; nome ANTIGO (Gemini, HF, apelido) → o degrau do Claude; `rota: \"vertex\"` é ignorada", async () => {
+  it("sem `model` → o Claude padrão; nome ANTIGO (Gemini, HF, apelido) → o degrau do Claude; `rota` é ignorada", async () => {
     const casos: [string | undefined, string][] = [
       [undefined, "claude-sonnet"], ["gemini-2.5-flash", "claude-sonnet"], ["gemini-3.5-flash-lite", "claude-haiku"],
       ["gemini-2.5-pro", "claude-opus"], ["zaeon-hf-pro", "claude-opus"], ["zaeon-flash", "claude-sonnet"], ["openai/gpt-oss-120b", "claude-sonnet"],
     ];
     for (const [pedido, grupo] of casos) {
       const f = rede(() => ok("x"));
-      await gerar({ user: "u", model: pedido, rota: "vertex", ctx }, deps(f));
+      await gerar({ user: "u", model: pedido, rota: "principal", ctx }, deps(f));
       expect(corpo(f).model, String(pedido)).toBe(grupo);
       expect(String(f.mock.calls[0][0])).toContain("litellm:4000");
     }

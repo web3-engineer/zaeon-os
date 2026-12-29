@@ -69,13 +69,15 @@ const SponsorCard = ({ item }: { item: { name: string; src: string; url: string 
 };
 
 
-const provedores = [
-    { nome: "OpenAI", arquivo: "openai" },
-    { nome: "Google Gemini", arquivo: "google" },
+// O que REALMENTE move os agentes desde dez/2026: o Claude (Anthropic) e os modelos que rodam no nosso próprio
+// servidor. Só a Anthropic tem logo aqui (press kit); os demais entram pelo nome — não desenhamos marca de terceiro.
+const provedores: { nome: string; arquivo?: string }[] = [
     { nome: "Anthropic", arquivo: "anthropic" },
-    { nome: "DeepSeek", arquivo: "deepseek" },
-    { nome: "Meta", arquivo: "meta" },
-    { nome: "Mistral AI", arquivo: "mistral" },
+    { nome: "Claude Opus" },
+    { nome: "Claude Sonnet" },
+    { nome: "Claude Haiku" },
+    { nome: "Qwen3 · local" },
+    { nome: "LFM2 · local" },
 ];
 
 function ProvedoresTicker() {
@@ -90,15 +92,19 @@ function ProvedoresTicker() {
                 {(movimentoReduzido ? [0] : [0, 1]).map((copia) => (
                     <ul key={copia} aria-hidden={copia === 1 || undefined} className="flex flex-none gap-4 pr-4 md:gap-6 md:pr-6">
                         {provedores.map(({ nome, arquivo }) => (
-                            <li key={arquivo} className="grid h-[4.875rem] w-[8.25rem] flex-none place-items-center rounded-[1.5rem] border border-white/10 bg-[#0a0a0f] transition-colors hover:border-cyan-400/45 md:h-[6.25rem] md:w-[11.75rem]">
-                                <NextImage
-                                    src={`/assets/models/${arquivo}.svg`}
-                                    alt={copia === 0 ? nome : ""}
-                                    width={48}
-                                    height={48}
-                                    unoptimized
-                                    className={`h-10 w-12 object-contain ${arquivo === "openai" ? "invert" : ""}`}
-                                />
+                            <li key={nome} className="grid h-[4.875rem] w-[8.25rem] flex-none place-items-center rounded-[1.5rem] border border-white/10 bg-[#0a0a0f] transition-colors hover:border-cyan-400/45 md:h-[6.25rem] md:w-[11.75rem]">
+                                {arquivo ? (
+                                    <NextImage
+                                        src={`/assets/models/${arquivo}.svg`}
+                                        alt={copia === 0 ? nome : ""}
+                                        width={48}
+                                        height={48}
+                                        unoptimized
+                                        className="h-10 w-12 object-contain"
+                                    />
+                                ) : (
+                                    <span className="px-3 text-center text-[13px] font-semibold leading-tight text-white/85">{nome}</span>
+                                )}
                             </li>
                         ))}
                     </ul>

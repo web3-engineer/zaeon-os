@@ -18,8 +18,8 @@ const depsPadrao: RigorDeps = {
     return (await retrievePapers(queries, { minResults: 8 })).papers;
   },
   gen: async (sys, user) => {
-    const { geminiJson } = await import("@/lib/scholar/gemini");
-    return geminiJson(sys, user, { temperature: 0.2, timeoutMs: 45_000 });
+    const { llmJson } = await import("@/lib/scholar/llm");
+    return llmJson(sys, user, { temperature: 0.2, timeoutMs: 45_000 });
   },
 };
 

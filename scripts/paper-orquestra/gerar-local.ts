@@ -1,14 +1,13 @@
 /**
  * scripts/paper-orquestra/gerar-local.ts — gera UM documento com o pipeline do PaperOrchestra, fora do app: modelo
- * pelo envelope (Vertex), literatura pelas bases acadêmicas (retrievePapers), documento em memória (sem Mongo).
+ * pelo envelope (Claude, pelo gateway da casa), literatura pelas bases acadêmicas (retrievePapers), documento em memória (sem Mongo).
  * Grava em <saida>/<caso>/: zaeon.md (o documento), evidencias.json (a biblioteca de fontes), relatorio.json.
  *
  *   npx tsx scripts/paper-orquestra/gerar-local.ts <caso> <saida> [biblioteca.json]
  *   (com biblioteca: não busca — reusa as consultas e os candidatos de uma rodada anterior; tria e escreve igual)
  *   casos: revisao | dados | tcc
  *
- * Precisa das credenciais do Vertex no ambiente (GOOGLE_CREDENTIALS ou GOOGLE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY),
- * de GEMINI_TEXT_LOCATION/GEMINI_MODEL se o padrão da região não servir o modelo.
+ * Precisa do gateway no ambiente (GATEWAY_URL + uma GATEWAY_KEY_*); PAPER_ORQ_MODELO_ESCRITOR troca o modelo.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -53,7 +52,7 @@ async function main() {
   if (!c || !saida) throw new Error("uso: gerar-local.ts <revisao|dados|tcc> <saida>");
   const { gerar } = await import("@/lib/llm/envelope");
   const { retrievePapers } = await import("@/lib/scholar/retrieve");
-  const modelo = process.env.PAPER_ORQ_MODELO_ESCRITOR || process.env.GEMINI_MODEL || "gemini-3.5-flash";
+  const modelo = process.env.PAPER_ORQ_MODELO_ESCRITOR || "claude-sonnet";
   const doc = new Map<string, string>();
   let titulo: string = c.tema;
   const t0 = Date.now();
@@ -61,7 +60,7 @@ async function main() {
     { tema: c.tema, pedido: c.pedido, tipo: c.tipo, esqueleto: [...c.esqueleto], reflexoes: Number(process.env.PAPER_ORQ_REFLEXOES ?? 2), ...(bibliotecaFixa ? { bibliotecaFixa } : {}) },
     {
       llm: async (p) => (await gerar({
-        system: p.system, user: p.user, json: p.json, rota: "vertex", model: modelo,
+        system: p.system, user: p.user, json: p.json, rota: "principal", model: modelo,
         temperature: p.temperatura ?? 0.4, timeoutMs: p.longo ? 240_000 : 90_000, ...(p.longo ? { maxOutputTokens: 32_768 } : {}),
         ctx: { agentKey: "zaeon", surface: "estudos", phase: `avaliacao-${p.fase}` },
       })).texto,

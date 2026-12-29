@@ -56,26 +56,24 @@ export function alvoDe(modelString: string | null | undefined, headerModelId?: s
   if (m.startsWith("zaeon-local-") || m.startsWith("litellm_proxy/") || m.startsWith("zaeon-pool-")) return "contabo";
   if (m.startsWith("claude") || m.startsWith("anthropic/") || m === "zaeon-claude") return "anthropic";
   if (m.startsWith("zaeon-hf-")) return "huggingface";
-  if (m.startsWith("vertex_ai/")) return "vertex";
+  if (m.startsWith("vertex_ai/") || /^gemini-/.test(m)) {
+    // nomes do Google: só em linhas ANTIGAS (o flash-lite solto era o pool grátis do AI Studio)
+    return !m.startsWith("vertex_ai/") && /^gemini-[\d.]+-flash-lite(?:-|$)/.test(m) ? "gemini-free" : "vertex";
+  }
   const base = m.replace(/^(?:gemini|groq|cloudflare|openai|vertex_ai)\//, "");
   if (m.startsWith("gemini/") || /^gemini-[\d.]+-flash-lite(?:-|$)/.test(base)) return "gemini-free";
   if (m.includes("@cf/") || m.startsWith("cloudflare/")) return "cloudflare";
   if (m.startsWith("cerebras/")) return "cerebras";
   if (m.startsWith("groq/") || /(?:^|\/)gpt-oss-|(?:^|\/)llama-/.test(base)) return "groq";
   if (/(?:^|\/)glm-/.test(base)) return "glm";
-  return "vertex";
+  // Não reconhecido: hoje só o Claude e o nosso servidor respondem. Conta como o PAGO (anthropic) — nunca esconde custo.
+  return "anthropic";
 }
 
 type Env = Record<string, string | undefined>;
-const tem = (v: string | undefined) => Boolean(v && v.trim());
 
-/** Quais alvos do pool têm key no ambiente (não lê o yaml). Ordem = ordem do fallback. */
-export function poolConfigurado(env: Env = process.env): AlvoPool[] {
-  const out: AlvoPool[] = [];
-  if (tem(env.GEMINI_FREE_API_KEY)) out.push("gemini-free");
-  if (tem(env.CEREBRAS_API_KEY)) out.push("cerebras");
-  if (tem(env.CLOUDFLARE_API_KEY) && tem(env.CLOUDFLARE_ACCOUNT_ID)) out.push("cloudflare");
-  if (tem(env.GROQ_API_KEY)) out.push("groq");
-  if (tem(env.ZHIPU_API_KEY)) out.push("glm");
-  return out;
+/** Provedores grátis de terceiros com chave no ambiente. Desde dez/2026 não há nenhum: o pool é o modelo local
+ *  (com o Claude rápido atrás), então a lista é sempre vazia — fica a função porque o painel e o /api/health a leem. */
+export function poolConfigurado(_env: Env = process.env): AlvoPool[] {
+  return [];
 }

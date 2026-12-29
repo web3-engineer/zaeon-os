@@ -1,7 +1,8 @@
 /**
  * lib/metrics/pool.ts — telemetria do pool grátis (Fatia 7, G8). PURO (fixture em pool.test.ts).
  * Fonte: TokenLedger (alvo, erro, ms, jsonValido) + AgentChore (status, tipo, LLM, ms, resultado.alvo).
- * Linha sem `alvo` = anterior à Fatia 7 → conta como "vertex". Cooldown e 429 vêm do ledger
+ * Linha sem `alvo` = anterior à Fatia 7 → conta como "vertex" (histórico). Hoje as linhas são "contabo" (nosso
+ * servidor, grátis) ou "anthropic" (Claude, pago). Cooldown e 429 vêm do ledger
  * (o /metrics do LiteLLM é enterprise — §5.11). Provedor que não declara cota = null, nunca 0.
  */
 import { TETOS_DIA, type Alvo } from "@/lib/llm/pool";
@@ -27,7 +28,9 @@ export type PorAlvo = {
   custoEstimadoUsd: number; p50Ms: number | null; p95Ms: number | null; jsonValidoPct: number | null;
 };
 
-const ALVOS: readonly Alvo[] = ["gemini-free", "cloudflare", "groq", "glm", "contabo", "vertex"];
+const ALVOS: readonly Alvo[] = ["contabo", "anthropic", "gemini-free", "cloudflare", "groq", "glm", "vertex"];
+/** Quem cobra por chamada: o Claude hoje; o Vertex nas linhas antigas. */
+const PAGOS: readonly string[] = ["anthropic", "vertex"];
 export const alvoDaLinha = (r: { alvo?: string | null }): Alvo => ((ALVOS as readonly string[]).includes(String(r.alvo)) ? (r.alvo as Alvo) : "vertex");
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
@@ -113,7 +116,7 @@ export function chores(rows: LinhaChore[]): { porTipo: Record<string, PorTipo>; 
   return { porTipo, esgotadas, postsNoFio };
 }
 
-/** Tokens por chamada de chore (p50/p95) contra o TPM do Groq — uma chamada precisa caber nele. */
+/** Tokens por chamada de chore (p50/p95). `tetoTpm` = o TPM do antigo pool do Groq (só referência histórica). */
 export function tokensPorChore(rows: LinhaLedgerPool[]): { p50: number | null; p95: number | null; tetoTpm: number } {
   const xs = rows.filter((r) => r.surface === "chore" && r.ok).map((r) => r.totalTokens);
   return { p50: percentil(xs, 50), p95: percentil(xs, 95), tetoTpm: TETOS_DIA.groq.teto };
@@ -121,16 +124,16 @@ export function tokensPorChore(rows: LinhaLedgerPool[]): { p50: number | null; p
 
 /**
  * "Custo R$ 0 comprovado": Σ custo dos alvos grátis = 0 E nenhuma chore de conteúdo WEB foi servida
- * pelo Vertex (vazou para o pago). Devolve os vazamentos para o chip vermelho.
+ * por um alvo PAGO (o modelo local falhou e a queda foi o Claude). Devolve os vazamentos para o chip vermelho.
  */
 export function custoZero(alvos: PorAlvo[], rowsChore: LinhaChore[]): { zero: boolean; vazamentos: number; custoPoolUsd: number } {
-  const custoPoolUsd = r6(alvos.filter((a) => a.alvo !== "vertex").reduce((s, a) => s + a.custoEstimadoUsd, 0));
-  const vazamentos = rowsChore.filter((c) => c.origemConteudo === "web" && c.resultado?.alvo === "vertex").length;
+  const custoPoolUsd = r6(alvos.filter((a) => !PAGOS.includes(a.alvo)).reduce((s, a) => s + a.custoEstimadoUsd, 0));
+  const vazamentos = rowsChore.filter((c) => c.origemConteudo === "web" && PAGOS.includes(String(c.resultado?.alvo))).length;
   return { zero: custoPoolUsd === 0 && vazamentos === 0, vazamentos, custoPoolUsd };
 }
 
 /** §9.1: modelo PRIMÁRIO do pool abaixo de 90% de JSON válido → considerar promover o fallback. */
 export function alertaJson(alvos: PorAlvo[]): string | null {
-  const prim = alvos.find((a) => a.alvo === "gemini-free");
+  const prim = alvos.find((a) => a.alvo === "contabo") ?? alvos.find((a) => a.alvo === "gemini-free");
   return prim && prim.jsonValidoPct != null && prim.jsonValidoPct < 90 ? `modelo primário com ${prim.jsonValidoPct}% de JSON válido (< 90%): considere promover o fallback` : null;
 }

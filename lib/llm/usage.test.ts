@@ -1,30 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
-  usageDoVertex, usageDoOpenAI, USAGE_VAZIO, classificarErroLlm, reenfileiravel, declaravel, CLASSES_ERRO,
+  usageDoOpenAI, USAGE_VAZIO, classificarErroLlm, reenfileiravel, declaravel, CLASSES_ERRO,
   LITELLM_SEM_DEPLOYMENTS, lerRateLimit, duracaoMs, nomeEnvDaChave, chaveDoAgente, gatewayLigado,
 } from "./usage";
-
-describe("usageDoVertex", () => {
-  it("desconta o cache do prompt e as 3 colunas fecham com o total do provedor", () => {
-    const u = usageDoVertex({ promptTokenCount: 1000, candidatesTokenCount: 150, cachedContentTokenCount: 800, totalTokenCount: 1150 });
-    expect(u).toEqual({ promptTokens: 200, completionTokens: 150, cachedTokens: 800, totalTokens: 1150, reportado: true });
-    expect(u.promptTokens + u.cachedTokens + u.completionTokens).toBe(u.totalTokens);
-  });
-  it("sem cache: prompt inteiro conta como não-cacheado", () => {
-    expect(usageDoVertex({ promptTokenCount: 300, candidatesTokenCount: 20, totalTokenCount: 320 })).toMatchObject({ promptTokens: 300, cachedTokens: 0, totalTokens: 320 });
-  });
-  it("sem bloco de usage → zeros com reportado:false (nunca inventa)", () => {
-    expect(usageDoVertex(undefined)).toEqual(USAGE_VAZIO);
-    expect(usageDoVertex({})).toEqual(USAGE_VAZIO);
-    expect(usageDoVertex({ foo: 1 })).toEqual(USAGE_VAZIO);
-  });
-  it("valores inválidos viram 0; cache nunca excede o prompt", () => {
-    expect(usageDoVertex({ promptTokenCount: -5, candidatesTokenCount: "x", cachedContentTokenCount: 900, totalTokenCount: NaN })).toEqual({ promptTokens: 0, completionTokens: 0, cachedTokens: 0, totalTokens: 0, reportado: true });
-  });
-  it("sem totalTokenCount, total = prompt + completion", () => {
-    expect(usageDoVertex({ promptTokenCount: 10, candidatesTokenCount: 5 }).totalTokens).toBe(15);
-  });
-});
 
 describe("usageDoOpenAI", () => {
   it("normaliza o formato OpenAI-compatible com cached_tokens em details", () => {

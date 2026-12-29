@@ -1,10 +1,10 @@
 """Contratos de provider — o coração do design provider-agnóstico.
 
-A lógica do agente fala SÓ com estas interfaces. Implementações concretas (Vertex,
-Evolution, pgvector, Vertex AI Search) plugam por baixo. Isso permite:
-- trocar Gemini↔outro LLM,
+A lógica do agente fala SÓ com estas interfaces. Implementações concretas (gateway da
+casa, adapter de WhatsApp, pgvector, SearXNG) plugam por baixo. Isso permite:
+- trocar o modelo (local↔Claude) sem tocar no agente,
 - trocar Evolution↔WhatsApp Cloud API,
-- trocar pgvector↔Vertex Vector Search,
+- trocar o banco vetorial,
 sem tocar no orquestrador. Ver WHATSAPP_AGENT_PLAN.md §7 e §11.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ class LLMMessage:
 
 
 class LLMProvider(ABC):
-    """Geração. Impl padrão: Gemini no Vertex (Flash/Pro roteado por complexidade)."""
+    """Geração. Impl padrão: o gateway da casa (modelos locais + Claude)."""
 
     @abstractmethod
     async def generate(
@@ -37,8 +37,8 @@ class LLMProvider(ABC):
     ) -> AsyncIterator[str]: ...
 
     @abstractmethod
-    async def embed(self, texts: list[str], *, dim: int = 1536) -> list[list[float]]:
-        """Embeddings. Vertex: gemini-embedding-001 com output_dimensionality=dim."""
+    async def embed(self, texts: list[str], *, dim: int = 1024) -> list[list[float]]:
+        """Embeddings. Impl padrão: o Qwen3 da casa (1024 dimensões)."""
         ...
 
 
@@ -72,14 +72,13 @@ class SearchHit:
     title: str
     url: str
     snippet: str
-    source: str            # "web" | "academic" | "vertex_search"
+    source: str            # "web" | "academic"
 
 
 class SearchProvider(ABC):
     """Os critérios do produto: internet + avançada + acadêmica.
 
-    Mapeia no crédito GenAI App Builder: web_search=Grounding c/ Google Search,
-    academic_search=Vertex AI Search data store (+ engine acadêmica já existente).
+    Impl padrão: o SearXNG da casa (web = categoria geral, acadêmica = categoria ciência).
     """
 
     @abstractmethod
@@ -95,7 +94,7 @@ class VoiceProvider(ABC):
 
     @abstractmethod
     async def stt(self, audio: bytes, *, mime: str = "audio/ogg") -> str:
-        """Fala→texto. Com Gemini multimodal, pode ir direto ao LLM (ver plano §11)."""
+        """Fala→texto. Vazio = não transcreveu (o turno pede para repetir)."""
         ...
 
     @abstractmethod

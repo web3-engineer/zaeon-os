@@ -44,8 +44,8 @@ export type ResultadoProva = { ok: boolean; motivo?: string; view?: BlueprintVie
 type Deps = { db?: BlueprintDb; gen?: GenJson; recompor?: typeof blueprintDoTurno; agora?: number };
 
 const genPadrao = (userId: string): GenJson => async <T,>(system: string, user: string) => {
-  const [{ geminiJson }, { GEMINI_MODEL_FLASH }] = await Promise.all([import("@/lib/scholar/gemini"), import("@/lib/ai/model")]);
-  return geminiJson<T>(system, user, { temperature: 0.1, model: GEMINI_MODEL_FLASH, timeoutMs: 60_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, phase: "blueprint-avaliacao" } });
+  const [{ llmJson }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/scholar/llm"), import("@/lib/llm/modelos")]);
+  return llmJson<T>(system, user, { temperature: 0.1, model: MODELO_PADRAO, timeoutMs: 60_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, phase: "blueprint-avaliacao" } });
 };
 
 /** a Zaeon avalia a fase atual SE ela precisa (todas provadas e sem veredito válido). Grava só se ainda estiver pronta */

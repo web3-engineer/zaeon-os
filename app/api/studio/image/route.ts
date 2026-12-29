@@ -11,7 +11,7 @@ import { skinDaVitrine } from "@/lib/estudos/skinVitrine";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { guard } from "@/src/lib/ratelimit";
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { studioUid } from "@/lib/studio/auth";
 import { loadStudyContext } from "@/lib/studio/content";
 import { generateImageResult, imagenAvailable } from "@/lib/studio/imagen";
@@ -27,7 +27,7 @@ async function craftPromptFromStudy(content: string): Promise<string> {
     "— ex.: diagrama anatômico, esquema, ilustração científica. Sem texto/legendas dentro da imagem. " +
     'Responda SOMENTE JSON: {"prompt":"..."}';
   try {
-    const out = await geminiJson<{ prompt?: string }>(system, `Material:\n${content.slice(0, 8000)}\n\nGere o prompt.`);
+    const out = await llmJson<{ prompt?: string }>(system, `Material:\n${content.slice(0, 8000)}\n\nGere o prompt.`);
     return (out?.prompt || "").trim();
   } catch {
     return "";

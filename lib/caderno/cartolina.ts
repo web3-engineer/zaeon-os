@@ -75,13 +75,13 @@ export const CARTOLINA_SYSTEM = [
 export type GenFn = (system: string, user: string, opts?: any) => Promise<any>;
 
 /**
- * Gera a cartolina de um tópico. `gen` é injetável pra teste (default = geminiJson/Vertex).
+ * Gera a cartolina de um tópico. `gen` é injetável pra teste (default = llmJson/Vertex).
  * Nunca lança pro caller sem rede: em erro, devolve uma cartolina mínima com o título.
  */
 export async function gerarCartolina(topic: string, gen?: GenFn): Promise<CartolinaCard[]> {
   const t = (topic || "").trim();
   if (!t) return [];
-  const genFn: GenFn = gen ?? (async (s, u, o) => (await import("@/lib/scholar/gemini")).geminiJson(s, u, o));
+  const genFn: GenFn = gen ?? (async (s, u, o) => (await import("@/lib/scholar/llm")).llmJson(s, u, o));
   try {
     const raw = await genFn(CARTOLINA_SYSTEM, `Tópico do aluno: ${t}`, { temperature: 0.5 });
     const cards = cardsFromAura(raw);

@@ -27,8 +27,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!card) return falha("invalid");
 
   const tema = [card.titulo, card.legenda].filter(Boolean).join(" — ") || board.titulo;
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  const r = await gerarPrancha(tema, (s, u, o) => geminiJson(s, u, o));
+  const { llmJson } = await import("@/lib/scholar/llm");
+  const r = await gerarPrancha(tema, (s, u, o) => llmJson(s, u, o));
 
   let novo = card;
   if (r.tipo === "desenho") {

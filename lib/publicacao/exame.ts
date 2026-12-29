@@ -19,8 +19,8 @@ export type Gen = <T>(system: string, user: string, opts?: { temperature?: numbe
 
 /** o modelo de verdade (envelope: HF primário, Google na queda), registrado como superfície "canal" */
 export const genReal: Gen = async <T,>(system: string, user: string, opts?: { temperature?: number; timeoutMs?: number }) => {
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  return geminiJson<T>(system, user, { ...opts, ctx: { agentKey: "examiner", surface: "canal" } });
+  const { llmJson } = await import("@/lib/scholar/llm");
+  return llmJson<T>(system, user, { ...opts, ctx: { agentKey: "examiner", surface: "canal" } });
 };
 
 export const N_PERGUNTAS = 4;

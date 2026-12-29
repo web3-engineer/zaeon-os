@@ -34,7 +34,7 @@ import { visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { reciboDeFlags } from "@/lib/flags/recibo";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { cameraAoVivoLigada } from "@/lib/ai/camera";
-import { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } from "@/lib/ai/model";
+import { grupoDoDegrau } from "@/lib/llm/modelos";
 import { provedoresConfigurados } from "@/lib/search/web";
 import { proNasPesadasLigado } from "@/lib/ai/proNasPesadas";
 import { pusherFaltando } from "@/lib/collab/realtime";
@@ -96,11 +96,11 @@ export async function GET() {
     // QUAL MODELO está no ar. Vinha de fora do repositório (`.env` do VPS), então "que modelo a
     // Aura usa em prod?" não tinha resposta sem SSH — e `pro` só entra em turno de quem tem
     // Pensamento Profundo (lib/plans: free `none`, plus 1×/dia, pro ilimitado). Sem essa ressalva o
-    // número engana: pra maioria dos turnos TODAS as fases são o `flash`.
+    // número engana: pra maioria dos turnos TODAS as fases são o `padrao` (o `profundo` é o antigo "Pro").
     // F7 · `proPesadas` é a FLAG, não "todo turno usa Pro": quem leva o Pro nas fases pesadas é
     // conta plus/pro (lib/ai/proNasPesadas), e isso depende de usuário — o health não tem usuário.
     // Dizer só "ON" aqui seria recibo exagerado; o nome do campo e esta nota é que o mantêm honesto.
-    modelo: { flash: GEMINI_MODEL_FLASH, pro: GEMINI_MODEL_PRO, proPesadas: proNasPesadasLigado(), proSoPlusEPro: true },
+    modelo: { rapido: grupoDoDegrau("rapido"), padrao: grupoDoDegrau("padrao"), profundo: grupoDoDegrau("profundo"), proPesadas: proNasPesadasLigado(), proSoPlusEPro: true },
     // QUEM RESPONDE o texto: o Claude, pelo gateway da casa; as tarefas curtas vão primeiro ao modelo local.
     // Não há mais provedor de reserva de fora (o Hugging Face saiu em dez/2026). Só o estado — nunca chave.
     llm: { primario: "anthropic", curtas: "local", reservaHf: false },

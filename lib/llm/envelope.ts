@@ -35,8 +35,9 @@ import { chaveLocal, degrauDoModelo, ehModeloLocal, ehModeloPool, grupoDoDegrau,
 import type { NivelPensar } from "@/lib/llm/pensar";
 import { chamadasDaResposta, ferramentasOpenAI, type ChamadaFerramenta, type DeclaracaoFerramenta } from "@/lib/llm/ferramentas";
 
-/** "vertex" ficou só no TIPO, para as chamadas antigas compilarem: toda chamada sai pelo gateway. */
-export type Rota = "vertex" | "gateway";
+/** Só um rótulo de quem chama ("principal" = o Claude; "gateway" = o grupo do pool, hoje o modelo local): toda
+ *  chamada sai pelo gateway e quem decide o modelo é `model`. */
+export type Rota = "principal" | "gateway";
 export type { LedgerCtx, Alvo };
 /** Imagem ou PDF que acompanha uma mensagem (base64 puro, sem o prefixo `data:`). Só o Claude lê. */
 export type Anexo = { tipo: "imagem" | "pdf"; mime: string; base64: string; nome?: string };
@@ -56,7 +57,7 @@ export type GerarReq = {
   temperature?: number;
   timeoutMs?: number;
   maxOutputTokens?: number;
-  /** Ignorado: tudo sai pelo gateway. Fica no tipo pelas chamadas antigas. */
+  /** Ignorado pelo envelope (tudo sai pelo gateway); quem chama usa para escolher o `model`. */
   rota?: Rota;
   /** Quantas vezes a fila já tentou este job (0 = primeira). Só entra no backoff do PoolEsgotadoError. */
   tentativa?: number;

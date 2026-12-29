@@ -1,23 +1,24 @@
 """
-Camada de LLM (google-genai). Ponto ÚNICO onde o serviço fala com o Gemini — os testes trocam
-o cliente por um falso com `definir_cliente(...)` e nada sai pra rede.
+Camada de LLM. Ponto ÚNICO onde o serviço fala com um modelo: o GATEWAY da casa (LiteLLM, API
+compatível com a da OpenAI), que só serve os nossos modelos locais e o Claude. Sem SDK de provedor:
+httpx puro. Os testes trocam o cliente por um falso com `definir_cliente(...)` e nada sai pra rede.
+(Até dez/2026 esta camada chamava o Gemini pelo SDK google-genai; saiu junto com o Google.)
 
 Garantias desta camada:
-  • saída estruturada NATIVA (response_mime_type=application/json + response_schema do Pydantic);
-    nada de "JSON PURO" no prompt + regex de cerca;
+  • saída estruturada: o JSON Schema do Pydantic vai no `system`, a resposta é validada pelo próprio
+    modelo Pydantic, e resposta fora do schema vira retentativa (o gateway não tem `response_schema`
+    que valha para o Claude e para os locais ao mesmo tempo);
   • timeout por chamada E prazo total (deadline absoluto em loop.time()) — nunca passa do prazo;
   • retentativa com backoff exponencial + jitter em 429 / 5xx / timeout / saída inválida,
     no máximo 2 retentativas e só se ainda couber no prazo;
   • erros tipados que a API mapeia pra HTTP: PrazoEsgotado→504, ProvedorIndisponivel→503,
     SaidaInvalida→502.
 
-Seleção de backend (mesmos nomes de env do SDK, com fallback pros nomes que o .env da Zaeon já usa):
-  Vertex  : GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT (ou GOOGLE_PROJECT_ID, ou o
-            project_id de GOOGLE_CREDENTIALS) + GOOGLE_CLOUD_LOCATION (ou GEMINI_TEXT_LOCATION,
-            GOOGLE_LOCATION; padrão "global", onde o gemini-3.5-flash existe).
-            Credencial: GOOGLE_CREDENTIALS (JSON da service account) ou ADC
-            (GOOGLE_APPLICATION_CREDENTIALS / metadata server).
-  API key : GEMINI_API_KEY (ou GOOGLE_API_KEY).
+Ambiente (os mesmos nomes do app):
+  GATEWAY_URL   endereço do gateway (ex.: http://litellm:4000), com ou sem /v1 no fim.
+  chave         a primeira preenchida de GATEWAY_KEY_RESEARCH_ENGINE, GATEWAY_KEY_ORQUESTRA,
+                GATEWAY_KEY_DEFAULT, GATEWAY_MASTER_KEY.
+  RESEARCH_ENGINE_MODEL   grupo do gateway (padrão: claude-sonnet).
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ import random
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 import config
@@ -80,6 +82,88 @@ class Uso:
 
 
 # ── Cliente ──────────────────────────────────────────────────────────────────
+class ErroHttp(Exception):
+    """O gateway respondeu com erro. `.code` = status HTTP (é por ele que a retentativa decide)."""
+
+    def __init__(self, code: int, corpo: str = ""):
+        super().__init__(f"HTTP {code}: {corpo[:200]}")
+        self.code = code
+
+
+@dataclass
+class Resposta:
+    """O que interessa de uma resposta do gateway."""
+
+    texto: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    truncada: bool = False  # finish_reason == "length": o teto de tokens cortou a saída
+
+
+def _eh_claude(modelo: str) -> bool:
+    return "claude" in modelo.lower()
+
+
+def _texto_do_conteudo(conteudo: Any) -> str:
+    """`message.content` vem como texto; alguns caminhos devolvem lista de partes."""
+    if isinstance(conteudo, str):
+        return conteudo
+    if isinstance(conteudo, list):
+        return "".join(
+            p.get("text", "") for p in conteudo if isinstance(p, dict) and p.get("type", "text") == "text"
+        )
+    return ""
+
+
+class ClienteGateway:
+    """Fala com o gateway por httpx (`POST {base}/v1/chat/completions`). Um por processo."""
+
+    def __init__(self, base: str, chave: str, http: httpx.AsyncClient | None = None):
+        base = base.rstrip("/")
+        self.url = f"{base[:-3] if base.endswith('/v1') else base}/v1/chat/completions"
+        self._chave = chave
+        self._http = http or httpx.AsyncClient()
+
+    async def completar(
+        self,
+        *,
+        modelo: str,
+        sistema: str,
+        mensagem: str,
+        temperatura: float,
+        max_tokens: int,
+        timeout_s: float,
+    ) -> Resposta:
+        corpo: dict[str, Any] = {
+            "model": modelo,
+            "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": mensagem}],
+            "max_tokens": max_tokens,
+        }
+        # O Claude recusa temperatura fora do padrão; só os modelos locais a recebem.
+        if not _eh_claude(modelo):
+            corpo["temperature"] = temperatura
+        esforco = config.thinking_level()
+        if esforco:
+            corpo["reasoning_effort"] = esforco
+        r = await self._http.post(
+            self.url,
+            json=corpo,
+            headers={"Authorization": f"Bearer {self._chave}"},
+            timeout=max(0.001, timeout_s),
+        )
+        if r.status_code >= 400:
+            raise ErroHttp(r.status_code, r.text)
+        dados = r.json()
+        escolha = (dados.get("choices") or [{}])[0]
+        uso = dados.get("usage") or {}
+        return Resposta(
+            texto=_texto_do_conteudo((escolha.get("message") or {}).get("content")),
+            prompt_tokens=int(uso.get("prompt_tokens") or 0),
+            completion_tokens=int(uso.get("completion_tokens") or 0),
+            truncada=escolha.get("finish_reason") == "length",
+        )
+
+
 _cliente: Any = None
 
 
@@ -89,85 +173,39 @@ def definir_cliente(cliente: Any) -> None:
     _cliente = cliente
 
 
-def _credenciais_json() -> dict[str, Any]:
-    """GOOGLE_CREDENTIALS como no lib/ai/vertex-credentials.ts: tolera \\n reais na private_key."""
-    raw = config.env("GOOGLE_CREDENTIALS")
-    if not raw:
-        return {}
-    for tentativa in (raw, raw.replace("\n", "\\n")):
-        try:
-            dados = json.loads(tentativa)
-            return dados if isinstance(dados, dict) else {}
-        except json.JSONDecodeError:
-            continue
-    return {}
+def _base() -> str:
+    return config.env("GATEWAY_URL")
 
 
-def usa_vertex() -> bool:
-    return config.env_bool("GOOGLE_GENAI_USE_VERTEXAI")
+_CHAVES = ("GATEWAY_KEY_RESEARCH_ENGINE", "GATEWAY_KEY_ORQUESTRA", "GATEWAY_KEY_DEFAULT", "GATEWAY_MASTER_KEY")
 
 
-def _projeto() -> str:
-    return (
-        config.env("GOOGLE_CLOUD_PROJECT")
-        or config.env("GOOGLE_PROJECT_ID")
-        or str(_credenciais_json().get("project_id") or "")
-    )
-
-
-def _location() -> str:
-    return (
-        config.env("GOOGLE_CLOUD_LOCATION")
-        or config.env("GEMINI_TEXT_LOCATION")
-        or config.env("GOOGLE_LOCATION")
-        or "global"
-    )
-
-
-def _api_key() -> str:
-    return config.env("GEMINI_API_KEY") or config.env("GOOGLE_API_KEY")
+def _chave() -> str:
+    for nome in _CHAVES:
+        valor = config.env(nome)
+        if valor:
+            return valor
+    return ""
 
 
 def configurado() -> bool:
-    """Há credencial suficiente pra tentar chamar o provedor? (não faz rede)."""
+    """Há endereço e chave do gateway pra tentar chamar? (não faz rede)."""
     if _cliente is not None:
         return True
-    return bool(_projeto()) if usa_vertex() else bool(_api_key())
+    return bool(_base() and _chave())
 
 
 def backend() -> str:
-    return "vertex" if usa_vertex() else "api_key"
+    return "gateway"
 
 
 def _criar_cliente() -> Any:
-    from google import genai  # import tardio: os testes não precisam do SDK configurado
-
-    if usa_vertex():
-        projeto = _projeto()
-        if not projeto:
-            raise ProvedorIndisponivel(
-                "GOOGLE_GENAI_USE_VERTEXAI=true mas sem GOOGLE_CLOUD_PROJECT/GOOGLE_PROJECT_ID"
-            )
-        credenciais = None
-        info = _credenciais_json()
-        if info.get("private_key"):
-            from google.oauth2 import service_account
-
-            if "\\n" in info["private_key"]:
-                info["private_key"] = info["private_key"].replace("\\n", "\n")
-            credenciais = service_account.Credentials.from_service_account_info(
-                info, scopes=["https://www.googleapis.com/auth/cloud-platform"]
-            )
-        return genai.Client(
-            vertexai=True, project=projeto, location=_location(), credentials=credenciais
-        )
-
-    chave = _api_key()
+    base, chave = _base(), _chave()
+    if not base:
+        raise ProvedorIndisponivel("sem GATEWAY_URL: o serviço só fala com o gateway da casa")
     if not chave:
-        raise ProvedorIndisponivel(
-            "sem credencial: defina GEMINI_API_KEY ou GOOGLE_GENAI_USE_VERTEXAI=true + projeto"
-        )
-    return genai.Client(api_key=chave)
+        raise ProvedorIndisponivel(f"sem chave do gateway: defina uma de {', '.join(_CHAVES)}")
+    return ClienteGateway(base, chave)
 
 
 def obter_cliente() -> Any:
@@ -187,48 +225,32 @@ def _agora() -> float:
 
 
 def _status_http(exc: BaseException) -> int | None:
-    """Código HTTP de um erro do SDK (google.genai.errors.APIError tem .code)."""
+    """Código HTTP de um erro do gateway (ErroHttp tem .code)."""
     codigo = getattr(exc, "code", None)
     return codigo if isinstance(codigo, int) else None
 
 
-def _uso_da_resposta(resp: Any) -> tuple[int, int]:
-    meta = getattr(resp, "usage_metadata", None)
-    if meta is None:
-        return 0, 0
-    prompt = getattr(meta, "prompt_token_count", 0) or 0
-    saida = (getattr(meta, "candidates_token_count", 0) or 0) + (
-        getattr(meta, "thoughts_token_count", 0) or 0
+def sistema_com_schema(sistema: str, schema: type[BaseModel]) -> str:
+    """O `system` que vai ao modelo: as instruções + o formato exigido da resposta."""
+    esquema = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+    return (
+        f"{sistema}\n\n"
+        "FORMATO DA RESPOSTA: responda APENAS com um objeto JSON válido, sem cerca de código e sem "
+        f"texto antes ou depois, seguindo este JSON Schema:\n{esquema}"
     )
-    return int(prompt), int(saida)
 
 
-def _truncada(resp: Any) -> bool:
-    for cand in getattr(resp, "candidates", None) or []:
-        motivo = getattr(cand, "finish_reason", None)
-        nome = getattr(motivo, "name", None) or str(motivo or "")
-        if "MAX_TOKENS" in nome:
-            return True
-    return False
-
-
-def _montar_config(schema: type[BaseModel], sistema: str, temperatura: float, timeout_s: float) -> Any:
-    from google.genai import types
-
-    kwargs: dict[str, Any] = dict(
-        system_instruction=sistema,
-        temperature=temperatura,
-        max_output_tokens=config.max_output_tokens(),
-        response_mime_type="application/json",
-        response_schema=schema,
-        # timeout do SDK em ms; o asyncio.wait_for em volta é a garantia (o do SDK é só higiene
-        # pra não deixar conexão pendurada). Sem retry do SDK: quem retenta é este módulo.
-        http_options=types.HttpOptions(timeout=max(1, int(timeout_s * 1000))),
-    )
-    nivel = config.thinking_level()
-    if nivel:
-        kwargs["thinking_config"] = types.ThinkingConfig(thinking_level=nivel)
-    return types.GenerateContentConfig(**kwargs)
+def extrair_json(texto: str) -> str:
+    """Tira cerca de código e texto em volta do objeto JSON (o modelo às vezes embrulha a resposta)."""
+    t = (texto or "").strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else ""
+        t = t.rsplit("```", 1)[0].strip()
+    if not t.startswith("{"):
+        ini, fim = t.find("{"), t.rfind("}")
+        if ini != -1 and fim > ini:
+            t = t[ini : fim + 1]
+    return t
 
 
 async def gerar_estruturado(
@@ -240,7 +262,7 @@ async def gerar_estruturado(
     temperatura: float = 0.7,
 ) -> tuple[T, Uso]:
     """
-    Chama o Gemini com saída estruturada e devolve (objeto validado, uso).
+    Chama o modelo (pelo gateway) com saída estruturada e devolve (objeto validado, uso).
 
     `deadline` é ABSOLUTO no relógio do loop (`asyncio.get_running_loop().time() + segundos`).
     Levanta PrazoEsgotado / ProvedorIndisponivel / SaidaInvalida.
@@ -249,6 +271,7 @@ async def gerar_estruturado(
     nome_modelo = config.modelo()
     tentativas = 1 + config.max_retentativas()
     uso = Uso(modelos=[nome_modelo])
+    sistema_final = sistema_com_schema(sistema, schema)
     ultimo: ErroLLM | None = None
 
     for n in range(tentativas):
@@ -260,10 +283,13 @@ async def gerar_estruturado(
         uso.chamadas += 1
         try:
             resp = await asyncio.wait_for(
-                cliente.aio.models.generate_content(
-                    model=nome_modelo,
-                    contents=mensagem,
-                    config=_montar_config(schema, sistema, temperatura, timeout_s),
+                cliente.completar(
+                    modelo=nome_modelo,
+                    sistema=sistema_final,
+                    mensagem=mensagem,
+                    temperatura=temperatura,
+                    max_tokens=config.max_output_tokens(),
+                    timeout_s=timeout_s,
                 ),
                 timeout=timeout_s,
             )
@@ -271,7 +297,7 @@ async def gerar_estruturado(
             ultimo = PrazoEsgotado(f"provedor não respondeu em {timeout_s:.2f}s", uso.chamadas)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # erros do SDK (APIError) e de transporte (httpx)
+        except Exception as exc:  # erros do gateway (ErroHttp) e de transporte (httpx)
             status = _status_http(exc)
             if status == 429 or (status is not None and status >= 500):
                 ultimo = ProvedorIndisponivel(f"provedor respondeu {status}", uso.chamadas)
@@ -286,13 +312,12 @@ async def gerar_estruturado(
                 # falha de rede (conexão recusada, DNS…) → trata como indisponível e retenta
                 ultimo = ProvedorIndisponivel(f"falha de transporte: {exc!r}"[:240], uso.chamadas)
         else:
-            p, c = _uso_da_resposta(resp)
-            uso.prompt_tokens += p
-            uso.completion_tokens += c
-            if _truncada(resp):
-                ultimo = SaidaInvalida("saída truncada (MAX_TOKENS)", uso.chamadas)
+            uso.prompt_tokens += resp.prompt_tokens
+            uso.completion_tokens += resp.completion_tokens
+            if resp.truncada:
+                ultimo = SaidaInvalida("saída truncada (teto de tokens)", uso.chamadas)
             else:
-                texto = getattr(resp, "text", None) or ""
+                texto = extrair_json(resp.texto)
                 try:
                     return schema.model_validate_json(texto), uso
                 except ValidationError as exc:

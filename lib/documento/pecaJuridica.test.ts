@@ -8,7 +8,7 @@ vi.mock("@/lib/tcc/store", async (orig) => ({
   listarTrabalhosDoEscopo: m.listar, criarTcc: m.criar, aplicarNoTcc: m.aplicar, marcarStatus: m.marcar,
 }));
 vi.mock("@/lib/cartolina/store", async (orig) => ({ ...(await orig<any>()), findOwnBoard: m.findBoard, createBoard: vi.fn(), patchBoard: vi.fn() }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: m.gen }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: m.gen }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => null }));
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 
@@ -167,9 +167,9 @@ describe("#873 · gerar a peça (envelope, sem Google direto)", () => {
     expect(m.marcar).toHaveBeenCalledWith("p1", "u1", "erro");
   });
 
-  it("o padrão usa o envelope (geminiJson), não o Vertex direto", () => {
+  it("o padrão usa o envelope (llmJson), não o Vertex direto", () => {
     const src = readFileSync("lib/documento/pecaJuridica.ts", "utf8");
-    expect(src).toMatch(/import\("@\/lib\/scholar\/gemini"\)/);
+    expect(src).toMatch(/import\("@\/lib\/scholar\/llm"\)/);
     expect(src).not.toMatch(/VertexAI|getGenerativeModel/);
   });
 });
@@ -229,6 +229,6 @@ describe("#873 · o Exportar não chama mais o Google direto", () => {
   it("abnt-export usa o envelope", () => {
     const src = readFileSync("app/api/documents/abnt-export/route.ts", "utf8");
     expect(src).not.toMatch(/VertexAI|getGenerativeModel|vertex-credentials/);
-    expect(src).toMatch(/geminiJson\(/);
+    expect(src).toMatch(/llmJson\(/);
   });
 });

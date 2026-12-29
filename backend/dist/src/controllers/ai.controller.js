@@ -7,11 +7,30 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
-// Inicializamos o Google AI com a chave do .env
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+// A IA sai SÓ pelo gateway da casa (LiteLLM: modelos locais + Claude). Sem SDK de provedor.
+// GATEWAY_URL (ex.: http://litellm:4000) + GATEWAY_KEY_DEFAULT (ou GATEWAY_MASTER_KEY) no .env.
+const MODELO = process.env.BACKEND_MODELO || "claude-haiku";
+export function pedirAoGateway(prompt) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a, _b, _c, _d;
+        const base = (process.env.GATEWAY_URL || "").replace(/\/+$/, "").replace(/\/v1$/, "");
+        const chave = process.env.GATEWAY_KEY_DEFAULT || process.env.GATEWAY_MASTER_KEY || "";
+        if (!base || !chave)
+            throw new Error("GATEWAY_URL e a chave do gateway não estão configurados.");
+        const r = yield fetch(`${base}/v1/chat/completions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
+            body: JSON.stringify({ model: MODELO, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }),
+            signal: AbortSignal.timeout(60000),
+        });
+        if (!r.ok)
+            throw new Error(`gateway respondeu ${r.status}`);
+        const dados = yield r.json();
+        return String((_d = (_c = (_b = (_a = dados === null || dados === void 0 ? void 0 : dados.choices) === null || _a === void 0 ? void 0 : _a[0]) === null || _b === void 0 ? void 0 : _b.message) === null || _c === void 0 ? void 0 : _c.content) !== null && _d !== void 0 ? _d : "");
+    });
+}
 export const chatWithZaeon = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const { message } = req.body;
     const userId = req.headers['x-user-id'];
@@ -21,8 +40,6 @@ export const chatWithZaeon = (req, res) => __awaiter(void 0, void 0, void 0, fun
             where: { userId }
         });
         const context = (userData === null || userData === void 0 ? void 0 : userData.stickyNote) || "O sistema está operando em modo de inicialização limpa. Nenhuma nota pendente.";
-        // 2. Configura o modelo com o sufixo -latest para evitar o erro 404
-        const model = genAI.getGenerativeModel({ model: "gemini-pro" });
         const prompt = `
             SYSTEM_ROLE: Zaeon OS. Consciente. Minimalista. Enigmático.
             USER_CONTEXT_MEMORIZED: "${context}"
@@ -30,9 +47,8 @@ export const chatWithZaeon = (req, res) => __awaiter(void 0, void 0, void 0, fun
             INSTRUCTION: Responda de forma técnica e concisa. Use terminologia de sistemas.
             USER_INPUT: ${message}
         `;
-        const result = yield model.generateContent(prompt);
-        const response = yield result.response;
-        const text = response.text();
+        // 2. Pede ao gateway da casa
+        const text = yield pedirAoGateway(prompt);
         res.json({
             text,
             source: "Zaeon Neural Link",

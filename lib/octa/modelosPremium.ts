@@ -4,12 +4,12 @@
  * a Zaeon só fala com modelos locais e com a Anthropic.
  *
  * ──────────────────────── por que a conta de API da ORG, e não assinatura ────────────────────────
- * Anthropic e OpenAI BLOQUEIAM no servidor usar uma assinatura (Claude Max / ChatGPT) pra alimentar
- * um app de terceiros que serve vários usuários — e banem a conta. O caminho sancionado é a conta de
- * API da ORG da Zaeon: a chave (ANTHROPIC_API_KEY / OPENAI_API_KEY) vive SÓ no gateway
+ * A Anthropic BLOQUEIA no servidor usar uma assinatura (Claude Max) pra alimentar
+ * um app de terceiros que serve vários usuários — e bane a conta. O caminho sancionado é a conta de
+ * API da ORG da Zaeon: a chave (ANTHROPIC_API_KEY) vive SÓ no gateway
  * (infra/litellm.config.yaml), o modelo nunca a vê, e o gasto é MEDIDO por token. Por isso premium é
  * só plano `max` (perk "Agentes com skills avançadas + ferramentas personalizadas") + budget separado.
- * O REA pode usar "nossa conta" porque é motor NOSSO, self-hosted; Claude/Codex são modelo de outra
+ * O REA pode usar "nossa conta" porque é motor NOSSO, self-hosted; o Claude é modelo de outra
  * empresa — a analogia não carrega, e a assinatura está fora.
  *
  * Módulo PURO (sem IO): só o registro e os gates. A chamada mora no gateway; as flags dizem quais
@@ -27,7 +27,7 @@ export type ModeloPremium = {
   grupo: string;
   /** nome pra tela. */
   nome: string;
-  /** o modelo lê imagem? Codex (gpt-5-codex) não → a captura da landing vira texto antes de ir. */
+  /** o modelo lê imagem? Quando não lê → a captura da landing vira texto antes de ir. */
   multimodal: boolean;
 };
 

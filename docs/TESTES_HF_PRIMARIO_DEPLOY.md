@@ -1,5 +1,7 @@
 # Testes: Hugging Face na frente do Google, ligado pelas Variables do GitHub
 
+> **APOSENTADO (dez/2026).** O Hugging Face e o Google saíram da Zaeon (só modelos locais + Claude, pelo gateway). Roteiro mantido apenas como histórico.
+
 ## O que muda
 
 - **Pedido do Martinez:** tirar o Google e pôr o Hugging Face na frente.

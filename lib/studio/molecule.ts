@@ -19,7 +19,7 @@
  * isso a cascata: termo cru → sem acento → nome em inglês (via LLM, só como ÚLTIMO passo
  * e só pra achar o nome — a estrutura continua vindo do PubChem).
  */
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 
 const PUG = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound";
 
@@ -120,7 +120,7 @@ async function extrairNome(frase: string): Promise<string> {
     'Responda SOMENTE JSON: {"nome":"..."}. Se a frase não falar de uma substância química ' +
     'concreta, devolva {"nome":""}. Nunca invente substância.';
   try {
-    const out = await geminiJson<{ nome?: string }>(system, `Frase: ${frase}`);
+    const out = await llmJson<{ nome?: string }>(system, `Frase: ${frase}`);
     return (out?.nome || "").trim();
   } catch {
     return "";

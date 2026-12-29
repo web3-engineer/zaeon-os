@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from "@/src/lib/auth";
 // #873: o resumo/estrutura do export saem pelo ENVELOPE (provedores atuais) — antes era Vertex direto, e com a
 // cota do Google acabada o export saía com resumo cortado e palavras-chave genéricas.
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { prisma } from '@/src/lib/prisma';
 import { onWorkFinalized } from '@/lib/solana/hooks';
 import { ehEstilo, prepararParaNorma, type Estilo } from '@/lib/export/norma';
@@ -72,7 +72,7 @@ TIPO: ${request.workType}
 TEXTO:
 ${request.content.substring(0, 3000)}`;
 
-    return geminiJson("Responda SOMENTE JSON válido.", prompt, { temperature: 0.2, timeoutMs: 30_000 });
+    return llmJson("Responda SOMENTE JSON válido.", prompt, { temperature: 0.2, timeoutMs: 30_000 });
 }
 
 async function structureWithGemini(request: ABNTExportRequest): Promise<{
@@ -139,7 +139,7 @@ ${request.content}
 CITAÇÕES SALVAS:
 ${request.citations.map((c, i) => `${i + 1}. ${c.text}`).join('\n') || 'Nenhuma citação salva.'}`;
 
-    return geminiJson(abntStructurerPersona, prompt.slice(abntStructurerPersona.length), { temperature: 0.2, timeoutMs: 45_000 });
+    return llmJson(abntStructurerPersona, prompt.slice(abntStructurerPersona.length), { temperature: 0.2, timeoutMs: 45_000 });
 }
 
 export async function POST(req: Request) {

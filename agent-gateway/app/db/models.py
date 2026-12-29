@@ -72,7 +72,8 @@ class ConversationLog(Base):
 class ResearchChunk(Base):
     """Memória do agente: pedaços da biblioteca de pesquisa, vetorizados.
 
-    embedding = gemini-embedding-001 truncado p/ 1536 (cabe no índice HNSW do pgvector).
+    embedding = coluna de 1536 do modelo ANTIGO (Gemini, que saiu em dez/2026). O embedding da casa
+    (Qwen3) tem 1024: migrar a coluna e reindexar antes de ligar o cérebro deste serviço.
     O índice HNSW + GIN(tsv) é criado via migração SQL (ver alembic), não aqui.
     """
     __tablename__ = "research_chunks"

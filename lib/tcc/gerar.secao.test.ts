@@ -14,12 +14,12 @@ describe("F7 · o plano de cada seção", () => {
   it("conta COM direito: Pro pelo Vertex, e o prazo DOBRA", () => {
     // o prazo é a parte que importa: Pro com 60 s estouraria e a seção viraria marca de falha —
     // ligar o Pro deixaria o documento PIOR do que estava.
-    expect(planoDaSecao({ comPro: true, gateway: true, ...M })).toEqual({ rota: "vertex", model: M.pro, timeoutMs: 120_000 });
+    expect(planoDaSecao({ comPro: true, gateway: true, ...M })).toEqual({ rota: "principal", model: M.pro, timeoutMs: 120_000 });
   });
 
-  it("o Pro ignora o gateway: pool não serve Pro, então a rota é vertex com ou sem gateway", () => {
-    expect(planoDaSecao({ comPro: true, gateway: false, ...M }).rota).toBe("vertex");
-    expect(planoDaSecao({ comPro: true, gateway: true, ...M }).rota).toBe("vertex");
+  it("o Pro ignora o gateway: pool não serve Pro, então a rota é a principal com ou sem gateway", () => {
+    expect(planoDaSecao({ comPro: true, gateway: false, ...M }).rota).toBe("principal");
+    expect(planoDaSecao({ comPro: true, gateway: true, ...M }).rota).toBe("principal");
   });
 
   it("conta SEM direito e gateway de pé: segue no pool GRÁTIS, 60 s — o padrão de antes, intacto", () => {
@@ -27,7 +27,7 @@ describe("F7 · o plano de cada seção", () => {
   });
 
   it("conta SEM direito e gateway FORA: Flash pelo Vertex, 60 s — também o de antes", () => {
-    expect(planoDaSecao({ comPro: false, gateway: false, ...M })).toEqual({ rota: "vertex", model: M.flash, timeoutMs: 60_000 });
+    expect(planoDaSecao({ comPro: false, gateway: false, ...M })).toEqual({ rota: "principal", model: M.flash, timeoutMs: 60_000 });
   });
 
   it("sem direito, o Pro NUNCA aparece — nem por acidente de rota", () => {

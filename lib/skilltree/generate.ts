@@ -7,7 +7,7 @@
  *
  * Partes puras (prompt, sanitize, fallback) são testadas sem rede; `genJson` é injetável.
  */
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import { BRANCHES, topicLabel, topicSlug, type SkillBranch, type SkillNode, type SkillTreeDTO } from "./types";
 
 export type GenJson = <T>(system: string, user: string, opts?: { temperature?: number; model?: string; timeoutMs?: number }) => Promise<T>;
@@ -132,13 +132,13 @@ export function fallbackTree(topic: string): SkillNode[] {
 
 // ───────────────────────────── geração (Gemini, injetável) ─────────────────────────────
 const defaultGenJson: GenJson = async (system, user, opts) => {
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  return geminiJson(system, user, opts);
+  const { llmJson } = await import("@/lib/scholar/llm");
+  return llmJson(system, user, opts);
 };
 
 /** Gera + valida (1 retry com dica mais estrita). Lança se as duas tentativas falharem. */
 export async function generateSkillTree(topic: string, genJson: GenJson = defaultGenJson): Promise<{ nodes: SkillNode[]; model: string }> {
-  const model = GEMINI_MODEL_FLASH;
+  const model = MODELO_PADRAO;
   const user = buildUserPrompt(topic);
   const first = await genJson<unknown>(SKILLTREE_SYSTEM, user, { temperature: 0.3, model, timeoutMs: 30_000 });
   let nodes = sanitizeTree(first);

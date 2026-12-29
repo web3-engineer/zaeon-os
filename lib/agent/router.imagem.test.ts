@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({ gemini: vi.fn() }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: h.gemini }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: h.gemini }));
 
 import { classify, classifyHeuristic, pedeImagem } from "./router";
 import { pickStudioKind } from "./aura-harness";

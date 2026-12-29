@@ -5,7 +5,7 @@
  * MENSAGEM DO ALUNO demonstra domínio do nó (explicar, resolver, prever — não só perguntar). O
  * score vira um delta pequeno: 2 boas demonstrações ≈ nó dominado. Nunca bloqueia a resposta.
  */
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import type { GenJson } from "./generate";
 import type { SkillNode } from "./types";
 import { masteryUpdate, type MasteryUpdateResult } from "./progress";
@@ -47,7 +47,7 @@ export async function assessMastery(args: { node: SkillNode; topicLabel: string;
   const user =
     `Tópico: ${args.topicLabel}\nNÓ: "${args.node.title}" (${args.node.branch}, nível ${args.node.level}) — ${args.node.summary}\n\n` +
     `MENSAGEM DO ALUNO:\n${String(args.message ?? "").slice(0, 2000)}`;
-  const raw = await genJson<unknown>(SYSTEM, user, { temperature: 0.1, model: GEMINI_MODEL_FLASH, timeoutMs: 12_000 });
+  const raw = await genJson<unknown>(SYSTEM, user, { temperature: 0.1, model: MODELO_PADRAO, timeoutMs: 12_000 });
   return sanitizeAssessment(raw);
 }
 

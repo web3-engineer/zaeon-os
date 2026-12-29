@@ -10,7 +10,7 @@ import { authOptions } from "@/src/lib/auth";
 import { prisma } from "@/src/lib/prisma";
 import { gerar } from "@/lib/llm/envelope";
 import { MODELO_PADRAO } from "@/lib/llm/modelos";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { gerarTextoPublico } from "@/lib/llm/publico";
 import { cacheJson, hashKey } from "@/src/lib/cache";
 import { guard } from "@/src/lib/ratelimit";
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     if (aText && bText) {
         try {
             const ctx = buildRelateTextContext({ title: a.title, text: aText }, { title: b.title, text: bText });
-            const text = await geminiText({ system: SYSTEM, prompt: ctx, temperature: 0.5 });
+            const text = await llmTexto({ system: SYSTEM, prompt: ctx, temperature: 0.5 });
             return NextResponse.json({ text, mode: "text" });
         } catch {
             return NextResponse.json({ error: "ai_error", text: "Falha ao relacionar os documentos." }, { status: 502 });

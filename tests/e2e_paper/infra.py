@@ -4,8 +4,8 @@ tests/e2e_paper/infra.py — sobe e derruba a infraestrutura ISOLADA da suíte E
   - MongoDB (replica set rs0) numa pasta temporária, porta própria — o banco do app (usuários, documento editável,
     turnos, ledger). NUNCA o Mongo do .env do projeto: as URIs são montadas aqui e conferidas como locais.
   - PostgreSQL + pgvector numa pasta temporária, porta própria — a base RAG do aluno (rag-schema.sql, papel rag_app).
-  - O app Next.js (`next dev`) apontado para os dois, com as flags da feature ligadas e as credenciais do Vertex
-    (só as variáveis GOOGLE_* do .env principal, lidas em memória — nunca gravadas em disco).
+  - O app Next.js (`next dev`) apontado para os dois, com as flags da feature ligadas e o acesso ao GATEWAY de IA
+    da casa (só GATEWAY_URL e as GATEWAY_KEY_* do .env principal, lidos em memória — nunca gravados em disco).
 
 Binários: MONGOD_BIN, PG_BIN (pasta do pg_ctl) — ver tests/e2e_paper/README.md.
 """
@@ -46,8 +46,10 @@ def _esperar(cond, timeout: float, intervalo: float = 0.5, msg: str = "condiçã
     raise TimeoutError(f"esperando {msg} por {timeout:.0f}s (último erro: {ultimo})")
 
 
-def credenciais_vertex(env_principal: Path) -> dict[str, str]:
-    """Só as GOOGLE_* do .env principal (as do Vertex). Lidas em memória; MONGODB_URI e o resto NUNCA entram."""
+def credenciais_gateway(env_principal: Path) -> dict[str, str]:
+    """Só o acesso ao gateway de IA da casa (GATEWAY_URL + GATEWAY_KEY_* / GATEWAY_MASTER_KEY) do .env principal.
+    Lido em memória; MONGODB_URI e o resto NUNCA entram. E2E_GATEWAY_URL (do ambiente de quem roda) troca o
+    endereço — o do .env costuma ser o nome interno do compose (http://litellm:4000), que só existe na VPS."""
     out: dict[str, str] = {}
     if not env_principal.exists():
         return out
@@ -56,9 +58,17 @@ def credenciais_vertex(env_principal: Path) -> dict[str, str]:
             continue
         k, v = linha.split("=", 1)
         k = k.strip()
-        if k in {"GOOGLE_CREDENTIALS", "GOOGLE_PROJECT_ID", "GOOGLE_CLIENT_EMAIL", "GOOGLE_PRIVATE_KEY"}:
-            out[k] = v.strip()
+        if k == "GATEWAY_URL" or k == "GATEWAY_MASTER_KEY" or k.startswith("GATEWAY_KEY_"):
+            v = v.strip().strip('"').strip("'")
+            if v:
+                out[k] = v
+    if os.environ.get("E2E_GATEWAY_URL"):
+        out["GATEWAY_URL"] = os.environ["E2E_GATEWAY_URL"]
     return out
+
+
+def tem_gateway(cred: dict[str, str]) -> bool:
+    return bool(cred.get("GATEWAY_URL")) and any(k != "GATEWAY_URL" for k in cred)
 
 
 @dataclass
@@ -145,13 +155,11 @@ class Infra:
             # sessão
             "NEXTAUTH_SECRET": "e2e-segredo-de-teste-que-nao-e-de-producao-" + "x" * 16,
             "NEXTAUTH_URL": self.url,
-            # modelo (prod usa global + 3.5-flash)
-            "GEMINI_TEXT_LOCATION": "global", "GOOGLE_LOCATION": "us-central1", "GEMINI_MODEL": "gemini-3.5-flash",
             # a feature
             "CHAT_UNICO": "1", "TCC_CROSS": "1", "PAPER_ORQUESTRA": "1", "TRECHOS_EM_PAPEL": "1",
             "DOC_POR_SECAO": "1", "CHAT_BG": "0", "CACHE_RESPOSTAS": "0",
             # sem serviços externos que a suíte não controla
-            "PDF_LOADER_URL": self.loader_url if self.loader else "", "GATEWAY_URL": "", "REDIS_URL": "",
+            "PDF_LOADER_URL": self.loader_url if self.loader else "", "REDIS_URL": "",
             "NODE_ENV": "development", "NEXT_TELEMETRY_DISABLED": "1",
             **extra_env,
         }

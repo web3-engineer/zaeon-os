@@ -99,11 +99,11 @@ export async function videosDoCard(boardId: string, userId: string, cardId: stri
 async function buscaComMotivos(base: string, motivos: string[], reserva: string): Promise<string> {
   if (!motivos.length) return base;
   try {
-    const [{ geminiJson }, { GEMINI_MODEL_FLASH }] = await Promise.all([import("@/lib/scholar/gemini"), import("@/lib/ai/model")]);
-    const r = await geminiJson<{ busca?: unknown }>(
+    const [{ llmJson }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/scholar/llm"), import("@/lib/llm/modelos")]);
+    const r = await llmJson<{ busca?: unknown }>(
       "Você escreve UMA busca curta (até 12 palavras) para achar um vídeo educativo no YouTube. Responda JSON {\"busca\": string}.",
       `Assunto: ${base}\nO aluno recusou os vídeos anteriores dizendo: ${motivos.map((m) => `"${m}"`).join("; ")}\nEscreva a busca que atende ao que ele pediu.`,
-      { temperature: 0.2, model: GEMINI_MODEL_FLASH, timeoutMs: 8000 },
+      { temperature: 0.2, model: MODELO_PADRAO, timeoutMs: 8000 },
     );
     if (typeof r?.busca === "string" && r.busca.trim()) return r.busca.trim().slice(0, 240);
   } catch { /* busca simples */ }

@@ -3,7 +3,7 @@
 /**
  * PoolPainel — bloco POOL do admin de Agents (Fatia 7, G8). Prova o "custo R$ 0" do pool grátis:
  * tabela por alvo (chamadas · ok% · 429% · esgotado · cooldown · tokens · JSON válido · p95 · custo),
- * chores por tipo, tokens por chamada vs 8K TPM do Groq, estado do Leitor e "medindo desde".
+ * chores por tipo, tokens por chamada, estado do Leitor e "medindo desde".
  * Leitura → visível por default (como o A3). Vidro claro === escuro. Rota: GET /api/admin/agents/pool.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -23,11 +23,11 @@ type Range = "24h" | "7d" | "30d";
 
 /** PURO: % com 1 casa, ou "—" quando não há base. */
 export const formatPct = (v: number | null | undefined): string => (v == null || !Number.isFinite(v) ? "—" : `${Math.round(v * 10) / 10}%`);
-/** PURO: cor por alvo (grátis = verde/ciano/violeta; vertex = âmbar — é o pago). */
+/** PURO: cor por alvo (nosso servidor = teal; grátis antigos = verde/ciano/violeta; pago — Claude, e o Vertex antigo — = âmbar). */
 export function corDoAlvo(alvo: string): string {
-  return alvo === "gemini-free" ? "bg-emerald-500" : alvo === "cloudflare" ? "bg-cyan-500" : alvo === "groq" ? "bg-violet-500" : alvo === "glm" ? "bg-slate-400" : "bg-amber-500";
+  return alvo === "contabo" ? "bg-teal-500" : alvo === "gemini-free" ? "bg-emerald-500" : alvo === "cloudflare" ? "bg-cyan-500" : alvo === "groq" ? "bg-violet-500" : alvo === "glm" ? "bg-slate-400" : "bg-amber-500";
 }
-const NOME: Record<string, string> = { "gemini-free": "Gemini (AI Studio)", cloudflare: "Cloudflare", groq: "Groq", glm: "GLM", vertex: "Vertex (pago)" };
+const NOME: Record<string, string> = { contabo: "Nosso servidor", anthropic: "Claude (pago)", "gemini-free": "Gemini grátis (antigo)", cloudflare: "Cloudflare (antigo)", groq: "Groq (antigo)", glm: "GLM (antigo)", vertex: "Vertex (antigo)" };
 const n = (v: number | null | undefined) => (v == null ? "—" : new Intl.NumberFormat("pt-BR").format(v));
 
 export default function PoolPainel() {
@@ -57,7 +57,7 @@ export default function PoolPainel() {
         <h3 className={`text-[13px] font-black uppercase tracking-widest ${TXT}`}>Pool grátis</h3>
         {d && (d.custoZero.zero
           ? <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">custo R$ 0 comprovado</span>
-          : <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">{d.custoZero.vazamentos ? `vazou para o Vertex: ${d.custoZero.vazamentos} chore(s)` : `custo no pool: US$ ${d.custoZero.custoPoolUsd.toFixed(4)}`}</span>)}
+          : <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">{d.custoZero.vazamentos ? `caiu no Claude (pago): ${d.custoZero.vazamentos} chore(s)` : `custo no pool: US$ ${d.custoZero.custoPoolUsd.toFixed(4)}`}</span>)}
         <span className={`text-[11px] ${TXT_MUDO}`}>Leitor: <b className={TXT_2}>{leitor ?? "—"}</b> · com key: <b className={TXT_2}>{d?.configurados.length ? d.configurados.join(", ") : "nenhum"}</b></span>
         <span className={`text-[11px] ${TXT_MUDO}`}>{d?.medindoDesde ? `medindo desde ${new Date(d.medindoDesde).toLocaleDateString("pt-BR")}` : "sem dados de consumo ainda"}</span>
         <div role="radiogroup" aria-label="Período do pool" className="ml-auto flex gap-1">
@@ -97,7 +97,7 @@ export default function PoolPainel() {
 
       {d && (
         <p className={`mt-2 text-[11px] ${TXT_MUDO}`}>
-          tokens por chamada de chore p50/p95: <b className={TXT_2}>{n(d.tokensPorChore.p50)} / {n(d.tokensPorChore.p95)}</b> vs {n(d.tokensPorChore.tetoTpm)} TPM do Groq
+          tokens por chamada de chore p50/p95: <b className={TXT_2}>{n(d.tokensPorChore.p50)} / {n(d.tokensPorChore.p95)}</b>
           {" · "}esgotadas: <b className={TXT_2}>{n(d.chores.esgotadas)}</b> · posts no fio: <b className={TXT_2}>{n(d.chores.postsNoFio)}</b>
         </p>
       )}
