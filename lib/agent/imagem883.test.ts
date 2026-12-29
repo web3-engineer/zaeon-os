@@ -1,5 +1,5 @@
 /**
- * #883 (parte 1) · o que o teste de 27/11 achou no pedido de imagem, fora o provedor (lib/ai/hf-image.test.ts):
+ * #883 (parte 1) · o que o teste de 27/11 achou no pedido de imagem (hoje a geração está desligada: lib/studio/imagen):
  *  - "faça uma imagem do coração humano" com o Osler virava o cartão 3D;
  *  - a falha do gerador dizia "Pode tentar de novo", e o próximo clique falhava igual;
  *  - com a base ligada, a bolha dizia "Nenhum dos documentos disponíveis contém instruções para criar uma imagem…".
@@ -36,23 +36,26 @@ describe("#883 · pedir IMAGEM pelo nome não vira o 3D", () => {
 });
 
 describe("#883 · gerador fora do ar: o aluno sabe, e não é mandado tentar de novo", () => {
-  it("cobrança do Google (403) e HF recusando viram 'fora do ar', com uma alternativa", () => {
+  it("gerador recusando ou indisponível vira 'fora do ar', com uma alternativa; desligado de propósito vira 'desligada'", () => {
     for (const motivo of [
-      "Não consegui gerar a imagem: Vertex 403: This API method requires billing to be enabled.",
-      "Não consegui gerar a imagem: Hugging Face não gerou a imagem (together 402 | nebius: demorou demais)",
+      "Não consegui gerar a imagem: 403: This API method requires billing to be enabled.",
       "Geração de imagem indisponível agora.",
     ]) {
       const r = mensagemDeFalha("image", motivo);
       expect(r.texto, motivo).toBe("A geração de imagem está fora do ar agora. Se quiser, peça um diagrama ou um mapa mental do mesmo assunto.");
-      expect(r.texto).not.toMatch(/tentar de novo|Vertex|Hugging|403/);
+      expect(r.texto).not.toMatch(/tentar de novo|403/);
       expect(r.tecnico).toBeTruthy();
     }
+    const d = mensagemDeFalha("image", "Não consegui gerar a imagem: a geração de imagem está desligada");
+    expect(d.texto).toBe("A geração de imagem está desligada. Se quiser, peça um diagrama ou um mapa mental do mesmo assunto.");
+    // voz fora do ar citando "desligado" continua "fora do ar": o motor de voz volta, não foi desligado de propósito
+    expect(mensagemDeFalha("podcast", "Síntese de voz do podcast falhou: voz indisponível (motor local: desligado)").texto).toBe("A geração de podcast está fora do ar agora.");
   });
 
   it("podcast e vídeo também; um erro passageiro continua com 'tentar de novo'", () => {
-    expect(mensagemDeFalha("podcast", "Vertex 403 billing").texto).toBe("A geração de podcast está fora do ar agora.");
+    expect(mensagemDeFalha("podcast", "403 billing").texto).toBe("A geração de podcast está fora do ar agora.");
     expect(mensagemDeFalha("image", "fetch failed").texto).toBe("Não consegui desenhar essa imagem agora. Pode tentar de novo.");
-    expect(mensagemDeFalha("diagram", "Vertex 403 billing").texto).toBe("Não consegui desenhar esse diagrama agora. Pode tentar de novo.");
+    expect(mensagemDeFalha("diagram", "403 billing").texto).toBe("Não consegui desenhar esse diagrama agora. Pode tentar de novo.");
   });
 });
 
@@ -63,11 +66,10 @@ describe("#883 · o texto do pedido de imagem não fala de 'instruções nos doc
     expect(h).toMatch(/Nunca diga que os documentos não têm instruções para criar a imagem/);
   });
 
-  it("a rota de imagem tenta o Hugging Face antes do Google, e a mensagem de indisponível não fala de Google", () => {
-    const im = ler("lib/studio/imagen.ts");
-    expect(im.indexOf("gerarImagemHf(")).toBeGreaterThan(0);
-    expect(im.indexOf("gerarImagemHf(")).toBeLessThan(im.indexOf("gerarImagemGemini(clean"));
-    expect(ler("app/api/studio/image/route.ts")).not.toMatch(/credencial Google ausente/);
+  it("com a geração desligada, o prompt do turno avisa que sai um diagrama no lugar", () => {
+    const h = ler("lib/agent/aura-harness.ts");
+    expect(h).toMatch(/a Zaeon não gera imagens: no lugar sai um DIAGRAMA/);
+    expect(ler("app/api/studio/image/route.ts")).toMatch(/A geração de imagem está desligada/);
   });
 });
 
@@ -79,33 +81,23 @@ describe("#883 · revisão do PR #884", () => {
     }
   });
 
-  it("'foto' escolhe o artefato de imagem; 'fotossíntese' não", () => {
-    expect(pickStudioKind("me manda uma foto do rim")).toBe("image");
-    expect(pickStudioKind("fotos de vulcões")).toBe("image");
-    expect(pickStudioKind("resuma a fotossíntese")).not.toBe("image");
+  it("'foto' é pedido de imagem (hoje vira diagrama: a geração está desligada); 'fotossíntese' não", () => {
+    expect(pickStudioKind("me manda uma foto do rim")).toBe("diagram");
+    expect(pickStudioKind("fotos de vulcões")).toBe("diagram");
+    expect(pickStudioKind("resuma a fotossíntese")).toBe("guide");
   });
 
-  it("vídeo sem nenhuma cena por causa da imagem mostra 'fora do ar', não 'tente de novo'", () => {
-    const m = mensagemDeFalha("video", "Nenhuma cena pôde ser gerada: Hugging Face não gerou a imagem (together 402: x)");
-    expect(m.texto).toMatch(/A geração de vídeo está fora do ar agora/);
+  it("vídeo sem nenhuma cena por causa da imagem mostra 'desligada', não 'tente de novo'", () => {
+    const m = mensagemDeFalha("video", "Nenhuma cena pôde ser gerada: a geração de imagem está desligada");
+    expect(m.texto).toBe("A geração de vídeo está desligada.");
     expect(ler("lib/studio/video-pipeline.ts")).toContain("Nenhuma cena pôde ser gerada: ${motivo}");
+    expect(ler("app/api/studio/video/route.ts")).toMatch(/A geração de vídeo está desligada/);
   });
 
-  it("um prazo só para HF + Google (a rota tem folga para gravar e responder)", () => {
-    const im = ler("lib/studio/imagen.ts");
-    expect(im).toContain("const fim = Date.now() + timeoutMs");
-    expect(im).toContain("Promise.race");
-  });
-
-  it("o diagnóstico testa o HF primeiro e o deploy passa as variáveis da imagem", () => {
+  it("o diagnóstico do Studio testa a voz da casa e diz que a imagem está desligada, sem falar com provedor de fora", () => {
     const diag = ler("app/api/studio/diag/route.ts");
-    expect(diag).toContain("imagem: imagemHf");
-    expect(diag).toContain("imagem_reserva_google");
-    const deploy = ler(".github/workflows/deploy.yml");
-    for (const v of ["HF_IMAGEM", "HF_IMAGEM_MODELOS", "HF_IMAGEM_TIMEOUT_MS"]) {
-      expect(deploy).toContain(`${v}: \${{ vars.${v} || '' }}`);
-      expect(deploy).toMatch(new RegExp(`envs:.*[,:\\s]${v},`));
-      expect(deploy).toMatch(new RegExp(`HFV=".*\\s${v}[\\s"]`));
-    }
+    expect(diag).toContain("sintetizarVoz");
+    expect(diag).toContain("IMAGEM_DESLIGADA");
+    expect(diag).not.toMatch(/google-auth-library|vertexCredentials|hf-image|gemini/i);
   });
 });

@@ -9,7 +9,7 @@
  * Comunicação com o feed via evento window "zaeon:study:embed".
  */
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, ImageIcon, Film, ChevronDown } from "lucide-react";
+import { Loader2, Mic, ChevronDown } from "lucide-react";
 import type { TextKind } from "@/lib/studio/transformations";
 import { READY_BLOCKS } from "@/lib/aulas/blockTypes";
 
@@ -168,14 +168,8 @@ export default function StudioDock({ spaceId, teach }: { spaceId?: string; teach
                   {busy === a.kind ? <Loader2 size={13} className="animate-spin" /> : <span>{a.emoji}</span>} {a.label}
                 </button>
               ))}
-              {/* 3) Imagem */}
-              <button onClick={() => generateImage()} disabled={busy !== null} title="Gerar imagem didática" className={pillText}>
-                {busy === "image" ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />} Imagem
-              </button>
-              {/* 4) Vídeo */}
-              <button onClick={() => generateAsync("video")} disabled={busy !== null} title="Gerar vídeo-resumo (slides + narração)" className={pillText}>
-                {busy === "video" ? <Loader2 size={13} className="animate-spin" /> : <Film size={13} />} Vídeo
-              </button>
+              {/* Imagem e Vídeo saíram do dock: a geração de imagem está desligada (lib/studio/imagen) e o vídeo
+                  precisa de uma imagem por cena. As rotas respondem 503 se alguém chamar. */}
               {/* 5) Blocos de PERGUNTA (só professor / teach) — inserem um bloco no canvas da aula. */}
               {teach && READY_BLOCKS.map((b) => (
                 <button key={b.kind} onClick={() => window.dispatchEvent(new CustomEvent("zaeon:aula:insert", { detail: { qkind: b.kind } }))}

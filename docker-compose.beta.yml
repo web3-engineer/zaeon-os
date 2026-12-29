@@ -73,7 +73,7 @@ services:
       QUALITY_ENGINE_URL: http://quality-engine:8003 # termômetro acadêmico (/api/quality)
       # Busca NA INTERNET (tool web_search / fallback da pesquisa): SearXNG self-hosted abaixo. Se o
       # container não estiver de pé, a chamada falha rápido e a IA responde pelo conhecimento do modelo.
-      # Tavily/Brave: TAVILY_API_KEY / BRAVE_API_KEY no .env (WEB_SEARCH_PROVIDER força qual usar).
+      # É o ÚNICO provedor de busca (Tavily/Brave saíram): nenhuma consulta vai a serviço de fora.
       SEARXNG_URL: http://searxng:8080
       # Sala de Pesquisa em BACKGROUND: o web só ENFILEIRA (SCHOLAR_WORKER=0); quem roda
       # o pipeline até o fim é o serviço `worker` abaixo. Assim, sair da sala não para a
@@ -443,20 +443,21 @@ services:
       resources:
         limits: { memory: 1536m }   # turno do Octa na fila também captura (Chromium)
 
-  # ── Voz neural (Kokoro, CPU-only). Gated por perfil (admin → aba "Voz"). ──
+  # ── Voz neural (Kokoro, CPU-only; Piper dentro dele de reserva). É a ÚNICA voz da Zaeon (lib/voice/sintetizar):
+  #    o Hugging Face e o Gemini-TTS saíram. ──
   voice-engine:
     build: { context: ./voice-engine, dockerfile: Dockerfile }
     container_name: zaeon_voice
     environment:
       KOKORO_LANG: p
-      ZAEON_TTS_DEFAULT: natural-br   # default Piper (Kokoro lazy, não infla RAM)
+      ZAEON_TTS_DEFAULT: aura-f   # a voz da Zaeon (Kokoro pf_dora): o boot já aquece o Kokoro, e a 1ª fala não paga a carga
       HF_HOME: /app/.hf
     volumes: ["hf_cache:/app/.hf"]   # cacheia os pesos do modelo entre restarts
     expose: ["8004"]
     restart: unless-stopped
     deploy:
       resources:
-        limits: { memory: 1g }   # era 3g (Kokoro); voz padrão é Gemini-TTS (nuvem), local só fallback Piper
+        limits: { memory: 3g }   # o Kokoro (PyTorch) fica carregado: é a voz principal agora. Com 1g ele só cabia como reserva (Piper)
 
   # ── ABNT (FastAPI + LibreOffice headless) ──
   # web depende deste com condition: service_started (não service_healthy):

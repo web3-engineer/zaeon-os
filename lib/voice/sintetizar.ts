@@ -1,113 +1,120 @@
 /**
- * lib/voice/sintetizar.ts — #883 (parte 2): A voz da Zaeon, sem depender do Google (server-only).
+ * lib/voice/sintetizar.ts — a voz da Zaeon, só com o motor da casa (server-only).
  *
- * Um ponto só para todo lugar que fala (voz da Aura, podcast, narração da aula, vídeo do Studio, vídeo-doc):
+ * Um ponto só para todo lugar que fala (voz da Aura, podcast, narração da aula, vídeo do Studio, vídeo-doc), e um
+ * provedor só: o voice-engine (`VOICE_ENGINE_URL`, container `zaeon_voice`) — Kokoro em português, com o Piper dentro
+ * dele de reserva. O Hugging Face e o Gemini-TTS saíram: nenhum texto de aluno vai a serviço de fora para virar voz.
  *
- *   1. Hugging Face (lib/voice/hf-voz.ts, Kokoro pt-BR) — o caminho principal, com o `HF_TOKEN` do chat.
- *   2. Gemini-TTS — só a reserva enquanto a credencial Google existir (sai de vez na parte 6 do #883).
- *   3. Piper do voice-engine (VOICE_ENGINE_URL) — a reserva local que já existia na voz da Aura, agora para todos.
- *
- * Sai SEMPRE `{ audio_base64, mime: "audio/wav", provedor }` no formato único da casa (24 kHz, mono, 16-bit):
- * o podcast e o vídeo juntam pedaços que podem vir de provedores diferentes.
- * Ninguém respondeu → lança "voz indisponível (…motivo de cada um…)", que o Studio mostra como "fora do ar".
+ * Sai SEMPRE `{ audio_base64, mime: "audio/wav", provedor: "local" }` no formato único da casa (24 kHz, mono,
+ * 16-bit): o podcast e o vídeo juntam pedaços. Texto longo é dividido em trechos por frase (um pedido por trecho) e
+ * os WAVs são juntados — o motor roda em CPU, e um pedido curto cabe no prazo.
+ * Motor fora do ar ou sem tempo → lança "voz indisponível (…motivo…)", que o Studio mostra como "fora do ar".
  */
-import { vertexCredentials } from "@/lib/ai/vertex-credentials";
-import { synthGeminiTTS } from "@/lib/voice/gemini-tts";
-import { gerarVozHf, hfVozDisponivel, vozKokoro } from "@/lib/voice/hf-voz";
-import { normalizarWav } from "@/lib/studio/wav";
+import { concatWav, normalizarWav } from "@/lib/studio/wav";
 
-export type ProvedorVoz = "hf" | "google" | "piper";
+export type ProvedorVoz = "local";
 export interface VozSintetizada { audio_base64: string; mime: "audio/wav"; provedor: ProvedorVoz }
+export type VozLocal = "aura-f" | "aura-m";
 
-type Deps = {
-  hf: (texto: string, voz: string | undefined, timeoutMs: number) => Promise<Buffer>;
-  hfLigado: () => boolean;
-  google: (texto: string, voz: string | undefined, timeoutMs: number, onUsage?: (u: unknown, m: string) => void) => Promise<{ audio_base64: string }>;
-  googleLigado: () => boolean;
-  piper: (texto: string, timeoutMs: number, voz?: string) => Promise<Buffer | null>;
-};
+/** O catálogo que a tela mostra (GET /api/ai/voices): as duas vozes do Kokoro em português. */
+export const VOZES_LOCAIS = [
+  { id: "aura-f", label: "Aura (feminina, pt-BR)", gender: "f", lang: "pt-BR" },
+  { id: "aura-m", label: "Áureo (masculina, pt-BR)", gender: "m", lang: "pt-BR" },
+] as const;
+export const VOZ_PADRAO: VozLocal = "aura-f";
+
+/** Teto de um trecho de texto: o Kokoro lê bem frases curtas, e um trecho que falha perde pouco. */
+export const TRECHO_MAX = 450;
+
+/** Ids e nomes masculinos que o app ainda manda (catálogos antigos do Gemini-TTS e do Kokoro do fal). */
+const MASCULINAS = new Set(["aura-m", "natural-br", "charon", "puck", "fenrir", "orus", "pm_alex", "pm_santa", "m"]);
+
+/**
+ * A voz do motor para a voz pedida. Ids antigos guardados no navegador ("leda", "Charon", "pm_santa"…) continuam
+ * valendo: masculina conhecida → "aura-m"; qualquer outra (ou vazio) → "aura-f", a voz padrão da Zaeon.
+ */
+export function vozDoVoiceEngine(voz: string | undefined): VozLocal {
+  return MASCULINAS.has((voz || "").trim().toLowerCase()) ? "aura-m" : "aura-f";
+}
+
+/** Texto → trechos de até `max` caracteres, cortando em fim de frase (ou de vírgula/espaço, se a frase for enorme). */
+export function dividirTexto(texto: string, max = TRECHO_MAX): string[] {
+  const limpo = (texto || "").replace(/\s+/g, " ").trim();
+  if (!limpo) return [];
+  if (limpo.length <= max) return [limpo];
+  const frases = limpo.match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) ?? [limpo];
+  const out: string[] = [];
+  let atual = "";
+  const empurrar = (s: string) => { if (s.trim()) out.push(s.trim()); };
+  for (const f of frases) {
+    if ((atual + f).length <= max) { atual += f; continue; }
+    empurrar(atual);
+    atual = "";
+    if (f.length <= max) { atual = f; continue; }
+    // frase maior que o teto: corta em vírgula/espaço
+    let resto = f.trim();
+    while (resto.length > max) {
+      const corte = Math.max(resto.lastIndexOf(", ", max), resto.lastIndexOf(" ", max));
+      const i = corte > max / 3 ? corte + 1 : max;
+      empurrar(resto.slice(0, i));
+      resto = resto.slice(i).trim();
+    }
+    atual = resto ? `${resto} ` : "";
+  }
+  empurrar(atual);
+  return out;
+}
+
+type Deps = { motor: (texto: string, voz: VozLocal, timeoutMs: number) => Promise<Buffer | null> };
 
 const VOICE_URL = () => process.env.VOICE_ENGINE_URL ?? "http://localhost:8004";
 
-/**
- * A voz do voice-engine para a voz pedida: "aura-f" (feminina) ou "aura-m" (masculina). O `natural-br` (Piper faber)
- * é MASCULINO; com a feminina pedida, ele só entra se o Kokoro local do voice-engine falhar (o próprio engine cai nele).
- */
-export function vozDoVoiceEngine(voz: string | undefined): "aura-f" | "aura-m" {
-  return vozKokoro(voz, {}).startsWith("pm_") ? "aura-m" : "aura-f";
-}
-
-/** Voice-engine local (Kokoro, com o Piper dentro de reserva). Sem o container (dev local, deploy enxuto), falha rápido. */
-async function piperReal(texto: string, timeoutMs: number, voz?: string): Promise<Buffer | null> {
+/** O voice-engine (Kokoro, com o Piper dentro de reserva). Sem o container (dev local), falha rápido. */
+async function motorReal(texto: string, voz: VozLocal, timeoutMs: number): Promise<Buffer | null> {
   const res = await fetch(`${VOICE_URL()}/synthesize`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: texto, voice: vozDoVoiceEngine(voz) }),
+    body: JSON.stringify({ text: texto, voice: voz }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new Error(`piper ${res.status}`);
+  if (!res.ok) throw new Error(`motor de voz ${res.status}`);
   const data = (await res.json().catch(() => null)) as { audio_base64?: string } | null;
   return data?.audio_base64 ? Buffer.from(data.audio_base64, "base64") : null;
 }
 
-const depsReais: Deps = {
-  hf: (texto, voz, timeoutMs) => gerarVozHf(texto, { voz, timeoutMs }),
-  hfLigado: () => hfVozDisponivel(),
-  google: (texto, voz, timeoutMs, onUsage) => synthGeminiTTS(texto, voz, timeoutMs, onUsage),
-  googleLigado: () => {
-    const c = vertexCredentials();
-    return !!(c.project && c.client_email && c.private_key);
-  },
-  piper: piperReal,
-};
+const depsReais: Deps = { motor: motorReal };
 
-const curto = (e: unknown) => String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 200);
+function curto(e: unknown): string {
+  const nome = (e as Error)?.name;
+  if (nome === "TimeoutError" || nome === "AbortError") return "demorou demais";
+  return String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 200);
+}
 
 /**
- * Sintetiza `texto` com a voz pedida (ids antigos como "leda"/"Charon" continuam valendo: viram a feminina/masculina
- * do provedor). `timeoutMs` é o prazo do pedido INTEIRO, dividido entre as tentativas. `onUsage` só existe no Google
- * (é o que o ledger do lounge registra); o HF é cobrado na conta do HF.
+ * Sintetiza `texto` com a voz pedida. `timeoutMs` é o prazo do pedido INTEIRO, dividido entre os trechos. Um trecho
+ * que falha derruba o pedido: áudio com buraco no meio é pior que o aviso de "fora do ar".
  */
-export async function sintetizarVoz(
-  texto: string,
-  voz?: string,
-  timeoutMs = 30_000,
-  onUsage?: (u: unknown, modelo: string) => void,
-  deps: Deps = depsReais,
-): Promise<VozSintetizada> {
-  const limpo = (texto || "").trim();
-  if (!limpo) throw new Error("texto vazio");
+export async function sintetizarVoz(texto: string, voz?: string, timeoutMs = 30_000, deps: Deps = depsReais): Promise<VozSintetizada> {
+  const trechos = dividirTexto(texto);
+  if (!trechos.length) throw new Error("texto vazio");
+  const vozLocal = vozDoVoiceEngine(voz);
   const fim = Date.now() + timeoutMs;
-  const resta = () => Math.max(1_000, fim - Date.now());
-  const motivos: string[] = [];
-  const pronto = (wav: Buffer | null, provedor: ProvedorVoz): VozSintetizada | null => {
-    const n = wav ? normalizarWav(wav) : null;
-    return n ? { audio_base64: n.toString("base64"), mime: "audio/wav", provedor } : null;
+  const wavs: Buffer[] = [];
+  const falhar = (motivo: string): never => {
+    console.warn("[voz] o motor local não respondeu:", motivo);
+    throw new Error(`voz indisponível (${motivo})`.slice(0, 500));
   };
-
-  if (deps.hfLigado()) {
+  for (const [i, trecho] of trechos.entries()) {
+    const resta = fim - Date.now();
+    if (resta < 1_000) falhar(`sem tempo no trecho ${i + 1} de ${trechos.length}`);
+    let wav: Buffer | null = null;
     try {
-      // com reserva, o HF fica com 3/4 do prazo; a reserva precisa de tempo para tentar
-      const r = pronto(await deps.hf(limpo, voz, Math.round(timeoutMs * 0.75)), "hf");
-      if (r) return r;
-      motivos.push("hf: áudio ilegível");
-    } catch (e) { motivos.push(curto(e)); }
+      const bruto = await deps.motor(trecho, vozLocal, resta);
+      wav = bruto ? normalizarWav(bruto) : null;
+    } catch (e) { falhar(`motor local: ${curto(e)}`); }
+    if (!wav) falhar("motor local: sem áudio");
+    wavs.push(wav!);
   }
-  if (deps.googleLigado() && fim - Date.now() > 2_000) {
-    try {
-      const g = await deps.google(limpo, voz, resta(), onUsage);
-      const r = pronto(Buffer.from(g.audio_base64 || "", "base64"), "google");
-      if (r) return r;
-      motivos.push("google: áudio ilegível");
-    } catch (e) { motivos.push(`google: ${curto(e)}`); }
-  }
-  if (fim - Date.now() > 1_500) {
-    try {
-      const r = pronto(await deps.piper(limpo, resta(), voz), "piper");
-      if (r) return r;
-      motivos.push("piper: sem áudio");
-    } catch (e) { motivos.push(`piper: ${curto(e)}`); }
-  }
-  console.warn("[voz] nenhum provedor respondeu:", motivos.join(" | "));
-  throw new Error(`voz indisponível (${motivos.join(" | ") || "sem provedor ligado"})`.slice(0, 500));
+  const final = wavs.length === 1 ? wavs[0]! : concatWav(wavs);
+  return { audio_base64: final.toString("base64"), mime: "audio/wav", provedor: "local" };
 }

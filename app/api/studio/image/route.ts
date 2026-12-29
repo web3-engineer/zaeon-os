@@ -1,5 +1,6 @@
 /**
- * /api/studio/image — gera uma imagem didática (Gemini image; Imagen só via override) a partir de:
+ * /api/studio/image — DESLIGADA (503) enquanto não houver gerador de imagem da casa (lib/studio/imagen).
+ * Quando houver, gera uma imagem didática a partir de:
  *   - um `prompt` direto (chat: "gere uma imagem de…"), ou
  *   - um estudo (`spaceId`/`sourceIds`) → a Zaeon cria o prompt a partir do conteúdo.
  *
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   if (!rl.ok) return rl.response;
 
   if (!imagenAvailable()) {
-    return NextResponse.json({ error: "Geração de imagem indisponível agora." }, { status: 503 });
+    return NextResponse.json({ error: "A geração de imagem está desligada." }, { status: 503 });
   }
 
   const body = await req.json().catch(() => ({} as any));

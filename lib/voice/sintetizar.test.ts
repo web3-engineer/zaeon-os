@@ -1,110 +1,106 @@
 /**
- * #883 (parte 2) · a voz da Zaeon sem o Google: HF primeiro, Google só de reserva, Piper por último.
+ * A voz da Zaeon só com o motor da casa (voice-engine): sem Hugging Face, sem Google.
  */
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { sintetizarVoz, vozDoVoiceEngine } from "@/lib/voice/sintetizar";
+import { dividirTexto, sintetizarVoz, vozDoVoiceEngine, TRECHO_MAX, VOZES_LOCAIS, VOZ_PADRAO } from "@/lib/voice/sintetizar";
 import { FORMATO_VOZ, pcmToWav, readWav } from "@/lib/studio/wav";
 import { mensagemDeFalha } from "@/lib/studio/falhaArtefato";
 
 const ler = (p: string) => readFileSync(path.resolve(__dirname, "../..", p), "utf8");
-const wav = (rate = 24000) => pcmToWav(Buffer.alloc(rate / 10 * 2, 3), { sampleRate: rate, bitsPerSample: 16, channels: 1 });
+const wav = (rate = 24000, decimos = 1) => pcmToWav(Buffer.alloc((rate / 10) * 2 * decimos, 3), { sampleRate: rate, bitsPerSample: 16, channels: 1 });
+const deps = (motor: (...a: any[]) => Promise<Buffer | null> = async () => wav(22050)) => ({ motor: vi.fn(motor) });
 
-function deps(o: Partial<{ hfLigado: boolean; googleLigado: boolean; hf: () => Promise<Buffer>; google: () => Promise<{ audio_base64: string }>; piper: () => Promise<Buffer | null> }> = {}) {
-  return {
-    hfLigado: () => o.hfLigado ?? true,
-    googleLigado: () => o.googleLigado ?? true,
-    hf: vi.fn(o.hf ?? (async () => wav())),
-    google: vi.fn(o.google ?? (async () => ({ audio_base64: wav().toString("base64") }))),
-    piper: vi.fn(o.piper ?? (async () => wav(22050))),
-  };
-}
-
-describe("#883 · sintetizarVoz", () => {
-  it("HF ligado: a voz vem do HF e o Google nem é chamado", async () => {
+describe("sintetizarVoz — só o motor local", () => {
+  it("fala pelo motor da casa com a voz pedida e devolve WAV no formato único (24 kHz, mono, 16-bit)", async () => {
     const d = deps();
-    const r = await sintetizarVoz("Olá, turma.", "leda", 30_000, undefined, d);
-    expect(r.provedor).toBe("hf");
+    const r = await sintetizarVoz("Olá, turma.", "leda", 30_000, d);
+    expect(r.provedor).toBe("local");
     expect(r.mime).toBe("audio/wav");
-    expect(d.hf).toHaveBeenCalledWith("Olá, turma.", "leda", 22_500);
-    expect(d.google).not.toHaveBeenCalled();
-    expect(d.piper).not.toHaveBeenCalled();
+    expect(d.motor).toHaveBeenCalledWith("Olá, turma.", "aura-f", expect.any(Number));
+    expect(readWav(Buffer.from(r.audio_base64, "base64")).fmt).toEqual(FORMATO_VOZ);   // o Piper devolve 22,05 kHz: é convertido
   });
 
-  it("HF falhou → Google de reserva; Google 403 → Piper, convertido para 24 kHz", async () => {
-    const d = deps({ hf: async () => { throw new Error("Hugging Face não gerou a voz (fal-ai 402)"); } });
-    expect((await sintetizarVoz("x", undefined, 30_000, undefined, d)).provedor).toBe("google");
-    const d2 = deps({
-      hf: async () => { throw new Error("hf caiu"); },
-      google: async () => { throw new Error("gemini_tts_http_403: requires billing"); },
-    });
-    const r = await sintetizarVoz("x", undefined, 30_000, undefined, d2);
-    expect(r.provedor).toBe("piper");
-    expect(readWav(Buffer.from(r.audio_base64, "base64")).fmt).toEqual(FORMATO_VOZ);
+  it("ids antigos continuam valendo: masculina conhecida → aura-m; o resto (ou vazio) → aura-f", () => {
+    expect(vozDoVoiceEngine("leda")).toBe("aura-f");
+    expect(vozDoVoiceEngine(undefined)).toBe("aura-f");
+    expect(vozDoVoiceEngine("kore")).toBe("aura-f");
+    expect(vozDoVoiceEngine("Charon")).toBe("aura-m");
+    expect(vozDoVoiceEngine("pm_santa")).toBe("aura-m");
+    expect(vozDoVoiceEngine("aura-m")).toBe("aura-m");
+    expect(VOZES_LOCAIS.map((v) => v.id)).toEqual(["aura-f", "aura-m"]);
+    expect(VOZ_PADRAO).toBe("aura-f");
   });
 
-  it("sem credencial Google, nem tenta o Google", async () => {
-    const d = deps({ googleLigado: false, hf: async () => { throw new Error("hf caiu"); } });
-    expect((await sintetizarVoz("x", undefined, 30_000, undefined, d)).provedor).toBe("piper");
-    expect(d.google).not.toHaveBeenCalled();
+  it("texto longo vira um pedido por trecho (cortado em fim de frase) e os áudios são juntados", async () => {
+    const frase = "Esta é uma frase de tamanho médio para a narração da aula. ";
+    const texto = frase.repeat(20).trim();
+    const trechos = dividirTexto(texto);
+    expect(trechos.length).toBeGreaterThan(1);
+    expect(trechos.every((t) => t.length <= TRECHO_MAX && /\.$/.test(t))).toBe(true);
+    const d = deps(async () => wav(24000, 1));
+    const r = await sintetizarVoz(texto, undefined, 60_000, d);
+    expect(d.motor).toHaveBeenCalledTimes(trechos.length);
+    const um = readWav(wav(24000, 1)).data.length;
+    expect(readWav(Buffer.from(r.audio_base64, "base64")).data.length).toBe(um * trechos.length);
   });
 
-  it("ninguém respondeu → 'voz indisponível' com o motivo de cada um, e o Studio mostra 'fora do ar'", async () => {
-    const d = deps({
-      hf: async () => { throw new Error("Hugging Face não gerou a voz (fal-ai 402)"); },
-      google: async () => { throw new Error("gemini_tts_http_403"); },
-      piper: async () => { throw new Error("fetch failed"); },
-    });
-    const erro = await sintetizarVoz("x", undefined, 30_000, undefined, d).catch((e: Error) => e.message);
-    expect(erro).toMatch(/^voz indisponível \(Hugging Face não gerou a voz \(fal-ai 402\) \| google: gemini_tts_http_403 \| piper: fetch failed\)/);
+  it("frase enorme sem ponto é cortada em vírgula ou espaço, nunca no meio da palavra", () => {
+    const original = ("palavra, " + "outra ").repeat(120).trim();
+    const t = dividirTexto(original, 100);
+    expect(t.length).toBeGreaterThan(10);
+    expect(t.every((x) => x.length <= 100)).toBe(true);
+    expect(t.join(" ")).toBe(original);   // juntar os trechos devolve o texto: nenhuma palavra partida nem perdida
+    expect(dividirTexto("   ")).toEqual([]);
+  });
+
+  it("motor fora do ar → 'voz indisponível' com o motivo, e o Studio mostra 'fora do ar' (não existe outro provedor)", async () => {
+    const d = deps(async () => { throw new Error("fetch failed"); });
+    const erro = await sintetizarVoz("x", undefined, 30_000, d).catch((e: Error) => e.message);
+    expect(erro).toBe("voz indisponível (motor local: fetch failed)");
+    expect(d.motor).toHaveBeenCalledTimes(1);
     expect(mensagemDeFalha("podcast", `Síntese de voz do podcast falhou: ${erro}`).texto).toBe("A geração de podcast está fora do ar agora.");
     expect(mensagemDeFalha("video", `Nenhuma cena pôde ser gerada: ${erro}`).texto).toBe("A geração de vídeo está fora do ar agora.");
   });
 
-  it("#883 (revisão): o Piper de reserva recebe a voz pedida e usa a feminina do voice-engine (o natural-br é masculino)", async () => {
-    const d = deps({ hfLigado: false, googleLigado: false });
-    await sintetizarVoz("x", "leda", 30_000, undefined, d);
-    expect(d.piper).toHaveBeenCalledWith("x", expect.any(Number), "leda");
-    expect(vozDoVoiceEngine("leda")).toBe("aura-f");
-    expect(vozDoVoiceEngine(undefined)).toBe("aura-f");
-    expect(vozDoVoiceEngine("Charon")).toBe("aura-m");
-    expect(vozDoVoiceEngine("pm_santa")).toBe("aura-m");
+  it("um trecho sem áudio derruba o pedido inteiro (áudio com buraco é pior); prazo estourado vira 'demorou demais'", async () => {
+    let n = 0;
+    const d = deps(async () => (n++ === 0 ? wav() : null));
+    await expect(sintetizarVoz("Primeira frase. ".repeat(40), undefined, 30_000, d)).rejects.toThrow("voz indisponível (motor local: sem áudio)");
+    const lento = deps(async () => { throw Object.assign(new Error("The operation was aborted"), { name: "TimeoutError" }); });
+    await expect(sintetizarVoz("x", undefined, 30_000, lento)).rejects.toThrow("voz indisponível (motor local: demorou demais)");
   });
 
-  it("texto vazio não chama ninguém", async () => {
+  it("texto vazio não chama o motor", async () => {
     const d = deps();
-    await expect(sintetizarVoz("   ", undefined, 30_000, undefined, d)).rejects.toThrow(/texto vazio/);
-    expect(d.hf).not.toHaveBeenCalled();
+    await expect(sintetizarVoz("   ", undefined, 30_000, d)).rejects.toThrow(/texto vazio/);
+    expect(d.motor).not.toHaveBeenCalled();
   });
 });
 
-describe("#883 · todo lugar que fala usa a voz nova (menos o cyberespaço, que é o PR 2b)", () => {
-  it("voz da Aura, podcast, vídeo, narração da aula e vídeo-doc chamam sintetizarVoz", () => {
-    for (const p of ["app/api/ai/voice/route.ts", "lib/studio/podcast-pipeline.ts", "lib/studio/video-pipeline.ts", "lib/aula-interativa/narracao.ts", "lib/videodoc/gerar-server.ts"]) {
+describe("todo lugar que fala usa o sintetizador da casa", () => {
+  it("voz da Aura, podcast, vídeo, narração da aula, vídeo-doc e ciberespaço chamam sintetizarVoz", () => {
+    for (const p of ["app/api/ai/voice/route.ts", "lib/studio/podcast-pipeline.ts", "lib/studio/video-pipeline.ts", "lib/aula-interativa/narracao.ts", "lib/videodoc/gerar-server.ts", "app/api/lounge3d/[id]/zaeon/voz/route.ts"]) {
       const s = ler(p);
       expect(s, p).toMatch(/sintetizarVoz/);
-      expect(s, p).not.toMatch(/synthGeminiTTS\(/);
+      expect(s, p).not.toMatch(/synthGeminiTTS\(|gerarVozHf\(/);
     }
   });
 
-  it("a voz da Aura não manda mais o erro cru do Google para a tela", () => {
+  it("o sintetizador não fala com nenhum serviço de fora", () => {
+    const s = ler("lib/voice/sintetizar.ts");
+    expect(s).not.toMatch(/googleapis|huggingface\.co|HF_TOKEN|vertexCredentials|fal-ai\//);
+    expect(s).toMatch(/VOICE_ENGINE_URL/);
+  });
+
+  it("a voz da Aura não manda o erro cru para a tela", () => {
     const r = ler("app/api/ai/voice/route.ts");
-    expect(r).not.toMatch(/detail: geminiErr/);
     expect(r).toMatch(/A voz está fora do ar agora/);
   });
 
   it("o podcast e o vídeo levam o motivo da voz para a mensagem de erro", () => {
     expect(ler("lib/studio/podcast-pipeline.ts")).toContain("Síntese de voz do podcast falhou: ${motivoVoz");
-    expect(ler("lib/studio/video-pipeline.ts")).toContain("motivoImagem ?? motivoVoz");
-  });
-
-  it("o deploy passa as variáveis da voz", () => {
-    const deploy = ler(".github/workflows/deploy.yml");
-    for (const v of ["HF_VOZ", "HF_VOZ_F", "HF_VOZ_M", "HF_VOZ_TIMEOUT_MS"]) {
-      expect(deploy).toContain(`${v}: \${{ vars.${v} || '' }}`);
-      expect(deploy).toMatch(new RegExp(`envs:.*[,:\\s]${v},`));
-      expect(deploy).toMatch(new RegExp(`HFV=".*\\s${v}[\\s"]`));
-    }
+    expect(ler("lib/studio/video-pipeline.ts")).toContain("motivoVoz");
   });
 });

@@ -67,6 +67,7 @@ import { fontesConferidas } from "@/lib/agent/fontesConferidas";
 import { blocoDosTrechos } from "@/lib/trechos/bloco";
 import { registrarAnatomia } from "@/lib/anatomia/tools";
 import { cardapioDeSkills, registrarSkillsDaCasa } from "@/lib/agent/skills-boot";
+import { imagenAvailable } from "@/lib/studio/imagen";
 
 /**
  * As tools de ANATOMIA entram aqui, no carregamento deste módulo, e não no boot: o registry é
@@ -293,7 +294,8 @@ export function pickStudioKind(objective: string): string {
   // no texto como bloco ```grafico (lib/agent/matematica) — o roteador nem manda esses pra cá.
   // #749: "gráfico" saiu daqui — gráfico de DADOS também é ```grafico (barras com número e fonte); o modelo de imagem
   // desenhava um mapa com bonequinhos e nenhum número.
-  if (/imagem|figura|ilustra|desenh|\bfotos?\b|fotografia/.test(t)) return "image";
+  // a geração de imagem está desligada (lib/studio/imagen): o pedido de imagem vira DIAGRAMA, que a casa sabe fazer
+  if (/imagem|figura|ilustra|desenh|\bfotos?\b|fotografia/.test(t)) return imagenAvailable() ? "image" : "diagram";
   return normalizeStudioKind(t); // default "guide"
 }
 
@@ -938,7 +940,11 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
           ? ['O usuário PEDIU UM GRÁFICO: inclua OBRIGATORIAMENTE o campo grafico: {"titulo":"…","barras":[{"rotulo":"…","valor":0}],"unidade":"…","fonte":"…"} com os números da resposta (valores numéricos, "fonte" sempre). O desenho sai dele.']
           : []),
         // #764: a imagem gerada sai SEM rótulos (o gerador erra letras) — quem estuda precisa saber o que é cada parte
-        ...(pedeImagem(st.objective)
+        // geração de imagem desligada (lib/studio/imagen): o pedido de imagem vira um DIAGRAMA — o texto avisa em uma frase
+        ...(pedeImagem(st.objective) && !imagenAvailable()
+          ? ["O usuário PEDIU UMA IMAGEM, mas a Zaeon não gera imagens: no lugar sai um DIAGRAMA do assunto, feito por outra ferramenta depois deste texto. Diga isso em UMA frase curta no começo (sem pedir desculpa e sem falar de documentos) e explique o assunto em 2 a 4 frases. Não prometa foto, ilustração nem figura."]
+          : []),
+        ...(pedeImagem(st.objective) && imagenAvailable()
           ? ["O usuário PEDIU UMA IMAGEM, que sai sem nomes escritos nela: no texto, termine com uma lista curta das partes que aparecem e de como reconhecer cada uma (cor ou posição), ex.: \"- **Átrio direito** (azul, em cima à esquerda)\".",
             // #883: com a base ligada, o modelo respondia "Nenhum dos documentos disponíveis contém instruções para criar
             // uma imagem de um vulcão em erupção" — a imagem é feita por OUTRA ferramenta, depois do texto

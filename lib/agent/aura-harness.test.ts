@@ -254,10 +254,10 @@ describe("aura-harness · plan", () => {
     expect(steps[0].args.kind).toBe("molecule");
   });
 
-  it("gerar_artefato visual que NÃO é molécula → kind=image", async () => {
+  it("gerar_artefato visual que NÃO é molécula → kind=diagram (a geração de imagem está desligada)", async () => {
     const deps = buildHarnessDeps(ctx, { genJson: smartGen() });
     const steps = await deps.plan(stFor({ intent: "gerar_artefato", mode: "elaborated", objective: "faz uma ilustração da célula animal" }));
-    expect(steps[0].args.kind).toBe("image");
+    expect(steps[0].args.kind).toBe("diagram");
   });
 
   it("criar_trabalho research → A6 sub-perguntas × tools de coleta", async () => {
@@ -276,8 +276,8 @@ describe("aura-harness · helpers puros", () => {
     expect(pickStudioKind("gera flashcards")).toBe("flashcards");
     expect(pickStudioKind("cria um podcast")).toBe("podcast");
     expect(pickStudioKind("me explica isso")).toBe("guide"); // default
-    // Gate G1 (patch visual): pedidos visuais mapeiam pro kind `image` do Studio.
-    expect(pickStudioKind("faz uma imagem da mitocôndria")).toBe("image");
+    // Pedido visual: era o kind `image`; com a geração de imagem desligada (lib/studio/imagen) vira `diagram`.
+    expect(pickStudioKind("faz uma imagem da mitocôndria")).toBe("diagram");
     // MUDOU: molécula não é mais "image". Quando o G1 foi escrito, o viewer 3D não
     // existia e desenhar era o melhor que dava. Agora existe (PubChem + 3Dmol), e
     // estrutura química feita por gerador de imagem é bonita e errada.
@@ -400,9 +400,9 @@ describe("pickStudioKind · molécula não é imagem", () => {
     }
   });
 
-  it("imagem continua sendo imagem", () => {
-    expect(pickStudioKind("faz uma ilustração da fotossíntese")).toBe("image");
-    expect(pickStudioKind("desenha uma figura de uma célula")).toBe("image");
+  it("pedido de imagem vira diagrama (a geração de imagem está desligada)", () => {
+    expect(pickStudioKind("faz uma ilustração da fotossíntese")).toBe("diagram");
+    expect(pickStudioKind("desenha uma figura de uma célula")).toBe("diagram");
   });
 
   it("diagrama/esquema/fluxograma agora é o diagrama INTERATIVO (archify), não imagem", () => {

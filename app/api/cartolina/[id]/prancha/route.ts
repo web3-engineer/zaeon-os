@@ -35,7 +35,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     novo = { ...card, desenho: r.desenho };
   } else if (r.tipo === "imagem") {
     const { imagenAvailable, generateImage } = await import("@/lib/studio/imagen");
-    if (!imagenAvailable()) return NextResponse.json({ error: "Não deu pra desenhar e a geração de imagem está indisponível." }, { status: 503 });
+    if (!imagenAvailable()) return NextResponse.json({ error: "Não deu pra desenhar esse tema em traço, e a geração de imagem está desligada." }, { status: 503 });
     const art = await prisma.studioArtifact.create({
       data: { ownerId: a.userId, sourceIds: [], kind: "image", skin: skinDaVitrine({ kind: "image" }), status: "running", title: `Prancha — ${tema.slice(0, 60)}`, meta: { prompt: r.promptImagem } as any },
     });
