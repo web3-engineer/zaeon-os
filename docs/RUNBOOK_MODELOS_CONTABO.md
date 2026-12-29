@@ -110,6 +110,15 @@ docker exec zaeon_litellm python /tmp/bench.py gpt-oss:20b 8      # <modelo> <nu
 ```
 > ⚠️ **THREADS:** o Ollama conta os 18 núcleos do HOST, não o cpuset (14). Com 18 threads no cpuset 4-17 o llama.cpp se atropela na barreira: o 1º teste 5.1 levou **7 min pra 38 tokens (~0,1 tok/s)**. Por isso o `litellm-config.yaml` manda `num_thread: 8` em cada modelo (confere no log: `docker logs zaeon_ollama | grep "n_threads = "`).
 
+**Carga fria e modelos sempre em memória (2026-12-29).** Tirado do cache de disco, o `qwen3-coder:30b` levou
+**528 s** pra carregar (18 GB do disco + repack) — acima do prazo padrão do Ollama (5 min → HTTP 500,
+"timed out waiting for llama-server") e do que o app espera (5 min); e quando quem pediu desiste, o Ollama
+**cancela** a carga. Por isso o compose traz `OLLAMA_LOAD_TIMEOUT: "15m"` e `OLLAMA_KEEP_ALIVE: "-1"` (nunca
+descarrega: LFM2 5 GB + coder 19 GB ≈ 23 GB dos 56 do `mem_limit`). Depois de reiniciar o `zaeon_ollama` (ou a
+máquina), os modelos voltam frios: aquecer na mão com uma chamada de prazo longo (≥ 15 min) e as MESMAS opções
+do `litellm-config.yaml` (`num_thread`/`num_ctx` diferentes recarregam o modelo). Enquanto o `embed-lote`
+re-embeda a base (mesmo cpuset 4-17), a geração cai pra ~2–3 tok/s no coder e ~4 no LFM2.
+
 **Medido no 1º deploy (2026-10-20, 8 threads, quente):**
 
 | modelo | geração | prompt | load a frio | RAM |
