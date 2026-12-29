@@ -1,6 +1,6 @@
 "use client";
 /**
- * SeletorModelo — a pílula "✦ Gemini 3.5 Flash ▾" no composer do chat: o aluno escolhe com qual modelo fala
+ * SeletorModelo — a pílula "✦ Claude Sonnet ▾" no composer do chat: o aluno escolhe com qual modelo fala
  * (lib/chat/modelos). SeloModelo — o selo discreto debaixo da resposta com QUEM RESPONDEU DE VERDADE
  * (o que o servidor usou, inclusive um fallback), pra ninguém precisar adivinhar.
  */

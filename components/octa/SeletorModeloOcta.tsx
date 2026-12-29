@@ -1,11 +1,11 @@
 "use client";
 /**
  * SeletorModeloOcta — a pílula de modelo no composer do agente de código geral do Octa: o aluno escolhe
- * entre "Gemini" (padrão da casa), os LOCAIS grátis que o servidor liberou (qwen3-coder, plano Plus) e os
- * PREMIUM (Claude/Codex, plano Max).
+ * entre o padrão da casa (Claude), os LOCAIS grátis que o servidor liberou (qwen3-coder, plano Plus) e os
+ * PREMIUM (Claude, plano Max).
  *
  * A lista vem de GET /api/octa/modelos (flag + plano + gateway), cada item com um `tipo` que pinta a cor/
- * selo. Quem só tem o Gemini nem vê a pílula (temEscolha=false). A escolha mora no localStorage do aparelho.
+ * selo. Quem só tem o padrão nem vê a pílula (temEscolha=false). A escolha mora no localStorage do aparelho.
  * O portão de verdade é server-side na /api/octa/agente; aqui é só conveniência de UI.
  */
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 const CHAVE = "octa.modelo";
 export type TipoModelo = "padrao" | "local" | "premium";
 export type OpcaoModelo = { id: string; nome: string; tipo?: TipoModelo };
-const PADRAO: OpcaoModelo[] = [{ id: "octa", nome: "Gemini", tipo: "padrao" }];
+const PADRAO: OpcaoModelo[] = [{ id: "octa", nome: "Padrão da casa", tipo: "padrao" }];
 
 /** Cor, símbolo e selo por tipo de modelo. */
 const ESTILO: Record<TipoModelo, { simbolo: string; pilula: string; icone: string; selo?: string; seloCor?: string }> = {
@@ -38,7 +38,7 @@ export function useModeloOcta(): { modelo: string; opcoes: OpcaoModelo[]; escolh
         let salvo = "octa";
         try { salvo = localStorage.getItem(CHAVE) || "octa"; } catch { /* sem storage: padrão */ }
         setModelo(j.modelos.some((m: OpcaoModelo) => m.id === salvo) ? salvo : "octa");  // escolha salva só vale se ainda liberada
-      } catch { /* offline: fica no Gemini */ }
+      } catch { /* offline: fica no padrão */ }
     })();
     return () => { vivo = false; };
   }, []);
@@ -74,11 +74,11 @@ export function SeletorModeloOcta({ modelo, opcoes, onChange, desabilitado }: { 
         onClick={() => setAberto((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={aberto}
-        title={`Modelo do Octa: ${atual?.nome ?? "Gemini"}. Clique para trocar.`}
+        title={`Modelo do Octa: ${atual?.nome ?? "Padrão da casa"}. Clique para trocar.`}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors disabled:opacity-50 ${est.pilula}`}
       >
         <span aria-hidden className="text-[12px] leading-none">{est.simbolo}</span>
-        {atual?.nome ?? "Gemini"}
+        {atual?.nome ?? "Padrão da casa"}
         <span aria-hidden className="text-[9px] opacity-70">▾</span>
       </button>
       {aberto && (
