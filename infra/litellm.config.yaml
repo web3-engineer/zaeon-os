@@ -1,12 +1,16 @@
-# infra/litellm.config.yaml — gateway interno de LLM (PR-G1, Fatia 1 · pool grátis PR-G3, Fatia 7).
-# Escopo RÍGIDO: só a camada autônoma passa aqui, e só com GATEWAY_URL setado.
-#  - zaeon-flash / zaeon-pro: Vertex Gemini, mesma credencial do app (GOOGLE_CREDENTIALS) — turno do canal.
-#  - zaeon-hf-*: Hugging Face (router OpenAI-compatible) — só pedidos com LLM_PRIMARIO=hf no app; caem no Vertex.
-#  - zaeon-pool-*: POOL GRÁTIS — só chores com conteúdo PÚBLICO da web (§8.10; lib/chore rotaDaChore).
-#    UMA conta por provedor (§8.11): uma key por provedor, um deployment por provedor. Proibido 2ª key.
-#    O pool NUNCA cai no Vertex (§5.10): todos esgotados = 429 "No deployments available" → fila (G4).
-#    Key ausente no .env = aquele deployment falha e o router escorrega para o próximo provedor.
-# `model_info.id` = nome do alvo: o LiteLLM devolve no header x-litellm-model-id → ledger.alvo (lib/llm/pool.ts alvoDe).
+# infra/litellm.config.yaml — gateway interno de LLM.
+# DEZ/2026 (decisão do dono): a IA da Zaeon roda só em DOIS lugares — os modelos LOCAIS do nosso servidor
+# (zaeon-local-*, Contabo) e o CLAUDE (claude-haiku / claude-sonnet / claude-opus, conta de API da org).
+# Todo texto que passa pelo envelope do app (lib/llm/envelope) pede um desses grupos; a tradução dos nomes
+# antigos mora em lib/llm/modelos.ts.
+#  - claude-*: Anthropic. ANTHROPIC_API_KEY vive SÓ no .env do gateway (posta à mão pelo dono).
+#  - zaeon-local-*: Contabo (grátis, CPU). Quem chama escolhe pelo nome; a queda pro Claude é no app.
+#  - zaeon-pool-lite: as tarefas de fundo com conteúdo público — hoje o MESMO modelo local, com o Claude rápido atrás.
+#  - EM RETIRADA (etapa 5 da troca de provedores): zaeon-flash / zaeon-pro / vertex_ai/* / zaeon-hf-* /
+#    zaeon-codex / zaeon-reserva-google. O envelope NÃO os pede mais; ficam só até o Octa e as chamadas diretas
+#    que ainda os usam serem migrados. Não acrescentar chamador novo a eles.
+# `model_info.id` = quem serviu: o LiteLLM devolve no header x-litellm-model-id → ledger.alvo (lib/llm/pool.ts alvoDe:
+#   "anthropic-…" → anthropic · "contabo-…" → contabo).
 # Sem GATEWAY_MASTER_KEY o LiteLLM não sobe — auth obrigatória por construção.
 model_list:
   # zaeon-flash/zaeon-pro = o GEMINI_MODEL/GEMINI_MODEL_PRO de prod; lib/llm/envelope APELIDO_GATEWAY espelha esta tabela.
@@ -90,59 +94,47 @@ model_list:
       timeout: 120
     model_info: { id: openai-codex }
 
-  # ── Claude NOMEADO pro CHAT da Aura (lib/chat/modelos: grupos claude-opus/claude-sonnet) ──
-  # O chat distingue Opus (raciocínio máximo) e Sonnet; o Octa usa `zaeon-claude` acima. Mesma
-  # ANTHROPIC_API_KEY da org. SEM estes dois nomes, o chat mandava `model: claude-sonnet` e o
-  # gateway respondia 400 (modelo não existe) → o turno caía no Google. (A Contabo já tinha estes
-  # blocos, mas só pro REA; o chat usa ESTE gateway, do VPS.)
-  - model_name: claude-opus
+  # ── CLAUDE — os três degraus do app (lib/llm/modelos: rapido · padrao · profundo) ──────────────────
+  # Chat da Aura, sala de estudos, gerador de estudo, onboarding do site, WhatsApp: tudo pede um destes.
+  # Trocar a versão do modelo = editar o `model:` (ou CLAUDE_MODELO_* no .env do app pra apontar outro grupo).
+  # `additional_drop_params`: estes modelos recusam temperature/top_p/top_k (400) — o gateway tira de quem mandar.
+  # Sem ANTHROPIC_API_KEY no .env do gateway os três falham com 401 e o app devolve erro claro (não há outro provedor atrás).
+  - model_name: claude-haiku
     litellm_params:
-      model: anthropic/claude-opus-5-5
+      model: anthropic/claude-haiku-5-5
       api_key: os.environ/ANTHROPIC_API_KEY
-      timeout: 120
-    model_info: { id: anthropic-opus }
+      timeout: 60
+      additional_drop_params: ["temperature", "top_p", "top_k"]
+    model_info: { id: anthropic-haiku }
   - model_name: claude-sonnet
     litellm_params:
       model: anthropic/claude-sonnet-5-5
       api_key: os.environ/ANTHROPIC_API_KEY
-      timeout: 120
+      timeout: 180
+      additional_drop_params: ["temperature", "top_p", "top_k"]
     model_info: { id: anthropic-sonnet-chat }
+  - model_name: claude-opus
+    litellm_params:
+      model: anthropic/claude-opus-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      timeout: 300
+      additional_drop_params: ["temperature", "top_p", "top_k"]
+    model_info: { id: anthropic-opus }
 
-  # ── POOL GRÁTIS (Fatia 7) ──────────────────────────────────────────────────────────────
-  # Primário: Gemini Flash-Lite no AI Studio — key de conta Google DEDICADA, nunca a do negócio
-  # (a do negócio guarda o crédito GenAI, o Vertex dos chats e o OAuth do login). O free tier
-  # treina com o conteúdo: por isso só web pública entra aqui. Limites: conferir no console.
+  # ── POOL (tarefas de fundo com conteúdo PÚBLICO da web — lib/llm/pool, lib/chore) ───────────────────
+  # Era Gemini grátis → Cerebras → Cloudflare/Groq. Desde dez/2026 é o NOSSO modelo local (LFM2 na Contabo):
+  # grátis e o dado não sai da nossa máquina. Ocupado/fora → a cadeia de fallbacks abaixo leva ao Claude rápido
+  # (pago, barato; aparece no ledger com alvo "anthropic"). Timeout menor que o dos zaeon-local-*: tarefa de fundo
+  # não espera 5 min por uma CPU ocupada.
   - model_name: zaeon-pool-lite
     litellm_params:
-      # 3.5: o 2.5-flash-lite "não está mais disponível pra novos usuários" no AI Studio (404, testado 2026-10-20).
-      model: gemini/gemini-3.5-flash-lite
-      api_key: os.environ/GEMINI_FREE_API_KEY
-      rpm: 15
-    model_info: { id: gemini-free }
-  # Cloudflare Workers AI (free: ~10k neurons/dia). O provider do LiteLLM monta a URL com
-  # CLOUDFLARE_ACCOUNT_ID lido do env do container (env_file) — não é parâmetro do deployment.
-  - model_name: zaeon-pool-cf
-    litellm_params:
-      model: cloudflare/@cf/meta/llama-3.1-8b-instruct
-      api_key: os.environ/CLOUDFLARE_API_KEY
-    model_info: { id: cloudflare }
-  # Groq (free: 8K TPM no modelo — handoff §9.3). llama-3.3-70b-versatile não existe mais na conta.
-  - model_name: zaeon-pool-groq
-    litellm_params:
-      model: groq/openai/gpt-oss-20b
-      api_key: os.environ/GROQ_API_KEY
-      rpm: 30
-      tpm: 8000
-    model_info: { id: groq }
-  # Cerebras (2026-10-22, decisão do dono: Groq "burro" fica fora da cadeia; Cerebras serve o gpt-oss-120b a ~1300
-  # tok/s). Só conteúdo PÚBLICO, como todo o pool. Sem CEREBRAS_API_KEY a chamada falha e cai na reserva Google.
-  # Limites do free tier: conferir no console do provedor.
-  - model_name: zaeon-pool-cerebras
-    litellm_params:
-      model: cerebras/gpt-oss-120b
-      api_key: os.environ/CEREBRAS_API_KEY
-    model_info: { id: cerebras }
-  # ── RESERVA GOOGLE (decisão do dono, 2026-10-20) ─────────────────────────────────────────────
+      model: litellm_proxy/lfm2-8b
+      api_base: os.environ/CONTABO_LLM_URL
+      api_key: os.environ/CONTABO_LLM_KEY
+      timeout: 120
+    model_info: { id: contabo-pool-lfm2 }
+  # ── RESERVA GOOGLE — EM RETIRADA (etapa 5): ninguém do envelope a pede; só as cadeias antigas abaixo.
+  # (decisão do dono, 2026-10-20) ─────────────────────────────────────────────
   # Pool grátis esgotado/fora → Vertex flash-lite, PAGO e barato. O pool só leva web pública e o Vertex
   # pago não treina com o que recebe: o risco aqui é só custo, e ele aparece — ledger com alvo "vertex"
   # e o painel POOL conta como "vazamento" do grátis. Groq/Cloudflare saíram da cadeia: cota grátis
@@ -189,20 +181,12 @@ model_list:
       api_key: os.environ/CONTABO_LLM_KEY
       timeout: 120
     model_info: { id: contabo-rerank, mode: rerank }
-  # GLM (Zhipu) — OFF por padrão (§5.2: provedor fora de BR/EUA; decisão de política). Descomentar = ligar,
-  # e acrescentar "zaeon-pool-glm" ao fim da lista de fallbacks abaixo.
-  # - model_name: zaeon-pool-glm
-  #   litellm_params:
-  #     model: openai/glm-4.7-flash
-  #     api_base: https://open.bigmodel.cn/api/paas/v4
-  #     api_key: os.environ/ZHIPU_API_KEY
-  #   model_info: { id: glm }
 
 general_settings:
   master_key: os.environ/GATEWAY_MASTER_KEY
   database_url: os.environ/LITELLM_DATABASE_URL
   # virtual keys por agente (PR-G2) nascem via /key/generate com budget diário; nada aqui.
-  # Pool (G3): scripts/gateway-keys.mjs --pool <agentes> acrescenta zaeon-pool-* à allowlist da key.
+  # Pool: scripts/gateway-keys.mjs --pool <agentes> acrescenta zaeon-pool-lite (+ claude-haiku, a queda) à allowlist da key.
 
 litellm_settings:
   drop_params: true
@@ -215,15 +199,13 @@ litellm_settings:
 router_settings:
   redis_host: redis
   redis_port: 6379
-  # O POOL cai na Cerebras grátis e depois na RESERVA GOOGLE (flash-lite pago, barato e no ledger) — o pool
-  # nunca cai em zaeon-flash/zaeon-pro, que são o orçamento do chat. Era cf → groq até 2026-10-20 (decisão do dono).
-  # O CHAT (2026-10-24, decisão do dono): o 3.5-flash dava 429 "Resource exhausted" no global SEM reserva — o turno
-  # falhava ou re-tentava parado. Agora zaeon-flash → a reserva Google (Vertex pago: o conteúdo do chat nunca vai pro
-  # pool grátis, que treina com o que recebe) e zaeon-pro → zaeon-flash.
-  # HF PRIMÁRIO (2026-11-21, LLM_PRIMARIO=hf): zaeon-hf-flash → Groq pelo HF → Google (flash, depois a reserva);
-  # zaeon-hf-pro → Groq pelo HF → Google pro → flash → reserva. A cadeia é EXPLÍCITA: o LiteLLM não encadeia o
-  # fallback do fallback. O HF nunca entra na cadeia do pool (grátis) nem da Contabo.
-  fallbacks: [{"zaeon-pool-lite": ["zaeon-pool-cerebras", "zaeon-reserva-google"]}, {"zaeon-pool-cerebras": ["zaeon-reserva-google"]}, {"zaeon-flash": ["zaeon-reserva-google"]}, {"zaeon-pro": ["zaeon-flash", "zaeon-reserva-google"]}, {"zaeon-hf-flash": ["zaeon-hf-flash-groq", "zaeon-flash", "zaeon-reserva-google"]}, {"zaeon-hf-pro": ["zaeon-hf-flash-groq", "zaeon-pro", "zaeon-flash", "zaeon-reserva-google"]}]
+  # QUEDAS (dez/2026) — só entre o Claude e, pro pool, do local pro Claude:
+  #   claude-opus → sonnet → haiku · claude-sonnet → haiku · zaeon-claude (Octa) → haiku
+  #   zaeon-pool-lite (local) → claude-haiku
+  # A cadeia é EXPLÍCITA: o LiteLLM não encadeia o fallback do fallback. Os zaeon-local-* ficam FORA de qualquer
+  # cadeia (CPU lenta: quem chama escolhe pelo nome e a queda é no app). Ninguém cai no Google nem no HF.
+  # As quatro últimas entradas são dos grupos EM RETIRADA (etapa 5) e não foram mexidas.
+  fallbacks: [{"claude-opus": ["claude-sonnet", "claude-haiku"]}, {"claude-sonnet": ["claude-haiku"]}, {"zaeon-claude": ["claude-haiku"]}, {"zaeon-pool-lite": ["claude-haiku"]}, {"zaeon-flash": ["zaeon-reserva-google"]}, {"zaeon-pro": ["zaeon-flash", "zaeon-reserva-google"]}, {"zaeon-hf-flash": ["zaeon-hf-flash-groq", "zaeon-flash", "zaeon-reserva-google"]}, {"zaeon-hf-pro": ["zaeon-hf-flash-groq", "zaeon-pro", "zaeon-flash", "zaeon-reserva-google"]}]
   allowed_fails: 2
   cooldown_time: 60
   num_retries: 1

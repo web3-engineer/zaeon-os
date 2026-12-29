@@ -11,6 +11,12 @@ import type { Usage } from "@/lib/llm/usage";
 export type Preco = { prompt: number; completion: number; cached: number };
 
 export const USD_POR_MILHAO: Record<string, Preco> = {
+  // Claude (Anthropic), pelo gateway — a tabela casa por prefixo ("claude-sonnet" serve "claude-sonnet-5-5").
+  // Preço de lista por milhão de tokens, conferido 2026-12; leitura de cache = 5% (opus/sonnet) do preço de entrada.
+  "claude-haiku":          { prompt: 0.10, completion: 0.50, cached: 0.01 },   // cache do haiku: provisório (10%)
+  "claude-sonnet":         { prompt: 2.00, completion: 10.00, cached: 0.10 },
+  "claude-opus":           { prompt: 4.00, completion: 20.00, cached: 0.20 },
+  "zaeon-claude":          { prompt: 2.00, completion: 10.00, cached: 0.10 },  // grupo do Octa = sonnet
   // Gemini 2.5 (Vertex, ≤200k de contexto) — conferido 2026-10; editar quando o Google mexer.
   "gemini-2.5-flash":      { prompt: 0.30, completion: 2.50, cached: 0.03 },
   "gemini-2.5-flash-lite": { prompt: 0.10, completion: 0.40, cached: 0.01 },

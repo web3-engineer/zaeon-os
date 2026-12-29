@@ -13,7 +13,7 @@
  * Gemini é a IA única (§ guardrail). Flash por padrão; Pro só quando `deepThink` e fase pesada.
  */
 import { diretrizDaSala, salaDoModo } from "@/lib/ai/salaPersona";
-import { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } from "@/lib/ai/model";
+import { MODELO_PADRAO, MODELO_PROFUNDO, MODELO_RAPIDO, degrauDoModelo } from "@/lib/llm/modelos";
 import { classify } from "@/lib/agent/router";
 import { pedeImagem } from "@/lib/agent/pedeImagem";
 import { previaDoRascunho } from "@/lib/agent/previa";
@@ -108,8 +108,10 @@ export type HarnessOpts = {
   runToolImpl?: typeof runToolByName; // injeção p/ teste
   /** C5: contexto do TokenLedger de cada chamada deste turno (phase entra por call site). */
   ledger?: import("@/lib/llm/ledger").LedgerCtx;
-  /** Rota do envelope: "gateway" só para a camada autônoma (turno do canal); default vertex. */
+  /** Sem efeito desde dez/2026 (toda chamada sai pelo gateway); fica pelas chamadas antigas. */
   rota?: import("@/lib/llm/envelope").Rota;
+  /** Key do gateway deste turno (a virtual key POR PESSOA do Opus, com orçamento): vence a do agente. */
+  chaveGateway?: string | null;
   /** Troca de identidade no system (ex.: canal fala com a voz do agente convocado) sem tocar no harness. */
   transformarSystem?: (system: string) => string;
   /** RAG: a base (turma/pessoal) deste turno. Viaja à parte — o systemContext é cortado em 4000 caracteres. */
@@ -119,7 +121,7 @@ export type HarnessOpts = {
    * Entram no reason/draft com o marcador [[T#]]; quem tira os marcadores e ancora as folhas é o turno (comTrechos).
    */
   trechosEmPapel?: import("@/lib/agent/contracts").TrechoEmPapel[] | null;
-  /** Modelo Google escolhido pelo aluno (id do Vertex, já validado em lib/chat/modelos): vale pra TODAS as fases. */
+  /** Modelo escolhido pelo aluno (grupo do gateway, já validado em lib/chat/modelos): vale pro que ele LÊ (ver `modelFor`). */
   modelo?: string;
   /**
    * F7 · `modelo` é a pílula PADRÃO (ou seja: o aluno não escolheu nada)? Sem esta distinção não há
@@ -256,7 +258,8 @@ function envelopeGenJson(opts: HarnessOpts, medido: { total: number }): GenJson 
     const ledger = opts.ledger ?? { agentKey: "aura", surface: "estudos" as const };
     const req = {
       system: opts.transformarSystem ? opts.transformarSystem(system) : system, user, json: true,
-      model: o?.model, temperature: o?.temperature, timeoutMs: o?.timeoutMs, rota: opts.rota ?? "vertex" as const, pensar: o?.pensar, prazoPrimeiroMs: o?.prazoPrimeiroMs,
+      model: o?.model, temperature: o?.temperature, timeoutMs: o?.timeoutMs, pensar: o?.pensar, prazoPrimeiroMs: o?.prazoPrimeiroMs,
+      ...(opts.chaveGateway ? { chaveGateway: opts.chaveGateway } : {}),
       ctx: { ...ledger, phase: o?.phase ?? ledger.phase ?? null },
     };
     const { valor, res } = o?.onTexto ? await envelope.gerarJsonStreamRes<any>(req, o.onTexto) : await envelope.gerarJsonRes<any>(req);
@@ -660,10 +663,26 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
    * (lib/agent/examiner). É por isso que o "sanduíche" do desenho não tem onde colocar Pro ali sem
    * construir um scorer novo — fase própria, não ligada aqui.
    */
+  /*
+   * DEZ/2026 — SÓ CLAUDE, e a regra passou a ter três degraus (lib/llm/modelos). O que mudou e por quê:
+   *
+   * - `acao` e `reason` são fases CURTAS em que a pessoa espera (escolher num menu, 2–4 frases): vão sempre no
+   *   degrau rápido (haiku). No Sonnet cada uma custaria segundos de pensamento antes da resposta de verdade.
+   * - `plan`: rápido; para quem paga (`proNasPesadas`) ou escolheu um modelo, sobe um degrau (sonnet).
+   * - `sintese`: padrão; para quem paga, o profundo (opus) — é a fase em que raciocinar melhor compara documentos.
+   * - `draft` (o que a pessoa lê): o modelo ESCOLHIDO no composer, ou o padrão (sonnet).
+   * - Quem escolheu o modelo RÁPIDO pediu velocidade: recebe o rápido em todas as fases, sem modelo maior por trás.
+   *
+   * A escolha explícita deixou de valer em "todas as fases": com Opus na `acao`, o turno esperaria o modelo mais
+   * lento para escolher num menu. Ela vale para o que a pessoa lê (`draft` e `sintese`).
+   */
+  const escolha = opts.modelo && !opts.modeloEhPadrao ? opts.modelo : null;
   const modelFor = (fase: FaseDeModelo) => {
-    if (opts.modelo && !opts.modeloEhPadrao) return opts.modelo;
-    if (FASES_COM_PRO.has(fase) && opts.proNasPesadas) return GEMINI_MODEL_PRO;
-    return opts.modelo || GEMINI_MODEL_FLASH;
+    if (escolha && degrauDoModelo(escolha) === "rapido") return escolha;
+    if (fase === "acao" || fase === "reason") return MODELO_RAPIDO;
+    if (fase === "plan") return opts.proNasPesadas || escolha ? MODELO_PADRAO : MODELO_RAPIDO;
+    if (fase === "sintese") return escolha ?? (FASES_COM_PRO.has(fase) && opts.proNasPesadas ? MODELO_PROFUNDO : MODELO_PADRAO);
+    return escolha ?? opts.modelo ?? MODELO_PADRAO;
   };
   const observations: Observation[] = []; // A1 · buffer de erros-como-observação
   /** O RECIBO: as tools que de fato rodaram e deram ok neste turno. É contra isto que a rede de

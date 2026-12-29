@@ -1,25 +1,40 @@
 /**
  * lib/llm/envelope.ts — contrato C5: a ÚNICA saída de LLM da camada autônoma (PR-G1/A1).
  *
- *   gerar(req)      → { texto, usage, modelo, provedor, finishReason, ms }
- *   gerarJson<T>()  → gerar({json:true}) + parse com os MESMOS erros diagnósticos do geminiJson legado
+ *   gerar(req)          → { texto, usage, modelo, provedor, finishReason, ms }
+ *   gerarJson<T>()      → gerar({json:true}) + parse com erros diagnósticos (nunca "{}" silencioso)
+ *   gerarJsonStreamRes  → o mesmo, EM STREAM (a prévia do rascunho do chat)
  *
- * Provedor principal: LLM_PRIMARIO=hf põe o Hugging Face na frente e o Vertex vira a queda (lib/llm/reservaHf
- * hfPrimario). Sem a flag, o Vertex é o principal e o HF é só a reserva — como sempre foi.
- * Rotas: "vertex" (default; exatamente o que geminiJson/geminiText fazem hoje) e "gateway"
- * (LiteLLM OpenAI-compatible, só com GATEWAY_URL + key). Gateway caído/sem URL/sem key → cai para
- * o Vertex NA MESMA CHAMADA e grava provedor:"vertex" (é o que o health chama de degraded).
- * Erro de budget ("teto") NÃO cai para o Vertex: é indisponibilidade declarada (lei 5), relançada.
+ * DEZ/2026 (decisão do dono): só existem DOIS destinos, os dois atrás do gateway LiteLLM da VPS —
+ *   · os modelos LOCAIS do nosso servidor (`zaeon-local-*`; o pool `zaeon-pool-*` também aponta pra eles);
+ *   · o CLAUDE (Anthropic), em três degraus (lib/llm/modelos): haiku / sonnet / opus.
+ * Saíram o Vertex/Google, o Hugging Face e o pool de terceiros. Nome antigo de modelo (`gemini-2.5-flash`,
+ * `zaeon-flash`, `zaeon-hf-pro`…) é traduzido aqui para o degrau do Claude: este arquivo é o funil.
+ *
+ * Sem gateway (GATEWAY_URL) não há IA: o erro é `provedor_fora`, declarado — não existe mais "cair pro Google".
+ * Modelo LOCAL que falha relança (quem chama — lib/llm/papeis, lib/llm/local — decide a queda pro Claude).
+ * Quedas ENTRE modelos do Claude (opus → sonnet → haiku) moram no gateway (router_settings.fallbacks), não aqui.
+ *
+ * O Claude 5.x tem regras de pedido próprias, tratadas em `corpoDoPedido`:
+ *   · NÃO aceita `temperature` fora do padrão → não mandamos;
+ *   · JSON: em vez de `response_format` (que o LiteLLM traduz em tool forçada, e tool forçada dá 400 nos 5.5+),
+ *     a instrução vai no system e o parse tolera texto em volta;
+ *   · pensa sempre (adaptativo) — o que se regula é o ESFORÇO (`reasoning_effort`), tirado do `pensar` da fase;
+ *     se o gateway recusar o campo (LiteLLM antigo), reenvia sem ele e não manda mais;
+ *   · `max_tokens` é obrigatório e inclui o pensamento → teto folgado quando quem chama não diz (ou diz pouco).
+ * Prazos: os de quem chama foram afinados para modelos muito rápidos; o Claude ganha um piso por degrau.
+ *
  * O ledger é fire-and-forget (void registrarTokens) ANTES do return — o turno nunca espera o banco.
  * Normalização de usage e classificação de erro vêm de lib/llm/usage.ts (puro, testado).
  */
-import { usageDoVertex, usageDoOpenAI, classificarErroLlm, chaveDoAgente, gatewayLigado, type Usage, type ClasseErroLlm, USAGE_VAZIO } from "@/lib/llm/usage";
+import { usageDoOpenAI, classificarErroLlm, chaveDoAgente, gatewayLigado, type Usage, type ClasseErroLlm, USAGE_VAZIO } from "@/lib/llm/usage";
 import { registrarTokens, type LedgerCtx } from "@/lib/llm/ledger";
 import { parseJsonComLatex } from "@/lib/llm/latexJson";
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
-import { alvoDe, ehModeloLocal, ehModeloPool, poolConfigurado, type Alvo } from "@/lib/llm/pool";
-import { HF_ROUTER_URL, erroPedeReserva, esforcoHf, hfPrimario, modeloSemProvedor, modelosHfPrimario, modelosReservaHf, reservaHfLigada, tierDoModelo, timeoutReservaHf } from "@/lib/llm/reservaHf";
+import { alvoDe, poolConfigurado, type Alvo } from "@/lib/llm/pool";
+import { chaveLocal, degrauDoModelo, ehModeloLocal, ehModeloPool, grupoDoModelo, type Degrau } from "@/lib/llm/modelos";
+import type { NivelPensar } from "@/lib/llm/pensar";
 
+/** "vertex" ficou só no TIPO, para as chamadas antigas compilarem: toda chamada sai pelo gateway. */
 export type Rota = "vertex" | "gateway";
 export type { LedgerCtx, Alvo };
 export type Mensagem = { role: "user" | "model"; text: string };
@@ -28,21 +43,23 @@ export type GerarReq = {
   user?: string;                       // ou `messages` — um dos dois
   messages?: Mensagem[];
   json?: boolean;
+  /** Nome do modelo. Local (`zaeon-local-*`), Claude (`claude-*`) ou um nome antigo — lib/llm/modelos traduz. */
   model?: string;
+  /** Só vale para os modelos locais (o Claude 5.x recusa temperatura fora do padrão). */
   temperature?: number;
   timeoutMs?: number;
   maxOutputTokens?: number;
+  /** Ignorado: tudo sai pelo gateway. Fica no tipo pelas chamadas antigas. */
   rota?: Rota;
   /** Quantas vezes a fila já tentou este job (0 = primeira). Só entra no backoff do PoolEsgotadoError. */
   tentativa?: number;
-  /** Só no stream do Vertex: sem o 1º pedaço de texto nesse prazo, desiste (e a reserva assume) — o prazo TOTAL
-   *  (timeoutMs) continua valendo depois. Medido em prod: falha de rascunho custava o prazo inteiro (30 s). */
+  /** Só em stream: sem o 1º pedaço nesse prazo, desiste (a chamada sem stream assume). */
   prazoPrimeiroMs?: number;
-  /** O "pensar" do modelo nesta chamada (lib/llm/pensar). Ausente = o padrão do modelo. Só no Vertex direto. */
-  pensar?: import("@/lib/llm/pensar").NivelPensar;
-  /** Só na rota gateway: campos a mais no corpo OpenAI (ex.: reasoning_effort dos modelos da Contabo). */
+  /** O "pensar" da fase (lib/llm/pensar). No Claude vira o esforço do pedido; ausente = CLAUDE_ESFORCO_PADRAO. */
+  pensar?: NivelPensar;
+  /** Campos a mais no corpo OpenAI (ex.: desligar o "pensar" de um modelo local). */
   extra?: Record<string, unknown>;
-  /** Só na rota gateway: key explícita (vence a do agente). Os papéis da Contabo usam a key que enxerga zaeon-local-*. */
+  /** Key explícita do gateway (vence a do agente): a virtual key por pessoa, ou a que enxerga zaeon-local-*. */
   chaveGateway?: string | null;
   ctx: LedgerCtx;
 };
@@ -50,11 +67,12 @@ export type GerarRes = {
   texto: string;
   usage: Usage;
   modelo: string;
+  /** Hoje sempre "litellm" (o gateway). Os outros dois valores são de linhas antigas do ledger. */
   provedor: "vertex" | "litellm" | "huggingface";
   rota: Rota;
   finishReason?: string;
   ms: number;
-  /** Provedor UPSTREAM que serviu (Fatia 7): "vertex" na rota vertex; no gateway, pelo header x-litellm-model-id / model do corpo. */
+  /** Quem serviu de verdade: "anthropic" ou "contabo" (pelo header x-litellm-model-id / model do corpo). */
   alvo?: Alvo;
   /** Só em json:true — o texto parseia como JSON (métrica §9.1). */
   jsonValido?: boolean;
@@ -75,7 +93,7 @@ export class ErroLlm extends Error {
 export const POOL_BACKOFF_MAX_MS = 30 * 60_000;
 
 /**
- * G4 — todos os alvos do pool estouraram (LiteLLM "No deployments available"). NÃO é erro de app:
+ * G4 — o grupo do pool não tem quem atenda agora (LiteLLM "No deployments available"). NÃO é erro de app:
  * a fila adia o job (lib/queue/reenfileirar.ts) e ele expira em 24h. O LiteLLM NÃO manda
  * Retry-After nesse 429 (issue #27823): sem header, o backoff é NOSSO — 60s × 2^tentativa, teto 30min.
  */
@@ -97,153 +115,172 @@ export function retryAfterDoPool(e: unknown, tentativa = 0): number {
   return Math.min(60_000 * 2 ** Math.max(0, Math.floor(tentativa)), POOL_BACKOFF_MAX_MS);
 }
 
-// ───────────────────────────── transportes (injetáveis p/ teste) ─────────────────────────────
+// ───────────────────────────── transporte (injetável p/ teste) ─────────────────────────────
+type Env = Record<string, string | undefined>;
 export type RespostaBruta = { texto: string; usage: Usage; finishReason?: string; modelo: string; modelId?: string | null };
-export type TransporteVertex = (req: GerarReq, modelo: string) => Promise<RespostaBruta>;
-/** Transporte de STREAM do Vertex: chama `onTexto(acumulado)` a cada pedaço e devolve a resposta bruta final. */
-export type TransporteVertexStream = (req: GerarReq, modelo: string, onTexto: (acumulado: string) => void) => Promise<RespostaBruta>;
-export type Deps = { vertex?: TransporteVertex; vertexStream?: TransporteVertexStream; fetchImpl?: typeof fetch; env?: Record<string, string | undefined>; registrar?: typeof registrarTokens; agora?: () => number;
-  /** o Vertex ACABOU de falhar neste mesmo pedido (o stream): tenta a reserva antes de chamá-lo de novo */
-  pularVertex?: boolean;
-  /**
-   * O HF é o caminho ESCOLHIDO deste pedido, não um resgate — o Vertex não foi tentado e não falhou
-   * (disparos com `DISPAROS_HF=1`, lib/llm/reservaHf). Só muda o LOG: sem isto, um disparo que o HF
-   * serviu com sucesso imprimia "Vertex falhou", e quem fosse depurar iria caçar uma falha do Vertex
-   * que nunca houve. `pularVertex` sozinho não distingue os dois casos: o stream também o liga, e lá
-   * o Vertex realmente falhou.
-   */
-  hfPrimario?: boolean;
-  /** (teste) a espera do retry de 429 */
-  esperar?: (ms: number) => Promise<void> };
+export type Deps = { fetchImpl?: typeof fetch; env?: Env; registrar?: typeof registrarTokens; agora?: () => number };
 
-// ───────────────────────────── disjuntor do Vertex ─────────────────────────────
-// Medido em prod (out/2026, 7 dias): 9% dos rascunhos falharam, cada falha custando o prazo inteiro (30 s) ANTES de a
-// reserva começar. Várias falhas seguidas = o Vertex está engasgado: os próximos pedidos vão direto pra reserva por um
-// tempo, sem pagar o prazo de novo. Só pula o Vertex se a reserva estiver ligada e responder.
-const FALHAS_QUE_CONTAM = new Set<ClasseErroLlm>(["timeout", "rate_limit", "cota_esgotada", "provedor_fora"]);
 const numEnv = (v: string | undefined, padrao: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : padrao; };
-const disjuntorVertex = { falhas: [] as number[], abertoAte: 0 };
-function falhaNoVertex(classe: ClasseErroLlm, agora: number, env: Record<string, string | undefined>): void {
-  if (!FALHAS_QUE_CONTAM.has(classe)) return;
-  const janela = numEnv(env.VERTEX_DISJUNTOR_JANELA_MS, 60_000);
-  disjuntorVertex.falhas = [...disjuntorVertex.falhas.filter((t) => agora - t < janela), agora];
-  if (disjuntorVertex.falhas.length >= numEnv(env.VERTEX_DISJUNTOR_FALHAS, 3)) {
-    disjuntorVertex.abertoAte = agora + numEnv(env.VERTEX_DISJUNTOR_PAUSA_MS, 30_000);
-    disjuntorVertex.falhas = [];
-    console.warn("[llm] disjuntor do Vertex ABERTO — reserva direto por um tempo");
-  }
-}
-export const vertexEngasgado = (agora: number = Date.now()) => agora < disjuntorVertex.abertoAte;
-/** (testes) fecha o disjuntor */
-export const _zerarDisjuntorVertex = () => { disjuntorVertex.falhas = []; disjuntorVertex.abertoAte = 0; };
 
-const DEFAULT_TIMEOUT_MS = Number(process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30_000);
-
-/** Vertex direto: reusa makeVertex/extractText/withTimeout de lib/scholar/gemini.ts (import tardio: o SDK é pesado). */
-const vertexReal: TransporteVertex = async (req, modelo) => {
-  const { makeVertex, extractText, withTimeout } = await import("@/lib/scholar/gemini");
-  const { thinkingConfigDo } = await import("@/lib/llm/pensar");
-  const model = makeVertex().getGenerativeModel({
-    model: modelo,
-    generationConfig: {
-      temperature: req.temperature ?? (req.json ? 0.2 : 0.5),
-      ...(req.json ? { responseMimeType: "application/json" } : {}),
-      ...(req.maxOutputTokens ? { maxOutputTokens: req.maxOutputTokens } : {}),
-      ...thinkingConfigDo(modelo, req.pensar),
-    } as any,
-    ...(req.system ? { systemInstruction: { role: "system", parts: [{ text: req.system }] } } : {}),
-  // CANCELAMENTO DE VERDADE: o `timeout` do SDK aborta o fetch (AbortController em post_request.js). Só o `withTimeout`
-  // (Promise.race) desistia de ESPERAR, mas a chamada seguia rodando — e cobrando — enquanto a reserva já respondia.
-  }, { timeout: req.timeoutMs ?? DEFAULT_TIMEOUT_MS });
-  const contents = contentsDe(req).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
-  const result: any = await withTimeout(model.generateContent({ contents }), req.timeoutMs ?? DEFAULT_TIMEOUT_MS, "Gemini");
-  return {
-    texto: extractText(result),
-    usage: usageDoVertex(result?.response?.usageMetadata),
-    finishReason: result?.response?.candidates?.[0]?.finishReason,
-    modelo,
-  };
-};
+/** Prazo de quem não disse prazo. (SCHOLAR_GEMINI_TIMEOUT_MS é o nome antigo da mesma env.) */
+const prazoPadrao = (env: Env) => numEnv(env.LLM_TIMEOUT_MS ?? env.SCHOLAR_GEMINI_TIMEOUT_MS, 60_000);
 
 /**
- * Lê o stream do Gemini com DOIS prazos: até o 1º pedaço de texto (`prazoPrimeiroMs`, opcional) e o total. As partes
- * de "pensamento" ficam de fora. Estourou: lança "timeout" (e o stream abandonado não vira unhandled rejection).
+ * Piso do prazo no Claude, por degrau. Os prazos das chamadas (12 s na ação, 30 s no rascunho…) foram medidos
+ * com modelos que devolviam a resposta inteira em 1–2 s; o Claude pensa antes de escrever. Sem o piso, o
+ * rascunho estouraria o prazo no meio da resposta. Afinar com CLAUDE_PRAZO_MIN_{RAPIDO,PADRAO,PROFUNDO}_MS.
  */
-export async function lerStreamComPrazos(
-  abrir: () => Promise<{ stream: AsyncIterable<any>; response?: Promise<any> }>,
-  onTexto: (acumulado: string) => void, prazoPrimeiroMs: number | undefined, prazoMs: number,
-): Promise<{ r: any; acc: string }> {
-  const withTimeout = <T,>(p: Promise<T>, ms: number, label: string) => new Promise<T>((ok, erro) => {
-    const t = setTimeout(() => erro(new Error(`${label} timeout (${ms}ms)`)), ms);
-    p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); erro(e); });
-  });
-  let acc = "";
-  let tPrimeiro: ReturnType<typeof setTimeout> | undefined;
-  const semPrimeiro = prazoPrimeiroMs
-    ? new Promise<never>((_, rej) => { tPrimeiro = setTimeout(() => rej(new Error(`Gemini timeout: sem o 1º pedaço em ${prazoPrimeiroMs}ms`)), prazoPrimeiroMs); })
-    : null;
-  semPrimeiro?.catch(() => undefined);
-  const consumir = (async () => {
-    const r = await abrir();
-    for await (const ch of r.stream) {
-      const t = (ch?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => p && !p.thought).map((p: any) => (typeof p.text === "string" ? p.text : "")).join("");
-      if (t) { if (tPrimeiro) { clearTimeout(tPrimeiro); tPrimeiro = undefined; } acc += t; onTexto(acc); }
-    }
-    return r;
-  })();
-  consumir.catch(() => undefined);   // abandonado no prazo: o erro tardio não vira unhandled rejection
-  try { return { r: await withTimeout(semPrimeiro ? Promise.race([consumir, semPrimeiro]) : consumir, prazoMs, "Gemini (stream)"), acc }; }
-  finally { if (tPrimeiro) clearTimeout(tPrimeiro); }
+const PISO_PADRAO_MS: Readonly<Record<Degrau, number>> = { rapido: 15_000, padrao: 45_000, profundo: 90_000 };
+export function prazoDoPedido(req: Pick<GerarReq, "timeoutMs">, grupo: string, env: Env = process.env): number {
+  const pedido = req.timeoutMs ?? prazoPadrao(env);
+  if (ehModeloLocal(grupo) || ehModeloPool(grupo)) return pedido;
+  const d = degrauDoModelo(grupo, env);
+  return Math.max(pedido, numEnv(env[`CLAUDE_PRAZO_MIN_${d.toUpperCase()}_MS`], PISO_PADRAO_MS[d]));
 }
 
-/** Vertex direto EM STREAM (o rascunho do chat — a prévia da resposta): mesmas opções do vertexReal; as partes de
- *  "pensamento" do modelo ficam de fora (como no extractText). */
-const vertexStreamReal: TransporteVertexStream = async (req, modelo, onTexto) => {
-  const { makeVertex, withTimeout } = await import("@/lib/scholar/gemini");
-  const { thinkingConfigDo } = await import("@/lib/llm/pensar");
-  const model = makeVertex().getGenerativeModel({
-    model: modelo,
-    generationConfig: {
-      temperature: req.temperature ?? (req.json ? 0.2 : 0.5),
-      ...(req.json ? { responseMimeType: "application/json" } : {}),
-      ...(req.maxOutputTokens ? { maxOutputTokens: req.maxOutputTokens } : {}),
-      ...thinkingConfigDo(modelo, req.pensar),
-    } as any,
-    ...(req.system ? { systemInstruction: { role: "system", parts: [{ text: req.system }] } } : {}),
-  }, { timeout: req.timeoutMs ?? DEFAULT_TIMEOUT_MS });   // o stream abandonado no prazo total também é abortado
-  const contents = contentsDe(req).map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
-  const prazo = req.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const { r, acc } = await lerStreamComPrazos(() => model.generateContentStream({ contents }), onTexto, req.prazoPrimeiroMs, prazo);
-  const final: any = await r.response;
-  return { texto: acc.trim(), usage: usageDoVertex(final?.usageMetadata), finishReason: final?.candidates?.[0]?.finishReason, modelo };
+/** Teto de saída no Claude: obrigatório na API e INCLUI o pensamento — pedir pouco devolve resposta vazia. */
+const MAX_TOKENS_PISO = 2_048;
+export function maxTokensDoPedido(req: Pick<GerarReq, "maxOutputTokens">, env: Env = process.env): number {
+  return req.maxOutputTokens ? Math.max(req.maxOutputTokens, MAX_TOKENS_PISO) : numEnv(env.CLAUDE_MAX_TOKENS, 16_000);
+}
+
+const ESFORCO_DO_PENSAR: Readonly<Record<NivelPensar, "low" | "medium" | "high">> = { minimal: "low", low: "low", medium: "medium", high: "high" };
+const DESLIGADO = /^(0|off|false|nao|não|no)$/i;
+/** O esforço do pedido ao Claude. `CLAUDE_ESFORCO=0` não manda o campo; sem `pensar`, vale CLAUDE_ESFORCO_PADRAO (medium). */
+export function esforcoDoPedido(pensar: NivelPensar | undefined, env: Env = process.env): "low" | "medium" | "high" | null {
+  const f = env.CLAUDE_ESFORCO?.trim();
+  if (f && DESLIGADO.test(f)) return null;
+  if (pensar) return ESFORCO_DO_PENSAR[pensar];
+  const p = env.CLAUDE_ESFORCO_PADRAO?.trim().toLowerCase();
+  return p === "low" || p === "medium" || p === "high" ? p : "medium";
+}
+/** O gateway recusou o campo de esforço uma vez (LiteLLM que ainda traduz para orçamento de pensamento): não manda mais. */
+const esforco = { recusado: false };
+/** (testes) */
+export const _zerarEsforcoRecusado = () => { esforco.recusado = false; };
+const recusouEsforco = (e: unknown): boolean =>
+  (e as any)?.status === 400 && /reasoning_effort|budget_tokens|output_config|thinking|effort/i.test(`${(e as any)?.message ?? ""} ${(e as any)?.body ?? ""}`);
+
+/** O que entra no system do Claude quando o pedido é json:true (no lugar do response_format). */
+export const INSTRUCAO_JSON = "FORMATO DA SAÍDA: responda SOMENTE com um objeto JSON válido — nenhum texto antes ou depois, sem cercas de código (```).";
+
+/** histórico (messages) + pergunta (user) — os dois podem vir juntos. */
+function contentsDe(req: GerarReq): Mensagem[] {
+  const out: Mensagem[] = [...(req.messages ?? [])];
+  if (req.user != null && req.user !== "") out.push({ role: "user", text: req.user });
+  if (!out.length) out.push({ role: "user", text: "" });
+  return out;
+}
+
+/** PURO: o corpo OpenAI do pedido, com as regras do Claude (cabeçalho do arquivo) ou as do modelo local. */
+export function corpoDoPedido(req: GerarReq, grupo: string, env: Env = process.env, o: { stream?: boolean; semEsforco?: boolean } = {}): Record<string, unknown> {
+  const claude = !ehModeloLocal(grupo) && !ehModeloPool(grupo);
+  const system = claude && req.json ? [req.system, INSTRUCAO_JSON].filter(Boolean).join("\n\n") : req.system;
+  const messages: { role: string; content: string }[] = [];
+  if (system) messages.push({ role: "system", content: system });
+  for (const m of contentsDe(req)) messages.push({ role: m.role === "model" ? "assistant" : "user", content: m.text });
+  const e = claude && !o.semEsforco && !esforco.recusado ? esforcoDoPedido(req.pensar, env) : null;
+  return {
+    model: grupo, messages,
+    ...(claude
+      ? { max_tokens: maxTokensDoPedido(req, env), ...(e ? { reasoning_effort: e } : {}) }
+      : {
+          temperature: req.temperature ?? (req.json ? 0.2 : 0.5),
+          ...(req.maxOutputTokens ? { max_tokens: req.maxOutputTokens } : {}),
+          ...(req.json ? { response_format: { type: "json_object" } } : {}),
+        }),
+    ...(o.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
+    ...(req.extra ?? {}),
+  };
+}
+
+const erroHttp = (status: number, bruto: string, retryAfter: string | null) => {
+  let body: any = null;
+  try { body = JSON.parse(bruto); } catch { /* corpo de erro que não é JSON */ }
+  return Object.assign(new Error(body?.error?.message ?? body?.message ?? `gateway HTTP ${status}: ${bruto.slice(0, 120)}`), { status, body: bruto, retryAfter });
 };
 
-async function viaGateway(req: GerarReq, modelo: string, url: string, key: string, f: typeof fetch): Promise<RespostaBruta> {
-  const messages: { role: string; content: string }[] = [];
-  if (req.system) messages.push({ role: "system", content: req.system });
-  for (const m of contentsDe(req)) messages.push({ role: m.role === "model" ? "assistant" : "user", content: m.text });
+async function viaGateway(corpo: Record<string, unknown>, url: string, key: string, f: typeof fetch, prazoMs: number): Promise<RespostaBruta> {
   const r = await f(`${url.replace(/\/+$/, "")}/v1/chat/completions`, {
     method: "POST", cache: "no-store", // o fetch do Next tem data cache; LLM nunca é cacheável
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: modelo, messages, temperature: req.temperature ?? (req.json ? 0.2 : 0.5),
-      ...(req.maxOutputTokens ? { max_tokens: req.maxOutputTokens } : {}),
-      ...(req.json ? { response_format: { type: "json_object" } } : {}),
-      ...(req.extra ?? {}),
-    }),
-    signal: AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+    body: JSON.stringify(corpo),
+    signal: AbortSignal.timeout(prazoMs),
   });
   const bruto = await r.text();
+  if (!r.ok) throw erroHttp(r.status, bruto, r.headers.get("retry-after"));
   let body: any = null;
   try { body = JSON.parse(bruto); } catch { throw Object.assign(new Error(`gateway: resposta não-JSON (HTTP ${r.status}): ${bruto.slice(0, 80)}`), { status: r.status, naoJson: true }); }
-  if (!r.ok) throw Object.assign(new Error(body?.error?.message ?? body?.message ?? `gateway HTTP ${r.status}`), { status: r.status, body: bruto, retryAfter: r.headers.get("retry-after") });
   return {
     texto: String(body?.choices?.[0]?.message?.content ?? "").trim(),
     usage: usageDoOpenAI(body?.usage),
     finishReason: body?.choices?.[0]?.finish_reason,
-    modelo: typeof body?.model === "string" && body.model ? body.model : modelo,
+    modelo: typeof body?.model === "string" && body.model ? body.model : String(corpo.model),
     modelId: r.headers.get("x-litellm-model-id"),
   };
+}
+
+/**
+ * O mesmo pedido EM STREAM (SSE do gateway). `onTexto(acumulado)` a cada pedaço de TEXTO. Dois prazos: o total e,
+ * se pedido, o do 1º sinal de vida — pedaço de texto OU de pensamento (o Claude pensa antes de escrever; contar só
+ * texto faria todo rascunho estourar o prazo da primeira palavra).
+ */
+async function viaGatewayStream(
+  corpo: Record<string, unknown>, url: string, key: string, f: typeof fetch, prazoMs: number,
+  prazoPrimeiroMs: number | undefined, onTexto: (acumulado: string) => void,
+): Promise<RespostaBruta> {
+  const ctrl = new AbortController();
+  const total = setTimeout(() => ctrl.abort(new Error(`timeout: resposta em stream passou de ${prazoMs}ms`)), prazoMs);
+  let primeiro: ReturnType<typeof setTimeout> | undefined = prazoPrimeiroMs
+    ? setTimeout(() => ctrl.abort(new Error(`timeout: sem o 1º pedaço em ${prazoPrimeiroMs}ms`)), prazoPrimeiroMs) : undefined;
+  const vivo = () => { if (primeiro) { clearTimeout(primeiro); primeiro = undefined; } };
+  let acc = "", usage: Usage = USAGE_VAZIO, finishReason: string | undefined, modelo = String(corpo.model);
+  try {
+    const r = await f(`${url.replace(/\/+$/, "")}/v1/chat/completions`, {
+      method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify(corpo),
+      signal: ctrl.signal,
+    });
+    if (!r.ok || !r.body) throw erroHttp(r.status, await r.text().catch(() => ""), r.headers.get("retry-after"));
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const lido = await reader.read();
+      if (lido.done) break;
+      buf += dec.decode(lido.value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const linha = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!linha.startsWith("data:")) continue;
+        const dado = linha.slice(5).trim();
+        if (dado === "[DONE]") continue;
+        let j: any;
+        try { j = JSON.parse(dado); } catch { continue; }
+        if (j?.error) throw Object.assign(new Error(String(j.error?.message ?? "erro no stream do gateway")), { status: Number(j.error?.code) || 500, body: dado });
+        if (j?.usage) usage = usageDoOpenAI(j.usage);
+        if (typeof j?.model === "string" && j.model) modelo = j.model;
+        const escolha = j?.choices?.[0];
+        if (escolha?.finish_reason) finishReason = escolha.finish_reason;
+        const delta = escolha?.delta;
+        if (delta?.reasoning_content || delta?.thinking_blocks) vivo();
+        const pedaco = typeof delta?.content === "string" ? delta.content : "";
+        if (!pedaco) continue;
+        vivo();
+        acc += pedaco;
+        try { onTexto(acc); } catch { /* a prévia é enfeite */ }
+      }
+    }
+    return { texto: acc.trim(), usage, finishReason, modelo, modelId: r.headers.get("x-litellm-model-id") };
+  } catch (e) {
+    // abortado pelos NOSSOS prazos: o motivo que diz qual prazo estourou vale mais que o "AbortError" do fetch
+    throw ctrl.signal.aborted && ctrl.signal.reason instanceof Error ? ctrl.signal.reason : e;
+  } finally {
+    clearTimeout(total);
+    if (primeiro) clearTimeout(primeiro);
+  }
 }
 
 /** Tira SÓ a cerca ```json em VOLTA do JSON. Antes apagava todo ``` do texto — inclusive o ```python de DENTRO da
@@ -252,249 +289,150 @@ export function semCercaJson(texto: string): string {
   return String(texto ?? "").trim().replace(/^```(?:json)?[ \t]*\n?/i, "").replace(/\n?```$/, "").trim();
 }
 
-/** O texto de uma resposta json:true parseia? (cercas ```json toleradas, como no gerarJson). */
-export function textoJsonValido(texto: string): boolean {
+/**
+ * O JSON de dentro de uma resposta: sem a cerca e, se ainda houver frase em volta ("Aqui está: {...}"), só do
+ * primeiro `{`/`[` ao último `}`/`]`. Sem `response_format`, é isto que garante o parse no Claude.
+ */
+export function jsonDaResposta(texto: string): string {
   const t = semCercaJson(texto);
+  if (!t || t[0] === "{" || t[0] === "[") return t;
+  const ini = t.search(/[{[]/);
+  if (ini < 0) return t;
+  const fim = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+  return fim > ini ? t.slice(ini, fim + 1) : t;
+}
+
+/** O texto de uma resposta json:true parseia? (cerca ```json e frase em volta toleradas, como no gerarJson). */
+export function textoJsonValido(texto: string): boolean {
+  const t = jsonDaResposta(texto);
   if (!t) return false;
   try { JSON.parse(t); return true; } catch { return false; }
 }
 
-/** histórico (messages) + pergunta (user) — os dois podem vir juntos (geminiText com history). */
-function contentsDe(req: GerarReq): Mensagem[] {
-  const out: Mensagem[] = [...(req.messages ?? [])];
-  if (req.user != null && req.user !== "") out.push({ role: "user", text: req.user });
-  if (!out.length) out.push({ role: "user", text: "" });
-  return out;
-}
+/** 403 do LiteLLM "modelo não liberado pra esta key" — a próxima key da fila tenta (não é auth quebrada). */
+const keySemModelo = (e: unknown): boolean => /key_model_access_denied|not available for this api key|not allowed to access model/i.test(`${(e as any)?.message ?? ""} ${(e as any)?.body ?? ""}`);
 
 /**
- * Id do Gemini que o app usa → apelido do gateway que as virtual keys dos agentes liberam. ESPELHA o model_list de
- * infra/litellm.config.yaml (zaeon-flash/zaeon-pro): mandar o id cru dava 403 key_model_access_denied e o turno do
- * canal (Escritório) quebrava. Id fora da tabela segue cru.
+ * As keys do gateway a tentar, em ordem, sem repetir: a explícita do pedido → a do agente → (modelo local) a que
+ * enxerga zaeon-local-* → a mestra. A próxima só entra se a anterior NÃO tem o modelo na allowlist: as virtual
+ * keys dos agentes nasceram antes dos grupos do Claude (regerar: scripts/gateway-keys.mjs).
  */
-export const APELIDO_GATEWAY: Readonly<Record<string, string>> = { "gemini-3.5-flash": "zaeon-flash", "gemini-2.5-pro": "zaeon-pro" };
-/** Com LLM_PRIMARIO=hf: os grupos do HF no gateway (infra/litellm.config.yaml), que caem no Google pela cadeia de fallbacks. */
-export const APELIDO_GATEWAY_HF: Readonly<Record<string, string>> = { "zaeon-flash": "zaeon-hf-flash", "zaeon-pro": "zaeon-hf-pro" };
-export const apelidoNoGateway = (modelo: string, env: Record<string, string | undefined> = {}): string => {
-  const apelido = APELIDO_GATEWAY[modelo] ?? modelo;
-  return hfPrimario(env) ? APELIDO_GATEWAY_HF[apelido] ?? apelido : apelido;
-};
+export function chavesDoPedido(req: Pick<GerarReq, "chaveGateway" | "ctx">, local: boolean, env: Env = process.env): string[] {
+  const fila = [req.chaveGateway?.trim(), chaveDoAgente(req.ctx.agentKey, env), local ? chaveLocal(env) : null, env.GATEWAY_MASTER_KEY?.trim()];
+  return [...new Set(fila.filter((k): k is string => Boolean(k)))];
+}
 
-/** 403 do LiteLLM "modelo não liberado pra esta key" — o Vertex direto atende (não é auth quebrada). */
-const keySemModelo = (e: unknown): boolean => /key_model_access_denied|not available for this api key/i.test(`${(e as any)?.message ?? ""} ${(e as any)?.body ?? ""}`);
-
-/** Gateway caiu de um jeito que o Vertex direto resolve? (teto/cota/auth-de-agente NÃO: são declaráveis/nossos.) */
-const caiParaVertex = (classe: ClasseErroLlm): boolean => classe === "provedor_fora" || classe === "timeout" || classe === "resposta_nao_json" || classe === "modelo_inexistente";
-
-const avisouSemKey = new Set<string>();
+const avisouKeySemModelo = new Set<string>();
 
 // ───────────────────────────── gerar ─────────────────────────────
 export async function gerar(req: GerarReq, deps: Deps = {}): Promise<GerarRes> {
+  return executar(req, deps);
+}
+
+async function executar(req: GerarReq, deps: Deps, onTexto?: (acumulado: string) => void): Promise<GerarRes> {
   const env = deps.env ?? process.env;
   const agora = deps.agora ?? Date.now;
   const registrar = deps.registrar ?? registrarTokens;
-  const modelo = req.model || GEMINI_MODEL_FLASH;
+  const f = deps.fetchImpl ?? fetch;
+  const grupo = grupoDoModelo(req.model, env);
+  const local = ehModeloLocal(grupo), pool = ehModeloPool(grupo);
   const ini = agora();
 
-  let rota: Rota = req.rota === "gateway" && gatewayLigado(env) ? "gateway" : "vertex";
-  let key: string | null = null;
-  if (rota === "gateway") {
-    key = req.chaveGateway?.trim() || chaveDoAgente(req.ctx.agentKey, env) || env.GATEWAY_MASTER_KEY?.trim() || null;
-    if (!key) {
-      if (!avisouSemKey.has(req.ctx.agentKey)) { avisouSemKey.add(req.ctx.agentKey); console.warn(`[llm] agente ${req.ctx.agentKey} sem GATEWAY_KEY_* nem GATEWAY_KEY_DEFAULT — Vertex direto`); }
-      rota = "vertex";
-    }
-  }
-
   const jsonValido = (texto: string) => (req.json ? textoJsonValido(texto) : undefined);
-  const gravar = (provedor: "vertex" | "litellm" | "huggingface", r: Rota, usage: Usage, ok: boolean, erro: ClasseErroLlm | null, m: string, alvo: Alvo, jv?: boolean) =>
-    void registrar({ ...req.ctx, model: m, provedor, rota: r, usage, ms: agora() - ini, ok, erro, alvo, jsonValido: jv ?? null }).catch(() => undefined);
+  const gravar = (usage: Usage, ok: boolean, erro: ClasseErroLlm | null, m: string, alvo: Alvo, jv?: boolean) =>
+    void registrar({ ...req.ctx, model: m, provedor: "litellm", rota: "gateway", usage, ms: agora() - ini, ok, erro, alvo, jsonValido: jv ?? null }).catch(() => undefined);
+  const falhar = (classe: ClasseErroLlm, causa: unknown): never => {
+    gravar(USAGE_VAZIO, false, classe, grupo, alvoDe(grupo));
+    throw new ErroLlm(classe, "litellm", causa);
+  };
 
-  // Pool grátis (Fatia 7) NUNCA cai no Vertex (§5.10): sem gateway/key, ou gateway com erro, relança.
-  // Se caísse, "grátis" viraria crédito do negócio sem ninguém ver.
-  const pool = ehModeloPool(modelo);
-  if (pool && rota !== "gateway") {
-    const e = new Error("pool grátis exige o gateway (GATEWAY_URL + key) — nunca cai no Vertex");
-    gravar("litellm", "gateway", USAGE_VAZIO, false, "provedor_fora", modelo, alvoDe(modelo));
-    throw new ErroLlm("provedor_fora", "litellm", e);
-  }
-  // Modelo da Contabo (zaeon-local-*) também não cai no Vertex AQUI: o Vertex não conhece esse nome.
-  // Quem chama (lib/llm/papeis) decide o fallback Google com um modelo de verdade.
-  const local = ehModeloLocal(modelo);
-  if (local && rota !== "gateway") {
-    gravar("litellm", "gateway", USAGE_VAZIO, false, "provedor_fora", modelo, "contabo");
-    throw new ErroLlm("provedor_fora", "litellm", new Error("modelo da Contabo exige o gateway (GATEWAY_URL + key)"));
-  }
+  if (!gatewayLigado(env)) falhar("provedor_fora", new Error("IA indisponível: o gateway não está configurado (GATEWAY_URL)"));
+  const chaves = chavesDoPedido(req, local || pool, env);
+  if (!chaves.length) falhar("auth", new Error(`agente ${req.ctx.agentKey} sem key do gateway (GATEWAY_KEY_* / GATEWAY_MASTER_KEY)`));
 
-  if (rota === "gateway") {
+  const url = env.GATEWAY_URL!.trim();
+  const prazo = prazoDoPedido(req, grupo, env);
+  const pedir = (key: string, semEsforco: boolean) => {
+    const corpo = corpoDoPedido(req, grupo, env, { stream: Boolean(onTexto), semEsforco });
+    return onTexto
+      ? viaGatewayStream(corpo, url, key, f, prazo, req.prazoPrimeiroMs ? Math.max(req.prazoPrimeiroMs, local || pool ? 0 : 20_000) : undefined, onTexto)
+      : viaGateway(corpo, url, key, f, prazo);
+  };
+
+  for (let i = 0; i < chaves.length; i++) {
     try {
-      const r = await viaGateway(req, apelidoNoGateway(modelo, env), env.GATEWAY_URL!.trim(), key!, deps.fetchImpl ?? fetch);
+      let r: RespostaBruta;
+      try { r = await pedir(chaves[i], false); }
+      catch (e) {
+        if (local || pool || esforco.recusado || !recusouEsforco(e)) throw e;
+        esforco.recusado = true;
+        console.warn("[llm] o gateway recusou o campo de esforço do Claude — reenviando sem ele (e não mando mais)");
+        r = await pedir(chaves[i], true);
+      }
       const alvo = alvoDe(r.modelo, r.modelId), jv = jsonValido(r.texto);
-      gravar("litellm", "gateway", r.usage, true, null, r.modelo, alvo, jv);
+      gravar(r.usage, true, null, r.modelo, alvo, jv);
       const { modelId: _id, ...resto } = r;
       return { ...resto, provedor: "litellm", rota: "gateway", ms: agora() - ini, alvo, ...(jv === undefined ? {} : { jsonValido: jv }) };
     } catch (e) {
-      let classe: ClasseErroLlm = (e as any)?.naoJson ? "resposta_nao_json" : classificarErroLlm(e);
-      // 429 com retry-after num grupo do pool = o router esgotou os alvos (G4).
-      if (pool && (classe === "rate_limit" || classe === "cota_esgotada") && (e as any)?.retryAfter) classe = "pool_esgotado";
-      gravar("litellm", "gateway", USAGE_VAZIO, false, classe, modelo, alvoDe(modelo));
-      if (classe === "pool_esgotado") throw new PoolEsgotadoError(retryAfterDoPool(e, req.tentativa), poolConfigurado(env), e);
-      if (pool || local || !(caiParaVertex(classe) || keySemModelo(e))) throw new ErroLlm(classe, "litellm", e);
-      console.warn(`[llm] gateway ${classe} — caindo para o Vertex direto (${req.ctx.agentKey})`);
-    }
-  }
-
-  // Hugging Face (lib/llm/reservaHf), em DOIS papéis com o MESMO código:
-  //  · PRIMÁRIO (LLM_PRIMARIO=hf): vai antes do Vertex, com os modelos do tier pedido (flash/pro) — o Google vira a queda.
-  //  · RESERVA (padrão): o MESMO pedido no gpt-oss-120b quando o Vertex falha ou volta vazio.
-  // Pool e modelos da Contabo nunca chegam aqui (relançaram acima). Uma volta só por pedido: se o HF já foi tentado
-  // como primário e falhou, a falha do Vertex depois NÃO tenta o HF de novo.
-  const primario = hfPrimario(env);
-  const tier = tierDoModelo(modelo, env);
-  let hfTentado = false;
-  const viaHf = async (comoPrimario: boolean): Promise<GerarRes | null> => {
-    if (hfTentado || !reservaHfLigada(env)) return null;
-    hfTentado = true;
-    const modelos = primario ? modelosHfPrimario(tier, env) : modelosReservaHf(env);
-    const esforco = primario ? esforcoHf(req.pensar, tier) : "low";
-    for (const m of modelos) {
-      try {
-        // o PRAZO DE QUEM CHAMOU vale aqui também: um classify de 8 s não pode esperar 45 s pela reserva
-        const prazoHf = req.timeoutMs ? Math.min(timeoutReservaHf(env), req.timeoutMs) : timeoutReservaHf(env);
-        const r = await viaGateway({ ...req, timeoutMs: prazoHf, extra: { ...(req.extra ?? {}), reasoning_effort: esforco } },
-          m, HF_ROUTER_URL, env.HF_TOKEN!.trim(), deps.fetchImpl ?? fetch);
-        const nome = modeloSemProvedor(r.modelo || m), jv = jsonValido(r.texto);
-        if (!r.texto.trim()) { gravar("huggingface", rota, r.usage, false, "outro", nome, "huggingface"); continue; }
-        gravar("huggingface", rota, r.usage, true, null, nome, "huggingface", jv);
-        // o primário servindo é o caminho NORMAL: sem log (seria uma linha por pedido). O log fica pro que é desvio.
-        if (!(comoPrimario && primario)) console.warn(comoPrimario
-          ? `[llm] Hugging Face primário serviu (${m}, ${req.ctx.agentKey})`
-          : `[llm] Vertex falhou — reserva Hugging Face serviu (${m}, ${req.ctx.agentKey})`);
-        const { modelId: _id, ...resto } = r;
-        return { ...resto, modelo: nome, provedor: "huggingface", rota, ms: agora() - ini, alvo: "huggingface", ...(jv === undefined ? {} : { jsonValido: jv }) };
-      } catch (e2) {
-        gravar("huggingface", rota, USAGE_VAZIO, false, (e2 as any)?.naoJson ? "resposta_nao_json" : classificarErroLlm(e2), modeloSemProvedor(m), "huggingface");
+      if (keySemModelo(e) && i < chaves.length - 1) {
+        if (!avisouKeySemModelo.has(req.ctx.agentKey)) {
+          avisouKeySemModelo.add(req.ctx.agentKey);
+          console.warn(`[llm] a key do agente ${req.ctx.agentKey} não libera ${grupo} — tentando a próxima (regere com scripts/gateway-keys.mjs)`);
+        }
+        continue;
       }
+      let classe: ClasseErroLlm = (e as any)?.naoJson ? "resposta_nao_json" : classificarErroLlm(e);
+      // 429 com retry-after num grupo do pool = não há quem atenda agora (G4): a fila adia.
+      if (pool && (classe === "rate_limit" || classe === "cota_esgotada") && (e as any)?.retryAfter) classe = "pool_esgotado";
+      // "No deployments available" FORA do pool = o Claude em cooldown no gateway: é provedor fora, não fila do pool.
+      if (!pool && classe === "pool_esgotado") classe = "provedor_fora";
+      gravar(USAGE_VAZIO, false, classe, grupo, alvoDe(grupo));
+      if (classe === "pool_esgotado") throw new PoolEsgotadoError(retryAfterDoPool(e, req.tentativa), poolConfigurado(env), e);
+      throw new ErroLlm(classe, "litellm", e);
     }
-    if (comoPrimario && primario) console.warn(`[llm] HF primário falhou em ${modelos.length} modelo(s) — caindo para o Google (${req.ctx.agentKey})`);
-    return null;
-  };
-  const reservaHf = () => viaHf(false);
-
-  // HF primário (flag) · disparos com HF primário · o Vertex acabou de falhar neste pedido (stream) ou está engasgado:
-  // o HF vai primeiro (se responder, pronto)
-  if (primario || deps.hfPrimario) { const hf = await viaHf(true); if (hf) return hf; }
-  else if (deps.pularVertex || vertexEngasgado(agora())) { const hf = await reservaHf(); if (hf) return hf; }
-
-  const vertex = deps.vertex ?? vertexReal;
-  const esperar = deps.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const tentarVertex = async (m: string): Promise<{ ok: GerarRes; vazio: boolean } | { erro: unknown; classe: ClasseErroLlm }> => {
-    try {
-      const r = await vertex(req, m);
-      const jv = jsonValido(r.texto);
-      gravar("vertex", rota, r.usage, true, null, r.modelo, "vertex", jv);
-      const { modelId: _id, ...resto } = r;
-      return { ok: { ...resto, provedor: "vertex", rota, ms: agora() - ini, alvo: "vertex", ...(jv === undefined ? {} : { jsonValido: jv }) }, vazio: !r.texto.trim() };
-    } catch (e) {
-      const classe = classificarErroLlm(e);
-      gravar("vertex", rota, USAGE_VAZIO, false, classe, m, "vertex");
-      falhaNoVertex(classe, agora(), env);
-      return { erro: e, classe };
-    }
-  };
-
-  let t = await tentarVertex(modelo);
-  // 429 é TRANSITÓRIO: uma nova tentativa curta no MESMO modelo antes de trocar de família. Antes ia direto pro
-  // gpt-oss — e a mesma conversa alternava de modelo (e de estilo) a cada pico de tráfego do Google.
-  if ("erro" in t && t.classe === "rate_limit" && !vertexEngasgado(agora()) && (req.timeoutMs ?? DEFAULT_TIMEOUT_MS) >= 6_000) {
-    await esperar(600 + Math.floor(Math.random() * 800));
-    t = await tentarVertex(modelo);
   }
-  // MODELO APOSENTADO ou sem acesso (404): o flash da casa, MESMA família, antes da reserva. É o caso do Pro das fases
-  // pesadas (GEMINI_MODEL_PRO) quando o Google desliga uma versão: sem isto, todo turno de quem paga caía no gpt-oss.
-  if ("erro" in t && t.classe === "modelo_inexistente" && modelo !== GEMINI_MODEL_FLASH) {
-    if (!avisouAposentado.has(modelo)) { avisouAposentado.add(modelo); console.error(`[llm] modelo ${modelo} inexistente no Vertex — servindo com ${GEMINI_MODEL_FLASH}. Troque GEMINI_MODEL_PRO/GEMINI_MODEL.`); }
-    t = await tentarVertex(GEMINI_MODEL_FLASH);
-  }
-  // Vertex respondeu VAZIO (safety/MAX_TOKENS sem texto): a reserva tenta antes de devolver o nada.
-  if ("ok" in t) {
-    if (t.vazio) { const hf = await reservaHf(); if (hf) return hf; }
-    return t.ok;   // vazio e sem reserva: devolve o vazio, como sempre (quem chama decide)
-  }
-  if (erroPedeReserva(t.classe)) { const hf = await reservaHf(); if (hf) return hf; }
-  throw new ErroLlm(t.classe, "vertex", t.erro);
+  throw new ErroLlm("auth", "litellm", new Error("nenhuma key do gateway serviu")); // inalcançável: o laço sempre retorna ou lança
 }
-const avisouAposentado = new Set<string>();
 
 /** = gerar({json:true}) + parse, devolvendo TAMBÉM a resposta bruta (usage) — para quem reconcilia orçamento. */
 export async function gerarJsonRes<T>(req: GerarReq, deps: Deps = {}): Promise<{ valor: T; res: GerarRes }> {
   return parsearJsonRes<T>(await gerar({ ...req, json: true }, deps));
 }
 
+/** Falha de stream que a chamada sem stream ainda pode salvar (teto, auth e crédito NÃO: repetir não muda nada). */
+const streamPedeRepeticao = (c: ClasseErroLlm): boolean => c === "timeout" || c === "provedor_fora" || c === "outro" || c === "resposta_nao_json";
+
 /**
- * = gerarJsonRes, mas EM STREAM (out/2026, "as respostas estão lentas"): `onTexto(acumulado)` recebe o JSON ainda
- * incompleto a cada pedaço — o rascunho do chat tira dali a PRÉVIA da resposta (lib/agent/previa). Só no Vertex
- * direto (o caminho do chat); gateway/pool/Contabo seguem pela chamada normal. O stream falhou (antes ou no meio) ou
- * voltou vazio → a chamada normal responde, COM a reserva HF de sempre (a prévia já mostrada fica até o final
- * substituí-la). O ledger grava igual ao gerar.
+ * = gerarJsonRes, mas EM STREAM: `onTexto(acumulado)` recebe o JSON ainda incompleto a cada pedaço — o rascunho do
+ * chat tira dali a PRÉVIA da resposta (lib/agent/previa). Só no Claude: modelo local e pool seguem pela chamada
+ * normal. O stream falhou ou voltou vazio → a chamada normal responde (a prévia já mostrada fica até o final
+ * substituí-la). O ledger grava cada tentativa.
  */
 export async function gerarJsonStreamRes<T>(req: GerarReq, onTexto: (acumulado: string) => void, deps: Deps = {}): Promise<{ valor: T; res: GerarRes }> {
   const env = deps.env ?? process.env;
-  const modelo = req.model || GEMINI_MODEL_FLASH;
-  // HF primário (LLM_PRIMARIO=hf): o stream é do SDK do Vertex — o HF responde pela chamada normal, sem prévia
-  // parcial. Medido 2026-11-21: gpt-oss-120b na Cerebras devolve ~1500 tok/s, a resposta inteira chega antes da
-  // 1ª palavra do stream do Gemini (1–5 s). Stream SSE do HF fica pra quando a prévia fizer falta.
-  if ((req.rota === "gateway" && gatewayLigado(env)) || ehModeloPool(modelo) || ehModeloLocal(modelo) || hfPrimario(env)) return gerarJsonRes<T>(req, deps);
-  const agora = deps.agora ?? Date.now, registrar = deps.registrar ?? registrarTokens, ini = agora();
-  let r: RespostaBruta;
+  const grupo = grupoDoModelo(req.model, env);
+  if (ehModeloLocal(grupo) || ehModeloPool(grupo)) return gerarJsonRes<T>(req, deps);
+  let res: GerarRes;
   try {
-    r = await (deps.vertexStream ?? vertexStreamReal)({ ...req, json: true }, modelo, (acc) => { try { onTexto(acc); } catch { /* a prévia é enfeite */ } });
+    res = await executar({ ...req, json: true }, deps, onTexto);
   } catch (e) {
-    const classe = classificarErroLlm(e);
-    void registrar({ ...req.ctx, model: modelo, provedor: "vertex", rota: "vertex", usage: USAGE_VAZIO, ms: agora() - ini, ok: false, erro: classe, alvo: "vertex", jsonValido: null }).catch(() => undefined);
-    falhaNoVertex(classe, agora(), env);
-    // antes: chamava o Vertex DE NOVO (sem stream, mais um prazo inteiro) e só então a reserva — medido: ~31 s
-    return gerarJsonRes<T>(req, erroPedeReserva(classe) ? { ...deps, pularVertex: true } : deps);
+    if (e instanceof ErroLlm && streamPedeRepeticao(e.classe)) return gerarJsonRes<T>(req, deps);
+    throw e;
   }
-  if (!r.texto.trim()) return gerarJsonRes<T>(req, deps);   // vazio (safety/MAX_TOKENS): a chamada normal tenta a reserva
-  const jv = textoJsonValido(r.texto);
-  void registrar({ ...req.ctx, model: r.modelo, provedor: "vertex", rota: "vertex", usage: r.usage, ms: agora() - ini, ok: true, erro: null, alvo: "vertex", jsonValido: jv }).catch(() => undefined);
-  return parsearJsonRes<T>({ texto: r.texto, usage: r.usage, modelo: r.modelo, provedor: "vertex", rota: "vertex", finishReason: r.finishReason, ms: agora() - ini, alvo: "vertex", jsonValido: jv });
+  if (!res.texto.trim()) return gerarJsonRes<T>(req, deps);
+  return parsearJsonRes<T>(res);
 }
 
 function parsearJsonRes<T>(res: GerarRes): { valor: T; res: GerarRes } {
-  const cleaned = semCercaJson(res.texto);
-  if (!cleaned) throw new ErroLlm("outro", res.provedor, new Error(`Gemini retornou resposta vazia (finishReason=${res.finishReason ?? "?"})`));
+  const cleaned = jsonDaResposta(res.texto);
+  if (!cleaned) throw new ErroLlm("outro", res.provedor, new Error(`O modelo retornou resposta vazia (finishReason=${res.finishReason ?? "?"})`));
   // LaTeX com UMA barra dentro do JSON ("$\frac{a}{b}$", "$\rightarrow$") viraria form feed/retorno de carro no
   // parse — os "caracteres errados" nas fórmulas e reações dos trabalhos. lib/llm/latexJson repara antes.
   try { return { valor: parseJsonComLatex<T>(cleaned), res }; }
-  catch { throw new ErroLlm("resposta_nao_json", res.provedor, new Error(`Gemini retornou JSON inválido (finishReason=${res.finishReason ?? "?"}): ${cleaned.slice(0, 160)}`)); }
+  catch { throw new ErroLlm("resposta_nao_json", res.provedor, new Error(`O modelo retornou JSON inválido (finishReason=${res.finishReason ?? "?"}): ${cleaned.slice(0, 160)}`)); }
 }
-/**
- * UM modelo específico do Hugging Face (ex.: "zai-org/GLM-5.3:nebius"), em JSON e SEM queda para outro: quem chama quer
- * ESTA família. É o que põe modelos diferentes na mesa do Conselho que verifica os estudos (lib/estudo/verificar): três
- * cópias do mesmo modelo erram juntas. Sem HF_TOKEN (ou com HF_RESERVA=0) lança "provedor_fora"; quem chama decide a reserva.
- */
-export async function gerarJsonNoHf<T>(req: GerarReq, modeloHf: string, deps: Deps = {}): Promise<{ valor: T; res: GerarRes }> {
-  const env = deps.env ?? process.env, agora = deps.agora ?? Date.now, registrar = deps.registrar ?? registrarTokens, ini = agora();
-  const nome = modeloSemProvedor(modeloHf);
-  const gravar = (usage: Usage, ok: boolean, erro: ClasseErroLlm | null, jv?: boolean) =>
-    void registrar({ ...req.ctx, model: nome, provedor: "huggingface", rota: "vertex", usage, ms: agora() - ini, ok, erro, alvo: "huggingface", jsonValido: jv ?? null }).catch(() => undefined);
-  if (!reservaHfLigada(env)) { gravar(USAGE_VAZIO, false, "provedor_fora"); throw new ErroLlm("provedor_fora", "huggingface", new Error("Hugging Face desligado (HF_TOKEN / HF_RESERVA)")); }
-  try {
-    const r = await viaGateway({ ...req, json: true }, modeloHf, HF_ROUTER_URL, env.HF_TOKEN!.trim(), deps.fetchImpl ?? fetch);
-    const jv = textoJsonValido(r.texto);
-    gravar(r.usage, true, null, jv);
-    const { modelId: _id, ...resto } = r;
-    return parsearJsonRes<T>({ ...resto, modelo: modeloSemProvedor(r.modelo || modeloHf), provedor: "huggingface", rota: "vertex", ms: agora() - ini, alvo: "huggingface", jsonValido: jv });
-  } catch (e) {
-    if (e instanceof ErroLlm) throw e;
-    const classe: ClasseErroLlm = (e as any)?.naoJson ? "resposta_nao_json" : classificarErroLlm(e);
-    gravar(USAGE_VAZIO, false, classe);
-    throw new ErroLlm(classe, "huggingface", e);
-  }
-}
-/** = gerar({json:true}) + parse. Mesmos erros diagnósticos do geminiJson legado (nunca "{}" silencioso). */
+
+/** = gerar({json:true}) + parse. Erros diagnósticos (nunca "{}" silencioso). */
 export async function gerarJson<T>(req: GerarReq, deps: Deps = {}): Promise<T> {
   return (await gerarJsonRes<T>(req, deps)).valor;
 }

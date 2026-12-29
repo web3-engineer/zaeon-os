@@ -16,8 +16,8 @@
  * streaming pelo próprio `emit` (o aluno a vê nascer) e o payload final é texto vazio; quem
  * reengata recebe `partial + wire`, que é a resposta inteira.
  *
- * Modelo escolhido pelo aluno (`modelo`, id de lib/chat/modelos): Google → o harness inteiro com
- * esse modelo; Zaeon (local) → o caminho enxuto, e se o local não começar a responder, o Google
+ * Modelo escolhido pelo aluno (`modelo`, id de lib/chat/modelos): Claude → o harness inteiro com
+ * esse modelo; Zaeon (local) → o caminho enxuto, e se o local não começar a responder, o Claude
  * responde. No fim sai um evento "quem respondeu" (serializarModelo) com o que o SERVIDOR usou.
  */
 import { buildHarnessDeps, resolveHarnessOutput, type HarnessOutput } from "@/lib/agent/aura-harness";
@@ -33,7 +33,7 @@ import { sinteseLigada } from "@/lib/agent/sintese-flag";
 import { graficoLigado } from "@/lib/agent/graficosDoTurno";
 import { MODELO_PADRAO, modeloDoId, nomeDoModeloServido, viaGateway } from "@/lib/chat/modelos";
 import { podeProNasPesadas } from "@/lib/ai/proNasPesadas";
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { GRUPOS_CLAUDE, MODELO_PADRAO as MODELO_PADRAO_LLM, degrauDoModelo } from "@/lib/llm/modelos";
 import { podeClaudeNoChat } from "@/lib/chat/premiumChat";
 import { markRunning, saveDone, saveError } from "@/lib/agent/chat-turn-store";
 import type { Wing } from "@/lib/agent/memory";
@@ -234,42 +234,36 @@ export async function runChatTurn(
     };
     let escolhido = modeloDoId(params.modelo);
     // #499 Parte 3: `ler_anexo` consulta `ctx.modelo` para ajustar o teto de leitura à janela real do modelo.
-    const reservaHf = await import("@/lib/llm/reservaHf").catch(() => null);
-    hctx.modelo = escolhido?.provedor === "google"
-      ? (escolhido.vertex ?? GEMINI_MODEL_FLASH)
-      : reservaHf?.hfPrimario?.()
-        ? "openai/gpt-oss-120b"
-        : GEMINI_MODEL_FLASH;
+    hctx.modelo = escolhido?.grupo ?? MODELO_PADRAO_LLM;
     // `taskId` = o TURNO: todas as chamadas de modelo deste turno ficam ligadas no TokenLedger (o console Zaeon Hermes
     // agrupa por ele pra medir a saúde do chat — quantos turnos caíram na reserva, quanto cada fase levou).
     const ledgerTurno = { agentKey: mentor?.slug ?? agente, mentorSlug: mentor?.slug ?? null, userId: userId ?? null, surface: surfaceLedger(surface ?? hctx.activeTab), scopeId: typeof ac.cartolinaScopeId === "string" ? ac.cartolinaScopeId : null, taskId: turnId ?? params.tarefaId ?? novoIdDeTarefa() };
-    // GATE do Claude (Anthropic) no chat = o MESMO da #786 no Octa: plano Max + flag premium + BUDGET por
-    // pessoa (virtual key). Sem direito, sem flag, ou a key não saiu → cai pro Google (fecha fechado: nunca
-    // gasta crédito da org pela master key). Zaeon (local, grátis) não passa por aqui. lib/chat/premiumChat.
+    // GATE do OPUS no chat = o MESMO da #786 no Octa: plano Max + flag premium + BUDGET por pessoa (virtual key,
+    // que viaja no harness como `chaveGateway`). Sem direito, sem flag, ou a key não saiu → o turno responde com o
+    // modelo padrão (Sonnet): fecha fechado, nunca gasta o modelo caro pela key do agente. lib/chat/premiumChat.
+    // Sonnet e Haiku são de todos (dez/2026: o chat inteiro roda no Claude, com o harness completo).
     let keyGateway: string | undefined;
-    if (escolhido?.provedor === "anthropic") {
-      const grupoClaude = escolhido.grupo!;   // anthropic do catálogo é sempre roteado pelo grupo (viaGateway)
-      const nomeClaude = escolhido.nome;
+    if (escolhido && degrauDoModelo(escolhido.grupo) === "profundo") {
+      const nomeDoCaro = escolhido.nome;
       if (userId && (await podeClaudeNoChat(userId))) {
-        const [{ emitirVirtualKey, modeloReal }, { premiumBudgetUsd }] = await Promise.all([
+        const [{ emitirVirtualKey }, { premiumBudgetUsd }] = await Promise.all([
           import("@/lib/octa/litellm"), import("@/lib/octa/modelosPremium"),
         ]);
         const vk = await emitirVirtualKey({
           userId, sessionId: ledgerTurno.taskId, maxBudgetUsd: premiumBudgetUsd(),
-          duracao: "24h", modelos: [grupoClaude, modeloReal("forte")],
+          duracao: "24h", modelos: [...GRUPOS_CLAUDE],
         }).catch(() => null);
         if (vk?.ok) keyGateway = vk.vk.key;
       }
       if (!keyGateway) {
-        narrar(serializarProgresso({ fase: "draft", rotulo: `${nomeClaude} é do plano Max — respondendo pelo Google` }));
-        escolhido = null;   // sem direito/budget: o turno segue pelo harness do Google, abaixo
+        narrar(serializarProgresso({ fase: "draft", rotulo: `${nomeDoCaro} é do plano Max — respondendo com o Claude Sonnet` }));
+        escolhido = null;   // sem direito/budget: o turno segue com o modelo padrão, abaixo
       }
     }
-    // MODELO PELO GATEWAY (Zaeon/Contabo local OU Claude/Anthropic): caminho enxuto em streaming, sem as
-    // tools do harness. Não começou → segue pelo Google (harness completo), abaixo.
+    // MODELO LOCAL (Zaeon/Contabo, hoje fora do catálogo): caminho enxuto em streaming, sem as tools do harness.
+    // Não começou → segue pelo Claude (harness completo), abaixo.
     if (viaGateway(escolhido)) {
-      const ondePensa = escolhido.provedor === "zaeon" ? "no servidor Zaeon" : "pelos créditos Anthropic";
-      narrar(serializarProgresso({ fase: "draft", rotulo: `${escolhido.nome} pensando ${ondePensa}` }));
+      narrar(serializarProgresso({ fase: "draft", rotulo: `${escolhido.nome} pensando no servidor Zaeon` }));
       try {
         const [{ turnoLocal }, { blocoDaBase }] = await Promise.all([import("@/lib/agent/turnoLocal"), import("@/lib/rag/citar")]);
         const s = await turnoLocal({
@@ -286,8 +280,8 @@ export async function runChatTurn(
         if (turnId) await saveDone(turnId, outLocal, narrado);
         return outLocal;
       } catch (e: any) {
-        console.warn("[chat] modelo local não respondeu — Google responde:", String(e?.message ?? e).slice(0, 160));
-        narrar(serializarProgresso({ fase: "draft", rotulo: "Servidor local ocupado — respondendo pelo Google" }));
+        console.warn("[chat] modelo local não respondeu — o Claude responde:", String(e?.message ?? e).slice(0, 160));
+        narrar(serializarProgresso({ fase: "draft", rotulo: "Servidor local ocupado — respondendo com o Claude" }));
       }
     }
     // O CACHE DE RESPOSTAS (lib/rag/cacheRespostas, CACHE_RESPOSTAS=1): pergunta de conceito já respondida volta sem
@@ -370,7 +364,8 @@ export async function runChatTurn(
     const outrosArquivosBlock = blocoOutrosArquivos(await outrosArquivosPromise, params.anexos ?? []);
     const systemContextDoTurno = [vagoBlock, params.systemContext, memBlock, cartolinaBlock, tccBlock, entregaveisBlock, skillBlock, blocoDosAnexos(params.anexos ?? []), outrosArquivosBlock, colada.fonte ? blocoFonteColada(colada.fonte) : ""].filter(Boolean).join("\n\n") || undefined;
     const deps = buildHarnessDeps(hctx, {
-      modelo: escolhido?.provedor === "google" ? escolhido.vertex : undefined,
+      modelo: escolhido?.grupo,
+      ...(keyGateway ? { chaveGateway: keyGateway } : {}),
       modeloEhPadrao: escolhido?.id === MODELO_PADRAO,
       proNasPesadas: proPesadas,
       onModelo(m) { if (!servido || servido.phase !== "draft" || m.phase === "draft") servido = m; },

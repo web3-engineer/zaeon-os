@@ -1,8 +1,9 @@
 /**
  * lib/estudo/gerador/modelo — o modelo FORTE do gerador, em cadeia: o grupo do gateway (`ESTUDO_GERADOR_MODELO`,
- * padrão claude-opus) → zaeon-hf-pro (gateway) → Google (o padrão do envelope). O 1º que devolver JSON vence.
- * Em prod sem ANTHROPIC_API_KEY o Opus dá erro e o hf-pro responde (desenho §Restrições).
+ * padrão claude-opus) → claude-sonnet. O 1º que devolver JSON vence. Não há mais Hugging Face nem Google atrás
+ * (dez/2026): sem ANTHROPIC_API_KEY no gateway o gerador falha com erro claro ("modelo").
  */
+import { MODELO_PADRAO, MODELO_PROFUNDO } from "@/lib/llm/modelos";
 import type { GerarReq, GerarRes } from "@/lib/llm/envelope";
 import type { NivelPensar } from "@/lib/llm/pensar";
 
@@ -27,18 +28,16 @@ export async function gerarForte<T>(
   const base = { system, user, timeoutMs: a.timeoutMs, temperature: a.temperature ?? 0.5, maxOutputTokens: a.maxOutputTokens ?? 8_000, ...(a.pensar ? { pensar: a.pensar } : {}), ctx };
   for (const req of cadeia(base, env)) {
     try { return (await gerar<T>(req)).valor; } catch (e) {
-      console.warn("[estudo-gerar] modelo falhou:", req.model ?? "google", (e as Error)?.message);
+      console.warn("[estudo-gerar] modelo falhou:", req.model ?? "?", (e as Error)?.message);
     }
   }
   throw new ErroGerador("modelo");
 }
 
-const cadeia = (base: GerarReq, env: Env): GerarReq[] => [
-  { ...base, model: env.ESTUDO_GERADOR_MODELO?.trim() || "claude-opus", rota: "gateway" },
-  // no gateway o nível de pensar vai no corpo (o grupo já pensa "medium"); só no hf-pro, que é quem aceita
-  { ...base, model: "zaeon-hf-pro", rota: "gateway", ...(base.pensar ? { extra: { reasoning_effort: base.pensar === "minimal" ? "low" : base.pensar } } : {}) },
-  base,
-];
+const cadeia = (base: GerarReq, env: Env): GerarReq[] => {
+  const forte = env.ESTUDO_GERADOR_MODELO?.trim() || MODELO_PROFUNDO;
+  return [...new Set([forte, MODELO_PADRAO])].map((model) => ({ ...base, model }));
+};
 
 type GerarTexto = (req: GerarReq) => Promise<{ texto: string }>;
 /** a mesma cadeia, devolvendo TEXTO (a lição sai em markdown: JSON com código dentro quebrava) — o 1º não vazio vence */
@@ -55,9 +54,9 @@ export async function gerarForteTexto(
     try {
       const t = (await gerar(req)).texto?.trim();
       if (t) return t;
-      console.warn("[estudo-gerar] modelo voltou vazio:", req.model ?? "google");
+      console.warn("[estudo-gerar] modelo voltou vazio:", req.model ?? "?");
     } catch (e) {
-      console.warn("[estudo-gerar] modelo falhou:", req.model ?? "google", (e as Error)?.message);
+      console.warn("[estudo-gerar] modelo falhou:", req.model ?? "?", (e as Error)?.message);
     }
   }
   throw new ErroGerador("modelo");

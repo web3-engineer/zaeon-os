@@ -29,10 +29,16 @@ describe("alvoDe", () => {
   it("flash-lite pelo VERTEX continua vertex (é pago)", () => {
     expect(alvoDe("vertex_ai/gemini-2.5-flash-lite")).toBe("vertex");
   });
-  it("o próprio grupo (chamada que falhou) → primário do grupo", () => {
-    expect(alvoDe(MODELO_POOL)).toBe("gemini-free");
-    expect(alvoDe("zaeon-pool-cf")).toBe("cloudflare");
-    expect(alvoDe("zaeon-pool-groq")).toBe("groq");
+  it("o próprio grupo do pool (chamada que falhou antes do header) → contabo: o pool hoje é o modelo local", () => {
+    expect(alvoDe(MODELO_POOL)).toBe("contabo");
+    expect(alvoDe("lfm2-8b", "contabo-pool-lfm2")).toBe("contabo");
+  });
+  it("Claude: pelo header do gateway (anthropic-*) ou pelo nome do modelo", () => {
+    expect(alvoDe("claude-haiku-5-5", "anthropic-haiku")).toBe("anthropic");
+    expect(alvoDe("qualquer", "anthropic-sonnet-chat")).toBe("anthropic");
+    for (const m of ["claude-sonnet", "claude-opus-5-5", "anthropic/claude-haiku-5-5", "zaeon-claude"]) expect(alvoDe(m), m).toBe("anthropic");
+    // o pool caiu no Claude rápido (fallback do gateway): quem serviu foi a Anthropic, não a Contabo
+    expect(alvoDe("claude-haiku-5-5", "anthropic-haiku")).not.toBe("contabo");
   });
   it("vazio/null → vertex", () => {
     expect(alvoDe(null)).toBe("vertex");
@@ -57,15 +63,13 @@ describe("poolConfigurado", () => {
 describe("pool — constantes", () => {
   it("ehModeloPool só para zaeon-pool-*", () => {
     expect(ehModeloPool(MODELO_POOL)).toBe(true);
-    expect(ehModeloPool("zaeon-pool-groq")).toBe(true);
     expect(ehModeloPool("zaeon-flash")).toBe(false);
     expect(ehModeloPool("gemini-2.5-flash-lite")).toBe(false);
     expect(ehModeloPool(undefined)).toBe(false);
   });
-  it("grupos e tetos cobrem os 3 provedores ligados", () => {
-    expect(GRUPOS_POOL).toEqual(["zaeon-pool-lite", "zaeon-pool-cerebras", "zaeon-pool-cf", "zaeon-pool-groq"]);
-    expect(alvoDe("zaeon-pool-cerebras")).toBe("cerebras");
-    expect(alvoDe("cerebras/gpt-oss-120b", "cerebras")).toBe("cerebras");
+  it("um grupo só no pool (o local); os tetos dos provedores antigos ficam para ler o ledger antigo", () => {
+    expect(GRUPOS_POOL).toEqual(["zaeon-pool-lite"]);
+    expect(alvoDe("cerebras/gpt-oss-120b", "cerebras")).toBe("cerebras");   // linha antiga
     expect(TETOS_DIA.groq).toEqual({ unidade: "tokens/min", teto: 8_000, renova: "min" });
     expect(TETOS_DIA["gemini-free"].renova).toBe("dia");
   });

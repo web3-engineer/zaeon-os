@@ -67,16 +67,14 @@ export function retratoParaModelo(c: Contexto, opts: { terceiro: boolean; histor
 
 /** compõe a mensagem da Zaeon pra esta ação. `gerar` injetável (teste); o padrão é o envelope. */
 export async function comporMensagem(acao: Acao, c: Contexto, gerar?: Gerar): Promise<{ texto: string; doModelo: boolean }> {
-  // `pularVertex` inverte a ordem do envelope: HF primeiro, Vertex como queda. Com DISPAROS_HF off,
-  // tudo segue idêntico ao de antes — inclusive a reserva HF quando o Vertex falha.
+  // `terceiro` (DISPAROS_HF) hoje só decide o RETRATO (nome oculto / sem histórico): o modelo é o do envelope.
   const terceiro = disparosHfPrimario();
   const g = gerar ?? (async (req) => {
     const { gerarJsonRes } = await import("@/lib/llm/envelope");
     const { valor } = await gerarJsonRes<{ mensagem?: string }>({
       system: req.system, user: req.user, json: true, temperature: 0.7, pensar: "low", timeoutMs: 25_000,
       ctx: { agentKey: "zaeon", surface: "estudos" as const, phase: "whatsapp" },
-      // `hfPrimario` só muda o log: sem ele, um disparo servido pelo HF imprimia "Vertex falhou".
-    }, terceiro ? { pularVertex: true, hfPrimario: true } : {});
+    });
     return valor;
   });
   try {
