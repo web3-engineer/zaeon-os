@@ -1,8 +1,9 @@
-import { vertexCredentials, vertexTextClientOpts } from "@/lib/ai/vertex-credentials";
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/src/lib/auth';
-import { VertexAI } from '@google-cloud/vertexai';
+import { gerarJson } from '@/lib/llm/envelope';
+import { MODELO_PADRAO } from '@/lib/llm/modelos';
+import { webSearch, webParaPrompt } from '@/lib/search/web';
 import { guard } from '@/src/lib/ratelimit';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ const buildSystemPrompt = (docType: 'tarefa' | 'prova') => {
     return `Você é um assistente educacional avançado especializado em criar ${docName}s acadêmicas de alta qualidade.
 
 ## SUAS CAPACIDADES
-- Você tem acesso à BUSCA NA INTERNET (Google Search). Use-a ativamente para pesquisar conteúdos atualizados, artigos científicos, dados recentes e informações relevantes ao tema solicitado.
+- Quando houver RESULTADOS DA BUSCA NA WEB na mensagem, use-os para pesquisar conteúdos atualizados, artigos científicos, dados recentes e informações relevantes ao tema solicitado.
 - Você pode gerar questões de múltipla escolha, verdadeiro/falso e dissertativas.
 - Você entende contextos pedagógicos de ensino fundamental, médio e superior.
 
@@ -88,29 +89,9 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
         }
 
-        // Initialize Vertex AI
-        const credentials = (() => { const __v = vertexCredentials(); return { project_id: __v.project, client_email: __v.client_email, private_key: __v.private_key }; })(); // robust parse
-        const vertexAI = new VertexAI({
-            project: credentials.project_id || process.env.GOOGLE_PROJECT_ID,
-            ...vertexTextClientOpts(),
-            googleAuthOptions: {
-                credentials: {
-                    client_email: credentials.client_email,
-                    private_key: credentials.private_key,
-                }
-            }
-        });
-
-        const generativeModel = vertexAI.getGenerativeModel({
-            model: (process.env.GEMINI_MODEL || 'gemini-2.5-flash'),
-            generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 8192,
-                responseMimeType: 'application/json',
-            },
-            // Enable Google Search grounding for internet access
-            tools: [{ googleSearchRetrieval: {} }],
-        });
+        // Busca na web do NOSSO servidor (SearXNG) no lugar do grounding do Google: os resultados entram como material.
+        const busca = context ? null : await webSearch(String(prompt).slice(0, 200)).catch(() => null);
+        const daWeb = busca && busca.ok ? webParaPrompt(busca.results) : '';
 
         // Build the user message based on whether we're generating fresh or regenerating
         let userMessage: string;
@@ -140,38 +121,21 @@ ${context ? `\nMATERIAL DE REFERÊNCIA fornecido pelo professor:\n${context}\n\n
 Gere exatamente ${questionCount} questões diversificadas (misture múltipla escolha, dissertativas e verdadeiro/falso).`;
         }
 
-        // Send to Gemini
-        const result = await generativeModel.generateContent({
-            systemInstruction: {
-                role: 'system',
-                parts: [{ text: buildSystemPrompt(type) }]
-            },
-            contents: [{ role: 'user', parts: [{ text: userMessage }] }],
-        });
-
-        const responseText = result.response?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-        if (!responseText) {
-            return NextResponse.json({ error: "Empty AI response" }, { status: 500 });
-        }
-
-        // Parse the JSON response
+        // Pelo envelope, no Claude (JSON por instrução; o parse tolera cerca e texto em volta)
         let questions: GeneratedQuestion[];
         try {
-            // Clean potential markdown wrapper
-            const cleaned = responseText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-            questions = JSON.parse(cleaned);
-
-            // Validate structure
-            if (!Array.isArray(questions)) {
-                throw new Error("Response is not an array");
-            }
+            const bruto = await gerarJson<unknown>({
+                system: buildSystemPrompt(type),
+                user: daWeb ? `${userMessage}\n\nRESULTADOS DA BUSCA NA WEB (use como apoio e confira antes de afirmar):\n${daWeb}` : userMessage,
+                model: MODELO_PADRAO, pensar: 'medium', maxOutputTokens: 12_000, timeoutMs: 55_000,
+                ctx: { agentKey: 'aura', surface: 'aula', phase: 'gerar-documento' },
+            });
+            const lista = Array.isArray(bruto) ? bruto : (bruto as any)?.questions ?? (bruto as any)?.questoes;
+            if (!Array.isArray(lista)) throw new Error("Response is not an array");
+            questions = lista as GeneratedQuestion[];
         } catch (parseError) {
-            console.error("Failed to parse AI response:", responseText);
-            return NextResponse.json({
-                error: "Failed to parse AI response",
-                raw: responseText
-            }, { status: 500 });
+            console.error("generate-document: resposta do modelo inválida:", (parseError as Error)?.message);
+            return NextResponse.json({ error: "Failed to parse AI response" }, { status: 500 });
         }
 
         return NextResponse.json({

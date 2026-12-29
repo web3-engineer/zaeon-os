@@ -192,15 +192,15 @@ export const temSegredo = (texto: string): boolean => redigirSegredos(texto) !==
 // ───────────────────────────── destino ─────────────────────────────
 
 /**
- * O modelo pedido é de PROVEDOR TERCEIRO (Hugging Face Inference Providers)? Nomes do gateway
- * (`hf-heavy`/`hf-fast`, grupos do litellm.config) e o formato direto do router (`modelo:provedor`,
- * ex.: `openai/gpt-oss-120b:cerebras`). Lista extra via OCTA_MODELOS_TERCEIROS (vírgula).
- * Vertex/Contabo NÃO entram: o Google é o provedor estabelecido do app e a Contabo é nossa.
+ * O modelo pedido é de PROVEDOR DE FORA? Desde dez/2026 o único é a Anthropic: todo grupo do Claude
+ * (`claude-*`, `zaeon-claude`, `anthropic/*`) conta — o código do aluno sai com os segredos redigidos.
+ * Os padrões antigos (`hf-*`, `modelo:provedor`) seguem valendo: um nome desses que sobre numa env continua
+ * tratado como de fora. Lista extra via OCTA_MODELOS_TERCEIROS (vírgula). Só os modelos LOCAIS
+ * (`zaeon-local-*`, na Contabo, que é nossa) passam intactos.
  */
 const PROVEDORES_HF = /:(cerebras|groq|together|fireworks|deepinfra|novita|nebius|sambanova|hyperbolic|replicate|cohere|featherless|nscale)$/i;
-/** Grupos premium (lib/octa/modelosPremium): Anthropic/OpenAI são provedores externos — código do
- *  aluno sai redigido pra eles, igual ao HF. Nomes espelham MODELOS_PREMIUM[].grupo. */
-const GRUPOS_PREMIUM = /^zaeon-(claude|codex)$/;
+/** Grupos que saem do nosso servidor: o Claude (qualquer degrau) e o que sobrou de nome antigo de terceiros. */
+const GRUPOS_PREMIUM = /^(claude-|anthropic\/|vertex_ai\/|openai\/|zaeon-(claude|codex)$)/;
 export function ehProvedorTerceiro(modelo: string, env: Env = process.env): boolean {
   const m = String(modelo ?? "").trim().toLowerCase();
   if (!m) return false;

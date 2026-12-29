@@ -76,9 +76,10 @@ describe("#883 (revisão) · tempo, aluno e ledger", () => {
     for (const lab of ["codelab", "quantum", "biosim"]) expect(ler(`app/api/agentic/${lab}/route.ts`), lab).toMatch(/idDoAluno\(session\)/);
   });
 
-  it("a foto do BioSim (ainda no Gemini) também entra no ledger como lab:biosim", () => {
+  it("a foto do BioSim vai ao Claude pelo envelope (anexo de imagem) e entra no ledger como lab:biosim", () => {
     const s = ler("app/api/agentic/biosim/route.ts");
     expect(s).toMatch(/agentKey: .lab:biosim./);
-    expect(s).toMatch(/registrarTokens\(\{ \.\.\.ctx, model: modelo, provedor: .vertex./);
+    expect(s).toMatch(/anexos: \[\{ tipo: .imagem./);
+    expect(s).not.toMatch(/@google-cloud\/vertexai|vertex-credentials/);
   });
 });

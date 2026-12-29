@@ -7,7 +7,7 @@
  * (`studio_generate`, `research_generate`, `literature_search` real via lib/scholar) + stub
  * (`memory_search` free). Tipos ricos: importe de contracts.ts; NÃO reinvente.
  */
-import type { FunctionDeclaration } from "@google-cloud/vertexai";
+import type { DeclaracaoFerramenta as FunctionDeclaration } from "@/lib/llm/ferramentas";
 import type { AgentContext } from "@/lib/agent/context";
 import type { ExecMode, Source, StudioRef, ProvenanceRecord } from "@/lib/agent/contracts";
 import type { Plan } from "@/lib/plans";
@@ -490,8 +490,8 @@ registerTool(descreverVideoDef);
 TOOLS_BASICAS.forEach(registerTool);
 
 /**
- * `descrever_imagem` (be my eyes) é CONDICIONAL a DUAS coisas: a credencial Vertex (sem ela a visão
- * não chama) E a flag `VISAO_HARNESS`, que liga o roteamento de imagem pro harness no hot-path do
+ * `descrever_imagem` (be my eyes) é CONDICIONAL a DUAS coisas: o gateway ligado (é o Claude que olha; sem
+ * ele a visão não chama) E a flag `VISAO_HARNESS`, que liga o roteamento de imagem pro harness no hot-path do
  * chat. Flag off → a imagem segue no multimodal legado e esta tool nem se registra, então o cardápio
  * não promete "eu vejo" por um caminho que não existe ainda: prod fica byte-a-byte igual ao de hoje.
  * `disponivelNoTurno` ainda decide por-turno (só há tool quando há imagem), como o anexo da F3.

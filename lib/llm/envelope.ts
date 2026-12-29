@@ -31,17 +31,24 @@ import { usageDoOpenAI, classificarErroLlm, chaveDoAgente, gatewayLigado, type U
 import { registrarTokens, type LedgerCtx } from "@/lib/llm/ledger";
 import { parseJsonComLatex } from "@/lib/llm/latexJson";
 import { alvoDe, poolConfigurado, type Alvo } from "@/lib/llm/pool";
-import { chaveLocal, degrauDoModelo, ehModeloLocal, ehModeloPool, grupoDoModelo, type Degrau } from "@/lib/llm/modelos";
+import { chaveLocal, degrauDoModelo, ehModeloLocal, ehModeloPool, grupoDoDegrau, grupoDoModelo, type Degrau } from "@/lib/llm/modelos";
 import type { NivelPensar } from "@/lib/llm/pensar";
+import { chamadasDaResposta, ferramentasOpenAI, type ChamadaFerramenta, type DeclaracaoFerramenta } from "@/lib/llm/ferramentas";
 
 /** "vertex" ficou só no TIPO, para as chamadas antigas compilarem: toda chamada sai pelo gateway. */
 export type Rota = "vertex" | "gateway";
 export type { LedgerCtx, Alvo };
-export type Mensagem = { role: "user" | "model"; text: string };
+/** Imagem ou PDF que acompanha uma mensagem (base64 puro, sem o prefixo `data:`). Só o Claude lê. */
+export type Anexo = { tipo: "imagem" | "pdf"; mime: string; base64: string; nome?: string };
+export type Mensagem = { role: "user" | "model"; text: string; anexos?: Anexo[] };
 export type GerarReq = {
   system?: string;
   user?: string;                       // ou `messages` — um dos dois
   messages?: Mensagem[];
+  /** Imagens/PDFs da pergunta (`user`). Quem lê é o Claude: pedido com anexo nunca vai para modelo local. */
+  anexos?: Anexo[];
+  /** Ferramentas que o modelo pode chamar (function calling). O que ele pediu volta em `chamadas`. Sem stream. */
+  ferramentas?: readonly DeclaracaoFerramenta[];
   json?: boolean;
   /** Nome do modelo. Local (`zaeon-local-*`), Claude (`claude-*`) ou um nome antigo — lib/llm/modelos traduz. */
   model?: string;
@@ -76,6 +83,8 @@ export type GerarRes = {
   alvo?: Alvo;
   /** Só em json:true — o texto parseia como JSON (métrica §9.1). */
   jsonValido?: boolean;
+  /** Ferramentas que o modelo pediu para chamar (só com `ferramentas` no pedido). */
+  chamadas?: ChamadaFerramenta[];
 };
 
 /** Erro de LLM já classificado (relançado pelo envelope). `classe` decide quem trata (fila × agente × admin). */
@@ -117,7 +126,7 @@ export function retryAfterDoPool(e: unknown, tentativa = 0): number {
 
 // ───────────────────────────── transporte (injetável p/ teste) ─────────────────────────────
 type Env = Record<string, string | undefined>;
-export type RespostaBruta = { texto: string; usage: Usage; finishReason?: string; modelo: string; modelId?: string | null };
+export type RespostaBruta = { texto: string; usage: Usage; finishReason?: string; modelo: string; modelId?: string | null; chamadas?: ChamadaFerramenta[] };
 export type Deps = { fetchImpl?: typeof fetch; env?: Env; registrar?: typeof registrarTokens; agora?: () => number };
 
 const numEnv = (v: string | undefined, padrao: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : padrao; };
@@ -167,18 +176,50 @@ export const INSTRUCAO_JSON = "FORMATO DA SAÍDA: responda SOMENTE com um objeto
 /** histórico (messages) + pergunta (user) — os dois podem vir juntos. */
 function contentsDe(req: GerarReq): Mensagem[] {
   const out: Mensagem[] = [...(req.messages ?? [])];
-  if (req.user != null && req.user !== "") out.push({ role: "user", text: req.user });
+  const anexos = req.anexos?.length ? req.anexos : undefined;
+  if ((req.user != null && req.user !== "") || anexos) out.push({ role: "user", text: req.user ?? "", ...(anexos ? { anexos } : {}) });
   if (!out.length) out.push({ role: "user", text: "" });
   return out;
+}
+
+/** O pedido leva imagem ou PDF? */
+export const temAnexo = (req: Pick<GerarReq, "anexos" | "messages">): boolean =>
+  Boolean(req.anexos?.length) || Boolean(req.messages?.some((m) => m.anexos?.length));
+
+/**
+ * O grupo do gateway de um pedido. Anexo (imagem/PDF) só o Claude lê: pedido com anexo que pediu modelo local
+ * ou pool vai para o Claude padrão — nunca perde o anexo em silêncio.
+ */
+export function grupoDoPedido(req: Pick<GerarReq, "model" | "anexos" | "messages">, env: Env = process.env): string {
+  const g = grupoDoModelo(req.model, env);
+  return temAnexo(req) && (ehModeloLocal(g) || ehModeloPool(g)) ? grupoDoDegrau("padrao", env) : g;
+}
+
+type ParteOpenAI = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; format: string } } | { type: "file"; file: { file_data: string } };
+/**
+ * PURO: o `content` de uma mensagem. Sem anexo é a string de sempre; com anexo, as partes no formato que o LiteLLM
+ * traduz para o Claude — imagem como `image_url` (data URL) e PDF como `file` (data URL). O anexo vem ANTES do texto
+ * (o Claude lê melhor o documento primeiro e a pergunta depois).
+ */
+export function conteudoDaMensagem(m: Mensagem): string | ParteOpenAI[] {
+  if (!m.anexos?.length) return m.text;
+  const partes: ParteOpenAI[] = m.anexos.map((a) => {
+    const b64 = a.base64.replace(/^data:[^;,]+;base64,/, "");
+    return a.tipo === "pdf"
+      ? { type: "file", file: { file_data: `data:application/pdf;base64,${b64}` } }
+      : { type: "image_url", image_url: { url: `data:${a.mime};base64,${b64}`, format: a.mime } };
+  });
+  if (m.text) partes.push({ type: "text", text: m.text });
+  return partes;
 }
 
 /** PURO: o corpo OpenAI do pedido, com as regras do Claude (cabeçalho do arquivo) ou as do modelo local. */
 export function corpoDoPedido(req: GerarReq, grupo: string, env: Env = process.env, o: { stream?: boolean; semEsforco?: boolean } = {}): Record<string, unknown> {
   const claude = !ehModeloLocal(grupo) && !ehModeloPool(grupo);
   const system = claude && req.json ? [req.system, INSTRUCAO_JSON].filter(Boolean).join("\n\n") : req.system;
-  const messages: { role: string; content: string }[] = [];
+  const messages: { role: string; content: string | ParteOpenAI[] }[] = [];
   if (system) messages.push({ role: "system", content: system });
-  for (const m of contentsDe(req)) messages.push({ role: m.role === "model" ? "assistant" : "user", content: m.text });
+  for (const m of contentsDe(req)) messages.push({ role: m.role === "model" ? "assistant" : "user", content: conteudoDaMensagem(m) });
   const e = claude && !o.semEsforco && !esforco.recusado ? esforcoDoPedido(req.pensar, env) : null;
   return {
     model: grupo, messages,
@@ -189,6 +230,7 @@ export function corpoDoPedido(req: GerarReq, grupo: string, env: Env = process.e
           ...(req.maxOutputTokens ? { max_tokens: req.maxOutputTokens } : {}),
           ...(req.json ? { response_format: { type: "json_object" } } : {}),
         }),
+    ...(req.ferramentas?.length ? { tools: ferramentasOpenAI(req.ferramentas) } : {}),
     ...(o.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
     ...(req.extra ?? {}),
   };
@@ -211,12 +253,14 @@ async function viaGateway(corpo: Record<string, unknown>, url: string, key: stri
   if (!r.ok) throw erroHttp(r.status, bruto, r.headers.get("retry-after"));
   let body: any = null;
   try { body = JSON.parse(bruto); } catch { throw Object.assign(new Error(`gateway: resposta não-JSON (HTTP ${r.status}): ${bruto.slice(0, 80)}`), { status: r.status, naoJson: true }); }
+  const chamadas = chamadasDaResposta(body?.choices?.[0]?.message);
   return {
     texto: String(body?.choices?.[0]?.message?.content ?? "").trim(),
     usage: usageDoOpenAI(body?.usage),
     finishReason: body?.choices?.[0]?.finish_reason,
     modelo: typeof body?.model === "string" && body.model ? body.model : String(corpo.model),
     modelId: r.headers.get("x-litellm-model-id"),
+    ...(chamadas.length ? { chamadas } : {}),
   };
 }
 
@@ -334,7 +378,7 @@ async function executar(req: GerarReq, deps: Deps, onTexto?: (acumulado: string)
   const agora = deps.agora ?? Date.now;
   const registrar = deps.registrar ?? registrarTokens;
   const f = deps.fetchImpl ?? fetch;
-  const grupo = grupoDoModelo(req.model, env);
+  const grupo = grupoDoPedido(req, env);
   const local = ehModeloLocal(grupo), pool = ehModeloPool(grupo);
   const ini = agora();
 
@@ -410,7 +454,7 @@ const streamPedeRepeticao = (c: ClasseErroLlm): boolean => c === "timeout" || c 
  */
 export async function gerarJsonStreamRes<T>(req: GerarReq, onTexto: (acumulado: string) => void, deps: Deps = {}): Promise<{ valor: T; res: GerarRes }> {
   const env = deps.env ?? process.env;
-  const grupo = grupoDoModelo(req.model, env);
+  const grupo = grupoDoPedido(req, env);
   if (ehModeloLocal(grupo) || ehModeloPool(grupo)) return gerarJsonRes<T>(req, deps);
   let res: GerarRes;
   try {
@@ -421,6 +465,27 @@ export async function gerarJsonStreamRes<T>(req: GerarReq, onTexto: (acumulado: 
   }
   if (!res.texto.trim()) return gerarJsonRes<T>(req, deps);
   return parsearJsonRes<T>(res);
+}
+
+/**
+ * Texto corrido EM STREAM (conversa que a pessoa lê enquanto chega): `onTexto(acumulado)` a cada pedaço. Mesma rede
+ * de segurança do JSON em stream — modelo local/pool e stream que falha ou volta vazio seguem pela chamada normal,
+ * e o texto inteiro é entregue de uma vez no fim (quem chama compara com o que já mostrou).
+ */
+export async function gerarStream(req: GerarReq, onTexto: (acumulado: string) => void, deps: Deps = {}): Promise<GerarRes> {
+  const env = deps.env ?? process.env;
+  const grupo = grupoDoPedido(req, env);
+  const inteiro = async () => { const r = await gerar(req, deps); if (r.texto) { try { onTexto(r.texto); } catch { /* quem mostra é quem chama */ } } return r; };
+  // modelo local/pool não tem stream aqui; e com ferramentas a resposta pode ser uma CHAMADA (sem texto) — vai inteira
+  if (ehModeloLocal(grupo) || ehModeloPool(grupo) || req.ferramentas?.length) return inteiro();
+  let res: GerarRes;
+  try {
+    res = await executar(req, deps, onTexto);
+  } catch (e) {
+    if (e instanceof ErroLlm && streamPedeRepeticao(e.classe)) return inteiro();
+    throw e;
+  }
+  return res.texto.trim() ? res : inteiro();
 }
 
 function parsearJsonRes<T>(res: GerarRes): { valor: T; res: GerarRes } {

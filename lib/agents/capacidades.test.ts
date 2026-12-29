@@ -29,8 +29,8 @@ function nomesQueExistem(): Set<string> {
   const env = { LEITOR_PROXY_URL: "http://leitor", LEITOR_ALLOW: "exemplo.com", RAG_PG_URL: "postgres://x" };
   registrarAbrirUrl(env);
   registrarBaixarParaBase(env);
-  // `descrever_imagem` é condicional a credencial Vertex + flag VISAO_HARNESS; forçadas aqui.
-  registrarDescreverImagem({ GOOGLE_PROJECT_ID: "p", GOOGLE_CLIENT_EMAIL: "e", GOOGLE_PRIVATE_KEY: "k", VISAO_HARNESS: "1" });
+  // `descrever_imagem` é condicional ao gateway (o Claude lê a imagem) + flag VISAO_HARNESS; forçadas aqui.
+  registrarDescreverImagem({ GATEWAY_URL: "http://gw:4000", VISAO_HARNESS: "1" });
   const nomes = new Set(listTools().map((t) => t.name));
   // o atlas depende do manifesto EM DISCO; os defs são exportados, então o nome é verificável sem ele
   nomes.add(buscarAnatomiaDef.name);

@@ -9,7 +9,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
 import { guard } from "@/src/lib/ratelimit";
 import { rodarAgenteOcta, FERRAMENTAS_GATEWAY, type Workspace } from "@/lib/octa/agente";
-import { emitirVirtualKey, classificarRespostaGateway, octaGatewayConfigurado, gatewayCfg, modeloReal } from "@/lib/octa/litellm";
+import { amostragemPara, emitirVirtualKey, classificarRespostaGateway, octaGatewayConfigurado, gatewayCfg, modeloReal } from "@/lib/octa/litellm";
 import { criarChamadorOcta, nomeDoModelo, escolhaModeloOcta, type ChamarGateway } from "@/lib/octa/modelo";
 import { prisma } from "@/src/lib/prisma";
 import { effectivePlan, normalizePlan, type PlanState } from "@/lib/plans";
@@ -82,9 +82,9 @@ export async function POST(req: Request) {
   const userId = (session.user as any).id ?? email;
   const sessionId = `octa-${Date.now().toString(36)}`;
 
-  // Modelo premium (Claude/Codex da conta de API da org): opt-in por `modelo`, gateado em plano `max`
+  // Modelo premium (o Claude da conta de API da org): opt-in por `modelo`, gateado em plano `max`
   // + flag OCTA_MODELOS_PREMIUM. Falha HONESTA: desligado → 404; plano aquém → 403. lib/octa/modelosPremium.
-  // Modelo escolhido pelo aluno: LOCAL (qwen3-coder, grátis, plano plus+) OU PREMIUM (Claude/Codex, pago,
+  // Modelo escolhido pelo aluno: LOCAL (qwen3-coder, grátis, plano plus+) OU PREMIUM (Claude, pago,
   // plano max). Opt-in por `modelo`. Falha HONESTA: desligado → 404; plano aquém → 403. lib/octa/modelos*.
   const modeloPedido = typeof body.modelo === "string" ? body.modelo.trim().toLowerCase() : "";
   let escolhido: { grupo: string; multimodal: boolean; tipo: "premium" | "local" } | undefined;
@@ -100,14 +100,14 @@ export async function POST(req: Request) {
       if (!podeUsarLocal(plano, superAdmin)) return NextResponse.json({ error: "plano_insuficiente", detalhe: "O Qwen3-Coder é do plano Plus ou acima." }, { status: 403 });
       escolhido = { grupo: local.grupo, multimodal: local.multimodal, tipo: "local" };
       bucket = `local:${local.id}`;
-      // GRÁTIS: budget padrão (free) cobre só a reserva Google quando o CPU falha/enche. A key gasta no coder + reserva.
+      // GRÁTIS: budget padrão (free) cobre só a reserva (Claude) quando o CPU falha/enche. A key gasta no coder + reserva.
       modelosDaKey = [local.grupo, modeloReal("padrao")];
     } else {
-      if (!podeUsarPremium(plano, superAdmin)) return NextResponse.json({ error: "plano_insuficiente", detalhe: "Modelos premium (Claude/Codex) são do plano Max." }, { status: 403 });
+      if (!podeUsarPremium(plano, superAdmin)) return NextResponse.json({ error: "plano_insuficiente", detalhe: "O Claude como modelo principal é do plano Max." }, { status: 403 });
       escolhido = { grupo: prem!.grupo, multimodal: prem!.multimodal, tipo: "premium" };
       bucket = `premium:${prem!.id}`;
       budgetUsd = premiumBudgetUsd();
-      modelosDaKey = [prem!.grupo, modeloReal("forte")];   // a key só pode gastar no grupo premium + a reserva Google
+      modelosDaKey = [prem!.grupo, modeloReal("forte")];   // a key só pode gastar no grupo premium + a reserva
     }
   }
   const ck = `${userId}:${bucket}`;
@@ -118,13 +118,13 @@ export async function POST(req: Request) {
       const r = await fetch(`${gatewayCfg().url}/chat/completions`, {
         method: "POST", signal,
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: JSON.stringify({ model, messages: msgs, tools: FERRAMENTAS_GATEWAY, temperature: 0.2 }),
+        body: JSON.stringify({ model, messages: msgs, tools: FERRAMENTAS_GATEWAY, ...amostragemPara(model, 0.2) }),
       });
       const cls = await classificarRespostaGateway(r.clone());
       if (!cls.ok) { if (cls.code === "budget_exceeded") chaves.delete(ck); throw new Error(cls.error); }
       const j: any = await r.json();
       const m = j.choices?.[0]?.message ?? {};
-      return { content: m.content ?? null, tool_calls: m.tool_calls, usage: j.usage, modeloId: r.headers.get("x-litellm-model-id") };
+      return { content: m.content ?? null, tool_calls: m.tool_calls, ...(Array.isArray(m.thinking_blocks) && m.thinking_blocks.length ? { thinking_blocks: m.thinking_blocks } : {}), usage: j.usage, modeloId: r.headers.get("x-litellm-model-id") };
     };
     const chamar = criarChamadorOcta(gateway, escolhido ? escolhaModeloOcta(process.env, undefined, escolhido) : undefined);
     const r = await rodarAgenteOcta({ historico, pedido, workspace, modo, liberados, arquivoAtivo: typeof body.arquivoAtivo === "string" ? body.arquivoAtivo : undefined }, chamar, { sessionId, userId });

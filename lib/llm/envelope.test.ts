@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   gerar, gerarJson, gerarJsonRes, ErroLlm, PoolEsgotadoError, POOL_BACKOFF_MAX_MS, INSTRUCAO_JSON,
   corpoDoPedido, chavesDoPedido, esforcoDoPedido, jsonDaResposta, maxTokensDoPedido, prazoDoPedido, retryAfterDoPool,
-  semCercaJson, textoJsonValido, _zerarEsforcoRecusado, type Deps, type GerarReq,
+  semCercaJson, textoJsonValido, _zerarEsforcoRecusado, conteudoDaMensagem, grupoDoPedido, gerarStream, type Deps, type GerarReq,
 } from "./envelope";
 
 const ctx = { agentKey: "aura", surface: "estudos" as const };
@@ -298,3 +298,92 @@ describe("PoolEsgotadoError (G4) — o grupo do pool sem quem atenda: a fila adi
     expect(d.linhas).toEqual([expect.objectContaining({ ok: false, erro: "pool_esgotado", alvo: "contabo", model: POOL })]);
   });
 });
+
+describe("anexos — imagem e PDF vão ao Claude dentro do pedido", () => {
+  const pdf = { tipo: "pdf" as const, mime: "application/pdf", base64: "JVBERi0x" };
+  const foto = { tipo: "imagem" as const, mime: "image/png", base64: "data:image/png;base64,iVBORw0" };
+  it("conteudoDaMensagem: sem anexo é a string; com anexo, as partes (anexo ANTES do texto) no formato do LiteLLM", () => {
+    expect(conteudoDaMensagem({ role: "user", text: "oi" })).toBe("oi");
+    expect(conteudoDaMensagem({ role: "user", text: "o que é isto?", anexos: [pdf, foto] })).toEqual([
+      { type: "file", file: { file_data: "data:application/pdf;base64,JVBERi0x" } },
+      { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0", format: "image/png" } },   // prefixo data: repetido não duplica
+      { type: "text", text: "o que é isto?" },
+    ]);
+    expect(conteudoDaMensagem({ role: "user", text: "", anexos: [foto] })).toHaveLength(1);                // sem texto: só o anexo
+  });
+  it("o anexo do pedido vai na mensagem do usuário, depois do histórico; anexo no histórico fica na mensagem dele", async () => {
+    const f = rede(() => ok("li"));
+    await gerar({ system: "s", messages: [{ role: "user", text: "primeiro", anexos: [pdf] }, { role: "model", text: "ok" }], user: "e este?", anexos: [foto], ctx }, deps(f));
+    const m = corpo(f).messages;
+    expect(m.map((x: any) => x.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(m[1].content[0].type).toBe("file"); expect(m[2].content).toBe("ok");
+    expect(m[3].content).toEqual([{ type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0", format: "image/png" } }, { type: "text", text: "e este?" }]);
+  });
+  it("só anexo, sem texto, ainda é um pedido válido (a mensagem do usuário vai)", async () => {
+    const f = rede(() => ok("uma foto"));
+    await gerar({ user: "", anexos: [foto], ctx }, deps(f));
+    expect(corpo(f).messages.at(-1)).toMatchObject({ role: "user", content: [{ type: "image_url" }] });
+  });
+  it("pedido com anexo que pediu modelo LOCAL ou pool vai ao Claude padrão — o anexo nunca some em silêncio", async () => {
+    expect(grupoDoPedido({ model: "zaeon-local-lfm2", anexos: [foto] }, ENV)).toBe("claude-sonnet");
+    expect(grupoDoPedido({ model: "zaeon-pool-lite", messages: [{ role: "user", text: "x", anexos: [pdf] }] }, ENV)).toBe("claude-sonnet");
+    expect(grupoDoPedido({ model: "zaeon-local-lfm2" }, ENV)).toBe("zaeon-local-lfm2");                   // sem anexo: fica local
+    expect(grupoDoPedido({ model: "claude-haiku", anexos: [foto] }, ENV)).toBe("claude-haiku");           // já é Claude: respeita o degrau
+    const f = rede(() => ok("vi"));
+    await gerar({ user: "olha", model: "zaeon-local-lfm2", anexos: [foto], ctx }, deps(f));
+    expect(corpo(f).model).toBe("claude-sonnet");
+    expect(corpo(f).temperature).toBeUndefined();                                                          // regras do Claude, não as do local
+  });
+});
+
+describe("ferramentas — function calling pelo gateway", () => {
+  const abrir = { name: "open_room", description: "abre uma sala", parameters: { type: "OBJECT", properties: { sala: { type: "STRING" } }, required: ["sala"] } };
+  it("manda `tools` em JSON Schema e devolve as chamadas que o modelo pediu (texto pode vir vazio)", async () => {
+    const f = rede(() => resposta(200, { model: "claude-sonnet-5-5", choices: [{ message: { content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "open_room", arguments: '{"sala":"estudos"}' } }] }, finish_reason: "tool_calls" }], usage: { prompt_tokens: 9, completion_tokens: 4, total_tokens: 13 } }));
+    const r = await gerar({ user: "abre a sala de estudos", ferramentas: [abrir], ctx }, deps(f));
+    expect(corpo(f).tools).toEqual([{ type: "function", function: { name: "open_room", description: "abre uma sala", parameters: { type: "object", properties: { sala: { type: "string" } }, required: ["sala"] } } }]);
+    expect(corpo(f).tool_choice).toBeUndefined();                    // o Claude recusa escolha forçada: fica no automático
+    expect(r.texto).toBe(""); expect(r.chamadas).toEqual([{ nome: "open_room", args: { sala: "estudos" } }]);
+  });
+  it("sem ferramentas no pedido não vai `tools`; resposta só de texto não traz `chamadas`", async () => {
+    const f = rede(() => ok("olá"));
+    const r = await gerar({ user: "oi", ctx }, deps(f));
+    expect(corpo(f).tools).toBeUndefined(); expect(r.chamadas).toBeUndefined();
+  });
+});
+
+describe("gerarStream — texto corrido em stream", () => {
+  const sse = (eventos: unknown[]) => {
+    const enc = new TextEncoder();
+    return new Response(new ReadableStream<Uint8Array>({ start(c) { for (const e of eventos) c.enqueue(enc.encode(`data: ${typeof e === "string" ? e : JSON.stringify(e)}\n\n`)); c.close(); } }),
+      { status: 200, headers: { "content-type": "text/event-stream", "x-litellm-model-id": "anthropic-sonnet-chat" } });
+  };
+  const pedaco = (content: string) => ({ model: "claude-sonnet-5-5", choices: [{ delta: { content } }] });
+  const fim = { model: "claude-sonnet-5-5", choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 } };
+  it("Claude: pede stream e entrega o texto acumulado a cada pedaço", async () => {
+    const f = rede(() => sse([pedaco("A mi"), pedaco("tose"), fim, "[DONE]"]));
+    const vistos: string[] = [];
+    const r = await gerarStream({ user: "explique", ctx }, (t) => vistos.push(t), deps(f));
+    expect(corpo(f).stream).toBe(true);
+    expect(vistos).toEqual(["A mi", "A mitose"]); expect(r.texto).toBe("A mitose");
+  });
+  it("modelo local não tem stream aqui: uma chamada normal e o texto inteiro de uma vez", async () => {
+    const f = rede(() => ok("resposta local", { model: "zaeon-local-lfm2", id: "contabo-lfm2" }));
+    const vistos: string[] = [];
+    await gerarStream({ user: "oi", model: "zaeon-local-lfm2", ctx }, (t) => vistos.push(t), deps(f));
+    expect(corpo(f).stream).toBeUndefined(); expect(vistos).toEqual(["resposta local"]);
+  });
+  it("com ferramentas vai inteira (a resposta pode ser só uma chamada) — e a chamada volta", async () => {
+    const f = rede(() => resposta(200, { model: "claude-sonnet-5-5", choices: [{ message: { content: "", tool_calls: [{ function: { name: "x", arguments: "{}" } }] }, finish_reason: "tool_calls" }] }));
+    const vistos: string[] = [];
+    const r = await gerarStream({ user: "faz", ferramentas: [{ name: "x" }], ctx }, (t) => vistos.push(t), deps(f));
+    expect(corpo(f).stream).toBeUndefined(); expect(vistos).toEqual([]); expect(r.chamadas).toEqual([{ nome: "x", args: {} }]);
+  });
+  it("stream que volta vazio → a chamada normal responde (uma vez)", async () => {
+    const f = rede(() => sse([fim, "[DONE]"]), () => ok("texto inteiro"));
+    const vistos: string[] = [];
+    const r = await gerarStream({ user: "oi", ctx }, (t) => vistos.push(t), deps(f));
+    expect(f).toHaveBeenCalledTimes(2); expect(r.texto).toBe("texto inteiro"); expect(vistos).toEqual(["texto inteiro"]);
+  });
+});
+

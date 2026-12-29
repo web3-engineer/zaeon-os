@@ -8,7 +8,7 @@
  *
  *   claude → API da Anthropic (/v1/messages), chave ANTHROPIC_API_KEY, modelo ANTHROPIC_OPUS_MODEL.
  *   codex  → API OpenAI-compatível (/v1/chat/completions), OPENAI_API_KEY, modelo OPENAI_CODEX_MODEL.
- *   octa   → o caminho da CASA (lib/ai/router → Vertex/Gemini), que é o modelo em que o Octa roda.
+ *   octa   → o caminho da CASA (lib/ai/router → envelope: Claude ou modelo local), onde o Octa roda.
  *
  * Sem SDK novo — fetch puro, como o `callOpenRouter`/`callLocal` do router já fazem. O vetting do CI
  * (scripts/vet-deps) barra pacote com script de instalação, então a casa evita SDK onde dá.
@@ -57,7 +57,7 @@ async function chamarCodex(system: string, user: string): Promise<string> {
 }
 
 async function chamarOcta(system: string, user: string): Promise<string> {
-  // O Octa roda no modelo da casa. Reusa o router (Vertex/Gemini ou local), que tem credencial.
+  // O Octa roda no modelo da casa. Reusa o router (envelope: Claude ou modelo local).
   const { generate } = await import("@/lib/ai/router");
   const r = await generate(
     { level: "implementation", task: "chat" },

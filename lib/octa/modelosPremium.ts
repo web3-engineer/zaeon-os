@@ -1,6 +1,7 @@
 /**
- * lib/octa/modelosPremium.ts — os MODELOS PREMIUM do harness do Octa: Claude e Codex rodando no
- * MESMO laço (lib/octa/agente), pelo MESMO gateway LiteLLM, só trocando a STRING de modelo.
+ * lib/octa/modelosPremium.ts — o MODELO PREMIUM do harness do Octa: o Claude escolhido pelo aluno como
+ * primário, no MESMO laço (lib/octa/agente), pelo MESMO gateway LiteLLM. O Codex (OpenAI) saiu em dez/2026:
+ * a Zaeon só fala com modelos locais e com a Anthropic.
  *
  * ──────────────────────── por que a conta de API da ORG, e não assinatura ────────────────────────
  * Anthropic e OpenAI BLOQUEIAM no servidor usar uma assinatura (Claude Max / ChatGPT) pra alimentar
@@ -32,8 +33,7 @@ export type ModeloPremium = {
 
 /** O catálogo. Cada grupo TEM de existir no infra/litellm.config.yaml com a chave da org no gateway. */
 export const MODELOS_PREMIUM: readonly ModeloPremium[] = [
-  { id: "claude", grupo: "zaeon-claude", nome: "Claude (Sonnet)", multimodal: true },
-  { id: "codex", grupo: "zaeon-codex", nome: "Codex (GPT)", multimodal: false },
+  { id: "claude", grupo: "claude-sonnet", nome: "Claude (Sonnet)", multimodal: true },
 ] as const;
 
 /** Plano mínimo pra usar modelo premium: `max`. */
@@ -44,7 +44,7 @@ export const modeloPremiumPorId = (id: string): ModeloPremium | undefined =>
   MODELOS_PREMIUM.find((m) => m.id === String(id ?? "").trim().toLowerCase());
 
 /**
- * Quais ids premium o dono LIGOU: OCTA_MODELOS_PREMIUM = lista de ids por vírgula (ex.: "claude,codex").
+ * Quais ids premium o dono LIGOU: OCTA_MODELOS_PREMIUM = lista de ids por vírgula (hoje só "claude").
  * Vazia/ausente = nenhum (default DESLIGADO). Id desconhecido é ignorado. A env dobra de chave-mestra e
  * de enable-por-modelo: só liste o que o gateway tem chave pra atender.
  */

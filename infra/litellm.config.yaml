@@ -190,6 +190,9 @@ general_settings:
 
 litellm_settings:
   drop_params: true
+  # Laço de ferramentas com o Claude pensando: o app devolve os `thinking_blocks` na mensagem do assistente
+  # (lib/octa/agente). Se algum caminho esquecer, em vez de 400 o gateway tira o pensamento SÓ daquele turno.
+  modify_params: true
   num_retries: 1
   request_timeout: 45
   # nunca logar prompt/resposta em terceiros: sem callbacks externos.
