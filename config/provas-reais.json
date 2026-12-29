@@ -16,7 +16,6 @@
     { "nome": "Busca web (SearXNG/Tavily/Brave)", "tipo": "terceiro", "cliente": "lib/search/web.ts", "servico": "APIs de busca de terceiros", "prova": null, "status": "aceito", "nota": "Parsers testados puros; chamada de terceiro, prioridade menor." },
     { "nome": "Livros (OpenStax/Gutendex/...)", "tipo": "terceiro", "cliente": "lib/livros/busca.ts", "servico": "APIs de catálogo de terceiros", "prova": null, "status": "aceito", "nota": "Terceiro, prioridade menor." },
     { "nome": "Molécula (PubChem)", "tipo": "terceiro", "cliente": "lib/studio/molecule.ts", "servico": "PubChem PUG REST", "prova": null, "status": "aceito", "nota": "Terceiro, prioridade menor." },
-    { "nome": "HF datasets", "tipo": "terceiro", "cliente": "lib/hf/datasets.ts", "servico": "Hugging Face Hub API", "prova": null, "status": "aceito", "nota": "Terceiro, prioridade menor." },
     { "nome": "Solana (broadcast)", "tipo": "terceiro", "cliente": "lib/solana/helius.ts", "servico": "Helius/Crossmint RPC", "prova": null, "status": "aceito", "nota": "Cripto offline provada (RFC 8032); broadcast de terceiro não provado. Prioridade menor." }
   ]
 }

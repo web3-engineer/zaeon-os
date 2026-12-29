@@ -310,15 +310,3 @@ async function rodarNaArena(id: string, motor: string, p: PedidoArena, env: Env)
     await trilha.concluir({ status: "falhou", erro: String((e as Error)?.message ?? e), relatorio: { ms: Date.now() - t0 } });
   }
 }
-
-// ───────────────────────────── exportar (dataset de trajetórias) ─────────────────────────────
-export const DATASET_TRAJETORIAS = "zaeon-orquestra-trajetorias";
-
-/** PURA: a linha do dataset — SEM userId, SEM e-mail. É o que dá pra treinar/avaliar */
-export function linhaDoDataset(l: LinhaTarefa): Record<string, unknown> {
-  return {
-    id: l.id, criadaEm: new Date(l.criadaEm).toISOString(), origem: l.origem, motor: l.motor, formato: l.formato,
-    intent: l.intent, plano: l.plano, pedido: l.objetivo, decisao: l.decisao ?? null, eventos: l.eventos ?? [],
-    evidencias: l.evidencias ?? [], texto: l.texto ?? "", status: l.status, metricas: l.relatorio ?? null,
-  };
-}

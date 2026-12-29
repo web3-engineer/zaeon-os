@@ -6,7 +6,7 @@ const ledgerFindMany = vi.fn();
 vi.mock("@/src/lib/prisma", () => ({ prisma: { orquestraTarefa: { findMany, findUnique }, tokenLedger: { findMany: ledgerFindMany } } }));
 
 import {
-  autorizar, detalheDe, dispararArena, lerPedidoArena, linhaDoDataset, metricasDe, montarPainel, reciboConsole, resumoDe, tokenValido,
+  autorizar, detalheDe, dispararArena, lerPedidoArena, metricasDe, montarPainel, reciboConsole, resumoDe, tokenValido,
   type LinhaTarefa,
 } from "@/lib/orquestra/console";
 
@@ -55,11 +55,6 @@ describe("console · tarefas e métricas", () => {
     expect(d.tarefa.eventos).toHaveLength(1);
     expect(d.tarefa.ledger[0]).toMatchObject({ model: "claude-sonnet", custoUsd: 0.001, at: "2026-11-08T05:00:01.000Z" });
     expect(d.tarefa.texto).toBe("x [E1]");
-  });
-  it("linha do dataset NUNCA leva userId", () => {
-    const l = linhaDoDataset({ ...linha(), userId: "b".repeat(24) } as any);
-    expect(JSON.stringify(l)).not.toContain("b".repeat(24));
-    expect(l).toMatchObject({ motor: "claude-enxame", pedido: "Escreva um artigo sobre CRISPR" });
   });
 });
 
@@ -141,15 +136,10 @@ describe("rotas /api/admin/orquestra", () => {
     vi.unstubAllEnvs();
   });
 
-  it("arena: 400 pra corpo inválido; exportar: 503 sem datasets do HF", async () => {
+  it("arena: 400 pra corpo inválido", async () => {
     vi.stubEnv("ORQUESTRA_CONSOLE_TOKEN", TOKEN);
     const arena = await import("@/app/api/admin/orquestra/arena/route");
     expect((await arena.POST(comToken("http://x", { method: "POST", body: JSON.stringify({ objetivo: "x" }) }))).status).toBe(400);
-    vi.stubEnv("HF_DATASETS_TOKEN", "");
-    const exp = await import("@/app/api/admin/orquestra/exportar/route");
-    const r = await exp.POST(comToken("http://x", { method: "POST", body: "{}" }));
-    expect(r.status).toBe(503);
-    expect(await r.json()).toEqual({ erro: "datasets_desligados" });
     vi.unstubAllEnvs();
   });
 });

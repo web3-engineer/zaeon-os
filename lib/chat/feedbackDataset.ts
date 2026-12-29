@@ -2,12 +2,11 @@
  * lib/chat/feedbackDataset.ts — o 👍/👎 das respostas da Aura vira dado de QUALIDADE, anonimizado. PURO.
  *
  * Caminho: o chat manda o voto (POST /api/chat/feedback) → ChatFeedback no Mongo (sem userId: só um hash salgado,
- * pra desfazer/trocar o voto) → a exportação (lib/hf/exportarFeedback) sobe os novos em JSONL pro dataset privado
- * do Hugging Face (HF_DATASETS_ORG/zaeon-feedback-chat).
+ * pra desfazer/trocar o voto). Fica SÓ no nosso banco: o envio pro Hugging Face saiu em dez/2026 (decisão do dono).
  *
  * Anonimização (decisão do dono, 2026-10-22: "sem nome nem e-mail"): nenhum id/nome/e-mail do aluno sai daqui, e o
  * TEXTO passa por `anonimizar` — e-mail, telefone, CPF/CNPJ, links com parâmetros e sequências longas de dígitos
- * viram marcadores. Nome próprio no meio da frase não dá pra pegar com regex: o dataset é privado da org por isso.
+ * viram marcadores. Nome próprio no meio da frase não dá pra pegar com regex: por isso o dado não sai da casa.
  */
 import { createHash } from "node:crypto";
 
@@ -53,11 +52,4 @@ export function lerEntrada(body: unknown): EntradaVoto | null {
     modelo: str(b.modelo, 80),
     sala: b.sala === "pesquisa" ? "pesquisa" : "estudos",
   };
-}
-
-/** Uma linha do dataset (JSONL). Só o que serve pra medir qualidade. */
-export type LinhaDataset = { id: string; data: string; voto: Voto; sala: string; modelo: string | null; pergunta: string; resposta: string };
-
-export function linhaDoDataset(r: { id: string; criadoEm: Date; voto: string; sala: string; modelo: string | null; pergunta: string; resposta: string }): LinhaDataset {
-  return { id: r.id, data: r.criadoEm.toISOString(), voto: r.voto as Voto, sala: r.sala, modelo: r.modelo, pergunta: r.pergunta, resposta: r.resposta };
 }

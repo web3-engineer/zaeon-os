@@ -480,13 +480,13 @@ describe("datasets · as bases da casa pros motores de fora", () => {
     expect(await caixa.executar("base_conhecimento", { query: "x" }, "a", criarPrazo(5_000))).toMatch(/não encontrou nada/);
   });
 
-  it("catálogo: todas as áreas + turma + pessoal + datasets do HF, com contagem do Postgres", async () => {
+  it("catálogo: todas as áreas + turma + pessoal, com contagem do Postgres (nada do Hugging Face)", async () => {
     const db = { query: vi.fn(async (sql: string) => ({ rowCount: 1, rows: sql.includes("rag_documentos") ? [{ area: "area:medicina", n: "12" }] : [{ area: "area:medicina", n: "340" }] })) };
     const contagem = await contarPorArea(db as any);
-    const cat = catalogoDeDatasets(contagem, { RAG_PG_URL: "postgres://x", HF_DATASETS_TOKEN: "t", HF_DATASETS_ORG: "nk" });
+    const cat = catalogoDeDatasets(contagem, { RAG_PG_URL: "postgres://x", HF_DATASETS_TOKEN: "t", HF_DATASETS_ORG: "nk" }); // sobra no ambiente não muda nada
     expect(cat.find((d) => d.id === "rag:area:medicina")).toMatchObject({ documentos: 12, trechos: 340, conectado: true });
     expect(cat.find((d) => d.id === "rag:area:fisica")).toMatchObject({ trechos: 0, conectado: false });
-    expect(cat.find((d) => d.id === "hf:zaeon-orquestra-trajetorias")).toMatchObject({ fonte: "nk/zaeon-orquestra-trajetorias", conectado: true });
+    expect(cat.some((d) => d.id.startsWith("hf:"))).toBe(false);
     expect(await contarPorArea({ query: async () => { throw new Error("pg fora"); } } as any)).toBeNull();
     expect(catalogoDeDatasets(null, {}).find((d) => d.id === "rag:area:geral")).toMatchObject({ documentos: null, conectado: false });
   });
