@@ -1,4 +1,5 @@
 "use client";
+import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
 /**
  * ResearchChat — a MESMA interface de chat do co-working, com roupagem ACADÊMICA,
@@ -173,6 +174,7 @@ function ChatDaConta({
   const [sending, setSending] = useState(false);
   // a ZAEON do painel de documentos (components/research/ZaeonDocumentos) escreve no tablet enquanto a resposta sai
   useEffect(() => { avisarEscrevendo(sending); }, [sending]);
+  useAtividadeDiretora("pesquisa", sending, messages);
   // o friso da pasta "Conversa" (PastasEmpilhadas, na sala) varre enquanto gera; ao desmontar, apaga
   useEffect(() => { onGerando?.(sending); }, [sending, onGerando]);
   useEffect(() => () => onGerando?.(false), [onGerando]);
