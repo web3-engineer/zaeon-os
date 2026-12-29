@@ -3,11 +3,11 @@
  *
  * Tudo que o app de Mac mostra sai daqui: os motores com o que TÊM (modelos, rotas, preço, ferramentas,
  * datasets, prompt) e o que FAZEM (métricas e tarefas, da trilha + TokenLedger por taskId), a arena e o
- * export das trajetórias pro Hugging Face. As rotas em app/api/admin/orquestra/* só autenticam e chamam.
+ * export das trajetórias. As rotas em app/api/admin/orquestra/* só autenticam e chamam.
  */
 import { timingSafeEqual } from "node:crypto";
 import { precoDe } from "@/lib/ai/preco";
-import { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } from "@/lib/ai/model";
+import { MODELO_PADRAO, MODELO_PROFUNDO, MODELO_RAPIDO } from "@/lib/llm/modelos";
 import type { IntentId, StructuredAnswer, WorkKind } from "@/lib/agent/contracts";
 import { listTools } from "@/lib/agent/runtime";
 import { FORA_DO_MENU } from "@/lib/agent/acao";
@@ -130,9 +130,10 @@ const TAREFA_EXEMPLO: Tarefa = {
 
 function modelosDoMotor(m: Motor, env: Env): ModeloId[] {
   switch (m.id) {
-    case "deepseek-v4-profundo": return ["deepseek-v4-pro"];
-    case "tongyi-deepresearch": return ["tongyi-deepresearch"];
-    case "kimi-enxame": return ["kimi-k2.6"];
+    case "claude-profundo": return ["claude-opus"];
+    case "claude-folego": return ["claude-sonnet"];
+    case "claude-agil": return ["claude-haiku"];
+    case "claude-enxame": return ["claude-sonnet", "claude-haiku"];
     case "enxame-misto": { const o = orquestradorMisto(env); return [...new Set([...(o ? [o] : []), ...trabalhadoresMistos(env)])]; }
     default: return [];
   }
@@ -172,10 +173,11 @@ export async function montarPainel(deps: {
 
   const aura = {
     id: "aura", nome: "Aura", origem: "zaeon", formato: "unico",
-    descricao: "O harness da Zaeon: classify → plano → coleta (JSON no prompt) → rascunho em stream → crítica. Responde tudo que a orquestra não assume.",
+    descricao: "O harness da Zaeon: classify → plano → coleta → rascunho em stream → crítica. Responde tudo que a orquestra não assume.",
     disponivel: true,
-    modelos: [...new Set([GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO])].map((m) => ({
-      id: m, nome: m, familia: "google", rotas: [{ provedor: "vertex", modelo: m, configurado: true }],
+    // a Aura fala pelo envelope (lib/llm/envelope): os três degraus do Claude no gateway, com o modelo local nas tarefas curtas
+    modelos: [MODELO_RAPIDO, MODELO_PADRAO, MODELO_PROFUNDO].map((m) => ({
+      id: m, nome: m, familia: "anthropic", rotas: [{ provedor: "gateway", modelo: m, configurado: !!PROVEDORES.gateway.chave(env) }],
       preco: precoDe(m).conhecido ? precoDe(m).preco : null,
     })),
     ferramentas: nomesFerramentas.filter((n) => n !== "base_conhecimento"),

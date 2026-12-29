@@ -1,130 +1,79 @@
 /**
- * lib/orquestra/provedores.ts — os MODELOS ABERTOS que a orquestra usa, por API compatível com OpenAI.
+ * lib/orquestra/provedores.ts — os MODELOS que a orquestra usa: o CLAUDE, pelo gateway da casa (LiteLLM, OpenAI-compatível).
  *
- * Por que não o envelope (lib/llm/envelope): o envelope fala JSON-no-prompt de propósito, pra caber
- * na reserva do Hugging Face (ver o cabeçalho de lib/agent/acao.ts). Os motores daqui precisam do
- * contrário: FUNCTION-CALLING NATIVO com raciocínio entre as chamadas, que é exatamente o que o
- * DeepSeek V4, o Kimi K2.6 e o Tongyi DeepResearch foram treinados pra fazer.
+ * Os laboratórios de fora (DeepSeek, Moonshot/Kimi, Alibaba/Tongyi/Qwen, Hugging Face, OpenRouter, DashScope) saíram:
+ * a Zaeon roda só com os modelos do servidor e o Claude (dez/2026). Os motores continuam os mesmos em desenho
+ * (agente profundo e enxame, lib/orquestra/motores) — muda QUEM pensa: Opus, Sonnet e Haiku.
  *
- * As três regras que o envelope não tinha e este cliente tem (docs/ORQUESTRA.md §diagnóstico):
+ * Por que não o envelope (lib/llm/envelope): os motores daqui precisam de um laço LONGO de function-calling com
+ * prazo de relógio da TAREFA, e de três regras próprias (docs/ORQUESTRA.md §diagnóstico):
  *  1. CANCELAMENTO REAL — o fetch recebe o AbortSignal do prazo da tarefa;
- *  2. 429/5xx tentam DE NOVO no mesmo modelo (Retry-After ou backoff exponencial com jitter), e
- *     nunca dormem além do prazo. Trocar de FAMÍLIA de modelo é decisão do roteador, não do cliente:
- *     a "rota" seguinte é o MESMO modelo por outro provedor (DeepSeek direto → OpenRouter);
+ *  2. 429/5xx tentam DE NOVO no mesmo modelo (Retry-After ou backoff exponencial com jitter), e nunca dormem além
+ *     do prazo. Trocar de modelo é decisão do roteador, não do cliente. A "rota" seguinte é a MESMA chamada com a
+ *     próxima key do gateway (a do agente → a mestra), para a key que ainda não enxerga o grupo do Claude;
  *  3. cada chamada vai pro TokenLedger com o id da tarefa.
  *
- * Os ids de modelo mudam rápido; todos são sobrescrevíveis por env (ORQ_MODELO_*). Valores padrão
- * conferidos em nov/2026: DeepSeek `deepseek-v4-pro`/`deepseek-v4-flash` (api.deepseek.com), Moonshot
- * `kimi-k2.6` (api.moonshot.ai/v1), Tongyi `alibaba/tongyi-deepresearch-30b-a3b` (OpenRouter).
+ * As regras do CLAUDE neste cliente (as mesmas do envelope):
+ *  - `max_tokens` sempre (inclui o pensamento: por isso a folga); sem `temperature`; JSON pedido no system, sem
+ *    `response_format`;
+ *  - o Claude pensa sempre; o que se regula é o ESFORÇO (`reasoning_effort`, ORQ_ESFORCO, padrão medium);
+ *  - os BLOCOS DE PENSAMENTO voltam INTACTOS na mensagem do assistente (`thinking_blocks`) e o histórico é só de
+ *    acréscimo: a API confere que nada antes do bloco mudou (system, tools e mensagens). Quem edita o histórico
+ *    (a compactação de lib/orquestra/react) tira TODOS os blocos — deixar todos de fora é permitido; um do meio, não.
+ *    Por isso a conclusão forçada manda as MESMAS ferramentas com `tool_choice: "none"` em vez de tirá-las;
+ *  - se o gateway recusar o pensamento devolvido (400), a chamada é refeita sem os blocos e avisa (`semPensamento`).
  */
 import type { Usage } from "@/lib/llm/usage";
+import { chaveDoAgente, gatewayLigado } from "@/lib/llm/usage";
+import { grupoDoDegrau, type Degrau } from "@/lib/llm/modelos";
 import type { Origem, LedgerBase } from "@/lib/orquestra/contrato";
 import { esperar, ehPrazo, PrazoEsgotado, type Prazo } from "@/lib/orquestra/prazo";
 
 type Env = Record<string, string | undefined>;
 
-// ───────────────────────────── provedores ─────────────────────────────
-export type ProvedorId = "deepseek" | "moonshot" | "huggingface" | "openrouter" | "dashscope";
+// ───────────────────────────── provedor (um só: o gateway da casa) ─────────────────────────────
+export type ProvedorId = "gateway";
 
 type Provedor = {
   base(env: Env): string;
+  /** a 1ª key do gateway que a orquestra tem (a do agente "orquestra" → a padrão → a mestra) */
   chave(env: Env): string | undefined;
-  cabecalhos?(env: Env): Record<string, string>;
-  /**
-   * Devolve o `reasoning_content` nas mensagens do assistente dentro da MESMA tarefa. O DeepSeek
-   * (modo pensar + tools) e o Kimi pedem isso pra continuar o raciocínio entre as chamadas; o
-   * OpenRouter normaliza por conta própria, e mandar o campo pra quem não conhece é arriscar 400.
-   */
-  raciocinioDeVolta: boolean;
 };
+
+/** As keys do gateway a tentar, em ordem e sem repetir: a do agente do turno → a do agente "orquestra" → a mestra. */
+export function chavesDoGateway(env: Env, agentKey?: string): string[] {
+  const fila = [agentKey ? chaveDoAgente(agentKey, env) : null, chaveDoAgente("orquestra", env), env.GATEWAY_MASTER_KEY?.trim()];
+  return [...new Set(fila.filter((k): k is string => Boolean(k)))];
+}
 
 export const PROVEDORES: Record<ProvedorId, Provedor> = {
-  deepseek: {
-    base: (env) => env.DEEPSEEK_BASE_URL?.trim() || "https://api.deepseek.com",
-    chave: (env) => env.DEEPSEEK_API_KEY?.trim() || undefined,
-    raciocinioDeVolta: true,
-  },
-  moonshot: {
-    base: (env) => env.MOONSHOT_BASE_URL?.trim() || "https://api.moonshot.ai/v1",
-    chave: (env) => env.MOONSHOT_API_KEY?.trim() || undefined,
-    raciocinioDeVolta: true,
-  },
-  /**
-   * HUGGING FACE Inference Providers: o MESMO `HF_TOKEN` que a reserva do chat já usa (lib/llm/reservaHf). O router
-   * é OpenAI-compatível e escolhe o provedor (DeepInfra, Novita, Featherless…) — conferido ao vivo em nov/2026 pela
-   * API do Hub: DeepSeek V4 Pro/Flash, Kimi K2.6 e Qwen 3.5 estão lá; o Tongyi DeepResearch NÃO. Cobra na conta do
-   * HF (créditos inclusos do plano + pay-as-you-go), sem conta nova em cada laboratório.
-   */
-  huggingface: {
-    base: (env) => env.HF_ROUTER_BASE_URL?.trim() || "https://router.huggingface.co/v1",
-    chave: (env) => env.ORQ_HF_TOKEN?.trim() || env.HF_TOKEN?.trim() || undefined,
-    raciocinioDeVolta: false,
-  },
-  openrouter: {
-    base: (env) => env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1",
-    chave: (env) => env.OPENROUTER_API_KEY?.trim() || undefined,
-    cabecalhos: (env) => ({
-      "HTTP-Referer": env.OPENROUTER_SITE_URL || "https://zaeon.com.br",
-      "X-Title": env.OPENROUTER_SITE_NAME || "Zaeon",
-    }),
-    raciocinioDeVolta: false,
-  },
-  dashscope: {
-    base: (env) => env.DASHSCOPE_BASE_URL?.trim() || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-    chave: (env) => env.DASHSCOPE_API_KEY?.trim() || undefined,
-    raciocinioDeVolta: false,
+  gateway: {
+    base: (env) => `${(env.GATEWAY_URL ?? "").trim().replace(/\/+$/, "")}/v1`,
+    chave: (env) => (gatewayLigado(env) ? chavesDoGateway(env)[0] : undefined),
   },
 };
 
-// ───────────────────────────── modelos (família → rotas) ─────────────────────────────
-export type ModeloId = "deepseek-v4-pro" | "deepseek-v4-flash" | "kimi-k2.6" | "tongyi-deepresearch" | "qwen";
+// ───────────────────────────── modelos (os três degraus do Claude) ─────────────────────────────
+export type ModeloId = "claude-opus" | "claude-sonnet" | "claude-haiku";
 
 type Rota = { provedor: ProvedorId; modelo: (env: Env) => string };
-type ModeloSpec = { nome: string; familia: Origem; rotas: Rota[] };
+type ModeloSpec = { nome: string; familia: Origem; degrau: Degrau; rotas: Rota[] };
 
-/** A ORDEM das rotas é a ordem de tentativa: direto do laboratório primeiro, OpenRouter como reserva do MESMO modelo. */
+/** o grupo do gateway de cada modelo: ORQ_MODELO_<OPUS|SONNET|HAIKU> → o grupo do degrau (lib/llm/modelos) */
+const grupo = (degrau: Degrau, envOrq: string) => (e: Env) => e[envOrq]?.trim() || grupoDoDegrau(degrau, e);
+
 export const MODELOS: Record<ModeloId, ModeloSpec> = {
-  "deepseek-v4-pro": {
-    nome: "DeepSeek V4 Pro", familia: "deepseek",
-    rotas: [
-      { provedor: "deepseek", modelo: (e) => e.ORQ_MODELO_DEEPSEEK_PRO || "deepseek-v4-pro" },
-      { provedor: "huggingface", modelo: (e) => e.ORQ_HF_DEEPSEEK_PRO || "deepseek-ai/DeepSeek-V4-Pro" },
-      { provedor: "openrouter", modelo: (e) => e.ORQ_OR_DEEPSEEK_PRO || "deepseek/deepseek-v4-pro" },
-    ],
-  },
-  "deepseek-v4-flash": {
-    nome: "DeepSeek V4 Flash", familia: "deepseek",
-    rotas: [
-      { provedor: "deepseek", modelo: (e) => e.ORQ_MODELO_DEEPSEEK_FLASH || "deepseek-v4-flash" },
-      { provedor: "huggingface", modelo: (e) => e.ORQ_HF_DEEPSEEK_FLASH || "deepseek-ai/DeepSeek-V4-Flash" },
-      { provedor: "openrouter", modelo: (e) => e.ORQ_OR_DEEPSEEK_FLASH || "deepseek/deepseek-v4-flash" },
-    ],
-  },
-  "kimi-k2.6": {
-    nome: "Kimi K2.6", familia: "moonshot",
-    rotas: [
-      { provedor: "moonshot", modelo: (e) => e.ORQ_MODELO_KIMI || "kimi-k2.6" },
-      { provedor: "huggingface", modelo: (e) => e.ORQ_HF_KIMI || "moonshotai/Kimi-K2.6" },
-      { provedor: "openrouter", modelo: (e) => e.ORQ_OR_KIMI || "moonshotai/kimi-k2.6" },
-    ],
-  },
-  "tongyi-deepresearch": {
-    nome: "Tongyi DeepResearch", familia: "alibaba",
-    rotas: [{ provedor: "openrouter", modelo: (e) => e.ORQ_OR_TONGYI || "alibaba/tongyi-deepresearch-30b-a3b" }],
-  },
-  qwen: {
-    nome: "Qwen 3.5", familia: "alibaba",
-    rotas: [
-      { provedor: "dashscope", modelo: (e) => e.ORQ_MODELO_QWEN || "qwen-plus" },
-      { provedor: "huggingface", modelo: (e) => e.ORQ_HF_QWEN || "Qwen/Qwen3.5-397B-A17B" },
-      { provedor: "openrouter", modelo: (e) => e.ORQ_OR_QWEN || "qwen/qwen3-max" },
-    ],
-  },
+  "claude-opus": { nome: "Claude Opus", familia: "anthropic", degrau: "profundo", rotas: [{ provedor: "gateway", modelo: grupo("profundo", "ORQ_MODELO_OPUS") }] },
+  "claude-sonnet": { nome: "Claude Sonnet", familia: "anthropic", degrau: "padrao", rotas: [{ provedor: "gateway", modelo: grupo("padrao", "ORQ_MODELO_SONNET") }] },
+  "claude-haiku": { nome: "Claude Haiku", familia: "anthropic", degrau: "rapido", rotas: [{ provedor: "gateway", modelo: grupo("rapido", "ORQ_MODELO_HAIKU") }] },
 };
+
+export const ehModeloDaOrquestra = (id: unknown): id is ModeloId => typeof id === "string" && id in MODELOS;
 
 export function rotasDisponiveis(modelo: ModeloId, env: Env): Rota[] {
   return MODELOS[modelo].rotas.filter((r) => !!PROVEDORES[r.provedor].chave(env));
 }
+/** Com o gateway e uma key, os três modelos existem — não há mais "chave de laboratório" por motor. */
 export const modeloDisponivel = (modelo: ModeloId, env: Env): boolean => rotasDisponiveis(modelo, env).length > 0;
 
 // ───────────────────────────── mensagens (formato OpenAI) ─────────────────────────────
@@ -132,13 +81,30 @@ export type ChamadaFerramenta = { id: string; nome: string; args: unknown; bruto
 
 export type Mensagem =
   | { role: "system" | "user"; content: string }
-  | { role: "assistant"; content: string | null; tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>; reasoning_content?: string }
+  | {
+      role: "assistant"; content: string | null;
+      tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
+      /** os blocos de pensamento do Claude DESTA resposta, como o gateway devolveu — voltam intactos (ver cabeçalho) */
+      thinking_blocks?: unknown[];
+    }
   | { role: "tool"; tool_call_id: string; content: string };
+
+/** PURA. As mensagens sem nenhum bloco de pensamento (histórico editado, ou o gateway recusou os blocos). */
+export function semPensamento(msgs: Mensagem[]): Mensagem[] {
+  return msgs.map((m) => (m.role === "assistant" && "thinking_blocks" in m ? (({ thinking_blocks: _t, ...resto }) => resto)(m) : m));
+}
+const temPensamento = (msgs: Mensagem[]) => msgs.some((m) => m.role === "assistant" && Array.isArray(m.thinking_blocks) && m.thinking_blocks.length > 0);
 
 export type PedidoModelo = {
   modelo: ModeloId;
   mensagens: Mensagem[];
   ferramentas?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>;
+  /**
+   * As ferramentas vão no pedido (o histórico tem chamadas delas, e tirá-las muda o prefixo do pensamento), mas o
+   * modelo NÃO pode chamar nenhuma: `tool_choice: "none"`. É a conclusão forçada do laço.
+   */
+  proibirFerramentas?: boolean;
+  /** ignorada pelo Claude (o gateway descarta); fica no contrato pros motores HTTP e pros testes */
   temperatura?: number;
   maxTokens?: number;
   json?: boolean;
@@ -148,7 +114,12 @@ export type PedidoModelo = {
 
 export type RespostaModelo = {
   conteudo: string;
+  /** o resumo do pensamento, quando o gateway devolve (só pra log; quem volta pro modelo são os blocos) */
   raciocinio?: string;
+  /** os blocos de pensamento desta resposta — o laço devolve na mensagem do assistente, sem mexer */
+  blocosDePensamento?: unknown[];
+  /** o gateway recusou os blocos devolvidos e a chamada foi refeita sem eles: o laço para de mandá-los */
+  semPensamento?: boolean;
   chamadas: ChamadaFerramenta[];
   uso: Usage;
   modelo: string;
@@ -169,7 +140,6 @@ export class ErroProvedor extends Error {
 
 // ───────────────────────────── retry ─────────────────────────────
 const RETENTAVEL = new Set([408, 409, 425, 429, 500, 502, 503, 504, 529]);
-const TROCA_ROTA = new Set([401, 402, 403, 404]);
 
 /** Retry-After em segundos OU data HTTP → ms. Ausente/ilegível = null. */
 export function lerRetryAfter(v: string | null | undefined, agora = Date.now()): number | null {
@@ -196,7 +166,12 @@ export type DepsChamada = {
 };
 
 const MAX_RETRIES = 2;
-const TIMEOUT_CHAMADA_PADRAO = 120_000;
+const TIMEOUT_CHAMADA_PADRAO = 180_000;
+/** o que entra no system quando o pedido é json:true (o Claude não aceita response_format pelo gateway) */
+export const INSTRUCAO_JSON = "FORMATO DA SAÍDA: responda SOMENTE com um objeto JSON válido — nenhum texto antes ou depois, sem cercas de código (```).";
+/** `max_tokens` inclui o pensamento: o teto pedido pelo motor é o da RESPOSTA, e isto é a folga pra pensar */
+const FOLGA_PENSAMENTO = 8_000;
+const MAX_TOKENS_PADRAO = 4_000;
 
 function lerUso(u: any): Usage {
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -215,23 +190,55 @@ function lerArgs(bruto: string): unknown {
   return { _bruto: bruto };
 }
 
-function mensagensPara(provedor: ProvedorId, msgs: Mensagem[]): unknown[] {
-  if (PROVEDORES[provedor].raciocinioDeVolta) return msgs;
-  return msgs.map((m) => (m.role === "assistant" && "reasoning_content" in m ? (({ reasoning_content: _r, ...resto }) => resto)(m) : m));
+const DESLIGADO = /^(0|off|false|nao|não|no)$/i;
+/** O esforço do pensamento: ORQ_ESFORCO (low|medium|high; "0" não manda o campo). Padrão medium. */
+export function esforcoDaOrquestra(env: Env): "low" | "medium" | "high" | null {
+  const v = env.ORQ_ESFORCO?.trim().toLowerCase();
+  if (v && DESLIGADO.test(v)) return null;
+  return v === "low" || v === "high" ? v : "medium";
 }
 
+/** PURO: o corpo do pedido ao gateway, com as regras do Claude (cabeçalho do arquivo). */
+export function corpoDoPedido(p: Pick<PedidoModelo, "mensagens" | "ferramentas" | "proibirFerramentas" | "maxTokens" | "json">, grupoDoModelo: string, env: Env, o: { semEsforco?: boolean } = {}): Record<string, unknown> {
+  const esforco = o.semEsforco ? null : esforcoDaOrquestra(env);
+  const folga = Number(env.ORQ_FOLGA_PENSAMENTO) >= 0 && env.ORQ_FOLGA_PENSAMENTO?.trim() ? Number(env.ORQ_FOLGA_PENSAMENTO) : FOLGA_PENSAMENTO;
+  let mensagens: unknown[] = p.mensagens;
+  if (p.json) {
+    const i = p.mensagens.findIndex((m) => m.role === "system");
+    mensagens = i >= 0
+      ? p.mensagens.map((m, k) => (k === i ? { ...m, content: `${m.content}\n\n${INSTRUCAO_JSON}` } : m))
+      : [{ role: "system", content: INSTRUCAO_JSON }, ...p.mensagens];
+  }
+  return {
+    model: grupoDoModelo,
+    messages: mensagens,
+    max_tokens: (p.maxTokens && p.maxTokens > 0 ? p.maxTokens : MAX_TOKENS_PADRAO) + (esforco ? folga : 0),
+    ...(esforco ? { reasoning_effort: esforco } : {}),
+    ...(p.ferramentas?.length ? { tools: p.ferramentas.map((f) => ({ type: "function", function: f })), ...(p.proibirFerramentas ? { tool_choice: "none" } : {}) } : {}),
+  };
+}
+
+const RECUSOU_ESFORCO = /reasoning_effort|budget_tokens|output_config|thinking|effort/i;
+const RECUSOU_PENSAMENTO = /thinking|bound to a different conversation|signature/i;
+
 export function criarChamarModelo(deps: DepsChamada = {}): ChamarModelo {
+  /** o gateway recusou o campo de esforço uma vez: este cliente não manda mais */
+  let esforcoRecusado = false;
   return async (p) => {
     const env = deps.env ?? process.env;
     const fetchImpl = deps.fetchImpl ?? fetch;
-    const rotas = rotasDisponiveis(p.modelo, env);
-    if (!rotas.length) throw new ErroProvedor("sem_rota", `nenhuma chave configurada para ${p.modelo}`);
+    if (!gatewayLigado(env)) throw new ErroProvedor("sem_rota", `o gateway não está configurado (GATEWAY_URL) para ${p.modelo}`);
+    const chaves = chavesDoGateway(env, p.ledger.agentKey);
+    if (!chaves.length) throw new ErroProvedor("sem_rota", `nenhuma key do gateway para ${p.modelo} (GATEWAY_KEY_* / GATEWAY_MASTER_KEY)`);
+    const rota = MODELOS[p.modelo].rotas[0];
+    const nomeModelo = rota.modelo(env);
+    const base = PROVEDORES.gateway.base(env);
     const timeoutChamada = Number(env.ORQ_TIMEOUT_CHAMADA_MS) > 0 ? Number(env.ORQ_TIMEOUT_CHAMADA_MS) : TIMEOUT_CHAMADA_PADRAO;
     let ultimo: unknown = null;
+    let mensagens = p.mensagens;
+    let semBlocos = false;
 
-    for (const rota of rotas) {
-      const prov = PROVEDORES[rota.provedor];
-      const nomeModelo = rota.modelo(env);
+    for (const chave of chaves) {
       for (let tentativa = 0; tentativa <= MAX_RETRIES; tentativa++) {
         if (p.prazo.expirou()) throw p.prazo.signal.reason ?? new PrazoEsgotado();
         const prazoChamada = p.prazo.filho(timeoutChamada, `chamada ${nomeModelo}`);
@@ -239,39 +246,42 @@ export function criarChamarModelo(deps: DepsChamada = {}): ChamarModelo {
         const registrar = (ok: boolean, uso: Usage, erro: string | null) => {
           try {
             void deps.registrar?.({
-              ...p.ledger, model: nomeModelo, provedor: rota.provedor, rota: "direta", usage: uso,
-              ms: Date.now() - t0, ok, erro: (erro as any) ?? null, alvo: rota.provedor,
+              ...p.ledger, model: nomeModelo, provedor: "litellm", rota: "gateway", usage: uso,
+              ms: Date.now() - t0, ok, erro: (erro as any) ?? null, alvo: "anthropic",
             });
           } catch { /* ledger nunca derruba a tarefa */ }
         };
         try {
-          const corpo: Record<string, unknown> = {
-            model: nomeModelo,
-            messages: mensagensPara(rota.provedor, p.mensagens),
-            ...(p.temperatura != null ? { temperature: p.temperatura } : {}),
-            ...(p.maxTokens ? { max_tokens: p.maxTokens } : {}),
-            ...(p.ferramentas?.length ? { tools: p.ferramentas.map((f) => ({ type: "function", function: f })), tool_choice: "auto" } : {}),
-            ...(p.json ? { response_format: { type: "json_object" } } : {}),
-          };
-          const res = await fetchImpl(`${prov.base(env).replace(/\/+$/, "")}/chat/completions`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${prov.chave(env)}`, ...(prov.cabecalhos?.(env) ?? {}) },
-            body: JSON.stringify(corpo),
+          const res = await fetchImpl(`${base}/chat/completions`, {
+            method: "POST", cache: "no-store",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
+            body: JSON.stringify(corpoDoPedido({ ...p, mensagens }, nomeModelo, env, { semEsforco: esforcoRecusado })),
             signal: prazoChamada.signal,
           });
           if (!res.ok) {
             const texto = (await res.text().catch(() => "")).slice(0, 300);
             registrar(false, lerUso(null), res.status === 429 ? "rate_limit" : "provedor_fora");
-            if (TROCA_ROTA.has(res.status)) { ultimo = new ErroProvedor("auth", `${rota.provedor} ${res.status} ${texto}`, res.status); break; }
+            if (res.status === 400) {
+              // 1) os blocos de pensamento devolvidos não passaram: refaz SEM nenhum (permitido) e avisa o laço
+              if (!semBlocos && temPensamento(mensagens) && RECUSOU_PENSAMENTO.test(texto)) { mensagens = semPensamento(mensagens); semBlocos = true; tentativa--; continue; }
+              // 2) gateway que não conhece o campo de esforço: não manda mais
+              if (!esforcoRecusado && RECUSOU_ESFORCO.test(texto)) { esforcoRecusado = true; tentativa--; continue; }
+              throw new ErroProvedor("requisicao", `gateway 400 ${texto}`, 400);
+            }
+            if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 402) {
+              ultimo = new ErroProvedor("auth", `gateway ${res.status} ${texto}`, res.status);
+              // key sem o grupo do Claude na allowlist (403), revogada (401) ou sem saldo (402): a próxima key tenta
+              break;
+            }
             if (RETENTAVEL.has(res.status)) {
-              ultimo = new ErroProvedor(res.status === 429 ? "rate_limit" : "provedor", `${rota.provedor} ${res.status} ${texto}`, res.status);
+              ultimo = new ErroProvedor(res.status === 429 ? "rate_limit" : "provedor", `gateway ${res.status} ${texto}`, res.status);
               if (tentativa === MAX_RETRIES) break;
               const espera = atrasoDeRetry(tentativa, lerRetryAfter(res.headers.get("retry-after")), deps.aleatorio);
-              if (espera > p.prazo.restante() - 2_000) break; // não dorme além do prazo: tenta a próxima rota
+              if (espera > p.prazo.restante() - 2_000) break; // não dorme além do prazo
               await esperar(espera, p.prazo);
               continue;
             }
-            throw new ErroProvedor("requisicao", `${rota.provedor} ${res.status} ${texto}`, res.status);
+            throw new ErroProvedor("requisicao", `gateway ${res.status} ${texto}`, res.status);
           }
           const dados: any = await res.json();
           const escolha = dados?.choices?.[0];
@@ -286,10 +296,12 @@ export function criarChamarModelo(deps: DepsChamada = {}): ChamarModelo {
           return {
             conteudo: typeof msg.content === "string" ? msg.content : "",
             raciocinio: typeof msg.reasoning_content === "string" ? msg.reasoning_content : undefined,
+            ...(Array.isArray(msg.thinking_blocks) && msg.thinking_blocks.length ? { blocosDePensamento: msg.thinking_blocks } : {}),
+            ...(semBlocos ? { semPensamento: true } : {}),
             chamadas,
             uso,
             modelo: String(dados?.model || nomeModelo),
-            provedor: rota.provedor,
+            provedor: "gateway",
             ms: Date.now() - t0,
             cortada: escolha?.finish_reason === "length",
           };
@@ -310,7 +322,7 @@ export function criarChamarModelo(deps: DepsChamada = {}): ChamarModelo {
         }
       }
     }
-    throw ultimo instanceof Error ? ultimo : new ErroProvedor("provedor", `todas as rotas de ${p.modelo} falharam`);
+    throw ultimo instanceof Error ? ultimo : new ErroProvedor("provedor", `o gateway não respondeu para ${p.modelo}`);
   };
 }
 

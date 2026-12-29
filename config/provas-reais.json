@@ -7,7 +7,7 @@
     { "nome": "ChipFlow (wa-adapter/WhatsApp)", "tipo": "proprio", "cliente": "lib/chipflow/operador.ts", "servico": "wa-adapter (whatsmeow) :8090", "prova": "scripts/chipflow-smoke.mjs", "status": "coberto" },
     { "nome": "Pentest (pentagi)", "tipo": "proprio", "cliente": "lib/pentest/bridge.ts", "servico": "infra/pentagi-engine", "prova": "scripts/pentest/recon.ts", "status": "coberto" },
     { "nome": "Navegador remoto", "tipo": "proprio", "cliente": "lib/agent/navegadorRemoto.ts", "servico": "services/agente-navegador (Chromium)", "prova": "lib/agent/navegadorServidor.smoke.test.ts", "status": "coberto" },
-    { "nome": "Orquestra (motores/provedores)", "tipo": "proprio", "cliente": "lib/orquestra/provedores.ts", "servico": "DeepSeek/Moonshot/HF/OpenRouter via motores próprios", "prova": "scripts/orquestra/arena.ts", "status": "coberto" },
+    { "nome": "Orquestra (motores/provedores)", "tipo": "proprio", "cliente": "lib/orquestra/provedores.ts", "servico": "Claude (Opus/Sonnet/Haiku) pelo gateway LiteLLM, via motores próprios", "prova": "scripts/orquestra/arena.ts", "status": "coberto" },
     { "nome": "LLM gateway (LiteLLM)", "tipo": "proprio", "cliente": "lib/llm/envelope.ts", "servico": "gateway LiteLLM (app + Contabo)", "prova": "scripts/gateway-sonda.mjs", "status": "coberto" },
     { "nome": "Modelos locais Contabo (Ollama/TEI)", "tipo": "proprio", "cliente": "lib/llm/papeis.ts", "servico": "Ollama (lfm2/qwen3-coder) + TEI (embed/rerank)", "prova": "scripts/provar-papeis-locais.ts", "status": "coberto" },
     { "nome": "Leitor (proxy de web/chore)", "tipo": "proprio", "cliente": "lib/leitor/cliente.ts", "servico": "services/leitor-proxy", "prova": "lib/leitor/proxy-server.test.ts", "status": "coberto" },

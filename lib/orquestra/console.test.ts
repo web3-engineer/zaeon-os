@@ -13,7 +13,7 @@ import {
 const TOKEN = "t".repeat(40);
 const linha = (extra: Partial<LinhaTarefa> = {}): LinhaTarefa => ({
   id: "a".repeat(24), criadaEm: new Date("2026-11-08T05:00:00Z"), atualizadaEm: new Date("2026-11-08T05:03:00Z"),
-  status: "concluida", origem: "chat", motor: "kimi-enxame", nomeMotor: "Kimi K2.6 · enxame", formato: "enxame",
+  status: "concluida", origem: "chat", motor: "claude-enxame", nomeMotor: "Equipe de pesquisa", formato: "enxame",
   intent: "criar_trabalho", plano: "max", objetivo: "Escreva um artigo sobre CRISPR",
   relatorio: { ms: 180_000, uso: { custoUsd: 0.4 }, subagentes: 6, evidencias: 30, citadas: 18, invalidas: 1, cobertura: 0.8, aprovado: true, degradado: false },
   ...extra,
@@ -50,61 +50,65 @@ describe("console · tarefas e métricas", () => {
   });
   it("detalhe junta a trilha e o ledger da tarefa", () => {
     const d = detalheDe(linha({ eventos: [{ t: 10, fase: "enxame", rotulo: "criou 3" }], evidencias: [{ chave: "E1" }], texto: "x [E1]" }), [
-      { at: new Date("2026-11-08T05:00:01Z"), model: "kimi-k2.6", provedor: "moonshot", phase: "orquestra", promptTokens: 10, completionTokens: 5, ms: 900, ok: true, erro: null, estimatedCostUsd: 0.001 },
+      { at: new Date("2026-11-08T05:00:01Z"), model: "claude-sonnet", provedor: "litellm", phase: "orquestra", promptTokens: 10, completionTokens: 5, ms: 900, ok: true, erro: null, estimatedCostUsd: 0.001 },
     ]);
     expect(d.tarefa.eventos).toHaveLength(1);
-    expect(d.tarefa.ledger[0]).toMatchObject({ model: "kimi-k2.6", custoUsd: 0.001, at: "2026-11-08T05:00:01.000Z" });
+    expect(d.tarefa.ledger[0]).toMatchObject({ model: "claude-sonnet", custoUsd: 0.001, at: "2026-11-08T05:00:01.000Z" });
     expect(d.tarefa.texto).toBe("x [E1]");
   });
   it("linha do dataset NUNCA leva userId", () => {
     const l = linhaDoDataset({ ...linha(), userId: "b".repeat(24) } as any);
     expect(JSON.stringify(l)).not.toContain("b".repeat(24));
-    expect(l).toMatchObject({ motor: "kimi-enxame", pedido: "Escreva um artigo sobre CRISPR" });
+    expect(l).toMatchObject({ motor: "claude-enxame", pedido: "Escreva um artigo sobre CRISPR" });
   });
 });
 
 describe("console · painel", () => {
   it("lista a Aura + motores com modelos, rotas configuradas, preço, ferramentas, datasets, prompt e métricas", async () => {
-    const env = { MOONSHOT_API_KEY: "k", DEEPSEEK_API_KEY: "d", RAG_PG_URL: "postgres://x", ORQUESTRA: "sombra" };
+    const env = { GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k", RAG_PG_URL: "postgres://x", ORQUESTRA: "sombra" };
     const p = await montarPainel({ env, tarefas: async () => [linha()], contagem: async () => new Map([["area:medicina", { documentos: 3, trechos: 90 }]]) });
     expect(p.modo).toBe("sombra");
     const ids = p.motores.map((m) => m.id);
-    expect(ids.slice(0, 6)).toEqual(["aura", "deepseek-v4-profundo", "tongyi-deepresearch", "qwen-profundo", "kimi-enxame", "enxame-misto"]);
-    const kimi = p.motores.find((m) => m.id === "kimi-enxame")!;
+    expect(ids.slice(0, 6)).toEqual(["aura", "claude-profundo", "claude-folego", "claude-agil", "claude-enxame", "enxame-misto"]);
+    const kimi = p.motores.find((m) => m.id === "claude-enxame")!;
     expect(kimi.disponivel).toBe(true);
-    expect(kimi.modelos[0].rotas).toEqual([{ provedor: "moonshot", modelo: "kimi-k2.6", configurado: true }, { provedor: "huggingface", modelo: "moonshotai/Kimi-K2.6", configurado: false }, { provedor: "openrouter", modelo: "moonshotai/kimi-k2.6", configurado: false }]);
-    expect(kimi.modelos[0].preco).toMatchObject({ prompt: 0.95 });
+    expect(kimi.modelos.map((m) => m.id)).toEqual(["claude-sonnet", "claude-haiku"]);
+    expect(kimi.modelos[0].rotas).toEqual([{ provedor: "gateway", modelo: "claude-sonnet", configurado: true }]);
+    expect(kimi.modelos[0].preco).toMatchObject({ prompt: 2 });
+    // nada no painel fala de provedor de fora: a Aura e os motores são Claude pelo gateway
+    expect(JSON.stringify(p.motores.map((m) => m.modelos))).not.toMatch(/vertex|google|gemini|huggingface|deepseek|moonshot|openrouter|dashscope/i);
+    expect(p.motores[0].modelos.map((m) => m.id)).toEqual(["claude-haiku", "claude-sonnet", "claude-opus"]);
     expect(kimi.ferramentas).toEqual(expect.arrayContaining(["literature_search", "base_conhecimento", "delegar"]));
     expect(kimi.datasets).toContain("rag:area:medicina");
     expect(kimi.prompt).toContain("ORQUESTRADOR");
     expect(kimi.metricas.tarefas).toBe(1);
-    expect(p.motores.find((m) => m.id === "tongyi-deepresearch")!.disponivel).toBe(false);
+    expect(p.motores.find((m) => m.id === "claude-folego")!.disponivel).toBe(true);
     expect(p.datasets.find((d) => d.id === "rag:area:medicina")).toMatchObject({ trechos: 90, conectado: true });
     expect(p.tarefas[0].id).toBe("a".repeat(24));
   });
   it("sem RAG, nenhum motor de fora promete a base da casa", async () => {
-    const p = await montarPainel({ env: { MOONSHOT_API_KEY: "k" }, tarefas: async () => [], contagem: async () => null });
-    expect(p.motores.find((m) => m.id === "kimi-enxame")!.ferramentas).not.toContain("base_conhecimento");
+    const p = await montarPainel({ env: { GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" }, tarefas: async () => [], contagem: async () => null });
+    expect(p.motores.find((m) => m.id === "claude-enxame")!.ferramentas).not.toContain("base_conhecimento");
     expect(p.ferramentas.map((f) => f.nome)).not.toContain("base_conhecimento");
   });
 });
 
 describe("console · arena", () => {
   it("valida o pedido", () => {
-    const ok = lerPedidoArena({ objetivo: "Escreva um artigo sobre CRISPR", intent: "criar_trabalho", kind: "artigo", motores: ["aura", "kimi-enxame", "kimi-enxame"] }, ["kimi-enxame"]);
-    expect(ok).toEqual({ objetivo: "Escreva um artigo sobre CRISPR", intent: "criar_trabalho", kind: "artigo", motores: ["aura", "kimi-enxame"] });
+    const ok = lerPedidoArena({ objetivo: "Escreva um artigo sobre CRISPR", intent: "criar_trabalho", kind: "artigo", motores: ["aura", "claude-enxame", "claude-enxame"] }, ["claude-enxame"]);
+    expect(ok).toEqual({ objetivo: "Escreva um artigo sobre CRISPR", intent: "criar_trabalho", kind: "artigo", motores: ["aura", "claude-enxame"] });
     expect(lerPedidoArena({ objetivo: "curto", intent: "criar_trabalho", motores: ["aura"] }, [])).toMatch(/curto/);
     expect(lerPedidoArena({ objetivo: "x".repeat(20), intent: "conversa", motores: ["aura"] }, [])).toMatch(/intent/);
-    expect(lerPedidoArena({ objetivo: "x".repeat(20), intent: "revisar", motores: ["tongyi-deepresearch"] }, [])).toMatch(/desconhecido/);
+    expect(lerPedidoArena({ objetivo: "x".repeat(20), intent: "revisar", motores: ["claude-folego"] }, [])).toMatch(/desconhecido/);
     expect(lerPedidoArena({ objetivo: "x".repeat(20), intent: "revisar", motores: ["a", "b", "c", "d", "e"] }, ["a", "b", "c", "d", "e"])).toMatch(/no máximo 4/);
   });
   it("reserva um id por motor e roda em segundo plano", async () => {
     const rodar = vi.fn(async () => {});
-    const ids = dispararArena({ objetivo: "x".repeat(20), intent: "revisar", motores: ["aura", "kimi-enxame"] }, { rodar });
+    const ids = dispararArena({ objetivo: "x".repeat(20), intent: "revisar", motores: ["aura", "claude-enxame"] }, { rodar });
     expect(ids).toHaveLength(2);
     ids.forEach((id) => expect(id).toMatch(/^[a-f0-9]{24}$/));
     await Promise.resolve();
-    expect(rodar.mock.calls.map((c: any[]) => c[1])).toEqual(["aura", "kimi-enxame"]);
+    expect(rodar.mock.calls.map((c: any[]) => c[1])).toEqual(["aura", "claude-enxame"]);
   });
 });
 
@@ -120,7 +124,7 @@ describe("rotas /api/admin/orquestra", () => {
     expect(r.status).toBe(200);
     const corpo = await r.json();
     expect(corpo.motores[0].id).toBe("aura");
-    expect(corpo.tarefas[0].motor).toBe("kimi-enxame");
+    expect(corpo.tarefas[0].motor).toBe("claude-enxame");
     vi.unstubAllEnvs();
   });
 

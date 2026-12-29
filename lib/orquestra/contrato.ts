@@ -1,8 +1,8 @@
 /**
  * lib/orquestra/contrato.ts — o CONTRATO DE MOTOR. A Zaeon orquestra; os motores executam.
  *
- * Um motor é qualquer arquitetura de agente — a nossa (harness da Aura), as abertas (DeepSeek V4,
- * Kimi K2.6, Tongyi DeepResearch) ou um serviço Python que fale o mesmo contrato por HTTP
+ * Um motor é qualquer arquitetura de agente — a nossa (harness da Aura), os agentes profundos e os enxames
+ * movidos a Claude (lib/orquestra/motores) ou um serviço Python que fale o mesmo contrato por HTTP
  * (research-engine, `motorHttp`). O que a Zaeon garante IGUAL para todos, seja quem for o motor:
  *
  *   1. o contexto do aluno entra pela Tarefa (memória, cartolina, TCC — montados pelo runChatTurn);
@@ -21,7 +21,7 @@ import type { Plan } from "@/lib/plans";
 import type { Prazo } from "@/lib/orquestra/prazo";
 
 /** quem fez a arquitetura do motor (o rótulo que o aluno vê e que a arena compara) */
-export type Origem = "zaeon" | "alibaba" | "deepseek" | "moonshot" | "outro";
+export type Origem = "zaeon" | "anthropic" | "outro";
 
 /**
  * O FORMATO da execução — é ele, junto com o plano, que o roteador casa com a tarefa:

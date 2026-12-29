@@ -30,7 +30,7 @@ export const AGENTES_CHAT: readonly AgenteChat[] = [
   // Mermaid) nascem dentro da conversa. Plugável pela loja, como o Eiffel.
   { id: "noether", nome: "Noether", papel: "Matemática · demonstração, cálculo e geometria dinâmica", tela: "chat", plugin: "noether-matematica" },
   // OS AGENTES DA ORQUESTRA (lib/orquestra/catalogo): plugados pela Loja, falam no chat com a voz da Aura e
-  // pedem o motor deles à orquestra (DeepSeek, Tongyi, Kimi em enxame, enxame misto).
+  // pedem o motor deles à orquestra (pesquisador profundo, de fôlego, ágil, equipe e equipe mista).
   ...AGENTES_ORQUESTRA.map((a): AgenteChat => ({ id: a.id, nome: a.nome, papel: `${a.laboratorio} · ${a.formato === "enxame" ? "equipe de agentes" : "pesquisa profunda"}`, tela: "chat", plugin: a.id })),
 ];
 

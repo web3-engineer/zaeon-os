@@ -2,8 +2,9 @@
  * lib/orquestra/saude.ts — a SAÚDE DO CHAT, medida do TokenLedger (docs/HERMES_ZAEON.md · GET /saude).
  *
  * É como o console verifica se as correções de experiência funcionaram, com número de produção e não com
- * impressão: tempo por fase (p50/p90), taxa de falha, quanto foi servido pela RESERVA (o aluno recebeu outra
- * família de modelo), modelo aposentado (404), e quantos TURNOS (taskId) passaram por cada problema.
+ * impressão: tempo por fase (p50/p90), taxa de falha, quanto foi servido pela RESERVA (o modelo LOCAL caiu no
+ * turno e o Claude cobriu), modelo aposentado (404), e quantos TURNOS (taskId) passaram por cada problema.
+ * Linhas antigas (antes de dez/2026) têm a reserva do Hugging Face: continuam contando como reserva.
  * PURA: recebe as linhas do ledger, devolve o resumo — testável sem banco.
  */
 
@@ -21,7 +22,7 @@ export function saudeDoChat(linhas: LinhaSaude[], horas: number, agora = new Dat
   const porErro = new Map<string, number>();
   const porModelo = new Map<string, { chamadas: number; falhas: number }>();
   const porHora = new Map<string, LinhaSaude[]>();
-  const turnos = new Map<string, { reserva: boolean; falhaFinal: boolean; aposentado: boolean }>();
+  const turnos = new Map<string, { reserva: boolean; falhaFinal: boolean; aposentado: boolean; localCaiu: boolean; claudeServiu: boolean }>();
 
   for (const l of linhas) {
     const fase = l.phase || "sem_fase";
@@ -34,8 +35,11 @@ export function saudeDoChat(linhas: LinhaSaude[], horas: number, agora = new Dat
     const hora = new Date(l.at).toISOString().slice(0, 13) + ":00:00Z";
     (porHora.get(hora) ?? porHora.set(hora, []).get(hora)!).push(l);
     if (l.taskId) {
-      const t = turnos.get(l.taskId) ?? { reserva: false, falhaFinal: false, aposentado: false };
-      if (l.ok && (l.provedor === "huggingface" || alvo === "huggingface")) t.reserva = true;
+      const t = turnos.get(l.taskId) ?? { reserva: false, falhaFinal: false, aposentado: false, localCaiu: false, claudeServiu: false };
+      if (l.ok && (l.provedor === "huggingface" || alvo === "huggingface")) t.reserva = true; // histórico
+      if (!l.ok && alvo === "contabo") t.localCaiu = true;
+      if (l.ok && alvo === "anthropic") t.claudeServiu = true;
+      if (t.localCaiu && t.claudeServiu) t.reserva = true;
       if (l.erro === "modelo_inexistente") t.aposentado = true;
       turnos.set(l.taskId, t);
     }

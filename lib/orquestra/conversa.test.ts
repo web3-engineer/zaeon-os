@@ -45,12 +45,14 @@ describe("conversa · regras", () => {
     expect(eventosDoPedaco('@@PROGRESS@@{"fase":"plan","rotulo":"Planejando"}\nxx@@PROGRESS@@{torto}\n')).toEqual([{ fase: "plan", rotulo: "Planejando" }]);
   });
   it("interlocutores: casa (sem silenciosos) + mentores + motores", async () => {
-    const i = await interlocutores({ HF_TOKEN: "x" });
+    const i = await interlocutores({ GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" });
     const ids = i.map((x) => x.id);
-    expect(ids).toEqual(expect.arrayContaining(["aura", "zenita", "medicina", "deepseek-v4-profundo", "kimi-enxame"]));
+    expect(ids).toEqual(expect.arrayContaining(["aura", "zenita", "medicina", "claude-profundo", "claude-enxame"]));
     expect(ids).not.toContain("abnt_structurer");
     expect(i.find((x) => x.id === "medicina")!.tipo).toBe("mentor");
-    expect(i.find((x) => x.id === "tongyi-deepresearch")!.disponivel).toBe(false);
+    expect(i.find((x) => x.id === "claude-folego")!.disponivel).toBe(true);
+    // chave de laboratório de fora não liga motor nenhum
+    expect((await interlocutores({ HF_TOKEN: "x", DEEPSEEK_API_KEY: "y" })).filter((x) => x.tipo === "motor").every((x) => !x.disponivel)).toBe(true);
   });
 });
 
@@ -64,7 +66,7 @@ describe("conversa · enviar", () => {
     expect(db.get(ID).titulo).toBe("Explique mitose");
     expect(db.get(ID).mensagens.map((x: any) => x.status ?? x.papel)).toEqual(["voce", "rodando"]);
     expect(await enviarMensagem(ID, "outra", { rodar })).toMatchObject({ ok: false, status: 409 });
-    soltar({ status: "concluida", texto: "Mitose é…", ms: 1200, modelo: "gemini" });
+    soltar({ status: "concluida", texto: "Mitose é…", ms: 1200, modelo: "claude-sonnet" });
     await vi.waitFor(() => expect(db.get(ID).mensagens[1]).toMatchObject({ status: "concluida", texto: "Mitose é…", ms: 1200 }));
     expect((rodar.mock.calls as any[])[0][0]).toMatchObject({ agente: "aura", texto: "Explique mitose", historico: [] });
   });

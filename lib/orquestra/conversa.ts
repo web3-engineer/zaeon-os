@@ -4,7 +4,7 @@
  * O admin fala com QUALQUER interlocutor, pelo mesmo caminho que o aluno usa:
  *  - agente da casa (Aura, Zenita, Nina, Eiffel, Octa, as outras personas e os 17 mentores) → `runChatTurn`, com a
  *    voz/persona do agente, o mentor quando é um, e a base por área dele;
- *  - motor da orquestra (DeepSeek, Qwen, Kimi, enxames…) → `orquestrarTurno` com o motor FORÇADO e plano max.
+ *  - motor da orquestra (agentes profundos, enxames…) → `orquestrarTurno` com o motor FORÇADO e plano max.
  *
  * Cada mensagem do agente é uma tarefa (OrquestraTarefa, origem "console"): a trilha guarda os passos e o TokenLedger
  * liga as chamadas pelo `taskId` (gasto marcado com surface "admin" — fora da saúde do chat dos alunos). Enquanto o

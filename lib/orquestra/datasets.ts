@@ -3,7 +3,7 @@
  *
  * O buraco que isto fecha: as bases do RAG (áreas — SciELO pt, Wikipédia pt, medicina, ENEM —, a base da
  * turma e a pessoal) só chegavam à Aura, injetadas no prompt pelo runChatTurn (`baseConhecimento`). Um
- * DeepSeek, um Kimi ou um Tongyi chamados pela orquestra pesquisavam na web e nas bases acadêmicas, mas
+ * motor chamado pela orquestra pesquisava na web e nas bases acadêmicas, mas
  * NÃO no que é da casa. Agora eles recebem `base_conhecimento`: a MESMA busca do turno (lib/rag/turno,
  * com permissão, corte de similaridade e disjuntor), como ferramenta de leitura, com as áreas da agente
  * e do mentor do turno. O trecho vira evidência [E#] como qualquer outro achado.

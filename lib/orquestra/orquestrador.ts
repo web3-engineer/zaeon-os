@@ -18,7 +18,7 @@ import { serializarProgresso } from "@/lib/agent/progresso";
 import { novoIdDeTarefa, type LedgerBase, type Motor, type Tarefa } from "@/lib/orquestra/contrato";
 import { criarPrazo } from "@/lib/orquestra/prazo";
 import { criarCaixa } from "@/lib/orquestra/ferramentas";
-import { chamarModeloPadrao, modeloDisponivel, type ChamarModelo, type ModeloId } from "@/lib/orquestra/provedores";
+import { chamarModeloPadrao, ehModeloDaOrquestra, modeloDisponivel, type ChamarModelo, type ModeloId } from "@/lib/orquestra/provedores";
 import { decidir, modoOrquestra, type Decisao } from "@/lib/orquestra/roteador";
 import { todosOsMotores } from "@/lib/orquestra/motores";
 import { planoDaConta } from "@/lib/orquestra/plano";
@@ -90,8 +90,9 @@ export type SaidaOrquestra = {
 };
 
 function modeloDoVerificador(env: Env): ModeloId | null {
-  const pedidos = (env.ORQ_MODELO_VERIFICADOR || "deepseek-v4-flash,kimi-k2.6,deepseek-v4-pro,qwen").split(",").map((s) => s.trim()) as ModeloId[];
-  return pedidos.find((m) => { try { return modeloDisponivel(m, env); } catch { return false; } }) ?? null;
+  // o verificador lê e confere: o Sonnet basta (o Haiku erra mais em "esta fonte sustenta esta frase?")
+  const pedidos = (env.ORQ_MODELO_VERIFICADOR || "claude-sonnet,claude-haiku").split(",").map((s) => s.trim()).filter(ehModeloDaOrquestra);
+  return pedidos.find((m) => modeloDisponivel(m, env)) ?? null;
 }
 
 export async function orquestrarTurno(e: EntradaOrquestra): Promise<SaidaOrquestra> {

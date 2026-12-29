@@ -399,7 +399,7 @@ export async function runChatTurn(
     const doCache = await cacheP;
     if (doCache) narrar(serializarProgresso({ fase: "finalize", rotulo: "Já respondi isso antes" }));
     // A ORQUESTRA (lib/orquestra, flag ORQUESTRA): decide QUEM trabalha — a Aura, um agente profundo
-    // (DeepSeek/Tongyi) ou um enxame (Kimi/misto) — pelo plano da conta × formato do pedido. Com a flag
+    // ou um enxame (Claude pelo gateway) — pelo plano da conta × formato do pedido. Com a flag
     // desligada é o `runTrajectoryTraced` de sempre, byte a byte.
     const orq = doCache ? null : await orquestrarTurno({
       objetivo, hctx, deps, userId,
