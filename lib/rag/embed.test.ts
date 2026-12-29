@@ -1,104 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-vi.mock("@/lib/ai/vertex-credentials", async (orig) => ({
-  ...(await orig<typeof import("@/lib/ai/vertex-credentials")>()),
-  vertexCredentials: () => ({ project: "proj-x", client_email: "sa@x", private_key: "k", location: "us-central1" }),
-  geminiTextLocation: () => "global",
-}));
-vi.mock("@/lib/ai/contextCache", () => ({ vertexAccessToken: vi.fn(async () => "tok-123") }));
-
-import { embedGemini, embedVertex, LOTE_EMBED, RAG_EMBED_DIM, RAG_EMBED_MODEL } from "./embed";
-
-const vetor = () => Array.from({ length: RAG_EMBED_DIM }, () => 0.5);
-const resposta = (n: number) => new Response(JSON.stringify({ predictions: Array.from({ length: n }, () => ({ embeddings: { values: vetor() } })) }), { status: 200 });
+import { criarEmbedLocal, criarEmbedMemoria, embedLocalLigado, embedRag, colunaVetor, INSTRUCAO_MEMORIA, LOTE_EMBED_LOCAL, MAX_CHARS_EMBED_LOCAL, MAX_CHARS_EMBED_MEMORIA, RAG_EMBED_DIM } from "./embed";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
 afterEach(() => { vi.unstubAllGlobals(); });
-
-describe("embedVertex", () => {
-  it("constantes", () => {
-    expect(RAG_EMBED_MODEL).toBe("gemini-embedding-001");
-    expect(RAG_EMBED_DIM).toBe(1024);
-    expect(LOTE_EMBED).toBe(16);
-  });
-
-  it("20 textos => 2 chamadas (16 + 4), corpo e URL do Vertex direto", async () => {
-    fetchMock.mockImplementation(async (_u: string, init: any) => resposta(JSON.parse(init.body).instances.length));
-    const textos = Array.from({ length: 20 }, (_, i) => `texto ${i}`);
-    const out = await embedVertex(textos, "documento");
-    expect(out).toHaveLength(20);
-    expect(out[0]).toHaveLength(1024);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://aiplatform.googleapis.com/v1/projects/proj-x/locations/global/publishers/google/models/gemini-embedding-001:predict");
-    expect(url).toContain("gemini-embedding-001:predict");
-    expect(url).not.toContain("zaeon-local");
-    expect(url).not.toContain("generativelanguage");
-    expect(init.headers.Authorization).toBe("Bearer tok-123");
-    const corpo = JSON.parse(init.body);
-    expect(corpo.instances).toHaveLength(16);
-    expect(corpo.instances[0]).toEqual({ content: "texto 0", task_type: "RETRIEVAL_DOCUMENT" });
-    expect(corpo.parameters).toEqual({ outputDimensionality: 1024, autoTruncate: true });
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).instances).toHaveLength(4);
-  });
-
-  it("devolve os vetores na ordem da entrada (entre lotes)", async () => {
-    fetchMock.mockImplementation(async (_u: string, init: any) => {
-      const inst = JSON.parse(init.body).instances as { content: string }[];
-      return new Response(JSON.stringify({ predictions: inst.map((i) => ({ embeddings: { values: [Number(i.content)] } })) }), { status: 200 });
-    });
-    const textos = Array.from({ length: 20 }, (_, i) => String(i));
-    const out = await embedVertex(textos, "documento");
-    expect(out.map((v) => v[0])).toEqual(textos.map(Number));
-  });
-
-  it('tipo "pergunta" => RETRIEVAL_QUERY', async () => {
-    fetchMock.mockResolvedValue(resposta(1));
-    await embedVertex(["o que é X?"], "pergunta");
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).instances[0].task_type).toBe("RETRIEVAL_QUERY");
-  });
-
-  it("HTTP 429 => rejeita com embed_http_429 e o início do corpo (máx. 200 chars)", async () => {
-    fetchMock.mockResolvedValue(new Response("quota excedida " + "x".repeat(500), { status: 429 }));
-    const erro = (await embedVertex(["a"], "documento").catch((e) => e)) as Error;
-    expect(erro.message.startsWith("embed_http_429")).toBe(true);
-    expect(erro.message).toContain("quota excedida");
-    expect(erro.message.length).toBeLessThanOrEqual("embed_http_429: ".length + 200);
-  });
-
-  it("cada chamada leva AbortSignal com prazo", async () => {
-    fetchMock.mockResolvedValue(resposta(1));
-    await embedVertex(["a"], "documento");
-    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it("contagem de vetores diferente do lote => lança", async () => {
-    fetchMock.mockResolvedValue(resposta(1));
-    await expect(embedVertex(["a", "b"], "documento")).rejects.toThrow();
-  });
-
-  it("lista vazia => [] sem chamar a rede", async () => {
-    expect(await embedVertex([], "documento")).toEqual([]);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("embedGemini (memória L3)", () => {
-  it("dimensão pedida e SEM task_type quando não vem", async () => {
-    fetchMock.mockImplementation(async (_u: string, init: any) =>
-      new Response(JSON.stringify({ predictions: JSON.parse(init.body).instances.map(() => ({ embeddings: { values: Array(1536).fill(0.1) } })) }), { status: 200 }));
-    const out = await embedGemini(["a", "b"], { dim: 1536 });
-    expect(out).toHaveLength(2);
-    expect(out[0]).toHaveLength(1536);
-    const corpo = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(corpo.instances).toEqual([{ content: "a" }, { content: "b" }]);
-    expect(corpo.parameters).toEqual({ outputDimensionality: 1536, autoTruncate: true });
-  });
-});
-
-// ───────────────────────────── o nosso (Contabo) — #499 ─────────────────────────────
-import { criarEmbedLocal, embedLocalLigado, embedRag, LOTE_EMBED_LOCAL, MAX_CHARS_EMBED_LOCAL } from "./embed";
 
 const respostaLocal = (n: number, dim = RAG_EMBED_DIM) =>
   new Response(JSON.stringify({ data: Array.from({ length: n }, (_, i) => ({ index: i, embedding: Array.from({ length: dim }, () => i) })) }), { status: 200 });
@@ -106,11 +11,12 @@ const respostaLocal = (n: number, dim = RAG_EMBED_DIM) =>
 describe("embedLocal (Qwen3 na Contabo)", () => {
   const env = { CONTABO_LLM_URL: "http://100.0.0.1:4000/", CONTABO_LLM_KEY: "sk-x" };
 
-  it("RAG_EMBED=local liga; vazio/outro valor = Vertex", () => {
-    expect(embedLocalLigado({ RAG_EMBED: "local" })).toBe(true);
-    expect(embedLocalLigado({ RAG_EMBED: "1" })).toBe(true);
-    expect(embedLocalLigado({})).toBe(false);
-    expect(embedLocalLigado({ RAG_EMBED: "vertex" })).toBe(false);
+  it("é o ÚNICO embedder: `RAG_EMBED` não decide mais nada e a coluna é sempre a nossa", () => {
+    expect(RAG_EMBED_DIM).toBe(1024);
+    for (const env of [{ RAG_EMBED: "local" }, {}, { RAG_EMBED: "vertex" }, { RAG_EMBED: "0" }]) {
+      expect(embedLocalLigado(env)).toBe(true);
+      expect(colunaVetor(env)).toBe("embedding_local");
+    }
   });
 
   it("chama /v1/embeddings do LiteLLM com a chave; documento vai cru pro servidor de LOTE", async () => {
@@ -185,24 +91,65 @@ describe("embedLocal (Qwen3 na Contabo)", () => {
   });
 });
 
-describe("embedRag — qual embedder a base usa", () => {
+describe("embedRag — o embedder da base", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
-  it("RAG_EMBED=local → o nosso (LiteLLM da Contabo), nunca o Vertex", async () => {
-    vi.stubEnv("RAG_EMBED", "local");
-    vi.stubEnv("CONTABO_LLM_URL", "http://contabo:4000");
-    fetchMock.mockImplementation(async () => respostaLocal(1));
-    await embedRag(["x"], "documento");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toBe("http://contabo:4000/v1/embeddings");
+  it("vai SEMPRE ao nosso (LiteLLM da Contabo), com ou sem `RAG_EMBED` — nunca a um provedor de fora", async () => {
+    for (const flag of ["local", "", "vertex"]) {
+      fetchMock.mockReset();
+      vi.stubEnv("RAG_EMBED", flag);
+      vi.stubEnv("CONTABO_LLM_URL", "http://contabo:4000");
+      fetchMock.mockImplementation(async () => respostaLocal(1));
+      await embedRag(["x"], "documento");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String(fetchMock.mock.calls[0][0])).toBe("http://contabo:4000/v1/embeddings");
+    }
   });
 
-  it("sem a flag → Vertex (:predict), nunca a Contabo", async () => {
-    vi.stubEnv("RAG_EMBED", "");
-    vi.stubEnv("CONTABO_LLM_URL", "http://contabo:4000");
-    fetchMock.mockImplementation(async () => resposta(1));
-    await embedRag(["x"], "documento");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain(":predict");
+  it("sem a URL da Contabo lança (não existe queda para outro embedder)", async () => {
+    vi.stubEnv("CONTABO_LLM_URL", "");
+    vi.stubEnv("RAG_EMBED_URL", "");
+    await expect(embedRag(["x"], "documento")).rejects.toThrow("embed_local_sem_url");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("criarEmbedMemoria — o embedder da memória L3 e da projeção do REA", () => {
+  const env = { CONTABO_LLM_URL: "http://100.0.0.1:4000/v1", CONTABO_LLM_KEY: "sk-x" };
+
+  it("grava CRU e busca com a instrução da memória — os dois no servidor da PERGUNTA (nunca atrás de um lote)", async () => {
+    const f = vi.fn(async () => respostaLocal(1));
+    await criarEmbedMemoria(env, f as any)(["gosto de exemplos com futebol"], 1024);
+    await criarEmbedMemoria(env, f as any)(["como ele prefere estudar?"], 1024, "pergunta");
+    const corpos = (f.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)));
+    expect((f.mock.calls[0] as unknown as [string])[0]).toBe("http://100.0.0.1:4000/v1/embeddings");
+    expect(corpos[0]).toEqual({ model: "zaeon-embed", input: ["gosto de exemplos com futebol"] });
+    expect(corpos[1]).toEqual({ model: "zaeon-embed", input: [INSTRUCAO_MEMORIA + "como ele prefere estudar?"] });
+  });
+
+  it("dimensão que não é 1024 lança ANTES da rede (o índice do Atlas é fixo em 1024)", async () => {
+    const f = vi.fn();
+    await expect(criarEmbedMemoria(env, f as any)(["a"], 1536)).rejects.toThrow("embed_memoria_dim_1536");
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("corta texto longo, fatia em lotes e mantém a ordem; vetor de outra dimensão lança", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) => {
+      const input = JSON.parse(String(init.body)).input as string[];
+      return new Response(JSON.stringify({ data: input.map((t, i) => ({ index: i, embedding: Array.from({ length: RAG_EMBED_DIM }, () => t.length) })).reverse() }), { status: 200 });
+    });
+    const textos = ["x".repeat(MAX_CHARS_EMBED_MEMORIA + 300), ...Array.from({ length: LOTE_EMBED_LOCAL }, (_, i) => "y".repeat(i + 1))];
+    const v = await criarEmbedMemoria(env, f as any)(textos);
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(v.map((x) => x[0])).toEqual([MAX_CHARS_EMBED_MEMORIA, 1, 2, 3, 4]);
+    await expect(criarEmbedMemoria(env, vi.fn(async () => respostaLocal(1, 1536)) as any)(["a"])).rejects.toThrow("embed_local_resposta_invalida");
+  });
+
+  it("erro HTTP => embed_local_http_<status>; sem URL => embed_local_sem_url; vazio => [] sem rede", async () => {
+    await expect(criarEmbedMemoria(env, vi.fn(async () => new Response("caiu", { status: 503 })) as any)(["a"])).rejects.toThrow("embed_local_http_503: caiu");
+    await expect(criarEmbedMemoria({}, vi.fn() as any)(["a"])).rejects.toThrow("embed_local_sem_url");
+    const f = vi.fn();
+    expect(await criarEmbedMemoria(env, f as any)([])).toEqual([]);
+    expect(f).not.toHaveBeenCalled();
   });
 });

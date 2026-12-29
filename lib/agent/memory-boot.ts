@@ -2,13 +2,13 @@
  * lib/agent/memory-boot.ts — liga a memória L3 (gavetas verbatim no Atlas) no boot do servidor.
  *
  * MEMORY_L3=1 (runtime: .env + recriar o web) → `configureMemory` com a coleção `memory_drawers`
- * (driver `mongodb`, mesma DATABASE_URL do Prisma) e o gemini-embedding-001 a 1536 dims — a dimensão
- * dos índices `memory_drawers_vec`/`memory_drawers_text` que já existem no Atlas.
+ * (driver `mongodb`, mesma DATABASE_URL do Prisma) e o Qwen3 da casa (1024 dims, lib/rag/embed `embedMemoria`).
+ * O índice `memory_drawers_vec` do Atlas tem de estar na definição nova (campo `embeddingLocal`, 1024 —
+ * scripts/atlas-memory-indexes.mongo.js); enquanto não estiver, o recall segue só pelo ramo de texto.
  * Sem a flag (ou com falha aqui) tudo segue em nullMemory: o chat responde sem memória, como antes.
  */
 import { configureMemory, mongoDrawerCollection } from "@/lib/agent/memory-provider";
-import { EMBED_DIM } from "@/lib/agent/memory";
-import { embedGemini } from "@/lib/rag/embed";
+import { embedMemoria } from "@/lib/rag/embed";
 
 type Env = Record<string, string | undefined>;
 
@@ -23,7 +23,7 @@ export async function ligarMemoriaL3(env: Env = process.env): Promise<boolean> {
   await client.connect();
   configureMemory({
     drawers: mongoDrawerCollection(client.db().collection("memory_drawers"), ObjectId),
-    embed: (textos, dim) => embedGemini(textos, { dim: dim ?? EMBED_DIM }),
+    embed: embedMemoria,
   });
   return true;
 }

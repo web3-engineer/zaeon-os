@@ -1,4 +1,4 @@
-import { createMongoMemory, EMBED_DIM, type EmbedFn } from "../memory";
+import { createMongoMemory, EMBED_DIM, VECTOR_PATH, type EmbedFn } from "../memory";
 import { sha256 } from "../../octa/android/evidence";
 import type { ReaProjection } from "./rea-success";
 /** Use the dedicated `rea_success_drawers` collection. Generic memory tools must
@@ -42,7 +42,7 @@ export function createReaProjection(
               kind: d.kind,
               text: d.text,
               meta: d.meta,
-              embedding,
+              [VECTOR_PATH]: embedding,
               at: d.at ?? new Date().toISOString(),
               invalidatedAt: null,
             },

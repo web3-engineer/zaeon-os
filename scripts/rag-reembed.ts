@@ -1,15 +1,13 @@
 /**
- * scripts/rag-reembed.ts — põe na fila `rag-index` os documentos que ainda NÃO têm vetor na coluna do embedder
- * ligado (#499). Depois de virar `RAG_EMBED=local`, é isto que re-embeda a base no nosso Qwen3 (coluna
- * `embedding_local`); os vetores do Vertex ficam onde estão.
+ * scripts/rag-reembed.ts — põe na fila `rag-index` os documentos que ainda NÃO têm vetor do nosso Qwen3 (coluna
+ * `embedding_local`, #499). Os vetores do Vertex, de antes, ficam onde estão (parados).
  *
  *   docker exec -w /app zaeon_web npx tsx scripts/rag-reembed.ts --sem-areas --dry   # só conta
  *   docker exec -w /app zaeon_web npx tsx scripts/rag-reembed.ts --sem-areas         # arquivos dos alunos
  *   docker exec -w /app zaeon_web npx tsx scripts/rag-reembed.ts --limite 500        # parcela (bases por área inclusas)
  *
  * Cada documento volta a "indexando" (com `com_vetor` recontado na coluna nova) e o worker devolve o "pronto" quando
- * todos os trechos têm vetor. Idempotente: rodar de novo só pega o que ainda falta. Precisa do MESMO `RAG_EMBED` do
- * worker (o do container) — senão enfileira pra coluna errada.
+ * todos os trechos têm vetor. Idempotente: rodar de novo só pega o que ainda falta.
  */
 import { colunaVetor } from "../lib/rag/embedEscolha";
 import { PREFIXO_AREA } from "../lib/rag/areas";
@@ -27,7 +25,7 @@ async function main() {
   const db = ragPg();
   const o = { semPrefixoTurma: tem("--sem-areas") ? PREFIXO_AREA : undefined, limite: Number(opt("--limite")) || undefined };
 
-  console.log(`coluna do embedder ligado: ${colunaVetor()} (RAG_EMBED=${process.env.RAG_EMBED ?? ""})`);
+  console.log(`coluna dos vetores: ${colunaVetor()}`);
   if (tem("--dry")) {
     const ids = await prepararReembed(db, { ...o, soContar: true });
     console.log(`${ids.length} documento(s) a re-embedar (nada mudou — sem --dry enfileira)`);

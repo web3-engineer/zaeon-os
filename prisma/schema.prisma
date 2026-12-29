@@ -805,7 +805,8 @@ model MemoryDrawer {
   kind      String   // "mensagem" | "citacao" | "artefato" | "nota"
   text      String   // VERBATIM (nunca resumido por LLM)
   sourceRef String?  // conversationId/messageId/studyId de origem (deriva do L1)
-  embedding Float[]  // EMBED_DIM (1536, gemini-embedding-001) — ver lib/agent/memory.ts
+  embedding Float[]  // LEGADO: 1536, gemini-embedding-001 — parado desde dez/2026 (nada lê nem grava)
+  embeddingLocal Float[] // EMBED_DIM (1024, Qwen3 da casa) — o campo que o índice memory_drawers_vec usa (lib/agent/memory.ts VECTOR_PATH)
   meta      Json?    // provenance
   at        DateTime @default(now())
 
