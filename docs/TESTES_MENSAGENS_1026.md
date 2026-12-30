@@ -144,8 +144,10 @@ O ganho da primeira vez só dá para saber em produção. Depois de um deploy a 
 - [x] Testes novos: `lib/mensagens/pr2-1026.test.ts`, `app/api/canal/[id]/rotas.1026pr2.test.ts` e
   `components/mensagens/Mensagens.1026pr2.test.tsx`
 - [x] Suíte inteira no Windows: 11.458 testes passaram; 75 falharam, em 33 arquivos, nenhum de Mensagens. Numa cópia com final de
-  linha do Linux, 20 desses arquivos passam. Os outros 13 falham igual com e sem esta PR (permissões, caminhos e tempo no
-  Windows). A CI, no Linux, é que confirma
+  linha do Linux, 20 desses arquivos passam. Os outros 13 falham igual com e sem esta PR: 12 por permissões, caminhos e
+  tempo no Windows, e um que também falhava na CI (abaixo)
+- [x] CI do fork: travou em duas coisas que já estavam na `main`, corrigidas aqui. A biblioteca `tar` tinha dois alertas novos (foi
+  para 8.2.3), e o teste `ZaeonDocumentos` procurava o nome antigo das imagens da Aura (só o teste mudou)
 - [x] Tipos e lint sem erro
 - [x] Telas de verdade com fotos de mentira no Edge, em 1366×768, 375×700 e 740×340 (deitado), nos temas claro e escuro (cada tela
   em parte dessas combinações)
