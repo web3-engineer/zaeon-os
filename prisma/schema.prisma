@@ -1394,6 +1394,8 @@ model CanalLeitura {
   fixada    Boolean? // #968: a pessoa fixou esta conversa no topo da lista (no máximo 5). Opcional: sem db push
   arquivada Boolean? // #978 PR 2: a pessoa arquivou (sai da lista; volta se chegar mensagem nova). Opcional: sem db push
   apagadaAte DateTime? // #978 PR 2: "apagar conversa" só para ela — não vê nada até aqui. Opcional: sem db push
+  removidoEm  DateTime? // #1026 PR 2: tiraram a pessoa do grupo — o aviso fica até ela fechar. Opcional: sem db push
+  removidoPor String?   @db.ObjectId // #1026 PR 2: quem tirou
   updatedAt DateTime @updatedAt
 
   @@unique([canalId, userId])

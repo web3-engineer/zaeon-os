@@ -25,6 +25,7 @@ vi.mock("@/lib/canal/server", () => {
       },
     },
     canalLeitura: {
+      updateMany: async () => ({ count: 0 }),
       findUnique: async () => null,
       findMany: async ({ where }: any) => st.leituras.filter((l: any) => where.userId.in.includes(l.userId)),
     },

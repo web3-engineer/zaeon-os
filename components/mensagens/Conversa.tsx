@@ -13,7 +13,7 @@
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArchiveRestore, ArrowDown, BarChart3, Bell, BellOff, Bookmark, BookmarkMinus, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronUp, Copy, ChevronRight, FileUp, FolderOpen, Forward, Image as ImageIcon, ListChecks, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, WifiOff, X } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, BarChart3, Bell, BellOff, Bookmark, BookmarkMinus, Camera, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronUp, Copy, ChevronRight, FileUp, FolderOpen, Forward, Image as ImageIcon, ListChecks, MoreVertical, Paperclip, Pencil, Pin, PinOff, Reply, Search, Smile, Trash2, UserRound, WifiOff, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import { TresPontos } from "@/components/office/Presenca";
 import Bolha from "./Bolha";
@@ -46,7 +46,9 @@ import { mensagemComAnexos, separarArquivos } from "@/lib/canal/anexos";
 import type { AnexoWire } from "@/lib/canal/wire";
 import { ANEXO_MAX_BYTES, ANEXOS_POR_MENSAGEM, inserirMencao, legendaDe, mencaoNoCursor, meuVoto, pareceFoto, primeiraFoto, textoComFoto, textoSemLegenda, votarNaTela } from "@/lib/mensagens/extras";
 import { subirAnexo } from "@/lib/mensagens/subirAnexo";
-import { prepararFoto } from "@/lib/mensagens/prepararFoto";
+import { fotoInteira, prepararFoto } from "@/lib/mensagens/prepararFoto";
+import { edicaoUtil, girar, mudarOrdem, type Edicao } from "@/lib/mensagens/editarFoto";
+import { telaDeToque } from "@/lib/ui/autofoco";
 import { UltimoToque } from "@/lib/mensagens/ultimoToque";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 import VerAnexo from "./VerAnexo";
@@ -55,6 +57,7 @@ import { fotosDasMensagens, guardarCopia, type FotoAberta } from "@/lib/mensagen
 import ArquivosDaConversa from "./ArquivosDaConversa";
 import InfoGrupo, { type DadosGrupo } from "./InfoGrupo";
 import QuemLeu from "./QuemLeu";
+import PrepararFotos from "./PrepararFotos";
 import BandejaAnexos, { type AnexoNaBandeja } from "./BandejaAnexos";
 import NovaEnquete from "./NovaEnquete";
 import PopupMencao, { filtrarMencionaveis, idDaOpcaoMencao, type Mencionavel } from "./PopupMencao";
@@ -158,7 +161,10 @@ type Detalhe = {
   fixada?: FixadaWire | null;
 };
 /** #991 PR 2 (item 13): o PDF na bandeja — o arquivo (para tentar de novo) e, depois de subir, o anexo guardado */
-type AnexoTela = AnexoNaBandeja & { arquivo?: File; anexo?: AnexoWire };
+type AnexoTela = AnexoNaBandeja & { arquivo?: File; anexo?: AnexoWire; /** #1026 PR 2: girada ou cortada antes de enviar */ edicao?: Edicao };
+/** #1026 PR 2: girou ou cortou → espera um pouco antes de subir (girar 3 vezes seguidas sobe uma foto só) */
+const ESPERA_EDICAO_MS = 700;
+const ehFotoDaBandeja = (a: AnexoTela) => a.previa !== undefined;
 const ehPdf = (f: File) => separarArquivos([f]).pdfs.length > 0;
 /** #998 PR 2 (item 9): a miniatura da bandeja não serve mais (saiu, ou a foto já foi) */
 const soltarPrevia = (a: AnexoTela) => { if (a.previa) URL.revokeObjectURL(a.previa); };
@@ -179,6 +185,8 @@ export function textoDeVarias(ms: { autorId: string; autorNome?: string | null; 
 /** #983 PR 2: quanto tempo depois de parar de rolar o selo do dia grudado no alto some */
 export const DIA_SOME_MS = 1_500;
 const ITEM_MENU = `flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT}`;
+/** #1026 PR 2: Câmera e Galeria em destaque no clipe */
+const ITEM_MENU_FOTO = "flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold text-cyan-700 hover:bg-black/5 dark:text-cyan-300 dark:hover:bg-white/10";
 const ITEM_MENU_PERIGO = "flex min-h-[40px] w-full items-center gap-2 rounded-xl px-2.5 text-left text-[13px] font-semibold text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10";
 /** #991 (item 6): os botões da barra da seleção (só o ícone no celular; com o nome a partir de 640px) */
 const BOTAO_SEL = "flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold transition-colors hover:bg-black/5 disabled:opacity-40 dark:hover:bg-white/10";
@@ -202,7 +210,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   /** #978 PR 2 (item 10): apagar a conversa só para mim (true = deu certo) */
   onApagarConversa?: () => Promise<boolean>;
   /** #998 PR 2 (item 12): saí do grupo (ou me tiraram) → fecha a conversa e ela some da lista */
-  onSaiuDoGrupo?: () => void;
+  /** `removido`: não saí, me tiraram (quem mostra o aviso é a tela de fora) */
+  onSaiuDoGrupo?: (removido?: boolean) => void;
   /** dentro de uma janelinha que já tem a barra com o nome (a Sala de Estudo): sem o cabeçalho, só o "digitando…" */
   semCabecalho?: boolean;
   /** #991 PR 2 (item 7): abrir já indo até esta mensagem (o "Ir até ela" das Salvas) */
@@ -266,6 +275,12 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   const escolhidos = useRef<Mencionavel[]>([]);
   // #991 PR 2 (item 9): o clipe do grupo abre "PDF" e "Enquete"
   const [menuClipe, setMenuClipe] = useState(false);
+  // #1026 PR 2 (itens 14 a 17): as fotos grandes antes de enviar — aberta?, qual está na tela, e até que altura vai
+  const [preparando, setPreparando] = useState(false);
+  const [fotoGrande, setFotoGrande] = useState<string | null>(null);
+  const [alturaPreparar, setAlturaPreparar] = useState(0);
+  const pisoRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [criandoEnquete, setCriandoEnquete] = useState(false);
   // #998 PR 2: o que abre por cima da conversa — o PDF ou a foto (9 e 14), os arquivos (10), o grupo (12), quem leu (13).
   // O ◀ do Android fecha só o de cima.
@@ -489,7 +504,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         onMudou();
       }],
       [EV_FIXADA, (d: { fixada: FixadaWire | null }) => setFixada(d?.fixada ?? null)],
-      [EV_REMOVIDO, (d: { userId: string }) => { if (d?.userId && d.userId === euIdRef.current) saiuRef.current?.(); }],
+      [EV_REMOVIDO, (d: { userId: string; por?: string }) => { if (d?.userId && d.userId === euIdRef.current) saiuRef.current?.(!!d.por); }],
       [EV_DIGITANDO, (d: { estado: string }) => setAgenteDigitando(estaAtivo(normalizarEstado(d.estado)))],
       [EV_HUMANO_DIGITANDO, (d: { userId: string; nome: string }) => {
         if (d?.userId && d.userId !== euIdRef.current) setPessoaDigitando({ nome: d.nome || "Alguém", ate: Date.now() + TTL_DIGITANDO_MS });
@@ -935,7 +950,7 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const temp: MensagemWire = { id: tempId, canalId: id, autorTipo: "humano", autorId: euId, texto: t, mencoes: [], createdAt: new Date().toISOString(), autorNome: eu?.nome ?? "Você", autorAvatar: eu?.avatar ?? null, ...(respondeA ? { respondeA } : {}),
       ...(prontos.length ? { anexos: prontos } : {}), ...(mencionados.length ? { mencionados } : {}) };
     setMsgs((m) => [...m, temp]); setErro(null); setNovasAoAbrir(0);
-    if (!direto) { setTexto(""); anexos.forEach(soltarPrevia); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); escolhidos.current = []; setMencao(null); }
+    if (!direto) { setPreparando(false); setTexto(""); anexos.forEach(soltarPrevia); setAnexos([]); guardarRascunho(id, ""); setRespondendo(null); escolhidos.current = []; setMencao(null); }
     if (figurinha) setRespondendo(null);
     if (item.tipo === "agente") setAgenteDigitando(true);
     await postar(tempId, t, resp?.id, { anexos: prontos, mencionados });
@@ -1078,20 +1093,30 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
   }, [emojisAbertos]);
 
   // #991 PR 2 (item 13): com pessoa e no grupo, cada PDF sobe para a conversa (com a barrinha); com agente, para a base dele
-  const subir = (chave: string, arquivo: File) => {
+  const subir = (chave: string, arquivo: File, edicao?: Edicao) => {
     const mudar = (x: Partial<AnexoTela>) => setAnexos((xs) => xs.map((a) => (a.chave === chave ? { ...a, ...x } : a)));
-    mudar({ estado: "enviando", porcento: 0, erro: undefined });
+    mudar(edicao ? { estado: "na_fila", porcento: 0, erro: undefined, anexo: undefined } : { estado: "enviando", porcento: 0, erro: undefined });
     // #998 PR 2 (item 9): a foto é reduzida antes de subir; o ✕ vale também nesse meio-tempo
     let cancelada = false;
     let cancelar = () => { cancelada = true; };
-    subidas.current.set(chave, () => cancelar());
+    const parar = () => cancelar();
+    subidas.current.set(chave, parar);
     const mandar = (arq: File, medidas?: { largura: number; altura: number; mini?: string }) => {
       if (cancelada) throw new Error("cancelado");
       const s = subirAnexo(id, arq, (porcento) => mudar({ porcento }), medidas);
       cancelar = s.cancelar;
       return s.promessa;
     };
-    const vai = ehPdf(arquivo) ? mandar(arquivo) : prepararFoto(arquivo).then(async (f) => {
+    const vai = ehPdf(arquivo) ? mandar(arquivo) : prepararFoto(arquivo, edicao && edicaoUtil(edicao)).then(async (f) => {
+      if (edicao) {
+        // a tela mostra a foto já girada ou cortada; só depois ela sobe
+        if (cancelada || !anexosRef.current.some((a) => a.chave === chave)) throw new Error("cancelado");
+        anexosRef.current.filter((a) => a.chave === chave).forEach(soltarPrevia);
+        mudar({ previa: URL.createObjectURL(f.arquivo), bytes: f.arquivo.size });
+        await new Promise((ok) => setTimeout(ok, ESPERA_EDICAO_MS));
+        if (cancelada) throw new Error("cancelado");
+        mudar({ estado: "enviando" });
+      }
       const anexo = await mandar(f.arquivo, { largura: f.largura, altura: f.altura, mini: f.mini });
       // #1026 (item 8): quem envia vê esta cópia, em vez de baixar de volta a foto que acabou de subir
       guardarCopia(anexo.id, f.arquivo);
@@ -1099,7 +1124,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     });
     vai.then((anexo) => mudar({ estado: "guardado", anexo, bytes: anexo.bytes }))
       .catch((e: Error) => { if (e.message !== "cancelado") mudar({ estado: "erro", erro: e.message === "Não subiu" ? "Não subiu" : e.message }); })
-      .finally(() => subidas.current.delete(chave));
+      // editou no meio da subida: quem está no mapa já é a subida nova
+      .finally(() => { if (subidas.current.get(chave) === parar) subidas.current.delete(chave); });
   };
   const anexar = async (lista: File[]) => {
     const { pdfs, recusados } = separarArquivos(lista);
@@ -1115,6 +1141,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
         ...(ehPdf(f) && f.size > ANEXO_MAX_BYTES ? { estado: "erro" as const, erro: "Maior que 20 MB" } : { estado: "na_fila" as const }) }));
       setAnexos((xs) => [...xs, ...novos]);
       for (const n of novos) if (n.estado === "na_fila") subir(n.chave, n.arquivo!);
+      const foto = novos.find(ehFotoDaBandeja);
+      if (foto) { setFotoGrande(foto.chave); setPreparando(true); }
       return;
     }
     if (recusados.length) setErro(`Por aqui vai PDF: ${recusados.map((f) => f.name).join(", ")} ficou de fora.`);
@@ -1124,8 +1152,48 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
     const r = await enviarLote(pdfs, { aoMudar: (i, estado) => setAnexos((xs) => xs.map((a) => (a.chave === novos[i].chave ? { ...a, estado } : a))) });
     if (r === "nao_logado") { setAnexos([]); setErro("Entre na sua conta para anexar arquivos."); }
   };
-  const tirarAnexo = (chave: string) => { subidas.current.get(chave)?.(); anexos.filter((a) => a.chave === chave).forEach(soltarPrevia); setAnexos((xs) => xs.filter((a) => a.chave !== chave)); };
-  const tentarAnexoDeNovo = (chave: string) => { const a = anexos.find((x) => x.chave === chave); if (a?.arquivo && (a.previa !== undefined || a.arquivo.size <= ANEXO_MAX_BYTES)) subir(chave, a.arquivo); };
+  const fotosParaEnviar = anexos.filter(ehFotoDaBandeja);
+  const vendoFotos = preparando && fotosParaEnviar.length > 0 && !selecao;
+  const fecharPreparar = useCallback(() => setPreparando(false), []);
+  useFecharNoVoltar(vendoFotos, fecharPreparar);
+  const editarFoto = (chave: string, e: Edicao) => {
+    const a = anexos.find((x) => x.chave === chave);
+    if (!a?.arquivo) return;
+    subidas.current.get(chave)?.();
+    setAnexos((xs) => xs.map((x) => (x.chave === chave ? { ...x, edicao: e } : x)));
+    subir(chave, a.arquivo, e);
+  };
+  // a foto grande vai do alto da conversa até o topo do campo (que cresce com a legenda e com a resposta)
+  useLayoutEffect(() => {
+    const piso = pisoRef.current;
+    if (!vendoFotos || !piso) return;
+    const medir = () => setAlturaPreparar(piso.offsetTop);
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    if (piso.parentElement) ro.observe(piso.parentElement);
+    if (listaRef.current) ro.observe(listaRef.current);
+    return () => ro.disconnect();
+  }, [vendoFotos]);
+  // o que ficou atrás das fotos não recebe o foco do teclado
+  useEffect(() => {
+    if (!vendoFotos) return;
+    const atras: Element[] = [];
+    for (let el = pisoRef.current?.previousElementSibling; el; el = el.previousElementSibling) if (!el.hasAttribute("inert")) { el.setAttribute("inert", ""); atras.push(el); }
+    return () => atras.forEach((el) => el.removeAttribute("inert"));
+  }, [vendoFotos]);
+  useEffect(() => {
+    if (!vendoFotos) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !emojisAbertos && !document.querySelector('[aria-modal="true"]')) setPreparando(false); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [vendoFotos, emojisAbertos]);
+  const tirarAnexo = (chave: string) => {
+    // tirou a que estava grande → fica a do lado
+    if (chave === fotoGrande) { const i = fotosParaEnviar.findIndex((a) => a.chave === chave); setFotoGrande((fotosParaEnviar[i + 1] ?? fotosParaEnviar[i - 1])?.chave ?? null); }
+    subidas.current.get(chave)?.(); anexos.filter((a) => a.chave === chave).forEach(soltarPrevia); setAnexos((xs) => xs.filter((a) => a.chave !== chave));
+  };
+  const tentarAnexoDeNovo = (chave: string) => { const a = anexos.find((x) => x.chave === chave); if (a?.arquivo && (a.previa !== undefined || a.arquivo.size <= ANEXO_MAX_BYTES)) subir(chave, a.arquivo, a.edicao); };
   // trocou de conversa ou fechou: as subidas que ainda iam são canceladas
   const anexosRef = useRef(anexos);
   anexosRef.current = anexos;
@@ -1481,9 +1549,19 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
           foto={encaminhando.length === 1 && primeiraFoto(encaminhando[0]) ? { canalId: id, id: primeiraFoto(encaminhando[0])! } : undefined} canalAtual={id} onFechar={() => setEncaminhando(null)}
           onEnviar={async (ds, { nota }) => { const f = await encaminhar(ds, encaminhando, nota); if (!f.length) sairDaSelecao(); return f; }} />
       )}
+      <div ref={pisoRef} aria-hidden />
       {erro && <Aviso texto={erro} onFechar={fecharErro} fixo={erroAoAbrir} className="mx-3 mb-1 mt-2" />}
       {/* #991 PR 2 (item 13): a bandeja com um cartão por PDF (antes: uma linha "📎 nome · pronto") */}
-      {!selecao && <BandejaAnexos anexos={anexos} onTirar={tirarAnexo} onTentarDeNovo={item.tipo === "agente" ? undefined : tentarAnexoDeNovo} />}
+      {/* #1026 PR 2: com as fotos grandes na tela, na bandeja ficam só os PDFs */}
+      {vendoFotos && (
+        <PrepararFotos altura={alturaPreparar} fotos={fotosParaEnviar.map((a) => ({ ...a, semEdicao: a.arquivo?.type === "image/gif" }))} atual={fotoGrande} cabeMais={anexos.length < ANEXOS_POR_MENSAGEM}
+          onAtual={setFotoGrande} onFechar={fecharPreparar} onTirar={tirarAnexo} onTentarDeNovo={tentarAnexoDeNovo} onMais={() => fotoRef.current?.click()}
+          onGirar={(chave) => editarFoto(chave, girar(anexos.find((a) => a.chave === chave)?.edicao))}
+          onCortar={(chave, corte) => editarFoto(chave, { giro: anexos.find((a) => a.chave === chave)?.edicao?.giro ?? 0, corte })}
+          inteira={(chave) => { const a = anexos.find((x) => x.chave === chave); return a?.arquivo ? fotoInteira(a.arquivo, a.edicao?.giro ?? 0) : Promise.reject(new Error("sem foto")); }}
+          onMover={(chave, alvo) => setAnexos((xs) => mudarOrdem(xs, ehFotoDaBandeja, chave, alvo))} />
+      )}
+      {!selecao && <BandejaAnexos anexos={vendoFotos ? anexos.filter((a) => !ehFotoDaBandeja(a)) : anexos} onVerFoto={(chave) => { setFotoGrande(chave); setPreparando(true); }} onTirar={tirarAnexo} onTentarDeNovo={item.tipo === "agente" ? undefined : tentarAnexoDeNovo} />}
       {quemLeu && <QuemLeu canalId={id} mensagemId={quemLeu} onFechar={fecharQuemLeu} />}
       {vendoArquivos && <ArquivosDaConversa canalId={id} onAbrir={(a, fotos) => setVendo({ a, fotos })} onFechar={fecharArquivos} />}
       {vendoGrupo && <InfoGrupo canalId={id} eu={euId} onFechar={fecharGrupo} onSaiu={() => { setVendoGrupo(false); onSaiuDoGrupo?.(); }}
@@ -1545,6 +1623,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
       >
         <input ref={arquivoRef} type="file" accept="application/pdf" multiple hidden onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <input ref={fotoRef} type="file" accept="image/*" multiple hidden data-entrada-foto="" onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        {/* #1026 PR 2 (item 13): no celular, a câmera separada da galeria ("Foto" abria só a galeria) */}
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden data-entrada-camera="" onChange={(e) => { void anexar([...(e.target.files ?? [])]); e.target.value = ""; }} />
         {/* #998 PR 2 (item 9): o clipe abre "Foto" e "PDF"; no grupo, também "Enquete" (#991 PR 2). Com agente, só o PDF */}
         {item.tipo !== "agente" ? (
           <div className="relative shrink-0">
@@ -1554,7 +1634,8 @@ export default function Conversa({ item, onVoltar, textoInicial, onLida, onMudou
               <div aria-hidden className="fixed inset-0 z-20" onClick={() => setMenuClipe(false)} />
               <div role="menu" aria-label="Anexar" data-menu-clipe="" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setMenuClipe(false); } }}
                 className={`absolute bottom-full left-0 z-30 mb-2 w-[200px] rounded-2xl p-1.5 ${VIDRO_POPOVER_SOLIDO}`}>
-                <button type="button" role="menuitem" autoFocus className={ITEM_MENU} onClick={() => { setMenuClipe(false); fotoRef.current?.click(); }}><ImageIcon className="h-4 w-4" aria-hidden /> Foto</button>
+                {telaDeToque() && <button type="button" role="menuitem" className={ITEM_MENU_FOTO} onClick={() => { setMenuClipe(false); cameraRef.current?.click(); }}><Camera className="h-4 w-4" aria-hidden /> Câmera</button>}
+                <button type="button" role="menuitem" autoFocus className={telaDeToque() ? ITEM_MENU_FOTO : ITEM_MENU} onClick={() => { setMenuClipe(false); fotoRef.current?.click(); }}><ImageIcon className="h-4 w-4" aria-hidden /> {telaDeToque() ? "Galeria" : "Foto"}</button>
                 <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { setMenuClipe(false); arquivoRef.current?.click(); }}><FileUp className="h-4 w-4" aria-hidden /> PDF</button>
                 {item.tipo === "grupo" && <button type="button" role="menuitem" className={ITEM_MENU} onClick={() => { setMenuClipe(false); setCriandoEnquete(true); }}><BarChart3 className="h-4 w-4" aria-hidden /> Enquete</button>}
               </div>

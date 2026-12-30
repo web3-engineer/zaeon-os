@@ -24,7 +24,9 @@ export function textoEntrou(nome: string | null | undefined, opts: { conversa?: 
 }
 
 /** #560: o dono tirou a pessoa do escritório — antes não ficava nenhum aviso no chat. */
-export function textoRemovido(nome: string | null | undefined, opts: { grupo?: boolean } = {}): string {
+export function textoRemovido(nome: string | null | undefined, opts: { grupo?: boolean; por?: string | null } = {}): string {
+  // #1026 PR 2 (item 18): alguém tirou a pessoa — é diferente de ela ter saído
+  if (opts.grupo && opts.por) return `${opts.por} removeu ${(nome || "").trim() || "Alguém"}`;
   return `${(nome || "").trim() || "Alguém"} ${opts.grupo ? "saiu do grupo" : "não está mais no escritório"}`;
 }
 
@@ -46,7 +48,7 @@ export type DepsAnuncio = {
  */
 export async function anunciarEntrada(
   deps: DepsAnuncio, canalId: string, pessoa: { id: string; nome: string | null; avatar?: string | null },
-  opts: { conversa?: boolean; removido?: boolean; grupo?: boolean } = {},
+  opts: { conversa?: boolean; removido?: boolean; grupo?: boolean; por?: string | null } = {},
 ): Promise<MensagemWire | null> {
   try {
     const texto = opts.removido ? textoRemovido(pessoa.nome, opts) : textoEntrou(pessoa.nome, opts);

@@ -6,17 +6,18 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 
 const ANX = "5".repeat(24), CANAL = "d".repeat(24), OUTRO = "e".repeat(24);
 const st = vi.hoisted(() => ({ filtros: [] as any[], updates: [] as any[] }));
-vi.mock("@/src/lib/db", () => ({ clientPromise: Promise.resolve({ db: () => ({ collection: (nome: string) => ({ updateMany: async (f: any, u: any) => { st.updates.push([nome, f, u]); } }) }) }) }));
+vi.mock("@/src/lib/db", () => ({ clientPromise: Promise.resolve({ db: () => ({ collection: (nome: string) => ({
+  updateMany: async (f: any, u: any) => { st.updates.push([nome, f, u]); },
+  find: (f: any) => { const r = { sort: () => r, toArray: async () => [{ n: 0, data: { buffer: new TextEncoder().encode("%PDF-1.4lixo"), position: 8 } }].filter((p) => nome === "mensagem_anexos.chunks" && p.n >= f.n.$gte && p.n <= f.n.$lte) }; return r; },
+}) }) }) }));
 vi.mock("mongodb", () => {
   class ObjectId { constructor(private v: string) {} toHexString() { return this.v; } }
   const arquivo = { _id: new ObjectId("5".repeat(24)), length: 8, metadata: { nome: "Física.pdf", paginas: 2 } };
   class GridFSBucket {
     find(f: any) { st.filtros.push(f); const r = { limit: () => r, toArray: async () => [arquivo] }; return r; }
-    openDownloadStream() { return Readable.from([Buffer.from("%PDF"), Buffer.from("-1.4")]); }
   }
   return { ObjectId, GridFSBucket };
 });
