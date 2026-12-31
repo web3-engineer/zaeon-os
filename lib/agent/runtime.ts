@@ -28,6 +28,7 @@ import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { buscarAnexoDef, lerAnexoDef, listarAnexosDef, verPaginaAnexoDef } from "@/lib/agent/toolsAnexo";
 
 // ───────────────────────────── contratos do runtime (§11.2) ─────────────────────────────
+import { avisarFerramenta } from "./ganchos";
 export type ToolRuntime = "ts" | "python" | "mcp";
 export type ToolRisk = "read" | "write" | "destructive";
 
@@ -155,6 +156,9 @@ export async function runTool(
   ctx: ToolContext,
   opts?: { approve?: ApproveFn },
 ): Promise<ToolResult> {
+  // gancho "depois da ferramenta" (lib/agent/ganchos): só as que chegaram a rodar; nunca muda o resultado
+  const inicio = Date.now();
+  const avisar = (r: ToolResult): ToolResult => { avisarFerramenta({ ferramenta: def.name, ok: r.ok, codigo: r.code, ms: Date.now() - inicio, em: inicio, userId: ctx.userId }); return r; };
   try {
     const gate = permit(def, ctx);
     if (gate === "DENY") return err("permissão negada", "tool_denied");
@@ -163,12 +167,12 @@ export async function runTool(
       if (!ok) return err("aprovação necessária", "needs_approval");
     }
     const res = await withTimeout(def.run(args, ctx), def.timeoutMs ?? TIMEOUT_MS[def.runtime] ?? 20_000);
-    if (!res || typeof res.ok !== "boolean") return err("resultado inválido da tool", "bad_tool_result");
+    if (!res || typeof res.ok !== "boolean") return avisar(err("resultado inválido da tool", "bad_tool_result"));
     if (!res.provenance) res.provenance = {};
-    return res;
+    return avisar(res);
   } catch (e: any) {
     const msg = String(e?.message ?? e);
-    return err(msg, /timeout/i.test(msg) ? "tool_timeout" : "tool_error");
+    return avisar(err(msg, /timeout/i.test(msg) ? "tool_timeout" : "tool_error"));
   }
 }
 

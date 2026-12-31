@@ -29,6 +29,8 @@ import StructuredAnswerView from "@/components/study/StructuredAnswerView";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
+import { listaDePassos, type Passo } from "@/lib/agent/tarefas";
+import { PassosDoTurno, UsoDaConversa } from "@/components/chat/PassosDoTurno";
 import { TCC_CROSS_ON, avisarTccMudou, tccApi } from "@/lib/tcc/client";
 import { empurrarPontos, pontosDaResposta } from "@/lib/lounge3d/pontos";
 import { DIRETRIZ_PESQUISA } from "@/lib/ai/salaPersona";
@@ -61,7 +63,7 @@ import {
 
 // `answer` presente = resposta estruturada do harness (render rico); `text` = nucleo (histórico).
 // `blocos` = artefatos inline da resposta (diagrama, aula, molécula…); `desenhando` = aviso enquanto um demorado sai.
-type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string };
+type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; passos?: Passo[]; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string };
 
 /** Kinds que o servidor gera SEM um estudo de origem (o resto do Studio precisa de um). */
 const SEM_ESTUDO = new Set(["diagram", "mindmap", "molecule", "aula"]);
@@ -513,7 +515,7 @@ function ChatDaConta({
         const f = faseCorrente(eventos);
         if (f && f.rotulo !== faseVista) {
           faseVista = f.rotulo;
-          setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: f.rotulo } : m)));
+          setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: f.rotulo, passos: listaDePassos(eventos) } : m)));
         }
         const cut = [limpo.indexOf(RESEARCH_SENTINEL), limpo.indexOf(STRUCTURED_SENTINEL)].filter((i) => i >= 0);
         target = cut.length ? limpo.slice(0, Math.min(...cut)) : limpo;   // datilografa só o visível
@@ -715,7 +717,7 @@ function ChatDaConta({
                       ) : null}
                     </StructuredAnswerView>
                   ) : (
-                    <AuraThinking active fase={m.fase} phases={quick ? ["Pensando"] : ["Pensando", "Elaborando"]} />
+                    <><AuraThinking active fase={m.fase} phases={quick ? ["Pensando"] : ["Pensando", "Elaborando"]} /><PassosDoTurno passos={m.passos} /></>
                   )}
                   {m.answer?.livros?.length ? <LivrosCartao livros={m.answer.livros} sala="pesquisa" /> : null}
                 </div>
@@ -740,6 +742,7 @@ function ChatDaConta({
               </button>
             </div>
           )}
+          <UsoDaConversa textos={messages.map((m) => m.text)} />
           <CoworkComposer
             value={input}
             onChange={setInput}
