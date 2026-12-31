@@ -30,6 +30,7 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AtalhosDoChat } from "@/components/chat/AtalhosDoChat";
 import { ComandosDaPessoa } from "@/components/chat/ComandosDaPessoa";
 import { SugestoesDeComando } from "@/components/chat/SugestoesDeComando";
+import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import { expandir, lerComandos } from "@/lib/chat/comandos";
 import StructuredAnswerView from "@/components/study/StructuredAnswerView";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
@@ -269,6 +270,8 @@ function ChatDaConta({
   // à conversa que a pediu; trocar no meio a perderia).
   const rootRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const tetoLiberadoRef = useRef(false);
+  const [pedeSimDoTeto, setPedeSimDoTeto] = useState<string | null>(null);
   const focarComposer = () => requestAnimationFrame(() => rootRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   const sendRef = useRef<(t?: string) => void>(() => {});
   // 📎 / soltar arquivo na conversa: a IA lê o PDF (não abre o leitor). ▶ da biblioteca também chega aqui.
@@ -470,6 +473,9 @@ function ChatDaConta({
     // "/nome texto" vira o pedido que a pessoa guardou (Ajustes → Comandos de barra); o que não é comando segue como foi escrito
     const prompt = expandir(cru, lerComandos(armazem))?.texto ?? cru;
     if (!prompt || sending) return;
+    // teto de gasto que a pessoa definiu (Ajustes): atingido, o envio espera um sim dela; o sim vale para o resto desta visita
+    if (!tetoLiberadoRef.current && passouDoTeto(armazem, msgsRef.current.reduce((n, m) => n + m.text.length, 0))) { setPedeSimDoTeto(cru); return; }
+    setPedeSimDoTeto(null);
     setQuick(isQuick(prompt));
     nomearPeloTema(prompt);
 
@@ -777,7 +783,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
-          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), parar: () => abortRef.current?.abort(), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + m.text.length, 0)} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), parar: () => abortRef.current?.abort(), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
@@ -791,6 +797,7 @@ function ChatDaConta({
             onFiles={(f) => void anexarArquivos(f)}
           >
             {sending ? <div className="px-1 pb-2"><button type="button" onClick={() => abortRef.current?.abort()} className="rounded-full border border-slate-300 px-3 py-0.5 text-[12px] font-semibold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15 dark:text-white/80">Parar a resposta</button></div> : null}
+            {pedeSimDoTeto !== null ? <SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /> : null}
             <SugestoesDeComando texto={input} armazem={armazem} aoEscolher={setInput} />
             <BarraBase envios={envios} versao={versaoBase} />
             {anexo && <ChipAnexo anexo={anexo} onTirar={tirarAnexo} />}
