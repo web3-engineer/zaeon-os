@@ -10,8 +10,10 @@
  * classe `group/msg`; no toque fica sempre visível. Teclado: ganha foco → aparece também.
  * Ordem na resposta: conteúdo → ESTAS ações → botões do harness → Fontes.
  */
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, GitBranchPlus, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { infograficoDaResposta, infograficoEmSvg } from "@/lib/chat/infograficoDaResposta";
+import { nomeDoArquivo } from "@/lib/docs/exportarMd";
+import { Check, Copy, FileImage, GitBranchPlus, Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp, Volume2 } from "lucide-react";
 import { EVT_FEEDBACK, lerVotos, votar, type Voto } from "@/lib/chat/feedback";
 import { useTTS } from "@/lib/voice/useTTS";
 
@@ -88,6 +90,22 @@ function BotaoOuvir({ texto }: { texto: string }) {
   );
 }
 
+/** Baixar um infográfico (SVG) montado com os números e os tópicos da própria resposta. Só aparece quando a resposta rende um. */
+function BotaoInfografico({ texto }: { texto: string }) {
+  const dados = useMemo(() => infograficoDaResposta(texto), [texto]);
+  if (!dados) return null;
+  const baixar = () => {
+    const url = URL.createObjectURL(new Blob([infograficoEmSvg(dados, { data: new Date().toLocaleDateString("pt-BR") })], { type: "image/svg+xml" }));
+    const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivo(`infografico ${dados.titulo}`, "svg"); a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <button type="button" className={BTN} onClick={baixar} aria-label="Baixar um infográfico desta resposta" title="Baixar um infográfico desta resposta (com os números e os tópicos dela)">
+      <FileImage size={14} />
+    </button>
+  );
+}
+
 export function AcoesResposta({ msgId, texto, onRegenerar, onAprofundar, ocupado = false, className = "" }: {
   msgId: string;
   /** O que vai pro clipboard (texto puro da resposta). */
@@ -123,6 +141,7 @@ export function AcoesResposta({ msgId, texto, onRegenerar, onAprofundar, ocupado
       <button type="button" className={`${BTN} ${voto === "down" ? "!text-rose-600 dark:!text-rose-300" : ""}`} onClick={() => dar("down")} aria-pressed={voto === "down"} aria-label="Resposta ruim" title="Resposta ruim">
         <ThumbsDown size={14} />
       </button>
+      <BotaoInfografico texto={texto} />
       {onAprofundar && (
         <button type="button" className={BTN} onClick={onAprofundar} disabled={ocupado} aria-label="Aprofundar num sub-tema" title="Aprofundar num sub-tema (nova sub-conversa)">
           <GitBranchPlus size={14} />
