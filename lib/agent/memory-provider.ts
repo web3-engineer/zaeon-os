@@ -26,6 +26,7 @@ import {
   type RecallHit,
 } from "@/lib/agent/memory";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
+import { blocoDeMemorias } from "@/lib/agent/memory-segredos";
 
 // No globalThis, não numa variável do módulo: o boot (instrumentation.ts) e as rotas do Next podem carregar
 // CÓPIAS diferentes deste módulo no mesmo processo — a configuração feita no boot tem que valer em todas.
@@ -101,8 +102,9 @@ export async function wakeUpContext(args: { userId: string; surface: string; hin
     ]);
     const lines: string[] = [];
     if (profile[0]?.text) lines.push(`Perfil do usuário: ${profile[0].text}`);
-    const mems = recalled.filter((r) => r.room !== "perfil").slice(0, 6).map((r) => `- ${r.text}`);
-    if (mems.length) lines.push("Memórias relevantes (não invente além disto):\n" + mems.join("\n"));
+    // a lembrança entra como DADO (lib/agent/memory-segredos): uma linha por memória, entre marcas, com o aviso
+    const mems = blocoDeMemorias(recalled.filter((r) => r.room !== "perfil").slice(0, 6).map((r) => r.text));
+    if (mems) lines.push(mems);
     return lines.length ? lines.join("\n\n") : "";
   } catch {
     return "";

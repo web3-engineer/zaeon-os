@@ -6,6 +6,7 @@
  * Não busca nada: recebe o grafo e a estante prontos (a página viva usa BibliotecaViva; a prévia, dados de exemplo).
  */
 import { useMemo, useState } from "react";
+import { fraseDasProvas, provasDe, type Proposta } from "@/lib/obras/destilar";
 import { saudeDaMemoria } from "@/lib/obras/saude";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
@@ -28,10 +29,44 @@ type Props = {
   aoDesligar?: (memoriaId: string, obraId: string) => void;
   /** corrigir o texto de uma memória de conversa; devolve o recado quando não deu */
   aoCorrigir?: (memoriaId: string, texto: string) => Promise<string | null>;
+  /** destilar: pedir as propostas de crença (ou o recado de erro) e aprovar uma */
+  aoDestilar?: () => Promise<Proposta[] | string>;
+  aoAprovar?: (p: Proposta) => Promise<string | null>;
 };
 
+/** Destilar: a IA propõe juntar memórias que dizem o mesmo numa crença; a pessoa aprova uma a uma. */
+function Destilar({ aoDestilar, aoAprovar }: { aoDestilar: NonNullable<Props["aoDestilar"]>; aoAprovar?: Props["aoAprovar"] }) {
+  const [e, setE] = useState<{ fase: "parado" | "pensando" | "pronto"; propostas?: Proposta[]; recado?: string }>({ fase: "parado" });
+  const pedir = async () => { setE({ fase: "pensando" }); const r = await aoDestilar(); setE(typeof r === "string" ? { fase: "parado", recado: r } : { fase: "pronto", propostas: r }); };
+  const aprovar = async (p: Proposta) => {
+    const recado = aoAprovar ? await aoAprovar(p) : "Nesta prévia nada é gravado.";
+    setE((a) => (recado ? { ...a, recado } : { ...a, recado: undefined, propostas: a.propostas?.filter((x) => x !== p) }));
+  };
+  return (
+    <div style={{ margin: "12px 0 0" }}>
+      {e.fase !== "pronto" ? <button type="button" onClick={() => void pedir()} disabled={e.fase === "pensando"} style={{ border: `1px solid ${T.linha}`, borderRadius: 999, background: "rgba(255,255,255,0.06)", color: T.tinta, padding: "6px 14px", fontSize: 13, cursor: "pointer" }}>{e.fase === "pensando" ? "Procurando o que juntar…" : "Juntar memórias parecidas"}</button> : null}
+      {e.recado ? <p role="alert" style={{ margin: "8px 0 0", fontSize: 12.5, color: T.suave }}>{e.recado}</p> : null}
+      {e.fase === "pronto" && !e.propostas?.length ? <p role="status" style={{ margin: "8px 0 0", fontSize: 13, color: T.suave }}>Nada para juntar agora.</p> : null}
+      {e.propostas?.map((p, i) => (
+        <div key={i} style={{ margin: "12px 0 0", padding: 12, borderRadius: 14, border: `1px solid ${T.linha}`, background: "rgba(255,255,255,0.03)" }}>
+          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.5 }}>{p.crenca}</p>
+          <p style={{ margin: "6px 0 0", fontSize: 12, color: T.fraca }}>Junta {p.memorias.length} memórias. {fraseDasProvas(p.provas)}</p>
+          <details style={{ margin: "6px 0 0" }}>
+            <summary style={{ cursor: "pointer", fontSize: 12.5, color: T.suave }}>Ver as memórias que entram</summary>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, display: "grid", gap: 4, fontSize: 12.5, color: T.suave, lineHeight: 1.45 }}>{p.memorias.map((m) => <li key={m.id}>{m.texto}</li>)}</ul>
+          </details>
+          <p style={{ margin: "10px 0 0", display: "flex", gap: 12, fontSize: 12.5 }}>
+            <button type="button" onClick={() => void aprovar(p)} style={{ border: `1px solid ${T.linha}`, borderRadius: 999, background: "rgba(255,255,255,0.1)", color: T.tinta, padding: "5px 12px", fontSize: 12.5, cursor: "pointer" }}>Juntar nesta frase</button>
+            <button type="button" onClick={() => setE((a) => ({ ...a, propostas: a.propostas?.filter((x) => x !== p) }))} style={ACAO_DISCRETA}>Deixar como está</button>
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** A saúde da memória: o que pede atenção, com um toque que leva à memória. */
-function Saude({ grafo, aoAbrir }: { grafo: GrafoDaMemoria; aoAbrir: (id: string) => void }) {
+function Saude({ grafo, aoAbrir, aoDestilar, aoAprovar }: { grafo: GrafoDaMemoria; aoAbrir: (id: string) => void; aoDestilar?: Props["aoDestilar"]; aoAprovar?: Props["aoAprovar"] }) {
   const s = useMemo(() => saudeDaMemoria(grafo), [grafo]);
   const texto = (id: string) => grafo.neuronios.find((n) => n.id === id)?.texto ?? "";
   const grupos: { nome: string; explica: string; ids: string[] }[] = [
@@ -58,6 +93,7 @@ function Saude({ grafo, aoAbrir }: { grafo: GrafoDaMemoria; aoAbrir: (id: string
           </ul>
         </details>
       ))}
+      {aoDestilar ? <Destilar aoDestilar={aoDestilar} aoAprovar={aoAprovar} /> : null}
     </section>
   );
 }
@@ -78,7 +114,7 @@ function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
 
 const ORIGENS: readonly OrigemDaMemoria[] = ["conversa", "estudo"];
 
-export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/biblioteca", hrefLer = (id) => `/biblioteca/ler/${id}`, aoMover, aoTirar, aoEsquecer, aoDesligar, aoCorrigir }: Props) {
+export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/biblioteca", hrefLer = (id) => `/biblioteca/ler/${id}`, aoMover, aoTirar, aoEsquecer, aoDesligar, aoCorrigir, aoDestilar, aoAprovar }: Props) {
   const [corrige, setCorrige] = useState<{ id: string; texto: string; recado?: string; enviando?: boolean } | null>(null);
   const [origem, setOrigem] = useState<OrigemDaMemoria | null>(null);
   const grafo = useMemo(() => recortarPorOrigem(inteiro, origem), [inteiro, origem]);
@@ -164,7 +200,7 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
 
           {escolha || detalhes ? <GlassPanel variant="shell" aria-live="polite" style={{ padding: 20, minWidth: 0, position: "relative" }}>
             {escolha ? <button type="button" aria-label="Fechar" onClick={() => setEscolha(null)} style={{ position: "absolute", top: 10, right: 12, background: "none", border: 0, color: T.fraca, fontSize: 18, lineHeight: 1, cursor: "pointer", padding: 4 }}>×</button> : null}
-            {detalhes && !escolha ? <Saude grafo={grafo} aoAbrir={(id) => setEscolha({ tipo: "neuronio", id })} /> : null}
+            {detalhes && !escolha ? <Saude grafo={grafo} aoAbrir={(id) => setEscolha({ tipo: "neuronio", id })} aoDestilar={aoDestilar} aoAprovar={aoAprovar} /> : null}
             {neuronio ? (
               <>
                 <p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: COR_SUSTENTO[neuronio.sustento] }}>
@@ -185,6 +221,7 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
                     <p style={{ margin: 0, fontSize: 12, color: T.fraca }}>A versão antiga fica guardada como superada e a IA passa a usar esta.</p>
                   </form>
                 ) : <p style={{ margin: "12px 0 0", fontSize: 16, lineHeight: 1.5 }}>{neuronio.texto}</p>}
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.fraca }}>Provas: {fraseDasProvas(provasDe(grafo, neuronio.id)).toLowerCase()}</p>
                 <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.fraca, display: detalhes ? undefined : "none" }}>
                   {nomeDoLobo.get(neuronio.assunto) ?? "Conversas"}{neuronio.em ? `, ${new Date(neuronio.em).toLocaleDateString("pt-BR")}` : ""}{neuronio.aposentado ? ". Substituída por uma memória mais nova." : ""}
                 </p>

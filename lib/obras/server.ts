@@ -193,3 +193,34 @@ async function esquecerSoGavetas(gavetas: any, dono: unknown, userId: string, me
     if (ids.length) await gavetas.col.updateMany({ _id: { $in: ids }, userId: dono }, { $set: { invalidatedAt: new Date() } });
   } else for (const d of (gavetas.docs ?? []) as Doc[]) if (String(d.userId) === userId && !d.invalidatedAt && typeof d.text === "string" && chaveDaMemoria(d.text.trim()) === memoriaId) d.invalidatedAt = new Date();
 }
+
+/**
+ * DESTILAR: propõe crenças a partir das memórias de conversa da pessoa. Não grava nada: devolve as propostas, e a
+ * pessoa aprova uma a uma (aplicarCrenca). O modelo só escreve a frase; quem escolhe o que juntar é o agrupamento.
+ */
+export async function proporCrencas(userId: string, deps: { gerar?: (sistema: string, pedido: string) => Promise<unknown> } = {}, env: Env = process.env): Promise<import("./destilar").Proposta[]> {
+  const { gruposParaDestilar, lerCrenca, pedidoDeDestilar, SISTEMA_DESTILAR } = await import("./destilar");
+  const grupos = gruposParaDestilar(await grafoDaPessoa(userId, {}, env));
+  if (!grupos.length) return [];
+  const gerar = deps.gerar ?? (async (sistema: string, pedido: string) => (await import("@/lib/scholar/llm")).llmJson<unknown>(sistema, pedido, { temperature: 0.1, timeoutMs: 45_000, ctx: { agentKey: "aura", surface: "memoria", userId, phase: "destilar" } as never }));
+  const saidas = await Promise.all(grupos.map((g) => gerar(SISTEMA_DESTILAR, pedidoDeDestilar(g)).then((r) => lerCrenca(r, g)).catch(() => null)));
+  return grupos.flatMap((g, i) => (saidas[i] ? [{ crenca: saidas[i]!, assunto: g.assunto, memorias: g.memorias, provas: g.provas }] : []));
+}
+/**
+ * A pessoa APROVOU uma crença: a primeira memória do grupo é corrigida para a crença (leva as ligações com obras) e
+ * as outras são aposentadas, com as ligações delas passadas para a crença. Só memórias de conversa desta pessoa.
+ */
+export async function aplicarCrenca(userId: string, crenca: string, memoriaIds: string[], deps: Parameters<typeof corrigirMemoria>[3] = {}, env: Env = process.env): Promise<ResultadoCorrigir & { juntadas?: number }> {
+  const ids = [...new Set(memoriaIds)].slice(0, 8);
+  if (ids.length < 2) return { motivo: "vazio" };
+  const r = await corrigirMemoria(userId, ids[0], crenca, deps, env);
+  if ("motivo" in r) return r;
+  const { store } = await obrasDb(env);
+  let juntadas = 0, ligacoes = r.ligacoes;
+  for (const id of ids.slice(1)) {
+    if (id === r.id) continue;
+    ligacoes += await store.remarcar(userId, id, r.id);
+    juntadas += (await esquecerMemoria(userId, id, env)).gavetas;
+  }
+  return { ...r, ligacoes, juntadas };
+}

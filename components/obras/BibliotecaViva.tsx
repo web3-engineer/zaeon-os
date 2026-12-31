@@ -51,9 +51,21 @@ export default function BibliotecaViva({ vista = "livros" }: { vista?: "livros" 
     return null;
   }, [ler]);
 
+  const destilar = useCallback(async () => {
+    const r = await fetch("/api/obras/memoria/destilar").catch(() => null);
+    if (!r?.ok) return "A destilação não respondeu agora. Tente de novo em instantes.";
+    return ((await r.json().catch(() => null))?.propostas ?? []) as import("@/lib/obras/destilar").Proposta[];
+  }, []);
+  const aprovar = useCallback(async (p: import("@/lib/obras/destilar").Proposta): Promise<string | null> => {
+    const r = await fetch("/api/obras/memoria/destilar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ crenca: p.crenca, memorias: p.memorias.map((m) => m.id) }) }).catch(() => null);
+    if (!r?.ok) return (await r?.json().catch(() => null))?.error ?? "Não deu para juntar as memórias agora.";
+    void ler();
+    return null;
+  }, [ler]);
+
   if (e.fase === "pronto") {
     return vista === "memoria"
-      ? <Memoria grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} aoCorrigir={corrigir} />
+      ? <Memoria grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} aoCorrigir={corrigir} aoDestilar={destilar} aoAprovar={aprovar} />
       : <Estantes livros={e.livros} aoMover={mover} aoTirar={tirar} />;
   }
   return (
