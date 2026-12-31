@@ -25,6 +25,7 @@ import MapaDoCodigo from "@/components/agente/MapaDoCodigo";
 import WorktreesParalelos from "@/components/agente/WorktreesParalelos";
 import CadeiaDePassos from "@/components/agente/CadeiaDePassos";
 import FluxoComAprovacao from "@/components/agente/FluxoComAprovacao";
+import ConferirConfiguracao from "@/components/agente/ConferirConfiguracao";
 import ConfigEmCamadas from "@/components/agente/ConfigEmCamadas";
 import LimparRegistro from "@/components/agente/LimparRegistro";
 import TriagemDeIssues from "@/components/agente/TriagemDeIssues";
@@ -42,7 +43,7 @@ export default function PaginaDaBancada() {
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><BracoEmUrdf /></Grupo>
       <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><ArvoreDePesquisa /><SelecaoDeRepositorios /><CampoDoExperimento /><ConferirExperimento /><ExperimentoIncremental /><SinaisDaCorrida /><ProximoPasso /><ProvenienciaDeDados /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /></Grupo>
-      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><ConfigEmCamadas /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><CadeiaDePassos /><EditorDeHabilidade /></Grupo>
+      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><ConfigEmCamadas /><ConferirConfiguracao /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><CadeiaDePassos /><EditorDeHabilidade /></Grupo>
     </main>
   );
 }
