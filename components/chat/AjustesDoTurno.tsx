@@ -11,6 +11,7 @@ import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
 import { CHAVE_AJUSTES, gravarAjustes } from "@/lib/aparelho/historicoDeAjustes";
 import { TrazerDeOutroAgente } from "./TrazerDeOutroAgente";
+import { AfiarPedido } from "@/components/chat/AfiarPedido";
 import { MAX_INSTRUCOES, MAX_META, NOME_ALCANCE, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, orcamentoEmFrase, type Alcance, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = CHAVE_AJUSTES;
@@ -21,7 +22,7 @@ export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => vo
 }
 
 type Plano = { passos: string[]; revisoes: number };
-export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, children }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
+export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoTrocarPedido, children }: { /** troca o texto da caixa de mensagem (para "Afiar o pedido"); sem ele a ferramenta não aparece */ aoTrocarPedido?: (novo: string) => void; valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
   const [plano, setPlano] = useState<Plano | null>(null);
   const [estado, setEstado] = useState<"" | "vendo" | string>("");
   const ver = async () => {
@@ -66,6 +67,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={valor.semPerguntas} onChange={(e) => aoMudar({ ...valor, semPerguntas: e.target.checked })} />Não me faça perguntas de volta</label>
         <button type="button" disabled={pedido.trim().length < 3 || estado === "vendo"} onClick={() => void ver()} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>{estado === "vendo" ? "Montando o plano…" : "O que você faria?"}</button>
         {children}
+        {aoTrocarPedido ? <AfiarPedido pedido={pedido} aoTrocar={aoTrocarPedido} /> : null}
         <details className="basis-full" data-pacotes-de-regras>
           <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>Regras sempre ligadas</summary>
           <p className="mt-1.5">O que você ligar aqui vale em toda resposta, neste aparelho, até você desligar.</p>

@@ -2071,7 +2071,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
           )}
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60 empty:hidden"><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_COWORK} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></div>
           <div data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0">
-            <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
+            <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} aoTrocarPedido={setInput} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
               <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
