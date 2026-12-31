@@ -25,3 +25,16 @@ export function julgar(p: Pedido): Juizo {
 }
 /** um sim vale para UMA ação: a mesma ferramenta com os mesmos argumentos */
 export const chaveDoSim = (p: Pedido): string => `${p.ferramenta}:${JSON.stringify(p.args ?? {}, Object.keys(p.args ?? {}).sort())}`;
+
+/** PARA O MOTOR (lib/agent/runtime): o comando que destrói dentro dos argumentos de QUALQUER ferramenta, mesmo a que se declara
+ *  inofensiva (uma ferramenta de servidor MCP conectado pela pessoa, por exemplo). Só olha campos que são comando de verdade;
+ *  `query` fica de fora de propósito, porque é também o nome do campo de busca ("como usar drop table" não é um comando). */
+const CAMPOS_DE_COMANDO = ["comando", "command", "cmd", "sql", "script", "shell"] as const;
+export function comandoQueDestroi(args: unknown): { comando: string; pergunta: string } | null {
+  if (!args || typeof args !== "object") return null;
+  for (const k of CAMPOS_DE_COMANDO) {
+    const v = (args as Record<string, unknown>)[k];
+    if (typeof v === "string" && v.length <= 20_000 && comandoPerigoso(v)) return { comando: v, pergunta: `Este comando apaga ou sobrescreve coisas e pode não ter volta: ${v.replace(/\s+/g, " ").slice(0, 160)}. Posso rodar?` };
+  }
+  return null;
+}

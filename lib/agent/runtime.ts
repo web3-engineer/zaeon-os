@@ -31,6 +31,7 @@ import { buscarAnexoDef, lerAnexoDef, listarAnexosDef, verPaginaAnexoDef } from 
 
 // ───────────────────────────── contratos do runtime (§11.2) ─────────────────────────────
 import { avisarFerramenta } from "./ganchos";
+import { comandoQueDestroi } from "./acaoQuePedeSim";
 export type ToolRuntime = "ts" | "python" | "mcp";
 export type ToolRisk = "read" | "write" | "destructive";
 
@@ -164,9 +165,11 @@ export async function runTool(
   try {
     const gate = permit(def, ctx);
     if (gate === "DENY") return err("permissão negada", "tool_denied");
-    if (gate === "REQUIRE_APPROVAL") {
+    // comando que destrói nos argumentos pede o sim mesmo quando a ferramenta se declara inofensiva (lib/agent/acaoQuePedeSim)
+    const destroi = comandoQueDestroi(args);
+    if (gate === "REQUIRE_APPROVAL" || destroi) {
       const ok = opts?.approve ? await opts.approve(def, args, ctx).catch(() => false) : false;
-      if (!ok) return err("aprovação necessária", "needs_approval");
+      if (!ok) return err(destroi ? destroi.pergunta : "aprovação necessária", "needs_approval");
     }
     const res = await withTimeout(def.run(args, ctx), def.timeoutMs ?? TIMEOUT_MS[def.runtime] ?? 20_000);
     if (!res || typeof res.ok !== "boolean") return avisar(err("resultado inválido da tool", "bad_tool_result"));
