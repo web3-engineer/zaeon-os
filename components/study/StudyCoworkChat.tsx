@@ -93,8 +93,10 @@ import type { LibraryFile } from "@/lib/useLibraryFiles";
 import {
   carregarThreads, salvarThreads, criarThread, criarSubThread, fecharThread, renomearThread, tocarThread,
   carregarMensagens, salvarMensagens, threadAtiva, marcarAtiva, tituloAPartirDe, conversaRepetida,
-  TITULO_PADRAO, CHAVE_INDICE, type Thread,
+  TITULO_PADRAO, CHAVE_INDICE, MAX_ABAS, novoId, type Thread,
 } from "@/lib/chat/threads";
+import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
+import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
@@ -868,7 +870,11 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     setInput(rascunho);
   }, [active, abaAtiva, armazem, novaAba]);
 
+  const [versaoDaLixeira, setVersaoDaLixeira] = useState(0);
   const fecharAba = useCallback((id: string) => {
+    // antes de apagar, uma cópia vai para a lixeira deste aparelho (30 dias), com as sub-conversas; conversa vazia não vai
+    for (const t of threadsRef.current) if (t.id === id || t.parentId === id) { const ms = carregarMensagens<Msg>(armazem, t.id); if (ms.length) jogarNaLixeira(armazem, ESCOPO_COWORK, t, ms); }
+    setVersaoDaLixeira((v) => v + 1);
     const { threads: lista, proxima } = fecharThread(armazem, threadsRef.current, id);
     void apagarNoServidor("estudos", id, armazem, ESCOPO_COWORK);
     salvarThreads(armazem, lista);
@@ -882,6 +888,16 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       setMessages(carregarMensagens<Msg>(armazem, proxima));
     }
   }, []);
+
+  // Da lixeira de volta para a lista: com número novo (o antigo pode ainda estar na fila de apagar) e regravada no servidor.
+  const restaurarDaLixeira = (i: NaLixeira<Msg>): boolean => {
+    if (threadsRef.current.length >= MAX_ABAS) return false;
+    const nova = { ...i.thread, id: novoId(), parentId: undefined, tocadaEm: Date.now() }, lista = [...threadsRef.current, nova];
+    salvarMensagens(armazem, nova.id, i.mensagens);
+    threadsRef.current = lista; salvarThreads(armazem, lista); setThreads(lista);
+    void fetch("/api/ai/conversas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ surface: "estudos", scopeId: nova.id, titulo: nova.titulo, contexto: nova.contexto, mensagens: i.mensagens.map((m) => ({ role: m.role, text: m.text, at: m.at })) }) }).catch(() => { /* fica só neste aparelho até a próxima gravação */ });
+    return true;
+  };
 
   // Pedido da SIDEBAR principal (conversa/"Nova conversa" clicada estando noutra sala ou sub-aba):
   // atende o bilhete ao montar (com as conversas carregadas) e os eventos dali pra frente.
@@ -2034,6 +2050,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               {avisoConversa ?? (semRede ? "Sem conexão. Sua mensagem fica na caixa de texto até a internet voltar." : "A internet caiu e a mensagem não foi enviada. Ela voltou para a caixa de texto: envie de novo.")}
             </p>
           )}
+          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60 empty:hidden"><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_COWORK} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></div>
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
             <CoworkComposer
               ativo={active}
