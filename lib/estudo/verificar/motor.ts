@@ -270,7 +270,7 @@ export async function verificarLicao(deps: DepsVerificar, estudoId: string, noId
       deps.emitir?.({ tipo: "veredito", noId, chave: j.chave, afirmacao: j.texto, veredito: j.veredito, ...(j.pendencia ? { pendencia: j.pendencia } : {}) });
     }
     // memória ligada a obras (ligada por padrão; MEMORIA_OBRAS=0 desliga): o que o Conselho comprovou ou corrigiu vira apoio na obra, para o dono do estudo. Nunca derruba a verificação
-    await Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
+    /* em segundo plano: um banco lento não segura a entrega */ void Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
       .then(([o, a]) => o.memoriaObrasOn() ? o.registrarApoios(estudo.ownerId, a.apoiosDoConselho(julgadas.map((j) => ({ id: `${estudoId}:${noId}:${j.chave}`, estudoId, noId, texto: j.texto, veredito: j.veredito, base: j.base ?? null, fontes: j.fontes })))) : 0)
       .catch(() => 0);
     const atuais = new Set(todas.map((a) => a.chave));
