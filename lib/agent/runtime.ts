@@ -23,6 +23,7 @@ import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
 import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
+import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
@@ -495,6 +496,7 @@ registerTool(descreverVideoDef);
 TOOLS_BASICAS.forEach(registerTool);
 // Contas de ciência (estatística, sequências, massa molar): puras como as básicas, sempre registradas.
 TOOLS_CIENCIA.forEach(registerTool);
+registerTool(buscarNoGuardadoDef);
 
 /**
  * `descrever_imagem` (be my eyes) é CONDICIONAL a DUAS coisas: o gateway ligado (é o Claude que olha; sem

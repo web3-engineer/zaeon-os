@@ -20,6 +20,7 @@ import { isSafePublicHttpUrl } from "@/lib/scholar/ssrf";
 // SÓ TIPOS do runtime: é o `runtime` que importa esta tool pra registrar, e um import de VALOR aqui
 // fecharia o ciclo. Por isso o helper de erro é local em vez de reusar o `err` de lá.
 import type { Finding, ToolDef, ToolResult } from "@/lib/agent/runtime";
+import { guardarSaida } from "@/lib/agent/saidaGrande";
 
 const falha = (error: string, code: string): ToolResult => ({ ok: false, error, code, provenance: {} });
 
@@ -57,7 +58,7 @@ const CODIGO: Record<ErroLeitor["code"], string> = {
 const ehErro = (r: Leitura | ErroLeitor): r is ErroLeitor => "code" in r;
 
 /** A leitura do Leitor → ToolResult. Pura (o teste não precisa de proxy). */
-export function leituraParaResultado(r: Leitura | ErroLeitor, url: string): ToolResult {
+export function leituraParaResultado(r: Leitura | ErroLeitor, url: string, userId?: string): ToolResult {
   const at = new Date().toISOString();
   if (ehErro(r)) return { ok: false, error: r.erro, code: CODIGO[r.code] ?? "skill_error", provenance: { toolsUsed: ["abrir_url"], at } };
   // A PÁGINA respondeu, mas não com 2xx: é fato sobre o link (morto, pago, bloqueado), não falha nossa.
@@ -67,8 +68,10 @@ export function leituraParaResultado(r: Leitura | ErroLeitor, url: string): Tool
   const corte = texto.slice(0, MAX_TEXTO_PAGINA);
   const cortado = corte.length < texto.length || r.truncado;
   const titulo = tituloDaPagina(texto, r.finalUrl || url);
+  // página maior que o corte: o texto inteiro fica guardado para esta pessoa e a ferramenta buscar_no_guardado acha trechos nele
+  const alca = userId && corte.length < texto.length ? guardarSaida(texto, userId) : null;
   const finding: Finding = {
-    claim: `${titulo} <${r.finalUrl || url}>\n${corte}${cortado ? "\n[…página maior que isto; o resto não foi lido]" : ""}`,
+    claim: `${titulo} <${r.finalUrl || url}>\n${corte}${alca ? `\n[…página maior que isto: faltam ${texto.length - corte.length} letras, guardadas por 30 minutos. Para achar um trecho do resto, chame buscar_no_guardado com a alça ${alca} e o que você procura]` : cortado ? "\n[…página maior que isto; o resto não foi lido]" : ""}`,
     source: { title: titulo, url: r.finalUrl || url },
     // "baixa" é o rótulo de fonte WEB (lib/agent/runtime), e `rotuloDasFontes` conta por ele:
     // com "média" a página apareceria pro aluno como "artigo acadêmico", o que seria falso.
@@ -93,12 +96,12 @@ export const abrirUrlDef: ToolDef = {
       required: ["url"],
     },
   },
-  async run(args) {
+  async run(args, ctx) {
     const url = String(args?.url ?? "").trim();
     if (!url) return falha("endereço vazio", "bad_args");
     // 1ª barreira (a string) aqui; o Leitor confere a allowlist e o IP de verdade do lado dele
     if (!isSafePublicHttpUrl(url)) return falha("endereço não é público (http/https)", "bad_args");
-    return leituraParaResultado(await lerUrl(url), url);
+    return leituraParaResultado(await lerUrl(url), url, ctx?.userId);
   },
 };
 

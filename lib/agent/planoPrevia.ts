@@ -31,6 +31,7 @@ const NOME: Record<string, (a: any) => string> = {
   sequencia: () => "Analisar a sequência",
   massa_molar: () => "Calcular a massa molar",
   viga: () => "Calcular o esforço na viga",
+  buscar_no_guardado: () => "Procurar no texto guardado",
 };
 export const descreverPasso = (p: Passo): string => NOME[p.tool]?.(p.args ?? {}) ?? `Usar a ferramenta ${p.tool.replace(/_/g, " ")}`;
 /** os passos em palavras, sem repetir a mesma linha; até 8 */

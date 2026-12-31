@@ -26,6 +26,14 @@ export function encurtarSaida(texto: string, userId: string, agora = Date.now(),
   const cabeca = Math.floor(limite * 0.7), cauda = limite - cabeca;
   return { alca, letras: texto.length, texto: `${texto.slice(0, cabeca)}\n[… ${texto.length - limite} letras guardadas fora daqui; alça ${alca} …]\n${texto.slice(-cauda)}` };
 }
+export const MAX_GUARDADO = 400_000;
+/** guarda o texto inteiro (até MAX_GUARDADO letras) e devolve só a alça, para a ferramenta montar o próprio aviso */
+export function guardarSaida(texto: string, userId: string, agora = Date.now()): string {
+  limpar(agora);
+  const alca = `s_${agora.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  S.set(alca, { texto: texto.slice(0, MAX_GUARDADO), userId, em: agora });
+  return alca;
+}
 export type Trecho = { inicio: number; texto: string; acertos: number };
 /** os trechos do texto guardado que mais casam com o pedido; [] se a alça não existe, venceu ou é de outra pessoa */
 export function buscarNaSaida(alca: string, userId: string, pedido: string, max = 3, janela = 600, agora = Date.now()): Trecho[] {

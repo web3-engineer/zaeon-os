@@ -318,3 +318,20 @@ describe("registro condicional de baixar_para_base · precisa das DUAS pontas", 
     expect(getTool("baixar_para_base")?.name).toBe("baixar_para_base");
   });
 });
+
+describe("página maior que o corte, com pessoa identificada", () => {
+  it("guarda o texto inteiro, avisa a alça e a busca acha o trecho do fim; outra pessoa não abre", async () => {
+    const { rodarBuscaNoGuardado } = await import("./toolSaida");
+    const texto = `Cabeça\n${"lorem ipsum ".repeat(600)}\no fosfato de piridoxal aparece só aqui no fim`;
+    const r = leituraParaResultado({ ok: true, status: 200, finalUrl: "https://x.com/a", texto, truncado: false } as any, "https://x.com/a", "u1");
+    const claim = r.findings![0].claim, alca = /alça (s_[a-z0-9]+_[a-z0-9]+)/.exec(claim)?.[1];
+    expect(alca).toBeTruthy(); expect(claim).toContain("buscar_no_guardado"); expect(claim).not.toContain("piridoxal");
+    const b = rodarBuscaNoGuardado({ alca, pedido: "fosfato piridoxal" }, "u1");
+    expect(b.ok).toBe(true); expect(b.findings![0].claim).toContain("fosfato de piridoxal");
+    expect(rodarBuscaNoGuardado({ alca, pedido: "fosfato piridoxal" }, "u2")).toMatchObject({ ok: false, code: "sem_trecho" });
+    expect(rodarBuscaNoGuardado({ alca: "../x", pedido: "fosfato" }, "u1")).toMatchObject({ ok: false, code: "bad_args" });
+    expect(rodarBuscaNoGuardado({ alca, pedido: "fosfato" })).toMatchObject({ ok: false, code: "sem_guardado" });
+    const sem = leituraParaResultado({ ok: true, status: 200, finalUrl: "https://x.com/a", texto, truncado: false } as any, "https://x.com/a");
+    expect(sem.findings![0].claim).toContain("o resto não foi lido");
+  });
+});
