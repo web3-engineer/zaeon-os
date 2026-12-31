@@ -98,7 +98,8 @@ import {
 } from "@/lib/chat/threads";
 import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
 import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
-import { BaixarConversa } from "@/components/chat/AjustesDoTurno";
+import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
+import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
 import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
@@ -383,6 +384,10 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const [messages, setMessages] = useState<Msg[]>([]);
   // teto de gasto da conversa (components/chat/TetoDaConversa): atingido, o envio espera um sim; o sim vale até trocar de conversa
   const [pedeSimDoTeto, setPedeSimDoTeto] = useState<string | null>(null);
+  // ajustes do turno (esforço, sem perguntas de volta, como responder): os mesmos do chat de pesquisa, guardados no aparelho
+  const [prefs, setPrefs] = usePreferenciasDoTurno();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const tetoLiberadoRef = useRef(false);
   useEffect(() => { tetoLiberadoRef.current = false; setPedeSimDoTeto(null); }, [abaAtiva]);
   const [input, setInput] = useState("");
@@ -1383,6 +1388,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         agente: agenteDoChatSalvo(),
         // modo pesquisa = a superfície da antiga Sala de Pesquisa (academicMode enforced no harness)
         ...(pesquisa ? { surface: "pesquisa" } : {}),
+        ...(ehPadrao(prefsRef.current) ? {} : { preferencias: prefsRef.current }),
         agentContext: {
           activeTab: pesquisa ? "pesquisa" : "sala-de-estudos",
           // chat único: a conversa tem VÁRIOS trabalhos; o aberto no editor é o que "continue a metodologia" edita
@@ -2063,15 +2069,12 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
             </p>
           )}
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60 empty:hidden"><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_COWORK} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></div>
-          {messages.length > 0 && (
-            <details data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60">
-              <summary className="w-fit cursor-pointer select-none rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Baixar a conversa e teto de gasto</summary>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
-                <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
-              </div>
-            </details>
-          )}
+          <div data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0">
+            <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
+              <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
+              <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
+            </AjustesDoTurno>
+          </div>
           {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
             <CoworkComposer

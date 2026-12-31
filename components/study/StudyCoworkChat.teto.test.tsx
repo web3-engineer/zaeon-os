@@ -24,11 +24,13 @@ describe("teto de gasto no chat principal", () => {
     expect(corpo).toMatch(/useEffect\(\(\) => \{ tetoLiberadoRef\.current = false; setPedeSimDoTeto\(null\); \}, \[abaAtiva\]\)/);
     expect(corpo).toContain("tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t);");
   });
-  it("a linha fechada com baixar a conversa e o teto só aparece quando há mensagem, acima do campo", () => {
+  it("os ajustes do turno ficam acima do campo, com baixar a conversa e o teto dentro, e vão no pedido só quando mudados", () => {
     const linha = corpo.indexOf("data-mais-da-conversa"), campo = corpo.indexOf('data-tour="composer-estudos"');
     expect(linha).toBeGreaterThan(-1); expect(campo).toBeGreaterThan(linha);
-    expect(corpo.slice(corpo.lastIndexOf("{messages.length > 0 && (", linha), linha).length).toBeLessThan(80);
-    expect(corpo.slice(linha, campo)).toContain("<BaixarConversa titulo="); expect(corpo.slice(linha, campo)).toContain("<TetoDaConversa armazem={armazem}");
+    const trecho = corpo.slice(linha, campo);
+    expect(trecho).toContain("<AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input}"); expect(trecho).toContain("<BaixarConversa titulo="); expect(trecho).toContain("<TetoDaConversa armazem={armazem}");
+    const pedido = corpo.slice(corpo.indexOf("await pedirAura({"), corpo.indexOf("agentContext: {", corpo.indexOf("await pedirAura({")));
+    expect(pedido).toContain("...(ehPadrao(prefsRef.current) ? {} : { preferencias: prefsRef.current })");
   });
   it("as peças: sem teto nada barra; com teto de 10 mil tokens, 40 mil letras barram; o sim e o desistir chamam o que devem", () => {
     const a = armazem();
