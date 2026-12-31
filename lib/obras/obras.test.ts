@@ -310,3 +310,46 @@ describe("as formas de estudar a obra", () => {
     expect(chamadas).toBe(1);
   });
 });
+
+describe("a obra em capítulos", () => {
+  it("corta nos títulos, junta o capítulo pequeno ao vizinho e parte o grande no fim de um parágrafo", async () => {
+    const { capitulosDoTexto, panoramaDaObra, capituloDe } = await import("./formas");
+    const par = (n: number, t: string) => Array.from({ length: n }, (_, i) => `${t} frase ${i}.`).join(" ");
+    const texto = ["# Livro", "## Prefácio", "curto", "## Um", par(40, "um"), "", par(40, "um-b"), "## Dois", par(30, "dois")].join("\n");
+    const caps = capitulosDoTexto(texto, 600, 200);
+    expect(caps[0].titulo).toBe("Prefácio");            // o prefácio curto engole o capítulo seguinte
+    expect(caps[0].texto).toContain("Um");
+    expect(caps.some((c) => c.titulo === "Prefácio (parte 2)")).toBe(true);
+    expect(caps.every((c) => c.texto.length <= 700)).toBe(true);
+    expect(caps[caps.length - 1].titulo.startsWith("Dois")).toBe(true);
+    // nada do texto se perde
+    const tudo = caps.map((c) => c.texto).join(" ");
+    for (const pedaco of ["um frase 39.", "um-b frase 0.", "dois frase 29."]) expect(tudo).toContain(pedaco);
+    // sem títulos: partes por tamanho
+    const semTitulo = capitulosDoTexto(`${par(60, "a")}\n\n${par(60, "b")}`, 700, 100);
+    expect(semTitulo.length).toBeGreaterThan(1);
+    expect(semTitulo[0].titulo).toBe("Parte 1");
+    expect(capitulosDoTexto("texto pequeno")).toEqual([{ titulo: "A obra", texto: "texto pequeno" }]);
+    expect(capitulosDoTexto("  ")).toEqual([]);
+    // o panorama pega o começo de TODOS os capítulos
+    const pano = panoramaDaObra(caps, 1200);
+    expect(pano.length).toBeLessThanOrEqual(1200);
+    for (const c of caps.slice(0, 2)) expect(pano).toContain(`## ${c.titulo}`);
+    expect(capituloDe(2)).toBe(2);
+    expect(capituloDe("2")).toBeNull();
+    expect(capituloDe(-1)).toBeNull();
+  });
+
+  it("o servidor devolve o capítulo pedido, o panorama da obra, ou nada quando o capítulo não existe", async () => {
+    const { capitulosDaObra, textoParaGerar } = await import("./estudar");
+    const par = (t: string) => Array.from({ length: 80 }, (_, i) => `${t} frase número ${i} do capítulo.`).join(" ");
+    const obra = { id: "c".repeat(24), chave: "k3", titulo: "Fisiologia", autores: [], tipo: "livro" } as never;
+    const texto = async () => `## Rim\n\n${par("rim")}\n\n## Coração\n\n${par("coração")}`;
+    const caps = await capitulosDaObra(obra, "u9", { texto, agora: 1 });
+    expect(caps?.map((c) => c.titulo)).toEqual(["Rim", "Coração"]);
+    expect(caps![1].de).toBe(caps![0].paragrafos.length);
+    expect((await textoParaGerar(obra, "u9", 1, { texto, agora: 2 }))).toMatchObject({ titulo: "Fisiologia: Coração" });
+    expect((await textoParaGerar(obra, "u9", null, { texto, agora: 2 }))!.texto).toContain("## Coração");
+    expect(await textoParaGerar(obra, "u9", 7, { texto, agora: 2 })).toBeNull();
+  });
+});

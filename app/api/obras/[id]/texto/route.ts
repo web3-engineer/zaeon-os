@@ -1,9 +1,9 @@
 /**
- * GET /api/obras/[id]/texto?de=0 → { total, de, paragrafos } — o texto da obra em parágrafos, para a leitura guiada
+ * GET /api/obras/[id]/texto?de=0 → { total, de, paragrafos, capitulos: [{ titulo, de, n }] } — o texto da obra em parágrafos, para a leitura guiada
  * (a voz lê um parágrafo por vez). Vem em páginas de 60. 404 "sem_texto" quando a obra não tem cópia livre.
  */
 import { NextResponse } from "next/server";
-import { paragrafosDaObra } from "@/lib/obras/estudar";
+import { capitulosDaObra } from "@/lib/obras/estudar";
 import { entrar, erro, ID_OBRA } from "@/lib/obras/route-auth";
 import { obrasDb } from "@/lib/obras/server";
 
@@ -21,8 +21,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const { store } = await obrasDb();
     const obra = await store.lerObra(params.id);
     if (!obra) return erro(404, "Obra não encontrada.");
-    const todos = await paragrafosDaObra(obra, a.userId);
-    if (!todos) return NextResponse.json({ error: "Esta obra não tem um texto livre que dê para ler em voz alta.", motivo: "sem_texto" }, { status: 404 });
-    return NextResponse.json({ total: todos.length, de, paragrafos: todos.slice(de, de + POR_VEZ) });
+    const caps = await capitulosDaObra(obra, a.userId);
+    const todos = caps?.flatMap((c) => c.paragrafos);
+    if (!caps || !todos) return NextResponse.json({ error: "Esta obra não tem um texto livre que dê para ler em voz alta.", motivo: "sem_texto" }, { status: 404 });
+    return NextResponse.json({ total: todos.length, de, paragrafos: todos.slice(de, de + POR_VEZ), capitulos: caps.map((c) => ({ titulo: c.titulo, de: c.de, n: c.paragrafos.length })) });
   } catch { return erro(503, "O texto da obra não respondeu agora. Tente de novo em instantes."); }
 }

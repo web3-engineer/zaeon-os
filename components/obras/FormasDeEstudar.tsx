@@ -16,6 +16,33 @@ const VOZES = [{ id: "aura-f", nome: "Voz feminina" }, { id: "aura-m", nome: "Vo
 const BT = "ob-leitor-bt";
 const caixa = { padding: "clamp(22px, 5vw, 64px)", maxWidth: "70ch", margin: "0 auto", minHeight: "56vh" } as const;
 
+export type CapituloDaTela = { titulo: string; de: number; n: number };
+const SELECT = (c: Cores) => ({ minHeight: 34, maxWidth: "100%", borderRadius: 10, border: `1px solid ${c.linha}`, background: c.folha, color: c.tinta, padding: "0 8px", fontSize: 13 }) as const;
+
+/** os capítulos da obra, para o podcast e o vídeo escolherem de qual falar (vazio = obra sem divisão ou ainda chegando) */
+function useCapitulos(obraId: string, vivo: boolean): CapituloDaTela[] {
+  const [caps, setCaps] = useState<CapituloDaTela[]>([]);
+  useEffect(() => {
+    if (!vivo) return;
+    let ativo = true;
+    fetch(`/api/obras/${obraId}/texto?de=0`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (ativo && Array.isArray(d?.capitulos)) setCaps(d.capitulos); }).catch(() => null);
+    return () => { ativo = false; };
+  }, [obraId, vivo]);
+  return caps;
+}
+function EscolherCapitulo({ caps, valor, aoMudar, c }: { caps: CapituloDaTela[]; valor: number | null; aoMudar: (v: number | null) => void; c: Cores }) {
+  if (caps.length < 2) return null;
+  return (
+    <label style={{ display: "grid", gap: 6, margin: "18px 0 0", fontSize: 13, color: c.suave }}>
+      Sobre o quê
+      <select value={valor === null ? "" : String(valor)} onChange={(e) => aoMudar(e.target.value === "" ? null : Number(e.target.value))} style={SELECT(c)}>
+        <option value="">A obra inteira (panorama de todos os capítulos)</option>
+        {caps.map((k, i) => <option key={i} value={i}>{k.titulo}</option>)}
+      </select>
+    </label>
+  );
+}
+
 // ───────────── OUVIR ─────────────
 type Falar = (texto: string, voz: string) => Promise<string>;
 const falarNaCasa: Falar = async (texto, voz) => {
@@ -26,11 +53,12 @@ const falarNaCasa: Falar = async (texto, voz) => {
   return `data:${d.mime || "audio/wav"};base64,${d.audio_base64}`;
 };
 
-export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, falar = falarNaCasa }: {
+export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, capitulosDeExemplo, falar = falarNaCasa }: {
   obraId: string; c: Cores; tamanho: number; aoProgresso?: (feito: number) => void;
   /** a prévia sem login passa os parágrafos prontos */
-  exemplo?: string[]; falar?: Falar;
+  exemplo?: string[]; capitulosDeExemplo?: CapituloDaTela[]; falar?: Falar;
 }) {
+  const [caps, setCaps] = useState<CapituloDaTela[]>(capitulosDeExemplo ?? []);
   const [ps, setPs] = useState<string[]>(exemplo ?? []);
   const [total, setTotal] = useState(exemplo?.length ?? 0);
   const [fase, setFase] = useState<"carregando" | "pronto" | "sem_texto" | "erro">(exemplo ? "pronto" : "carregando");
@@ -53,12 +81,15 @@ export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, falar = falarN
       if (r.status === 401) { setRecado("Entre na sua conta para ouvir a obra."); return setFase("erro"); }
       if (!r.ok) { setRecado("O texto da obra não respondeu agora. Tente de novo em instantes."); return setFase("erro"); }
       const d = await r.json();
-      setTotal(d.total); setPs((a) => (de === 0 ? d.paragrafos : [...a.slice(0, de), ...d.paragrafos])); setFase("pronto");
+      setTotal(d.total); if (Array.isArray(d.capitulos)) setCaps(d.capitulos); setPs((a) => { const b = a.slice(); for (let k = b.length; k < de; k++) b[k] = ""; d.paragrafos.forEach((t: string, k: number) => { b[de + k] = t; }); return b; }); setFase("pronto");
     } catch { setRecado("Sem conexão. Confira a internet e tente de novo."); setFase("erro"); } finally { buscando.current = false; }
   }, [obraId, exemplo]);
   useEffect(() => { void buscar(0); }, [buscar]);
   // perto do fim do que já veio, busca a próxima leva
   useEffect(() => { if (fase === "pronto" && ps.length < total && i >= ps.length - 8) void buscar(ps.length); }, [i, ps.length, total, fase, buscar]);
+  // pular para um capítulo que ainda não chegou: busca a partir dele e começa a ler quando chegar
+  const [alvo, setAlvo] = useState<number | null>(null);
+  const capAtual = caps.reduce((ach, k, n) => (i >= k.de ? n : ach), 0);
 
   const som = useCallback((n: number, v: string): Promise<string> => {
     const k = `${v}:${n}`;
@@ -70,7 +101,8 @@ export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, falar = falarN
   useEffect(() => parar, [parar]);
 
   const tocar = useCallback(async (n: number, v = voz) => {
-    if (n >= ps.length) { parar(); return; }
+    if (n >= total && total) { parar(); return; }
+    if (!ps[n]) { parar(); setI(n); setAlvo(n); void buscar(n); return; }
     const minha = ++vez.current;
     audio.current?.pause();
     setI(n); setTocando(true); setEsperando(true); setRecado("");
@@ -89,6 +121,7 @@ export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, falar = falarN
     }
   }, [ps.length, total, voz, som, parar, aoProgresso]);
 
+  useEffect(() => { if (alvo !== null && ps[alvo]) { const n = alvo; setAlvo(null); void tocar(n); } }, [alvo, ps, tocar]);
   // o parágrafo que está sendo lido fica à vista
   useEffect(() => { if (tocando) document.getElementById(`ob-p-${i}`)?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [i, tocando]);
 
@@ -101,19 +134,28 @@ export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, falar = falarN
       <div style={{ position: "sticky", top: 0, zIndex: 1, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "14px 0", background: "var(--p)", borderBottom: `1px solid ${c.linha}` }}>
         <button type="button" className={BT} aria-pressed={tocando} onClick={() => (tocando ? parar() : void tocar(i))} style={{ minWidth: 96, fontWeight: 600 }}>{tocando ? "Pausar" : i > 0 ? "Continuar" : "Ouvir"}</button>
         <button type="button" className={BT} onClick={() => void tocar(Math.max(0, i - 1))} disabled={i === 0} aria-label="Parágrafo anterior">Anterior</button>
-        <button type="button" className={BT} onClick={() => void tocar(i + 1)} disabled={i >= ps.length - 1} aria-label="Próximo parágrafo">Próximo</button>
+        <button type="button" className={BT} onClick={() => void tocar(i + 1)} disabled={i >= total - 1} aria-label="Próximo parágrafo">Próximo</button>
         <label style={{ fontSize: 13, color: c.suave, display: "inline-flex", alignItems: "center", gap: 6 }}>
           Voz
-          <select value={voz} onChange={(e) => { setVoz(e.target.value); if (tocando) void tocar(i, e.target.value); }} style={{ minHeight: 34, borderRadius: 10, border: `1px solid ${c.linha}`, background: c.folha, color: c.tinta, padding: "0 8px", fontSize: 13 }}>
+          <select value={voz} onChange={(e) => { setVoz(e.target.value); if (tocando) void tocar(i, e.target.value); }} style={SELECT(c)}>
             {VOZES.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
           </select>
         </label>
-        <span role="status" style={{ fontSize: 12.5, color: c.fraca, marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>{esperando ? "Preparando a voz…" : `${Math.min(i + 1, total)} de ${total}`}</span>
+        {caps.length > 1 ? (
+          <label style={{ fontSize: 13, color: c.suave, display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+            Capítulo
+            <select value={capAtual} onChange={(e) => void tocar(caps[Number(e.target.value)].de)} style={{ ...SELECT(c), maxWidth: 220 }}>
+              {caps.map((k, n) => <option key={n} value={n}>{k.titulo}</option>)}
+            </select>
+          </label>
+        ) : null}
+        <span role="status" style={{ fontSize: 12.5, color: c.fraca, marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>{alvo !== null ? "Buscando o capítulo…" : esperando ? "Preparando a voz…" : `${Math.min(i + 1, total)} de ${total}`}</span>
       </div>
       {recado ? <p role="alert" style={{ margin: "14px 0 0", fontSize: 13.5, color: c.suave }}>{recado}</p> : null}
       <ol style={{ listStyle: "none", margin: "22px 0 0", padding: 0, display: "grid", gap: "0.9em", fontFamily: SERIFA, fontSize: tamanho * 1.08, lineHeight: 1.7 }}>
-        {ps.map((p, n) => (
+        {ps.map((p, n) => !p ? null : (
           <li key={n} id={`ob-p-${n}`}>
+            {caps.length > 1 && caps.some((k) => k.de === n) ? <h3 style={{ margin: n ? "1.4em 0 0.5em" : "0 0 0.5em", fontFamily: SERIFA, fontSize: "1.25em", fontWeight: 500, color: c.tinta }}>{caps.find((k) => k.de === n)!.titulo}</h3> : null}
             <button type="button" onClick={() => void tocar(n)} aria-label={`Ouvir a partir do parágrafo ${n + 1}`} aria-current={n === i && tocando ? "true" : undefined}
               className="ob-fala" data-lendo={n === i && tocando} style={{ color: n < i ? c.suave : c.citacao }}>{p}</button>
           </li>
@@ -127,17 +169,19 @@ export function Ouvir({ obraId, c, tamanho, aoProgresso, exemplo, falar = falarN
 // ───────────── PODCAST ─────────────
 export function PodcastDaObra({ obraId, c, vivo }: { obraId: string; c: Cores; vivo: boolean }) {
   const [e, setE] = useState<{ fase: "parado" | "gerando" | "pronto" | "erro"; id?: string; recado?: string }>({ fase: "parado" });
+  const caps = useCapitulos(obraId, vivo);
+  const [cap, setCap] = useState<number | null>(null);
   const pedir = useCallback(async (deNovo = false) => {
     if (!vivo) return setE({ fase: "erro", recado: "Nesta prévia o podcast não é gerado. Com a sua conta, ele nasce aqui." });
     setE({ fase: "gerando" });
     try {
-      const r = await fetch(`/api/obras/${obraId}/podcast`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(deNovo ? { de_novo: true } : {}) });
+      const r = await fetch(`/api/obras/${obraId}/podcast`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...(deNovo ? { de_novo: true } : {}), ...(cap === null ? {} : { capitulo: cap }) }) });
       if (r.status === 401) return setE({ fase: "erro", recado: "Entre na sua conta para criar o podcast." });
       if (!r.ok) return setE({ fase: "erro", recado: "O podcast não pôde começar agora. Tente de novo em instantes." });
       const d = await r.json();
       setE({ fase: d.status === "done" ? "pronto" : "gerando", id: d.id });
     } catch { setE({ fase: "erro", recado: "Sem conexão. Confira a internet e tente de novo." }); }
-  }, [obraId, vivo]);
+  }, [obraId, vivo, cap]);
   // acompanha a geração (ela continua no servidor mesmo que a pessoa saia desta tela)
   useEffect(() => {
     if (e.fase !== "gerando" || !e.id) return;
@@ -155,7 +199,8 @@ export function PodcastDaObra({ obraId, c, vivo }: { obraId: string; c: Cores; v
     <div style={caixa}>
       <h2 style={{ margin: 0, fontFamily: SERIFA, fontSize: 24, fontWeight: 500 }}>Podcast sobre a obra</h2>
       <p style={{ margin: "8px 0 0", fontSize: 14.5, lineHeight: 1.55, color: c.suave }}>Duas vozes da Zaeon conversam sobre o que a obra diz, a partir do texto dela.</p>
-      {e.fase === "parado" ? <p style={{ margin: "20px 0 0" }}><button type="button" className={BT} onClick={() => void pedir()} style={{ fontWeight: 600 }}>Criar o podcast</button></p> : null}
+      <EscolherCapitulo caps={caps} valor={cap} aoMudar={(v) => { setCap(v); setE({ fase: "parado" }); }} c={c} />
+      {e.fase === "parado" ? <p style={{ margin: "20px 0 0" }}><button type="button" className={BT} onClick={() => void pedir()} style={{ fontWeight: 600 }}>{cap === null ? "Criar o podcast" : "Criar o podcast deste capítulo"}</button></p> : null}
       {e.fase === "gerando" ? <p role="status" style={{ margin: "20px 0 0", fontSize: 14, color: c.suave }}>Escrevendo o roteiro e gravando as vozes. Leva alguns minutos; pode sair desta tela, ele continua.</p> : null}
       {e.fase === "pronto" && e.id ? (
         <>
@@ -178,25 +223,28 @@ const MOTIVO_VIDEO: Record<string, string> = {
 export function VideoDaObra({ obraId, c, vivo }: { obraId: string; c: Cores; vivo: boolean }) {
   const [e, setE] = useState<{ fase: "parado" | "pedindo" | "pronto" | "erro"; videoId?: string; recado?: string }>({ fase: "parado" });
   const [aberto, setAberto] = useState(false);
+  const caps = useCapitulos(obraId, vivo);
+  const [cap, setCap] = useState<number | null>(null);
   const pedir = useCallback(async () => {
     if (!vivo) return setE({ fase: "erro", recado: "Nesta prévia o vídeo não é gerado. Com a sua conta, ele nasce aqui." });
     setE({ fase: "pedindo" });
     try {
-      const r = await fetch(`/api/obras/${obraId}/video`, { method: "POST" });
+      const r = await fetch(`/api/obras/${obraId}/video`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cap === null ? {} : { capitulo: cap }) });
       if (r.status === 401) return setE({ fase: "erro", recado: "Entre na sua conta para criar o vídeo." });
       const d = await r.json().catch(() => ({}));
       if (d.videoId) { setE({ fase: "pronto", videoId: d.videoId }); setAberto(true); return; }
       setE({ fase: "erro", recado: MOTIVO_VIDEO[d.motivo] ?? "O vídeo não pôde começar agora. Tente de novo em instantes." });
     } catch { setE({ fase: "erro", recado: "Sem conexão. Confira a internet e tente de novo." }); }
-  }, [obraId, vivo]);
+  }, [obraId, vivo, cap]);
   return (
     <div style={caixa}>
       <h2 style={{ margin: 0, fontFamily: SERIFA, fontSize: 24, fontWeight: 500 }}>Vídeo sobre a obra</h2>
       <p style={{ margin: "8px 0 0", fontSize: 14.5, lineHeight: 1.55, color: c.suave }}>A Zaeon apresenta a obra em slides narrados, com cada afirmação conferida no texto.</p>
+      <EscolherCapitulo caps={caps} valor={cap} aoMudar={(v) => { setCap(v); setE({ fase: "parado" }); }} c={c} />
       {e.fase === "erro" ? <p role="alert" style={{ margin: "20px 0 0", fontSize: 14, color: c.suave }}>{e.recado}</p> : null}
       <p style={{ margin: "20px 0 0" }}>
         {e.fase === "pronto" ? <button type="button" className={BT} onClick={() => setAberto(true)} style={{ fontWeight: 600 }}>Assistir</button>
-          : <button type="button" className={BT} onClick={() => void pedir()} disabled={e.fase === "pedindo"} style={{ fontWeight: 600 }}>{e.fase === "pedindo" ? "Preparando…" : "Criar o vídeo"}</button>}
+          : <button type="button" className={BT} onClick={() => void pedir()} disabled={e.fase === "pedindo"} style={{ fontWeight: 600 }}>{e.fase === "pedindo" ? "Preparando…" : cap === null ? "Criar o vídeo" : "Criar o vídeo deste capítulo"}</button>}
       </p>
       {aberto && e.videoId ? <PlayerVideoDoc videoId={e.videoId} tela onFechar={() => setAberto(false)} /> : null}
     </div>

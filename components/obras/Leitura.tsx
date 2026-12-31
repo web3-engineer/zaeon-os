@@ -193,7 +193,7 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca", tex
         <div className="ob-leitor-corpo">
           <section aria-label={NOME_FORMA[forma]} style={{ minWidth: 0 }}>
             <div className="ob-folha" style={{ maxHeight: forma === "ouvir" ? "calc(100vh - 130px)" : undefined, overflowY: forma === "ouvir" ? "auto" : undefined }}>
-              {forma === "ouvir" ? <Ouvir obraId={obraId} c={c} tamanho={tamanho} exemplo={textoDeExemplo} aoProgresso={(f) => { setOuvido(f); if (f > 0) guardar(f, "lendo"); }} /> : null}
+              {forma === "ouvir" ? <Ouvir obraId={obraId} c={c} tamanho={tamanho} exemplo={textoDeExemplo} capitulosDeExemplo={textoDeExemplo && textoDeExemplo.length > 4 ? [{ titulo: "O néfron", de: 0, n: 4 }, { titulo: "A formação da urina", de: 4, n: textoDeExemplo.length - 4 }] : undefined} aoProgresso={(f) => { setOuvido(f); if (f > 0) guardar(f, "lendo"); }} /> : null}
               {forma === "podcast" ? <PodcastDaObra obraId={obraId} c={c} vivo={vivo} /> : null}
               {forma === "video" ? <VideoDaObra obraId={obraId} c={c} vivo={vivo} /> : null}
             </div>

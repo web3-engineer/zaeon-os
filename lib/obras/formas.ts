@@ -51,3 +51,69 @@ export function paragrafosDeLeitura(texto: string, max = MAX_PARAGRAFO): string[
   }
   return fim;
 }
+
+// ───────────── capítulos ─────────────
+export type Capitulo = { titulo: string; texto: string };
+/** o que o roteiro de podcast e de vídeo lê de uma vez (o mesmo teto dos motores da casa) */
+export const MAX_CAPITULO = 28_000;
+const MIN_CAPITULO = 1_500;
+const tituloLimpo = (l: string): string => l.replace(/^#{1,6}\s+/, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+
+/**
+ * A obra em CAPÍTULOS, para ouvir, podcast e vídeo cobrirem o livro inteiro (e não só o começo): corta nos títulos do
+ * texto (o nível mais alto que aparece pelo menos duas vezes); capítulo pequeno demais se junta ao vizinho e o grande
+ * demais vira "parte 2, 3…" no fim de um parágrafo. Sem títulos, corta por tamanho em "Parte N".
+ */
+export function capitulosDoTexto(texto: string, max = MAX_CAPITULO, min = MIN_CAPITULO): Capitulo[] {
+  const limpo = texto.replace(/\r/g, "").trim();
+  if (!limpo) return [];
+  const linhas = limpo.split("\n");
+  const niveis = [1, 2, 3].map((n) => linhas.filter((l) => new RegExp(`^#{${n}}\\s+\\S`).test(l)).length);
+  const nivel = niveis.findIndex((q) => q >= 2) + 1;
+  let brutos: Capitulo[] = [];
+  if (nivel) {
+    const re = new RegExp(`^#{1,${nivel}}\\s+\\S`);
+    let atual: Capitulo = { titulo: "", texto: "" };
+    for (const l of linhas) {
+      if (re.test(l)) { if (atual.texto.trim()) brutos.push(atual); atual = { titulo: tituloLimpo(l), texto: "" }; }
+      else atual.texto += `${l}\n`;
+    }
+    if (atual.texto.trim()) brutos.push(atual);
+  } else brutos = [{ titulo: "", texto: limpo }];
+  // pequeno demais: junta ao seguinte (o título do primeiro fica)
+  const juntos: Capitulo[] = [];
+  for (const c of brutos) {
+    const antes = juntos[juntos.length - 1];
+    if (antes && antes.texto.length < min) { antes.texto += `\n${c.titulo ? `${c.titulo}\n\n` : ""}${c.texto}`; antes.titulo = antes.titulo || c.titulo; }
+    else juntos.push({ ...c });
+  }
+  if (juntos.length > 1 && juntos[juntos.length - 1].texto.length < min) { const ult = juntos.pop()!; juntos[juntos.length - 1].texto += `\n${ult.titulo ? `${ult.titulo}\n\n` : ""}${ult.texto}`; }
+  // grande demais: parte no fim de um parágrafo
+  const fim: Capitulo[] = [];
+  for (const c of juntos) {
+    if (c.texto.length <= max) { fim.push(c); continue; }
+    const blocos = c.texto.split(/\n\s*\n/);
+    let parte = "", n = 1;
+    const fechar = () => { if (parte.trim()) { fim.push({ titulo: c.titulo ? (n === 1 ? c.titulo : `${c.titulo} (parte ${n})`) : "", texto: parte }); n += 1; parte = ""; } };
+    for (const b of blocos) {
+      if (parte && parte.length + b.length > max) fechar();
+      let resto = b;
+      while (resto.length > max) { fechar(); const ate = resto.lastIndexOf(" ", max) > 0 ? resto.lastIndexOf(" ", max) : max; parte = resto.slice(0, ate); fechar(); resto = resto.slice(ate); }
+      parte += `${parte ? "\n\n" : ""}${resto}`;
+    }
+    fechar();
+  }
+  return fim.map((c, i) => ({ titulo: c.titulo || (fim.length > 1 ? `Parte ${i + 1}` : "A obra"), texto: c.texto.trim() }));
+}
+
+/**
+ * A obra inteira em pouco espaço, para o podcast e o vídeo "da obra toda": o começo de cada capítulo, com o título,
+ * em partes iguais. (Melhor que só os primeiros 30 mil caracteres, que num livro mal passam do prefácio.)
+ */
+export function panoramaDaObra(caps: Capitulo[], max = MAX_CAPITULO): string {
+  if (!caps.length) return "";
+  if (caps.length === 1) return caps[0].texto.slice(0, max);
+  const cada = Math.max(400, Math.floor(max / caps.length) - 80);
+  return caps.map((c) => `## ${c.titulo}\n\n${c.texto.slice(0, cada)}`).join("\n\n").slice(0, max);
+}
+export const capituloDe = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 2000 ? v : null);
