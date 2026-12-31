@@ -7,9 +7,11 @@
  * livre: os trechos viram a própria página de leitura, e a fonte abre em outra aba.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FORMAS, formaDe, NOME_FORMA, type Forma } from "@/lib/obras/formas";
 import { ROTULO_SUSTENTO } from "@/lib/obras/grafo";
 import type { Ligacao, Obra } from "@/lib/obras/tipos";
 import { COR_SUSTENTO, SERIFA } from "./estilo";
+import { Ouvir, PodcastDaObra, VideoDaObra } from "./FormasDeEstudar";
 import { gravarLetra, gravarPagina, gravarSkin, gravarUltimaLeitura, LETRAS, lerLetra, lerPagina, lerSkin, NOME_SKIN, progressoDe, SKINS, TINTAS, type Skin } from "./leituraPrefs";
 
 type Apoio = Omit<Ligacao, "userId">;
@@ -52,6 +54,12 @@ const CSS = `
 .ob-trecho{display:block;width:100%;text-align:left;background:transparent;border:0;border-left:2px solid var(--cor);padding:4px 0 4px 12px;color:var(--t);border-radius:0 8px 8px 0}
 .ob-trecho[data-aqui="true"]{background:var(--p)}
 button.ob-trecho{cursor:pointer}
+.ob-formas{display:inline-flex;padding:3px;border-radius:999px;border:1px solid var(--l);background:var(--p);gap:2px}
+.ob-formas button{min-height:30px;padding:0 13px;border-radius:999px;border:0;background:transparent;color:var(--t);font-size:13px;cursor:pointer;opacity:.7}
+.ob-formas button[aria-pressed="true"]{background:var(--t);color:var(--f);opacity:1;font-weight:600}
+.ob-formas button:focus-visible,.ob-fala:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+.ob-fala{display:block;width:100%;text-align:left;background:transparent;border:0;border-left:2px solid transparent;padding:2px 0 2px 14px;margin-left:-16px;font:inherit;cursor:pointer;border-radius:0 8px 8px 0;transition:background .3s,border-color .3s}
+.ob-fala[data-lendo="true"]{border-left-color:#22d3ee;background:color-mix(in srgb,#22d3ee 10%,transparent)}
 @media (prefers-reduced-motion:no-preference){
   .ob-capa-abre{animation:ob-abre 1.15s cubic-bezier(.6,.05,.25,1) .25s forwards}
   .ob-vira[data-vira="1"]{animation:ob-vira .55s cubic-bezier(.5,.05,.2,1)}
@@ -61,7 +69,11 @@ button.ob-trecho{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.ob-capa-abre{display:none}.ob-caminho-feito{transition:none}}
 `;
 
-export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: { obraId: string; dados?: { obra: Obra; apoios: Apoio[] }; hrefVoltar?: string }) {
+export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca", textoDeExemplo }: { obraId: string; dados?: { obra: Obra; apoios: Apoio[] }; hrefVoltar?: string; /** a prévia sem login: o que a leitura guiada mostra */ textoDeExemplo?: string[] }) {
+  // a forma de estudar a obra: ler, ouvir, podcast ou vídeo (?modo= na chegada)
+  const [forma, setForma] = useState<Forma>("ler");
+  const [ouvido, setOuvido] = useState(0);
+  useEffect(() => setForma(formaDe(new URLSearchParams(window.location.search).get("modo"))), []);
   const [e, setE] = useState<Estado>(dados ? { fase: "pronto", ...dados } : { fase: "carregando" });
   const [pagina, setPagina] = useState<number | undefined>(undefined);
   // as preferências do aparelho entram depois de montar (o servidor não as conhece)
@@ -116,7 +128,7 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: {
     return <div role="status" style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: "#a3a3c2", fontSize: 15, padding: 24, textAlign: "center" }}>{e.fase === "carregando" ? "Abrindo a obra…" : e.recado}</div>;
   }
   const { obra } = e, apoios = naOrdemDoLivro(e.apoios), fonte = fonteDe(obra), c = TINTAS[skin];
-  const feito = terminou ? 1 : progressoDe(pagina, obra.paginas);
+  const feito = terminou ? 1 : forma === "ouvir" ? ouvido : progressoDe(pagina, obra.paginas);
   const tamanho = LETRAS[letra];
   const marcas = obra.paginas ? apoios.filter((a) => a.localizador?.pagina) : [];
   const mudarSkin = (s: Skin) => { setSkin(s); gravarSkin(s); };
@@ -150,6 +162,9 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: {
             <h1 style={{ fontFamily: SERIFA, fontSize: "clamp(17px, 2vw, 22px)", fontWeight: 500, lineHeight: 1.2, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{obra.titulo}</h1>
             <p style={{ margin: "2px 0 0", fontSize: 12.5, color: c.suave, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{autoria(obra)}</p>
           </div>
+          <div className="ob-formas" role="group" aria-label="Como estudar esta obra">
+            {FORMAS.map((f) => <button key={f} type="button" aria-pressed={forma === f} onClick={() => setForma(f)}>{NOME_FORMA[f]}</button>)}
+          </div>
           <div className="ob-leitor-ctl" role="group" aria-label="Skin de leitura">
             {SKINS.map((s) => <button key={s} type="button" className="ob-skin" aria-pressed={skin === s} aria-label={`Skin ${NOME_SKIN[s]}`} title={NOME_SKIN[s]} onClick={() => mudarSkin(s)} style={{ background: TINTAS[s].fundo }} />)}
           </div>
@@ -157,7 +172,7 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: {
             <button type="button" className="ob-leitor-bt" onClick={() => mudarLetra(-1)} disabled={letra === 0} aria-label="Diminuir a letra" style={{ fontSize: 12 }}>A−</button>
             <button type="button" className="ob-leitor-bt" onClick={() => mudarLetra(1)} disabled={letra === LETRAS.length - 1} aria-label="Aumentar a letra" style={{ fontSize: 15 }}>A+</button>
           </div>
-          {obra.pdfUrl && apoios.length ? <button type="button" className="ob-leitor-bt" aria-pressed={comTrechos} onClick={() => setComTrechos((v) => !v)}>Trechos</button> : null}
+          {forma === "ler" && obra.pdfUrl && apoios.length ? <button type="button" className="ob-leitor-bt" aria-pressed={comTrechos} onClick={() => setComTrechos((v) => !v)}>Trechos</button> : null}
           {vivo ? <button type="button" className="ob-leitor-bt" aria-pressed={terminou} onClick={() => { setTerminou(true); guardar(1, "lidos"); }}>{terminou ? "Lido" : "Terminei de ler"}</button> : null}
         </div>
 
@@ -165,7 +180,7 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: {
         <div className="ob-caminho" role="progressbar" aria-label="Progresso da leitura" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(feito * 100)}>
           <div className="ob-caminho-trilho">
             <div className="ob-caminho-feito" style={{ width: `${feito * 100}%`, opacity: feito > 0 ? 1 : 0 }} />
-            {marcas.map((a, i) => {
+            {forma === "ler" && marcas.map((a, i) => {
               const p = a.localizador!.pagina!;
               return <button key={a.id ?? i} type="button" className="ob-marca" onClick={() => irPara(p)} title={`Página ${p}: ${a.afirmacao.slice(0, 90)}`} aria-label={`Ir ao trecho da página ${p}`}
                 style={{ left: `${progressoDe(p, obra.paginas) * 100}%`, background: COR_SUSTENTO[a.estado] }} />;
@@ -174,6 +189,17 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: {
         </div>
       </div>
 
+      {forma !== "ler" ? (
+        <div className="ob-leitor-corpo">
+          <section aria-label={NOME_FORMA[forma]} style={{ minWidth: 0 }}>
+            <div className="ob-folha" style={{ maxHeight: forma === "ouvir" ? "calc(100vh - 130px)" : undefined, overflowY: forma === "ouvir" ? "auto" : undefined }}>
+              {forma === "ouvir" ? <Ouvir obraId={obraId} c={c} tamanho={tamanho} exemplo={textoDeExemplo} aoProgresso={(f) => { setOuvido(f); if (f > 0) guardar(f, "lendo"); }} /> : null}
+              {forma === "podcast" ? <PodcastDaObra obraId={obraId} c={c} vivo={vivo} /> : null}
+              {forma === "video" ? <VideoDaObra obraId={obraId} c={c} vivo={vivo} /> : null}
+            </div>
+          </section>
+        </div>
+      ) : (
       <div className={`ob-leitor-corpo${obra.pdfUrl && comTrechos && apoios.length ? " ob-com-trechos" : ""}`}>
         {obra.pdfUrl && comTrechos && apoios.length ? (
           <section aria-label="Trechos em que você se apoia" style={{ minWidth: 0, position: "sticky", top: 92, maxHeight: "calc(100vh - 110px)", overflowY: "auto", paddingRight: 4 }}>
@@ -233,6 +259,7 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca" }: {
           ) : null}
         </section>
       </div>
+      )}
     </div>
   );
 }

@@ -280,3 +280,33 @@ describe("Biblioteca e Memória separadas", () => {
     expect(progressoDe(undefined, 200)).toBe(0);
   });
 });
+
+describe("as formas de estudar a obra", () => {
+  it("a obra vira o documento que o vídeo e o leitor de texto entendem: PDF livre primeiro, depois o DOI", async () => {
+    const { documentoDaObra, formaDe, chaveNoEstudio } = await import("./estudar");
+    const base = { id: "a".repeat(24), chave: "k", titulo: "T", autores: [], estado: "identificada", capaCor: "#000", catalogos: [] };
+    expect(documentoDaObra({ ...base, tipo: "livro", pdfUrl: "https://x.org/a.pdf", doi: "10.1000/abc" } as never)).toMatchObject({ tipo: "livro", url: "https://x.org/a.pdf", ref: "10.1000/abc", base: false });
+    expect(documentoDaObra({ ...base, tipo: "artigo", doi: "10.1000/abc" } as never)).toMatchObject({ tipo: "artigo", url: "https://doi.org/10.1000/abc" });
+    expect(documentoDaObra({ ...base, tipo: "artigo" } as never).url).toBeUndefined();
+    expect(formaDe("podcast")).toBe("podcast");
+    expect(formaDe("qualquer")).toBe("ler");
+    expect(chaveNoEstudio("abc")).toBe("obra:abc");
+  });
+
+  it("o texto vira parágrafos para a voz: sem marcação, título curto junto do que vem depois, parágrafo longo quebrado em frase", async () => {
+    const { paragrafosDeLeitura, paragrafosDaObra } = await import("./estudar");
+    const longo = Array.from({ length: 40 }, (_, i) => `Esta é a frase número ${i} do parágrafo longo.`).join(" ");
+    const ps = paragrafosDeLeitura(`# Capítulo 1\n\nO **néfron** é a [unidade](https://x.org) do rim.\n\n| a | b |\n\n12\n\n${longo}`.replace(/\\n/g, "\n"), 300);
+    expect(ps[0]).toBe("Capítulo 1. O néfron é a unidade do rim.");
+    expect(ps.some((p) => p.includes("|") || p === "12")).toBe(false);
+    expect(ps.slice(1).every((p) => p.length <= 300 && /[.]$/.test(p))).toBe(true);
+    expect(ps.slice(1).join(" ")).toBe(longo);
+    // sem texto livre: null (e a resposta fica guardada por pessoa e obra)
+    let chamadas = 0;
+    const obra = { id: "b".repeat(24), chave: "k2", titulo: "T", autores: [], tipo: "livro" } as never;
+    const texto = async () => { chamadas += 1; return null; };
+    expect(await paragrafosDaObra(obra, "u1", { texto, agora: 1 })).toBeNull();
+    expect(await paragrafosDaObra(obra, "u1", { texto, agora: 2 })).toBeNull();
+    expect(chamadas).toBe(1);
+  });
+});

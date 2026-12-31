@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
+import { NOME_FORMA, type Forma } from "@/lib/obras/formas";
 import { NOME_PRATELEIRA, PRATELEIRAS, type EstadoLigacao, type LivroNaEstante, type Prateleira } from "@/lib/obras/tipos";
 import Livro from "./Livro";
 import { lerUltimaLeitura, type UltimaLeitura } from "./leituraPrefs";
@@ -120,6 +121,12 @@ export default function Estantes({ livros, hrefMemoria = "/memoria", hrefLer = (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12, margin: "18px 0 0", alignItems: "center" }}>
                 <a href={hrefLer(livro.id!)} style={{ textDecoration: "none" }}><LiquidGlassButton tom="destaque" superficie="escura">{livro.progresso > 0 ? "Continuar a leitura" : "Ler"}</LiquidGlassButton></a>
                 {fonteDe(livro) ? <a href={fonteDe(livro)} target="_blank" rel="noopener noreferrer" style={{ color: T.suave, fontSize: 12.5, textUnderlineOffset: 3 }}>Abrir na fonte</a> : null}
+              </div>
+              {/* as outras formas de estudar a mesma obra, todas dentro do leitor */}
+              <div role="group" aria-label="Outras formas de estudar esta obra" style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "14px 0 0" }}>
+                {(["ouvir", "podcast", "video"] as Forma[]).map((f) => (
+                  <a key={f} href={`${hrefLer(livro.id!)}${hrefLer(livro.id!).includes("?") ? "&" : "?"}modo=${f}`} style={{ ...PILULA, fontSize: 12.5, padding: "6px 12px" }}>{NOME_FORMA[f]}</a>
+                ))}
               </div>
 
               {apoios ? (

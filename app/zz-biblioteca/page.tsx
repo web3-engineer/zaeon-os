@@ -17,7 +17,8 @@ export default function PreviaBiblioteca() {
   const obra = ler ? base.obras.find((o) => o.id === ler) : null;
   return (
     <main style={{ position: "fixed", inset: 0, zIndex: 110, overflowY: "auto", background: obra ? undefined : FUNDO }}>
-      {obra ? <Leitura obraId={obra.id!} hrefVoltar="/zz-biblioteca" dados={{ obra, apoios: base.ligacoes.filter((l) => l.obraId === obra.id) }} /> : (
+      {obra ? <Leitura obraId={obra.id!} hrefVoltar="/zz-biblioteca" dados={{ obra, apoios: base.ligacoes.filter((l) => l.obraId === obra.id) }}
+        textoDeExemplo={base.ligacoes.filter((l) => l.obraId === obra.id).map((l) => l.trecho ? `${l.afirmacao} ${l.trecho}` : l.afirmacao)} /> : (
         <>
           <p style={{ margin: 0, padding: "8px 16px", fontSize: 12, color: "#a3a3c2", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>Prévia com dados de exemplo. Nada aqui é de uma pessoa de verdade.</p>
           <Estantes livros={livros} hrefMemoria="/zz-memoria" hrefLer={(id) => `/zz-biblioteca?ler=${id}`}
