@@ -37,6 +37,7 @@ describe("generateImageResult", () => {
   });
 
   it("sem IMAGEN_MODEL → Gemini image (não chama o :predict)", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);   // o prazo desconta o relógio: 1 ms de atraso no CI dava 44.999
     vi.stubEnv("IMAGEN_MODEL", "");
     m.gerar.mockResolvedValue({ data: "AAAA", mimeType: "image/png" });
     expect(imageRoute()).toEqual({ provider: "gemini", model: "gemini-2.5-flash-image" });
