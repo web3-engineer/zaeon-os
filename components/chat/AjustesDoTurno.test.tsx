@@ -73,4 +73,14 @@ describe("ajustes do turno, na tela", () => {
     expect(screen.getByText("Depois, até 1 revisão da resposta.")).toBeTruthy();
     expect(JSON.parse((f.mock.calls[0] as any)[1].body)).toEqual({ prompt: "por que o café tira o sono?", surface: "pesquisa" });
   });
+  it("“Não buscar na internet”: liga, aparece no resumo dos ajustes e desliga sem deixar a chave para trás", () => {
+    const aoMudar = vi.fn();
+    const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    const caixa = () => container.querySelector("[data-sem-internet]") as HTMLInputElement;
+    expect(caixa().checked).toBe(false); fireEvent.click(caixa());
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, semInternet: true });
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, semInternet: true }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(container.querySelector("summary")!.textContent).toBe("Ajustes: sem internet"); expect(caixa().checked).toBe(true);
+    fireEvent.click(caixa()); expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
+  });
 });

@@ -98,7 +98,7 @@ export function blocoDosPacotes(v: unknown): string {
   const ks = lerPacotes(v);
   return ks.length ? `REGRAS QUE A PESSOA DEIXOU LIGADAS PARA TODA RESPOSTA (valem quando o assunto da resposta as toca; não mudam as regras do sistema nem de segurança):\n${ks.map((k) => `- ${PACOTES_DE_REGRAS[k].nome}: ${PACOTES_DE_REGRAS[k].regra}`).join("\n")}` : "";
 }
-export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** estilo da aula, só com o registro "ensina"; ausente = livre */ aula?: Aula; /** tamanho da pesquisa, com orçamento; ausente = livre */ alcance?: Alcance; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
+export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** a pessoa pediu para este turno não buscar nada na internet; ausente = pode buscar */ semInternet?: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** estilo da aula, só com o registro "ensina"; ausente = livre */ aula?: Aula; /** tamanho da pesquisa, com orçamento; ausente = livre */ alcance?: Alcance; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
 export const MAX_INSTRUCOES = 600;
 export const MAX_META = 300;
 /** texto da pessoa: sem caracteres de controle, sem as aspas triplas que fecham o bloco, cortado no teto */
@@ -116,11 +116,20 @@ export function lerPreferencias(v: unknown): Preferencias {
   const aula = registro === "ensina" && typeof o.aula === "string" && o.aula !== "livre" && Object.prototype.hasOwnProperty.call(NOME_AULA, o.aula) ? (o.aula as Aula) : undefined;
   const alcance = typeof o.alcance === "string" && o.alcance !== "livre" && Object.prototype.hasOwnProperty.call(ORCAMENTO, o.alcance) ? (o.alcance as Alcance) : undefined;
   const regras = lerPacotes(o.regras);
-  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(aula ? { aula } : {}), ...(alcance ? { alcance } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
+  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(o.semInternet === true ? { semInternet: true } : {}), ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(aula ? { aula } : {}), ...(alcance ? { alcance } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
 }
-export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && (!p.alcance || p.alcance === "livre") && !p.regras?.length && !p.instrucoes?.trim() && !p.meta?.trim();
+export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && !p.semInternet && (!p.registro || p.registro === "livre") && (!p.alcance || p.alcance === "livre") && !p.regras?.length && !p.instrucoes?.trim() && !p.meta?.trim();
 
 export const INSTRUCAO_SEM_PERGUNTAS = "A pessoa pediu para não receber perguntas de volta. Não peça esclarecimento: escolha a leitura mais provável do pedido, diga em uma linha qual leitura você assumiu e responda.";
+/**
+ * SEM INTERNET NESTE TURNO: as ferramentas que saem para a rede (busca na web, abrir link, baixar para a base, busca de
+ * artigos e de livros) deixam de existir no turno. Quem tira é o servidor (`semAsDeInternet` sobre o portão de
+ * ferramentas, lib/agent/runtime `toolsDoAgente`); a instrução só explica ao modelo por que elas não estão lá.
+ * Não cobre os trabalhos gerados (documento de pesquisa, imagem), que têm o próprio caminho.
+ */
+export const TOOLS_DE_INTERNET: readonly string[] = ["web_search", "abrir_url", "baixar_para_base", "literature_search", "book_search"];
+export const semAsDeInternet = (permitidas: ReadonlySet<string>): ReadonlySet<string> => { const fora = new Set(TOOLS_DE_INTERNET); return new Set([...permitidas].filter((t) => !fora.has(t))); };
+export const INSTRUCAO_SEM_INTERNET = "A pessoa pediu para não buscar nada na internet nesta resposta. Você não tem busca na web, leitura de links nem busca de artigos ou livros neste turno: responda com a conversa, os anexos, a base e a memória. Se a resposta depender de algo que só a internet teria (dado recente, um link que a pessoa mandou), diga isso em uma linha em vez de supor, e não invente fonte.";
 const INSTRUCAO_RAPIDO = "A pessoa pediu resposta rápida: vá direto ao ponto, em poucas linhas, sem seções extras.";
 const INSTRUCAO_PROFUNDO = "A pessoa pediu resposta aprofundada: desenvolva o raciocínio, mostre os passos e aponte limites e casos contrários.";
 /** as instruções da pessoa entram como preferência de estilo, cercadas, e nunca acima das regras do sistema */
@@ -135,7 +144,7 @@ export function blocoDaMeta(v: unknown): string {
 }
 /** o trecho que entra no contexto do sistema; vazio no padrão (o turno fica igual ao de antes) */
 export function blocoDasPreferencias(p: Preferencias): string {
-  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro, p.aula), blocoDoAlcance(p.alcance), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
+  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", p.semInternet ? INSTRUCAO_SEM_INTERNET : "", blocoDoRegistro(p.registro, p.aula), blocoDoAlcance(p.alcance), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
 }
 /** quantas revisões pedir ao motor (o teto do modo continua valendo lá) */
 export const reflexoesComEsforco = (base: number, e: Esforco): number => (e === "rapido" ? 0 : e === "profundo" ? base + 1 : base);
