@@ -32,6 +32,7 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AtalhosDoChat } from "@/components/chat/AtalhosDoChat";
 import { ComandosDaPessoa } from "@/components/chat/ComandosDaPessoa";
 import { SugestoesDeComando } from "@/components/chat/SugestoesDeComando";
+import { AvisoDeSegredo } from "@/components/chat/AvisoDeSegredo";
 import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import { expandir, lerComandos } from "@/lib/chat/comandos";
 import StructuredAnswerView from "@/components/study/StructuredAnswerView";
@@ -808,6 +809,7 @@ function ChatDaConta({
             {sending ? <div className="px-1 pb-2"><button type="button" onClick={() => abortRef.current?.abort()} className="rounded-full border border-slate-300 px-3 py-0.5 text-[12px] font-semibold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15 dark:text-white/80">Parar a resposta</button></div> : null}
             {pedeSimDoTeto !== null ? <SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /> : null}
             <SugestoesDeComando texto={input} armazem={armazem} aoEscolher={setInput} />
+            <AvisoDeSegredo texto={input} aoTrocar={setInput} />
             <BarraBase envios={envios} versao={versaoBase} />
             {anexo && <ChipAnexo anexo={anexo} onTirar={tirarAnexo} />}
             <ChipsLote lote={lote} onTirar={tirarDoLote} />
