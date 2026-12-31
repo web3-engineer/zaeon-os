@@ -184,7 +184,8 @@ export const baixarParaBaseDef: ToolDef = {
         res = await ingerir.ingerirPdf({ db, extrair: extractPdfStructured, enfileirar: enfileirarIndexacao }, { bytes: r.bytes, nomeArquivo, ...comum });
       } else {
         const { blocosDeTexto, textoDeBytes, tituloDeTexto } = await import("@/lib/rag/textoArquivo");
-        const conteudo = textoDeBytes(r.bytes);
+        const { textoParaABase } = await import("@/lib/rag/tabelaEHtml");
+        const conteudo = textoParaABase({ name: nomeArquivo, type: r.contentType }, textoDeBytes(r.bytes));   // .csv entra linha a linha, com o nome da coluna
         const titulo = tituloDeTexto(nomeArquivo, conteudo);
         res = await ingerir.ingerirTexto({ db, enfileirar: enfileirarIndexacao }, { titulo, texto: conteudo, chave: nomeArquivo, blocos: blocosDeTexto(conteudo, titulo), ...comum });
       }
