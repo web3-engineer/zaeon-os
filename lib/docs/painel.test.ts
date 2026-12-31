@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { naturezaDoNumero, painelDaTabela } from "./painel";
+import { impressaoDoTexto, naturezaDoNumero, origemDoPainel, painelDaTabela } from "./painel";
 import type { Tabela } from "./tabela";
 
 const t = (colunas: string[], linhas: string[][]): Tabela => ({ colunas, linhas, separador: "," });
@@ -23,5 +23,20 @@ describe("painel de dados: o que um número é", () => {
   it("sem nenhuma medida não inventa gráfico de soma", () => {
     const p = painelDaTabela(t(["codigo", "tipo"], [["10", "a"], ["22", "b"], ["35", "a"]]));
     expect(p.cartoes).toHaveLength(2); expect(p.graficos.map((g) => g.titulo)).toEqual(["Linhas por tipo"]);
+  });
+  it("a origem diz como cada coluna foi lida, a receita de cada gráfico e uma impressão digital que muda com o arquivo", () => {
+    const csv = "id,ano,regiao,preco,vendas\n1,2024,Norte,10,100\n2,2024,Sul,20,\n3,2025,Norte,30,25\n4,2025,Sul,40,5\n";
+    const tab = t(["id", "ano", "regiao", "preco", "vendas"], [["1", "2024", "Norte", "10", "100"], ["2", "2024", "Sul", "20", ""], ["3", "2025", "Norte", "30", "25"], ["4", "2025", "Sul", "40", "5"]]);
+    const o = origemDoPainel(tab, "vendas.csv", csv);
+    expect(o.arquivo).toBe("vendas.csv"); expect(o.linhas).toBe(4); expect(o.impressao).toMatch(/^[0-9a-f]{8}$/);
+    expect(impressaoDoTexto(csv)).toBe(o.impressao); expect(impressaoDoTexto(csv + "5,2025,Sul,1,1\n")).not.toBe(o.impressao); expect(impressaoDoTexto("")).toBe("811c9dc5");
+    expect(o.colunas).toEqual([
+      { coluna: "id", lidaComo: "número, 4 células preenchidas", uso: "código ou numeração: fica de fora das contas" },
+      { coluna: "ano", lidaComo: "número, 4 células preenchidas", uso: "ano: mostrado como período, sem soma" },
+      { coluna: "regiao", lidaComo: "texto, 2 valores diferentes", uso: "categoria dos gráficos" },
+      { coluna: "preco", lidaComo: "número, 4 células preenchidas", uso: "taxa ou valor por unidade: só a média" },
+      { coluna: "vendas", lidaComo: "número, 3 células preenchidas e 1 em branco", uso: "quantidade: entra em soma e média" },
+    ]);
+    expect(o.receitas).toEqual([{ grafico: "Linhas por regiao", como: "Conte as linhas de cada valor de “regiao”." }, { grafico: "vendas por regiao (soma)", como: "Agrupe as linhas por “regiao” e some “vendas” em cada grupo; células em branco não entram." }]);
   });
 });

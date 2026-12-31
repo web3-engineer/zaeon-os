@@ -57,3 +57,25 @@ export function painelDaTabela(t: Tabela): Painel {
 }
 /** o gráfico do painel no formato do bloco ```grafico do chat (a fonte é o próprio arquivo) */
 export const blocoDoGrafico = (g: GraficoDoPainel, arquivo: string): string => JSON.stringify({ titulo: g.titulo, barras: g.barras, fonte: arquivo, ...(g.unidade ? { unidade: g.unidade } : {}) });
+
+/** DE ONDE VÊM OS NÚMEROS (origem da figura e da tabela): o arquivo, uma impressão digital do conteúdo, como cada coluna foi lida
+ *  e a receita para refazer cada gráfico à mão. Quem recebe o painel consegue conferir e repetir. */
+export type OrigemDoPainel = { arquivo: string; impressao: string; linhas: number; colunas: { coluna: string; lidaComo: string; uso: string }[]; receitas: { grafico: string; como: string }[] };
+/** FNV-1a de 32 bits em hexadecimal: curta, igual para o mesmo texto, sem depender de nada do aparelho */
+export function impressaoDoTexto(texto: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) { h ^= texto.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+const USO: Record<Natureza, string> = { medida: "quantidade: entra em soma e média", taxa: "taxa ou valor por unidade: só a média", ano: "ano: mostrado como período, sem soma", codigo: "código ou numeração: fica de fora das contas" };
+export function origemDoPainel(t: Tabela, arquivo: string, texto: string): OrigemDoPainel {
+  const p = painelDaTabela(t), r = resumirColunas(t);
+  const colunas = r.map((c) => {
+    if (c.tipo !== "numero") return { coluna: c.coluna, lidaComo: `texto, ${c.distintos} ${c.distintos === 1 ? "valor diferente" : "valores diferentes"}`, uso: p.graficos.some((g) => g.titulo.endsWith(` por ${c.coluna}`) || g.titulo.includes(` por ${c.coluna} (`)) ? "categoria dos gráficos" : "não entrou em gráfico" };
+    const i = t.colunas.indexOf(c.coluna), n = naturezaDoNumero(c.coluna, t.linhas.map((l) => numeroDe(l[i] ?? "")).filter((v): v is number => v !== null));
+    return { coluna: c.coluna, lidaComo: `número, ${c.preenchidos} ${c.preenchidos === 1 ? "célula preenchida" : "células preenchidas"}${c.vazios ? ` e ${c.vazios} em branco` : ""}`, uso: USO[n] };
+  });
+  const receitas = p.graficos.map((g) => { const soma = /^(.*) por (.*) \(soma\)$/.exec(g.titulo), cont = /^Linhas por (.*)$/.exec(g.titulo);
+    return { grafico: g.titulo, como: soma ? `Agrupe as linhas por “${soma[2]}” e some “${soma[1]}” em cada grupo; células em branco não entram.` : cont ? `Conte as linhas de cada valor de “${cont[1]}”.` : "Feito a partir das linhas do arquivo." }; });
+  return { arquivo, impressao: impressaoDoTexto(texto), linhas: t.linhas.length, colunas, receitas };
+}
