@@ -3,6 +3,7 @@
  *  (lib/agent/editorDeSkill). Também confere um arquivo que a pessoa já tem. Nada é enviado nem instalado. Fechado por padrão. */
 import { useMemo, useState } from "react";
 import { CAMPOS_VAZIOS, conferirSkill, montarSkillMd, nomeDeSkill, type CamposDaSkill, type ConferenciaDaSkill } from "@/lib/agent/editorDeSkill";
+import { rascunhoDeSkill } from "@/lib/agent/skillDeRegistro";
 import { arquivosDoPacoteDeSkill, pacoteDeSkillZip } from "@/lib/agent/empacotarSkill";
 
 const campo = "rounded border border-slate-300 bg-transparent px-2 py-1 text-slate-900 dark:border-white/15 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
@@ -27,11 +28,24 @@ export default function EditorDeHabilidade() {
   const vazio = !Object.values(c).some((v) => v.trim()), md = useMemo(() => montarSkillMd(c), [c]), conf = useMemo(() => (vazio ? null : conferirSkill(md)), [vazio, md]), confPronto = useMemo(() => (pronto.trim() ? conferirSkill(pronto) : null), [pronto]);
   const [recado, setRecado] = useState(""), pacote = useMemo(() => (vazio ? null : arquivosDoPacoteDeSkill(md)), [vazio, md]);
   const baixarPacote = async () => { try { const blob = await pacoteDeSkillZip(md); if (!blob || !pacote) return; const u = URL.createObjectURL(blob), el = document.createElement("a"); el.href = u; el.download = `habilidade-${pacote.nome}.zip`; el.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); setRecado("Pacote baixado."); } catch { setRecado("Não consegui montar o pacote."); } };
+  const [registro, setRegistro] = useState(""), [recadoRegistro, setRecadoRegistro] = useState("");
+  const usarRegistro = () => {
+    const r = rascunhoDeSkill(registro); if (!r.quantos) { setRecadoRegistro("Não achei nenhum comando que valha um passo. Cole o histórico do terminal da tarefa."); return; }
+    setC((v) => ({ ...v, passos: r.passos, cuidados: r.cuidados || v.cuidados }));
+    setRecadoRegistro(`Preenchi ${r.quantos} ${r.quantos === 1 ? "passo" : "passos"}${r.cuidados ? " e os cuidados" : ""}. ${r.descartadas} ${r.descartadas === 1 ? "linha ficou" : "linhas ficaram"} de fora${r.limpos ? `; troquei ${r.limpos} ${r.limpos === 1 ? "dado sensível" : "dados sensíveis"} por marcador` : ""}${r.cortado ? "; o registro era longo e parei no limite de passos" : ""}. Revise e escreva o nome e a descrição.`);
+  };
   const baixar = () => { const u = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" })), a = document.createElement("a"); a.href = u; a.download = "SKILL.md"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
   return (
     <details data-editor-de-habilidade>
       <summary className="w-fit cursor-pointer select-none rounded text-xl font-bold text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Editor de habilidade</summary>
       <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-white/60">Uma habilidade é um arquivo SKILL.md que ensina o agente a fazer uma tarefa do seu jeito. Preencha os campos; eu monto o arquivo e confiro o formato e a segurança.</p>
+      <details className="mt-3 max-w-3xl" data-de-registro>
+        <summary className="w-fit cursor-pointer select-none rounded text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Começar do registro de uma tarefa que deu certo</summary>
+        <label className={`${rot} mt-2`}>Cole o histórico do terminal; linhas com nota: ou cuidado: viram cuidados<textarea value={registro} onChange={(e) => setRegistro(e.target.value)} rows={5} spellCheck={false} className={`${campo} font-mono`} /></label>
+        <button type="button" className={`${bt} mt-2`} disabled={!registro.trim()} onClick={usarRegistro}>Preencher os passos</button>
+        <p aria-live="polite" data-recado-registro className="mt-1 text-[13px] text-slate-600 dark:text-white/60">{recadoRegistro}</p>
+        <p className="mt-1 text-[13px] text-slate-600 dark:text-white/60">É um rascunho por regra, sem IA: tiro comandos de olhar em volta, repetições, caminhos da sua máquina e dados sensíveis. Substitui os passos que estiverem no campo.</p>
+      </details>
       <div className="mt-3 grid max-w-3xl gap-3 md:grid-cols-2">
         <label className={rot}>Nome<input value={c.nome} onChange={muda("nome")} maxLength={80} className={campo} />{c.nome.trim() ? <span data-nome-final>Fica como: <code>{nomeDeSkill(c.nome) || "(vazio)"}</code></span> : null}</label>
         <label className={rot}>O que ela faz, em uma frase<input value={c.descricao} onChange={muda("descricao")} maxLength={600} className={campo} /></label>
