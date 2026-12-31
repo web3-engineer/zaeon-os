@@ -17,7 +17,8 @@
 
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useEntrarComCodigo } from "@/lib/auth/useEntrarComCodigo";
-import { signIn, useSession } from "next-auth/react";
+import { getProviders, signIn, useSession } from "next-auth/react";
+import { cascaDaJanela, comecarPeloNavegador } from "@/lib/auth/appLoginCliente";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import Image from "next/image";
@@ -67,7 +68,25 @@ function LoginInner() {
     void (E.etapa === "email" ? E.mandar() : E.entrar());
   };
 
+  // NO APP DE COMPUTADOR o Google recusa login dentro da janela: com a ponte ligada (APP_LOGIN=1 no servidor e uma casca
+  // que sabe usá-la), o botão manda a pessoa entrar no navegador do sistema e o app continua sozinho (lib/auth/appLogin.ts).
+  const [ponte, setPonte] = useState(false);
+  const [noNavegador, setNoNavegador] = useState(false);
+  useEffect(() => {
+    if (!cascaDaJanela()?.ponte) return;
+    let vivo = true;
+    void getProviders().then((p) => { if (vivo && p?.app) setPonte(true); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+
   const entrarPorGoogle = async () => {
+    if (ponte) {
+      setErro(null);
+      setNoNavegador(true);
+      // a casca intercepta este endereço e abre no navegador do sistema; a janela fica onde está
+      window.location.assign(await comecarPeloNavegador(destino));
+      return;
+    }
     setIndo("google");
     await signIn("google", { callbackUrl: destino });
   };
@@ -172,8 +191,13 @@ function LoginInner() {
                        disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Image src="https://authjs.dev/img/providers/google.svg" alt="G" width={16} height={16} />
-            {indo === "google" ? "Abrindo o Google…" : "Entrar com Google"}
+            {indo === "google" ? "Abrindo o Google…" : noNavegador ? "Abrir o navegador de novo" : "Entrar com Google"}
           </button>
+          {noNavegador && (
+            <p role="status" className="text-[12.5px] text-slate-700 dark:text-white/80 leading-relaxed text-center">
+              Abrimos o seu navegador. Entre por lá e o app continua sozinho.
+            </p>
+          )}
 
           <p className="text-[11px] text-slate-500 dark:text-white/45 leading-relaxed text-center">
             Ao entrar, sua carteira digital nasce junto, sem senha, sem extensão e sem taxa.

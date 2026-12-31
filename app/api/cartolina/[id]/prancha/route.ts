@@ -27,15 +27,15 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!card) return falha("invalid");
 
   const tema = [card.titulo, card.legenda].filter(Boolean).join(" — ") || board.titulo;
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  const r = await gerarPrancha(tema, (s, u, o) => geminiJson(s, u, o));
+  const { llmJson } = await import("@/lib/scholar/llm");
+  const r = await gerarPrancha(tema, (s, u, o) => llmJson(s, u, o));
 
   let novo = card;
   if (r.tipo === "desenho") {
     novo = { ...card, desenho: r.desenho };
   } else if (r.tipo === "imagem") {
     const { imagenAvailable, generateImage } = await import("@/lib/studio/imagen");
-    if (!imagenAvailable()) return NextResponse.json({ error: "Não deu pra desenhar e a geração de imagem está indisponível." }, { status: 503 });
+    if (!imagenAvailable()) return NextResponse.json({ error: "Não deu pra desenhar esse tema em traço, e a geração de imagem está desligada." }, { status: 503 });
     const art = await prisma.studioArtifact.create({
       data: { ownerId: a.userId, sourceIds: [], kind: "image", skin: skinDaVitrine({ kind: "image" }), status: "running", title: `Prancha — ${tema.slice(0, 60)}`, meta: { prompt: r.promptImagem } as any },
     });

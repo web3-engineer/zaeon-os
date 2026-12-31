@@ -26,7 +26,7 @@ import {
 import { anexosCache } from "@/lib/agent/anexos-cache";
 import { descreverImagem, visaoDisponivel, type VisaoOut } from "@/lib/ai/descreverImagem";
 import { renderPaginaPdf, type PaginaRenderizada } from "@/lib/pdf/renderPagina";
-import { embedLocalLigado, embedRag, type EmbedRag } from "@/lib/rag/embed";
+import { embedRag, type EmbedRag } from "@/lib/rag/embed";
 // SÓ TIPOS do runtime (é ele que importa este módulo pra registrar): um import de valor fecharia ciclo.
 import type { ToolDef, ToolResult } from "@/lib/agent/runtime";
 
@@ -155,7 +155,7 @@ export async function executarBuscaNoAnexo(
   const topK = Number(args?.topK);
   let scoresVetoriais: Map<string, number> | undefined;
 
-  const embedder = deps.embed ?? (embedLocalLigado() ? embedRag : undefined);
+  const embedder = deps.embed ?? embedRag;
   if (embedder) {
     const alvos = ref ? [acharAnexo(anexos, ref)!] : anexos;
     const todosChunks = alvos.flatMap((a) => chunksDoAnexo(a));

@@ -5,7 +5,7 @@
  * (lib/estudos/harness).
  */
 import { BACKBONE_SYSTEM, backboneFallback, classificarTopico, promptBackbone } from "@/lib/map/generateMap";
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import type { PassoPercurso, RespostaCerteira } from "@/lib/estudos/harness";
 import type { Progresso } from "@/lib/estudos/progresso";
 
@@ -158,11 +158,11 @@ export function respostaCurta(answer: string): string {
 
 /** FÓRUM — "Perguntar à IA": responde a pergunta no contexto do tema (texto corrido, curto, em português) */
 export async function responderNoTema(contexto: string, pergunta: string): Promise<string> {
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  const r = await geminiJson<{ resposta?: unknown }>(
+  const { llmJson } = await import("@/lib/scholar/llm");
+  const r = await llmJson<{ resposta?: unknown }>(
     "Você é a tutora de um fórum de estudos. Responda em português do Brasil, direto e didático, em até 6 parágrafos curtos, sem inventar fontes. Responda JSON {\"resposta\": string}.",
     `Tema e contexto do fórum:\n${contexto || "(sem contexto)"}\n\nPergunta: ${pergunta.slice(0, 1000)}`,
-    { temperature: 0.4, model: GEMINI_MODEL_FLASH, timeoutMs: 40_000 },
+    { temperature: 0.4, model: MODELO_PADRAO, timeoutMs: 40_000 },
   );
   return typeof r?.resposta === "string" ? r.resposta : "";
 }
@@ -171,8 +171,8 @@ export async function responderNoTema(contexto: string, pergunta: string): Promi
 export async function gerarPassos(tema: string): Promise<PassoPercurso[]> {
   const c = await classificarTopico(tema);
   try {
-    const { geminiJson } = await import("@/lib/scholar/gemini");
-    const raw = await geminiJson<{ passos?: unknown }>(BACKBONE_SYSTEM, promptBackbone(c, tema, []), { temperature: 0.3, model: GEMINI_MODEL_FLASH, timeoutMs: 30_000 });
+    const { llmJson } = await import("@/lib/scholar/llm");
+    const raw = await llmJson<{ passos?: unknown }>(BACKBONE_SYSTEM, promptBackbone(c, tema, []), { temperature: 0.3, model: MODELO_PADRAO, timeoutMs: 30_000 });
     const lista = Array.isArray(raw?.passos) ? raw.passos : Array.isArray(raw) ? (raw as unknown[]) : [];
     const passos = lista.map((p): PassoPercurso | null => {
       const o = p as Record<string, unknown>, label = typeof p === "string" ? p : typeof o?.label === "string" ? o.label : "";

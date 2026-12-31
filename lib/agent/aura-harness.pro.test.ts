@@ -16,7 +16,7 @@ vi.mock("@/lib/agent/router", () => ({ classify: vi.fn(async () => ({ ...rota })
 
 import { buildHarnessDeps } from "@/lib/agent/aura-harness";
 import { runTrajectoryTraced } from "@/lib/agent/trajectory";
-import { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } from "@/lib/ai/model";
+import { MODELO_PADRAO, MODELO_PROFUNDO, MODELO_RAPIDO } from "@/lib/llm/modelos";
 import type { ToolContext } from "@/lib/agent/runtime";
 
 const ctx: ToolContext = { activeTab: "estudos", plan: "free", execMode: "auto" };
@@ -45,44 +45,52 @@ async function modelosPorFase(opts: Record<string, unknown>): Promise<Record<str
   return mapa;
 }
 
-describe("F7 · o Pro nas fases pesadas", () => {
-  it("pílula PADRÃO + conta com direito: só o `plan` vai pro PRO; o resto segue FLASH", async () => {
+/*
+ * DEZ/2026 — só Claude, três degraus (lib/llm/modelos): rápido (haiku) · padrão (sonnet) · profundo (opus).
+ * O mapa mudou de "Flash × Pro" para "qual degrau em qual fase"; a regra e os porquês moram no `modelFor`.
+ */
+describe("F7 · qual degrau do Claude em qual fase", () => {
+  it("pílula PADRÃO + conta com direito: o `plan` sobe um degrau (sonnet); as fases curtas ficam no rápido", async () => {
     // é o caso de quase todo mundo: o cliente manda o id padrão, que não expressa preferência
-    const m = await modelosPorFase({ modelo: GEMINI_MODEL_FLASH, modeloEhPadrao: true, proNasPesadas: true });
-    expect(m.plan).toBe(GEMINI_MODEL_PRO);     // decidir O QUE buscar: raciocinar aqui muda o turno todo
-    // O DRAFT FICA DE FORA, e é decisão, não esquecimento: a latência da 1ª palavra foi afinada com
-    // eval (out/2026, 0,99 s medido) e o Pro desfaria isso na fase que o aluno espera olhando a tela.
-    expect(m.draft).toBe(GEMINI_MODEL_FLASH);
-    expect(m.acao).toBe(GEMINI_MODEL_FLASH);   // escolher tool num menu curto, com prazo de 12 s
-    expect(m.reason).toBe(GEMINI_MODEL_FLASH); // 2–4 frases de raciocínio
+    const m = await modelosPorFase({ modelo: MODELO_PADRAO, modeloEhPadrao: true, proNasPesadas: true });
+    expect(m.plan).toBe(MODELO_PADRAO);      // decidir O QUE buscar: raciocinar aqui muda o turno todo
+    expect(m.draft).toBe(MODELO_PADRAO);     // o que a pessoa lê
+    expect(m.acao).toBe(MODELO_RAPIDO);      // escolher tool num menu curto, com prazo de 12 s
+    expect(m.reason).toBe(MODELO_RAPIDO);    // 2–4 frases de raciocínio
   });
 
-  it("O NO-OP DE ANTES: mandar `modelo` (o cliente SEMPRE manda) não pode mais anular o Pro", async () => {
-    // a expressão antiga era `opts.modelo || (deepThink && heavy ? PRO : FLASH)`. Com `modelo`
-    // preenchido — sempre — ela devolvia o Flash em TODA fase. Esta asserção é a lápide disso.
-    const m = await modelosPorFase({ modelo: GEMINI_MODEL_FLASH, modeloEhPadrao: true, proNasPesadas: true });
-    expect(m.plan).not.toBe(GEMINI_MODEL_FLASH);
+  it("O NO-OP DE ANTES: mandar `modelo` (o cliente SEMPRE manda) não pode anular a subida do `plan`", async () => {
+    const com = await modelosPorFase({ modelo: MODELO_PADRAO, modeloEhPadrao: true, proNasPesadas: true });
+    const sem = await modelosPorFase({ modelo: MODELO_PADRAO, modeloEhPadrao: true, proNasPesadas: false });
+    expect(com.plan).not.toBe(sem.plan);
   });
 
-  it("conta SEM direito (free): tudo no Flash, mesmo com a fase pesada", async () => {
-    const m = await modelosPorFase({ modelo: GEMINI_MODEL_FLASH, modeloEhPadrao: true, proNasPesadas: false });
-    for (const [fase, modelo] of Object.entries(m)) expect(modelo, fase).toBe(GEMINI_MODEL_FLASH);
+  it("conta SEM direito (free): o rascunho no padrão, todo o resto no rápido", async () => {
+    const m = await modelosPorFase({ modelo: MODELO_PADRAO, modeloEhPadrao: true, proNasPesadas: false });
+    expect(m).toEqual({ acao: MODELO_RAPIDO, plan: MODELO_RAPIDO, reason: MODELO_RAPIDO, draft: MODELO_PADRAO });
   });
 
-  it("sem passar nada (o caminho de antes da F7): Flash em tudo, byte a byte", async () => {
+  it("sem passar nada (canal, WhatsApp, testes): o mesmo mapa da conta sem direito", async () => {
     const m = await modelosPorFase({});
-    for (const [fase, modelo] of Object.entries(m)) expect(modelo, fase).toBe(GEMINI_MODEL_FLASH);
+    expect(m).toEqual({ acao: MODELO_RAPIDO, plan: MODELO_RAPIDO, reason: MODELO_RAPIDO, draft: MODELO_PADRAO });
   });
 
-  it("escolha EXPLÍCITA do aluno manda em TODAS as fases — inclusive contra a política", async () => {
-    // quem escolheu Flash-Lite pediu velocidade: receber Pro por trás seria desobedecer
-    const lite = "gemini-3.5-flash-lite";
-    const m = await modelosPorFase({ modelo: lite, modeloEhPadrao: false, proNasPesadas: true });
-    for (const [fase, modelo] of Object.entries(m)) expect(modelo, fase).toBe(lite);
+  it("quem escolheu o modelo RÁPIDO pediu velocidade: rápido em TODAS as fases — inclusive contra a política", async () => {
+    const m = await modelosPorFase({ modelo: MODELO_RAPIDO, modeloEhPadrao: false, proNasPesadas: true });
+    for (const [fase, modelo] of Object.entries(m)) expect(modelo, fase).toBe(MODELO_RAPIDO);
   });
 
-  it("e quem escolhe o Pro na pílula recebe Pro em tudo, não só nas pesadas", async () => {
-    const m = await modelosPorFase({ modelo: GEMINI_MODEL_PRO, modeloEhPadrao: false, proNasPesadas: false });
-    for (const [fase, modelo] of Object.entries(m)) expect(modelo, fase).toBe(GEMINI_MODEL_PRO);
+  it("quem escolhe o Opus recebe Opus no que LÊ; o menu de ferramentas e o raciocínio curto não esperam o modelo mais lento", async () => {
+    const m = await modelosPorFase({ modelo: MODELO_PROFUNDO, modeloEhPadrao: false, proNasPesadas: false });
+    expect(m.draft).toBe(MODELO_PROFUNDO);
+    expect(m.plan).toBe(MODELO_PADRAO);
+    expect(m.acao).toBe(MODELO_RAPIDO);
+    expect(m.reason).toBe(MODELO_RAPIDO);
+  });
+
+  it("nenhuma fase pede modelo do Google", async () => {
+    for (const opts of [{}, { proNasPesadas: true }, { modelo: MODELO_PROFUNDO, modeloEhPadrao: false }]) {
+      for (const modelo of Object.values(await modelosPorFase(opts))) expect(modelo).toMatch(/^claude-/);
+    }
   });
 });

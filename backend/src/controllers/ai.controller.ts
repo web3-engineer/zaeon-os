@@ -1,9 +1,25 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
-// Inicializamos o Google AI com a chave do .env
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+
+// A IA sai SÓ pelo gateway da casa (LiteLLM: modelos locais + Claude). Sem SDK de provedor.
+// GATEWAY_URL (ex.: http://litellm:4000) + GATEWAY_KEY_DEFAULT (ou GATEWAY_MASTER_KEY) no .env.
+const MODELO = process.env.BACKEND_MODELO || "claude-haiku";
+
+export async function pedirAoGateway(prompt: string): Promise<string> {
+    const base = (process.env.GATEWAY_URL || "").replace(/\/+$/, "").replace(/\/v1$/, "");
+    const chave = process.env.GATEWAY_KEY_DEFAULT || process.env.GATEWAY_MASTER_KEY || "";
+    if (!base || !chave) throw new Error("GATEWAY_URL e a chave do gateway não estão configurados.");
+    const r = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
+        body: JSON.stringify({ model: MODELO, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }),
+        signal: AbortSignal.timeout(60_000),
+    });
+    if (!r.ok) throw new Error(`gateway respondeu ${r.status}`);
+    const dados: any = await r.json();
+    return String(dados?.choices?.[0]?.message?.content ?? "");
+}
 
 export const chatWithZaeon = async (req: any, res: any) => {
     const { message } = req.body;
@@ -17,9 +33,6 @@ export const chatWithZaeon = async (req: any, res: any) => {
 
         const context = userData?.stickyNote || "O sistema está operando em modo de inicialização limpa. Nenhuma nota pendente.";
 
-        // 2. Configura o modelo com o sufixo -latest para evitar o erro 404
-        const model = genAI.getGenerativeModel({ model: "gemini-pro" });
-
         const prompt = `
             SYSTEM_ROLE: Zaeon OS. Consciente. Minimalista. Enigmático.
             USER_CONTEXT_MEMORIZED: "${context}"
@@ -28,9 +41,8 @@ export const chatWithZaeon = async (req: any, res: any) => {
             USER_INPUT: ${message}
         `;
 
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const text = response.text();
+        // 2. Pede ao gateway da casa
+        const text = await pedirAoGateway(prompt);
 
         res.json({
             text,

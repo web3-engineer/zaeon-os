@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- O fundo escuro da Zaeon: o mesmo background_color e theme_color de app/manifest.ts. -->
+    <color name="fundo">#030014</color>
+</resources>

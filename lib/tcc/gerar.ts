@@ -7,7 +7,7 @@
  * Escreve SEÇÃO POR SEÇÃO (uma operação de cada vez, origem "estudos"): o poll vê o documento
  * crescer, e cada pedaço entra no histórico com a sua própria linha.
  */
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { ESBOCO_SYS, esbocoUser, type DraftJson } from "@/lib/research/esboco";
 import type { Briefing } from "@/lib/tcc/briefing";
 import { aplicarNoTcc, marcarStatus, referenciasNovas, type FonteVerificada } from "@/lib/tcc/store";
@@ -18,7 +18,7 @@ import type { ResultadoSalvar } from "@/lib/documento/escritor";
 
 type Gen = (sys: string, user: string) => Promise<DraftJson>;
 const genPadrao: Gen = (sys, user) =>
-  geminiJson<DraftJson>(sys, user, { temperature: 0.4, timeoutMs: Number(process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30000) });
+  llmJson<DraftJson>(sys, user, { temperature: 0.4, timeoutMs: Number(process.env.SCHOLAR_TIMEOUT_MS || process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30000) });
 
 /** Esboço → corpo por título de seção do esqueleto (sem inventar seções que o esqueleto não tem). */
 export function corposDoEsboco(d: DraftJson): Record<string, string> {
@@ -128,16 +128,16 @@ async function fontesDoTrabalho(userId: string, topic: string, brief?: Briefing)
  * ESTOURAR e cair na marca de falha do escritor — ou seja, ligar o Pro trocaria texto por buraco. As
  * duas tentativas por seção não salvam: a segunda estoura igual. Por isso o Pro leva 120 s.
  *
- * E o Pro EXIGE `vertex`: `zaeon-pool-lite` é um grupo do LiteLLM com outros modelos dentro, não um
+ * E o Pro EXIGE a rota principal: `zaeon-pool-lite` é um grupo do LiteLLM com outros modelos dentro, não um
  * caminho pro Pro. Quem tem direito troca pool grátis por Vertex pago — o custo que o dono aprovou.
  */
 export function planoDaSecao(p: {
   comPro: boolean; gateway: boolean; pro: string; flash: string; pool: string;
-}): { rota: "vertex" | "gateway"; model: string; timeoutMs: number } {
-  if (p.comPro) return { rota: "vertex", model: p.pro, timeoutMs: 120_000 };
+}): { rota: "principal" | "gateway"; model: string; timeoutMs: number } {
+  if (p.comPro) return { rota: "principal", model: p.pro, timeoutMs: 120_000 };
   return p.gateway
     ? { rota: "gateway", model: p.pool, timeoutMs: 60_000 }
-    : { rota: "vertex", model: p.flash, timeoutMs: 60_000 };
+    : { rota: "principal", model: p.flash, timeoutMs: 60_000 };
 }
 
 async function gerarPorSecao(workId: string, userId: string, topic: string, gen: Gen, brief?: Briefing, opts: { manterTitulo?: boolean } = {}): Promise<void> {
@@ -148,7 +148,7 @@ async function gerarPorSecao(workId: string, userId: string, topic: string, gen:
   const { gerar } = await import("@/lib/llm/envelope");
   const { gatewayLigado } = await import("@/lib/llm/usage");
   const { MODELO_POOL } = await import("@/lib/llm/pool");
-  const { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } = await import("@/lib/ai/model");
+  const { MODELO_PADRAO, MODELO_PROFUNDO } = await import("@/lib/llm/modelos");
   const { podeProNasPesadas } = await import("@/lib/ai/proNasPesadas");
 
   // O norte: uma chamada, e se ela falhar a escrita segue sem ela (o tema já basta pra começar).
@@ -175,17 +175,17 @@ async function gerarPorSecao(workId: string, userId: string, topic: string, gen:
   //
   // F7 · E É AQUI QUE A QUALIDADE DO DOCUMENTO MORA. Decisão do dono (04/nov/2026): o Pro escreve as
   // seções de quem paga. Antes disto, TODA seção de TODO documento saía do `zaeon-pool-lite` — o
-  // grupo de provedores GRÁTIS de terceiros — e o `GEMINI_MODEL_FLASH` abaixo só valia quando o
+  // grupo de provedores GRÁTIS de terceiros — e o `MODELO_PADRAO` abaixo só valia quando o
   // gateway estava fora. Nenhuma flag do harness alcançava este ponto: é trilha própria, fora do
   // `modelFor` do adaptador, e foi por isso que "ligar o Pro nas fases pesadas" precisou de duas
   // mudanças e não de uma.
   //
-  // O Pro EXIGE a rota `vertex`: o `zaeon-pool-lite` é um grupo do LiteLLM com outros modelos
+  // O Pro EXIGE a rota principal: o `zaeon-pool-lite` é um grupo do LiteLLM com outros modelos
   // dentro, pedir Pro por ele não é possível. Então quem tem direito troca pool grátis por Vertex
   // pago — é exatamente o custo que o dono aprovou, e some se `PRO_PESADAS=0`.
   const comPro = await podeProNasPesadas(userId);
   const { rota, model: modeloDaSecao, timeoutMs: prazoDaSecao } = planoDaSecao({
-    comPro, gateway: gatewayLigado(), pro: GEMINI_MODEL_PRO, flash: GEMINI_MODEL_FLASH, pool: MODELO_POOL,
+    comPro, gateway: gatewayLigado(), pro: MODELO_PROFUNDO, flash: MODELO_PADRAO, pool: MODELO_POOL,
   });
   if (comPro) console.info(`[tcc] seções no Pro (${modeloDaSecao}, prazo ${prazoDaSecao / 1000}s) — conta com direito`);
 
@@ -265,7 +265,7 @@ export async function gerarComPaperOrquestra(workId: string, userId: string, top
   const { gerar } = await import("@/lib/llm/envelope");
   const { gatewayLigado } = await import("@/lib/llm/usage");
   const { MODELO_POOL } = await import("@/lib/llm/pool");
-  const { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } = await import("@/lib/ai/model");
+  const { MODELO_PADRAO, MODELO_PROFUNDO } = await import("@/lib/llm/modelos");
   const { podeProNasPesadas } = await import("@/lib/ai/proNasPesadas");
   const env = process.env;
 
@@ -275,10 +275,10 @@ export async function gerarComPaperOrquestra(workId: string, userId: string, top
   const jaEscritas = new Set(atual.secoes.filter((s) => !vazia(s.corpo)).map((s) => s.titulo));
 
   const comPro = await podeProNasPesadas(userId);
-  const plano = planoDaSecao({ comPro, gateway: gatewayLigado(), pro: GEMINI_MODEL_PRO, flash: GEMINI_MODEL_FLASH, pool: MODELO_POOL });
+  const plano = planoDaSecao({ comPro, gateway: gatewayLigado(), pro: MODELO_PROFUNDO, flash: MODELO_PADRAO, pool: MODELO_POOL });
   const modelo = env.PAPER_ORQ_MODELO_ESCRITOR?.trim() || plano.model;
   const modeloRevisor = env.PAPER_ORQ_MODELO_REVISOR?.trim() || modelo;
-  const rota = env.PAPER_ORQ_MODELO_ESCRITOR?.trim() ? "vertex" as const : plano.rota;
+  const rota = env.PAPER_ORQ_MODELO_ESCRITOR?.trim() ? "principal" as const : plano.rota;
   const num = (v: string | undefined, padrao: number) => (Number(v) > 0 ? Number(v) : padrao);
 
   /** as bases que responderam de verdade (a metodologia descreve a busca que ACONTECEU) */

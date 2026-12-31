@@ -14,8 +14,8 @@
  * connect / install pill (deep-links to install the "Zaeon Code" App).
  *
  * Workspace = REAL cloned repository via /api/projects/github (GitHub App
- * installation token). No mock files. Agent (/api/projects/agent → Gemini via
- * Vertex) and in-browser execution (Pyodide via useCodeRunner) are real.
+ * installation token). No mock files. Agent (/api/projects/agent → Claude, pelo
+ * gateway) and in-browser execution (Pyodide via useCodeRunner) are real.
  */
 
 import { confirmar, pedirTexto, tr } from "@/lib/ui/avisos";
@@ -96,13 +96,12 @@ const LEVELS: { id: Level; label: string; icon: any; hint: string }[] = [
   { id: "autonomy", label: "Autonomia", icon: Cpu, hint: "Loop agêntico com checkpoints" },
 ];
 
-type ModelChoice = "auto" | "sonnet" | "opus" | "gemini";
-// Ordem: Gemini primeiro (único ativo). Sonnet/Opus travados até ligarmos o tier Anthropic.
+type ModelChoice = "auto" | "sonnet" | "opus";
+// Só o Claude (dez/2026): Auto deixa o roteador escolher; Sonnet = rápido, Opus = raciocínio profundo.
 const MODELS: { id: ModelChoice; label: string; locked?: boolean }[] = [
   { id: "auto", label: "Auto" },
-  { id: "gemini", label: "Gemini" },
-  { id: "sonnet", label: "Sonnet", locked: true },
-  { id: "opus", label: "Opus", locked: true },
+  { id: "sonnet", label: "Sonnet" },
+  { id: "opus", label: "Opus" },
 ];
 
 // ─── GitHub-backed workspace types (match lib/projects/github-service.ts) ───────
@@ -885,13 +884,13 @@ export default function ProjectsContent() {
       // Guardrail: nunca passa do teto de chamadas por run (evita loop infinito).
       if (calls >= MAX_CALLS) { aborted = true; return { ok: false, error: "limite de chamadas do agente atingido (guardrail)" }; }
       calls++;
-      // Force the fast Gemini (flash) tier so every call fits the 10s Vercel cap
-      // (avoids routing the analysis step to the slower pro/opus tier).
+      // No Auto, força o degrau rápido (Sonnet): cada chamada do laço do agente precisa ser curta
+      // (evita mandar o passo de análise para o Opus, mais lento).
       // Injeta a memória do projeto como contexto (quando o passo não traz um próprio).
       const withCtx = memBuf && !payload.context ? { context: `MEMÓRIA DO PROJETO:\n${memBuf}`, ...payload } : payload;
       const res = await fetch("/api/projects/agent", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ forceModel: model === "auto" ? "gemini" : model, ...withCtx }),
+        body: JSON.stringify({ forceModel: model === "auto" ? "sonnet" : model, ...withCtx }),
       });
       const data = await res.json().catch(() => ({}));
       return { ok: res.ok, ...data };
@@ -1248,7 +1247,7 @@ export default function ProjectsContent() {
               <Sparkles size={11} className="text-violet-300 ml-1" />
               {MODELS.map((m) => (
                 <button key={m.id} onClick={() => !m.locked && setModel(m.id)} disabled={m.locked}
-                  title={m.locked ? "Travado — tier Anthropic desligado neste ambiente (só Gemini ativo)" : undefined}
+                  title={m.locked ? "Indisponível neste ambiente" : undefined}
                   className="inline-flex items-center gap-1 px-2 h-7 rounded-[10px] text-[9px] font-bold transition-all disabled:cursor-not-allowed"
                   style={model === m.id ? PILL_ACTIVE : { color: m.locked ? "#5b5b72" : "#9595b4", background: "transparent", border: "1px solid transparent" }}>
                   {m.locked && <Lock size={8} />}{m.label}

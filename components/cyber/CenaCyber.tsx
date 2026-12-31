@@ -319,7 +319,7 @@ export default function CenaCyber(p: CenaCyberProps) {
     memoriaGB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory, nucleos: navigator.hardwareConcurrency || undefined, gpu,
   }), prefs.graficos), [gpu, prefs.graficos]);
   const lerFps = useCallback(() => engine.current?.estatisticas() ?? null, []);
-  const qualidade = useMemo(() => qualidadeDe(perfil, { nitidez: prefs.nitidez, suavizar: prefs.suavizar }), [perfil, prefs.nitidez, prefs.suavizar]);
+  const qualidade = useMemo(() => qualidadeDe(perfil, { nitidez: prefs.nitidez, suavizar: prefs.suavizar, soNave: !!p.submersa && tela }), [perfil, prefs.nitidez, prefs.suavizar, p.submersa, tela]);
   // a NITIDEZ mudou nas configurações: vale NA HORA (o antialias, só ao entrar de novo — é do contexto do WebGL)
   useEffect(() => {
     const aplicar = () => { let n = lerNitidez(null); try { n = lerNitidez(localStorage.getItem(PREF_NITIDEZ)); } catch { /* sem storage */ } engine.current?.definirNitidez(n === "auto" ? null : Number(n)); };

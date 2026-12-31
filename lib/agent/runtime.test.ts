@@ -157,7 +157,7 @@ describe("runtime · web_search + fallback do literature_search", () => {
   it("literature_search com bases vazias cai na WEB (não vira beco); web também vazia → no_results", async () => {
     const lit = await import("@/lib/scholar/retrieve"); const web = await import("@/lib/search/web");
     const s1 = vi.spyOn(lit, "retrievePapers").mockResolvedValue({ papers: [], perSource: [], reachedMin: false });
-    const s2 = vi.spyOn(web, "webSearch").mockResolvedValue({ ok: true, provider: "tavily", results: [{ title: "W", url: "https://w.io", snippet: "s" }] });
+    const s2 = vi.spyOn(web, "webSearch").mockResolvedValue({ ok: true, provider: "searxng", results: [{ title: "W", url: "https://w.io", snippet: "s" }] });
     const r = await runToolByName("literature_search", { query: "tema raro" }, ctx());
     expect(r.ok).toBe(true); expect(r.findings![0]!.source!.url).toBe("https://w.io"); expect((r.provenance as any).toolsUsed).toEqual(["web_search"]);
     s2.mockResolvedValue({ ok: false, code: "web_unavailable", error: "x" });

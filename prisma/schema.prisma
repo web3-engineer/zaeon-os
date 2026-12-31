@@ -805,7 +805,8 @@ model MemoryDrawer {
   kind      String   // "mensagem" | "citacao" | "artefato" | "nota"
   text      String   // VERBATIM (nunca resumido por LLM)
   sourceRef String?  // conversationId/messageId/studyId de origem (deriva do L1)
-  embedding Float[]  // EMBED_DIM (1536, gemini-embedding-001) — ver lib/agent/memory.ts
+  embedding Float[]  // LEGADO: 1536, gemini-embedding-001 — parado desde dez/2026 (nada lê nem grava)
+  embeddingLocal Float[] // EMBED_DIM (1024, Qwen3 da casa) — o campo que o índice memory_drawers_vec usa (lib/agent/memory.ts VECTOR_PATH)
   meta      Json?    // provenance
   at        DateTime @default(now())
 
@@ -1394,6 +1395,8 @@ model CanalLeitura {
   fixada    Boolean? // #968: a pessoa fixou esta conversa no topo da lista (no máximo 5). Opcional: sem db push
   arquivada Boolean? // #978 PR 2: a pessoa arquivou (sai da lista; volta se chegar mensagem nova). Opcional: sem db push
   apagadaAte DateTime? // #978 PR 2: "apagar conversa" só para ela — não vê nada até aqui. Opcional: sem db push
+  removidoEm  DateTime? // #1026 PR 2: tiraram a pessoa do grupo — o aviso fica até ela fechar. Opcional: sem db push
+  removidoPor String?   @db.ObjectId // #1026 PR 2: quem tirou
   updatedAt DateTime @updatedAt
 
   @@unique([canalId, userId])
@@ -1738,7 +1741,7 @@ model OctaEvento {
 }
 
 // 👍/👎 das respostas da Aura (lib/chat/feedbackDataset) — ANONIMIZADO: sem userId, só um hash salgado pra o mesmo
-// aluno trocar/desfazer o voto. Exportado em JSONL pro dataset privado do Hugging Face (lib/hf/exportarFeedback).
+// aluno trocar/desfazer o voto. Fica só no nosso banco (o envio ao Hugging Face saiu em dez/2026; `exportadoEm` é resto dele).
 model ChatFeedback {
   id          String    @id @default(auto()) @map("_id") @db.ObjectId
   criadoEm    DateTime  @default(now())

@@ -40,7 +40,7 @@ export type AvatarManifest = {
    * `expressoes` mapeia sinal/hover → nome da expressão do rig. Sem isto o motor live2d cai no sprite.
    */
   live2d?: { model: string; expressoes?: Partial<Record<SinalAvatar | "hover", string>> };
-  /** Voz própria do agente: saudações faladas (clipes estáticos, scripts/avatars/gerar-saudacao.mjs). */
+  /** Voz própria do agente: saudações faladas (clipes estáticos, já gravados em public/avatars). */
   voz?: { saudacoes: string[] };
 };
 

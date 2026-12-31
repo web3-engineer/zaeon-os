@@ -16,7 +16,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
 import { prisma } from "@/src/lib/prisma";
 import { guard } from "@/src/lib/ratelimit";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { extractDocText, clampDocText } from "@/lib/ai/docContext";
 
 export const runtime = "nodejs";
@@ -82,7 +82,7 @@ export async function POST(req: Request) {
   const history = Array.isArray(body.history) ? body.history : undefined;
   const prompt = `DOCUMENTO "${title}":\n${clampDocText(text)}\n\nPERGUNTA: ${question}`;
   try {
-    const answer = await geminiText({ system: SYSTEM, prompt, temperature: 0.4, history });
+    const answer = await llmTexto({ system: SYSTEM, prompt, temperature: 0.4, history });
     return NextResponse.json({ text: answer });
   } catch {
     return NextResponse.json({ error: "ai_error", text: "Não consegui responder agora." }, { status: 502 });

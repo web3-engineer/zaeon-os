@@ -1,6 +1,6 @@
 "use client";
 /**
- * SeletorModelo — a pílula "✦ Gemini 3.5 Flash ▾" no composer do chat: o aluno escolhe com qual modelo fala
+ * SeletorModelo — a pílula "✦ Claude Sonnet ▾" no composer do chat: o aluno escolhe com qual modelo fala
  * (lib/chat/modelos). SeloModelo — o selo discreto debaixo da resposta com QUEM RESPONDEU DE VERDADE
  * (o que o servidor usou, inclusive um fallback), pra ninguém precisar adivinhar.
  */
@@ -24,9 +24,8 @@ export function useModeloEscolhido(chave: string = CHAVE_MODELO): [ModeloChat, (
   return [modeloDoId(id) ?? MODELOS_CHAT[0], escolher];
 }
 
-/** Rótulo e cores por provedor — o catálogo mistura Google, Zaeon (local) e Claude (Anthropic). */
+/** Rótulo e cores por provedor — Claude (Anthropic) e, se um dia voltar ao catálogo, Zaeon (local). */
 const PROVEDOR: Record<ModeloChat["provedor"], { rotulo: string; pilula: string; simbolo: string }> = {
-  google: { rotulo: "Google", pilula: "text-sky-700 dark:text-sky-300 border-sky-500/40 bg-sky-500/10", simbolo: "text-sky-600 dark:text-sky-300" },
   zaeon: { rotulo: "Zaeon", pilula: "text-emerald-700 dark:text-emerald-300 border-emerald-500/45 bg-emerald-500/10", simbolo: "text-emerald-600 dark:text-emerald-300" },
   anthropic: { rotulo: "Claude", pilula: "text-violet-700 dark:text-violet-300 border-violet-500/45 bg-violet-500/10", simbolo: "text-violet-600 dark:text-violet-300" },
 };

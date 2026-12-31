@@ -1,4 +1,5 @@
-import { getGeminiModel, extractText } from "./gemini";
+import { gerar } from "@/lib/llm/envelope";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import { buildSuggestSystemPrompt, buildSuggestUserMessage } from "./prompts-suggest";
 import { retrievePapers } from "./retrieve";
 import { buildTermometro, type Termometro } from "./termometro";
@@ -53,9 +54,8 @@ export function paperToRefItem(p: Paper): RefItem {
 }
 
 async function defaultLlm(system: string, user: string): Promise<string> {
-  const model = getGeminiModel(system, { temperature: 0.8 });
-  const result = await model.generateContent(user);
-  return extractText(result) || "{}";
+  const r = await gerar({ system, user, json: true, model: MODELO_PADRAO, pensar: "low", ctx: { agentKey: "aura", surface: "pesquisa", phase: "sugestao" } });
+  return r.texto || "{}";
 }
 
 export async function generateSuggestion(input: SuggestInput, deps: SuggestDeps = {}): Promise<SuggestResult> {

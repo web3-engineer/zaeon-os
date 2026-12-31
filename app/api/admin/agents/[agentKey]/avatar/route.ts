@@ -14,7 +14,7 @@ import { agentsAdmin } from "@/lib/canal/flags";
 import { isAgentKey } from "@/lib/agents/roster";
 import { atenderEstudio, validarSalvar } from "@/lib/avatars/estudio";
 import { apagarDoBanco, salvarNoBanco } from "@/lib/avatars/banco";
-import { geminiImageDisponivel } from "@/lib/avatars/gemini-image";
+import { AVATAR_DESLIGADO, geradorDeAvatarDisponivel } from "@/lib/avatars/gerador";
 
 async function gate(params: { agentKey: string }): Promise<{ agentKey: string } | NextResponse> {
   if (!agentsAdmin()) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: { params: { agentKey: strin
     const versao = await salvarNoBanco(g.agentKey, v.set);
     return NextResponse.json({ ok: true, versao });
   }
-  if (!geminiImageDisponivel()) return NextResponse.json({ error: "Sem credencial do Vertex no servidor." }, { status: 503 });
+  if (!geradorDeAvatarDisponivel()) return NextResponse.json({ error: AVATAR_DESLIGADO }, { status: 503 });
   const r = await atenderEstudio(body);
   return NextResponse.json(r.json, { status: r.status });
 }

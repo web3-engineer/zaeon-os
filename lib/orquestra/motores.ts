@@ -1,15 +1,16 @@
 /**
- * lib/orquestra/motores.ts — o REGISTRO de motores. Arquiteturas diferentes convivendo:
+ * lib/orquestra/motores.ts — o REGISTRO de motores. Arquiteturas diferentes convivendo, todas movidas a CLAUDE
+ * pelo gateway da casa (lib/orquestra/provedores) — os laboratórios de fora saíram (dez/2026):
  *
- *  | motor                 | origem   | formato  | arquitetura                                                     |
- *  |-----------------------|----------|----------|-----------------------------------------------------------------|
- *  | (aura)                | zaeon    | unico    | o harness de hoje — fica no orquestrador, não aqui (ver lá)     |
- *  | deepseek-v4-profundo  | deepseek | profundo | DeepSeek V4 Pro, ReAct nativo, raciocínio entre as chamadas     |
- *  | tongyi-deepresearch   | alibaba  | profundo | Tongyi DeepResearch 30B-A3B (RL pra pesquisa longa)             |
- *  | qwen-profundo         | alibaba  | profundo | Qwen 3.5 397B — a Alibaba pelo Hugging Face (o Tongyi não está lá) |
- *  | kimi-enxame           | moonshot | enxame   | Kimi K2.6 orquestrando subagentes Kimi (o desenho do PARL)      |
- *  | enxame-misto          | zaeon    | enxame   | orquestrador + subagentes de laboratórios DIFERENTES em rodízio |
- *  | http:<id>             | (env)    | (env)    | serviço Python que fala o contrato (research-engine)            |
+ *  | motor            | origem    | formato  | arquitetura                                                        |
+ *  |------------------|-----------|----------|--------------------------------------------------------------------|
+ *  | (aura)           | zaeon     | unico    | o harness de hoje — fica no orquestrador, não aqui (ver lá)        |
+ *  | claude-profundo  | anthropic | profundo | Claude Opus em laço ReAct longo — o mais forte, pro pedido difícil |
+ *  | claude-folego    | anthropic | profundo | Claude Sonnet com mais passos — vai mais longe num tema só         |
+ *  | claude-agil      | anthropic | profundo | Claude Haiku — o mesmo laço, rápido e barato                       |
+ *  | claude-enxame    | anthropic | enxame   | Sonnet orquestrando subagentes Haiku em paralelo                   |
+ *  | enxame-misto     | zaeon     | enxame   | Opus orquestrando subagentes Sonnet e Haiku em rodízio             |
+ *  | http:<id>        | (env)     | (env)    | serviço Python que fala o contrato (research-engine)               |
  *
  * Motor novo = um objeto aqui + uma linha no array. O roteador escolhe pelo formato e pela
  * preferência do env; a arena (scripts/orquestra/arena.ts) compara todos na mesma tarefa.
@@ -17,22 +18,22 @@
 import type { Evidencia, Execucao, Formato, Motor, Origem, ResultadoMotor, Tarefa } from "@/lib/orquestra/contrato";
 import { rodarAgente } from "@/lib/orquestra/react";
 import { rodarEnxame } from "@/lib/orquestra/enxame";
-import { MODELOS, modeloDisponivel, type ModeloId } from "@/lib/orquestra/provedores";
+import { MODELOS, ehModeloDaOrquestra, modeloDisponivel, type ModeloId } from "@/lib/orquestra/provedores";
 import { pedidoDaTarefa, sistemaDoPesquisador } from "@/lib/orquestra/prompts";
 
 type Env = Record<string, string | undefined>;
 
-function motorProfundo(id: string, origem: Origem, modelo: ModeloId, descricao: string, opts: { passos: number; temperatura: number }): Motor {
+function motorProfundo(id: string, nome: string, modelo: ModeloId, descricao: string, opts: { passos: number }): Motor {
   return {
-    id, nome: MODELOS[modelo].nome, origem, formato: "profundo", descricao,
+    id, nome, origem: "anthropic", formato: "profundo", descricao,
     disponivel: (env) => modeloDisponivel(modelo, env),
     async rodar(t: Tarefa, x: Execucao): Promise<ResultadoMotor> {
       const passos = Number(x.env.ORQ_PASSOS_PROFUNDO) > 0 ? Number(x.env.ORQ_PASSOS_PROFUNDO) : opts.passos;
       const r = await rodarAgente({
         nome: MODELOS[modelo].nome, modelo, fase: "orquestra", taskId: t.id,
-        sistema: sistemaDoPesquisador(t, `o agente de pesquisa ${MODELOS[modelo].nome}`),
+        sistema: sistemaDoPesquisador(t, `o agente de pesquisa ${nome}`),
         pedido: pedidoDaTarefa(t),
-        maxPassos: passos, maxTokensResposta: 8_000, temperatura: opts.temperatura,
+        maxPassos: passos, maxTokensResposta: 8_000,
       }, x);
       return {
         texto: r.texto, evidencias: x.caixa.evidencias(), uso: r.uso, modelos: r.modelos,
@@ -43,51 +44,49 @@ function motorProfundo(id: string, origem: Origem, modelo: ModeloId, descricao: 
   };
 }
 
-export const deepseekProfundo = motorProfundo(
-  "deepseek-v4-profundo", "deepseek", "deepseek-v4-pro",
-  "DeepSeek V4 Pro em laço ReAct longo, com function-calling nativo e o raciocínio mantido entre as chamadas.",
-  { passos: 30, temperatura: 0.4 },
+export const claudeProfundo = motorProfundo(
+  "claude-profundo", "Pesquisador profundo", "claude-opus",
+  "Claude Opus em laço ReAct longo, com function-calling nativo e o pensamento mantido entre as chamadas.",
+  { passos: 30 },
 );
 
-export const tongyiDeepResearch = motorProfundo(
-  "tongyi-deepresearch", "alibaba", "tongyi-deepresearch",
-  "Tongyi DeepResearch 30B-A3B (Alibaba, Apache-2.0), treinado por RL para pesquisa de horizonte longo.",
-  // 0.6 é o que o repositório do Tongyi recomenda para inferência
-  { passos: 40, temperatura: 0.6 },
+export const claudeFolego = motorProfundo(
+  "claude-folego", "Pesquisador de fôlego", "claude-sonnet",
+  "Claude Sonnet com um teto maior de passos: mais consultas encadeadas num tema só, a um custo menor que o Opus.",
+  { passos: 40 },
 );
 
-export const qwenProfundo = motorProfundo(
-  "qwen-profundo", "alibaba", "qwen",
-  "Qwen 3.5 (Alibaba, pesos abertos) em laço ReAct longo — a rota da Alibaba pelo Hugging Face, onde o Tongyi não está.",
-  { passos: 30, temperatura: 0.5 },
+export const claudeAgil = motorProfundo(
+  "claude-agil", "Pesquisador ágil", "claude-haiku",
+  "Claude Haiku no mesmo laço de pesquisa: rápido e barato, pra levantamento direto.",
+  { passos: 24 },
 );
 
-export const kimiEnxame: Motor = {
-  id: "kimi-enxame", nome: "Kimi K2.6 · enxame", origem: "moonshot", formato: "enxame",
-  descricao: "Kimi K2.6 como orquestrador criando subagentes Kimi em paralelo, no runtime de enxame da Zaeon.",
-  disponivel: (env) => modeloDisponivel("kimi-k2.6", env),
-  rodar: (t, x) => rodarEnxame(t, x, { nome: "Kimi K2.6", orquestrador: "kimi-k2.6", trabalhadores: ["kimi-k2.6"] }),
+export const claudeEnxame: Motor = {
+  id: "claude-enxame", nome: "Equipe de pesquisa", origem: "anthropic", formato: "enxame",
+  descricao: "Claude Sonnet como orquestrador criando subagentes Claude Haiku em paralelo, no runtime de enxame da Zaeon.",
+  disponivel: (env) => modeloDisponivel("claude-sonnet", env),
+  rodar: (t, x) => rodarEnxame(t, x, { nome: "Equipe de pesquisa", orquestrador: "claude-sonnet", trabalhadores: ["claude-haiku"] }),
 };
 
-/** os trabalhadores do enxame misto: um de cada laboratório disponível, na ordem do env */
+/** os trabalhadores do enxame misto, em rodízio, na ordem do env */
 export function trabalhadoresMistos(env: Env): ModeloId[] {
-  const pedidos = (env.ORQ_TRABALHADORES_MISTOS || "deepseek-v4-flash,kimi-k2.6,tongyi-deepresearch,qwen")
-    .split(",").map((s) => s.trim()).filter((s): s is ModeloId => s in MODELOS);
-  return pedidos.filter((m) => modeloDisponivel(m, env));
+  const pedidos = (env.ORQ_TRABALHADORES_MISTOS || "claude-sonnet,claude-haiku").split(",").map((s) => s.trim()).filter(ehModeloDaOrquestra);
+  return [...new Set(pedidos)].filter((m) => modeloDisponivel(m, env));
 }
 
 export function orquestradorMisto(env: Env): ModeloId | null {
-  const pedidos = (env.ORQ_ORQUESTRADOR_MISTO || "kimi-k2.6,deepseek-v4-pro").split(",").map((s) => s.trim()).filter((s): s is ModeloId => s in MODELOS);
+  const pedidos = (env.ORQ_ORQUESTRADOR_MISTO || "claude-opus,claude-sonnet").split(",").map((s) => s.trim()).filter(ehModeloDaOrquestra);
   return pedidos.find((m) => modeloDisponivel(m, env)) ?? null;
 }
 
 export const enxameMisto: Motor = {
-  id: "enxame-misto", nome: "Enxame misto", origem: "zaeon", formato: "enxame",
-  descricao: "Orquestrador (Kimi ou DeepSeek) com subagentes de laboratórios diferentes em rodízio — arquiteturas distintas na mesma tarefa.",
+  id: "enxame-misto", nome: "Equipe mista", origem: "zaeon", formato: "enxame",
+  descricao: "Claude Opus como orquestrador, com subagentes Sonnet e Haiku em rodízio — a parte difícil vai pro modelo mais forte, o volume pro mais rápido.",
   disponivel: (env) => !!orquestradorMisto(env) && trabalhadoresMistos(env).length >= 2,
   rodar: (t, x) => {
     const orq = orquestradorMisto(x.env)!;
-    return rodarEnxame(t, x, { nome: `Enxame misto (${MODELOS[orq].nome})`, orquestrador: orq, trabalhadores: trabalhadoresMistos(x.env) });
+    return rodarEnxame(t, x, { nome: `Equipe mista (${MODELOS[orq].nome})`, orquestrador: orq, trabalhadores: trabalhadoresMistos(x.env) });
   },
 };
 
@@ -100,7 +99,7 @@ export function motoresHttpDoEnv(env: Env): MotorHttpSpec[] {
   const lista = env.ORQ_MOTORES_HTTP?.trim();
   if (!url || !lista) return [];
   const formatos: Formato[] = ["unico", "profundo", "enxame"];
-  const origens: Origem[] = ["zaeon", "alibaba", "deepseek", "moonshot", "outro"];
+  const origens: Origem[] = ["zaeon", "anthropic", "outro"];
   return lista.split(",").map((s) => s.trim()).filter(Boolean).map((item) => {
     const [id, f, o] = item.split(":");
     return {
@@ -151,7 +150,7 @@ export function motorHttp(spec: MotorHttpSpec, fetchImpl: typeof fetch = fetch):
   };
 }
 
-export const MOTORES_NATIVOS: readonly Motor[] = [deepseekProfundo, tongyiDeepResearch, qwenProfundo, kimiEnxame, enxameMisto];
+export const MOTORES_NATIVOS: readonly Motor[] = [claudeProfundo, claudeFolego, claudeAgil, claudeEnxame, enxameMisto];
 
 export function todosOsMotores(env: Env = process.env): Motor[] {
   return [...MOTORES_NATIVOS, ...motoresHttpDoEnv(env).map((s) => motorHttp(s))];

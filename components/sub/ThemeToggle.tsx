@@ -16,14 +16,14 @@ export default function ThemeToggle() {
     }, []);
 
     if (!mounted) {
-        return <div className="w-8 h-8" />; // Placeholder para evitar layout shift
+        return <div className="w-11 h-11" />; // Placeholder para evitar layout shift
     }
 
     return (
         <button
             data-fica-cerebro
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            className="relative p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors duration-300 group focus:outline-none"
+            className="relative p-2.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors duration-300 group focus:outline-none"
             aria-label={t("siteNav.theme")}
         >
             <div className="relative w-6 h-6">

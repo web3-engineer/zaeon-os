@@ -28,10 +28,12 @@ export function semRepetir(motivo: string): string {
 }
 
 /**
- * #883: o GERADOR está fora do ar (sem provedor, cobrança do Google, todos os provedores do HF recusaram) — "tente de
- * novo" engana, porque o próximo clique falha igual. Vale para os artefatos que dependem de um gerador externo.
+ * #883: o GERADOR está fora do ar (motor de voz parado, serviço recusando) — "tente de novo" engana, porque o próximo
+ * clique falha igual. Vale para os artefatos que dependem de um gerador à parte (imagem, voz do podcast, vídeo).
  */
 const FORA_DO_AR = /indispon|billing|faturamento|\b403\b|credencial|HF_TOKEN|desligad|n[aã]o gerou a imagem|fora do ar/i;
+/** O gerador foi DESLIGADO de propósito (não vai voltar sozinho): "agora" enganaria tanto quanto "tente de novo". */
+const DESLIGADO = /\bdesligad[ao]\b/i;
 const GERADOR: Record<string, string> = { image: "A geração de imagem", podcast: "A geração de podcast", video: "A geração de vídeo" };
 const NO_LUGAR: Record<string, string> = { image: " Se quiser, peça um diagrama ou um mapa mental do mesmo assunto." };
 
@@ -42,6 +44,9 @@ export function mensagemDeFalha(kind: string, motivo?: string): { texto: string;
   const padrao = `Não consegui ${verbo} ${oQue} agora. Pode tentar de novo.`;
   if (!bruto) return { texto: padrao, tecnico: null };
   const limpo = semRepetir(bruto);
+  if (GERADOR[kind] && DESLIGADO.test(limpo) && !/voz indispon/i.test(limpo)) {
+    return { texto: `${GERADOR[kind]} está desligada.${NO_LUGAR[kind] ?? ""}`, tecnico: limpo };
+  }
   if (GERADOR[kind] && FORA_DO_AR.test(limpo)) {
     return { texto: `${GERADOR[kind]} está fora do ar agora.${NO_LUGAR[kind] ?? ""}`, tecnico: limpo };
   }

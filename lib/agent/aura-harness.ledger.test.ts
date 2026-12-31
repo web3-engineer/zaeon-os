@@ -17,7 +17,7 @@ const ctx: any = { userId: "0123456789abcdef01234567", activeTab: "estudos", pla
 const st: any = { objective: "explique entropia", mode: "quick", academicMode: "off", intent: "explicar_conceito", spec: { tools: [], required: [] }, evidence: [], reasoning: "", steps: [] };
 
 describe("buildHarnessDeps × envelope (C5)", () => {
-  it("default genJson passa ledger + phase por call site, rota default vertex, e acumula usoMedido", async () => {
+  it("default genJson passa ledger + phase por call site, pede Claude por fase, e acumula usoMedido", async () => {
     chamadas.length = 0;
     const deps = buildHarnessDeps(ctx, { ledger: { agentKey: "medicina", mentorSlug: "medicina", surface: "estudos", userId: ctx.userId } });
     expect(typeof deps.usoMedido).toBe("function");
@@ -26,14 +26,15 @@ describe("buildHarnessDeps × envelope (C5)", () => {
     await deps.draft(st);
     expect(chamadas.map((c) => c.ctx.phase)).toEqual(["reason", "draft"]);
     expect(chamadas[0].ctx).toMatchObject({ agentKey: "medicina", surface: "estudos", userId: ctx.userId });
-    expect(chamadas[0].rota).toBe("vertex");
+    expect(chamadas.map((c) => c.model)).toEqual(["claude-haiku", "claude-sonnet"]);   // reason no rápido, draft no padrão
+    expect(chamadas[0].chaveGateway).toBeUndefined();   // sem key por pessoa: o envelope usa a do agente
     expect(deps.usoMedido!()).toBe(2000);
   });
-  it("rota gateway + transformarSystem chegam ao envelope (é o que o turno do canal usa)", async () => {
+  it("transformarSystem e a key por pessoa chegam ao envelope (canal · Opus do plano Max)", async () => {
     chamadas.length = 0;
-    const deps = buildHarnessDeps(ctx, { rota: "gateway", ledger: { agentKey: "aura", surface: "canal" }, transformarSystem: (s) => s.replace(/Você é a Aura/g, "Você é Osler") + "\nASSINATURA" });
+    const deps = buildHarnessDeps(ctx, { rota: "gateway", chaveGateway: "sk-da-pessoa", ledger: { agentKey: "aura", surface: "canal" }, transformarSystem: (s) => s.replace(/Você é a Aura/g, "Você é Osler") + "\nASSINATURA" });
     await deps.reason(st);
-    expect(chamadas[0].rota).toBe("gateway");
+    expect(chamadas[0].chaveGateway).toBe("sk-da-pessoa");
     expect(chamadas[0].system).toContain("Você é Osler"); expect(chamadas[0].system).toContain("ASSINATURA"); expect(chamadas[0].system).not.toContain("Você é a Aura");
   });
   it("genJson injetado (testes antigos) → sem usoMedido, envelope não é chamado", async () => {

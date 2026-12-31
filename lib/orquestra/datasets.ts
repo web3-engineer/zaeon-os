@@ -3,7 +3,7 @@
  *
  * O buraco que isto fecha: as bases do RAG (áreas — SciELO pt, Wikipédia pt, medicina, ENEM —, a base da
  * turma e a pessoal) só chegavam à Aura, injetadas no prompt pelo runChatTurn (`baseConhecimento`). Um
- * DeepSeek, um Kimi ou um Tongyi chamados pela orquestra pesquisavam na web e nas bases acadêmicas, mas
+ * motor chamado pela orquestra pesquisava na web e nas bases acadêmicas, mas
  * NÃO no que é da casa. Agora eles recebem `base_conhecimento`: a MESMA busca do turno (lib/rag/turno,
  * com permissão, corte de similaridade e disjuntor), como ferramenta de leitura, com as áreas da agente
  * e do mentor do turno. O trecho vira evidência [E#] como qualquer outro achado.
@@ -54,7 +54,7 @@ export function baseConhecimentoDef(o: { userId: string | null; areas: string[] 
 }
 
 // ───────────────────────────── o catálogo (pro console) ─────────────────────────────
-export type TipoDataset = "rag-area" | "rag-turma" | "rag-pessoal" | "hf-dataset";
+export type TipoDataset = "rag-area" | "rag-turma" | "rag-pessoal";
 export type DatasetPainel = {
   id: string; nome: string; tipo: TipoDataset; fonte: string; licenca: string; descricao: string;
   documentos: number | null; trechos: number | null; conectado: boolean;
@@ -100,13 +100,9 @@ export function catalogoDeDatasets(contagem: Contagem | null, env: Record<string
       conectado: ragLigado && (contagem ? (c?.trechos ?? 0) > 0 : false),
     };
   });
-  const org = env.HF_DATASETS_ORG?.trim();
-  const hf = !!(env.HF_DATASETS_TOKEN?.trim() && org);
   return [
     ...daArea,
     { id: "rag:turma", nome: "Base da turma", tipo: "rag-turma", fonte: "material enviado pelo professor", licenca: "privado (da turma)", descricao: "Só para quem está na turma (permissão por turma_ids).", documentos: null, trechos: null, conectado: ragLigado },
     { id: "rag:pessoal", nome: "Minha base", tipo: "rag-pessoal", fonte: "material enviado pelo aluno", licenca: "privado (do aluno)", descricao: "Só para o dono (dono_ids). Na arena, sem aluno, não entra.", documentos: null, trechos: null, conectado: ragLigado },
-    { id: "hf:zaeon-feedback-chat", nome: "Feedback do chat (👍/👎)", tipo: "hf-dataset", fonte: org ? `${org}/zaeon-feedback-chat` : "—", licenca: "privado", descricao: "Votos anonimizados, a cada 6 h (lib/hf/exportarFeedback).", documentos: null, trechos: null, conectado: hf },
-    { id: "hf:zaeon-orquestra-trajetorias", nome: "Trajetórias da orquestra", tipo: "hf-dataset", fonte: org ? `${org}/zaeon-orquestra-trajetorias` : "—", licenca: "privado", descricao: "Tarefas da orquestra (pedido, motor, eventos, evidências, texto, métricas) para treino e avaliação. Exportado pelo console.", documentos: null, trechos: null, conectado: hf },
   ];
 }

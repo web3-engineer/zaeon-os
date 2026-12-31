@@ -5,7 +5,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { cacheJson, hashKey } from "@/src/lib/cache";
 import { guard } from "@/src/lib/ratelimit";
 
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (text.length < 10) return NextResponse.json({ error: "Conteúdo curto demais para resumir." }, { status: 400 });
   try {
     // mesmo (título+texto) → mesmo resumo, cacheado 7 dias.
-    const summary = await cacheJson(hashKey("sum", { title, text }), 60 * 60 * 24 * 7, () => geminiText({
+    const summary = await cacheJson(hashKey("sum", { title, text }), 60 * 60 * 24 * 7, () => llmTexto({
       temperature: 0.4,
       system: "Você é a Zaeon. Resuma em português do Brasil de forma clara e curta (3-5 frases), em texto corrido, destacando só o essencial para estudo. Sem listas longas, sem citar que é um resumo.",
       prompt: `${title ? `Título: ${title}\n\n` : ""}Conteúdo:\n${text}`,

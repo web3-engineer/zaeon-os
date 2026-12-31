@@ -27,6 +27,8 @@ describe("#764 · amarrações", () => {
   it("as linhas do prompt: gráfico obrigatório e partes da imagem no texto", () => {
     const h = ler("lib/agent/aura-harness.ts");
     expect(h).toMatch(/pedeGraficoDeDados\(st\.objective\)\s*\?\s*\['O usuário PEDIU UM GRÁFICO/);
-    expect(h).toMatch(/pedeImagem\(st\.objective\)\s*\?\s*\["O usuário PEDIU UMA IMAGEM/);
+    // com gerador de imagem: a lista das partes; sem gerador (hoje): o aviso de que sai um diagrama no lugar
+    expect(h).toMatch(/pedeImagem\(st\.objective\) && imagenAvailable\(\)\s*\?\s*\["O usuário PEDIU UMA IMAGEM, que sai sem nomes/);
+    expect(h).toMatch(/pedeImagem\(st\.objective\) && !imagenAvailable\(\)\s*\?\s*\["O usuário PEDIU UMA IMAGEM, mas a Zaeon não gera imagens/);
   });
 });

@@ -106,9 +106,9 @@ export function jobIdDe(tipo: string, alvo: AlvoChore, dia: string, rodada?: str
 /** A chave da ChoreCursor ("registra que checou"): uma por fonte. */
 export const fonteHashDe = (tipo: string, alvo: AlvoChore): string => sha256(alvoCanonico(tipo, alvo));
 
-/** PURO — "web" → gateway (pool grátis); anexo|canal → vertex (§8.10). Qualquer outra coisa → vertex. */
-export function rotaDaChore(origemConteudo: string): "gateway" | "vertex" {
-  return origemConteudo === "web" ? "gateway" : "vertex";
+/** PURO — "web" → gateway (grupo do pool, o modelo local); anexo|canal → principal, o Claude (§8.10). Qualquer outra coisa → principal. */
+export function rotaDaChore(origemConteudo: string): "gateway" | "principal" {
+  return origemConteudo === "web" ? "gateway" : "principal";
 }
 
 /** YYYY-MM-DD em UTC. */

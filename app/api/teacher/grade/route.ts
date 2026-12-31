@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
 import { prisma } from "@/src/lib/prisma";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { guard } from "@/src/lib/ratelimit";
 import { cacheJson, hashKey } from "@/src/lib/cache";
 
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
       hashKey("grade", { id: submissionId, answers }),
       60 * 60 * 24 * 7,
       async () => {
-        const raw = await geminiText({
+        const raw = await llmTexto({
           temperature: 0.3,
           system:
             "Você é um professor assistente justo e construtivo. Recebe as questões de uma avaliação " +

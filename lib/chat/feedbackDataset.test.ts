@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { anonimizar, hashUsuario, lerEntrada, linhaDoDataset, MAX_RESPOSTA } from "./feedbackDataset";
+import { anonimizar, hashUsuario, lerEntrada, MAX_RESPOSTA } from "./feedbackDataset";
 
 describe("anonimizar — nada que identifique o aluno sai pro dataset", () => {
   it("e-mail, CPF, CNPJ, telefone, link com parâmetros e números longos viram marcadores", () => {
@@ -29,12 +29,5 @@ describe("lerEntrada", () => {
     expect(lerEntrada({ msgId: "m1", voto: "meh" })).toBeNull();
     expect(lerEntrada({ voto: "up" })).toBeNull();
     expect(lerEntrada({ msgId: "m1", voto: "down", sala: "qualquer" })?.sala).toBe("estudos");
-  });
-});
-
-describe("linhaDoDataset", () => {
-  it("só os campos de qualidade (sem hash do usuário nem msgId)", () => {
-    const l = linhaDoDataset({ id: "f1", criadoEm: new Date("2026-10-22T10:00:00Z"), voto: "up", sala: "estudos", modelo: "Gemini 3.5 Flash", pergunta: "p", resposta: "r" });
-    expect(l).toEqual({ id: "f1", data: "2026-10-22T10:00:00.000Z", voto: "up", sala: "estudos", modelo: "Gemini 3.5 Flash", pergunta: "p", resposta: "r" });
   });
 });

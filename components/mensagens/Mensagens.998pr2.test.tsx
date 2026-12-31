@@ -157,6 +157,9 @@ describe("item 9 · a foto", () => {
     fireEvent.click(screen.getByRole("button", { name: "Anexar" }));
     expect(within(screen.getByRole("menu", { name: "Anexar" })).getAllByRole("menuitem").map((b) => b.textContent?.trim())).toEqual(["Foto", "PDF", "Enquete"]);
     fireEvent.change(document.querySelector("[data-entrada-foto]")!, { target: { files: [new File(["x"], "lousa.png", { type: "image/png" })] } });
+    // #1026 PR 2: a foto abre grande por cima da conversa; o ✕ volta, e ela fica na bandeja
+    expect(document.querySelector<HTMLImageElement>("[data-foto-previa]")!.getAttribute("src")).toBe("blob:foto");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para a conversa" }));
     expect(document.querySelector<HTMLImageElement>("[data-miniatura]")!.getAttribute("src")).toBe("blob:foto");
     await screen.findByText(/✓ Pronto/);
     expect([XhrFalso.idas[0]!.get("largura"), XhrFalso.idas[0]!.get("altura"), (XhrFalso.idas[0]!.get("arquivo") as File).name]).toEqual(["800", "600", "lousa.jpg"]);

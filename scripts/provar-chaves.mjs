@@ -1,17 +1,15 @@
 #!/usr/bin/env node
 /**
- * scripts/provar-chaves.mjs — prova de vida de chave de provedor de LLM (e do gateway).
- * Spec: docs/VERIFICACAO_CHAVES_GATEWAY.md §3. Zero dependências (Node 18+, fetch global).
+ * scripts/provar-chaves.mjs — prova de vida de uma chave do GATEWAY da casa (LiteLLM: modelos locais + Claude).
+ * Zero dependências (Node 18+, fetch global). Até dez/2026 também provava chaves de provedores de fora (Groq,
+ * OpenRouter, Gemini grátis, Cloudflare…); esse catálogo saiu junto com eles.
  *
- *   node scripts/provar-chaves.mjs                       # tudo que tiver chave no ambiente
- *   node scripts/provar-chaves.mjs groq openrouter       # só estes
- *   node scripts/provar-chaves.mjs --json                # para CI / dashboard
- *   node scripts/provar-chaves.mjs --gateway http://litellm:4000/v1 --key sk-... [--model zaeon-flash]
+ *   node scripts/provar-chaves.mjs --gateway http://litellm:4000/v1 --key sk-... [--model claude-haiku]
+ *   node scripts/provar-chaves.mjs --gateway http://litellm:4000/v1 --model zaeon-local-lfm2 --json
  *
  * Quatro provas por chave: autentica · responde · tool · usage. Nunca imprime a chave.
  * Exit 1 se algum provedor COM chave configurada não ficou APTO.
  * Vereditos: APTO · SEM_CHAVE · SEM_CONFIG · FALHOU:<classe> · RESPOSTA_VAZIA · SEM_TOOL_CALLING · SEM_USAGE · RESPOSTA_NAO_JSON
- * Uma conta por provedor (handoff §8.11): o script lê UMA env por provedor, de propósito.
  */
 import { readFileSync, existsSync } from "node:fs";
 
@@ -30,20 +28,12 @@ const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : n
 const JSON_OUT = args.includes("--json");
 const GATEWAY = flag("--gateway");
 const GATEWAY_KEY = flag("--key") ?? process.env.GATEWAY_MASTER_KEY ?? process.env.GATEWAY_KEY_DEFAULT ?? null;
-const GATEWAY_MODEL = flag("--model") ?? "zaeon-flash";
+const GATEWAY_MODEL = flag("--model") ?? "claude-haiku";
 const TIMEOUT_MS = Number(flag("--timeout") ?? 25_000);
 const pedidos = args.filter((a, i) => !a.startsWith("--") && !["--gateway", "--key", "--model", "--timeout"].includes(args[i - 1]));
 
-// ── catálogo: UMA env por provedor ──
-const PROVEDORES = {
-  groq:       { env: "GROQ_API_KEY",        base: "https://api.groq.com/openai/v1",  model: process.env.GROQ_MODEL ?? "openai/gpt-oss-20b" },
-  openrouter: { env: "OPENROUTER_API_KEY",  base: "https://openrouter.ai/api/v1",   model: process.env.OPENROUTER_MODEL ?? "meta-llama/llama-3.3-70b-instruct:free", headers: { "HTTP-Referer": "https://zaeon.com.br", "X-Title": "Zaeon provar-chaves" } },
-  gemini:     { env: "GEMINI_FREE_API_KEY", base: "https://generativelanguage.googleapis.com/v1beta/openai", model: process.env.GEMINI_FREE_MODEL ?? "gemini-3.5-flash-lite" },
-  cloudflare: { env: "CLOUDFLARE_API_KEY",  base: () => process.env.CLOUDFLARE_ACCOUNT_ID ? `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1` : null, model: process.env.CLOUDFLARE_MODEL ?? "@cf/meta/llama-3.1-8b-instruct", precisa: ["CLOUDFLARE_ACCOUNT_ID"] },
-  glm:        { env: "ZHIPU_API_KEY",       base: "https://open.bigmodel.cn/api/paas/v4", model: process.env.GLM_MODEL ?? "glm-4-flash" },
-  mistral:    { env: "MISTRAL_API_KEY",     base: "https://api.mistral.ai/v1",      model: process.env.MISTRAL_MODEL ?? "mistral-small-latest" },
-  github:     { env: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: process.env.GITHUB_MODEL ?? "openai/gpt-4o-mini" },
-};
+// ── catálogo de provedores de fora: vazio desde dez/2026 (só o gateway da casa: modelos locais + Claude) ──
+const PROVEDORES = {};
 
 const mascara = (k) => (!k ? "—" : k.length <= 10 ? "…" : `${k.slice(0, 6)}…${k.slice(-4)}`);
 
@@ -153,6 +143,7 @@ async function provar(nome, cfg, key, base) {
 
 async function main() {
   const resultados = [];
+  if (!GATEWAY) { console.error("provar-chaves: passe --gateway <url>/v1 (não há mais provedor de fora para provar)"); process.exit(2); }
   if (GATEWAY) {
     if (!GATEWAY_KEY) { resultados.push({ provedor: "gateway", chave: "—", modelo: GATEWAY_MODEL, veredito: "SEM_CHAVE", detalhe: "passe --key ou GATEWAY_MASTER_KEY/GATEWAY_KEY_DEFAULT", provas: {} }); }
     else resultados.push(await provar("gateway", { model: GATEWAY_MODEL }, GATEWAY_KEY, GATEWAY));

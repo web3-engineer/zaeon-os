@@ -1,7 +1,7 @@
 """Settings do agent-gateway (Pydantic). Nunca ler env direto — sempre via `settings`.
 
-Obrigatórios em runtime: SECRET_KEY, DATABASE_URL. Vertex/Evolution são opcionais
-até o deploy (pontos de pausa: credencial GCP + instância Evolution na VPS).
+Obrigatórios em runtime: SECRET_KEY, DATABASE_URL. Gateway/transporte são opcionais
+até o deploy (pontos de pausa: GATEWAY_URL/GATEWAY_KEY + adapter de WhatsApp na VPS).
 """
 from __future__ import annotations
 
@@ -20,17 +20,21 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://zaeon:zaeon@localhost/zaeon_agent"
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # Vertex / Gemini (ponto de pausa: GOOGLE_APPLICATION_CREDENTIALS no deploy)
-    VERTEX_PROJECT: Optional[str] = None
-    VERTEX_LOCATION: str = "us-central1"
-    GEMINI_MODEL_FAST: str = "gemini-2.5-flash"
-    GEMINI_MODEL_PRO: str = "gemini-2.5-pro"
-    EMBEDDING_MODEL: str = "gemini-embedding-001"
-    EMBEDDING_DIM: int = 1536  # Matryoshka → cabe no índice HNSW do pgvector (<=2000)
+    # IA: só o gateway da casa (LiteLLM → modelos locais + Claude). Sem credencial de nuvem.
+    GATEWAY_URL: Optional[str] = None             # ex.: http://litellm:4000 (com ou sem /v1)
+    GATEWAY_KEY: Optional[str] = None             # virtual key do gateway deste serviço
+    GATEWAY_TIMEOUT_S: float = 60.0
+    MODELO_PADRAO: str = "claude-haiku"           # grupo do gateway (WhatsApp = respostas curtas)
+    MODELO_FORTE: str = "claude-sonnet"
+    MAX_TOKENS_RESPOSTA: int = 2048
+    EMBEDDING_MODEL: str = "zaeon-local-embed"    # o Qwen3 da casa
+    # O Qwen3 devolve 1024 dimensões. A coluna pgvector (app/db/models.py) ainda é 1536, do
+    # modelo antigo: migrar a coluna e reindexar ANTES de ligar o cérebro deste serviço.
+    EMBEDDING_DIM: int = 1024
 
-    # Vertex AI Search / Agent Builder (onde o crédito GenAI App Builder se aplica)
-    VERTEX_SEARCH_DATASTORE: Optional[str] = None
-    ENABLE_GOOGLE_SEARCH_GROUNDING: bool = True
+    # Busca: o SearXNG da casa (vazio = sem busca na web)
+    SEARXNG_URL: Optional[str] = None
+    SEARXNG_TIMEOUT_S: float = 12.0
 
     # WhatsApp transport — PRIMÁRIO: whatsmeow adapter (ver ADR-001).
     WHATSMEOW_ADAPTER_URL: Optional[str] = None   # operator HTTP (lifecycle), :9091
@@ -59,7 +63,6 @@ class Settings(BaseSettings):
     STUDENT_TRIAL_DAYS: int = 30
 
     # custo/escala
-    OPENAI_RATE_PER_MINUTE: int = 60  # se usar fallback OpenAI; Vertex tem quota própria
     CONTEXT_CACHE_ENABLED: bool = True
 
 

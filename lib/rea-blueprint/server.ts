@@ -87,8 +87,8 @@ const genPadrao = (userId: string, scopeId: string, grupoGateway?: string | null
       catch (e) { console.warn(`[rea-blueprint] ${grupoGateway} na redação falhou, caindo no Gemini:`, (e as Error)?.message?.slice(0, 120)); }
     }
   }
-  const [{ geminiJson }, { GEMINI_MODEL_FLASH }] = await Promise.all([import("@/lib/scholar/gemini"), import("@/lib/ai/model")]);
-  return geminiJson<T>(system, user, { temperature: 0.3, model: GEMINI_MODEL_FLASH, timeoutMs: 60_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, scopeId, phase: "rea-blueprint" } });
+  const [{ llmJson }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/scholar/llm"), import("@/lib/llm/modelos")]);
+  return llmJson<T>(system, user, { temperature: 0.3, model: MODELO_PADRAO, timeoutMs: 60_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, scopeId, phase: "rea-blueprint" } });
 };
 
 export type EntradaTurnoRea = {

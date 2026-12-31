@@ -4,12 +4,27 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
-const generative_ai_1 = require("@google/generative-ai");
-if (!process.env.GEMINI_API_KEY) {
-    console.warn("Warning: GEMINI_API_KEY is not set.");
+// A IA sai SÓ pelo gateway da casa (LiteLLM: modelos locais + Claude). Sem SDK de provedor.
+const MODELO = process.env.BACKEND_MODELO || "claude-haiku";
+if (!process.env.GATEWAY_URL) {
+    console.warn("Warning: GATEWAY_URL is not set.");
 }
-const genAI = new generative_ai_1.GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+async function pedirAoGateway(prompt) {
+    const base = (process.env.GATEWAY_URL || "").replace(/\/+$/, "").replace(/\/v1$/, "");
+    const chave = process.env.GATEWAY_KEY_DEFAULT || process.env.GATEWAY_MASTER_KEY || "";
+    if (!base || !chave)
+        throw new Error("GATEWAY_URL e a chave do gateway não estão configurados.");
+    const r = await fetch(`${base}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
+        body: JSON.stringify({ model: MODELO, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }),
+        signal: AbortSignal.timeout(60000),
+    });
+    if (!r.ok)
+        throw new Error(`gateway respondeu ${r.status}`);
+    const dados = await r.json();
+    return String(dados?.choices?.[0]?.message?.content ?? "");
+}
 const app = (0, express_1.default)();
 app.use(express_1.default.json());
 app.post("/agent", async (req, res) => {
@@ -18,8 +33,7 @@ app.post("/agent", async (req, res) => {
         if (!message) {
             return res.status(400).json({ error: "message is required" });
         }
-        const result = await model.generateContent(message);
-        const text = result.response.text();
+        const text = await pedirAoGateway(message);
         return res.json({
             ok: true,
             reply: text,

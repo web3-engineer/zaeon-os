@@ -1,7 +1,7 @@
 /**
  * lib/agentic/prompts.ts — os PROMPTS dos laboratórios agênticos (CodeLab, QuantumLab, BioSim 3D), num lugar só.
  *
- * Saíram das rotas (app/api/agentic/*) para o teste em lote da IA (lib/eval/loteIa, scripts/eval-ia-lote) testar o
+ * Saíram das rotas (app/api/agentic/*) para um teste em lote da IA poder testar o
  * MESMO texto que o aluno manda: rota do Next não pode exportar nada além do que o Next conhece.
  */
 import { ROOM_POLICY, buildPolicyContext } from "@/app/agentic-modules/biosim3d/accessPolicy";

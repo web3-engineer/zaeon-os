@@ -26,7 +26,7 @@ describe("#749 · pedido de gráfico de dados", () => {
     expect(artefatoDeAprender("explicar_conceito", "faça um gráfico da população do Brasil por região", { artifacts: [] })).toBeNull();
     // e mesmo se cair no artefato, "gráfico" não é mais imagem
     expect(pickStudioKind("faça um gráfico da população")).not.toBe("image");
-    expect(pickStudioKind("faz uma imagem da mitocôndria")).toBe("image");
+    expect(pickStudioKind("faz uma imagem da mitocôndria")).toBe("diagram");   // geração de imagem desligada: vira diagrama
   });
 });
 

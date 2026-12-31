@@ -7,7 +7,8 @@
 import * as THREE from "three";
 import { NAVE_MINI, SKIN_MINI_PADRAO, type SkinMini } from "@/lib/cyber/naveMini";
 import { kitMini, montarCasco, montarConves, montarRolante } from "./NaveMiniBase";
-import { uniformesEnergia } from "./energiaNave";
+import { uniformesEnergia, vivificar } from "./energiaNave";
+import { juntarNave } from "./juntarNave";
 import { mobiliarAgradavel, temaAgradavel } from "./NaveMiniAgradavel";
 import { mobiliarTron, temaTron } from "./NaveMiniTron";
 
@@ -25,9 +26,13 @@ export function criarNaveMini(o: { low: boolean; teto?: boolean; skin?: SkinMini
   const tron = skin === "tron", vidroE = new THREE.MeshLambertMaterial({ color: tron ? 0x7fe8ff : 0xdcecff, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, emissive: tron ? 0x1a6a80 : 0x6080a0, emissiveIntensity: 0.3 }); k.descartar.push(vidroE);
   if (o.submersa) casco.visible = false;   // (de dentro, o mar em volta: o casco só aparece pra quem saiu)
   if (comSaida) montarRolante(k, { corpo: k.mat(tron ? 0x15132a : 0xd9b996, tron ? 0.5 : 0.32), degrau: k.mat(tron ? 0x231f40 : 0xf6f1f4, 0.45), vidro: vidroE, cor: tron ? 0x45f0ff : 0xffd49a, cor2: tron ? 0xff2fb4 : 0xd6c6f2 });
+  // as peças PARADAS viram poucos desenhos (components/cyber/juntarNave); o teto e o casco, que se mostram e se escondem, juntam cada um dentro de si
+  teto.userData.lote = casco.userData.lote = "limite";
+  const atualizar = (dt: number, t: number) => { for (const f of k.anim) f(dt, t); };
+  k.descartar.push(...juntarNave(k.g, { passo: (_, t) => atualizar(1 / 30, t), vivificar: energia ? (m) => vivificar(m, energia) : undefined }));
   return {
     group: k.g, skin,
-    atualizar(dt, t) { for (const f of k.anim) f(dt, t); },
+    atualizar,
     mostrarTeto(v) { teto.visible = v; },
     mostrarCasco(v) { casco.visible = v; },
     dispose() { k.g.traverse((x) => { const m = x as THREE.Mesh; if (m.isMesh) m.geometry?.dispose(); }); for (const d of k.descartar) d.dispose(); k.g.removeFromParent(); },

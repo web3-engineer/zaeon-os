@@ -7,7 +7,7 @@
  *   · VISAO_CAMERA — a flag (lib/ai/camera). Desligada = o recurso não existe → 404.
  *   · credencial  — sem Vertex a visão não responde → erro claro `sem_credencial`, não 500.
  *
- * A chamada de visão é a mesma da PR-4 (descreverImagem, Vertex direto). Frame-polling, não streaming.
+ * A chamada de visão é a mesma da PR-4 (descreverImagem — o Claude, pelo envelope). Frame-polling, não streaming.
  */
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";

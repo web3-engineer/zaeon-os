@@ -7,7 +7,7 @@ import {
   Power, Send, Sparkles, X, ArrowUp,
   FileText, Plus, Database, Bot, File, Briefcase, Pen, Globe,
   Users, Layers, Share2, Copy, ArrowUpRight,
-  Hash, UploadCloud, Trash2, Check, Brain, Cpu, Puzzle, ExternalLink
+  Hash, UploadCloud, Trash2, Check, Cpu, Puzzle, ExternalLink
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSession } from 'next-auth/react';
@@ -415,30 +415,7 @@ function TelaDaConta({ room, themeColor = 'cyan' }: ClassesViewProps) {
         { id: 1, title: "Acesse outros modelos", items: [] }
     ]);
     
-    // REF PARA JANELAS FLUTUANTES (Re-Foco)
-    const aiWindows = useRef<{ [key: string]: Window | null }>({});
     
-    // SERVIÇOS DE IA PARA O LAUNCHER MINIMALISTA
-    const aiServices = [
-        { 
-            id: 'gpt', name: "ChatGPT", url: "https://chat.openai.com", color: "bg-[#10a37f]", 
-            logo: "https://upload.wikimedia.org/wikipedia/commons/0/04/ChatGPT_logo.svg" 
-        },
-        { 
-            id: 'claude', name: "Claude", url: "https://claude.ai", color: "bg-[#d97757]", 
-            logo: "https://cdn.simpleicons.org/anthropic/white" 
-        },
-        { 
-            id: 'gemini', name: "Gemini", url: "https://gemini.google.com", color: "bg-[#1d4ed8]", 
-            logo: "https://cdn.simpleicons.org/googlegemini/white" 
-        },
-        { 
-            id: 'qwen', name: "Qwen", url: "https://chat.qwenlm.ai", color: "bg-[#6366f1]", 
-            logo: "/logos/qwen.png", // Imagem local que vai adicionar
-            fallbackIcon: Brain 
-        } 
-    ];
-
     const constraintsRef = useRef(null);
     const zaeonChatScrollRef = useRef<HTMLDivElement>(null);
     const agendaRef = useRef<HTMLDivElement>(null);

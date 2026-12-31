@@ -157,18 +157,19 @@ describe("noPii · semSegredos (mensagens do passo)", () => {
 });
 
 describe("noPii · destino e kill-switch", () => {
-  it("reconhece provedor terceiro (HF) e NÃO marca Google/Contabo", () => {
+  it("reconhece nome antigo de terceiros e NÃO marca os modelos locais (a Contabo é nossa)", () => {
     for (const m of ["hf-heavy", "hf-fast", "HF_Heavy", "openai/gpt-oss-120b:cerebras", "deepseek-ai/DeepSeek-V4-Pro:deepinfra", "moonshot/kimi:groq"]) {
       expect(ehProvedorTerceiro(m, {}), m).toBe(true);
     }
-    for (const m of ["vertex_ai/gemini-3.5-flash", "zaeon-local-coder", "zaeon-flash", "zaeon-pool-lite", ""]) {
+    for (const m of ["zaeon-local-coder", "zaeon-local-lfm2", "zaeon-pool-lite", ""]) {
       expect(ehProvedorTerceiro(m, {}), m).toBe(false);
     }
   });
 
-  it("grupos premium (Claude/Codex) são terceiro → código do aluno sai redigido pra Anthropic/OpenAI", () => {
-    for (const m of ["zaeon-claude", "zaeon-codex", "ZAEON-CLAUDE"]) expect(ehProvedorTerceiro(m, {}), m).toBe(true);
-    expect(ehProvedorTerceiro("zaeon-flash", {})).toBe(false);  // Google segue intacto
+  it("todo grupo do Claude é de FORA → código do aluno sai redigido pra Anthropic (dez/2026: é a reserva de todo turno)", () => {
+    for (const m of ["claude-haiku", "claude-sonnet", "claude-opus", "CLAUDE-SONNET", "zaeon-claude", "anthropic/claude-sonnet-5-5"]) expect(ehProvedorTerceiro(m, {}), m).toBe(true);
+    // nomes de provedores que saíram: se sobrarem numa env, seguem tratados como de fora
+    for (const m of ["zaeon-codex", "vertex_ai/gemini-3.5-flash", "openai/gpt-5-codex"]) expect(ehProvedorTerceiro(m, {}), m).toBe(true);
   });
 
   it("OCTA_MODELOS_TERCEIROS acrescenta nomes", () => {

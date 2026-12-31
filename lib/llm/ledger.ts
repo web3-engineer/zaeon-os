@@ -32,9 +32,9 @@ export type LedgerCtx = {
 
 export type LinhaLedger = LedgerCtx & {
   model: string;
-  // deepseek/moonshot/openrouter/dashscope: os motores abertos da orquestra (lib/orquestra/provedores).
-  // No Prisma é String — a união só documenta o que o app grava.
-  provedor: "vertex" | "litellm" | "huggingface" | "deepseek" | "moonshot" | "openrouter" | "dashscope";
+  // No Prisma é String — a união só documenta o que o app grava HOJE (linhas antigas têm vertex, huggingface e os
+  // laboratórios da orquestra). Tudo passa pelo gateway: "litellm".
+  provedor: "vertex" | "litellm" | "huggingface";
   rota: "vertex" | "gateway" | "direta";
   usage: Usage;
   ms: number;

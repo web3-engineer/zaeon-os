@@ -280,8 +280,8 @@ export async function classify(objective: string, ctx: CtxRoteador): Promise<Rou
   }
   try {
     // import tardio: mantém o router (e o teste da heurística) SEM carregar o Vertex/rede.
-    const { geminiJson } = await import("@/lib/scholar/gemini");
-    const out = await geminiJson<{ intent?: string; kind?: string }>(
+    const { llmJson } = await import("@/lib/scholar/llm");
+    const out = await llmJson<{ intent?: string; kind?: string }>(
       SYSTEM,
       `Sala="${ctx.activeTab ?? "?"}".${ctx.trabalhos?.total ? ` A conversa já tem ${ctx.trabalhos.total} trabalho(s) escrito(s) (último: ${ctx.trabalhos.kind ?? "artigo"}).` : ""} Pedido:\n${text}`,
       // sem "pensar": é um JSON de uma palavra com prazo de 8 s (o padrão do 3.5-flash pensava ~5 s — lib/llm/pensar)

@@ -2,7 +2,7 @@
  * lib/orquestra/prazo.ts — PRAZO DE RELÓGIO com cancelamento de verdade.
  *
  * O defeito que isto conserta (docs/ORQUESTRA.md §diagnóstico): o resto da casa mede tempo com
- * `Promise.race` (lib/scholar/gemini.ts `withTimeout`, lib/agent/runtime.ts). A corrida desiste de
+ * `Promise.race` (lib/scholar/llm.ts `withTimeout`, lib/agent/runtime.ts). A corrida desiste de
  * ESPERAR, mas a chamada perdedora continua rodando — e cobrando — enquanto o fallback já roda.
  * E o orçamento do turno era estimado (`charge()` soma ms de uma tabela), nunca o relógio.
  *

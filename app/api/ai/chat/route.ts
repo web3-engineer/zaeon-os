@@ -1,12 +1,10 @@
 import { NextResponse } from 'next/server';
 import { projetosOn } from "@/lib/research/unifiedRoom";
-import { VertexAI } from '@google-cloud/vertexai';
-import type { FunctionDeclaration } from '@google-cloud/vertexai';
-import { GEMINI_MODEL_FLASH } from '@/lib/ai/model';
-import { vertexCredentials, vertexTextClientOpts } from '@/lib/ai/vertex-credentials';
+import type { DeclaracaoFerramenta as FunctionDeclaration } from '@/lib/llm/ferramentas';
+import { gerar, gerarStream, type Anexo, type GerarReq } from '@/lib/llm/envelope';
+import { MODELO_PADRAO } from '@/lib/llm/modelos';
 import { guard } from '@/src/lib/ratelimit';
 import { sanitizeHistory } from '@/lib/ai/history';
-import { generateWithCache, CacheMissError } from "@/lib/ai/contextCache";
 import { studioGenerateTool, normalizeStudioKind, studioLabel, researchGenerateTool } from "@/lib/agent/tools";
 
 // Sentinela do stream: turno de tool-call não tem texto; o servidor emite esta
@@ -18,7 +16,7 @@ import { buildPersona, DEFAULT_AGENT_ID } from "@/lib/ai/personas";
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
-// --- 1. SCHEDULE TOOL DEFINITION (Function Calling - Gemini) ---
+// --- 1. SCHEDULE TOOL DEFINITION (function calling) ---
 const updateScheduleTool: FunctionDeclaration = {
     name: "update_schedule",
     description: "Adiciona, remove ou atualiza uma aula OU evento na agenda do aluno. Ao adicionar, preencha sempre o NOME (aula/evento), o HORÁRIO e pelo menos um DETALHE (professor, sala ou observação).",
@@ -174,7 +172,7 @@ export async function POST(req: Request) {
             activeMentor = await resolveMentor(mentor || mentorId, uid).catch(() => null);
             if (activeMentor) systemContext = [activeMentor.context, rawSystemContext].filter(Boolean).join("\n\n");
         }
-        // C5: contexto do TokenLedger para as 2 chamadas diretas ao Vertex deste arquivo (chat legado).
+        // C5: contexto do TokenLedger das chamadas do chat legado (pelo envelope).
         const { surfaceLedger } = await import("@/lib/llm/ledger");
         const ledgerUserId: string | null = await import("@/lib/agent/transcript").then((m) => m.resolveUserId()).catch(() => null);
         const ledgerCtx = { agentKey: activeMentor?.slug ?? String(agentKey || "aura"), mentorSlug: activeMentor?.slug ?? null, userId: ledgerUserId, surface: surfaceLedger(surface ?? "estudos") };
@@ -185,15 +183,8 @@ export async function POST(req: Request) {
         const persona = buildPersona(agentKey);
 
         // =================================================================
-        // GEMINI ROUTE (VERTEX AI) — ÚNICA IA DO APP (Gemini Flash)
+        // CHAT LEGADO — pelo envelope (lib/llm/envelope): Claude, com ferramentas e anexos
         // =================================================================
-        const { project, client_email, private_key } = vertexCredentials();
-        const vertexAI = new VertexAI({
-            project,
-            ...vertexTextClientOpts(),
-            googleAuthOptions: { credentials: { client_email, private_key } }
-        });
-
         /**
          * A ZENITA SAIU DAQUI. Ela era listada pra receber `update_schedule`/`lessons` no caminho
          * LEGADO, e isso nunca aconteceu uma vez: nenhum chamador do app manda `agent: "zenita"`
@@ -204,22 +195,18 @@ export async function POST(req: Request) {
         const scheduleAgents = ["core_active"];
         // "bento" virou "zaeon" (a anfitriã); aceitamos os dois como alias (compat).
         const isHost = agentKey === "zaeon" || agentKey === "bento";
-        const tools = scheduleAgents.includes(agentKey)
-            ? [{ functionDeclarations: [updateScheduleTool, lessonsTool] }]
+        const ferramentas: FunctionDeclaration[] | undefined = scheduleAgents.includes(agentKey)
+            ? [updateScheduleTool, lessonsTool]
             : isHost
-                ? [{ functionDeclarations: [summonAgentTool, openRoomTool] }]
+                ? [summonAgentTool, openRoomTool]
                 : agentKey === "aura"
                     // Sala de Pesquisa (surface="pesquisa") → gera TRABALHO; senão → Studio.
-                    ? [{ functionDeclarations: [surface === "pesquisa" ? researchGenerateTool : studioGenerateTool] }]
+                    ? [surface === "pesquisa" ? researchGenerateTool : studioGenerateTool]
                     : undefined;
-        const generativeModel = vertexAI.getGenerativeModel({
-            // Gemini Flash é a ÚNICA IA do app (lib/ai/model.ts). Troca via env GEMINI_MODEL.
-            model: GEMINI_MODEL_FLASH,
-            generationConfig: { temperature: 0.4 },
-            tools: tools
-        });
 
-        const parts: any[] = [];
+        // O que acompanha a pergunta: imagem/PDF como ANEXO (o Claude lê os dois) e, no PDF grande, o texto extraído.
+        const anexosDoTurno: Anexo[] = [];
+        const textosDoTurno: string[] = [];
         if (fileData && typeof fileData === "string") {
             // Aceita data URL ("data:<mime>;base64,XXXX") — usado por imagem (Vision) —
             // OU base64 cru (fluxo legado de PDF, sem prefixo → assume application/pdf).
@@ -228,7 +215,7 @@ export async function POST(req: Request) {
             const m = /^data:([^;]+);base64,(.*)$/s.exec(fileData);
             if (m) { mime = m[1]; b64 = m[2]; }
 
-            // PDF dentro do limite: vai INLINE e o Gemini lê nativamente (texto, tabelas, figuras, escaneado) — o
+            // PDF dentro do limite: vai INLINE e o Claude lê nativamente (texto, tabelas, figuras, escaneado) — o
             // caminho mais barato e completo. PDFs grandes estouram o limite inline → extrai o TEXTO: primeiro a
             // leitura ESTRUTURADA do pdf-loader (opendataloader-pdf: ordem de leitura, títulos, tabelas em
             // markdown); sem o serviço, o texto cru do pdf.js.
@@ -239,19 +226,23 @@ export async function POST(req: Request) {
                     const bytes = Uint8Array.from(Buffer.from(b64, "base64"));
                     const est = await extractPdfStructured(bytes);
                     const md = est?.markdown?.trim() || est?.paragraphs?.map((p) => p.text).join("\n\n") || "";
-                    if (md) parts.push({ text: `=== CONTEÚDO DO PDF (documento grande — leitura estruturada, em markdown) ===\n${md.slice(0, 120_000)}` });
+                    if (md) textosDoTurno.push(`=== CONTEÚDO DO PDF (documento grande — leitura estruturada, em markdown) ===\n${md.slice(0, 120_000)}`);
                     else {
                         const paras = await extractPdfParagraphs(bytes).catch(() => [] as any[]);
                         const text = (paras as any[]).map((p) => `[p.${p.page}] ${p.text}`).join("\n\n").slice(0, 120_000);
-                        if (text) parts.push({ text: `=== TEXTO EXTRAÍDO DO PDF (documento grande — texto puro, sem layout) ===\n${text}` });
+                        if (text) textosDoTurno.push(`=== TEXTO EXTRAÍDO DO PDF (documento grande — texto puro, sem layout) ===\n${text}`);
                     }
                 } catch { /* se a extração falhar, segue sem o PDF (responde com o que tiver) */ }
             } else {
-                // imagem (Gemini Vision) ou PDF dentro do limite → inline com o mime certo
-                parts.push({ inlineData: { data: b64, mimeType: mime } });
+                // imagem ou PDF dentro do limite → anexo com o mime certo
+                const tipoMime = String(mime ?? "").toLowerCase();
+                if (tipoMime === "application/pdf") anexosDoTurno.push({ tipo: "pdf", mime: tipoMime, base64: b64 });
+                else if (["image/png", "image/jpeg", "image/webp", "image/gif"].includes(tipoMime)) anexosDoTurno.push({ tipo: "imagem", mime: tipoMime, base64: b64 });
+                // formato que o modelo não lê (ex.: HEIC do iPhone): avisa em vez de mandar e levar um erro
+                else textosDoTurno.push(`(O usuário anexou um arquivo do tipo ${tipoMime || "desconhecido"}, que você não consegue abrir. Diga isso a ele e peça em PDF, PNG ou JPG.)`);
             }
         }
-        parts.push({ text: prompt });
+        textosDoTurno.push(String(prompt ?? ""));
 
         // =================================================================
         // SYSTEM INSTRUCTION ASSEMBLY (Persona + User Data + Context)
@@ -288,25 +279,10 @@ export async function POST(req: Request) {
             finalSystemInstruction += `\n\n=== MODO DE VOZ ===\n${directive}`;
         }
 
-        // CHAT VIA CACHE: o PDF está num cachedContent do Vertex → mandamos só o
-        // systemInstruction + histórico + pergunta (sem reenviar o PDF). ~90% menos
-        // tokens por turno. Cache expirou → { cacheExpired: true } e o cliente recria.
-        if (typeof cacheName === "string" && cacheName) {
-            try {
-                const text = await generateWithCache({
-                    cacheName,
-                    systemText: finalSystemInstruction,
-                    prompt,
-                    history: chatHistory,
-                });
-                return NextResponse.json({ text });
-            } catch (e: any) {
-                if (e instanceof CacheMissError) {
-                    return NextResponse.json({ cacheExpired: true });
-                }
-                return NextResponse.json({ success: false, error: e?.message }, { status: 500 });
-            }
-        }
+        // O cache de PDF era do Vertex (cachedContents) e saiu junto com o Google. Um cliente com um `cacheName`
+        // antigo recebe "expirou": ele pede o cache de novo, /api/ai/pdf/cache responde que não há, e o PDF passa a
+        // vir junto da pergunta (o caminho inline de sempre).
+        if (typeof cacheName === "string" && cacheName) return NextResponse.json({ cacheExpired: true });
 
         // =================================================================
         // AURA HARNESS (Fase 1) — laço agêntico atrás da flag AURA_HARNESS.
@@ -537,33 +513,45 @@ export async function POST(req: Request) {
             });
         }
 
+        // O pedido do chat legado (o mesmo no stream e fora dele): persona + contexto, histórico, pergunta e anexos.
+        const pedidoLegado: GerarReq = {
+            system: finalSystemInstruction,
+            messages: chatHistory.map((h) => ({ role: h.role, text: h.parts.map((x) => x.text).join("") })),
+            user: textosDoTurno.join("\n\n"),
+            ...(anexosDoTurno.length ? { anexos: anexosDoTurno } : {}),
+            ...(ferramentas ? { ferramentas } : {}),
+            model: MODELO_PADRAO, pensar: "low", maxOutputTokens: 8_000, timeoutMs: 55_000,
+            ctx: { ...ledgerCtx, phase: "chat-legado" },
+        };
+
         // =================================================================
-        // STREAMING (output aos poucos) — usado pelo co-working (agente aura,
-        // sem tools → sem function-call, então é seguro streamar só texto).
-        // O cliente lê o corpo como text/plain e vai concatenando os pedaços.
+        // STREAMING (output aos poucos) — o cliente lê o corpo como text/plain e vai concatenando os pedaços.
+        // Com ferramentas o envelope responde de uma vez (a resposta pode ser uma CHAMADA, sem texto).
         // =================================================================
         if (stream === true) {
-            const chatS = generativeModel.startChat({
-                systemInstruction: { role: 'system', parts: [{ text: finalSystemInstruction }] },
-                history: chatHistory,
-            });
-            const tIni = Date.now();
-            const streamResult = await chatS.sendMessageStream(parts);
             const encoder = new TextEncoder();
             const rs = new ReadableStream<Uint8Array>({
                 async start(controller) {
-                    let call: any = null;   // functionCall detectada no stream (turno de tool)
+                    let enviado = "";
+                    let call: { name: string; args: Record<string, unknown> } | null = null;
                     try {
-                        for await (const item of streamResult.stream) {
-                            const partsArr = item?.candidates?.[0]?.content?.parts || [];
-                            for (const p of partsArr) {
-                                if (p?.functionCall) call = p.functionCall;
-                                else if (p?.text) controller.enqueue(encoder.encode(p.text));
+                        const res = await gerarStream(pedidoLegado, (acumulado) => {
+                            if (acumulado.length > enviado.length && acumulado.startsWith(enviado)) {
+                                controller.enqueue(encoder.encode(acumulado.slice(enviado.length)));
+                                enviado = acumulado;
                             }
+                        });
+                        // o stream caiu no meio e a chamada inteira respondeu: completa o que faltou
+                        if (res.texto.startsWith(enviado) && res.texto.length > enviado.length) controller.enqueue(encoder.encode(res.texto.slice(enviado.length)));
+                        const c = res.chamadas?.[0];
+                        if (c) call = { name: c.nome, args: c.args };
+                    } catch (e: any) {
+                        // nada foi mostrado ainda → diz que falhou (guardrail: mensagem amigável, nunca tela muda)
+                        if (!enviado) {
+                            const { messageForError } = await import("@/lib/agent/errors");
+                            controller.enqueue(encoder.encode(messageForError(String(e?.message ?? e))));
                         }
-                    } catch { /* encerra o que tiver */ }
-                    // C5: mede o turno legado (1 linha; usageMetadata vem na resposta agregada do stream).
-                    streamResult.response.then((final) => import("@/lib/llm/medir").then(({ medirVertex }) => medirVertex(final, ledgerCtx, { model: GEMINI_MODEL_FLASH, ms: Date.now() - tIni }))).catch(() => undefined);
+                    }
                     // TOOL-LOOP (Fase 0): studio_generate → AÇÃO pro cliente executar.
                     if (call?.name === "studio_generate") {
                         const a: any = call.args || {};
@@ -596,17 +584,9 @@ export async function POST(req: Request) {
             });
         }
 
-        const chat = generativeModel.startChat({
-            systemInstruction: { role: 'system', parts: [{ text: finalSystemInstruction }] },
-            history: chatHistory, // 🔥 memória entre turnos (antes era ignorada → IA "esquecia" tudo)
-        });
-
-        const tIni = Date.now();
-        const result = await chat.sendMessage(parts);
-        const response = result.response;
-        void import("@/lib/llm/medir").then(({ medirVertex }) => medirVertex(result, ledgerCtx, { model: GEMINI_MODEL_FLASH, ms: Date.now() - tIni })).catch(() => undefined);
-
-        const functionCall = response.candidates?.[0]?.content?.parts?.[0]?.functionCall;
+        const resposta = await gerar(pedidoLegado);
+        const chamada = resposta.chamadas?.[0];
+        const functionCall = chamada ? { name: chamada.nome, args: chamada.args } : null;
         if (functionCall) {
             if (functionCall.name === "summon_agent") {
                 const args: any = functionCall.args || {};
@@ -664,7 +644,7 @@ export async function POST(req: Request) {
             });
         }
 
-        const textResponse = response.candidates?.[0]?.content?.parts?.[0]?.text || "Sem resposta do núcleo.";
+        const textResponse = resposta.texto || "Sem resposta do núcleo.";
         return NextResponse.json({ text: textResponse });
 
     } catch (error: any) {

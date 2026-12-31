@@ -12,10 +12,10 @@ export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { ESBOCO_SYS, esbocoUser, type DraftJson } from "@/lib/research/esboco";
 
-const TIMEOUT_MS = Number(process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30000);
+const TIMEOUT_MS = Number(process.env.SCHOLAR_TIMEOUT_MS || process.env.SCHOLAR_GEMINI_TIMEOUT_MS || 30000);
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   const refs: string[] = Array.isArray(body.references) ? body.references.filter((s: any) => typeof s === "string").slice(0, 12) : [];
 
   try {
-    const d = await geminiJson<DraftJson>(ESBOCO_SYS, esbocoUser(topic, refs), { temperature: 0.4, timeoutMs: TIMEOUT_MS });
+    const d = await llmJson<DraftJson>(ESBOCO_SYS, esbocoUser(topic, refs), { temperature: 0.4, timeoutMs: TIMEOUT_MS });
     const title = (d.titulo || topic).slice(0, 120);
     const fields = {
       resumo: d.resumo || "",

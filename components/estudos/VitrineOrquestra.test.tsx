@@ -9,6 +9,6 @@ describe("Vitrine · os agentes da orquestra aparecem como o Octa", () => {
     const ids = CATALOGO.filter((i) => i.plugavel?.startsWith("orq-")).map((i) => i.id);
     expect(ids).toEqual(["orq-deepseek", "orq-tongyi", "orq-qwen", "orq-kimi", "orq-enxame"]);
     expect(filtrarVitrine(CATALOGO, "agente").map((i) => i.id)).toEqual(expect.arrayContaining(ids));
-    expect(filtrarVitrine(CATALOGO, "todos", "kimi").map((i) => i.id)).toContain("orq-kimi");
+    expect(filtrarVitrine(CATALOGO, "todos", "equipe de pesquisa").map((i) => i.id)).toContain("orq-kimi");
   });
 });

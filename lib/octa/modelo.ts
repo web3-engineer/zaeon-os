@@ -1,32 +1,34 @@
 /**
  * lib/octa/modelo.ts — QUEM responde o Octa Code: o modelo de código da Contabo (qwen3-coder, grátis, CPU) com o
- * Google como reserva automática. Tudo por env de RUNTIME (sem rebuild): desligar = tirar OCTA_MODELO_LOCAL e recriar o web.
+ * CLAUDE como reserva automática. Tudo por env de RUNTIME (sem rebuild): desligar = tirar OCTA_MODELO_LOCAL e recriar o web.
+ * (Até dez/2026 a reserva era o Google; saiu — lib/octa/litellm.modeloReal agora devolve os grupos do Claude.)
  *
- *   OCTA_MODELO_LOCAL=1          liga o local (sem ele: o Octa segue 100% no Google, exatamente como antes)
+ *   OCTA_MODELO_LOCAL=1          liga o local (sem ele: o Octa segue 100% no Claude "forte")
  *   OCTA_MODELO_LOCAL_NOME       grupo do gateway (default zaeon-local-coder → litellm.config.yaml)
- *   OCTA_MODELO_RESERVA          reserva Google (default vertex_ai/<GEMINI_MODEL> = 3.5-flash no global em prod)
+ *   OCTA_MODELO_RESERVA          reserva (default o Claude "padrão" = claude-sonnet)
  *   OCTA_LOCAL_TIMEOUT_MS        teto por passo no local (default 120 s)
- *   OCTA_LOCAL_ORCAMENTO_MS      teto de tempo no local por turno inteiro (default 240 s); estourou = resto no Google
- *   OCTA_LOCAL_MAX_PROMPT_TOK    prompt estimado acima disso vai direto pro Google (default 3000: o Ollama roda com 4096 de contexto)
+ *   OCTA_LOCAL_ORCAMENTO_MS      teto de tempo no local por turno inteiro (default 240 s); estourou = resto no Claude
+ *   OCTA_LOCAL_MAX_PROMPT_TOK    prompt estimado acima disso vai direto pro Claude (default 3000: o Ollama roda com 4096 de contexto)
  *   OCTA_LOCAL_PAUSA_MS          depois de uma falha do local, quanto tempo pular ele (default 120 s)
  *
  * Medido em 2026-10-21 (VPS → gateway → tailnet → Contabo, turno típico de revisão, ~550–700 tokens de prompt):
  * quente 19–61 s por passo (3–4 tok/s ponta a ponta); frio (carregar o coder) ~177 s no 1º passo.
- * Por isso: o 1º passo frio estoura os 120 s e cai no Google, e o Ollama termina de carregar sozinho (o próximo pega quente).
- * Reserva = falha, timeout, resposta vazia ou prompt grande demais. Caiu uma vez → o resto do turno fica no Google.
+ * Por isso: o 1º passo frio estoura os 120 s e cai no Claude, e o Ollama termina de carregar sozinho (o próximo pega quente).
+ * Reserva = falha, timeout, resposta vazia ou prompt grande demais. Caiu uma vez → o resto do turno fica no Claude.
  *
  * Fluxo "landing" (montar e publicar a landing do aluno, até 24 passos): a ordem INVERTE. O primário (`local`) é o
- * Google (vertex_ai/<GEMINI_MODEL>) e a reserva é a Contabo — o CPU não dá conta de 24 passos com DESIGN.md no prompt.
+ * Claude "padrão" e a reserva é a Contabo — o CPU não dá conta de 24 passos com DESIGN.md no prompt.
  * Sem teto de prompt no primário (proteção do CPU). Com OCTA_MODELO_LOCAL desligado a reserva NÃO aponta pra Contabo
- * (o kill switch vale aqui também): fica o Google "forte". Diferenças do chamador no landing:
- *   - não gruda: cada passo tenta o Google de novo (a não ser que ele esteja em pausa por uma falha recente);
+ * (o kill switch vale aqui também): fica o Claude "forte". Diferenças do chamador no landing:
+ *   - não gruda: cada passo tenta o primário de novo (a não ser que ele esteja em pausa por uma falha recente);
  *   - a reserva tem teto por passo (OCTA_LOCAL_TIMEOUT_MS) e o tempo dela conta no orçamento do turno
  *     (OCTA_LOCAL_ORCAMENTO_MS); orçamento gasto = o passo falha com erro claro em vez de esperar o CPU;
- *   - captura de tela (octa_ver_pagina): o Google lê a imagem; a reserva da Contabo (qwen3-coder) NÃO é multimodal, então
+ *   - captura de tela (octa_ver_pagina): o Claude lê a imagem; a reserva da Contabo (qwen3-coder) NÃO é multimodal, então
  *     quando ela responde um passo a mensagem da captura vira a nota CAPTURA_OMITIDA (`reservaSemImagem`). O passo segue
  *     só com o texto, em vez de falhar o turno.
  */
-import { semImagens, type ChamarModelo, type MsgModelo, type RespostaModelo } from "@/lib/octa/agente";
+import { semImagens, semPensamento, type ChamarModelo, type MsgModelo, type RespostaModelo } from "@/lib/octa/agente";
+import { ehNomeClaude } from "@/lib/llm/modelos";
 import { modeloReal } from "@/lib/octa/litellm";
 import { ehProvedorTerceiro, semSegredos } from "@/lib/octa/noPii";
 
@@ -40,11 +42,11 @@ export type EscolhaOcta = {
   orcamentoMs: number;
   maxPromptTok: number;
   pausaMs: number;
-  /** Fluxo landing: primário = Google, sem grudar na reserva; `orcamentoMs` vale pra RESERVA (ver topo). */
+  /** Fluxo landing: primário = Claude, sem grudar na reserva; `orcamentoMs` vale pra RESERVA (ver topo). */
   landing?: true;
   /** A reserva não lê imagem (qwen3-coder): as capturas viram texto antes de chamá-la. */
   reservaSemImagem?: boolean;
-  /** O PRIMÁRIO não lê imagem (ex.: Codex premium): as capturas viram texto antes de chamá-lo. */
+  /** O PRIMÁRIO não lê imagem (o coder local): as capturas viram texto antes de chamá-lo. */
   localSemImagem?: boolean;
 };
 
@@ -59,7 +61,7 @@ export function escolhaModeloOcta(
   // LOCAL escolhido pelo aluno (plano plus+, lib/octa/modelosLocais): o coder da Contabo FORÇADO como
   // primário, independente do OCTA_MODELO_LOCAL (que é o "padrão" global do dono). GRÁTIS, então ganha
   // as mesmas proteções do CPU do fluxo local comum — orçamento/turno, teto de prompt, pausa por falha —
-  // e a reserva é o Google "padrão" (rápido/barato), que LÊ imagem: o coder não, então a captura da IDE
+  // e a reserva é o Claude "padrão", que LÊ imagem: o coder não, então a captura da IDE
   // vira texto antes de ir pro local (localSemImagem).
   if (escolhido?.tipo === "local") {
     return {
@@ -72,8 +74,8 @@ export function escolhaModeloOcta(
       localSemImagem: !escolhido.multimodal,
     };
   }
-  // Premium (Claude/Codex da conta de API da org, lib/octa/modelosPremium): o PRIMÁRIO é o grupo
-  // pedido; a reserva é o Google "forte", rede de segurança se o provedor cair (o `servidoPor` da rota
+  // Premium (o Claude escolhido pelo aluno, lib/octa/modelosPremium): o PRIMÁRIO é o grupo
+  // pedido; a reserva é o Claude "forte", rede de segurança se o grupo falhar (o `servidoPor` da rota
   // mostra quem serviu de fato). Sem teto de prompt nem de tempo — o teto real é o budget da virtual key.
   // Vale igual dentro ou fora do fluxo landing: o aluno escolheu o modelo, ele dirige o turno.
   if (escolhido) {
@@ -84,7 +86,7 @@ export function escolhaModeloOcta(
       orcamentoMs: SEM_TETO,
       maxPromptTok: SEM_TETO,
       pausaMs: num(env.OCTA_LOCAL_PAUSA_MS, 120_000),
-      localSemImagem: !escolhido.multimodal,   // Codex não lê imagem → a captura vira texto antes de ir
+      localSemImagem: !escolhido.multimodal,
     };
   }
   if (fluxo === "landing") {
@@ -101,7 +103,7 @@ export function escolhaModeloOcta(
   }
   return {
     local: ligado ? env.OCTA_MODELO_LOCAL_NOME || "zaeon-local-coder" : null,
-    // flag desligada = o modelo de sempre do Octa (o "forte"); ligada = o Google rápido de reserva
+    // flag desligada = o modelo de sempre do Octa (o "forte"); ligada = o Claude padrão de reserva
     reserva: ligado ? env.OCTA_MODELO_RESERVA || modeloReal("padrao", env as NodeJS.ProcessEnv) : modeloReal("forte", env as NodeJS.ProcessEnv),
     timeoutMs: num(env.OCTA_LOCAL_TIMEOUT_MS, 120_000),
     orcamentoMs: num(env.OCTA_LOCAL_ORCAMENTO_MS, 240_000),
@@ -118,13 +120,13 @@ const charsDe = (c: MsgModelo["content"]) =>
 export const tokensDe = (msgs: MsgModelo[]) =>
   Math.ceil(msgs.reduce((n, m) => n + charsDe(m.content) + ("tool_calls" in m ? JSON.stringify(m.tool_calls ?? []).length : 0), 0) / 3.5);
 
-/** Uma chamada ao gateway. `modeloId` = header x-litellm-model-id (ex.: "contabo-coder", "vertex-real"). */
+/** Uma chamada ao gateway. `modeloId` = header x-litellm-model-id (ex.: "contabo-coder", "anthropic-sonnet-chat"). */
 export type ChamarGateway = (modelo: string, msgs: MsgModelo[], signal?: AbortSignal) => Promise<RespostaModelo & { modeloId?: string | null }>;
 
 export type Servido = { modelo: string; modeloId?: string | null; ms: number; motivo?: string };
 
 // Falha do primário vale pro processo inteiro por `pausaMs`: Contabo fora não pode custar 120 s em todo turno.
-// Por modelo: o Google caindo no fluxo landing não pausa a Contabo dos outros turnos (e vice-versa).
+// Por modelo: o Claude caindo no fluxo landing não pausa a Contabo dos outros turnos (e vice-versa).
 const pausadoAte = new Map<string, number>();
 export const _resetPausaOcta = () => { pausadoAte.clear(); };
 
@@ -143,13 +145,15 @@ export function criarChamadorOcta(
   let caiu = false;
   let gastoLocal = 0;
 
-  // Trava de segredo, camada 2 (lib/octa/noPii): quando o passo vai pra um provedor TERCEIRO
-  // (Hugging Face Inference Providers), as mensagens saem com os segredos redigidos — rede de
+  // Trava de segredo, camada 2 (lib/octa/noPii): quando o passo vai pra um provedor de FORA
+  // (o Claude, da Anthropic), as mensagens saem com os segredos redigidos — rede de
   // segurança pra credencial CHUMBADA num arquivo legítimo, que a camada 1 (por caminho) libera.
-  // Vertex/Contabo passam intactos: o Google já é o provedor estabelecido e a Contabo é nossa.
-  // Hoje é no-op (o Octa não tem alvo terceiro); nasce ligado pro PR que acende o hf-heavy.
-  const chamarSeguro: ChamarGateway = (modelo, msgs, signal) =>
-    chamar(modelo, ehProvedorTerceiro(modelo) ? semSegredos(msgs) : msgs, signal);
+  // Só a Contabo passa intacta: é o nosso servidor.
+  // Os blocos de pensamento do Claude voltam SÓ para o Claude (o gateway exige); o coder local recebe sem eles.
+  const chamarSeguro: ChamarGateway = (modelo, msgs, signal) => {
+    const m = ehNomeClaude(modelo) ? msgs : semPensamento(msgs);
+    return chamar(modelo, ehProvedorTerceiro(modelo) ? semSegredos(m) : m, signal);
+  };
 
   const f = (async (msgs: MsgModelo[]) => {
     if (escolha.landing) return passoLanding(msgs);
@@ -181,7 +185,7 @@ export function criarChamadorOcta(
     return r;
   }) as ChamarModelo & { servidos: Servido[] };
 
-  // Landing: Google a cada passo; a reserva (CPU) com teto por passo e orçamento de tempo do turno.
+  // Landing: Claude a cada passo; a reserva (CPU) com teto por passo e orçamento de tempo do turno.
   let gastoReserva = 0;
   async function passoLanding(msgs: MsgModelo[]) {
     let motivo: string | undefined;
@@ -214,7 +218,7 @@ export function criarChamadorOcta(
 }
 
 /** Rótulos amigáveis dos grupos premium (espelha MODELOS_PREMIUM[].grupo em lib/octa/modelosPremium). */
-const NOMES_PREMIUM: Record<string, string> = { "zaeon-claude": "claude", "zaeon-codex": "codex" };
-/** Nome pra tela: "vertex_ai/gemini-3.5-flash" → "gemini-3.5-flash", "zaeon-local-coder" → "qwen3-coder". */
+const NOMES_PREMIUM: Record<string, string> = { "zaeon-claude": "claude" };
+/** Nome pra tela: "claude-sonnet" fica como está, "zaeon-local-coder" → "qwen3-coder". */
 export const nomeDoModelo = (m: string) =>
-  NOMES_PREMIUM[m] ?? (m === "zaeon-local-coder" ? "qwen3-coder" : m.replace(/^vertex_ai\//, ""));
+  NOMES_PREMIUM[m] ?? (m === "zaeon-local-coder" ? "qwen3-coder" : m.replace(/^(vertex_ai|anthropic)\//, ""));

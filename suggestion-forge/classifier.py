@@ -2,7 +2,7 @@
 
 The LLM proposes axis values; this module is the source of truth for the
 `quality_tier` and the I-1..I-10 invariants (engine_spec.md §4). Pure Python,
-no network — fully testable without Gemini.
+no network — fully testable without any model.
 
 Thresholds recalibrated per ADR-001 Decision 5: the original 0.85/0.70/0.55
 cut-points were inconsistent with the spec's own target distribution. Weights

@@ -42,7 +42,7 @@ def test_forge_422_on_too_few_references():
 
 def test_forge_503_when_model_unavailable(monkeypatch):
     def boom(req):
-        raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY env var not set")
+        raise RuntimeError("GATEWAY_URL and a gateway key (GATEWAY_KEY_DEFAULT) env vars not set")
     monkeypatch.setattr(engine, "generate_suggestions", boom)
     r = client.post("/forge", json=make_request().model_dump())
     assert r.status_code == 503
@@ -63,7 +63,7 @@ def test_reforge_200_with_exclude_titles(monkeypatch):
 
 def test_forge_maps_value_error_to_422(monkeypatch):
     def boom(req):
-        raise ValueError("malformed Gemini output")
+        raise ValueError("malformed model output")
     monkeypatch.setattr(engine, "generate_suggestions", boom)
     r = client.post("/forge", json=make_request().model_dump())
     assert r.status_code == 422

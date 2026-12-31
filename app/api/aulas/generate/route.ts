@@ -7,7 +7,7 @@
  * parse tolerante + validação + 1 retry; saída degenerada → 502 (não grava lixo).
  */
 import { NextResponse } from "next/server";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { guard } from "@/src/lib/ratelimit";
 import { prisma } from "@/src/lib/prisma";
 import { isTeacherSession } from "@/lib/aulas/roles";
@@ -46,10 +46,10 @@ export async function POST(req: Request) {
 
   let parsed;
   try {
-    const first = await geminiText({ temperature: 0.5, system: SYSTEM, prompt: `Comando do professor: ${command}` });
+    const first = await llmTexto({ temperature: 0.5, system: SYSTEM, prompt: `Comando do professor: ${command}` });
     parsed = buildAula(first, command);
     if (!parsed) {
-      const second = await geminiText({ temperature: 0.2, system: SYSTEM, prompt: `Comando do professor: ${command}${RETRY_HINT}` });
+      const second = await llmTexto({ temperature: 0.2, system: SYSTEM, prompt: `Comando do professor: ${command}${RETRY_HINT}` });
       parsed = buildAula(second, command);
     }
   } catch {

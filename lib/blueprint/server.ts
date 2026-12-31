@@ -202,8 +202,8 @@ export async function videosDosDocumentosBase(id: string, userId: string, doc: D
 }
 
 const genPadrao = (userId: string, scopeId: string): GenJson => async <T,>(system: string, user: string) => {
-  const [{ geminiJson }, { GEMINI_MODEL_FLASH }] = await Promise.all([import("@/lib/scholar/gemini"), import("@/lib/ai/model")]);
-  return geminiJson<T>(system, user, { temperature: 0.3, model: GEMINI_MODEL_FLASH, timeoutMs: 60_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, scopeId, phase: "blueprint" } });
+  const [{ llmJson }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/scholar/llm"), import("@/lib/llm/modelos")]);
+  return llmJson<T>(system, user, { temperature: 0.3, model: MODELO_PADRAO, timeoutMs: 60_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, scopeId, phase: "blueprint" } });
 };
 const passosPadrao = async (tema: string): Promise<string[]> => (await (await import("@/lib/estudos/harness-server")).gerarPassos(tema)).map((p) => p.label);
 

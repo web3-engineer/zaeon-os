@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Atalhos de segurar o ícone. Passam pela ShortcutTrampolineActivity da biblioteca, que abre o
+    endereço no app sem derrubar a Zaeon que já estiver aberta. Só aceita endereço https do site.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="aura"
+        android:shortcutLongLabel="@string/atalho_aura_longo"
+        android:shortcutShortLabel="@string/atalho_aura">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://zaeon.com.br/research-lab?tab=sala-de-estudos&amp;estudo=chat&amp;origem=atalho"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:targetPackage="br.com.zaeon.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="estudos"
+        android:shortcutLongLabel="@string/atalho_estudos_longo"
+        android:shortcutShortLabel="@string/atalho_estudos">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://zaeon.com.br/research-lab?tab=sala-de-estudos&amp;estudo=feed&amp;origem=atalho"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:targetPackage="br.com.zaeon.app" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="escritorio"
+        android:shortcutLongLabel="@string/atalho_escritorio_longo"
+        android:shortcutShortLabel="@string/atalho_escritorio">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://zaeon.com.br/research-lab?tab=escritorio&amp;origem=atalho"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:targetPackage="br.com.zaeon.app" />
+    </shortcut>
+</shortcuts>

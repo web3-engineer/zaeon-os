@@ -1,6 +1,7 @@
 /**
- * Geração do Vídeo Overview (IMPURA) — Nível A: roteiro (Gemini) → 1 imagem por
- * cena (Gemini image) + narração (Gemini-TTS) → monta um slideshow .mp4 com ffmpeg.
+ * Geração do Vídeo Overview (IMPURA) — Nível A: roteiro (modelo de texto) → 1 imagem por
+ * cena + narração (motor de voz da casa) → monta um slideshow .mp4 com ffmpeg.
+ * Sem gerador de imagem (lib/studio/imagen, hoje desligado) não há cena: marca o erro sem gastar roteiro nem voz.
  *
  * Fire-and-forget (servidor de longa duração, server.js): a rota cria o artefato
  * (queued) e o cliente faz polling em /api/studio/[id]. Requer ffmpeg no container
@@ -10,8 +11,8 @@ import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
 import { prisma } from "@/src/lib/prisma";
-import { geminiJson } from "@/lib/scholar/gemini";
-import { generateImageResult } from "@/lib/studio/imagen";
+import { llmJson } from "@/lib/scholar/llm";
+import { generateImageResult, imagenAvailable, IMAGEM_DESLIGADA } from "@/lib/studio/imagen";
 import { sintetizarVoz } from "@/lib/voice/sintetizar";
 import { writeStudioFile, studioDir } from "@/lib/studio/storage";
 import {
@@ -44,13 +45,14 @@ export async function runVideoGeneration(artId: string, content: string, options
   const tmp = path.join(studioDir(), `tmp-${artId}`);
   try {
     await prisma.studioArtifact.update({ where: { id: artId }, data: { status: "running" } });
+    if (!imagenAvailable()) throw new Error(`Nenhuma cena pôde ser gerada: ${IMAGEM_DESLIGADA}`);
 
     const sp = buildVideoScriptPrompt(content, options);
-    const script = normalizeVideoScript(await geminiJson<any>(sp.system, sp.user, { timeoutMs: 60_000 }));
+    const script = normalizeVideoScript(await llmJson<any>(sp.system, sp.user, { timeoutMs: 60_000 }));
 
     await fs.mkdir(tmp, { recursive: true });
 
-    // Uma cena = imagem (Gemini image) + narração (Gemini-TTS) → clipe mp4.
+    // Uma cena = imagem + narração → clipe mp4.
     const clips: string[] = [];
     let motivoImagem: string | null = null;
     let motivoVoz: string | null = null; // #883 (parte 2): idem para a narração // #883: o porquê da imagem que falhou chega ao aluno ("fora do ar")

@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { cacheGet, cacheSet, hashKey } from "@/src/lib/cache";
 
 export const runtime = "nodejs";
@@ -62,7 +62,7 @@ export async function POST(req: Request) {
 
   // ── Modo 2: fallback com Gemini (sugestões + links de busca) ────────────────
   try {
-    const raw = await geminiText({
+    const raw = await llmTexto({
       temperature: 0.4,
       system: "Você sugere vídeos do YouTube para estudo. Responda SOMENTE um array JSON, sem markdown, no formato [{\"title\":\"...\",\"channel\":\"...\",\"query\":\"termos de busca\"}], com 6 itens em português, do mais didático ao mais avançado.",
       prompt: `Assunto: ${topic}`,

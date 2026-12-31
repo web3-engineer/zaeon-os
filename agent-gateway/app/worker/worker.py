@@ -3,7 +3,8 @@
 Padrão do zenith-warmer: a task executa UM turno (não faz loop interno). Mostra
 'digitando...' (presence), gera com o orquestrador e responde em texto ou áudio.
 
-PONTO DE PAUSA: precisa de Redis, Postgres, Evolution e credencial Vertex.
+PONTO DE PAUSA: precisa de Redis, Postgres, do adapter de WhatsApp e do gateway da casa
+(GATEWAY_URL + GATEWAY_KEY). Sem provedor de nuvem: modelos locais e Claude, pelo gateway.
 """
 from __future__ import annotations
 
@@ -15,15 +16,15 @@ from app.core.config import settings
 
 
 async def _build_deps() -> AgentDeps:
-    from app.providers.llm.vertex import VertexLLM
+    from app.providers.llm.gateway import GatewayLLM
     from app.providers.rag.pgvector import PgVectorRag
-    from app.providers.search.vertex_search import VertexSearch
-    from app.providers.voice.vertex_voice import VertexVoice
+    from app.providers.search.searxng import SearxngSearch
+    from app.providers.voice.sem_voz import SemVoz
     return AgentDeps(
-        llm=VertexLLM(),
+        llm=GatewayLLM(),
         rag=PgVectorRag(settings.DATABASE_URL.replace("+asyncpg", "")),
-        search=VertexSearch(),
-        voice=VertexVoice(),
+        search=SearxngSearch(),
+        voice=SemVoz(),
     )
 
 

@@ -27,7 +27,6 @@ export async function POST(req: Request) {
   const dados = {
     voto: e.voto, sala: e.sala ?? "estudos", modelo: e.modelo ?? null,
     pergunta: anonimizar(e.pergunta ?? ""), resposta: anonimizar(e.resposta ?? ""),
-    exportadoEm: null, // voto trocado = sai de novo na próxima exportação (a linha nova tem o mesmo id)
   };
   if (atual) await db.chatFeedback.update({ where: { id: atual.id }, data: dados });
   else await db.chatFeedback.create({ data: { usuarioHash, msgId: e.msgId, ...dados } });

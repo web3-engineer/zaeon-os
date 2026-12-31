@@ -1,20 +1,20 @@
 // Relação entre DOIS trabalhos (arrastar uma pesquisa sobre a outra).
 // Dois níveis (ver lib/runtime/mode):
-//   - mode "vercel"  → SIMPLES: relação a partir dos metadados (título+abstract) via Gemini Flash (Vertex). Sem PDF, sem 502.
-//   - mode "gemini"  → SOFISTICADO: agente Gemini (Vertex) com acesso aos DOIS PDFs inteiros.
-//   - texto interno  → docs gerados (sem PDF): relaciona pelo corpo dos dois via Gemini Flash.
+//   - mode "vercel"  → SIMPLES: relação a partir dos metadados (título+abstract). Sem PDF, sem 502.
+//   - mode "gemini"  → SOFISTICADO: o Claude lê os DOIS PDFs inteiros (o nome do modo ficou do cliente antigo).
+//   - texto interno  → docs gerados (sem PDF): relaciona pelo corpo dos dois.
+// Tudo pelo envelope (lib/llm/envelope): Claude ou modelo local, nada de Google.
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
 import { prisma } from "@/src/lib/prisma";
-import { VertexAI } from "@google-cloud/vertexai";
-import { vertexCredentials, vertexTextClientOpts } from "@/lib/ai/vertex-credentials";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { gerar } from "@/lib/llm/envelope";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
+import { llmTexto } from "@/lib/ai/texto";
 import { gerarTextoPublico } from "@/lib/llm/publico";
 import { cacheJson, hashKey } from "@/src/lib/cache";
 import { guard } from "@/src/lib/ratelimit";
 import { extractDocText, buildRelateTextContext } from "@/lib/ai/docContext";
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     if (aText && bText) {
         try {
             const ctx = buildRelateTextContext({ title: a.title, text: aText }, { title: b.title, text: bText });
-            const text = await geminiText({ system: SYSTEM, prompt: ctx, temperature: 0.5 });
+            const text = await llmTexto({ system: SYSTEM, prompt: ctx, temperature: 0.5 });
             return NextResponse.json({ text, mode: "text" });
         } catch {
             return NextResponse.json({ error: "ai_error", text: "Falha ao relacionar os documentos." }, { status: 502 });
@@ -93,32 +93,22 @@ export async function POST(req: Request) {
         }
     }
 
-    // ───────── NÍVEL SOFISTICADO (Gemini): os 2 PDFs inteiros ─────────
+    // ───────── NÍVEL SOFISTICADO: os 2 PDFs inteiros, lidos pelo Claude ─────────
     // (só chega aqui com fileData A e B presentes — caso contrário caiu no metadados acima)
     try {
-        const { project, client_email, private_key } = vertexCredentials();
-        const vertexAI = new VertexAI({
-            project,
-            ...vertexTextClientOpts(),
-            googleAuthOptions: { credentials: { client_email, private_key } },
+        const res = await gerar({
+            system: SYSTEM,
+            messages: [
+                { role: "user", text: "TRABALHO A (o PDF acima).", anexos: [{ tipo: "pdf", mime: "application/pdf", base64: a.fileData, nome: a.title }] },
+                { role: "user", text: "TRABALHO B (o PDF acima).", anexos: [{ tipo: "pdf", mime: "application/pdf", base64: b.fileData, nome: b.title }] },
+            ],
+            user: "Analise a RELAÇÃO entre os dois trabalhos conforme as instruções do sistema.",
+            model: MODELO_PADRAO, pensar: "medium", maxOutputTokens: 8_000, timeoutMs: 55_000,
+            ctx: { agentKey: "aura", surface: "pesquisa", userId: dbUser.id, phase: "relacao-pdfs" },
         });
-        const model = vertexAI.getGenerativeModel({
-            model: process.env.SCHOLAR_GEMINI_MODEL || GEMINI_MODEL_FLASH,
-            generationConfig: { temperature: 0.4 },
-        });
-        const parts: any[] = [
-            { text: "TRABALHO A (PDF a seguir):" },
-            { inlineData: { data: a.fileData, mimeType: "application/pdf" } },
-            { text: "TRABALHO B (PDF a seguir):" },
-            { inlineData: { data: b.fileData, mimeType: "application/pdf" } },
-            { text: "Analise a RELAÇÃO entre os dois trabalhos conforme as instruções do sistema." },
-        ];
-        const chat = model.startChat({ systemInstruction: { role: "system", parts: [{ text: SYSTEM }] } });
-        const result = await chat.sendMessage(parts);
-        const text = result.response.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("") ?? "";
-        return NextResponse.json({ text, mode: "gemini" });
+        return NextResponse.json({ text: res.texto, mode: "gemini" });   // "gemini" é o NOME do nível no cliente (o com PDFs), não o modelo
     } catch (e: any) {
-        console.error("relate gemini error:", e?.message);
-        return NextResponse.json({ error: "gemini_error", text: "Falha no agente Gemini (checar credenciais Vertex)." }, { status: 502 });
+        console.error("relate (PDFs) error:", e?.message);
+        return NextResponse.json({ error: "ai_error", text: "Falha ao ler os dois PDFs. Tente de novo em instantes." }, { status: 502 });
     }
 }

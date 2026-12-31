@@ -9,8 +9,8 @@ name: Deploy (VPS)
 # Só executa de verdade se os secrets do VPS existirem (guard) — assim não falha à toa.
 #
 # Blindagens que nasceram do deploy manual de 2026-09-14:
-#   • .env.secrets é ESCRITO pelo pipeline a partir do secret base64 → credencial
-#     Vertex sempre numa linha só (nunca mais o erro de "@ in variable name").
+#   • .env.secrets é REESCRITO do zero pelo pipeline a cada deploy, só com o que vem dos Secrets
+#     (cron do Octa, Upstash, Resend…). Não há mais credencial do Google nem do Hugging Face nele (dez/2026).
 #   • cria swap de 8G se não existir (a box travou por falta de RAM no build+voz).
 #   • sobe só web+redis+caddy por padrão (voice-engine/abnt são glutões de RAM e
 #     ficam opcionais — liguem com a var/opção with_voice).
@@ -22,8 +22,6 @@ name: Deploy (VPS)
 #   VPS_USER                → root
 #   VPS_SSH_KEY             → chave PRIVADA SSH (conteúdo completo) com acesso ao VPS
 #   DEPLOY_PATH             → /root/zaeon-os
-#   GOOGLE_CREDENTIALS_B64  → base64 do JSON do service account (uma linha)
-#   GOOGLE_PROJECT_ID_VALUE → id do projeto Google
 # Vars opcionais (aba Variables):
 #   DEPLOY_COMPOSE          → override do compose (default docker-compose.beta.yml)
 #   DEPLOY_WITH_VOICE       → "true" liga voice-engine/abnt/pdf-loader no deploy
@@ -88,18 +86,12 @@ jobs:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         env:
-          GOOGLE_CREDENTIALS_B64: ${{ secrets.GOOGLE_CREDENTIALS_B64 }}
-          GOOGLE_PROJECT_ID_VALUE: ${{ secrets.GOOGLE_PROJECT_ID_VALUE }}
           # Bearer do cron diário de evals do Octa (.github/workflows/octa-evals.yml manda o mesmo secret).
           OCTA_CRON_SECRET: ${{ secrets.OCTA_CRON_SECRET }}
           # #641: o Redis do limitador de uso (src/lib/ratelimit). Antes só vivia no `.env` do VPS — trocar a credencial
           # exigia entrar no servidor. Preenchidos, vão pro .env.secrets (que vence o .env); vazios, o .env decide.
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
-          # Reserva/caminho do Hugging Face (lib/llm/reservaHf). O token NUNCA esteve no pipeline: sem
-          # ele no `.env` do VPS, `reservaHfLigada()` é falso e a reserva está DESLIGADA em produção —
-          # inclusive nos disparos. Preenchido, vai pro .env.secrets (que vence o .env); vazio, o .env decide.
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           # #686: a chave do Resend (o código de entrar por e-mail). Preenchida, vai pro .env.secrets; vazia, o .env decide.
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           # PUSHER (tempo real do documento colaborativo — lib/collab/realtime). Quatro variáveis, e
@@ -163,24 +155,6 @@ jobs:
           CANAL_QUEUE: ${{ vars.CANAL_QUEUE || '' }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM || '' }}
           # Runtime (não entram no bundle): valem sem rebuild, só recriando o web.
-          HF_RESERVA: ${{ vars.HF_RESERVA || '' }}
-          DISPAROS_HF: ${{ vars.DISPAROS_HF || '' }}
-          DISPAROS_HF_SEM_HISTORICO: ${{ vars.DISPAROS_HF_SEM_HISTORICO || '' }}
-          # HF na frente do Google (docs/HF_PRIMARIO.md): LLM_PRIMARIO=hf liga; os modelos são opcionais
-          # (vazios = os defaults do código). Variables, não Secrets — não são credencial.
-          LLM_PRIMARIO: ${{ vars.LLM_PRIMARIO || '' }}
-          HF_RESERVA_MODELOS: ${{ vars.HF_RESERVA_MODELOS || '' }}
-          HF_PRIMARIO_MODELOS: ${{ vars.HF_PRIMARIO_MODELOS || '' }}
-          HF_PRIMARIO_MODELOS_PRO: ${{ vars.HF_PRIMARIO_MODELOS_PRO || '' }}
-          # #883: imagem pelo HF (lib/ai/hf-image.ts). Vazias = defaults do código; HF_IMAGEM=0 desliga só a imagem.
-          HF_IMAGEM: ${{ vars.HF_IMAGEM || '' }}
-          HF_IMAGEM_MODELOS: ${{ vars.HF_IMAGEM_MODELOS || '' }}
-          HF_IMAGEM_TIMEOUT_MS: ${{ vars.HF_IMAGEM_TIMEOUT_MS || '' }}
-          # #883 (parte 2): voz pelo HF (lib/voice/hf-voz.ts). Vazias = defaults; HF_VOZ=0 desliga só a voz.
-          HF_VOZ: ${{ vars.HF_VOZ || '' }}
-          HF_VOZ_F: ${{ vars.HF_VOZ_F || '' }}
-          HF_VOZ_M: ${{ vars.HF_VOZ_M || '' }}
-          HF_VOZ_TIMEOUT_MS: ${{ vars.HF_VOZ_TIMEOUT_MS || '' }}
           # opções (push usa defaults; dispatch respeita os inputs)
           WITH_VOICE: ${{ github.event.inputs.with_voice || vars.DEPLOY_WITH_VOICE || 'false' }}
           DB_PUSH: ${{ github.event.inputs.db_push || 'true' }}
@@ -294,13 +268,13 @@ jobs:
           LEITOR_MAX_BYTES: ${{ vars.LEITOR_MAX_BYTES || '' }}
           LEITOR_MAX_BYTES_BIN: ${{ vars.LEITOR_MAX_BYTES_BIN || '' }}
           # F-visão · "be my eyes": VISAO_HARNESS liga a visão de imagem no harness; VISAO_CAMERA liga
-          # a câmera ao vivo (/api/ai/camera). Off sem a Variable; precisam da credencial Vertex (GOOGLE_*).
+          # a câmera ao vivo (/api/ai/camera). Off sem a Variable; quem lê a imagem é o Claude, pelo gateway.
           VISAO_HARNESS: ${{ vars.VISAO_HARNESS || '' }}
           VISAO_CAMERA: ${{ vars.VISAO_CAMERA || '' }}
-          # Octa · modelos premium (Claude/Codex no agente de código geral, lib/octa/modelosPremium).
-          # OCTA_MODELOS_PREMIUM = ids ligados (ex.: "claude,codex"); vazio = nenhum (off, o default).
+          # Octa · modelos premium (Claude no agente de código geral, lib/octa/modelosPremium).
+          # OCTA_MODELOS_PREMIUM = ids ligados (ex.: "claude"); vazio = nenhum (off, o default).
           # OCTA_PREMIUM_BUDGET_USD = teto USD/pessoa/janela dos turnos premium (vazio = 2, no código).
-          # Só ligam DE FATO com a chave da conta de API da ORG no gateway: ANTHROPIC_API_KEY/OPENAI_API_KEY
+          # Só ligam DE FATO com a chave da conta de API da ORG no gateway: ANTHROPIC_API_KEY
           # no .env do VPS (mantido À MÃO; o litellm faz env_file [.env, .env.secrets]). NÃO no .env.secrets:
           # este deploy o REESCREVE do zero a cada run (a partir dos Secrets), então chave posta nele à mão
           # some. São segredo, não Variables. E só plano Max (ou super-admin) vê o picker. Sem isso, prod idêntico.
@@ -326,6 +300,8 @@ jobs:
           # o Conselho verifica os estudos (lib/estudo/verificar): runtime, só vale com ESTUDO_ARTEFATO; liga o disparo ao gerar a lição, o worker e o relógio de reserva
           ESTUDO_VERIFICAR: ${{ vars.ESTUDO_VERIFICAR || '' }}
           ESTUDO_VERIFICAR_MODELOS: ${{ vars.ESTUDO_VERIFICAR_MODELOS || '' }}
+          # a ponte de login do app de computador (lib/auth/appLogin.ts): runtime, desligada sem a Variable
+          APP_LOGIN: ${{ vars.APP_LOGIN || '' }}
           # o visual das lições (lib/estudo/gerador/visual): runtime, só valem com ESTUDO_GERADOR. ESTUDO_ILUSTRAR = o desenho em camadas
           # do acervo (lib/ilustracao/acervo, vai na imagem); ESTUDO_MONTAGEM = a bancada de eletrônica (lib/montagem). web E worker.
           ESTUDO_ILUSTRAR: ${{ vars.ESTUDO_ILUSTRAR || '' }}
@@ -358,7 +334,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           command_timeout: 40m
-          envs: GOOGLE_CREDENTIALS_B64,GOOGLE_PROJECT_ID_VALUE,OCTA_CRON_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,HF_TOKEN,RESEND_API_KEY,EMAIL_FROM,HF_RESERVA,DISPAROS_HF,DISPAROS_HF_SEM_HISTORICO,LLM_PRIMARIO,HF_RESERVA_MODELOS,HF_PRIMARIO_MODELOS,HF_PRIMARIO_MODELOS_PRO,HF_IMAGEM,HF_IMAGEM_MODELOS,HF_IMAGEM_TIMEOUT_MS,HF_VOZ,HF_VOZ_F,HF_VOZ_M,HF_VOZ_TIMEOUT_MS,WITH_VOICE,DB_PUSH,DEPLOY_BRANCH,APP_URL,BETA_DOMAIN,ACME_EMAIL,NEXT_PUBLIC_ESCRITORIO_COWORK,NEXT_PUBLIC_AGENTS_ADMIN,NEXT_PUBLIC_AGENT_AVATARS,NEXT_PUBLIC_UNIFIED_RESEARCH_ROOM,NEXT_PUBLIC_MAP_HARNESS,NEXT_PUBLIC_LOUNGE_3D,NEXT_PUBLIC_CYBER_AVATAR_GLB,NEXT_PUBLIC_CYBER_LANDMARKS,NEXT_PUBLIC_AURA_ECONOMY,NEXT_PUBLIC_REALTIME,NEXT_PUBLIC_VOZ,NEXT_PUBLIC_COWORKING,NEXT_PUBLIC_PROJETOS,NEXT_PUBLIC_MENTORES_TAB,NEXT_PUBLIC_OCTA_CODE,NEXT_PUBLIC_OCTA_REA,MAP_HARNESS,ESTUDO_GATEKEEPER,AURA_ECONOMY,ESTUDO_ARTEFATO,ESTUDO_CONSELHO,CONSELHO_RODADAS,CONSELHO_TETO_CHAMADAS_NO,CONSELHO_TETO_ESTUDO_DIA,CONSELHO_LIMIARES,ESTUDO_ACOMPANHAR,ESTUDO_ACOMPANHAR_MIN,ESTUDO_VERIFICAR,ESTUDO_VERIFICAR_MODELOS,ESTUDO_ILUSTRAR,ESTUDO_MONTAGEM,ESTUDO_VISUAL3D,ESTUDO_ACOMPANHAR_WHATSAPP,CONSELHO_TENANT_SISTEMA,ESTUDO_CURSO,ESTUDO_GERADOR,ESTUDO_GERADOR_POR_DIA,ESTUDO_GERADOR_MODELO,ESTUDO_QUEUE,ESTUDO_WORKER,ESTUDO_COLETIVO,FORUM_ESTUDOS,MENSAGENS,REVISAO_ROTEAMENTO,NEXT_PUBLIC_CHAT_UNICO,DOC_POR_SECAO,CHAT_UNICO,TCC_CROSS,NEXT_PUBLIC_TCC_CROSS,CHAT_BG,NEXT_PUBLIC_BLUEPRINT_PRATICO,BLUEPRINT_PRATICO,GITHUB_TOKEN_BLUEPRINT,NEXT_PUBLIC_VIDEO_DOC,VIDEO_DOC,NEXT_PUBLIC_REA_BLUEPRINT,REA_BLUEPRINT,HARNESS_CAPACIDADE,HARNESS_ACAO,HARNESS_VOLTAS_ACAO,PRO_PESADAS,HARNESS_ANEXO,HARNESS_SINTESE,HARNESS_GRAFICO,MCP_CONECTORES,PUSHER_APP_ID,PUSHER_SECRET,NEXT_PUBLIC_PUSHER_KEY,NEXT_PUBLIC_PUSHER_CLUSTER,RACIOCINIO_ELABORADO,AGENTIC_MODE,AGENTE_URL,AGENTE_ALLOW,SCHOLAR_WORKER,CANAL_WORKER,CHORES_WORKER,CANAL_QUEUE,LEITOR_PROXY_URL,LEITOR_ALLOW,LEITOR_MAX_BYTES,LEITOR_MAX_BYTES_BIN,VISAO_HARNESS,VISAO_CAMERA,OCTA_MODELOS_PREMIUM,OCTA_PREMIUM_BUDGET_USD,AGENTE_TOKEN,NAVE_TRIPULACAO,YOUTUBE_API_KEY
+          envs: OCTA_CRON_SECRET,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,RESEND_API_KEY,EMAIL_FROM,WITH_VOICE,DB_PUSH,DEPLOY_BRANCH,APP_URL,BETA_DOMAIN,ACME_EMAIL,NEXT_PUBLIC_ESCRITORIO_COWORK,NEXT_PUBLIC_AGENTS_ADMIN,NEXT_PUBLIC_AGENT_AVATARS,NEXT_PUBLIC_UNIFIED_RESEARCH_ROOM,NEXT_PUBLIC_MAP_HARNESS,NEXT_PUBLIC_LOUNGE_3D,NEXT_PUBLIC_CYBER_AVATAR_GLB,NEXT_PUBLIC_CYBER_LANDMARKS,NEXT_PUBLIC_AURA_ECONOMY,NEXT_PUBLIC_REALTIME,NEXT_PUBLIC_VOZ,NEXT_PUBLIC_COWORKING,NEXT_PUBLIC_PROJETOS,NEXT_PUBLIC_MENTORES_TAB,NEXT_PUBLIC_OCTA_CODE,NEXT_PUBLIC_OCTA_REA,MAP_HARNESS,ESTUDO_GATEKEEPER,AURA_ECONOMY,ESTUDO_ARTEFATO,ESTUDO_CONSELHO,CONSELHO_RODADAS,CONSELHO_TETO_CHAMADAS_NO,CONSELHO_TETO_ESTUDO_DIA,CONSELHO_LIMIARES,ESTUDO_ACOMPANHAR,ESTUDO_ACOMPANHAR_MIN,APP_LOGIN,ESTUDO_VERIFICAR,ESTUDO_VERIFICAR_MODELOS,ESTUDO_ILUSTRAR,ESTUDO_MONTAGEM,ESTUDO_VISUAL3D,ESTUDO_ACOMPANHAR_WHATSAPP,CONSELHO_TENANT_SISTEMA,ESTUDO_CURSO,ESTUDO_GERADOR,ESTUDO_GERADOR_POR_DIA,ESTUDO_GERADOR_MODELO,ESTUDO_QUEUE,ESTUDO_WORKER,ESTUDO_COLETIVO,FORUM_ESTUDOS,MENSAGENS,REVISAO_ROTEAMENTO,NEXT_PUBLIC_CHAT_UNICO,DOC_POR_SECAO,CHAT_UNICO,TCC_CROSS,NEXT_PUBLIC_TCC_CROSS,CHAT_BG,NEXT_PUBLIC_BLUEPRINT_PRATICO,BLUEPRINT_PRATICO,GITHUB_TOKEN_BLUEPRINT,NEXT_PUBLIC_VIDEO_DOC,VIDEO_DOC,NEXT_PUBLIC_REA_BLUEPRINT,REA_BLUEPRINT,HARNESS_CAPACIDADE,HARNESS_ACAO,HARNESS_VOLTAS_ACAO,PRO_PESADAS,HARNESS_ANEXO,HARNESS_SINTESE,HARNESS_GRAFICO,MCP_CONECTORES,PUSHER_APP_ID,PUSHER_SECRET,NEXT_PUBLIC_PUSHER_KEY,NEXT_PUBLIC_PUSHER_CLUSTER,RACIOCINIO_ELABORADO,AGENTIC_MODE,AGENTE_URL,AGENTE_ALLOW,SCHOLAR_WORKER,CANAL_WORKER,CHORES_WORKER,CANAL_QUEUE,LEITOR_PROXY_URL,LEITOR_ALLOW,LEITOR_MAX_BYTES,LEITOR_MAX_BYTES_BIN,VISAO_HARNESS,VISAO_CAMERA,OCTA_MODELOS_PREMIUM,OCTA_PREMIUM_BUDGET_USD,AGENTE_TOKEN,NAVE_TRIPULACAO,YOUTUBE_API_KEY
           # ─────────────────────────────────────────────────────────────────────────────────────
           # O TETO DE 21.000 BYTES DO `script:`. Medido com o único juiz que existe (o push), porque
           # o parser do GitHub não tem substituto local: 20.581 bytes PASSA, 21.010 FALHA — e falhar
@@ -455,18 +431,11 @@ jobs:
             export GIT_SHA="$(git rev-parse --short HEAD)"
             echo "-> Commit no deploy: $GIT_SHA"
 
-            echo "→ Gravando .env.secrets (credencial Vertex em UMA linha)…"
+            echo "→ Gravando .env.secrets (do zero, só com o que vem dos Secrets)…"
             umask 177
-            if [ -n "${GOOGLE_CREDENTIALS_B64:-}" ]; then
-              {
-                echo "GOOGLE_CREDENTIALS=$(printf '%s' "$GOOGLE_CREDENTIALS_B64" | base64 -d | tr -d '\n')"
-                echo "GOOGLE_PROJECT_ID=${GOOGLE_PROJECT_ID_VALUE}"
-                if [ -n "${OCTA_CRON_SECRET:-}" ]; then echo "OCTA_CRON_SECRET=${OCTA_CRON_SECRET}"; fi
-              } > .env.secrets
-            else
-              echo "::warning::GOOGLE_CREDENTIALS_B64 vazio — mantendo .env.secrets atual (se houver)."
-              touch .env.secrets
-            fi
+            # Reescrito do zero a cada deploy: linha antiga (credencial do Google, token do Hugging Face) some aqui.
+            : > .env.secrets
+            if [ -n "${OCTA_CRON_SECRET:-}" ]; then echo "OCTA_CRON_SECRET=${OCTA_CRON_SECRET}" >> .env.secrets; fi
             # #641: Upstash (limitador de uso) a partir dos Secrets — troca as linhas antigas, mantém o resto do arquivo.
             # Só com os DOIS preenchidos (meio par = Redis quebrado; aí o .env do VPS continua valendo).
             if [ -n "${UPSTASH_REDIS_REST_URL:-}" ] && [ -n "${UPSTASH_REDIS_REST_TOKEN:-}" ]; then
@@ -481,20 +450,6 @@ jobs:
             else
               echo "→ Upstash: Secrets vazios — vale o .env do VPS"
             fi
-            # HF: o token é SECRET; o resto são Variables (docs/HF_PRIMARIO.md). Só grava a preenchida —
-            # linha vazia SOBRESCREVERIA o `.env` do VPS e desligaria o que já estava ligado.
-            HFV="HF_TOKEN HF_RESERVA DISPAROS_HF DISPAROS_HF_SEM_HISTORICO LLM_PRIMARIO HF_RESERVA_MODELOS HF_PRIMARIO_MODELOS HF_PRIMARIO_MODELOS_PRO HF_IMAGEM HF_IMAGEM_MODELOS HF_IMAGEM_TIMEOUT_MS HF_VOZ HF_VOZ_F HF_VOZ_M HF_VOZ_TIMEOUT_MS"
-            hfn=""; for h in $HFV; do [ -n "${!h:-}" ] && hfn="$hfn|$h"; done
-            if [ -n "$hfn" ]; then
-              grep -vE "^(${hfn#|})=" .env.secrets > .env.secrets.tmp || true
-              { cat .env.secrets.tmp; for h in ${hfn//|/ }; do echo "$h=${!h}"; done; } > .env.secrets
-              rm -f .env.secrets.tmp
-              # Nunca imprime o token: só os NOMES gravados e o primário.
-              echo "→ HF: gravadas ${hfn#|} · primario=${LLM_PRIMARIO:-'(vale o .env)'}"
-            else
-              echo "→ HF: nada nos Secrets/Variables — vale o .env do VPS"
-            fi
-
             # #686: Resend (o código de entrar por e-mail). Só com a chave preenchida: linha vazia apagaria a do .env.
             if [ -n "${RESEND_API_KEY:-}" ]; then
               grep -vE '^(RESEND_API_KEY|EMAIL_FROM)=' .env.secrets > .env.secrets.tmp || true
@@ -607,7 +562,7 @@ jobs:
             export BETA_DOMAIN
             echo "→ Hostnames do Caddy: $BETA_DOMAIN"
 
-            for k in NEXT_PUBLIC_ESCRITORIO_COWORK NEXT_PUBLIC_AGENTS_ADMIN NEXT_PUBLIC_AGENT_AVATARS NEXT_PUBLIC_UNIFIED_RESEARCH_ROOM NEXT_PUBLIC_MAP_HARNESS NEXT_PUBLIC_CHAT_UNICO TCC_CROSS NEXT_PUBLIC_TCC_CROSS CHAT_BG NEXT_PUBLIC_LOUNGE_3D NEXT_PUBLIC_CYBER_AVATAR_GLB NEXT_PUBLIC_CYBER_LANDMARKS NEXT_PUBLIC_AURA_ECONOMY NEXT_PUBLIC_REALTIME NEXT_PUBLIC_VOZ NEXT_PUBLIC_COWORKING NEXT_PUBLIC_PROJETOS NEXT_PUBLIC_MENTORES_TAB NEXT_PUBLIC_OCTA_CODE NEXT_PUBLIC_OCTA_REA MAP_HARNESS CHAT_UNICO DOC_POR_SECAO ESTUDO_GATEKEEPER AURA_ECONOMY ESTUDO_ARTEFATO ESTUDO_CONSELHO CONSELHO_RODADAS CONSELHO_TETO_CHAMADAS_NO CONSELHO_TETO_ESTUDO_DIA CONSELHO_LIMIARES ESTUDO_ACOMPANHAR ESTUDO_ACOMPANHAR_MIN ESTUDO_VERIFICAR ESTUDO_VERIFICAR_MODELOS ESTUDO_ILUSTRAR ESTUDO_MONTAGEM ESTUDO_VISUAL3D ESTUDO_ACOMPANHAR_WHATSAPP CONSELHO_TENANT_SISTEMA ESTUDO_CURSO ESTUDO_GERADOR ESTUDO_GERADOR_POR_DIA ESTUDO_GERADOR_MODELO ESTUDO_QUEUE ESTUDO_WORKER ESTUDO_COLETIVO FORUM_ESTUDOS MENSAGENS REVISAO_ROTEAMENTO NEXT_PUBLIC_BLUEPRINT_PRATICO BLUEPRINT_PRATICO NEXT_PUBLIC_VIDEO_DOC VIDEO_DOC NEXT_PUBLIC_REA_BLUEPRINT REA_BLUEPRINT HARNESS_CAPACIDADE HARNESS_ACAO HARNESS_VOLTAS_ACAO PRO_PESADAS HARNESS_ANEXO HARNESS_SINTESE HARNESS_GRAFICO MCP_CONECTORES AGENTIC_MODE AGENTE_URL NEXT_PUBLIC_PUSHER_KEY NEXT_PUBLIC_PUSHER_CLUSTER RACIOCINIO_ELABORADO SCHOLAR_WORKER CANAL_WORKER CHORES_WORKER CANAL_QUEUE LEITOR_PROXY_URL LEITOR_ALLOW LEITOR_MAX_BYTES LEITOR_MAX_BYTES_BIN VISAO_HARNESS VISAO_CAMERA OCTA_MODELOS_PREMIUM OCTA_PREMIUM_BUDGET_USD; do
+            for k in NEXT_PUBLIC_ESCRITORIO_COWORK NEXT_PUBLIC_AGENTS_ADMIN NEXT_PUBLIC_AGENT_AVATARS NEXT_PUBLIC_UNIFIED_RESEARCH_ROOM NEXT_PUBLIC_MAP_HARNESS NEXT_PUBLIC_CHAT_UNICO TCC_CROSS NEXT_PUBLIC_TCC_CROSS CHAT_BG NEXT_PUBLIC_LOUNGE_3D NEXT_PUBLIC_CYBER_AVATAR_GLB NEXT_PUBLIC_CYBER_LANDMARKS NEXT_PUBLIC_AURA_ECONOMY NEXT_PUBLIC_REALTIME NEXT_PUBLIC_VOZ NEXT_PUBLIC_COWORKING NEXT_PUBLIC_PROJETOS NEXT_PUBLIC_MENTORES_TAB NEXT_PUBLIC_OCTA_CODE NEXT_PUBLIC_OCTA_REA MAP_HARNESS CHAT_UNICO DOC_POR_SECAO ESTUDO_GATEKEEPER AURA_ECONOMY ESTUDO_ARTEFATO ESTUDO_CONSELHO CONSELHO_RODADAS CONSELHO_TETO_CHAMADAS_NO CONSELHO_TETO_ESTUDO_DIA CONSELHO_LIMIARES ESTUDO_ACOMPANHAR ESTUDO_ACOMPANHAR_MIN APP_LOGIN ESTUDO_VERIFICAR ESTUDO_VERIFICAR_MODELOS ESTUDO_ILUSTRAR ESTUDO_MONTAGEM ESTUDO_VISUAL3D ESTUDO_ACOMPANHAR_WHATSAPP CONSELHO_TENANT_SISTEMA ESTUDO_CURSO ESTUDO_GERADOR ESTUDO_GERADOR_POR_DIA ESTUDO_GERADOR_MODELO ESTUDO_QUEUE ESTUDO_WORKER ESTUDO_COLETIVO FORUM_ESTUDOS MENSAGENS REVISAO_ROTEAMENTO NEXT_PUBLIC_BLUEPRINT_PRATICO BLUEPRINT_PRATICO NEXT_PUBLIC_VIDEO_DOC VIDEO_DOC NEXT_PUBLIC_REA_BLUEPRINT REA_BLUEPRINT HARNESS_CAPACIDADE HARNESS_ACAO HARNESS_VOLTAS_ACAO PRO_PESADAS HARNESS_ANEXO HARNESS_SINTESE HARNESS_GRAFICO MCP_CONECTORES AGENTIC_MODE AGENTE_URL NEXT_PUBLIC_PUSHER_KEY NEXT_PUBLIC_PUSHER_CLUSTER RACIOCINIO_ELABORADO SCHOLAR_WORKER CANAL_WORKER CHORES_WORKER CANAL_QUEUE LEITOR_PROXY_URL LEITOR_ALLOW LEITOR_MAX_BYTES LEITOR_MAX_BYTES_BIN VISAO_HARNESS VISAO_CAMERA OCTA_MODELOS_PREMIUM OCTA_PREMIUM_BUDGET_USD; do
               if [ -n "${!k:-}" ]; then export "$k"; echo "→ flag de build $k=${!k}"; else unset "$k"; fi
             done
             # token do GitHub do blueprint: opcional (nome do Secret: ver o env acima).

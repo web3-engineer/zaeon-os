@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import os
 
-MODELO_PADRAO = "gemini-3.5-flash"
+# grupo do gateway da casa (infra/litellm.config.yaml): o Claude padrão
+MODELO_PADRAO = "claude-sonnet"
 
 
 def _limpa(v: str | None) -> str:
@@ -63,13 +64,13 @@ def backoff_base_s() -> float:
 
 
 def max_output_tokens() -> int:
-    # Folga de verdade: os 1800 de antes truncavam o JSON (e no 3.x o "pensamento" também
+    # Folga de verdade: os 1800 de antes truncavam o JSON (e o "pensamento" do modelo também
     # conta nesse teto). A saída útil tem ~600 tokens; o teto só existe pra não estourar custo.
     return env_int("RESEARCH_ENGINE_MAX_OUTPUT_TOKENS", 8192)
 
 
 def thinking_level() -> str:
-    """'' = não manda thinking_config (default do modelo). Ex.: low | medium | high."""
+    """'' = não manda `reasoning_effort` (default do modelo). Ex.: low | medium | high."""
     return env("RESEARCH_ENGINE_THINKING_LEVEL").lower()
 
 

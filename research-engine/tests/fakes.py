@@ -1,29 +1,21 @@
-"""Cliente google-genai FALSO: nada sai pra rede. Cada chamada consome o próximo 'roteiro'."""
+"""Cliente do gateway FALSO: nada sai pra rede. Cada chamada consome o próximo 'roteiro'."""
 from __future__ import annotations
 
 import asyncio
 import json
-from types import SimpleNamespace
 from typing import Any
 
-from google.genai import errors, types
+import llm
 
 
-def resp(dados: Any, *, finish: str = "STOP", prompt: int = 100, saida: int = 50) -> SimpleNamespace:
-    """Resposta no formato do SDK (.text, .usage_metadata, .candidates[].finish_reason)."""
+def resp(dados: Any, *, finish: str = "stop", prompt: int = 100, saida: int = 50) -> llm.Resposta:
+    """Resposta como o ClienteGateway devolve. `finish="length"` = cortada pelo teto de tokens."""
     texto = dados if isinstance(dados, str) else json.dumps(dados, ensure_ascii=False)
-    return SimpleNamespace(
-        text=texto,
-        usage_metadata=SimpleNamespace(
-            prompt_token_count=prompt, candidates_token_count=saida, thoughts_token_count=0
-        ),
-        candidates=[SimpleNamespace(finish_reason=getattr(types.FinishReason, finish))],
-    )
+    return llm.Resposta(texto=texto, prompt_tokens=prompt, completion_tokens=saida, truncada=finish == "length")
 
 
-def erro(codigo: int) -> errors.APIError:
-    corpo = {"error": {"code": codigo, "message": "falso", "status": "X"}}
-    return errors.ServerError(codigo, corpo) if codigo >= 500 else errors.ClientError(codigo, corpo)
+def erro(codigo: int) -> llm.ErroHttp:
+    return llm.ErroHttp(codigo, '{"error": {"message": "falso"}}')
 
 
 class Demora:
@@ -33,30 +25,24 @@ class Demora:
         self.s, self.depois = s, depois
 
 
-class _Models:
-    def __init__(self, dono: "ClienteFalso"):
-        self.dono = dono
-
-    async def generate_content(self, *, model: str, contents: Any, config: Any) -> Any:
-        self.dono.chamadas.append({"model": model, "contents": contents, "config": config})
-        if not self.dono.roteiro:
-            raise AssertionError("ClienteFalso: chamada além do roteiro")
-        passo = self.dono.roteiro.pop(0) if len(self.dono.roteiro) > 1 else self.dono.roteiro[0]
-        if isinstance(passo, Demora):
-            await asyncio.sleep(passo.s)
-            passo = passo.depois
-        if isinstance(passo, BaseException):
-            raise passo
-        return passo
-
-
 class ClienteFalso:
     """`roteiro`: lista de respostas/exceções/Demora; o último item se repete indefinidamente."""
 
     def __init__(self, *roteiro: Any):
         self.roteiro = list(roteiro)
         self.chamadas: list[dict[str, Any]] = []
-        self.aio = SimpleNamespace(models=_Models(self))
+
+    async def completar(self, **pedido: Any) -> Any:
+        self.chamadas.append(pedido)
+        if not self.roteiro:
+            raise AssertionError("ClienteFalso: chamada além do roteiro")
+        passo = self.roteiro.pop(0) if len(self.roteiro) > 1 else self.roteiro[0]
+        if isinstance(passo, Demora):
+            await asyncio.sleep(passo.s)
+            passo = passo.depois
+        if isinstance(passo, BaseException):
+            raise passo
+        return passo
 
 
 SAIDA_OK = {

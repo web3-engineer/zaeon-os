@@ -5,7 +5,7 @@
  * chat segue limpo). O dono liga o L3 chamando `configureMemory({ drawers, embed })` UMA vez no
  * boot, com:
  *   - `drawers`: `mongoDrawerCollection(db.collection("memory_drawers"))` (driver `mongodb`);
- *   - `embed`:   uma função gemini-embedding-001 (output_dimensionality = EMBED_DIM).
+ *   - `embed`:   o Qwen3 da casa (lib/rag/embed `embedMemoria`, dimensão = EMBED_DIM).
  * Sem isso, tudo cai em nullMemory (a tool `memory_search` responde `memory_unavailable`).
  *
  * ⚠️ INFRA (dono): `prisma db push` (cria memory_drawers) + índice Atlas Vector `memory_drawers_vec`

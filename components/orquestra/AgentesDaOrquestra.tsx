@@ -2,9 +2,9 @@
 /**
  * components/orquestra/AgentesDaOrquestra.tsx — os AGENTES DA ORQUESTRA na Loja (/plugin-store, aba Agentes).
  *
- * Cada cartão é um motor de outro laboratório (DeepSeek, Alibaba, Moonshot) ou uma equipe mista, com o que ele
+ * Cada cartão é um motor de pesquisa (um agente profundo ou uma equipe, todos movidos a Claude), com o que ele
  * faz e o estado PRA ESTE ALUNO (GET /api/orquestra/agentes): liberado (adicionar), exige plano (cadeado),
- * aguardando chave ou orquestra pausada (em breve). Adicionar usa o MESMO trilho do Octa Code
+ * aguardando o servidor de modelos ou orquestra pausada (em breve). Adicionar usa o MESMO trilho do Octa Code
  * (lib/plugins/chatPlugins): o agente aparece no seletor do chat, e o turno pede o motor dele à orquestra.
  */
 import { useEffect, useState } from "react";

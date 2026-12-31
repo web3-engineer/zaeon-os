@@ -19,29 +19,30 @@ async def _gerar(prazo_s: float = 10.0):
     )
 
 
-async def test_saida_estruturada_nativa(cliente):
+async def test_saida_estruturada(cliente):
     c = cliente(resp(SAIDA_OK, prompt=120, saida=80))
     saida, uso = await _gerar()
     assert isinstance(saida, SaidaModelo)
     assert saida.type == "Pioneira" and saida.gap_score == 0.87
     assert (uso.prompt_tokens, uso.completion_tokens, uso.chamadas) == (120, 80, 1)
-    assert uso.modelos == ["gemini-3.5-flash"]
+    assert uso.modelos == ["claude-sonnet"]
 
-    cfg = c.chamadas[0]["config"]
-    assert c.chamadas[0]["model"] == "gemini-3.5-flash"
-    assert cfg.response_mime_type == "application/json"
-    assert cfg.response_schema is SaidaModelo
-    assert cfg.max_output_tokens >= 4096  # os 1800 de antes truncavam o JSON
-    assert cfg.system_instruction == "sys"
-    assert cfg.http_options.timeout > 0
+    pedido = c.chamadas[0]
+    assert pedido["modelo"] == "claude-sonnet"
+    assert pedido["mensagem"] == "msg"
+    assert pedido["max_tokens"] >= 4096  # os 1800 de antes truncavam o JSON
+    assert pedido["timeout_s"] > 0
+    # o `system` leva as instruções E o formato exigido (o JSON Schema do Pydantic)
+    assert pedido["sistema"].startswith("sys")
+    assert "JSON Schema" in pedido["sistema"] and '"gap_score"' in pedido["sistema"]
 
 
 async def test_modelo_vem_do_env(cliente, monkeypatch):
-    monkeypatch.setenv("RESEARCH_ENGINE_MODEL", "gemini-9-ultra")
+    monkeypatch.setenv("RESEARCH_ENGINE_MODEL", "zaeon-local-lfm2")
     c = cliente(resp(SAIDA_OK))
     _, uso = await _gerar()
-    assert c.chamadas[0]["model"] == "gemini-9-ultra"
-    assert uso.modelos == ["gemini-9-ultra"]
+    assert c.chamadas[0]["modelo"] == "zaeon-local-lfm2"
+    assert uso.modelos == ["zaeon-local-lfm2"]
 
 
 async def test_retenta_429_e_depois_sucesso(cliente, esperas):
@@ -81,8 +82,19 @@ async def test_json_invalido_retenta_e_recupera(cliente):
     assert saida.gap_score == 0.87 and len(c.chamadas) == 2
 
 
-async def test_truncado_max_tokens_retenta(cliente):
-    c = cliente(resp('{"title": "corta', finish="MAX_TOKENS"), resp(SAIDA_OK))
+async def test_resposta_embrulhada_em_cerca_ou_texto_e_aceita(cliente):
+    import json
+
+    cercada = "```json\n" + json.dumps(SAIDA_OK, ensure_ascii=False) + "\n```"
+    com_texto = "Segue a sugestão:\n" + json.dumps(SAIDA_OK, ensure_ascii=False) + "\nEspero ter ajudado."
+    for bruto in (cercada, com_texto):
+        c = cliente(resp(bruto))
+        saida, _ = await _gerar()
+        assert saida.gap_score == 0.87 and len(c.chamadas) == 1
+
+
+async def test_truncado_no_teto_de_tokens_retenta(cliente):
+    c = cliente(resp('{"title": "corta', finish="length"), resp(SAIDA_OK))
     await _gerar()
     assert len(c.chamadas) == 2
 
@@ -115,24 +127,21 @@ async def test_sem_credencial_indisponivel():
         await _gerar()
 
 
-def test_selecao_de_backend(monkeypatch):
-    assert llm.backend() == "api_key" and not llm.configurado()
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
-    assert llm.configurado()
+def test_so_o_gateway_e_precisa_de_endereco_e_chave(monkeypatch):
+    assert llm.backend() == "gateway" and not llm.configurado()
+    monkeypatch.setenv("GATEWAY_URL", "http://litellm:4000")
+    assert not llm.configurado()  # endereço sem chave
+    monkeypatch.setenv("GATEWAY_MASTER_KEY", "mestra")
+    assert llm.configurado() and llm._chave() == "mestra"
+    # a chave própria do serviço vence a geral
+    monkeypatch.setenv("GATEWAY_KEY_DEFAULT", "geral")
+    assert llm._chave() == "geral"
+    monkeypatch.setenv("GATEWAY_KEY_RESEARCH_ENGINE", "minha")
+    assert llm._chave() == "minha"
+
+
+def test_credencial_de_provedor_de_fora_nao_conta(monkeypatch):
+    for nome in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CREDENTIALS", "HF_TOKEN", "OPENAI_API_KEY"):
+        monkeypatch.setenv(nome, "k")
     monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
-    assert llm.backend() == "vertex" and not llm.configurado()  # vertex sem projeto
-    monkeypatch.setenv("GOOGLE_PROJECT_ID", "zaeon")
-    assert llm.configurado()
-    assert llm._location() == "global"
-    monkeypatch.setenv("GEMINI_TEXT_LOCATION", "us-east5")
-    assert llm._location() == "us-east5"
-    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "europe-west4")
-    assert llm._location() == "europe-west4"
-
-
-def test_projeto_do_json_de_credencial(monkeypatch):
-    monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "1")
-    # private_key com quebra de linha REAL (comum no .env) não pode derrubar o parse
-    monkeypatch.setenv("GOOGLE_CREDENTIALS", '{"project_id": "proj-x", "private_key": "-----BEGIN\nabc\n-----END"}')
-    assert llm._projeto() == "proj-x"
-    assert llm.configurado()
+    assert not llm.configurado()

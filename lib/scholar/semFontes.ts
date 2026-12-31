@@ -24,7 +24,7 @@ export async function responderSemFontes(
   const web = await (deps.webSearch ?? ((q: string) => webSearchReal(q)))(prompt).catch(() => ({ ok: false } as WebSearchResult));
   const results = web.ok ? web.results : [];
   const user = `Pergunta: ${prompt}\n\n` + (results.length ? `RESULTADOS DA WEB:\n${webParaPrompt(results)}` : "(sem resultados da web — use o conhecimento geral)");
-  const gen = deps.genJson ?? (await import("@/lib/scholar/gemini")).geminiJson;
+  const gen = deps.genJson ?? (await import("@/lib/scholar/llm")).llmJson;
   let answer = "";
   try { answer = String((await gen<{ answer?: string }>(SEM_FONTES_SYSTEM, user, { temperature: 0.3, timeoutMs: 30_000 }))?.answer ?? "").trim(); } catch { /* cai no texto mínimo abaixo */ }
   const origem = results.length ? "web" : "modelo";

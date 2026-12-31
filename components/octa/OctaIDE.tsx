@@ -184,7 +184,7 @@ function IdeDaConta({ armazem }: { armazem: Armazem }) {
   const reaFileRef = useRef<HTMLInputElement>(null);
   const REA_ON = process.env.NEXT_PUBLIC_OCTA_REA === "1";
   const [modo, setModo] = useState<"review" | "change">("review");
-  // modelo do agente de código geral (rascunho): Gemini padrão, local grátis (Qwen3-Coder) ou premium (Claude/Codex)
+  // modelo do agente de código geral (rascunho): padrão da casa (Claude), local grátis (Qwen3-Coder) ou premium (Claude Opus)
   const { modelo: modeloOcta, opcoes: opcoesModelo, escolher: escolherModelo, temEscolha } = useModeloOcta();
   const [escopo, setEscopo] = useState<"ativo" | "projeto">("ativo");
   const [enviando, setEnviando] = useState(false);

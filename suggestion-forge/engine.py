@@ -1,6 +1,7 @@
-"""Core forging logic: Gemini call + JSON parse + deterministic scoring + retry.
+"""Core forging logic: LLM call + JSON parse + deterministic scoring + retry.
 
-The Gemini call is isolated in `_call_gemini` so tests mock it without a key.
+The LLM call goes ONLY through the house gateway (LiteLLM: our local models + Claude) — no provider
+SDK. It is isolated in `_call_llm` so tests mock it without a key.
 Per engine_spec.md §5: up to 3 attempts at decreasing temperature; the tier is
 always recomputed by the classifier (overrides the LLM); after retries are
 exhausted, surviving inconsistencies are downgraded deterministically.
@@ -13,15 +14,16 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-import google.generativeai as genai
+import httpx
 from pydantic import ValidationError
 
 import classifier
 from models import ForgeRequest, ForgeResponse, Suggestion, SuggestionAxes
 from prompts import build_system_prompt, build_user_message
 
-_MODEL_NAME = "gemini-2.0-flash"
-_model: genai.GenerativeModel | None = None
+# Grupo do gateway (infra/litellm.config.yaml). Trocar = SUGGESTION_FORGE_MODEL.
+_MODEL_NAME = "claude-sonnet"
+_CHAVES = ("GATEWAY_KEY_SUGGESTION_FORGE", "GATEWAY_KEY_DEFAULT", "GATEWAY_MASTER_KEY")
 
 # Decreasing temperature per attempt (engine_spec.md §5).
 TEMPERATURES = (0.7, 0.5, 0.3)
@@ -29,27 +31,43 @@ TEMPERATURES = (0.7, 0.5, 0.3)
 RETRIABLE = {"I-1", "I-2", "I-3", "I-5", "I-6", "I-9"}
 
 
-def _get_model() -> genai.GenerativeModel:
-    global _model
-    if _model is None:
-        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY or GOOGLE_API_KEY env var not set")
-        genai.configure(api_key=api_key)
-        _model = genai.GenerativeModel(_MODEL_NAME)
-    return _model
+def _gateway() -> tuple[str, str]:
+    """(endereço, chave) do gateway da casa. Sem os dois não há IA: erro declarado."""
+    base = (os.environ.get("GATEWAY_URL") or "").strip().rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3]
+    chave = next((os.environ[k].strip() for k in _CHAVES if (os.environ.get(k) or "").strip()), "")
+    if not base or not chave:
+        raise RuntimeError("GATEWAY_URL and a gateway key (GATEWAY_KEY_DEFAULT) env vars not set")
+    return base, chave
 
 
-def _call_gemini(system_prompt: str, user_message: str, temperature: float) -> str:
-    model = _get_model()
-    response = model.generate_content(
-        [{"role": "user", "parts": [system_prompt + "\n\n" + user_message]}],
-        generation_config=genai.types.GenerationConfig(
-            temperature=temperature,
-            max_output_tokens=8192,
-        ),
+def _call_llm(system_prompt: str, user_message: str, temperature: float) -> str:
+    base, chave = _gateway()
+    modelo = (os.environ.get("SUGGESTION_FORGE_MODEL") or _MODEL_NAME).strip()
+    corpo: dict = {
+        "model": modelo,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_message},
+        ],
+        "max_tokens": 8192,
+    }
+    # Claude rejects a non-default temperature; only the local models receive it (the retries
+    # still re-prompt — with Claude the variation comes from the re-ask, not from the sampler).
+    if "claude" not in modelo.lower():
+        corpo["temperature"] = temperature
+    r = httpx.post(
+        f"{base}/v1/chat/completions",
+        json=corpo,
+        headers={"Authorization": f"Bearer {chave}"},
+        timeout=120.0,
     )
-    return response.text
+    r.raise_for_status()
+    conteudo = ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content")
+    if isinstance(conteudo, list):
+        conteudo = "".join(p.get("text", "") for p in conteudo if isinstance(p, dict))
+    return conteudo or ""
 
 
 def _extract_json(raw: str) -> dict:
@@ -58,9 +76,9 @@ def _extract_json(raw: str) -> dict:
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError as e:
-        raise ValueError(f"Gemini returned invalid JSON: {e}\nRaw: {raw[:400]}")
+        raise ValueError(f"Model returned invalid JSON: {e}\nRaw: {raw[:400]}")
     if not isinstance(data, dict):
-        raise ValueError("Gemini output is not a JSON object")
+        raise ValueError("Model output is not a JSON object")
     return data
 
 
@@ -72,14 +90,14 @@ def _coverage(data: dict) -> str:
 
 
 def _parse(raw: str, request: ForgeRequest) -> tuple[list[Suggestion], str]:
-    """Parse raw Gemini output into validated, tier-overridden Suggestions.
+    """Parse raw model output into validated, tier-overridden Suggestions.
 
     Raises ValueError on structurally invalid output (caught by the retry loop).
     """
     data = _extract_json(raw)
     raw_suggestions = data.get("suggestions")
     if not isinstance(raw_suggestions, list) or not raw_suggestions:
-        raise ValueError("Gemini returned no suggestions")
+        raise ValueError("Model returned no suggestions")
 
     n_refs = len(request.references)
     out: list[Suggestion] = []
@@ -124,7 +142,7 @@ def generate_suggestions(request: ForgeRequest) -> ForgeResponse:
     last_error: Exception | None = None
 
     for attempt, temperature in enumerate(TEMPERATURES):
-        raw = _call_gemini(system_prompt, user_message, temperature)
+        raw = _call_llm(system_prompt, user_message, temperature)
         try:
             suggestions, coverage = _parse(raw, request)
         except ValueError as e:

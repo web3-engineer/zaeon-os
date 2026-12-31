@@ -8,7 +8,7 @@ def test_health(http):
     r = http.get("/health")
     assert r.status_code == 200
     corpo = r.json()
-    assert corpo["status"] == "ok" and corpo["modelo"] == "gemini-3.5-flash"
+    assert corpo["status"] == "ok" and corpo["modelo"] == "claude-sonnet"
     assert corpo["llm_configurado"] is False
 
 

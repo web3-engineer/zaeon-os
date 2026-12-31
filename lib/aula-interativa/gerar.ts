@@ -1,5 +1,5 @@
 /**
- * lib/aula-interativa/gerar.ts — o pipeline da AULA (Papermorph, Opção A: no nosso harness, com Gemini).
+ * lib/aula-interativa/gerar.ts — o pipeline da AULA (Papermorph, Opção A: no nosso harness, com o Claude).
  *
  *   Papermorph:  PDF → plano do livro → storyboards → narração → animação e quizzes → web book
  *   Aqui:        tema/PDF → PLANO (beats, uma ideia cada) → ROTEIRO (narração com [[marcas]],
@@ -8,7 +8,7 @@
  *
  * Duas chamadas ao modelo (plano e roteiro) em vez de uma: o Papermorph insiste em storyboard
  * ANTES do código, e a diferença aparece — a aula sai com progressão em vez de um texto fatiado.
- * `deps` injeta modelo, TTS e gravação (testes sem rede; produção usa Vertex + .studio).
+ * `deps` injeta modelo, TTS e gravação (testes sem rede; produção usa o envelope + .studio).
  */
 import { normalizarAula, separarMarcas, type Aula, type TempoBeat } from "@/lib/aula-interativa/contrato";
 import { temposDoBeat } from "@/lib/aula-interativa/tempo";
@@ -86,21 +86,14 @@ function entrada(o: { tema: string; contexto?: string; sala?: string; pdf?: PdfA
 
 // ───────────────────────────── padrões de produção ─────────────────────────────
 
-/** Gemini (Vertex) com JSON forçado; aceita o PDF como `inlineData` (o Gemini lê PDF nativo). */
-export const gerarJsonVertex: GerarJsonAula = async (system, user, o = {}) => {
-  const { getGeminiModel, extractText } = await import("@/lib/scholar/gemini");
-  const model = getGeminiModel(system, { temperature: o.temperature ?? 0.4 });
-  const parts: any[] = [];
-  if (o.pdf) parts.push({ inlineData: { mimeType: "application/pdf", data: o.pdf.base64 } });
-  parts.push({ text: user });
-  const ms = o.timeoutMs ?? 90_000;
-  const res: any = await Promise.race([
-    model.generateContent({ contents: [{ role: "user", parts }] }),
-    new Promise((_, rej) => setTimeout(() => rej(new Error(`Gemini timeout (${ms}ms)`)), ms)),
-  ]);
-  const limpo = extractText(res).replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
-  if (!limpo) throw new Error("Gemini não devolveu o roteiro");
-  return JSON.parse(limpo);
+/** O modelo pelo envelope (Claude), com JSON pedido por instrução; o PDF vai como anexo (o Claude lê PDF nativo). */
+export const gerarJsonModelo: GerarJsonAula = async (system, user, o = {}) => {
+  const [{ gerarJson }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/llm/envelope"), import("@/lib/llm/modelos")]);
+  return gerarJson<any>({
+    system, user, model: MODELO_PADRAO, pensar: "medium", maxOutputTokens: 24_000, timeoutMs: o.timeoutMs ?? 90_000,
+    anexos: o.pdf ? [{ tipo: "pdf", mime: "application/pdf", base64: o.pdf.base64, nome: o.pdf.nome }] : undefined,
+    ctx: { agentKey: "aura", surface: "aula", phase: "aula-interativa" },
+  });
 };
 
 async function emParalelo<T, R>(itens: T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> {
@@ -120,7 +113,7 @@ export async function gerarAula(
 ): Promise<AulaGerada> {
   const tema = (o.tema || "").trim();
   if (!tema && !o.pdf) return { ok: false, motivo: "Sem tema nem PDF pra aula." };
-  const gerarJson = deps.gerarJson ?? gerarJsonVertex;
+  const gerarJson = deps.gerarJson ?? gerarJsonModelo;
   const base = entrada({ ...o, tema: tema || o.pdf?.nome || "o conteúdo do PDF" });
 
   // 1) plano (storyboard antes do roteiro)

@@ -163,7 +163,6 @@ Cada sala tem a estrutura `/study-rooms/[sala]/` com subrotas:
 | POST | `/api/ai/chat` | Chat multiagente | Gemini 2.0 Flash (Vertex AI) |
 | POST | `/api/ai/chat/messages` | Mensagens em tempo real (Pusher) | — |
 | POST | `/api/ai/generate-document` | Geração de homework/prova | Vertex AI |
-| POST | `/api/ai/agent-search` | Busca por agentes | — |
 | POST | `/api/agentic/biosim` | BioSim3D — Gemini → SceneDescriptor | Gemini |
 | POST | `/api/agentic/biosim/pdb` | PDB molecular data | — |
 | POST | `/api/agentic/biosim/pubchem` | PubChem data | — |

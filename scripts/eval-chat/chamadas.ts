@@ -1,7 +1,7 @@
 /**
- * scripts/eval-chat/chamadas.ts — QUANTAS CHAMADAS SEQUENCIAIS AO MODELO POR TURNO, sem Vertex.
+ * scripts/eval-chat/chamadas.ts — QUANTAS CHAMADAS SEQUENCIAIS AO MODELO POR TURNO, sem modelo real.
  *
- * Por que existe: `rascunho.ts` e `fases.ts` medem SEGUNDOS, e por isso exigem Vertex real, crédito e
+ * Por que existe: `rascunho.ts` e `fases.ts` medem SEGUNDOS, e por isso exigem o modelo real (gateway), crédito e
  * o container de prod (`docker exec -w /app zaeon_web`). Quando a pergunta é "por que ficou mais
  * lento?", o que manda não é o segundo de cada chamada — é QUANTAS chamadas o turno enfileira uma
  * atrás da outra. Isso é estrutura, e estrutura se mede com um modelo falso: cada chamada dorme
@@ -15,7 +15,7 @@
  */
 import { buildHarnessDeps } from "@/lib/agent/aura-harness";
 import { runTrajectoryTraced } from "@/lib/agent/trajectory";
-import { GEMINI_MODEL_FLASH, GEMINI_MODEL_PRO } from "@/lib/ai/model";
+import { MODELO_PADRAO, MODELO_PROFUNDO } from "@/lib/llm/modelos";
 import { proNasPesadasLigado } from "@/lib/ai/proNasPesadas";
 import type { ToolContext } from "@/lib/agent/runtime";
 
@@ -61,7 +61,7 @@ async function medir(rota: any, pergunta: string): Promise<Medida> {
   const ctx: ToolContext = { activeTab: "estudos", plan: "pro", execMode: "auto" };
   const deps = buildHarnessDeps(ctx, {
     genJson: genJson as any, runToolImpl, retryDelayMs: 0,
-    modelo: GEMINI_MODEL_FLASH, modeloEhPadrao: true, proNasPesadas: proNasPesadasLigado(),
+    modelo: MODELO_PADRAO, modeloEhPadrao: true, proNasPesadas: proNasPesadasLigado(),
   } as any);
   (deps as any).classify = async () => ({ ...rota });
 
@@ -76,7 +76,7 @@ function aplicar(cfg: Record<string, string | undefined>) {
 
 async function main() {
   console.log(`\nMEDIÇÃO: chamadas sequenciais ao modelo por turno (atraso falso de ${ATRASO_MS} ms por chamada)`);
-  console.log(`Flash=${GEMINI_MODEL_FLASH} · Pro=${GEMINI_MODEL_PRO}\n`);
+  console.log(`Flash=${MODELO_PADRAO} · Pro=${MODELO_PROFUNDO}\n`);
   const tabela: any[] = [];
   for (const [nome, cfg] of Object.entries(CENARIOS)) {
     aplicar(cfg);
@@ -86,7 +86,7 @@ async function main() {
       console.log(`[${nome}] ${r.nome}`);
       console.log(`   chamadas=${m.chamadas}  fases=${m.fases.join(" → ")}`);
       console.log(`   tools=${m.tools}  parede=${m.parede} ms  (≈${(m.parede / ATRASO_MS).toFixed(1)} chamadas de profundidade)`);
-      const pro = Object.entries(m.modelos).filter(([, v]) => v === GEMINI_MODEL_PRO).map(([k]) => k);
+      const pro = Object.entries(m.modelos).filter(([, v]) => v === MODELO_PROFUNDO).map(([k]) => k);
       console.log(`   no PRO: ${pro.length ? pro.join(", ") : "nenhuma"}\n`);
     }
   }

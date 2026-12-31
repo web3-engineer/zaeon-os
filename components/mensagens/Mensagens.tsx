@@ -23,7 +23,7 @@ import { EV_CHEGOU_JANELA } from "@/lib/mensagens/aoVivo";
 import { avisarConversaNoCelular, consumirAberturaPendente, type AberturaPendente } from "@/lib/mensagens/abrirConversa";
 import { guardarRascunho } from "@/lib/mensagens/rascunho";
 import { TXT, TXT_2, VIDRO_PAINEL } from "@/lib/canal/vidro";
-import { MessagesSquare, SquarePen } from "lucide-react";
+import { MessagesSquare, SquarePen, UserMinus, X } from "lucide-react";
 
 const H = { "Content-Type": "application/json" };
 const POLL_LISTA_MS = 20_000;
@@ -32,7 +32,7 @@ const ESPERA_RECARREGAR_MS = 1_500;
 const ESPERA_CHEGOU_MS = 300;
 const PRAZO_CONVITE_MS = 15_000;
 /** #978 PR 2: `arquivadas` — as conversas que eu arquivei (a lista as mostra embaixo, fechadas) */
-type Lista = { agentes: ItemLista[]; conversas: ItemLista[]; arquivadas?: ItemLista[] };
+type Lista = { agentes: ItemLista[]; conversas: ItemLista[]; arquivadas?: ItemLista[]; /** #1026 PR 2: me tiraram destes grupos e ainda não fechei o aviso */ removidos?: { canalId: string; titulo: string; por: string }[] };
 
 export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; canalId?: string; texto?: string } }) {
   // #991 (achado 1): o celular DEITADO também é celular (antes, com mais de 767px de largura, virava "tablet": duas
@@ -297,15 +297,28 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
   }, [carregar]);
 
   // #998 PR 2 (item 12): saí do grupo — a conversa fecha e some da lista (o servidor já não a mostra para mim)
-  const saiuDoGrupo = useCallback((canalId: string, titulo: string) => {
+  const saiuDoGrupo = useCallback((canalId: string, titulo: string, removido = false) => {
     const it = [...listaAgora.current.conversas, ...(listaAgora.current.arquivadas ?? [])].find((i) => i.id === canalId);
     if (it && it.naoLidas > 0 && !it.silenciada) avisarQueLeu(it.naoLidas);
     guardarRascunho(canalId, "");
     setAberta((a) => (a?.id === canalId ? null : a));
     setLista((x) => ({ agentes: x.agentes, conversas: x.conversas.filter((i) => i.id !== canalId), arquivadas: (x.arquivadas ?? []).filter((i) => i.id !== canalId) }));
-    setFeito(`Você não está mais em ${titulo}`);
+    if (!removido) setFeito(`Você não está mais em ${titulo}`);
     void carregar();
   }, [carregar]);
+
+  // #1026 PR 2 (item 18): me tiraram de um grupo — o aviso vem com a lista e fica até eu fechar, mesmo se foi com a Zaeon fechada
+  const [avisosFechados, setAvisosFechados] = useState<string[]>([]);
+  const removidos = (lista.removidos ?? []).filter((r) => !avisosFechados.includes(r.canalId));
+  const fecharRemovido = (canalId: string) => {
+    setAvisosFechados((xs) => [...xs, canalId]);
+    void fetch("/api/mensagens/removido", { method: "POST", headers: H, body: JSON.stringify({ canalId }) }).catch(() => undefined);
+  };
+  // sem o aviso ao vivo, a conversa do grupo ficaria aberta sem poder escrever
+  const removidoDaAberta = !!aberta && !!lista.removidos?.some((r) => r.canalId === aberta.id);
+  useEffect(() => { if (removidoDaAberta) setAberta(null); }, [removidoDaAberta]);
+  // voltou para o grupo → se tirarem de novo, o aviso aparece de novo
+  useEffect(() => { setAvisosFechados((xs) => (xs.some((id) => lista.conversas.some((c) => c.id === id)) ? xs.filter((id) => !lista.conversas.some((c) => c.id === id)) : xs)); }, [lista.conversas]);
 
   // #991 (item 5): "Enviar para várias" — a mesma mensagem, separada, para até 5 conversas (o mesmo POST de sempre)
   const [enviandoVarias, setEnviandoVarias] = useState(false);
@@ -404,7 +417,7 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
               onFixar={(v) => marcar("fixada", abertaAtual.id, v)}
               onArquivar={(v) => arquivar(abertaAtual.id, v)}
               onApagarConversa={() => apagarConversa(abertaAtual.id)}
-              onSaiuDoGrupo={() => saiuDoGrupo(abertaAtual.id, abertaAtual.titulo)}
+              onSaiuDoGrupo={(removido) => saiuDoGrupo(abertaAtual.id, abertaAtual.titulo, removido)}
               irParaMensagem={irPara?.canalId === abertaAtual.id ? irPara.mid : null}
               onIrParaFeito={() => setIrPara(null)}
               textoInicial={textoInicial}
@@ -439,6 +452,17 @@ export default function Mensagens({ inicial }: { inicial?: { agentKey?: string; 
             </div>
           )}
         </section>
+      )}
+      {removidos.length > 0 && (
+        <div className="pointer-events-none absolute inset-x-3 top-[72px] z-40 flex flex-col items-center gap-2">
+          {removidos.map((r) => (
+            <div key={r.canalId} role="status" data-removido="" className={`pointer-events-auto flex w-full max-w-[440px] items-center gap-3 rounded-2xl bg-white py-2 pl-4 pr-1.5 text-[14px] shadow-[0_10px_30px_-10px_rgba(15,23,42,0.45)] ring-1 ring-inset ring-slate-900/10 dark:bg-[#141b2f] dark:ring-white/15 ${TXT}`}>
+              <UserMinus className="h-[18px] w-[18px] shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden />
+              <span className="min-w-0 flex-1 break-words">{r.por} removeu você do grupo <strong className="font-semibold">{r.titulo}</strong></span>
+              <button type="button" onClick={() => fecharRemovido(r.canalId)} aria-label={`Fechar o aviso do grupo ${r.titulo}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-600 dark:hover:bg-white/10 dark:focus-visible:outline-cyan-300"><X className="h-4 w-4" aria-hidden /></button>
+            </div>
+          ))}
+        </div>
       )}
       {/* #978 (item 5): com fundo, acima da caixa de mensagem (antes ficava por cima dela, só o texto vermelho) e some sozinho */}
       {erro && (

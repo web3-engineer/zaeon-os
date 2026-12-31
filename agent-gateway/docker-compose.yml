@@ -3,7 +3,7 @@
 #
 #   docker compose up -d
 #
-# PONTOS DE PAUSA (preencher no .env da VPS): credencial GCP, secrets, URL do adapter.
+# PONTOS DE PAUSA (preencher no .env da VPS): GATEWAY_URL/GATEWAY_KEY, secrets, URL do adapter.
 
 services:
   # ---------------- infra ----------------

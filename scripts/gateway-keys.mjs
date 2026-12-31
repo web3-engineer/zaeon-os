@@ -7,8 +7,8 @@
  *   node scripts/gateway-keys.mjs --budget 0.01          # USD/dia (default 0.50)
  *   node scripts/gateway-keys.mjs --revoke medicina      # POST /key/delete
  *   node scripts/gateway-keys.mjs --ambiente prod        # key_alias = agent:<agentKey>:<ambiente> (default: NODE_ENV|dev)
- *   node scripts/gateway-keys.mjs --models zaeon-flash,zaeon-pro   # allowlist (default: + zaeon-hf-* e zaeon-reserva-google)
- *   node scripts/gateway-keys.mjs --pool aura,medicina   # Fatia 7: acrescenta zaeon-pool-lite/-cerebras/-cf/-groq + zaeon-reserva-google à allowlist
+ *   node scripts/gateway-keys.mjs --models claude-haiku,claude-sonnet   # allowlist (default: os três grupos do Claude)
+ *   node scripts/gateway-keys.mjs --pool aura,medicina   # acrescenta zaeon-pool-lite (o modelo local) à allowlist
  *                                                        # da key EXISTENTE (ou cria) desses agentes. Nunca 2ª key.
  *
  * Lê GATEWAY_URL e GATEWAY_MASTER_KEY do ambiente/.env. IDEMPOTENTE por key_alias: existe → /key/update,
@@ -33,12 +33,14 @@ const MASTER = flag("--key") ?? process.env.GATEWAY_MASTER_KEY ?? "";
 const BUDGET = Number(flag("--budget") ?? 0.5);
 const AMBIENTE = flag("--ambiente") ?? process.env.NODE_ENV ?? "dev";
 const DURATION = flag("--duration") ?? "90d";
-// Grupos do pool grátis (= GRUPOS_POOL em lib/llm/pool.ts). zaeon-pool-glm fica fora: off por padrão (§5.2).
-// zaeon-reserva-google: o fallback do pool (Vertex flash-lite) — a key precisa enxergar o grupo do fallback.
-export const GRUPOS_POOL = ["zaeon-pool-lite", "zaeon-pool-cerebras", "zaeon-pool-cf", "zaeon-pool-groq", "zaeon-reserva-google"];
+// O grupo do pool (= GRUPOS_POOL em lib/llm/pool.ts): desde dez/2026 é o modelo LOCAL. A queda dele é o
+// claude-haiku, que já está na allowlist padrão abaixo — a key precisa enxergar o grupo do fallback.
+export const GRUPOS_POOL = ["zaeon-pool-lite", "claude-haiku"];
 const POOL = flag("--pool");
-// zaeon-hf-* (LLM_PRIMARIO=hf, 2026-11-21) + os grupos da cadeia de fallback deles: a key precisa enxergar o fallback.
-const MODELS_BASE = (flag("--models") ?? "zaeon-flash,zaeon-pro,zaeon-hf-flash,zaeon-hf-flash-groq,zaeon-hf-pro,zaeon-reserva-google").split(",").map((s) => s.trim()).filter(Boolean);
+// Dez/2026: o envelope só pede Claude (três degraus, lib/llm/modelos) e os locais. Os três entram juntos porque um
+// cai no outro (opus → sonnet → haiku) e a key precisa enxergar o grupo do fallback. Key ANTIGA (só zaeon-flash/-pro)
+// continua valendo: o envelope tenta a do agente e, recusada, usa a local/mestra — mas aí sem o orçamento por agente.
+const MODELS_BASE = (flag("--models") ?? "claude-haiku,claude-sonnet,claude-opus").split(",").map((s) => s.trim()).filter(Boolean);
 const MODELS = POOL ? [...new Set([...MODELS_BASE, ...GRUPOS_POOL])] : MODELS_BASE;
 const REVOKE = flag("--revoke");
 const JSON_OUT = args.includes("--json");

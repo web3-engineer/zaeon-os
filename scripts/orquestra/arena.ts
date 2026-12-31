@@ -3,16 +3,17 @@
  * ferramentas da casa, medida pelo MESMO portão. É o que transforma "testar tudo do open source" em
  * número em vez de achismo (docs/ORQUESTRA.md §arena).
  *
- *   docker exec -w /app zaeon_web npx tsx scripts/orquestra/arena.ts                  # todos os motores com chave
- *   ARENA_MOTORES=kimi-enxame,deepseek-v4-profundo docker exec … npx tsx scripts/orquestra/arena.ts
- *   ARENA_AURA=1  …   # inclui a Aura (harness de hoje) como linha de base — precisa do Vertex
+ *   docker exec -w /app zaeon_web npx tsx scripts/orquestra/arena.ts                  # todos os motores (precisa do gateway)
+ *   ARENA_MOTORES=claude-enxame,claude-profundo docker exec … npx tsx scripts/orquestra/arena.ts
+ *   ARENA_AURA=1  …   # inclui a Aura (harness de hoje) como linha de base
  *   ARENA_N=2     …   # só as 2 primeiras tarefas
  *   npx tsx --env-file=.env scripts/orquestra/arena.ts                                # local (o tsx não lê o .env sozinho)
  *
  * Mede por motor: tempo, custo estimado, nº de evidências, citações válidas/inventadas, cobertura de
  * fonte por parágrafo, subagentes. Qualidade: JUIZ CEGO POR PARES contra a linha de base (a Aura, ou
- * o primeiro motor), ordem sorteada, juiz de OUTRA família (Gemini, pelo envelope) pra não premiar
- * o próprio estilo. NÃO grava no TokenLedger nem cria conversa.
+ * o primeiro motor), ordem sorteada, pelo envelope da casa (Claude). Todos os motores são da mesma família
+ * do juiz: ele compara ARQUITETURAS (agente único × profundo × enxame), não laboratórios. NÃO grava no
+ * TokenLedger nem cria conversa.
  */
 import { buildHarnessDeps } from "@/lib/agent/aura-harness";
 import type { IntentId, StructuredAnswer, WorkKind } from "@/lib/agent/contracts";
@@ -40,7 +41,7 @@ async function main() {
   const pedidos = process.env.ARENA_MOTORES?.split(",").map((s) => s.trim()).filter(Boolean);
   const motores = todosOsMotores().filter((m) => m.disponivel(process.env) && (!pedidos || pedidos.includes(m.id)));
   const ids = [...(process.env.ARENA_AURA === "1" ? ["aura"] : []), ...motores.map((m) => m.id)];
-  if (ids.length < 1) { console.error("[arena] nenhum motor disponível (faltam chaves: DEEPSEEK_API_KEY, MOONSHOT_API_KEY, OPENROUTER_API_KEY…)"); process.exit(2); }
+  if (ids.length < 1) { console.error("[arena] nenhum motor disponível (o gateway não está configurado: GATEWAY_URL + uma key)"); process.exit(2); }
   console.error(`[arena] motores: ${ids.join(", ")} · tarefas: ${tarefas.length}`);
 
   const semLedger = criarChamarModelo({}); // sem `registrar`: a arena não suja o TokenLedger

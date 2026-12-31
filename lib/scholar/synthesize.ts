@@ -1,4 +1,4 @@
-import { geminiJson } from "./gemini";
+import { llmJson } from "./llm";
 import { OMEGA_SYSTEM } from "./prompt";
 import type { Paper, RawSynthesis } from "./types";
 
@@ -9,7 +9,7 @@ export async function planQuery(query: string): Promise<Plan> {
   try {
     // Planning é uma classificação curta → timeout agressivo. Se o Gemini não responder
     // rápido, cai no fallback e a pesquisa SEGUE (não trava em ~13-17%).
-    return await geminiJson<Plan>(sys, `Pedido: ${query}`, { timeoutMs: 12000 });
+    return await llmJson<Plan>(sys, `Pedido: ${query}`, { timeoutMs: 12000 });
   } catch (e) {
     console.warn("[scholar] planQuery fallback:", (e as Error)?.message);
     return { intent: "search", domain: "", queries: [query] };
@@ -38,5 +38,5 @@ PAPERS (use SOMENTE este texto; quote verbatim a partir daqui):
 ${JSON.stringify(corpus)}
 
 Responda JSON: {answer, evidence:[{paperId,claim,quote,confidence}], insights:{summary,trends[],contradictions[]}, gaps:{description,rqCards[]}}`;
-  return geminiJson<RawSynthesis>(OMEGA_SYSTEM, user);
+  return llmJson<RawSynthesis>(OMEGA_SYSTEM, user);
 }

@@ -27,6 +27,8 @@ float energiaOnda(vec3 p){ float d = eCaminho(p); return pow(.5 + .5 * sin(d * .
 float energiaFluido(vec3 p){ vec2 q = p.xz * .22 + vec2(p.y * .3, 0.);
   vec2 w = vec2(eFbm(q * .9 + vec2(uT * .05, -uT * .04)), eFbm(q * .9 + vec2(5.2, 1.3) - uT * .045));
   return smoothstep(.42, .82, eFbm(q + 2.2 * w + vec2(-uT * .08, uT * .06))); }
+/** os dois juntos, com a onda já calculada (quem usa a onda de novo não paga duas vezes) */
+float energiaDe(vec3 p, float onda){ return onda * .8 + energiaFluido(p) * .45; }
 float energia(vec3 p){ return energiaOnda(p) * .8 + energiaFluido(p) * .45; }
 vec3 energiaCor(vec3 p){ float h = .5 + .5 * sin(eCaminho(p) * .12 - uT * .4); return mix(vec3(.27,.94,1.), mix(vec3(.72,.55,1.), vec3(1.,.18,.7), smoothstep(.5, 1., h)), smoothstep(.0, .6, h)); }
 `;
@@ -38,9 +40,10 @@ export function vivificar(m: THREE.MeshBasicMaterial, u: UniformesEnergia, base 
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPosE; uniform vec3 uOrigem;")
       .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 pe = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\n pe = instanceMatrix * pe;\n#endif\n vPosE = (modelMatrix * pe).xyz - uOrigem; }");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vPosE;\n${GLSL_ENERGIA}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n{ float e = energia(vPosE); diffuseColor.rgb = diffuseColor.rgb * (${base.toFixed(3)} + ${ganho.toFixed(3)} * e) + energiaCor(vPosE) * energiaOnda(vPosE) * .35; }`);
+      .replace("#include <color_fragment>", `#include <color_fragment>\n{ float onda = energiaOnda(vPosE), e = energiaDe(vPosE, onda); diffuseColor.rgb = diffuseColor.rgb * (${base.toFixed(3)} + ${ganho.toFixed(3)} * e) + energiaCor(vPosE) * onda * .35; }`);
   };
   m.customProgramCacheKey = () => `energia-${base}-${ganho}`;
+  m.userData.neonVivo = `${base}|${ganho}`;   // (components/cyber/juntarNave: neons do mesmo campo podem ser desenhados juntos)
   m.needsUpdate = true;
 }
 

@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
 import { prisma } from "@/src/lib/prisma";
-import { getGeminiChatModel } from "@/lib/scholar/gemini";
+import { gerarStream } from "@/lib/llm/envelope";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import { buildPastResearchSystemPrompt, type ChatContext } from "@/lib/scholar/omega";
 
 export const runtime = "nodejs";
@@ -64,10 +65,7 @@ export async function POST(req: Request, { params }: { params: { researchId: str
 
   const userMsg: ChatMessage = { id: randomUUID(), role: "user", content: message, createdAt: new Date().toISOString() };
   const systemPrompt = buildPastResearchSystemPrompt(context);
-  const contents = [
-    ...prior.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-    { role: "user", parts: [{ text: message }] },
-  ];
+  const historico = prior.filter((m) => m.content?.trim()).map((m) => ({ role: m.role === "assistant" ? ("model" as const) : ("user" as const), text: m.content }));
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -75,14 +73,18 @@ export async function POST(req: Request, { params }: { params: { researchId: str
       const send = (e: unknown) => controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
       let full = "";
       try {
-        const model = getGeminiChatModel(systemPrompt, { temperature: 0.4 });
-        const result = await model.generateContentStream({ contents });
-        for await (const item of result.stream) {
-          const t = item.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-          if (t) {
-            full += t;
-            send({ type: "token", text: t });
-          }
+        // pelo envelope, no Claude, em stream: manda só o pedaço NOVO a cada vez (o envelope entrega o acumulado)
+        const res = await gerarStream(
+          { system: systemPrompt, messages: historico, user: message, model: MODELO_PADRAO, pensar: "low", maxOutputTokens: 8_000, ctx: { agentKey: "aura", surface: "pesquisa", userId, phase: "chat-pesquisa-salva" } },
+          (acumulado) => {
+            if (acumulado.length > full.length && acumulado.startsWith(full)) send({ type: "token", text: acumulado.slice(full.length) });
+            full = acumulado.length >= full.length ? acumulado : full;
+          },
+        );
+        if (res.texto && res.texto !== full) {
+          // o stream caiu no meio e a chamada inteira respondeu: completa o que faltou (ou troca, se divergiu)
+          if (res.texto.startsWith(full)) send({ type: "token", text: res.texto.slice(full.length) });
+          full = res.texto;
         }
         const assistantMsg: ChatMessage = {
           id: randomUUID(),

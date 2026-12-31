@@ -106,10 +106,10 @@ export async function POST(req: Request) {
     }
 
     // ── planejar (modelo) ──────────────────────────────────────────────────────────
-    const { geminiJson } = await import("@/lib/scholar/gemini");
+    const { llmJson } = await import("@/lib/scholar/llm");
     let bruto: unknown;
     try {
-      bruto = await geminiJson<unknown>(sistemaDoPlano(maxPassos), promptDoPlanoComBusca(instrucao, resultados), {
+      bruto = await llmJson<unknown>(sistemaDoPlano(maxPassos), promptDoPlanoComBusca(instrucao, resultados), {
         temperature: 0,
         timeoutMs: 30_000,
         ctx: { agentKey: "aura", surface: "admin" },
@@ -160,7 +160,7 @@ export async function POST(req: Request) {
         texto,
       }));
       try {
-        const cru = await geminiJson<unknown>(SISTEMA_DA_SINTESE, promptDaSintese(instrucao, leituras), {
+        const cru = await llmJson<unknown>(SISTEMA_DA_SINTESE, promptDaSintese(instrucao, leituras), {
           temperature: 0.2, timeoutMs: 45_000, ctx: { agentKey: "aura", surface: "admin" },
         });
         sintese = lerSintese(cru, urlsLidas);

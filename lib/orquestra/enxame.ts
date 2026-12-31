@@ -1,16 +1,13 @@
 /**
  * lib/orquestra/enxame.ts — o RUNTIME DE ENXAME da Zaeon.
  *
- * Por que é nosso e não "o enxame do Kimi": o Agent Swarm do Kimi é um orquestrador TREINADO (PARL)
- * a decompor tarefas e criar subagentes — mas quem executa os subagentes é o runtime do app deles.
- * Pela API não há enxame confirmado, e os pesos (~594 GB) não cabem na nossa infra. Então a Zaeon
- * fornece o runtime: dá ao orquestrador a ferramenta `delegar`, roda os subagentes em PARALELO com
+ * O runtime é NOSSO: a Zaeon dá ao orquestrador a ferramenta `delegar`, roda os subagentes em PARALELO com
  * CONTEXTO ISOLADO (cada um vê só a sua parte — a lição do open_deep_research e do PARL), e devolve
- * ao orquestrador só os RELATÓRIOS COMPACTOS. Um Kimi K2.6 como orquestrador usa isso como foi
- * treinado; qualquer outro modelo usa porque o prompt manda (e a arena diz quem faz melhor).
+ * ao orquestrador só os RELATÓRIOS COMPACTOS. O modelo usa isso porque o prompt manda (e a arena diz
+ * qual combinação faz melhor). Quem pensa é o Claude, pelo gateway da casa (lib/orquestra/provedores).
  *
- * O enxame pode ser MISTO: cada subagente pode ser de um laboratório diferente (trabalhadores em
- * rodízio) — é a forma mais barata de pôr arquiteturas diferentes trabalhando juntas na mesma tarefa.
+ * O enxame pode ser MISTO: os subagentes usam modelos de portes diferentes (trabalhadores em
+ * rodízio: Sonnet e Haiku sob um orquestrador Opus) — a parte difícil com o mais forte, o volume com o mais rápido.
  *
  * Todos compartilham a MESMA caixa: o registro de evidência é um só, as chaves [E#] são globais e
  * a fonte achada por dois subagentes vira uma referência só.

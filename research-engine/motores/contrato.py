@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-Origem = Literal["zaeon", "alibaba", "deepseek", "moonshot", "outro"]
+Origem = Literal["zaeon", "anthropic", "outro"]
 Formato = Literal["unico", "profundo", "enxame"]
 
 PADRAO_CHAVE = r"^E\d+$"

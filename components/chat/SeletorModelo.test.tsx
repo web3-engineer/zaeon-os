@@ -10,26 +10,26 @@ describe("SeletorModelo", () => {
   it("mostra símbolo + nome; abre a lista e troca", () => {
     const onChange = vi.fn();
     render(<SeletorModelo valor={MODELOS_CHAT[0]} onChange={onChange} />);
-    const pilula = screen.getByRole("button", { name: /Gemini 3\.5 Flash/ });
-    expect(pilula.textContent).toContain("✦");
+    const pilula = screen.getByRole("button", { name: /Claude Sonnet/ });
+    expect(pilula.textContent).toContain("◆");
     fireEvent.click(pilula);
     const opcoes = screen.getAllByRole("option");
     const textos = opcoes.map((o) => o.textContent);
-    expect(textos).toEqual(expect.arrayContaining([expect.stringContaining("Gemini 2.5 Pro")]));
+    expect(textos.some((t) => t?.includes("Claude Haiku"))).toBe(true);
     expect(textos.some((t) => t?.includes("Claude Opus"))).toBe(true);
-    expect(textos.some((t) => t?.includes("Claude Sonnet"))).toBe(true);
-    expect(opcoes).toHaveLength(5);
-    fireEvent.click(screen.getByText("Gemini 2.5 Pro"));
-    expect(onChange).toHaveBeenCalledWith("gemini-2.5-pro");
+    expect(textos.join(" ")).not.toMatch(/Gemini|Google/);
+    expect(opcoes).toHaveLength(3);
+    fireEvent.click(screen.getByText("Claude Opus"));
+    expect(onChange).toHaveBeenCalledWith("claude-opus");
     expect(screen.queryAllByRole("option")).toHaveLength(0);
   });
-  it("useModeloEscolhido lembra a escolha e ignora id fora do catálogo", () => {
-    localStorage.setItem(CHAVE_MODELO, "gpt-4o");
+  it("useModeloEscolhido lembra a escolha e troca id fora do catálogo (inclusive o Gemini guardado no aparelho) pelo padrão", () => {
+    localStorage.setItem(CHAVE_MODELO, "gemini-3.5-flash");
     const { result } = renderHook(() => useModeloEscolhido());
-    expect(result.current[0].id).toBe("gemini-3.5-flash");
-    act(() => result.current[1]("gemini-3.5-flash-lite"));
-    expect(result.current[0].id).toBe("gemini-3.5-flash-lite");
-    expect(localStorage.getItem(CHAVE_MODELO)).toBe("gemini-3.5-flash-lite");
+    expect(result.current[0].id).toBe("claude-sonnet");
+    act(() => result.current[1]("claude-haiku"));
+    expect(result.current[0].id).toBe("claude-haiku");
+    expect(localStorage.getItem(CHAVE_MODELO)).toBe("claude-haiku");
   });
   it("SeloModelo marca local; o modelo de fora é neutro (#873 PR 3: sem 'o Google falhou')", () => {
     const { container, rerender } = render(<SeloModelo nome="Qwen3 30B · local" />);

@@ -16,18 +16,17 @@
 import { ehMensagemDeErro } from "@/lib/agent/errors";
 import type { RagDb } from "./pg";
 import { ehBancoIndisponivel } from "./pg";
-import { embedLocalLigado } from "./embedEscolha";
 
 /** Subir quando o harness mudar o jeito de responder (prompts, campos): as entradas antigas deixam de valer. */
 // 2 (#764): as respostas guardadas antes do #756/#764 (pedido de imagem que virou explicação, gráfico sem o campo
 // `grafico`) deixam de ser servidas
 export const CACHE_VERSAO = 2;
 /**
- * A versão GRAVADA leva o embedder (#499): o vetor guardado e o da pergunta têm de sair do MESMO modelo. Com o nosso
- * ligado, as entradas feitas com o Vertex simplesmente não casam (ficam lá, expiram sozinhas em 30 dias).
+ * A versão GRAVADA leva o embedder (#499): o vetor guardado e o da pergunta têm de sair do MESMO modelo. O `+ 1000`
+ * é a marca do nosso Qwen3 — o único embedder hoje. As entradas feitas com o Vertex, de antes, não casam (expiram
+ * sozinhas em 30 dias).
  */
-// SEMPRE do process.env (não do `env` de teste das flags): é o MESMO estado que escolhe o embedder do vetor (lib/rag/embed)
-export const versaoDoCache = (): number => CACHE_VERSAO + (embedLocalLigado(process.env) ? 1000 : 0);
+export const versaoDoCache = (): number => CACHE_VERSAO + 1000;
 export const LIMIAR_PADRAO = 0.9;
 const PRAZO_CONSULTA_MS = 1500;
 const DISJUNTOR_MS = 60_000;

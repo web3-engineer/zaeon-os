@@ -7,11 +7,9 @@
  * #998: encaminhado, o mesmo arquivo passa a valer também na outra conversa (`metadata.canais`), sem cópia.
  * A conversa com um agente continua mandando para a base (é lá que o agente lê).
  */
-// #998 (item 1): no alto do arquivo, e não por `await import("node:stream")` dentro da função — empacotado pelo Next, o
-// import dinâmico deste módulo (que exporta uma FUNÇÃO) volta só com `default`: `Readable` vinha undefined e abrir dava 500
-import { Readable } from "node:stream";
 import type { AnexoWire } from "@/lib/canal/wire";
 import type { TipoFoto } from "./extras";
+import { abrirEmPedacos, criarGuarda, lerFaixa, type Faixa } from "./lerAnexo";
 
 export const BALDE_ANEXOS = "mensagem_anexos";
 
@@ -19,7 +17,7 @@ export const BALDE_ANEXOS = "mensagem_anexos";
 export type TipoAnexo = "application/pdf" | TipoFoto;
 const EXTENSAO: Record<TipoAnexo, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 type Meta = { canalId: string; autorId: string; nome: string; paginas: number | null; tipo: TipoAnexo; largura?: number; altura?: number; mini?: string };
-type ArquivoGuardado = { _id: { toHexString(): string }; length: number; metadata?: Partial<Meta> };
+type ArquivoGuardado = { _id: { toHexString(): string }; length: number; chunkSize?: number; metadata?: Partial<Meta> };
 
 const banco = async () => (await (await import("@/src/lib/db")).clientPromise).db();
 async function balde() {
@@ -37,12 +35,17 @@ const comoVai = (id: string, bytes: number, m: Partial<Meta> = {}): AnexoWire =>
 });
 const paraWire = (f: ArquivoGuardado): AnexoWire => comoVai(f._id.toHexString(), f.length, f.metadata);
 
+/** o tamanho de cada pedaço no banco */
+const PEDACO = 255 * 1024;
+const guarda = criarGuarda();
+
 /** guarda o PDF ou a foto; devolve como ele vai na mensagem */
 export async function guardarAnexo(bytes: Uint8Array, dados: Omit<Meta, "tipo"> & { tipo?: TipoAnexo }): Promise<AnexoWire> {
   const meta: Meta = { ...dados, tipo: dados.tipo ?? "application/pdf" };
   const b = await balde();
-  const up = b.openUploadStream(meta.nome, { metadata: { ...meta } });
+  const up = b.openUploadStream(meta.nome, { metadata: { ...meta }, chunkSizeBytes: PEDACO });
   await new Promise<void>((ok, falhou) => { up.once("finish", () => ok()); up.once("error", falhou); up.end(Buffer.from(bytes)); });
+  guarda.encher(up.id.toString(), bytes, PEDACO);
   return comoVai(up.id.toString(), bytes.byteLength, meta);
 }
 
@@ -55,13 +58,31 @@ export async function meusAnexos(ids: readonly string[], canalId: string, autorI
   return ids.flatMap((i) => (porId.has(i) ? [paraWire(porId.get(i)!)] : []));
 }
 
-/** o arquivo para abrir (só desta conversa) — null se não existe */
-export async function abrirAnexo(id: string, canalId: string): Promise<{ info: AnexoWire; tipo: TipoAnexo; corpo: ReadableStream<Uint8Array> } | null> {
+type Pedaco = { n: number; data: Uint8Array | { buffer: Uint8Array; position: number } };
+/** o banco devolve os bytes embrulhados (Binary), e vários pedaços na mesma memória: a cópia solta os outros */
+const bytesDe = (d: Pedaco["data"]): Uint8Array => new Uint8Array(d instanceof Uint8Array ? d : d.buffer.subarray(0, d.position));
+
+export type AnexoAberto = {
+  info: AnexoWire; tipo: TipoAnexo; corpo: ReadableStream<Uint8Array>;
+  /** #1026 (item 19): veio só este trecho (`Range`); "fora" = o trecho pedido não existe */
+  faixa?: Faixa | "fora" | null;
+};
+/**
+ * o arquivo para abrir (só desta conversa) — null se não existe. #1026 (item 19): vai em pedaços, à medida que o banco
+ * entrega (lib/mensagens/lerAnexo), e atende um trecho só (`range`: o leitor de PDF busca primeiro a página que mostra).
+ */
+export async function abrirAnexo(id: string, canalId: string, range?: string | null): Promise<AnexoAberto | null> {
+  const db = await banco();
   const [b, { ObjectId }] = await Promise.all([balde(), import("mongodb")]);
   const [f] = (await b.find({ _id: new ObjectId(id), ...destaConversa(canalId) }).limit(1).toArray()) as unknown as ArquivoGuardado[];
   if (!f) return null;
-  const corpo = Readable.toWeb(b.openDownloadStream(f._id as never)) as unknown as ReadableStream<Uint8Array>;
-  return { info: paraWire(f), tipo: tipoDe(f.metadata), corpo };
+  const faixa = lerFaixa(range, f.length);
+  const pedacos = db.collection<Pedaco & { files_id: unknown }>(`${BALDE_ANEXOS}.chunks`);
+  const corpo = abrirEmPedacos({
+    id: f._id.toHexString(), total: f.length, pedaco: f.chunkSize ?? PEDACO, faixa: faixa === "fora" ? null : faixa, guarda,
+    ler: async (de, ate) => (await pedacos.find({ files_id: f._id, n: { $gte: de, $lte: ate } }).sort({ n: 1 }).toArray()).map((p) => bytesDe(p.data)),
+  });
+  return { info: paraWire(f), tipo: tipoDe(f.metadata), corpo, faixa };
 }
 
 /** #998 (item 3): os PDFs da conversa `de` passam a abrir também na conversa `para`; devolve os que existem, na ordem */

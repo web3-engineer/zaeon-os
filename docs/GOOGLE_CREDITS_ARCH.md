@@ -1,5 +1,7 @@
 # Zaeon → 100% Google GenAI (crédito como base) · Spec de execução p/ agente
 
+> **APOSENTADO (dez/2026).** A Zaeon não usa mais Vertex/Gemini nem créditos do Google para IA (só modelos locais + Claude). Documento mantido como histórico.
+
 > **Missão deste agente:** consolidar a Zaeon sobre o crédito **GenAI App Builder** (Google
 > Developer Program — Premium GenAI Credit), migrando a **voz** para **Gemini-TTS** e
 > consertando o **cruzar/conversar com documentos**. Trabalhe em **fatias pequenas**,

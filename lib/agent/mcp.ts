@@ -17,7 +17,7 @@
  * `connectMcp` de verdade, sem `connect` injetado, contra o servidor do `node_modules`. O que segue
  * sem prova é só a CHAMADA que depende de rede externa.
  */
-import type { FunctionDeclaration } from "@google-cloud/vertexai";
+import type { DeclaracaoFerramenta as FunctionDeclaration } from "@/lib/llm/ferramentas";
 import type { Plan } from "@/lib/plans";
 import { registerTool, type ToolDef, type ToolResult, type ToolRisk } from "@/lib/agent/runtime";
 import { messageForError, classifyError } from "@/lib/agent/errors";

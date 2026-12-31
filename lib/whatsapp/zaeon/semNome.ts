@@ -1,9 +1,10 @@
 /**
  * lib/whatsapp/zaeon/semNome.ts — o nome do aluno NÃO sai pro provedor de terceiro. PURO.
  *
- * Contexto: com `DISPAROS_HF=1` o disparo da Zaeon passa a ir PRIMEIRO pro Hugging Face
- * (Cerebras/Groq), e não só quando o Vertex falha. O prompt do disparo carrega o retrato da pessoa
- * — e `contextoEmTexto` começa com `Nome: <nome do aluno>`.
+ * Contexto: o disparo da Zaeon é escrito por um modelo de FORA do servidor (o Claude, pelo gateway da casa).
+ * O prompt do disparo carrega o retrato da pessoa — e `contextoEmTexto` começa com `Nome: <nome do aluno>`.
+ * A decisão do dono (2026-10-30, quando o provedor de fora era o Hugging Face) continua valendo pro provedor
+ * de hoje: o nome não sai.
  *
  * Redigir o nome resolveria a privacidade e QUEBRARIA o produto: as instruções da Zaeon mandam
  * "trate pelo primeiro nome se souber", e uma mensagem que diz "Oi!" em vez de "Oi, Marina!" é pior.
@@ -15,6 +16,27 @@
  * O nome é trocado em TODO o prompt, não só na linha `Nome:` — ele reaparece no histórico de
  * conversa (`Últimas mensagens no WhatsApp`), que é justamente a parte mais sensível.
  */
+
+type Env = Record<string, string | undefined>;
+const DESLIGADO = /^(0|off|false|nao|não|no)$/i;
+
+/**
+ * O nome vai oculto no prompt do disparo? PADRÃO: SIM — custa zero (o nome é reposto na volta) e o modelo é de
+ * fora. `DISPAROS_NOME_OCULTO=0` desliga (o retrato vai inteiro, com o nome).
+ */
+export function nomeOcultoNoDisparo(env: Env = process.env): boolean {
+  const f = env.DISPAROS_NOME_OCULTO?.trim();
+  return !(f && DESLIGADO.test(f));
+}
+
+/**
+ * O histórico da conversa no WhatsApp vai no prompt? PADRÃO: SIM — é o que faz a mensagem ser boa.
+ * `DISPAROS_SEM_HISTORICO=1` corta (o nome antigo, `DISPAROS_HF_SEM_HISTORICO`, continua valendo).
+ */
+export function historicoNoDisparo(env: Env = process.env): boolean {
+  const ligada = (v: string | undefined) => { const f = v?.trim(); return !!f && !DESLIGADO.test(f); };
+  return !(ligada(env.DISPAROS_SEM_HISTORICO) || ligada(env.DISPAROS_HF_SEM_HISTORICO));
+}
 
 /** A marca que vai no lugar do nome. Chaves duplas: improvável de o modelo produzir por acidente. */
 export const MARCA_NOME = "{{NOME}}";

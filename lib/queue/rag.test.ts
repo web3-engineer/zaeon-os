@@ -95,7 +95,8 @@ describe("filaRagLigada", () => {
 });
 
 describe("enfileirarNaFila", () => {
-  const OPTS = { jobId: "rag_d1" + (process.env.RAG_EMBED === "local" ? "_local" : ""), attempts: 5, backoff: { type: "exponential", delay: 30_000 } };
+  // o `_local` ficou no id desde a troca de embedder (#499): mudar o id deixaria job antigo retido engolir o novo
+  const OPTS = { jobId: "rag_d1_local", attempts: 5, backoff: { type: "exponential", delay: 30_000 } };
   const fila = (estado: string | null) => {
     const remove = vi.fn(async () => undefined);
     const add = vi.fn(async () => undefined);
