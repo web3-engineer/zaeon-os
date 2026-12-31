@@ -7,16 +7,28 @@
 import { useMemo, useState } from "react";
 import { NOME_SINAL, rigorDaPesquisa } from "@/lib/scholar/rigor";
 import { buscarAfirmacoes, conflitos, fichasDasFontes, indiceDeAfirmacoes, manifestoDaPesquisa, somaDe, textoParaSoma } from "@/lib/scholar/rigor-indice";
+import { contar, lerCaminho, type No } from "@/lib/scholar/caminho";
 import type { EvidenceRecord, Paper } from "@/lib/scholar/types";
 
 const curto = (p?: Paper) => (p ? `${p.authors[0]?.split(",")[0]?.split(" ").pop() ?? "Sem autor"}${p.authors.length > 1 ? " et al." : ""}${p.year ? `, ${p.year}` : ""}` : "fonte");
 const CARTAO = "rounded-2xl border border-black/[0.06] dark:border-white/10 bg-white/60 dark:bg-white/[0.04] p-4";
 const ROTULO = "text-xs text-slate-500 dark:text-white/50";
 
+const MARCA: Record<No["estado"], [string, string]> = { seguiu: ["Seguiu", "bg-emerald-500"], parcial: ["Seguiu em parte", "bg-amber-500"], beco: ["Beco", "bg-rose-500"] };
+function Ramo({ no }: { no: No }) {
+  const [nome, cor] = MARCA[no.estado];
+  return (
+    <li className="leading-relaxed">
+      <span className="flex items-start gap-2"><span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cor}`} /><span>{no.titulo} <span className={ROTULO}>({nome})</span>{no.detalhe ? <span className={`block ${ROTULO}`}>{no.detalhe}</span> : null}</span></span>
+      {no.filhos?.length ? <ul className="mt-2 ml-[3px] space-y-2 border-l border-black/10 dark:border-white/15 pl-4">{no.filhos.map((f, i) => <Ramo key={i} no={f} />)}</ul> : null}
+    </li>
+  );
+}
 const CAMPO = "w-full rounded-xl border border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/[0.06] px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
 const BOTAO = "rounded-xl border border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/[0.08] px-4 py-2 text-sm font-medium text-slate-900 dark:text-white hover:bg-white dark:hover:bg-white/[0.14] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 disabled:opacity-50";
 
-export default function RigorModule({ references, evidence, pergunta = "" }: { references: Paper[]; evidence: EvidenceRecord[]; pergunta?: string }) {
+export default function RigorModule({ references, evidence, pergunta = "", caminho }: { references: Paper[]; evidence: EvidenceRecord[]; pergunta?: string; caminho?: unknown }) {
+  const trilha = useMemo(() => lerCaminho(caminho), [caminho]);
   const [busca, setBusca] = useState("");
   const [soma, setSoma] = useState("");
   const indice = useMemo(() => indiceDeAfirmacoes(references, evidence), [references, evidence]);
@@ -135,6 +147,14 @@ export default function RigorModule({ references, evidence, pergunta = "" }: { r
           </ul>
           <p className={`mt-3 ${ROTULO}`}>Isto não é uma nota do periódico: a Zaeon ainda não consulta lista de revistas predatórias nem fator de impacto.</p>
         </section>
+      ) : null}
+
+      {trilha ? (
+        <details className={CARTAO}>
+          <summary className="cursor-pointer text-base font-semibold text-slate-900 dark:text-white">Caminho da pesquisa <span className={`font-normal ${ROTULO}`}>({contar(trilha).becos} {contar(trilha).becos === 1 ? "beco" : "becos"})</span></summary>
+          <ul className="mt-3 space-y-2">{(trilha.filhos ?? []).map((f, i) => <Ramo key={i} no={f} />)}</ul>
+          <p className={`mt-3 ${ROTULO}`}>É o registro do que a pesquisa tentou, guardado quando ela terminou.</p>
+        </details>
       ) : null}
 
       <details className={CARTAO}>

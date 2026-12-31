@@ -18,6 +18,7 @@ import { buildReferencesBib } from "@/lib/scholar/bibtex";
 import { planTone } from "@/lib/scholar/prompt";
 import { responderSemFontes } from "@/lib/scholar/semFontes";
 import { mapLimit } from "@/lib/scholar/http";
+import { montarCaminho, type DadosDoCaminho } from "@/lib/scholar/caminho";
 import type { ScholarEvent } from "@/lib/scholar/types";
 
 export type ScholarRunParams = {
@@ -88,6 +89,14 @@ export async function runScholarPipeline(
   } as ScholarEvent);
 
   const grounded = withText.filter((p) => p.retrievedText);
+  // o caminho da pesquisa (o que seguiu e os becos), guardado junto da sessão para a aba Rigor
+  const ficaram = new Set(unique.map((p) => p.id));
+  const dadosDoCaminho: DadosDoCaminho = {
+    pergunta: prompt, buscas: queries, area: plan.domain, catalogos: retrieved.perSource.map((c) => ({ source: String(c.source), count: c.count, status: String(c.status) })),
+    achados: retrieved.papers.length, foraDoAssunto: retrieved.papers.filter((p) => !ficaram.has(p.id)).map((p) => p.title),
+    semLeitura: Math.max(0, unique.length - top.length), limiteDeLeitura: TOP_N,
+    lidos: withText.map((p) => ({ titulo: p.title, texto: !p.retrievedText ? "nada" as const : p.retrievedText.kind === "abstract" ? "resumo" as const : "inteiro" as const })),
+  };
 
   // SEM FONTES: as bases voltaram vazias → NÃO morre em "não encontrei". Web → conhecimento do modelo,
   // sempre avisando (1 linha) que não é fonte acadêmica indexada.
@@ -102,7 +111,7 @@ export async function runScholarPipeline(
       data: {
         status: "done", domain: plan.domain || null, references: [] as any, results: [] as any, evidence: [] as any,
         insights: { summary: "", trends: [], contradictions: [] } as any, gaps: { description: "", rqCards: [] } as any, files: [] as any,
-        thread: { events: prev, answer: sf.answer, semFontes: sf.origem } as any,
+        thread: { events: prev, answer: sf.answer, semFontes: sf.origem, caminho: montarCaminho({ ...dadosDoCaminho, semFontes: String(sf.origem ?? "modelo") }) } as any,
       },
     });
     await emit({ type: "done", session: saved0 } as ScholarEvent);
@@ -149,7 +158,7 @@ export async function runScholarPipeline(
     insights: r.insights as any,
     gaps: r.gaps as any,
     files: r.files as any,
-    thread: { events: prevEvents, answer: r.answer } as any,
+    thread: { events: prevEvents, answer: r.answer, caminho: montarCaminho({ ...dadosDoCaminho, citacoes: { tentadas: (raw.evidence ?? []).length, confirmadas: r.verifiedCount, caidas: r.dropped } }) } as any,
   };
   const saved = await prisma.scholarSession.update({ where: { id: sessionId }, data: updateData });
   // memória ligada a obras (ligada por padrão; MEMORIA_OBRAS=0 desliga): cada evidência vira apoio no artigo, conferida se o trecho foi achado no texto. Nunca derruba a pesquisa

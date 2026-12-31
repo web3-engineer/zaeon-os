@@ -1,7 +1,7 @@
 "use client";
 import BandejaFontes from "./BandejaFontes";
 import { useEffect, useRef, useState } from "react";
-import { BookMarked, Lightbulb, BookOpen, Layers, ShieldCheck } from "lucide-react";
+import { BookMarked, Lightbulb, BookOpen, Layers, ListChecks, ShieldCheck } from "lucide-react";
 import { useOmegaScholar } from "./OmegaScholarContext";
 import OmegaScholarBar from "./OmegaScholarBar";
 import ActivityThread from "./ActivityThread";
@@ -11,6 +11,7 @@ import ResultadosModule from "./modules/ResultadosModule";
 import InsightsModule from "./modules/InsightsModule";
 import PrereqsModule from "./modules/PrereqsModule";
 import RigorModule from "./modules/RigorModule";
+import TriagemModule from "./modules/TriagemModule";
 import OmegaRelatedResearch from "./OmegaRelatedResearch";
 import PastResearchList from "./PastResearchList";
 import AuthGateNotice from "@/components/research/AuthGateNotice";
@@ -18,6 +19,7 @@ import AuthGateNotice from "@/components/research/AuthGateNotice";
 const TABS = [
   { id: "refs", label: "Referências", icon: BookMarked },
   { id: "results", label: "Resultados", icon: Layers },
+  { id: "triagem", label: "Triagem", icon: ListChecks },
   { id: "insights", label: "Insights", icon: Lightbulb },
   { id: "rigor", label: "Rigor", icon: ShieldCheck },
   { id: "prereqs", label: "Base", icon: BookOpen },
@@ -91,7 +93,8 @@ export default function OmegaScholarWorkspace() {
           {mod === "refs" && <ReferencesModule references={s.references ?? []} evidence={s.evidence ?? []} />}
           {mod === "results" && <ResultadosModule results={s.results ?? []} />}
           {mod === "insights" && <InsightsModule insights={s.insights} />}
-          {mod === "rigor" && <RigorModule references={s.references ?? []} evidence={s.evidence ?? []} pergunta={seed} />}
+          {mod === "rigor" && <RigorModule references={s.references ?? []} evidence={s.evidence ?? []} pergunta={seed} caminho={(s as any).thread?.caminho} />}
+          {mod === "triagem" && <TriagemModule results={s.results ?? []} pergunta={seed} chave={(s as any).id} />}
           {mod === "prereqs" && <PrereqsModule />}
 
         </>
