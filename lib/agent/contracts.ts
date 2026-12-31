@@ -107,6 +107,8 @@ export type StructuredAnswer = {
    * e era servido depois como RESPOSTA a outros alunos. Com o campo, a trajetória marca `degraded` (sem cache).
    */
   rascunhoFalhou?: boolean;
+  /** a revisão interna NÃO aprovou e o turno parou por limite (lib/agent/planoPrevia confiancaDoTurno). Vem do código, nunca do modelo; ausente = normal. */
+  confianca?: "baixa";
   desenvolvimento?: string;                         // derivação / passo a passo
   conceitos?: string[];                             // âncoras do tema
   evidencia?: { claim: string; source: Source }[];  // afirmações COM fonte (deriva do L3/memory)

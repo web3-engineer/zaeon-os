@@ -62,6 +62,12 @@ export const TOOLS_BASE: readonly string[] = [
   "calcular",
   "converter",
   "data_hora",
+  // contas de ciência (lib/agent/toolsCiencia): puras, sempre registradas.
+  "estatistica",
+  "sequencia",
+  "massa_molar",
+  "viga",
+  "buscar_no_guardado",
 ];
 
 /**

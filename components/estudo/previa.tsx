@@ -11,7 +11,6 @@ import { ESTUDO_EXEMPLO, respostaDeMentira } from "@/lib/estudo/exemplo";
 import { caminhoDo, type Arquivo, type Estudo, type NoEstudo } from "@/lib/estudo/tipos";
 import type { ArquivoSala, CursoSala, FonteEstudo, NovoArquivoSala, RespostaRevisao } from "./useEstudo";
 import { C, ICONE, MONO, tom } from "./estilo";
-import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 import { EVT_PEDIR_AURA, pegarPedidoDaSala } from "@/lib/estudo/artefatos";
 
 /**
@@ -161,7 +160,6 @@ export function ConversaPrevia({ licao, arvore, arquivos, onArquivo, abrir }: {
           <textarea
             value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
-            placeholder={exemploDaConversa(caminhoLicao.at(-1)?.titulo)}
             className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
           />
           <button type="submit" disabled={!texto.trim() || pensando} aria-label="Enviar" className="z-foco grid h-8 w-8 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}><Send className="h-4 w-4" /></button>

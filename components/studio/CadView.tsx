@@ -197,6 +197,7 @@ export default function CadView({ data, nu = false, altura }: { data: CadData; n
             <Download size={12} /> Baixar STEP
           </a>
         )}
+        <a href="/engenharia" className={`${data.step ? "" : "ml-auto "}inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-700 dark:text-white/80 border border-slate-200 dark:border-white/10 hover:border-cyan-400/50 transition-colors`}>Bancada de engenharia</a>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-white/65">

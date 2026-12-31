@@ -83,6 +83,19 @@ describe("runtime · runTool (nunca lança)", () => {
     const r = await runTool(def({ risk: "destructive" }), {}, ctx(), { approve: async () => true });
     expect(r.ok).toBe(true);
   });
+  it("comando que destrói nos argumentos pede o sim mesmo em ferramenta de leitura; com o sim, roda", async () => {
+    let rodou = 0; const d = def({ async run() { rodou++; return { ok: true, provenance: {} }; } });
+    const r = await runTool(d, { command: "rm -rf /tmp/x && echo ok" }, ctx());
+    expect(r.code).toBe("needs_approval"); expect(r.error).toContain("Posso rodar?"); expect(r.error).toContain("rm -rf /tmp/x"); expect(rodou).toBe(0);
+    expect((await runTool(d, { sql: "DROP TABLE alunos" }, ctx())).code).toBe("needs_approval");
+    const visto: unknown[] = [];
+    expect((await runTool(d, { command: "rm -rf /tmp/x" }, ctx(), { approve: async (_d, a) => { visto.push(a); return true; } })).ok).toBe(true);
+    expect(rodou).toBe(1); expect(visto).toEqual([{ command: "rm -rf /tmp/x" }]);
+  });
+  it("comando comum e busca que fala de comando perigoso seguem sem pedir nada", async () => {
+    for (const a of [{ command: "ls -la" }, { query: "como usar drop table no postgres" }, { sql: "select * from alunos where id = 1" }, { texto: "rm -rf /" }, null, "rm -rf /"])
+      expect((await runTool(def(), a, ctx())).ok, JSON.stringify(a)).toBe(true);
+  });
   it("resultado sem provenance é normalizado (contrato garantido)", async () => {
     const r = await runTool(def({ async run() { return { ok: true } as any; } }), {}, ctx());
     expect(r.ok).toBe(true);

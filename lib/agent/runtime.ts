@@ -22,12 +22,16 @@ import {
 import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
+import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
+import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { buscarAnexoDef, lerAnexoDef, listarAnexosDef, verPaginaAnexoDef } from "@/lib/agent/toolsAnexo";
 
 // ───────────────────────────── contratos do runtime (§11.2) ─────────────────────────────
+import { avisarFerramenta } from "./ganchos";
+import { comandoQueDestroi } from "./acaoQuePedeSim";
 export type ToolRuntime = "ts" | "python" | "mcp";
 export type ToolRisk = "read" | "write" | "destructive";
 
@@ -155,20 +159,25 @@ export async function runTool(
   ctx: ToolContext,
   opts?: { approve?: ApproveFn },
 ): Promise<ToolResult> {
+  // gancho "depois da ferramenta" (lib/agent/ganchos): só as que chegaram a rodar; nunca muda o resultado
+  const inicio = Date.now();
+  const avisar = (r: ToolResult): ToolResult => { avisarFerramenta({ ferramenta: def.name, ok: r.ok, codigo: r.code, ms: Date.now() - inicio, em: inicio, userId: ctx.userId }); return r; };
   try {
     const gate = permit(def, ctx);
     if (gate === "DENY") return err("permissão negada", "tool_denied");
-    if (gate === "REQUIRE_APPROVAL") {
+    // comando que destrói nos argumentos pede o sim mesmo quando a ferramenta se declara inofensiva (lib/agent/acaoQuePedeSim)
+    const destroi = comandoQueDestroi(args);
+    if (gate === "REQUIRE_APPROVAL" || destroi) {
       const ok = opts?.approve ? await opts.approve(def, args, ctx).catch(() => false) : false;
-      if (!ok) return err("aprovação necessária", "needs_approval");
+      if (!ok) return err(destroi ? destroi.pergunta : "aprovação necessária", "needs_approval");
     }
     const res = await withTimeout(def.run(args, ctx), def.timeoutMs ?? TIMEOUT_MS[def.runtime] ?? 20_000);
-    if (!res || typeof res.ok !== "boolean") return err("resultado inválido da tool", "bad_tool_result");
+    if (!res || typeof res.ok !== "boolean") return avisar(err("resultado inválido da tool", "bad_tool_result"));
     if (!res.provenance) res.provenance = {};
-    return res;
+    return avisar(res);
   } catch (e: any) {
     const msg = String(e?.message ?? e);
-    return err(msg, /timeout/i.test(msg) ? "tool_timeout" : "tool_error");
+    return avisar(err(msg, /timeout/i.test(msg) ? "tool_timeout" : "tool_error"));
   }
 }
 
@@ -488,6 +497,9 @@ registerTool(descreverVideoDef);
 // servidor de que dependam, então registradas SEM condição, como as demais tools de raciocínio.
 // É o kit que todo assistente sério tem e que o harness não tinha; entram em TOOLS_BASE (capacidades).
 TOOLS_BASICAS.forEach(registerTool);
+// Contas de ciência (estatística, sequências, massa molar): puras como as básicas, sempre registradas.
+TOOLS_CIENCIA.forEach(registerTool);
+registerTool(buscarNoGuardadoDef);
 
 /**
  * `descrever_imagem` (be my eyes) é CONDICIONAL a DUAS coisas: o gateway ligado (é o Claude que olha; sem

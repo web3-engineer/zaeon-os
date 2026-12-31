@@ -25,7 +25,6 @@ import { caminhoDo, type NoEstudo } from "@/lib/estudo/tipos";
 import { gerarArtefato } from "@/lib/studio/studioClient";
 import { blocoEmMarkdown } from "./blocoLegivel";
 import { C, MONO, tom } from "./estilo";
-import { exemploDaConversa } from "@/lib/estudo/progressoAluno";
 import { EVT_PEDIR_AURA, EVT_RASCUNHO_AURA, pegarPedidoDaSala, pegarRascunhoDaSala } from "@/lib/estudo/artefatos";
 
 type Conversa = { id: string; titulo: string; tocadaEm: number };
@@ -55,8 +54,6 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
   const caminho = noId ? caminhoDo(arvore, noId) : [];
   // #926: estudo sem nenhuma lição — não há onde salvar: a sala manda criar a 1ª (nada de "não existe mais")
   const semLicoes = useMemo(() => licoesDe(arvore).length === 0, [arvore]);
-  // a lição (não a pasta) desta conversa: o exemplo da caixa fala dela
-  const exemplo = exemploDaConversa([...caminho].reverse().find((n) => n.tipo === "licao")?.titulo);
   const [conversas, setConversas] = useState<Conversa[] | null>(null);
   const [novas, setNovas] = useState<(Conversa & { noId: string })[]>([]);
   const [ativa, setAtiva] = useState<string | null>(null);
@@ -225,7 +222,7 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
       ) : conversaAtiva ? (
         <Chat
           key={conversaAtiva.id} conversa={conversaAtiva} travado={travado} primeira={pendente} onPrimeira={() => setPendente(null)}
-          aoSalvar={aoSalvar} exemplo={exemplo}
+          aoSalvar={aoSalvar}
         />
       ) : (
         <>
@@ -234,15 +231,15 @@ export default function ConversaDaLicao({ estudoId, noId, papel, arvore, onEscol
               {semLicoes ? "Crie a 1ª lição na árvore e volte aqui." : conversas === null ? "Abrindo as conversas…" : "Pergunte o que quiser sobre esta lição."}
             </p>
           </div>
-          <Caixa travado={orfao || criando || conversas === null} enviando={criando} exemplo={exemplo} onEnviar={(t) => void enviarSemConversa(t)} />
+          <Caixa travado={orfao || criando || conversas === null} enviando={criando} onEnviar={(t) => void enviarSemConversa(t)} />
         </>
       )}
     </div>
   );
 }
 
-function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar, exemplo }: {
-  conversa: Conversa; travado: boolean; primeira: string | null; onPrimeira: () => void; aoSalvar?: () => void; exemplo: string;
+function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar }: {
+  conversa: Conversa; travado: boolean; primeira: string | null; onPrimeira: () => void; aoSalvar?: () => void;
 }) {
   const scopeId = conversa.id;
   const [gerando, setGerando] = useState<string | null>(null);
@@ -343,12 +340,12 @@ function Chat({ conversa, travado, primeira, onPrimeira, aoSalvar, exemplo }: {
         {aviso && <p className="text-[12.5px]" style={{ color: aviso.cor }}>{aviso.texto}</p>}
         <div ref={fim} />
       </div>
-      <Caixa travado={travado} enviando={enviando} exemplo={exemplo} onEnviar={(t) => void enviar(t)} />
+      <Caixa travado={travado} enviando={enviando} onEnviar={(t) => void enviar(t)} />
     </>
   );
 }
 
-function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; enviando: boolean; exemplo: string; onEnviar: (t: string) => void }) {
+function Caixa({ travado, enviando, onEnviar }: { travado: boolean; enviando: boolean; onEnviar: (t: string) => void }) {
   const [texto, setTexto] = useState("");
   const pode = !travado && !enviando && !!texto.trim();
   const mandar = () => { if (!pode) return; const t = texto.trim(); setTexto(""); onEnviar(t); };
@@ -380,7 +377,7 @@ function Caixa({ travado, enviando, exemplo, onEnviar }: { travado: boolean; env
         <textarea
           ref={caixaRef} value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} aria-label="Mensagem" disabled={travado}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); mandar(); } }}
-          placeholder={travado ? "Escolha onde salvar primeiro" : exemplo}
+          placeholder={travado ? "Escolha onde salvar primeiro" : undefined}
           className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] outline-none placeholder:opacity-50"
         />
         <button type="submit" disabled={!pode} aria-label="Enviar" className="z-foco z-icone grid h-8 w-8 shrink-0 place-items-center rounded-[3px] disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}><Send className="h-4 w-4" /></button>

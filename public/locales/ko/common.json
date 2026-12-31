@@ -978,6 +978,7 @@
         },
         "interface": {
             "amostra_estudo": "학습 미리 보기",
+            "bancada_engenharia": "엔지니어링 작업대",
             "privacidade_landing": "Zaeon의 개인정보 보호",
             "apoio": "자금 및 지원",
             "mes": "한 달 무료",

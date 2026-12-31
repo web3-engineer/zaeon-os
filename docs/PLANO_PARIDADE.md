@@ -1,0 +1,249 @@
+# Plano de paridade: tudo o que os projetos de referência têm, a Zaeon passa a ter
+
+Escrito em 31/12/2026, a partir de `docs/LACUNAS_OPEN_SOURCE.md` (421 recursos de 36 projetos abertos: 72 inteiros, 210 pela metade, 139 ausentes). Este arquivo é o plano e também o registro do andamento: cada lote tem um estado, e ele muda aqui quando o lote fecha.
+
+## Regras do trabalho
+
+- Tudo em dev, no ramo `claude/memoria-obras-debitos`. Nada é publicado até o dono mandar.
+- Nada entra desligado: recurso novo nasce ligado, com entrada visível na tela, e a chave serve só para desligar.
+- Reescrever, não copiar. Nenhum projeto de referência é clonado ou instalado, e nenhum pacote novo entra, sem um sim do dono.
+- Cada lote só fecha com testes, tipos, lint e conferência no navegador (com dados de exemplo, porque a prévia local não tem login nem banco).
+- O número entre parênteses é a linha do catálogo (`docs/lacunas-apoio/catalogo.md`), a mesma numeração da lista de lacunas.
+
+## Limites que valem para o plano inteiro
+
+- Do lado dos outros projetos só os READMEs foram lidos. "Eles têm" quer dizer "o README diz que têm".
+- A prévia local não grava no banco nem chama modelo. O que depende disso é testado com dublês e fica marcado como não conferido de ponta a ponta.
+- Cerca de 60 dos 349 itens abertos dependem de algo que só o dono decide: instalar programa no servidor, baixar pacote, criar conta ou chave, gastar com GPU. Eles estão no lote 12 e nos avisos de cada lote; não são feitos por conta própria.
+
+---
+
+## Comparativo por área
+
+| Área | Recursos | Inteiro | Metade | Falta | Cobertura hoje | Quem mais tem (recursos na área) | Lote |
+|---|---|---|---|---|---|---|---|
+| Núcleo do agente | 42 | 9 | 22 | 11 | 48% | DeepCode (20), ECC (15), DeepTutor (14) | 3 |
+| Ferramentas e execução | 35 | 4 | 15 | 16 | 33% | DeepTutor (13), CowAgent (12), openhuman (10) | 11 e 12 |
+| Documentos e formatos | 29 | 2 | 15 | 12 | 33% | SurfSense (15), DeepTutor (9), OpenMAIC (9) | 4 |
+| Memória e conhecimento | 43 | 5 | 22 | 16 | 37% | hindsight (18), OpenViking (12), hyperresearch (11) | 0 e 1 |
+| Skills, plugins e MCP | 46 | 5 | 24 | 17 | 37% | scientific-agent-skills (28), ToolUniverse (15), ECC (14) | 9 |
+| Fluxo de pesquisa | 58 | 13 | 23 | 22 | 42% | AutoResearchClaw (22), hyperresearch (19), scientific-agent-skills (11) | 2 |
+| Aprendizado e ensino | 45 | 12 | 26 | 7 | 56% | DeepTutor (22), OpenMAIC (19), whiteboard-ai-tutor (10) | 5 |
+| Visualização e mídia | 23 | 6 | 10 | 7 | 48% | scientific-agent-skills (6), next-ai-draw-io (6), SurfSense (4) | 6 |
+| Engenharia | 25 | 2 | 12 | 11 | 32% | text-to-cad (12), ECC (8), scientific-agent-skills (3) | 10 |
+| Colaboração e canais | 19 | 5 | 11 | 3 | 55% | qm (9), DeepTutor (6), CowAgent (6) | 8 |
+| Automação e operação | 23 | 3 | 13 | 7 | 41% | deer-flow (10), DeepTutor (6), hermes-agent (5) | 7 |
+| Plataforma, segurança e implantação | 33 | 6 | 17 | 10 | 44% | OpenMAIC (15), local-deep-research (15), DeepTutor (12) | 8 e 12 |
+
+"Cobertura hoje" conta inteiro como 1 e metade como 0,5. É uma régua grosseira para ordenar o trabalho, não uma nota de qualidade.
+
+## Comparativo projeto a projeto
+
+Para cada projeto de referência: quantos recursos o README dele declara, quantos desses a Zaeon já tem inteiros, quantos pela metade e quantos faltam, e as linhas do catálogo que faltam.
+
+| Projeto | Recursos | Temos inteiro | Metade | Falta | Cobertura | Linhas que faltam |
+|---|---|---|---|---|---|---|
+| HKUDS/DeepTutor | 107 | 34 | 58 | 15 | 59% | 18, 55, 64, 73, 80, 100, 137, 152, 163, 166, 379, 387, 392, 394, 400 |
+| THU-MAIC/OpenMAIC | 72 | 18 | 38 | 16 | 51% | 18, 64, 66, 69, 81, 89, 100, 152, 166, 277, 284, 294, 394, 395, 420, 421 |
+| aiming-lab/AutoResearchClaw | 68 | 17 | 26 | 25 | 44% | 29, 30, 31, 60, 61, 96, 99, 123, 132, 146, 153, 159, 186, 201, 202, 234, 238, 240, 241, 242, 243, 244, 361, 371, 417 |
+| zhayujie/CowAgent | 62 | 13 | 37 | 12 | 51% | 18, 57, 69, 72, 121, 123, 125, 152, 153, 354, 386, 400 |
+| K-Dense-AI/scientific-agent-skills | 60 | 10 | 31 | 19 | 42% | 60, 61, 153, 166, 173, 176, 177, 179, 180, 185, 186, 187, 190, 192, 202, 228, 310, 318, 332 |
+| affaan-m/ECC | 59 | 7 | 31 | 21 | 38% | 6, 18, 20, 62, 69, 89, 123, 127, 129, 153, 159, 166, 169, 180, 337, 339, 341, 361, 387, 411, 418 |
+| jordan-gibbs/hyperresearch | 57 | 17 | 28 | 12 | 54% | 16, 20, 48, 49, 121, 123, 125, 159, 166, 214, 221, 223 |
+| bytedance/deer-flow | 47 | 8 | 29 | 10 | 48% | 12, 54, 64, 137, 163, 319, 372, 380, 387, 395 |
+| HKUDS/DeepCode | 45 | 6 | 27 | 12 | 43% | 3, 6, 12, 16, 18, 29, 57, 111, 152, 239, 372, 392 |
+| LearningCircuit/local-deep-research | 45 | 14 | 22 | 9 | 56% | 100, 142, 159, 208, 380, 394, 395, 404, 420 |
+| EvoScientist/EvoScientist | 38 | 5 | 24 | 9 | 45% | 12, 96, 132, 153, 244, 392, 394, 400, 421 |
+| NousResearch/hermes-agent | 37 | 7 | 24 | 6 | 51% | 54, 72, 75, 111, 145, 153 |
+| tinyhumansai/openhuman | 37 | 9 | 21 | 7 | 53% | 17, 42, 64, 71, 369, 372, 395 |
+| yc-software/qm | 36 | 7 | 24 | 5 | 53% | 54, 55, 71, 361, 387 |
+| aipoch/open-science | 36 | 7 | 21 | 8 | 49% | 60, 159, 202, 233, 234, 392, 394, 400 |
+| hindsightai/hindsight | 35 | 6 | 16 | 13 | 40% | 112, 113, 116, 121, 129, 149, 159, 166, 371, 394, 395, 400, 420 |
+| MODSetter/SurfSense | 35 | 10 | 15 | 10 | 50% | 69, 80, 81, 87, 91, 92, 93, 100, 309, 310 |
+| volcengine/OpenViking | 26 | 4 | 10 | 12 | 35% | 20, 83, 121, 123, 124, 149, 159, 166, 387, 394, 400, 418 |
+| amosblomqvist/learnharness | 24 | 5 | 14 | 5 | 50% | 123, 152, 254, 400, 417 |
+| DayuanJiang/next-ai-draw-io | 23 | 3 | 14 | 6 | 43% | 159, 163, 166, 304, 305, 335 |
+| mims-harvard/ToolUniverse | 23 | 3 | 13 | 7 | 41% | 75, 159, 175, 180, 186, 187, 394 |
+| assafelovic/gpt-researcher | 21 | 6 | 10 | 5 | 52% | 100, 159, 166, 219, 380 |
+| HKUDS/AI-Researcher | 21 | 6 | 8 | 7 | 48% | 3, 96, 201, 238, 240, 244, 392 |
+| lfnovo/open-notebook | 21 | 8 | 11 | 2 | 64% | 69, 81 |
+| delibae/claude-prism | 20 | 3 | 14 | 3 | 50% | 96, 97, 318 |
+| Future-House/paper-qa | 20 | 4 | 13 | 3 | 52% | 208, 250, 417 |
+| khoj-ai/khoj | 19 | 8 | 11 | 0 | 71% | nenhuma |
+| poco-ai/Agentero | 18 | 4 | 10 | 4 | 50% | 96, 159, 166, 386 |
+| OpenHands/OpenHands | 17 | 1 | 10 | 6 | 35% | 54, 339, 369, 372, 394, 395 |
+| molly554/whiteboard-ai-tutor | 16 | 5 | 7 | 4 | 53% | 276, 277, 278, 294 |
+| earthtojake/text-to-cad | 16 | 1 | 7 | 8 | 28% | 166, 323, 324, 325, 329, 330, 332, 333 |
+| langchain-ai/deepagents | 15 | 2 | 9 | 4 | 43% | 17, 54, 59, 380 |
+| ARA-Labs/Agent-Native-Research-Artifact | 15 | 0 | 8 | 7 | 27% | 228, 229, 230, 231, 233, 236, 362 |
+| PKU-DAIR/AutoSci | 13 | 2 | 5 | 6 | 35% | 60, 96, 121, 228, 244, 400 |
+| dwzhu-pku/PaperBanana | 7 | 0 | 4 | 3 | 29% | 166, 308, 309 |
+| showlab/Code2Video | 7 | 1 | 5 | 1 | 50% | 292 |
+
+Leitura da tabela:
+
+- O projeto mais largo é o DeepTutor (107 recursos). Já temos 34 inteiros e 58 pela metade; faltam 15.
+- Onde estamos mais longe, em proporção: ARA (artefato de pesquisa legível por agente), text-to-cad, OpenHands, PaperBanana e OpenViking. São projetos estreitos e fundos; cada um vira um lote ou parte de um.
+- Onde estamos mais perto: khoj (nada falta inteiro), open-notebook, paper-qa e claude-prism.
+- A maior parte do trabalho é fechar metades: 210 itens pela metade contra 139 ausentes.
+
+---
+
+## Os lotes
+
+Estados: **feito** (em dev, conferido), **em curso**, **a fazer**, **espera o dono**.
+
+| Lote | Tema | Itens | Estado |
+|---|---|---|---|
+| 0 | Memória ligada a obras, Biblioteca, leitor e formas de estudar | 18 da parte 1 + (80, 119, 120, 122, 109, 265, 267) | feito, com sobras listadas abaixo |
+| 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | feito em dev, com metades: 107 e 108 (por dia e o que mais pesa, em lista, sem texto de resumo), 109, 110, 111 (regra de quando guardar, ligada na gravação), 112, 113 (o que sei sobre você), 116 (refletir por palavras), 126, 127, 133. Pela metade: 114 (relações com tipo calculadas; entidades e tempo por modelo não), 132 (texto e peso da lição prontos; nenhum ponto do agente grava lição ainda), 147 (resumo da sessão editável não feito) |
+| 2 | Pesquisa com rigor à mostra | 202, 206–209, 213, 214, 217, 223, 228, 229, 233, 234 | feito em dev, com metades: 202 (triagem com aprovação; a resposta ainda não é refeita da lista aprovada), 208 (sinais, sem nota), 209, 213 (por palavras), 214, 217, 223, 228 e 229 (caminho guardado ao fim da pesquisa), 234 (registro com soma). Faltam: 206 e 207 completos (método, amostra, licença) e 233 (origem de figura e tabela) |
+| 3 | Núcleo do agente | 1, 3, 12, 14, 16–18, 20, 31, 34, 38 | feito em dev, com metades. Feitos: 1 (passos do turno no chat da pesquisa, com o plano em palavras), 3 ("O que você faria?" nos Ajustes do chat: plano sem rodar nada), 16 (o primeiro pedido volta inteiro quando sai das mensagens relidas), 18 (aviso de conversa cheia, por estimativa), 20 (ganchos depois da ferramenta e antes de parar), 34 ("Não me faça perguntas de volta"). 14 já existia. Pela metade: 12 (conferência de fábrica no fim; sem meta escrita pela pessoa), 17 (guardar saída grande e buscar pela alça prontos e testados; nenhuma ferramenta usa ainda), 31 (avisa quando a revisão não aprovou; não pausa), 38 (esforço rápido/normal/profundo muda revisões e tamanho da resposta; não muda o quanto o modelo pensa nem mostra o raciocínio). Só no chat da pesquisa; nada conferido com conta real |
+| 4 | Documentos e formatos | 78, 80, 96, 99, 100, 104, 316 | feito em dev, com metades. Feitos: 99 (Markdown para LaTeX, com fórmulas, tabelas, listas, citações [n] e referências), 100 (Baixar a conversa em Markdown, nos Ajustes do chat da pesquisa), 104 (CSV/TSV anexado chega com o resumo de cada coluna calculado pelo código). Pela metade: 78 (CSV, TSV e HTML entram como anexo; Word já entrava; Excel e PowerPoint não), 80 (EPUB entra; MOBI e AZW3 não, são formatos fechados), 96 (baixa o .tex pronto; não compila nem mostra o PDF, falta um compilador no servidor: depende do dono), 316 (SRT, VTT e capítulos prontos e testados; falta o botão no vídeo e gravar no MP4). EPUB usa o jszip que vem com o mammoth, sem declarar no package.json. Nada conferido no navegador com conta |
+| 5 | Aprendizado | 254, 257, 260, 261, 263, 264, 284, 292, 294 | feito em dev, com metades. Feitos: 254 (Por onde começar: até 5 perguntas espalhadas, com a confiança de quem responde, e a lição indicada), 263 (cartões para o Anki e agenda de revisão em .ics, mais cedo onde houve erro), 292 (nota de cada lição aberta, tirada dos números da pessoa: acerto, ritmo, até onde foi). Pela metade: 260 (banco de perguntas do estudo com o que vale rever; sem marcar favorita nem citar no chat nem juntar estudos), 294 (o estudo inteiro em Markdown; sem PPTX, HTML único nem ZIP), 264 (já havia o Resumo e a sugestão de continuar; diário por dia não foi feito). Faltam 257 (prever antes de explicar), 261 (correção de resposta aberta por IA) e 284 (estilos de aula), que mexem no gerador de estudos. Visto no navegador em /zz-estudo?exatas; fórmula na pergunta do diagnóstico aparece crua |
+| 6 | Visualização | 304, 305, 310, 311, 318–320 | feito em dev, com metades: **311** hastes de erro e intervalo de 95% no gráfico do chat (`erro`, `min`/`max` ou amostra em `valores`), legenda do que a haste é, figura para baixar em SVG e PNG a 300 dpi (`lib/chat/figura`); **319** painel de dados de uma planilha, com números de cima e gráficos por categoria (`lib/docs/painel`, `components/docs/PainelDeDados`), hoje só na prévia `/zz-painel`, falta a entrada no chat; **318** pôster A0 em LaTeX a partir do estudo, botão em "Levar e rever" (`lib/docs/poster`), sem PPTX e sem compilar; **320** coberto pela árvore "Caminho da pesquisa" do lote 2. Não feitos: **304**, **305** (edição e histórico de diagramas) e **310** (infográficos). De passagem: fórmulas do diagnóstico agora desenhadas. |
+| 7 | Automação e operação | 366, 367, 371, 376, 378, 379, 385 | feito em dev, com metades: **385** lixeira das conversas (30 dias, neste aparelho; trazer de volta regrava no servidor) dentro dos Ajustes do chat de pesquisa (`lib/chat/lixeira`, `components/chat/LixeiraDeConversas`), falta no chat de estudos e não é lixeira no servidor; **379** estimativa de gasto junto do "O que você faria?" (`lib/llm/custo`), em tokens, sem pedir um sim antes de trabalho grande; **378** níveis de teto com avisos em 50, 80 e 100% (`estadoDoOrcamento`, `avisosCruzados`, `cabeNoTeto`), ainda não ligado ao motor; **366** agenda em palavras para regra, cron e próxima vez (`lib/chore/agendaNatural`), sem tela nem execução de tarefa da pessoa; **371** aviso assinado para fora com HMAC, endereço público só, novas tentativas (`lib/agent/avisosDeFora`), sem cadastro de endereço nem disparo (precisa de gravação no banco); **376** `npx tsx scripts/doutor.ts` (Node, pacotes, Prisma, nomes de variáveis, disco, serviços com `--servicos`). Não feito: **367** (assinaturas de assunto com resumo entregue). |
+| 8 | Plataforma e colaboração | 159, 352, 354, 392, 393, 412, 416, 417 | feito em dev, com metades: **417** instruções da própria pessoa para as respostas (até 600 letras, cercadas, nunca acima das regras do sistema) nos Ajustes do chat de pesquisa; os textos internos de cada etapa continuam fixos no código; **416** atalhos de teclado com a lista nos Ajustes (`lib/chat/atalhos`, `components/chat/AtalhosDoChat`), sem tema feito pela pessoa; **352** "Baixar como página": a conversa num arquivo .html só, sem script (`lib/docs/exportarHtml`); link público que expira precisa de gravação no banco; **412** regra pura do sim antes de apagar, pagar, enviar ou rodar comando que destrói (`lib/agent/acaoQuePedeSim`); o chat principal hoje não tem ferramenta desse tipo, então não há onde ligar. Esperam o dono (chaves de acesso guardadas no banco): **159** servidor MCP da Zaeon, **354** páginas de convidado e chat embutido, **392** modo JSON de linha de comando, **393** API pública com chave. |
+| 9 | Skills | 152–156, 168, domínios 171–189 | feito em dev, com metades: **184** ferramenta `estatistica` do agente (descrever, teste t de Welch com p e d de Cohen, correlação, tamanho de amostra); **171** ferramenta `sequencia` (GC, reverso complementar, transcrição, tradução, Tm de iniciador, massa de proteína); **172** ferramenta `massa_molar` (fórmulas com parênteses e hidratação, composição, mols); as três puras, sempre registradas e na base de toda agente (`lib/agent/ciencia`, `lib/agent/toolsCiencia`); **168** comandos de barra da pessoa no chat de pesquisa, com quatro de fábrica (`lib/chat/comandos`, `components/chat/ComandosDaPessoa`), sem lista de sugestões ao digitar; **154** vistoria de segurança de skill importada com veredito e trava por impressão digital (`lib/agent/skillVistoria`), ainda não ligada à importação. Não feitos: **152**, **153** (criar skill conversando ou sozinha), **155** (contrato nas 37 skills que faltam), **156** (instalar por pessoa ou projeto) e os domínios **173–183, 185–187, 189**, que pedem programas e bases de fora (downloads = dono). |
+| 10 | Engenharia | 323, 324, 329, 330, 333, 335, 337 | feito em dev, com metades: **323** chapa com furos em DXF R12, com conferência de furo fora ou perto da borda (`lib/cad/perfil2d`), só chapa plana, sem planificar dobra; **330** folha de desenho A4 em SVG com cotas gerais, lista de furos, escala e legenda, uma vista só e sem PDF; **333** robô em URDF com inércia e limites (`lib/cad/robo`), sem SRDF nem MJCF; **324** juntas e cinemática direta no plano para animar, sem a animação na tela; **329** tensão, flecha e coeficiente de segurança de viga por fórmula fechada (`lib/cad/viga`), também como ferramenta `viga` do agente; não é elementos finitos nem desenha no modelo; **335** Terraform para diagrama Mermaid agrupado por função (`lib/docs/infraDiagrama`), sem CDK nem CloudFormation; **337** leitura da saída de teste e veredito vermelho, verde, arrumado com cobertura (`lib/octa/tdd`), ainda não ligado ao Octa. Na tela: prévia `/zz-engenharia` (`components/cad/BancadaDeEngenharia`); falta a entrada dentro do Eiffel e do chat. |
+| 11 | Metades restantes das doze áreas | o que sobrar dos 210 | em andamento. Primeira leva feita em dev: bloco `terraform`/`hcl` numa resposta do chat vira diagrama e bloco `csv` vira painel de dados, com o texto original fechado embaixo (`components/chat/BlocoComVisao`, fecha a falta de entrada no chat dos lotes 6 e 10); sugestões de comando de barra ao digitar (`SugestoesDeComando`, lote 9); atalho de baixar a conversa ligado (lote 8). Segunda leva: parar a resposta no chat de pesquisa, por botão e por Esc, ficando na tela o que já chegou (o trecho parado não vai para a memória da conversa); vistoria de skill por comando, `npx tsx scripts/vistoriar-skill.ts <pasta> [--trava]` (**154**; a Zaeon não tem tela de importar skill). Terceira leva: botões SRT e VTT no player do vídeo do documento (**316**; gravar a legenda dentro do MP4 segue fora); o estudo como página HTML única, que imprime bem, em "Levar e rever" (**294**, `markdownEmPagina`; PPTX e ZIP seguem fora). Quarta leva: banco de perguntas do estudo aberto em "Levar e rever", com estrela de favorita guardada no aparelho, filtro e cartões só das favoritas (**260**, `lib/estudo/favoritas`, `BancoDePerguntas`; citar no chat e juntar estudos seguem fora); visto no navegador em `/zz-estudo?exatas`. Quinta leva: meta escrita pela pessoa (**12**), "O que a resposta precisa ter" nos Ajustes do chat de pesquisa, até 300 letras; entra cercada no contexto e o agente confere a própria resposta contra ela, terminando com "Ficou faltando:" quando não cumpre. É conferência feita pelo próprio modelo, não por código. Sexta leva: teto de gasto da conversa (**378**, **379**) nos Ajustes do chat de pesquisa, com avisos em 50, 80 e 100% e um sim antes de enviar quando o teto foi atingido (`components/chat/TetoDaConversa`); a conta é estimativa pelo tamanho do texto, vale neste aparelho e não trava o motor no servidor. Sétima leva: saída grande com alça em uso (**17**): a página aberta que passa do corte de 4 mil letras fica guardada inteira por 30 minutos, só para a pessoa, e a ferramenta nova `buscar_no_guardado` acha trechos do resto (`lib/agent/toolSaida`, na base de toda agente). Só `abrir_url` guarda por enquanto; o guardado fica na memória do processo e some se o servidor reinicia. Oitava leva: infográfico do estudo (**310**), uma folha em SVG com as partes, o andamento e os números da pessoa, botão em "Levar e rever" (`lib/estudo/infografico`); sai dos números do Resumo, não é infográfico livre pedido no chat. Nona leva: tela para o que estava só em código na engenharia (`components/cad/BancadaDeMecanismos`, em `/zz-engenharia`): braço de duas juntas que se move na tela e sai em URDF, e leitura da saída de uma rodada de teste (vitest, jest, pytest, go test). O braço é um só, plano; a leitura de teste ainda não está ligada ao Octa. Décima leva: a bancada ganhou endereço de verdade, `/engenharia` (sem login, só contas no aparelho), e um atalho na peça CAD aberta no estúdio (`components/studio/CadView`); ainda sem item no menu do site. Décima primeira leva: a agenda em palavras (**366**) ganhou tela e execução do lado da pessoa: "Horário de estudo" em "Levar e rever" lê a frase, mostra a próxima vez e gera um evento que se repete para o calendário dela (`lib/chore/agendaIcs`, `components/estudo/modo/HorarioDeEstudo`); a Zaeon não dispara nada sozinha no servidor. Décima segunda leva: diário do estudo por dia (**264**) em "Levar e rever", com o que foi feito em cada dia e os dias seguidos (`lib/estudo/diario`, `components/estudo/modo/DiarioDeEstudo`); nasce de retratos anotados quando a pessoa abre o Resumo, fica no aparelho e não junta os estudos numa tela só. Décima terceira e décima quarta levas: conferência no navegador do Resumo (horário, infográfico), dobra do arquivo de calendário contando bytes, e a resposta parada pelo "Parar" passa a ficar na tela e na conversa guardada com a marca de interrompida (`lib/chat/interrompida`); o servidor segue gerando até notar a conexão fechada. Décima quinta leva: o painel de dados deixou de somar o que não se soma (`naturezaDoNumero` em `lib/docs/painel`): código e numeração de linha ficam de fora, ano vira "de X a Y", taxa e preço unitário só têm média, e o gráfico de soma usa a primeira medida de verdade; a separação é por nome da coluna e forma dos valores, então coluna com nome incomum pode cair errada. Décima sexta leva: lições de falhas que perdem peso (**132**) ligadas ao motor: a mesma ferramenta falhando do mesmo jeito mais de uma vez vira um aviso curto no contexto dos próximos turnos da pessoa, com peso que cai pela metade a cada 7 dias (`lib/agent/licoesDeFalha`, gancho de depois da ferramenta, bloco em `runChatTurn`); fica na memória do processo, não no banco, e só cobre falha de ferramenta. Décima sétima leva: validação de skills nos testes (**155**): um teste acha todas as skills do repositório (50 hoje), passa cada uma pela vistoria e confere o cabeçalho com nome e descrição; nenhuma pode ser recusada (`lib/agent/skillPasta`, `lib/agent/skillsDoRepo.test.ts`); 7 seguem aprovadas com ressalvas, que o teste não barra. Décima oitava leva: resumo editável da conversa (**147**): botão "Baixar o resumo" nos ajustes do chat gera um Markdown com o que foi perguntado, o começo de cada resposta, as fontes citadas, o que ficou para depois (em caixas de marcar) e o que ficou sem resposta (`lib/docs/ataDaConversa`); é montado por regra, sem modelo, e não é guardado na memória da agente. Décima nona leva: origem de figura e tabela (**233**) no painel de dados: seção fechada "De onde vêm estes números" com o arquivo, uma impressão digital do conteúdo, como cada coluna foi lida e usada e a receita para refazer cada gráfico (`origemDoPainel` em `lib/docs/painel`), vista no navegador em /zz-painel; vale só para o painel de planilha, não para figuras do chat nem do estudo. Conferido de passagem: nenhuma outra ferramenta do agente corta texto além de `abrir_url`, então a alça de saída grande não tem mais onde entrar. Vigésima leva: diário de todos os estudos (**264**): em "Meus estudos", uma linha fechada "Seu diário" soma os dias estudados em todos os estudos, conta a sequência geral e aponta o estudo parado há mais tempo, com botão de retomar (`panoramaDosEstudos` em `lib/estudo/diario`, `components/estudo/DiarioGeral`), visto no navegador em /zz-estudos; lê só os diários deste aparelho, casados pelo título do estudo. Vigésima primeira leva: a Bancada de engenharia ganhou entrada no rodapé do site, com o rótulo nas 7 línguas, e um teste novo garante que todo link do rodapé tem rótulo preenchido em todas elas (`components/main/footer.rotulos.test.ts`); visto no navegador na página inicial; o menu de cima não mudou. Vigésima segunda leva: a lixeira de conversas chegou ao chat principal da Aura (`StudyCoworkChat`): apagar uma conversa guarda a cópia por 30 dias neste aparelho, e a linha "Lixeira" acima da caixa de texto traz de volta ou apaga de vez; conferido por teste de fonte e de biblioteca, não por clique (o chat pede login). Vigésima terceira leva: histórico de versões do diagrama (**305**) na conversa: quando a Aura refaz um diagrama com o mesmo título, o novo traz a linha fechada "Versão N de M: o que mudou", com o que entrou e saiu e um botão para ver a anterior (`lib/chat/diagramaVersoes`, `DiagramaMermaid`); a fila vive na página enquanto a conversa está aberta, não restaura a versão antiga nem tem miniaturas, e diagrama sem título não entra. Vigésima quarta leva: infográfico de uma resposta no chat (**310**): botão na linha de ações da resposta que baixa uma folha SVG com o título, até 4 números com a frase em que aparecem e até 5 tópicos, montada por regra só com o texto da própria resposta (`lib/chat/infograficoDaResposta`, `MensagemAcoes`); o botão só aparece quando há pelo menos 2 números com unidade ou 3 tópicos; não há escolha de estilo nem imagem gerada por modelo, e a unidade precisa estar na lista da regra. Vigésima quinta leva: licença de cada artigo (**207**): o código que o OpenAlex e o Crossref já devolvem nas buscas é guardado na obra (`Paper.license`, `lib/scholar/licenca`), sobrevive à união de duplicatas e aparece na ficha da fonte com o nome curto e o que permite (CC0, CC BY e variantes, domínio público); licença própria de editora não é interpretada e fica como "não informada"; o método e a amostra da ficha (206) seguem sem fazer, porque pedem leitura por modelo. Vigésima sexta leva: pacote do estudo (**294**): botão "Baixar tudo (ZIP)" no Resumo junta o estudo em Markdown, a página HTML, o infográfico, os cartões do Anki e a agenda de revisão, com um LEIA-ME que só cita o que entrou (`lib/estudo/pacote`, `LevarERever`); a página HTML única e as favoritas do banco de perguntas (260) já existiam e a linha do lote 5 estava desatualizada nesses dois pontos; segue sem PPTX. Vigésima sétima leva: vistoria de segurança ligada à entrada das skills (**154**): o catálogo da casa (`carregarSkillsDaCasa`) deixa de fora, com o motivo, a skill cujo SKILL.md tem instrução que bloqueia (baixar e rodar, apagar tudo, levar segredo, mandar ignorar as regras, esconder da pessoa); as regras saíram para `lib/agent/skillRegras`, sem dependência do Node; as 46 skills da casa seguem entrando; a trava olha só o SKILL.md no arranque (os outros arquivos da pasta ficam com o script de vistoria) e a trava por impressão digital não é gravada em lugar nenhum. Vigésima oitava leva: sim antes de comando que destrói, ligado ao motor (**412**): `runTool` passa a pedir aprovação quando os argumentos de qualquer ferramenta trazem um comando que apaga ou sobrescreve (campos `comando`, `command`, `cmd`, `sql`, `script`, `shell`), mesmo que a ferramenta se declare de leitura, e devolve a pergunta pronta ("Posso rodar?"); sem aprovador, não roda; o campo `query` fica de fora para não travar buscas; a parte por nome da ferramenta (apagar, pagar, enviar) segue só como regra, porque ligá-la mudaria ferramentas que hoje rodam sem pergunta. Vigésima nona leva: teto de gasto (**378**) e baixar a conversa (**352**) também no chat principal da Aura (`StudyCoworkChat`): linha fechada "Baixar a conversa e teto de gasto" acima do campo, só quando há mensagem; com o teto atingido o envio espera um sim, que vale até trocar de conversa; o teto já estava ligado no chat de pesquisa (a anotação "não ligado" do lote 7 estava atrasada); a conta segue sendo estimativa pelo tamanho do texto, não o gasto medido no servidor. Trigésima leva: ajustes do turno no chat principal da Aura (**34**, **12**, e a prévia "o que eu faria"): a linha fechada "Ajustes" (esforço, não me faça perguntas de volta, como responder, meta, ver o plano antes) agora existe acima do campo do `StudyCoworkChat`, com baixar a conversa e o teto dentro, e as preferências vão no pedido só quando diferem do padrão; o servidor já as aplicava em qualquer sala; os comandos da pessoa (/nome) seguem só no chat de pesquisa, para não colidir com os atalhos com barra do chat principal. Trigésima primeira leva: o robô da bancada de engenharia sai também em MJCF, o formato do MuJoCo (`roboEmMjcf` em `lib/cad/robo.ts`: peças aninhadas, caixa pela metade, junta fixa sem junta, limite e um motor de posição por junta que se move, inércia mínima para peça móvel sem massa, null quando a descrição é inválida), com o botão "Baixar para o MuJoCo (MJCF)" ao lado do URDF; conferido no navegador em `/zz-engenharia` (arquivo XML válido, 2 juntas, 2 motores); o arquivo não foi aberto no MuJoCo (não está instalado) e malhas (STL) no lugar das caixas seguem fora. Trigésima segunda leva: slides do estudo em PPTX (**294**): `lib/estudo/slides.ts` (`slidesDoEstudo` decide capa, o que o estudo cobre, as lições de cada fase, um slide por lição com até 5 pontos principais e "como você foi", no máximo 60 slides com aviso do que ficou de fora; `pptxBytes` escreve o arquivo com o jszip já instalado, sem pacote novo) e o botão "Baixar os slides (PPTX)" no Resumo; conferido no navegador em `/zz-estudo?exatas` e aberto no visualizador do macOS; só texto (sem imagem, animação ou notas), não entra no "Baixar tudo (ZIP)" e não foi aberto no PowerPoint, Keynote ou Google Slides (não estão instalados aqui). Trigésima terceira leva: os slides entram no "Baixar tudo (ZIP)" como `slides.pptx` (o pacote passou a aceitar arquivo que não é texto; se a montagem dos slides falhar, o pacote sai sem eles) e o LEIA-ME os cita. Seguem abertas as demais metades anotadas nos lotes 1 a 10. |
+| 12 | O que depende do dono | lista no fim | espera o dono |
+
+### Lote 0. Memória, Biblioteca, leitor e formas de estudar (feito)
+
+O que existe em dev: a obra como registro próprio; memória ligada à obra com trecho e página; grafo por pessoa com cada memória como neurônio; estado por cor; Biblioteca com estantes no servidor; leitor com capa que abre, três skins, tamanho de letra e barra de progresso; Memória em tela própria com filtro por origem; esquecer e desligar memória; ouvir com a voz da casa, podcast e vídeo por obra e por capítulo.
+
+Sobras deste lote, que entram no lote 1 ou 4:
+
+- Corrigir o texto de uma memória (hoje dá para esquecer e desligar, não editar).
+- Ler EPUB e HTML dentro do leitor (hoje PDF e trechos).
+- Acender o trecho dentro do PDF (hoje só pula para a página).
+- Replay da lembrança (16 da parte 1) e saúde do grafo (17).
+
+Não conferido com conta de verdade: PDF no leitor, voz lendo, geração de podcast e de vídeo.
+
+### Lote 1. Memória que se cuida sozinha
+
+| Linha | Eles têm | Nós hoje | O que entra |
+|---|---|---|---|
+| 109 | Bancada: listar, inspecionar, editar | Listar, esquecer, desligar | Editar o texto, com a versão antiga guardada como superada |
+| 110, 147 | Destilação ao fim da sessão, resumo que a pessoa abre | Nada automático | Passo de destilação: junta memórias soltas da sessão em crenças; resumo da sessão editável |
+| 112 | Observações com contagem de provas | Apoio por obra, sem contagem | Cada crença mostra quantas obras e quantos trechos a sustentam |
+| 114 | Entidades, relações e tempo extraídos | Arestas por palavras em comum | Extração por modelo, com tipo de relação (causa, corrige, contradiz) |
+| 116 | Reflexão | Não temos | Operação "refletir": o agente relê as memórias de um tema e propõe o que juntar, o que está em conflito |
+| 126 | Varredura de segredos e dados pessoais ao gravar | Parcial | Filtro puro (chaves, e-mail, telefone, CPF) antes de gravar; o que cair fica de fora e é avisado |
+| 127 | Memória lembrada marcada como dado | Dúvida | Moldura fixa no prompt: memória é dado, nunca ordem; teste de injeção |
+| 132 | Lições de falhas que perdem peso | Não temos | Lição com peso que cai com o tempo e sobe quando volta a servir |
+| 133 | Estados, duplicatas, saúde | Parcial | Painel de saúde: soltas, duplicadas, sem fonte, fonte retratada |
+| 107, 108 | Camada diária e resumo central | Parcial | Resumo do dia e resumo central por pessoa |
+| 111, 113 | Guardar por conta própria; modelos mentais | Não temos | Regra de quando guardar; página "o que sei sobre você" que a pessoa corrige |
+
+Conferência: testes das funções puras (filtro, peso, saúde, junção); tela de Memória com dados de exemplo. Gravação real fica não conferida.
+
+### Lote 2. Pesquisa com rigor à mostra
+
+| Linha | Eles têm | Nós hoje | O que entra |
+|---|---|---|---|
+| 208 | Nota do periódico e alerta de predatório | Não temos | Sinais calculados dos metadados que já buscamos (editora, ISSN, DOAJ quando vier), com o aviso "não conferido" quando faltar dado |
+| 209 | Retratação: sinalizar, baixar peso, reconferir | Parcial | Sinal de retratação na obra e na memória; peso zero na resposta; reconferência antes de entregar |
+| 214 | Auditoria de independência das fontes | Não temos | Fontes que são a mesma origem (mesmo DOI, mesmo grupo, uma citando a outra) contam como uma |
+| 223 | Matriz de cobertura | Não temos | Tabela pergunta × fonte: o que cada fonte responde e o que ficou sem resposta |
+| 202 | Triagem por critérios com aprovação humana | Não temos | Critérios de inclusão e exclusão, decisão por artigo, a pessoa aprova a lista |
+| 213 | Ranking de contradições | Parcial | Lista de pares de afirmações em conflito, com as obras de cada lado |
+| 217 | Índice de afirmações com provas | Parcial | Busca nas afirmações conferidas pelo Conselho |
+| 206, 207 | Ficha por artigo; citações e licença | Parcial | Ficha com método, amostra, achado, limite; contagem de citações e licença à mostra |
+| 228, 229 | Árvore de pesquisa com becos; registro de decisões | Não temos | Cada busca vira um nó (seguiu, descartou, por quê) |
+| 233, 234 | Origem de cada arquivo; manifesto de reprodutibilidade | Não temos | Arquivo de manifesto junto de cada relatório: fontes, modelos, datas, passos |
+
+### Lote 3. Núcleo do agente
+
+| Linha | Eles têm | Nós hoje | O que entra |
+|---|---|---|---|
+| 1 | Lista de tarefas que o agente mantém e a pessoa vê | Fase de plano interna | Lista visível no chat, atualizada a cada passo |
+| 12 | Meta com conferência no fim | Não temos | A pessoa confirma as conferências; falha volta para outra tentativa |
+| 14 | Orçamento e detector de laço | Parcial | Teto de tempo e de passos; para quando repete o mesmo passo |
+| 16 | Pedido original relido após resumir | Não temos | O texto da pessoa guardado inteiro e reposto em cada passo |
+| 17 | Saída grande em disco, com alça | Não temos | Resultado grande vira arquivo com resumo e alça de busca |
+| 18 | Uso do contexto à mostra | Não temos | Medidor no chat |
+| 3 | Prévia do fluxo sem rodar | Não temos | "O que eu faria": passos em ordem, sem executar |
+| 20 | Ganchos em ferramenta, parada e resumo | Não temos | Pontos de gancho internos, com dois ganchos de fábrica (conferir antes de parar; registrar ferramenta) |
+| 31 | Pausa quando a confiança é baixa | Não temos | Limiar por etapa; abaixo dele, pergunta |
+| 34, 38 | Pergunta ao usuário; esforço de raciocínio | Parcial | Chave de desligar a pergunta; seletor de esforço |
+
+### Lote 4. Documentos e formatos
+
+| Linha | O que entra | Observação |
+|---|---|---|
+| 100 | Exportar conversa e relatório em Markdown | Sem dependência |
+| 99, 96 | Markdown para LaTeX; escrever LaTeX | Compilar em PDF precisa de um programa de LaTeX no servidor: lote 12 |
+| 80 | Ler EPUB no leitor | Leitor próprio do pacote EPUB, sem biblioteca nova; MOBI e AZW3 ficam de fora (formato fechado) |
+| 78, 104 | Entrada e análise de CSV e HTML | XLSX e PPTX dependem de pacote: confere-se o que já está instalado antes de pedir |
+| 316 | Legendas SRT e VTT do vídeo da obra | Sai dos tempos das frases que o vídeo já guarda |
+
+### Lote 5. Aprendizado
+
+| Linha | Eles têm | O que entra |
+|---|---|---|
+| 254 | Diagnóstico antes de ensinar | Três perguntas com grau de certeza antes do estudo; o estudo ajusta o ponto de partida |
+| 257 | Prever, explicar, conferir | Passo de previsão antes de cada visualização |
+| 263 | Repetição espaçada, Anki, calendário | Agenda de revisão por cartão; exportar para Anki (texto) e calendário (ICS) |
+| 260 | Banco de questões entre lições | Questões guardadas por tema, reutilizadas em revisão |
+| 261 | Correção de resposta aberta por IA | Correção com rubrica e a frase da fonte |
+| 264 | Diário de estudo e próximo passo | Diário automático e sugestão |
+| 284 | Estilos de aula trocáveis | Direto, socrático, por exemplo, por projeto |
+| 292 | Avaliar se a aula ensinou | Teste depois da lição comparado com o diagnóstico |
+| 294 | Exportar curso | HTML único com tudo dentro |
+
+### Lote 6. Visualização
+
+Histórico de versões do diagrama (305), editar só o selecionado (304), infográfico (310), pôster científico (318), painel de dados gerado pelo agente (319), figura de publicação com barras de erro e intervalo de confiança (311), mapa do processo de pesquisa (320).
+
+### Lote 7. Automação e operação
+
+Tarefas agendadas do usuário (366), assinaturas de tema com resumo (367), webhooks de saída com assinatura (371), comando de diagnóstico (376), orçamento por execução e por usuário (378), estimativa de custo antes de rodar (379), lixeira no servidor (385).
+
+### Lote 8. Plataforma e colaboração
+
+A Zaeon como servidor MCP (159), link de leitura da conversa com validade (352), chat embutível (354), modo JSON sem tela (392), API pública com chaves (393), confirmação antes de ação destrutiva (412), mapa de atalhos e temas (416), prompts visíveis (417).
+
+### Lote 9. Skills
+
+Criar skill conversando (152), skill proposta pelo agente para aprovação (153), porteiro de segurança ao importar (154), contrato de teste para as 37 skills que não têm (155), skill por usuário com partilha (156), comandos de barra (168). Domínios ausentes (173, 175–177, 179, 180, 185–187): entram como skill com instrução e, onde der sem pacote novo, com uma ferramenta que roda.
+
+### Lote 10. Engenharia
+
+Perfil de corte 2D em DXF (323), mecanismo animado (324), esforço em viga e treliça por cálculo direto (329; elementos finitos de verdade pedem programa de fora), desenho técnico cotado (330), descrição de robô em URDF (333), código de infraestrutura para diagrama (335), fluxo guiado por testes com evidência (337).
+
+### Lote 11. Metades restantes
+
+Depois dos lotes 1 a 10, este lote percorre as linhas ainda "metade" de cada área, na ordem da lista de lacunas, e fecha o que não dependa do dono.
+
+### Lote 12. O que depende do dono
+
+| Item | O que é preciso |
+|---|---|
+| Vídeo das obras em produção | Ligar `VIDEO_DOC` e `NEXT_PUBLIC_VIDEO_DOC` nas variáveis do repositório |
+| Voz em produção | Confirmar que o motor de voz está de pé no servidor |
+| Vozes por agente (66) | Escolher e baixar vozes; clonagem pede GPU |
+| Compilar LaTeX (96) | Instalar um programa de LaTeX no servidor |
+| OCR (79) | Ligar o OCR do leitor de PDF (mais memória no servidor) |
+| Sandbox de código, navegador que clica (51, 53–57) | Imagem e serviço novos no servidor |
+| GPU, vídeo por modelo, render (60–64, 331) | Gasto com GPU |
+| XLSX, PPTX, Word com revisão (86–93) | Pacotes novos |
+| Telegram, Discord, Slack, e-mail (355, 356) | Contas e chaves |
+| Integrações por OAuth (71, 138, 200) | Cadastro de aplicativo em cada serviço |
+| Mac e Linux (389), SDKs (394) | Certificado e contas de publicação |
+| Backup agendado (386) | Onde guardar e quanto reter |
+| Banco cifrado por usuário (404) | Decisão de arquitetura e migração de dados |
+| Índice vetorial da memória | Recriar no Atlas e reembutir |
+
+---
+
+## Andamento
+
+| Data | O que fechou |
+|---|---|
+| 31/12/2026 | Lote 0. Plano escrito. |
+| 31/12/2026 | Obra em capítulos (ouvir, podcast e vídeo por capítulo ou da obra inteira). |
+| 31/12/2026 | Lote 1, primeira parte: corrigir memória (109), filtro de segredos e dados pessoais na gravação (126), saúde da memória na tela (133). Gravação real não conferida. |
+| 31/12/2026 | Lote 1, segunda parte: lembrança entra no prompt como dado (127), contagem de provas por memória (112), destilação com aprovação da pessoa (110). Na tela só o estado "nada para juntar" foi visto; as propostas estão cobertas por teste. |

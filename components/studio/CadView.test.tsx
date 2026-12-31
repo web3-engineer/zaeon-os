@@ -48,3 +48,10 @@ describe("CadView — a miniatura (sem WebGL)", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 });
+
+describe("CadView — a entrada da bancada", () => {
+  it("a peça aberta leva à bancada de engenharia", () => {
+    const { getByText } = render(<CadView data={{ titulo: "Suporte", png: PNG, step: "ISO-10303-21;" }} />);
+    expect(getByText("Bancada de engenharia").closest("a")!.getAttribute("href")).toBe("/engenharia");
+  });
+});

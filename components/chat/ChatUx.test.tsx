@@ -152,6 +152,19 @@ describe("mini-ações da mensagem", () => {
     expect(container.innerHTML).toBe("");
   });
 
+  it("infográfico: o botão só aparece quando a resposta tem números ou tópicos, e baixa um SVG", async () => {
+    const criar = vi.fn((_: Blob) => "blob:x"), soltar = vi.fn();
+    Object.assign(URL, { createObjectURL: criar, revokeObjectURL: soltar });
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { rerender } = render(<AcoesResposta msgId="i" texto="A mitose divide uma célula em duas." />);
+    expect(screen.queryByRole("button", { name: "Baixar um infográfico desta resposta" })).toBeNull();
+    rerender(<AcoesResposta msgId="i" texto={"## Solar\n\nSão 37 GW instalados. Cerca de 70% vem de telhados."} />);
+    fireEvent.click(screen.getByRole("button", { name: "Baixar um infográfico desta resposta" }));
+    expect(clique).toHaveBeenCalledTimes(1);
+    const blob = criar.mock.calls[0]![0]; expect(blob.type).toBe("image/svg+xml");
+    clique.mockRestore();
+  });
+
   it("editar a pergunta: Enter reenvia, Esc cancela", () => {
     const onEditar = vi.fn();
     render(<AcoesPergunta texto="oi" onEditar={onEditar} />);

@@ -11,6 +11,8 @@
  *
  * Está atrás da flag `AURA_HARNESS` no NÍVEL DA ROTA (PASSO 3) — o motor em si é agnóstico.
  */
+import { conferirAntesDeParar } from "./ganchos";
+import { confiancaDoTurno, descreverPlano, planoEmUmaLinha } from "./planoPrevia";
 import type { AgentContext } from "@/lib/agent/context";
 import type { AgentStep } from "@/lib/agent/actions";
 import type { Drawer } from "@/lib/agent/memory";
@@ -73,6 +75,8 @@ export type TrajectoryState = {
   pedidoDeEvidencia?: Issue[];
   /** F6 · quantas voltas dirigidas pela crítica o turno gastou (teto `MAX_VOLTAS_EVIDENCIA`). */
   voltasEvidencia: number;
+  /** o que os ganchos "antes de parar" apontaram na resposta (lib/agent/ganchos) */
+  avisos?: string[];
 };
 
 /** As dependências do harness — injetadas pelo adaptador (aura-harness). Motor não sabe de Gemini. */
@@ -191,9 +195,9 @@ export function rotuloDasFontes(ev: { source?: { url?: string; title?: string } 
   return `Li ${n} ${n === 1 ? "fonte" : "fontes"}${partes.length ? ` · ${partes.join(", ")}` : ""} — escrevendo`;
 }
 
-function emit(d: HarnessDeps, st: TrajectoryState, phase: Phase, detail?: string): void {
+function emit(d: HarnessDeps, st: TrajectoryState, phase: Phase, detail?: string, rotulo?: string): void {
   st.phase = phase;
-  d.emit({ kind: "say", label: PHASE_LABEL[phase], detail: detail ?? phase });
+  d.emit({ kind: "say", label: rotulo || PHASE_LABEL[phase], detail: detail ?? phase });
 }
 
 function charge(st: TrajectoryState, phase: Phase, mult = 1, d?: HarnessDeps): void {
@@ -327,6 +331,11 @@ async function finalize(st: TrajectoryState, d: HarnessDeps): Promise<Structured
       .filter((f) => f.source)
       .map((f) => ({ claim: f.claim, source: f.source as Source }));
   }
+  // ganchos "antes de parar" (lib/agent/ganchos): só apontam; resposta vazia nunca conta como sucesso (fica fora do cache)
+  st.avisos = (await conferirAntesDeParar({ texto: `${answer.nucleo ?? ""} ${answer.desenvolvimento ?? ""}`, fontes: (answer.evidencia?.length ?? 0) + (answer.sources?.length ?? 0) })).map((a) => a.problema);
+  if (st.avisos.length) { console.info(`[harness] antes de parar: ${st.avisos.join(" | ")}`); if (!String(answer.nucleo ?? "").trim()) st.degraded = true; }
+  // a confiança que o motor mediu: só marca quando é baixa (as outras respostas saem iguais a antes)
+  if (!answer.rascunhoFalhou && confiancaDoTurno(st) === "baixa" && st.score != null) answer.confianca = "baixa";
   const prov = buildProvenance(st);
   answer.provenance = prov;
   for (const a of answer.artifacts ?? []) if (!a.provenance) a.provenance = prov;
@@ -360,6 +369,8 @@ export async function runTrajectoryTraced(
   emit(d, st, "plan"); // fatia 1 do sandwich (reasoning-heavy)
   st.plan = safeSteps(await d.plan(st));
   charge(st, "plan", 1, d);
+  // o plano em palavras, para a lista de passos do chat (lib/agent/tarefas): a pessoa vê o que vai ser feito antes de ser feito
+  if (st.plan.length) emit(d, st, "plan", undefined, planoEmUmaLinha(st.plan));
 
   for (;;) {
     st.iter++;
@@ -461,6 +472,16 @@ export async function runTrajectoryTraced(
   }
 
   return { answer: await finalize(st, d), state: st };
+}
+
+/**
+ * "O QUE EU FARIA": classifica e planeja, e para aí. Nenhuma ferramenta roda e nada é escrito. Custa as duas
+ * chamadas de modelo do começo do turno (uma só no modo rápido, que não tem plano).
+ */
+export async function planejarSemRodar(objective: string, ctx: AgentContext, d: Pick<HarnessDeps, "classify" | "plan">, opts?: TrajectoryOpts): Promise<{ modo: Mode; intencao: IntentId; passos: string[]; revisoes: number }> {
+  const st = seedState(objective, await d.classify(objective, ctx), opts);
+  if (st.mode !== "quick") st.plan = safeSteps(await d.plan(st));
+  return { modo: st.mode, intencao: st.intent, passos: st.plan.length ? descreverPlano(st.plan) : ["Responder direto, sem buscar nada"], revisoes: st.spec.critic === "off" || st.mode === "quick" ? 0 : st.spec.maxRevisions ?? 1 };
 }
 
 /** O motor público (§11.1): devolve a resposta estruturada final. */

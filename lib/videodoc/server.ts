@@ -86,7 +86,7 @@ export type VideoDb = {
     update(a: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>;
   };
 };
-export type GarantirDeps = { db?: VideoDb; texto?: typeof textoDoDocumento; gerar?: (artId: string, titulo: string, texto: string, meta: MetaVideoDoc, userId: string) => Promise<unknown>; agora?: number };
+export type GarantirDeps = { /** um vídeo por PARTE do documento (ex.: "#c3", o capítulo 3 de um livro): entra na chave */ parte?: string; db?: VideoDb; texto?: typeof textoDoDocumento; gerar?: (artId: string, titulo: string, texto: string, meta: MetaVideoDoc, userId: string) => Promise<unknown>; agora?: number };
 
 const inicioDoDia = (agora: number) => { const d = new Date(agora); d.setHours(0, 0, 0, 0); return d; };
 /** o artefato está "morto"? (erro antigo, ou parado em queued/running — o processo que gerava sumiu) */
@@ -104,7 +104,7 @@ export type ResultadoGarantir = { videoId: string; novo: boolean } | { motivo: "
 export async function garantirVideo(i: { userId: string; documento: Documento; blueprintId: string } & GarantirDeps): Promise<ResultadoGarantir> {
   if (!temFonteDeTexto(i.documento)) return { motivo: "sem_fonte" };
   const db = i.db ?? ((await import("@/src/lib/prisma")).prisma as unknown as VideoDb);
-  const chave = chaveDocumento(i.documento), publico = documentoPublico(i.documento);
+  const chave = `${chaveDocumento(i.documento)}${i.parte && /^#[a-z0-9]{1,12}$/.test(i.parte) ? i.parte : ""}`, publico = documentoPublico(i.documento);
   // trava pelo documento (público: de todo mundo; privado: da pessoa) e, dentro, pela pessoa (o teto do dia)
   return comTrava(`doc:${publico ? "" : i.userId}:${chave}`, () => comTrava(`user:${i.userId}`, async () => {
     const agora = i.agora ?? Date.now();

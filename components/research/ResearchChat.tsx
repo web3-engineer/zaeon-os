@@ -1,4 +1,5 @@
 "use client";
+import { limparSeMudou } from "@/lib/chat/diagramaVersoes";
 import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
 /**
@@ -23,12 +24,23 @@ import LivrosCartao from "@/components/chat/LivrosCartao";
 import { researchWorkType } from "@/lib/agent/tools";
 import { hydrateTranscript, type TranscriptWire } from "@/lib/agent/transcriptClient";
 import { useArmazemDaConta } from "@/lib/chat/contaNoNavegador";
+import { textoInterrompido } from "@/lib/chat/interrompida";
 import { apagarNoServidor, cortarNoServidor, gravarArtefato, gravarTurno, juntarBlocos, mensagensDoServidor, renomearNoServidor, sincronizarConversas, type Bloco } from "@/lib/chat/conversasServidor";
 import type { Armazem } from "@/lib/chat/threads";
+import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
+import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
+import { AtalhosDoChat } from "@/components/chat/AtalhosDoChat";
+import { ComandosDaPessoa } from "@/components/chat/ComandosDaPessoa";
+import { SugestoesDeComando } from "@/components/chat/SugestoesDeComando";
+import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
+import { expandir, lerComandos } from "@/lib/chat/comandos";
 import StructuredAnswerView from "@/components/study/StructuredAnswerView";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
+import { listaDePassos, type Passo } from "@/lib/agent/tarefas";
+import { PassosDoTurno, UsoDaConversa } from "@/components/chat/PassosDoTurno";
+import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { TCC_CROSS_ON, avisarTccMudou, tccApi } from "@/lib/tcc/client";
 import { empurrarPontos, pontosDaResposta } from "@/lib/lounge3d/pontos";
 import { DIRETRIZ_PESQUISA } from "@/lib/ai/salaPersona";
@@ -56,12 +68,12 @@ import { BarraBase } from "@/components/chat/MinhaBase";
 import {
   carregarThreads, salvarThreads, criarThread, criarSubThread, fecharThread, renomearThread, tocarThread,
   carregarMensagens, salvarMensagens, threadAtiva, marcarAtiva, tituloAPartirDe,
-  ESCOPO_PESQUISA, TITULO_PADRAO, type Thread,
+  ESCOPO_PESQUISA, MAX_ABAS, TITULO_PADRAO, novoId, type Thread,
 } from "@/lib/chat/threads";
 
 // `answer` presente = resposta estruturada do harness (render rico); `text` = nucleo (histórico).
 // `blocos` = artefatos inline da resposta (diagrama, aula, molécula…); `desenhando` = aviso enquanto um demorado sai.
-type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string };
+type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; passos?: Passo[]; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string };
 
 /** Kinds que o servidor gera SEM um estudo de origem (o resto do Studio precisa de um). */
 const SEM_ESTUDO = new Set(["diagram", "mindmap", "molecule", "aula"]);
@@ -95,6 +107,7 @@ const RESEARCH_SENTINEL = "@@RESEARCH_ACTION@@";
 // L0 (docs/MEMORY_AND_PERSISTENCE.md): a conversa da Sala de Pesquisa persiste por TEMA
 // (conversas/abas — lib/chat/threads, escopo da Pesquisa; a conversa única antiga vira a aba #1).
 const DRAFT_KEY_R = "zaeon.research.draft.v1";
+const seedTituloDaConversa = (ms: readonly { role: string; text: string }[]): string => (ms.find((m) => m.role === "user" && m.text.trim())?.text ?? "Conversa").replace(/\s+/g, " ").trim().slice(0, 80);
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const isQuick = (t: string) => t.trim().split(/\s+/).filter(Boolean).length <= 8;
 
@@ -171,6 +184,9 @@ function ChatDaConta({
   const modoTcc = TCC_CROSS_ON && !!tccWorkId && lapidar;
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
+  const [prefs, setPrefs] = usePreferenciasDoTurno();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const [sending, setSending] = useState(false);
   // a ZAEON do painel de documentos (components/research/ZaeonDocumentos) escreve no tablet enquanto a resposta sai
   useEffect(() => { avisarEscrevendo(sending); }, [sending]);
@@ -190,6 +206,9 @@ function ChatDaConta({
   // Conversas (temas): cada aba tem histórico próprio. Sem `comAbas` há uma só (igual a antes).
   const [threads, setThreads] = useState<Thread[]>([]);
   const [abaAtiva, setAbaAtiva] = useState<string | null>(null);
+  // trocou de conversa: as filas de versões de diagrama recomeçam, antes de os diagramas novos se anotarem
+  const conversaDasVersoes = useRef<string | null>(null);
+  limparSeMudou(conversaDasVersoes, abaAtiva || null);
   const threadsRef = useRef<Thread[]>([]);
   const abaAtivaRef = useRef<string | null>(null);
   // Cérebro da conversa ativa (HANDOFF_CEREBRO_AURA §3): bolinha + painel, atrás de NEXT_PUBLIC_MAP_HARNESS.
@@ -255,6 +274,9 @@ function ChatDaConta({
   // Trocar/criar/fechar conversa — bloqueado enquanto responde (a resposta em curso pertence
   // à conversa que a pediu; trocar no meio a perderia).
   const rootRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const tetoLiberadoRef = useRef(false);
+  const [pedeSimDoTeto, setPedeSimDoTeto] = useState<string | null>(null);
   const focarComposer = () => requestAnimationFrame(() => rootRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   const sendRef = useRef<(t?: string) => void>(() => {});
   // 📎 / soltar arquivo na conversa: a IA lê o PDF (não abre o leitor). ▶ da biblioteca também chega aqui.
@@ -313,6 +335,9 @@ function ChatDaConta({
   }, []);
   const fecharAba = (id: string) => {
     if (sending) return;
+    // antes de apagar, uma cópia vai para a lixeira deste aparelho (30 dias), com as sub-conversas
+    for (const t of threadsRef.current) if (t.id === id || t.parentId === id) jogarNaLixeira(armazem, ESCOPO_PESQUISA, t, t.id === abaAtivaRef.current ? messages : carregarMensagens<Msg>(armazem, t.id, ESCOPO_PESQUISA));
+    setVersaoDaLixeira((v) => v + 1);
     const { threads: lista, proxima } = fecharThread(armazem, threadsRef.current, id, ESCOPO_PESQUISA);
     void apagarNoServidor("pesquisa", id, armazem, ESCOPO_PESQUISA);
     threadsRef.current = lista; salvarThreads(armazem, lista, ESCOPO_PESQUISA); setThreads(lista);
@@ -322,6 +347,17 @@ function ChatDaConta({
       marcarAtiva(armazem, proxima, ESCOPO_PESQUISA);
       setMessages(carregarMensagens<Msg>(armazem, proxima, ESCOPO_PESQUISA));
     }
+  };
+  const [versaoDaLixeira, setVersaoDaLixeira] = useState(0);
+  // Da lixeira de volta para a lista: com número novo (o antigo pode ainda estar na fila de apagar) e regravada no servidor.
+  const restaurarDaLixeira = (i: NaLixeira<Msg>): boolean => {
+    if (threadsRef.current.length >= MAX_ABAS) return false;
+    const agora = Date.now(), nova = { ...i.thread, id: novoId(), parentId: undefined, tocadaEm: agora };
+    const lista = [...threadsRef.current, nova];
+    salvarMensagens(armazem, nova.id, i.mensagens, ESCOPO_PESQUISA);
+    threadsRef.current = lista; salvarThreads(armazem, lista, ESCOPO_PESQUISA); setThreads(lista);
+    void fetch("/api/ai/conversas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ surface: "pesquisa", scopeId: nova.id, titulo: nova.titulo, contexto: nova.contexto, mensagens: i.mensagens.map((m) => ({ role: m.role, text: m.text, at: m.at })) }) }).catch(() => {});
+    return true;
   };
   const renomearAba = (id: string, titulo: string) => {
     const lista = renomearThread(threadsRef.current, id, titulo);
@@ -438,8 +474,13 @@ function ChatDaConta({
   // `text` presente = envio DIRETO (sugestão/conceito clicado na resposta) sem passar pelo
   // input; ausente = o que está digitado no composer.
   const send = useCallback(async (text?: string) => {
-    const prompt = (text ?? input).trim();
+    const cru = (text ?? input).trim();
+    // "/nome texto" vira o pedido que a pessoa guardou (Ajustes → Comandos de barra); o que não é comando segue como foi escrito
+    const prompt = expandir(cru, lerComandos(armazem))?.texto ?? cru;
     if (!prompt || sending) return;
+    // teto de gasto que a pessoa definiu (Ajustes): atingido, o envio espera um sim dela; o sim vale para o resto desta visita
+    if (!tetoLiberadoRef.current && passouDoTeto(armazem, msgsRef.current.reduce((n, m) => n + m.text.length, 0))) { setPedeSimDoTeto(cru); return; }
+    setPedeSimDoTeto(null);
     setQuick(isQuick(prompt));
     nomearPeloTema(prompt);
 
@@ -482,14 +523,17 @@ function ChatDaConta({
       return;
     }
 
+    // Parar a resposta (botão ou Esc): corta o envio e fica na tela o que já tinha chegado.
+    const ctl = new AbortController(); abortRef.current = ctl;
+    let fecharDigitacao = (): string => "";
     try {
       const { fetchChatComAnexo } = await import("@/lib/chat/anexoCliente");
       const r = await fetchChatComAnexo(fetch, {
-        prompt, agent: "aura", surface: "pesquisa", history, stream: true,
+        prompt, agent: "aura", surface: "pesquisa", history, stream: true, preferencias: prefsRef.current,
         systemContext: SYS(wt) + contextoDaSub() + contextoDoLote(loteRef.current) + (lendo ? ` O aluno anexou o arquivo "${lendo.nome}" (vai junto nesta mensagem): leia o CONTEÚDO dele e responda com base nele, citando a página/seção quando der.` : ""),
         // Memória por conversa: o grafo/cartolina é o da ABA ativa e o nó lembra de qual resposta veio.
         agentContext: { activeTab: "pesquisa", cartolinaScopeId: abaAtivaRef.current ?? undefined, cartolinaMsgId: asstId },
-      }, lendo ?? await doLote);
+      }, lendo ?? await doLote, ctl.signal);
       if (!r.ok || !r.body) { patch("Não consegui responder agora. Tente de novo."); return; }
 
       const reader = r.body.getReader();
@@ -503,6 +547,7 @@ function ChatDaConta({
           } else if (ended) { clearInterval(id); resolve(); }
         }, 18);
       });
+      fecharDigitacao = () => { target = target.slice(0, shown); ended = true; return target; };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -513,7 +558,7 @@ function ChatDaConta({
         const f = faseCorrente(eventos);
         if (f && f.rotulo !== faseVista) {
           faseVista = f.rotulo;
-          setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: f.rotulo } : m)));
+          setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: f.rotulo, passos: listaDePassos(eventos) } : m)));
         }
         const cut = [limpo.indexOf(RESEARCH_SENTINEL), limpo.indexOf(STRUCTURED_SENTINEL)].filter((i) => i >= 0);
         target = cut.length ? limpo.slice(0, Math.min(...cut)) : limpo;   // datilografa só o visível
@@ -550,8 +595,14 @@ function ChatDaConta({
         else gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, limpo);
       }
     } catch {
-      patch("Falha de rede ao falar com o agente.");
+      if (ctl.signal.aborted) {
+        // o que já tinha chegado fica na tela e na conversa guardada, com a marca de que foi interrompido
+        const parada = textoInterrompido(fecharDigitacao()); patch(parada.texto);
+        if (parada.guardar) gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, parada.texto);
+      }
+      else patch("Falha de rede ao falar com o agente.");
     } finally {
+      if (abortRef.current === ctl) abortRef.current = null;
       setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: undefined } : m)));
       setSending(false);
       if (cerebro.ligado) cerebro.conferirDepoisDoTurno(); // o gatekeeper/fixar são fire-and-forget no servidor
@@ -715,7 +766,7 @@ function ChatDaConta({
                       ) : null}
                     </StructuredAnswerView>
                   ) : (
-                    <AuraThinking active fase={m.fase} phases={quick ? ["Pensando"] : ["Pensando", "Elaborando"]} />
+                    <><AuraThinking active fase={m.fase} phases={quick ? ["Pensando"] : ["Pensando", "Elaborando"]} /><PassosDoTurno passos={m.passos} /></>
                   )}
                   {m.answer?.livros?.length ? <LivrosCartao livros={m.answer.livros} sala="pesquisa" /> : null}
                 </div>
@@ -740,6 +791,8 @@ function ChatDaConta({
               </button>
             </div>
           )}
+          <UsoDaConversa textos={messages.map((m) => m.text)} />
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + m.text.length, 0)} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), parar: () => abortRef.current?.abort(), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
@@ -752,6 +805,9 @@ function ChatDaConta({
             placeholder={anexo ? `Pergunte sobre ${anexo.nome}…` : lote.length ? `Pergunte sobre os ${lote.length} arquivos…` : ""}
             onFiles={(f) => void anexarArquivos(f)}
           >
+            {sending ? <div className="px-1 pb-2"><button type="button" onClick={() => abortRef.current?.abort()} className="rounded-full border border-slate-300 px-3 py-0.5 text-[12px] font-semibold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15 dark:text-white/80">Parar a resposta</button></div> : null}
+            {pedeSimDoTeto !== null ? <SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /> : null}
+            <SugestoesDeComando texto={input} armazem={armazem} aoEscolher={setInput} />
             <BarraBase envios={envios} versao={versaoBase} />
             {anexo && <ChipAnexo anexo={anexo} onTirar={tirarAnexo} />}
             <ChipsLote lote={lote} onTirar={tirarDoLote} />

@@ -1,0 +1,93 @@
+"use client";
+/**
+ * Os ajustes do turno, fechados numa linha: esforço da resposta, não receber perguntas de volta, e "o que você faria?"
+ * (o plano, sem rodar nada). Os ajustes ficam guardados neste aparelho.
+ */
+import { ataEmMarkdown } from "@/lib/docs/ataDaConversa";
+import { useEffect, useState } from "react";
+import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/exportarMd";
+import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
+import { conversaEmHtml } from "@/lib/docs/exportarHtml";
+import { estimar } from "@/lib/llm/custo";
+import { MAX_INSTRUCOES, MAX_META, NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
+
+const CHAVE = "zaeon:chat:ajustes";
+export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => void] {
+  const [p, setP] = useState<Preferencias>(PREFERENCIAS_PADRAO);
+  useEffect(() => { try { setP(lerPreferencias(JSON.parse(localStorage.getItem(CHAVE) ?? "null"))); } catch { /* fica o padrão */ } }, []);
+  return [p, (n) => { setP(n); try { localStorage.setItem(CHAVE, JSON.stringify(n)); } catch { /* sem armazenamento: vale só nesta visita */ } }];
+}
+
+type Plano = { passos: string[]; revisoes: number };
+export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, children }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
+  const [plano, setPlano] = useState<Plano | null>(null);
+  const [estado, setEstado] = useState<"" | "vendo" | string>("");
+  const ver = async () => {
+    setEstado("vendo"); setPlano(null);
+    try {
+      const r = await fetch("/api/ai/chat/previa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: pedido, surface: sala }) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !Array.isArray(j?.passos)) { setEstado(typeof j?.error === "string" ? j.error : "Não consegui montar o plano agora."); return; }
+      setPlano({ passos: j.passos.map(String), revisoes: Number(j.revisoes) || 0 }); setEstado("");
+    } catch { setEstado("Não consegui montar o plano agora."); }
+  };
+  const anel = "focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
+  return (
+    <details className="mb-1.5 px-1 text-xs text-slate-500 dark:text-white/50">
+      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : "", valor.instrucoes?.trim() ? "com instruções suas" : ""].filter(Boolean).join(", ")}`}</summary>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex items-center gap-1.5">Esforço
+          <select value={valor.esforco} onChange={(e) => aoMudar({ ...valor, esforco: e.target.value as Esforco })} className={`rounded border border-slate-300 bg-transparent px-1.5 py-0.5 dark:border-white/15 ${anel}`}>
+            {(Object.keys(NOME_ESFORCO) as Esforco[]).map((e) => <option key={e} value={e}>{NOME_ESFORCO[e]}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={valor.semPerguntas} onChange={(e) => aoMudar({ ...valor, semPerguntas: e.target.checked })} />Não me faça perguntas de volta</label>
+        <button type="button" disabled={pedido.trim().length < 3 || estado === "vendo"} onClick={() => void ver()} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>{estado === "vendo" ? "Montando o plano…" : "O que você faria?"}</button>
+        {children}
+        <details className="basis-full">
+          <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>Suas instruções para as respostas</summary>
+          <label className="mt-1.5 block">Como você quer que eu responda (vale para as próximas mensagens, neste aparelho):
+            <textarea value={valor.instrucoes ?? ""} maxLength={MAX_INSTRUCOES} rows={3} onChange={(e) => aoMudar({ ...valor, instrucoes: e.target.value })} placeholder="Por exemplo: respostas curtas, com um exemplo no fim." className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
+          </label>
+          <p className="mt-1">{(valor.instrucoes ?? "").length} de {MAX_INSTRUCOES} letras. Elas mudam o estilo da resposta, não as regras de fontes e de segurança.</p>
+        </details>
+        <details className="basis-full">
+          <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>O que a resposta precisa ter</summary>
+          <label className="mt-1.5 block">Diga o que precisa estar na resposta para você considerar pronta. Antes de entregar, eu confiro contra isso e aviso o que ficou faltando:
+            <textarea value={valor.meta ?? ""} maxLength={MAX_META} rows={2} onChange={(e) => aoMudar({ ...valor, meta: e.target.value })} placeholder="Por exemplo: três fontes com ano e um exemplo numérico." className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
+          </label>
+          <p className="mt-1">{(valor.meta ?? "").length} de {MAX_META} letras.</p>
+        </details>
+      </div>
+      {estado && estado !== "vendo" ? <p role="alert" className="mt-2">{estado}</p> : null}
+      {plano ? (
+        <div className="mt-2" aria-live="polite">
+          <p>Nada foi feito ainda. Para este pedido eu faria:</p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-5">{plano.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>
+          <p className="mt-1">{plano.revisoes ? `Depois, até ${plano.revisoes} ${plano.revisoes === 1 ? "revisão" : "revisões"} da resposta.` : "Sem revisão depois."}</p>
+          <p className="mt-1" data-estimativa>{estimar(plano.passos.length > 3 ? "pesquisa" : "resposta", pedido.length + contexto).frase.replace(/\.$/, "")}, por alto.</p>
+        </div>
+      ) : null}
+    </details>
+  );
+}
+
+/** Baixar a conversa: em Markdown, ou em LaTeX (um .tex pronto para compilar fora daqui). */
+export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagens: readonly MsgExport[] }) {
+  const tem = mensagens.some((m) => m.text.trim());
+  const baixar = (tipo: "md" | "tex" | "html" | "resumo") => {
+    if (tipo === "resumo") { const u = URL.createObjectURL(new Blob([ataEmMarkdown(titulo, mensagens, { feitoEm: Date.now() })], { type: "text/markdown" })); const l = document.createElement("a"); l.href = u; l.download = nomeDoArquivo(`resumo ${titulo}`, "md"); l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
+    const ext = tipo;
+    const md = conversaEmMarkdown(titulo, mensagens, { feitoEm: Date.now() });
+    const url = URL.createObjectURL(new Blob([ext === "md" ? md : ext === "html" ? conversaEmHtml(titulo, mensagens, { feitoEm: Date.now() }) : markdownParaLatex(md)], { type: ext === "md" ? "text/markdown" : ext === "html" ? "text/html" : "application/x-tex" }));
+    const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivo(titulo, ext); a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const cls = "rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
+  return (<>
+    <button type="button" data-baixar-conversa disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
+    <button type="button" disabled={!tem} onClick={() => baixar("tex")} className={cls}>Baixar em LaTeX</button>
+    <button type="button" data-baixar-resumo disabled={!tem} onClick={() => baixar("resumo")} className={cls} title="O que foi perguntado, o começo de cada resposta, as fontes e o que ficou para depois, num arquivo que você pode editar">Baixar o resumo</button>
+    <button type="button" disabled={!tem} onClick={() => baixar("html")} className={cls} title="Um arquivo só, que abre em qualquer navegador, para mandar a alguém">Baixar como página</button>
+  </>);
+}

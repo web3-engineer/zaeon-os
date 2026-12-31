@@ -19,6 +19,8 @@
 // ───────────────────────────── Tipos do palácio ─────────────────────────────
 
 /** Dimensão do vetor: 1024, a do Qwen3-Embedding da casa (era 1536, do gemini-embedding-001, até dez/2026). */
+import { deveGuardar } from "./memory-regra";
+import { varrerSegredos } from "./memory-segredos";
 export const EMBED_DIM = 1024;
 /**
  * O CAMPO do vetor no documento. Os vetores do Qwen3 vão em `embeddingLocal`; o `embedding` (1536, do Gemini) dos
@@ -123,7 +125,8 @@ export function wingFromSurface(surface: string, opts?: { course?: string; proje
 export function isMemorable(text: string, kind: DrawerKind): boolean {
   if (kind === "citacao" || kind === "artefato") return true;   // sempre guarda
   const t = text.trim();
-  return t.length >= 40;                                          // mensagem/nota: só se tiver substância
+  if (t.length >= 40) return true;                                // mensagem/nota: só se tiver substância…
+  return !!deveGuardar(t);                                        // …ou se a pessoa disse algo de si (preferência, quem é, meta, decisão, correção)
 }
 
 // ───────────────────── Fusão + re-rank (puros, testáveis) ─────────────────────
@@ -298,7 +301,10 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
     wakeUp: (scope, hint, k) => recall(hint?.trim() || scope.room || scope.wingLabel || "", scope, k),
     search: (query, scope, k) => recall(query, scope, k),
     async write(items) {
-      const keep = items.filter((d) => d.userId && isMemorable(d.text, d.kind));
+      // segredos e dados pessoais saem ANTES de qualquer coisa (curadoria, vetor, banco): lib/agent/memory-segredos
+      const keep = items.map((d) => ({ ...d, text: varrerSegredos(d.text).limpo })).filter((d) => d.userId && isMemorable(d.text, d.kind))
+        // o que a pessoa diz de si pesa mais na lembrança (só quando quem gravou não deu peso)
+        .map((d) => (d.importance == null && d.kind === "mensagem" ? { ...d, importance: deveGuardar(d.text)?.importancia } : d));
       if (!keep.length) return;
       const curate = deps.curate ?? decideCurationHeuristic;
       const now = new Date().toISOString();

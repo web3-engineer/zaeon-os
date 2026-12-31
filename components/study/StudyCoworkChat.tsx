@@ -1,4 +1,5 @@
 "use client";
+import { limparSeMudou } from "@/lib/chat/diagramaVersoes";
 import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
 /**
@@ -93,8 +94,13 @@ import type { LibraryFile } from "@/lib/useLibraryFiles";
 import {
   carregarThreads, salvarThreads, criarThread, criarSubThread, fecharThread, renomearThread, tocarThread,
   carregarMensagens, salvarMensagens, threadAtiva, marcarAtiva, tituloAPartirDe, conversaRepetida,
-  TITULO_PADRAO, CHAVE_INDICE, type Thread,
+  TITULO_PADRAO, CHAVE_INDICE, MAX_ABAS, novoId, type Thread,
 } from "@/lib/chat/threads";
+import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
+import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
+import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
+import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
+import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
@@ -254,6 +260,9 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   // aba tem histórico próprio, e a antiga vira a aba #1 na primeira carga (ver threads.ts).
   const [threads, setThreads] = useState<Thread[]>([]);
   const [abaAtiva, setAbaAtiva] = useState<string | null>(null);
+  // trocou de conversa: as filas de versões de diagrama recomeçam, antes de os diagramas novos se anotarem
+  const conversaDasVersoes = useRef<string | null>(null);
+  limparSeMudou(conversaDasVersoes, abaAtiva || null);
   const [cartolinaAberta, setCartolinaAberta] = useState(false);
   // TRABALHOS da conversa (TCC/artigo/relatório): os da aba (scopeId), na ordem em que nasceram, e o que
   // está ABERTO no editor por cima do chat (null = nenhum). No chat único são vários; fora dele, no máximo um.
@@ -373,6 +382,14 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
 
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [messages, setMessages] = useState<Msg[]>([]);
+  // teto de gasto da conversa (components/chat/TetoDaConversa): atingido, o envio espera um sim; o sim vale até trocar de conversa
+  const [pedeSimDoTeto, setPedeSimDoTeto] = useState<string | null>(null);
+  // ajustes do turno (esforço, sem perguntas de volta, como responder): os mesmos do chat de pesquisa, guardados no aparelho
+  const [prefs, setPrefs] = usePreferenciasDoTurno();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const tetoLiberadoRef = useRef(false);
+  useEffect(() => { tetoLiberadoRef.current = false; setPedeSimDoTeto(null); }, [abaAtiva]);
   const [input, setInput] = useState("");
   // #618: o tour do laboratório leva o contorno pro ➤ quando o campo tem texto
   useAvisoTextoDoChat(input);
@@ -868,7 +885,11 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     setInput(rascunho);
   }, [active, abaAtiva, armazem, novaAba]);
 
+  const [versaoDaLixeira, setVersaoDaLixeira] = useState(0);
   const fecharAba = useCallback((id: string) => {
+    // antes de apagar, uma cópia vai para a lixeira deste aparelho (30 dias), com as sub-conversas; conversa vazia não vai
+    for (const t of threadsRef.current) if (t.id === id || t.parentId === id) { const ms = carregarMensagens<Msg>(armazem, t.id); if (ms.length) jogarNaLixeira(armazem, ESCOPO_COWORK, t, ms); }
+    setVersaoDaLixeira((v) => v + 1);
     const { threads: lista, proxima } = fecharThread(armazem, threadsRef.current, id);
     void apagarNoServidor("estudos", id, armazem, ESCOPO_COWORK);
     salvarThreads(armazem, lista);
@@ -882,6 +903,16 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       setMessages(carregarMensagens<Msg>(armazem, proxima));
     }
   }, []);
+
+  // Da lixeira de volta para a lista: com número novo (o antigo pode ainda estar na fila de apagar) e regravada no servidor.
+  const restaurarDaLixeira = (i: NaLixeira<Msg>): boolean => {
+    if (threadsRef.current.length >= MAX_ABAS) return false;
+    const nova = { ...i.thread, id: novoId(), parentId: undefined, tocadaEm: Date.now() }, lista = [...threadsRef.current, nova];
+    salvarMensagens(armazem, nova.id, i.mensagens);
+    threadsRef.current = lista; salvarThreads(armazem, lista); setThreads(lista);
+    void fetch("/api/ai/conversas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ surface: "estudos", scopeId: nova.id, titulo: nova.titulo, contexto: nova.contexto, mensagens: i.mensagens.map((m) => ({ role: m.role, text: m.text, at: m.at })) }) }).catch(() => { /* fica só neste aparelho até a próxima gravação */ });
+    return true;
+  };
 
   // Pedido da SIDEBAR principal (conversa/"Nova conversa" clicada estando noutra sala ou sub-aba):
   // atende o bilhete ao montar (com as conversas carregadas) e os eventos dali pra frente.
@@ -1237,6 +1268,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     if (typeof navigator !== "undefined" && navigator.onLine === false) { setSemRede(true); if (typeof override === "string") setInput((v) => (v.trim() ? v : prompt)); return; }
     // o TUTORIAL do tablet (lib/onboarding/tutorialLab): o tema escolhido não vai pro chat — vira a pesquisa na tela roxa
     if (temaNoTutorial()) { const tema = temaDoTexto(prompt); if (!tema) return; setInput(""); window.dispatchEvent(new CustomEvent(EVT_TEMA, { detail: { tema } })); return; }
+    if (!tetoLiberadoRef.current && passouDoTeto(armazem, msgsRef.current.reduce((n, m) => n + (m.text?.length ?? 0), 0))) { setPedeSimDoTeto(prompt); if (typeof override === "string") setInput((v) => (v.trim() ? v : prompt)); return; }
+    setPedeSimDoTeto(null);
     // #733: conversa NOVA (sem mensagens) começando com a mesma pergunta de outra que já existe: avisa antes de mandar
     if (!msgsRef.current.length && aceitouRepetir.current !== prompt) {
       const ja = conversaRepetida(threadsRef.current, abaAtivaRef.current, prompt);
@@ -1355,6 +1388,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         agente: agenteDoChatSalvo(),
         // modo pesquisa = a superfície da antiga Sala de Pesquisa (academicMode enforced no harness)
         ...(pesquisa ? { surface: "pesquisa" } : {}),
+        ...(ehPadrao(prefsRef.current) ? {} : { preferencias: prefsRef.current }),
         agentContext: {
           activeTab: pesquisa ? "pesquisa" : "sala-de-estudos",
           // chat único: a conversa tem VÁRIOS trabalhos; o aberto no editor é o que "continue a metodologia" edita
@@ -2034,6 +2068,14 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               {avisoConversa ?? (semRede ? "Sem conexão. Sua mensagem fica na caixa de texto até a internet voltar." : "A internet caiu e a mensagem não foi enviada. Ela voltou para a caixa de texto: envie de novo.")}
             </p>
           )}
+          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60 empty:hidden"><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_COWORK} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></div>
+          <div data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0">
+            <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
+              <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
+              <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
+            </AjustesDoTurno>
+          </div>
+          {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
             <CoworkComposer
               ativo={active}

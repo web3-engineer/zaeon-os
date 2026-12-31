@@ -16,6 +16,7 @@
  * o texto bonito sem lib. `onConcept`/`onNext` viram novos prompts (como o Claude).
  */
 import { useEffect, useMemo, useRef } from "react";
+import { AVISO_CONFIANCA_BAIXA } from "@/lib/agent/planoPrevia";
 import "@/components/rea/rea-cosmico.css";
 import { useTypewriter } from "@/lib/ui/useTypewriter";
 import { fonteChat } from "@/lib/ui/chatFontScale";
@@ -256,6 +257,7 @@ export default function StructuredAnswerView({
           {/* G2 · A AÇÃO QUE FALHOU, com o caminho que existe. Vem do código (answer.falhas), não do
               modelo. Entra ANTES dos próximos passos de propósito: saber que o arquivo não chegou é
               mais urgente que a sugestão de estudo — foi o que faltou na conversa dos benchmarks. */}
+          {rest && answer.confianca === "baixa" ? <p role="note" className="z-up mt-4 text-xs text-amber-700 dark:text-amber-300/90">{AVISO_CONFIANCA_BAIXA}</p> : null}
           {rest && answer.falhas?.length ? (
             <div className="z-up mt-4 flex flex-col gap-1.5" style={{ animationDelay: delay("falhas") }}>
               {answer.falhas.map((f, i) => {
