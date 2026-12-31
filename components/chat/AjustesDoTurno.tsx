@@ -9,6 +9,7 @@ import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/ex
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
 import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
+import { TrazerDeOutroAgente } from "./TrazerDeOutroAgente";
 import { MAX_INSTRUCOES, MAX_META, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = "zaeon:chat:ajustes";
@@ -74,6 +75,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
           </label>
           <p className="mt-1">{(valor.instrucoes ?? "").length} de {MAX_INSTRUCOES} letras. Elas mudam o estilo da resposta, não as regras de fontes e de segurança.</p>
         </details>
+        <TrazerDeOutroAgente valor={valor} aoMudar={aoMudar} />
         <details className="basis-full">
           <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>O que a resposta precisa ter</summary>
           <label className="mt-1.5 block">Diga o que precisa estar na resposta para você considerar pronta. Antes de entregar, eu confiro contra isso e aviso o que ficou faltando:
