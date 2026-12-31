@@ -1,6 +1,8 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { conferenciaDeFabrica, conferirAntesDeParar, diarioDasFerramentas, ganchosRegistrados, ligarGanchosDeFabrica, registrarAntesDeParar, registrarDepoisDaFerramenta, resumoDoDiario, tirarGancho } from "./ganchos";
 import { runTool, type ToolDef } from "./runtime";
+import { AVISO_CONFIANCA_BAIXA, confiancaDoTurno, descreverPlano, planoEmUmaLinha } from "./planoPrevia";
+import { planejarSemRodar } from "./trajectory";
 import { listaDePassos, recadoDoUso, usoDaConversa } from "./tarefas";
 
 describe("lista de passos do turno", () => {
@@ -51,5 +53,32 @@ describe("ganchos do agente", () => {
     expect(conferenciaDeFabrica({ texto: "Uma resposta inteira.", fontes: 0 })).toBeNull();
     registrarAntesDeParar("quebrado", () => { throw new Error("x"); });
     expect(await conferirAntesDeParar({ texto: "", fontes: 0 })).toEqual([{ gancho: "conferencia", problema: "A resposta saiu vazia." }]);
+  });
+});
+
+describe("o plano em palavras, a prévia sem rodar e a confiança do turno", () => {
+  const passos = [{ tool: "literature_search", args: { query: "café e sono" } }, { tool: "ler_anexo" }, { tool: "ler_anexo" }, { tool: "ferramenta_nova" }];
+  it("cada passo dito do jeito que a pessoa entende, sem repetir", () => {
+    expect(descreverPlano(passos)).toEqual(["Procurar artigos sobre “café e sono”", "Ler o arquivo anexado", "Usar a ferramenta ferramenta nova"]);
+    expect(planoEmUmaLinha(passos.slice(0, 2))).toBe("Vou: procurar artigos sobre “café e sono”; ler o arquivo anexado");
+    expect(planoEmUmaLinha([])).toBe("");
+  });
+  it("planejarSemRodar classifica e planeja, e nenhuma ferramenta roda", async () => {
+    let planos = 0;
+    const d = { classify: async () => ({ intent: "explicar_conceito", mode: "elaborated", academicMode: "flexible" }) as never, plan: async () => { planos++; return passos.slice(0, 2); } };
+    expect(await planejarSemRodar("por que o café tira o sono?", {} as never, d)).toEqual({ modo: "elaborated", intencao: "explicar_conceito", passos: ["Procurar artigos sobre “café e sono”", "Ler o arquivo anexado"], revisoes: 1 });
+    const rapido = await planejarSemRodar("2+2?", {} as never, { ...d, classify: async () => ({ intent: "duvida_rapida", mode: "quick", academicMode: "flexible" }) as never });
+    expect(rapido).toMatchObject({ modo: "quick", passos: ["Responder direto, sem buscar nada"], revisoes: 0 });
+    expect(planos).toBe(1);
+  });
+  it("confiança baixa só quando a revisão não aprovou e o turno parou por limite, ou saiu degradado", () => {
+    const spec = { critic: "leve", reviseThreshold: 7 };
+    expect(confiancaDoTurno({ stop: "maxIter", score: 5, spec })).toBe("baixa");
+    expect(confiancaDoTurno({ stop: "orcamento", score: 6, spec })).toBe("baixa");
+    expect(confiancaDoTurno({ stop: "aprovado", score: 8, spec })).toBe("normal");
+    expect(confiancaDoTurno({ stop: "maxIter", score: 7, spec })).toBe("normal");
+    expect(confiancaDoTurno({ stop: "aprovado", spec: { critic: "off" } })).toBe("normal");
+    expect(confiancaDoTurno({ stop: "aprovado", score: 9, degraded: true, spec })).toBe("baixa");
+    expect(AVISO_CONFIANCA_BAIXA).toMatch(/Confira antes de usar/);
   });
 });
