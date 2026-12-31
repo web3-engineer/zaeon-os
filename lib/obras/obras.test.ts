@@ -244,3 +244,39 @@ describe("servidor", () => {
     __setObrasParaTeste(null);
   });
 });
+
+describe("Biblioteca e Memória separadas", () => {
+  it("recortarPorOrigem deixa só as memórias daquela origem, com os fios e os livros que ainda têm apoio", async () => {
+    const { montarGrafo, recortarPorOrigem } = await import("./grafo");
+    const obra = { id: "o1", titulo: "Livro", autores: ["A"], estado: "identificada", capaCor: "#333", catalogos: [], chave: "k", tipo: "livro" } as never;
+    const liga = (id: string, tipo: "gaveta" | "no") => ({ userId: "u", obraId: "o1", alvo: { tipo, id }, afirmacao: id, estado: "citada", origem: "chat" }) as never;
+    const g = montarGrafo(
+      [{ id: "c1", tipo: "gaveta", texto: "da conversa", assunto: "geral" }, { id: "e1", tipo: "no", texto: "do estudo", assunto: "est" }, { id: "e2", tipo: "afirmacao", texto: "solta do estudo", assunto: "est" }],
+      [liga("c1", "gaveta")], [obra]);
+    expect(g.neuronios.map((n) => n.origem)).toEqual(["conversa", "estudo", "estudo"]);
+    expect(recortarPorOrigem(g, null)).toBe(g);
+    const conversa = recortarPorOrigem(g, "conversa");
+    expect(conversa.neuronios.map((n) => n.id)).toEqual(["c1"]);
+    expect(conversa.livros.map((l) => l.id)).toEqual(["o1"]);
+    const estudo = recortarPorOrigem(g, "estudo");
+    expect(estudo.neuronios).toHaveLength(2);
+    expect(estudo.livros).toHaveLength(0);
+    expect(estudo.sinapses.every((s) => s.de !== "c1" && s.para !== "c1")).toBe(true);
+    expect(estudo.contagem.solta).toBe(2);
+    expect(estudo.lobos.map((l) => l.id)).toEqual(["est"]);
+  });
+
+  it("a busca da estante ignora acento e pede todas as palavras; o progresso é a página sobre o total", async () => {
+    const { casa } = await import("@/components/obras/Estantes");
+    const { progressoDe } = await import("@/components/obras/leituraPrefs");
+    const l = { titulo: "A Origem das Espécies", autores: ["Charles Darwin"], ano: 1859, veiculo: "John Murray" } as never;
+    expect(casa(l, "")).toBe(true);
+    expect(casa(l, "especies darwin")).toBe(true);
+    expect(casa(l, "1859")).toBe(true);
+    expect(casa(l, "darwin newton")).toBe(false);
+    expect(progressoDe(50, 200)).toBe(0.25);
+    expect(progressoDe(900, 200)).toBe(1);
+    expect(progressoDe(10, undefined)).toBe(0);
+    expect(progressoDe(undefined, 200)).toBe(0);
+  });
+});

@@ -9,7 +9,7 @@ import type { EstadoLigacao, Ligacao, LivroNaEstante, Obra, Prateleira } from ".
 
 type Semente = { id: string; r: Parameters<typeof montarObra>[0]; prateleira: Prateleira; progresso?: number; aMao?: boolean };
 const OBRAS: Semente[] = [
-  { id: "a".repeat(23) + "1", prateleira: "lendo", progresso: 0.35, aMao: true, r: { tipo: "livro", titulo: "Anatomy and Physiology 2e", autores: ["J. Gordon Betts", "Kelly A. Young", "James A. Wise"], ano: 2022, veiculo: "OpenStax", url: "https://openstax.org/details/books/anatomy-and-physiology-2e", licenca: "CC BY 4.0", paginas: 1300, catalogos: ["openstax"] } },
+  { id: "a".repeat(23) + "1", prateleira: "lendo", progresso: 0.35, aMao: true, r: { tipo: "livro", titulo: "Anatomy and Physiology 2e", autores: ["J. Gordon Betts", "Kelly A. Young", "James A. Wise"], ano: 2022, veiculo: "OpenStax", url: "https://openstax.org/details/books/anatomy-and-physiology-2e", lerUrl: "https://openstax.org/details/books/anatomy-and-physiology-2e", pdfUrl: "https://example.org/previa-sem-pdf.pdf", licenca: "CC BY 4.0", paginas: 1300, catalogos: ["openstax"] } },
   { id: "a".repeat(23) + "2", prateleira: "referencias", r: { tipo: "livro", titulo: "Biology 2e", autores: ["Mary Ann Clark", "Matthew Douglas", "Jung Choi"], ano: 2018, veiculo: "OpenStax", url: "https://openstax.org/details/books/biology-2e", licenca: "CC BY 4.0", paginas: 1500, catalogos: ["openstax"] } },
   { id: "a".repeat(23) + "3", prateleira: "referencias", r: { tipo: "livro", titulo: "On the Origin of Species", autores: ["Charles Darwin"], ano: 1859, veiculo: "John Murray", url: "https://www.gutenberg.org/ebooks/1228", licenca: "Domínio público", paginas: 502, catalogos: ["gutenberg"] } },
   { id: "a".repeat(23) + "4", prateleira: "lidos", progresso: 1, aMao: true, r: { tipo: "livro", titulo: "The Elements", autores: ["Euclides"], veiculo: "Tradução de T. L. Heath", url: "https://www.gutenberg.org/ebooks/21076", licenca: "Domínio público", paginas: 400, catalogos: ["gutenberg"] } },
@@ -85,8 +85,10 @@ export function exemploDeBiblioteca(): { grafo: GrafoDaMemoria; livros: LivroNaE
   for (const a of ASSUNTOS) a.linhas.forEach(([texto, obra, estado, trecho, pagina], i) => {
     const id = `${a.id}-${i}`;
     dia += 1;
-    memorias.push({ id, tipo: "gaveta", texto, assunto: a.id, assuntoNome: a.nome, em: new Date(Date.UTC(2026, 10, 1 + (dia % 28), 12)).toISOString(), peso: 0.3 + ((i * 37) % 60) / 100 });
-    if (obra && estado) ligacoes.push({ userId: "exemplo", obraId: OBRAS[obra - 1].id, alvo: { tipo: "gaveta", id }, afirmacao: texto, estado, origem: "estudo", trecho, localizador: pagina ? { pagina } : undefined, escopo: a.id });
+    // o assunto "conversas" é o que os agentes guardaram conversando; os outros são memórias de estudo
+    const tipo = a.id === "conversas" || a.id === "geral" ? "gaveta" as const : "no" as const;
+    memorias.push({ id, tipo, texto, assunto: a.id, assuntoNome: a.nome, em: new Date(Date.UTC(2026, 10, 1 + (dia % 28), 12)).toISOString(), peso: 0.3 + ((i * 37) % 60) / 100 });
+    if (obra && estado) ligacoes.push({ userId: "exemplo", obraId: OBRAS[obra - 1].id, alvo: { tipo, id }, afirmacao: texto, estado, origem: "estudo", trecho, localizador: pagina ? { pagina } : undefined, escopo: a.id });
   });
   const grafo = montarGrafo(memorias, ligacoes, obras);
   const apoios = new Map(grafo.livros.map((l) => [l.id, l.apoios]));

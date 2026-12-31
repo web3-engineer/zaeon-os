@@ -1,14 +1,15 @@
 "use client";
-/** A Biblioteca com os dados da pessoa (as rotas /api/obras). Mostra o que deu errado em vez de uma tela vazia. */
+/** A Biblioteca (os livros) e a Memória (o cérebro) com os dados da pessoa, pelas rotas /api/obras. Mostra o que deu errado em vez de uma tela vazia. */
 import { useCallback, useEffect, useState } from "react";
 import type { GrafoDaMemoria } from "@/lib/obras/grafo";
 import type { LivroNaEstante, Prateleira } from "@/lib/obras/tipos";
-import Biblioteca from "./Biblioteca";
+import Estantes from "./Estantes";
+import Memoria from "./Memoria";
 import { T } from "./estilo";
 
 type Estado = { fase: "carregando" } | { fase: "erro"; recado: string } | { fase: "pronto"; grafo: GrafoDaMemoria; livros: LivroNaEstante[] };
 
-export default function BibliotecaViva() {
+export default function BibliotecaViva({ vista = "livros" }: { vista?: "livros" | "memoria" }) {
   const [e, setE] = useState<Estado>({ fase: "carregando" });
   const ler = useCallback(async () => {
     try {
@@ -42,10 +43,14 @@ export default function BibliotecaViva() {
     void ler();
   }, [ler]);
 
-  if (e.fase === "pronto") return <Biblioteca grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} />;
+  if (e.fase === "pronto") {
+    return vista === "memoria"
+      ? <Memoria grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} />
+      : <Estantes livros={e.livros} aoMover={mover} aoTirar={tirar} />;
+  }
   return (
     <div role="status" style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: T.suave, fontSize: 15, padding: 24, textAlign: "center" }}>
-      {e.fase === "carregando" ? "Abrindo a sua biblioteca…" : (
+      {e.fase === "carregando" ? (vista === "memoria" ? "Abrindo a sua memória…" : "Abrindo a sua biblioteca…") : (
         <div>
           <p style={{ margin: 0 }}>{e.recado}</p>
           <button type="button" onClick={() => { setE({ fase: "carregando" }); void ler(); }} style={{ marginTop: 12, background: "none", border: 0, color: T.tinta, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer", fontSize: 14 }}>Tentar de novo</button>

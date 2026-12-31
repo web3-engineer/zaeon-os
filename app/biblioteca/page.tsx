@@ -1,5 +1,5 @@
 /**
- * /biblioteca — a memória da pessoa (o cérebro de neurônios) e as obras em que ela se apoia (a estante).
+ * /biblioteca — os livros da pessoa: estantes, ficha da obra e o caminho para a leitura. A memória mora em /memoria.
  * Ligada por padrão (MEMORIA_OBRAS=0 desliga, e aí a página não existe). Os dados vêm das rotas /api/obras, pela sessão.
  */
 import type { Metadata } from "next";

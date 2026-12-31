@@ -436,9 +436,12 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         ) : (
           <>
             <BotaoNovoEstudo onClick={onNovo} disabled={ocupado} />
-            {/* a memória e as obras em que ela se apoia (app/biblioteca) */}
+            {/* os livros (app/biblioteca) e, ao lado, o que os agentes guardaram da pessoa (app/memoria) */}
             <a href="/biblioteca" className="z-foco z-alvo flex items-center gap-2 rounded-[10px] border px-3.5 py-2 text-[13.5px] font-semibold" style={{ borderColor: C.fio, color: C.tinta }}>
               <LibraryBig className="h-4 w-4" aria-hidden style={{ color: C.traco }} /> Biblioteca
+            </a>
+            <a href="/memoria" className="z-foco z-alvo flex items-center gap-2 rounded-[10px] border px-3.5 py-2 text-[13.5px] font-semibold" style={{ borderColor: C.fio, color: C.tinta }}>
+              <Network className="h-4 w-4" aria-hidden style={{ color: C.traco }} /> Memória
             </a>
           </>
         )}

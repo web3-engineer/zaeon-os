@@ -1,20 +1,24 @@
 "use client";
 /**
- * A BIBLIOTECA: a memória (o cérebro de neurônios) e as obras (a estante) no mesmo lugar, uma apontando para a outra.
- * Tocar num neurônio mostra a memória, o trecho da obra e a obra; tocar num livro mostra as memórias que ele sustenta.
- * Não busca nada: recebe o grafo e a estante prontos (a página viva usa useBiblioteca; a prévia, dados de exemplo).
+ * A MEMÓRIA: o que os agentes guardaram da pessoa (conversas) e o que ficou dos estudos, como neurônios num cérebro.
+ * Tocar num neurônio mostra a memória, o trecho da obra e a obra; tocar numa lombada mostra as memórias que ela sustenta.
+ * Os livros em si (estantes, leitura) moram na Biblioteca (components/obras/Estantes); aqui eles só aparecem como apoio.
+ * Não busca nada: recebe o grafo e a estante prontos (a página viva usa BibliotecaViva; a prévia, dados de exemplo).
  */
 import { useMemo, useState } from "react";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
-import { ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type Sustento } from "@/lib/obras/grafo";
-import { NOME_PRATELEIRA, PRATELEIRAS, type EstadoLigacao, type LivroNaEstante, type Localizador, type Prateleira } from "@/lib/obras/tipos";
+import { NOME_ORIGEM, recortarPorOrigem, ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type OrigemDaMemoria, type Sustento } from "@/lib/obras/grafo";
+import { NOME_PRATELEIRA, PRATELEIRAS, type LivroNaEstante, type Localizador, type Prateleira } from "@/lib/obras/tipos";
 import CerebroDaMemoria, { type Escolha } from "./CerebroDaMemoria";
-import Livro from "./Livro";
 import { COR_SUSTENTO, CSS_OBRAS, SERIFA, T } from "./estilo";
 
 type Props = {
+  /** o grafo inteiro; a tela recorta por origem (conversas, estudos) */
   grafo: GrafoDaMemoria;
+  /** onde ficam a Biblioteca e a leitura de uma obra (a prévia sem login aponta para as páginas zz) */
+  hrefBiblioteca?: string;
+  hrefLer?: (obraId: string) => string;
   livros: LivroNaEstante[];
   aoMover?: (obraId: string, prateleira: Prateleira) => void;
   aoTirar?: (obraId: string) => void;
@@ -37,7 +41,12 @@ function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
   return <span aria-hidden style={{ display: "inline-block", width: 9, height: 9, borderRadius: 9, background: oco ? "transparent" : cor, border: `1.5px solid ${cor}`, flex: "none" }} />;
 }
 
-export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer, aoDesligar }: Props) {
+const ORIGENS: readonly OrigemDaMemoria[] = ["conversa", "estudo"];
+
+export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/biblioteca", hrefLer = (id) => `/biblioteca/ler/${id}`, aoMover, aoTirar, aoEsquecer, aoDesligar }: Props) {
+  const [origem, setOrigem] = useState<OrigemDaMemoria | null>(null);
+  const grafo = useMemo(() => recortarPorOrigem(inteiro, origem), [inteiro, origem]);
+  const quantas = useMemo(() => ({ conversa: inteiro.neuronios.filter((n) => n.origem === "conversa").length, estudo: inteiro.neuronios.filter((n) => n.origem === "estudo").length }), [inteiro]);
   // "Esquecer" pede um segundo toque (não dá para desfazer pela tela)
   const [confirma, setConfirma] = useState<string | null>(null);
   // a tela nasce limpa (pedido do dono): só o cérebro e a estante. A legenda, os filtros, os nomes dos assuntos e as
@@ -55,31 +64,47 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
   const idDoLivro = escolha?.tipo === "livro" ? escolha.id : undefined;
   const livro = idDoLivro ? livroPorId.get(idDoLivro) : undefined;
   const lombadinha = idDoLivro ? livroDoGrafo.get(idDoLivro) : undefined;
-  const vazio = grafo.neuronios.length === 0 && livros.length === 0;
+  const vazio = inteiro.neuronios.length === 0;
 
   return (
     <div style={{ color: T.tinta, maxWidth: 1240, margin: "0 auto", padding: "clamp(18px,4vw,40px) clamp(14px,3vw,28px) 80px" }}>
       <style dangerouslySetInnerHTML={{ __html: CSS_OBRAS }} />
 
       <header style={{ marginBottom: 18, display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-        <h1 style={{ fontFamily: SERIFA, fontSize: "clamp(28px,5vw,44px)", fontWeight: 500, lineHeight: 1.05, margin: 0, letterSpacing: "-0.01em" }}>Biblioteca</h1>
+        <h1 style={{ fontFamily: SERIFA, fontSize: "clamp(28px,5vw,44px)", fontWeight: 500, lineHeight: 1.05, margin: 0, letterSpacing: "-0.01em" }}>Memória</h1>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <a href={hrefBiblioteca} style={{ border: `1px solid ${T.linha}`, borderRadius: 999, padding: "7px 14px", color: T.tinta, fontSize: 13, textDecoration: "none", background: "rgba(255,255,255,0.04)" }}>Biblioteca</a>
         {!vazio ? (
           <button type="button" aria-pressed={detalhes} onClick={() => setDetalhes((v) => !v)}
             style={{ background: detalhes ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.04)", border: `1px solid ${T.linha}`, borderRadius: 999, padding: "7px 14px", color: T.tinta, fontSize: 13, cursor: "pointer" }}>
             {detalhes ? "Esconder detalhes" : "Ver detalhes"}
           </button>
         ) : null}
+        </div>
+        {!vazio ? (
+          <div role="group" aria-label="De onde vem a memória" style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {([null, ...ORIGENS] as const).map((o) => {
+              const ligado = origem === o, n = o ? quantas[o] : inteiro.neuronios.length;
+              return (
+                <button key={o ?? "tudo"} type="button" aria-pressed={ligado} onClick={() => { setOrigem(o); setEscolha(null); }}
+                  style={{ padding: "6px 13px", borderRadius: 999, fontSize: 13, cursor: "pointer", color: ligado ? "#fff" : T.suave, background: ligado ? "rgba(255,255,255,0.14)" : "transparent", border: `1px solid ${ligado ? "rgba(255,255,255,0.32)" : T.linha}` }}>
+                  {o ? NOME_ORIGEM[o] : "Tudo"} <span style={{ color: T.fraca, fontVariantNumeric: "tabular-nums" }}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {detalhes ? (
           <p style={{ margin: 0, flexBasis: "100%", maxWidth: 720, color: T.suave, fontSize: 15, lineHeight: 1.5 }}>
-            Cada neurônio é uma coisa que a Zaeon guardou de você. Cada livro é uma obra que existe. O fio entre os dois mostra em que a memória se apoia, e se alguém conferiu.
+            Cada neurônio é uma coisa que os agentes da Zaeon guardaram de você, numa conversa ou num estudo. As lombadas embaixo são as obras em que essas memórias se apoiam; o fio mostra qual, e se alguém conferiu.
           </p>
         ) : null}
       </header>
 
       {vazio ? (
         <GlassPanel variant="shell" style={{ padding: "36px 28px", maxWidth: 560 }}>
-          <p style={{ margin: 0, fontSize: 16 }}>Ainda não há nada guardado aqui.</p>
-          <p style={{ margin: "8px 0 0", color: T.suave, fontSize: 14, lineHeight: 1.5 }}>Converse com a Aura, faça uma pesquisa ou gere um estudo. O que ela aprender com fontes aparece neste lugar, com a obra ao lado.</p>
+          <p style={{ margin: 0, fontSize: 16 }}>Ainda não há nenhuma memória guardada.</p>
+          <p style={{ margin: "8px 0 0", color: T.suave, fontSize: 14, lineHeight: 1.5 }}>Converse com a Aura, faça uma pesquisa ou gere um estudo. O que os agentes guardarem de você aparece aqui, com a obra em que cada memória se apoia.</p>
         </GlassPanel>
       ) : (
         <div className={`ob-grade${escolha || detalhes ? " ob-com-painel" : ""}`}>
@@ -156,7 +181,7 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "14px 0 0", alignItems: "center" }}>
                   {/* com a estante viva, a leitura abre DENTRO da Zaeon (app/biblioteca/ler), já nos trechos da pessoa */}
                   {livro && aoMover ? (
-                    <a href={`/biblioteca/ler/${livro.id}`} style={{ textDecoration: "none" }}>
+                    <a href={hrefLer(livro.id!)} style={{ textDecoration: "none" }}>
                       <LiquidGlassButton tom="destaque" superficie="escura">Ler aqui</LiquidGlassButton>
                     </a>
                   ) : null}
@@ -216,22 +241,6 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
         </div>
       )}
 
-      {PRATELEIRAS.map((p) => {
-        const daqui = livros.filter((l) => l.prateleira === p);
-        if (!daqui.length) return null;
-        return (
-          <section key={p} aria-label={NOME_PRATELEIRA[p]} style={{ marginTop: 44 }}>
-            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 500, color: T.suave }}>{NOME_PRATELEIRA[p]} <span style={{ color: T.fraca }}>{daqui.length}</span></h2>
-            <div className="ob-prateleira">
-              {daqui.map((l) => (
-                <Livro key={l.id} titulo={l.titulo} autoria={autoria(l)} cor={l.capaCor} capaUrl={l.capaUrl} paginas={l.paginas} progresso={l.progresso}
-                  apoios={l.apoios as Record<EstadoLigacao, number>} escolhido={idDoLivro === l.id}
-                  onClick={() => { setEscolha(idDoLivro === l.id ? null : { tipo: "livro", id: l.id! }); if (idDoLivro !== l.id && typeof window !== "undefined") window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
     </div>
   );
 }

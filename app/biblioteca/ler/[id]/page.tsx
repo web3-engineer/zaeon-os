@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Leitura · Zaeon", robots: { index: 
 export default function Pagina({ params }: { params: { id: string } }) {
   if (!memoriaObrasOn() || !ID_OBRA.test(params.id)) notFound();
   return (
-    <main style={{ minHeight: "100vh", background: "radial-gradient(1200px 600px at 50% -10%, rgba(139,92,246,0.16), transparent 60%), #06060e" }}>
+    <main>
       <Leitura obraId={params.id} />
     </main>
   );

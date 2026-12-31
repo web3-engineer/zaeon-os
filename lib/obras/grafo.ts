@@ -40,8 +40,13 @@ export type Memoria = {
   substituidaPor?: string;
 };
 
+/** De onde a memória veio: do que os agentes guardaram conversando, ou de um estudo (lição, Conselho). */
+export type OrigemDaMemoria = "conversa" | "estudo";
+export const NOME_ORIGEM: Record<OrigemDaMemoria, string> = { conversa: "Das conversas", estudo: "Dos estudos" };
+
 export type Neuronio = {
   id: string;
+  origem: OrigemDaMemoria;
   texto: string;
   assunto: string;
   sustento: Sustento;
@@ -106,7 +111,7 @@ export function montarGrafo(memorias: Memoria[], ligacoes: Ligacao[], obras: Obr
   const neuronios: Neuronio[] = mems.map((m) => {
     const ls = porMemoria.get(m.id) ?? [];
     return {
-      id: m.id, texto: m.texto.trim(), assunto: m.assunto || "geral", em: m.em,
+      id: m.id, texto: m.texto.trim(), assunto: m.assunto || "geral", em: m.em, origem: m.tipo === "gaveta" ? "conversa" : "estudo",
       sustento: sustentoDe(ls.map((l) => l.estado)),
       peso: Math.min(1, Math.max(0.15, m.peso ?? 0.4)),
       obras: [...new Set(ls.map((l) => l.obraId))],
@@ -146,6 +151,21 @@ export function montarGrafo(memorias: Memoria[], ligacoes: Ligacao[], obras: Obr
 }
 
 const total = (a: Record<EstadoLigacao, number>) => a.conferida + a.citada + a.contestada;
+
+/** O mesmo grafo só com as memórias de uma origem: saem os neurônios das outras, os fios deles e os livros que sobram sem apoio. */
+export function recortarPorOrigem(g: GrafoDaMemoria, origem: OrigemDaMemoria | null): GrafoDaMemoria {
+  if (!origem) return g;
+  const neuronios = g.neuronios.filter((n) => n.origem === origem);
+  const fica = new Set(neuronios.map((n) => n.id));
+  const sinapses = g.sinapses.filter((s) => fica.has(s.de) && (s.tipo === "apoio" || fica.has(s.para)));
+  const apoios = new Map<string, Record<EstadoLigacao, number>>();
+  for (const s of sinapses) if (s.tipo === "apoio") { const a = apoios.get(s.para) ?? { conferida: 0, citada: 0, contestada: 0 }; a[s.estado] += 1; apoios.set(s.para, a); }
+  const livros = g.livros.filter((l) => apoios.has(l.id)).map((l) => ({ ...l, apoios: apoios.get(l.id)! }));
+  const lobos = g.lobos.map((l) => { const dele = neuronios.filter((n) => n.assunto === l.id); return { ...l, neuronios: dele.length, conferidas: dele.filter((n) => n.sustento === "conferida").length }; }).filter((l) => l.neuronios > 0);
+  const contagem: Record<Sustento, number> = { conferida: 0, citada: 0, contestada: 0, solta: 0 };
+  for (const n of neuronios) contagem[n.sustento] += 1;
+  return { neuronios, livros, sinapses, lobos, contagem };
+}
 
 /** O fio do tempo: dentro de um assunto, cada memória se liga à que veio logo antes (só as que têm data). */
 function emSequencia(mems: Memoria[]): Sinapse[] {
