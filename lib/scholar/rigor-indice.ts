@@ -21,6 +21,22 @@ const OPOSTOS: [string[], string[]][] = [
 const palavras = (t: string) => semAcento(t).replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
 const lado = (ps: string[], radicais: string[]) => ps.some((p) => radicais.some((r) => p.startsWith(r)));
 
+/**
+ * Duas frases se opõem? Mesmo assunto (metade ou mais das palavras de conteúdo em comum) e uma nega o que a outra
+ * afirma, ou cada uma usa um lado de um par oposto. "aumenta" × "não reduz" concordam e dão null.
+ */
+export function oposicao(a: string, b: string): "negacao" | "sentido_oposto" | null {
+  const pa = palavras(a), pb = palavras(b);
+  const assunto = (ps: string[]) => new Set(ps.filter((p) => p.length > 2 && !VAZIAS.has(p) && !NEGA.has(p) && !OPOSTOS.some(([x, y]) => [...x, ...y].some((r) => p.startsWith(r)))));
+  const ax = assunto(pa), ay = assunto(pb);
+  let comum = 0; for (const p of ax) if (ay.has(p)) comum += 1;
+  const menor = Math.min(ax.size, ay.size);
+  if (menor < 2 || comum / menor < 0.5) return null;
+  const nega = (ps: string[]) => ps.filter((p) => NEGA.has(p)).length % 2 === 1;
+  const opostos = OPOSTOS.some(([p, n]) => (lado(pa, p) && lado(pb, n) && !lado(pa, n) && !lado(pb, p)) || (lado(pa, n) && lado(pb, p) && !lado(pa, p) && !lado(pb, n)));
+  return opostos && nega(pa) === nega(pb) ? "sentido_oposto" : !opostos && nega(pa) !== nega(pb) ? "negacao" : null;
+}
+
 export type Prova = { paperId: string; trecho: string; onde: string; conferida: boolean };
 export type Afirmacao = { texto: string; provas: Prova[]; conferida: boolean };
 
@@ -63,24 +79,11 @@ export function conflitos(references: Paper[], evidence: EvidenceRecord[]): Conf
   const origem = new Map<string, string>();
   for (const g of gruposDependentes(references)) for (const id of g.ids) origem.set(id, g.ids[0]);
   const indice = indiceDeAfirmacoes(references, evidence).filter((a) => a.provas.length);
-  const dados = indice.map((a) => {
-    const ps = palavras(a.texto);
-    const fontes = [...new Set(a.provas.map((p) => p.paperId))];
-    return { a, ps, nega: ps.filter((p) => NEGA.has(p)).length % 2 === 1, conteudo: new Set(ps.filter((p) => p.length > 2 && !VAZIAS.has(p) && !NEGA.has(p))), fontes, origens: new Set(fontes.map((f) => origem.get(f) ?? f)).size };
-  });
+  const dados = indice.map((a) => { const fontes = [...new Set(a.provas.map((p) => p.paperId))]; return { a, fontes, origens: new Set(fontes.map((f) => origem.get(f) ?? f)).size }; });
   const saida: Conflito[] = [];
   for (let i = 0; i < dados.length; i++) for (let j = i + 1; j < dados.length; j++) {
-    const x = dados[i], y = dados[j];
-    const opostos = OPOSTOS.some(([p, n]) => (lado(x.ps, p) && lado(y.ps, n) && !lado(x.ps, n) && !lado(y.ps, p)) || (lado(x.ps, n) && lado(y.ps, p) && !lado(x.ps, p) && !lado(y.ps, n)));
-    // tira os radicais dos opostos da conta do assunto: "aumenta" e "reduz" não são o assunto
-    const assunto = (s: Set<string>) => new Set([...s].filter((p) => !OPOSTOS.some(([a, b]) => [...a, ...b].some((r) => p.startsWith(r)))));
-    const ax = assunto(x.conteudo), ay = assunto(y.conteudo);
-    let comum = 0; for (const p of ax) if (ay.has(p)) comum += 1;
-    const menor = Math.min(ax.size, ay.size);
-    if (menor < 2 || comum / menor < 0.5) continue;
-    const motivo = opostos && x.nega === y.nega ? "sentido_oposto" : !opostos && x.nega !== y.nega ? "negacao" : null;
-    if (!motivo) continue;
-    saida.push({ a: x.a.texto, b: y.a.texto, fontesA: x.fontes, fontesB: y.fontes, peso: Math.min(x.origens, y.origens), motivo });
+    const x = dados[i], y = dados[j], motivo = oposicao(x.a.texto, y.a.texto);
+    if (motivo) saida.push({ a: x.a.texto, b: y.a.texto, fontesA: x.fontes, fontesB: y.fontes, peso: Math.min(x.origens, y.origens), motivo });
   }
   return saida.sort((p, q) => q.peso - p.peso);
 }

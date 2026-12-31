@@ -96,7 +96,7 @@ Estados: **feito** (em dev, conferido), **em curso**, **a fazer**, **espera o do
 | Lote | Tema | Itens | Estado |
 |---|---|---|---|
 | 0 | Memória ligada a obras, Biblioteca, leitor e formas de estudar | 18 da parte 1 + (80, 119, 120, 122, 109, 265, 267) | feito, com sobras listadas abaixo |
-| 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | em curso: 109, 110, 112, 126, 127 e 133 feitos; faltam 107, 108, 111, 113, 114, 116, 132, 147 |
+| 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | feito em dev, com metades: 107 e 108 (por dia e o que mais pesa, em lista, sem texto de resumo), 109, 110, 111 (regra de quando guardar, ligada na gravação), 112, 113 (o que sei sobre você), 116 (refletir por palavras), 126, 127, 133. Pela metade: 114 (relações com tipo calculadas; entidades e tempo por modelo não), 132 (texto e peso da lição prontos; nenhum ponto do agente grava lição ainda), 147 (resumo da sessão editável não feito) |
 | 2 | Pesquisa com rigor à mostra | 202, 206–209, 213, 214, 217, 223, 228, 229, 233, 234 | feito em dev, com metades: 202 (triagem com aprovação; a resposta ainda não é refeita da lista aprovada), 208 (sinais, sem nota), 209, 213 (por palavras), 214, 217, 223, 228 e 229 (caminho guardado ao fim da pesquisa), 234 (registro com soma). Faltam: 206 e 207 completos (método, amostra, licença) e 233 (origem de figura e tabela) |
 | 3 | Núcleo do agente | 1, 3, 12, 14, 16–18, 20, 31, 34, 38 | a fazer |
 | 4 | Documentos e formatos | 78, 80, 96, 99, 100, 104, 316 | a fazer |

@@ -12,6 +12,7 @@ import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
 import { NOME_ORIGEM, recortarPorOrigem, ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type OrigemDaMemoria, type Sustento } from "@/lib/obras/grafo";
 import { NOME_PRATELEIRA, PRATELEIRAS, type LivroNaEstante, type Localizador, type Prateleira } from "@/lib/obras/tipos";
+import CamadasDaMemoria from "./CamadasDaMemoria";
 import CerebroDaMemoria, { type Escolha } from "./CerebroDaMemoria";
 import { COR_SUSTENTO, CSS_OBRAS, SERIFA, T } from "./estilo";
 
@@ -201,6 +202,7 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
           {escolha || detalhes ? <GlassPanel variant="shell" aria-live="polite" style={{ padding: 20, minWidth: 0, position: "relative" }}>
             {escolha ? <button type="button" aria-label="Fechar" onClick={() => setEscolha(null)} style={{ position: "absolute", top: 10, right: 12, background: "none", border: 0, color: T.fraca, fontSize: 18, lineHeight: 1, cursor: "pointer", padding: 4 }}>×</button> : null}
             {detalhes && !escolha ? <Saude grafo={grafo} aoAbrir={(id) => setEscolha({ tipo: "neuronio", id })} aoDestilar={aoDestilar} aoAprovar={aoAprovar} /> : null}
+            {detalhes && !escolha ? <CamadasDaMemoria grafo={grafo} aoAbrir={(id) => setEscolha({ tipo: "neuronio", id })} /> : null}
             {neuronio ? (
               <>
                 <p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: COR_SUSTENTO[neuronio.sustento] }}>
