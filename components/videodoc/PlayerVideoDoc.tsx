@@ -9,19 +9,21 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { posicaoNoVideo } from "@/lib/videodoc/roteiro";
+import { inicioDoAlvo } from "@/lib/videodoc/ponteiro";
+import PalcoDoSlide from "./PalcoDoSlide";
 import { deixas, legendasSrt, legendasVtt } from "@/lib/videodoc/legendas";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
 import { MOTIVO_ERRO, duracaoTexto, useVideoDoc } from "./useVideoDoc";
 
 const HoloZaeonCena = dynamic(() => import("./HoloZaeonCena"), { ssr: false });
-const CIANO = "#7fe0ff", AMARELO = "#ffd36b";
+const CIANO = "#7fe0ff";
 
 export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: string; onFechar: () => void; /** por cima da tela inteira (no chat) em vez de por cima da prancha */ tela?: boolean }) {
   const { video, falhou } = useVideoDoc(videoId);
   const audio = useRef<HTMLAudioElement>(null);
   const analisador = useRef<AnalyserNode | null>(null), dados = useRef<Uint8Array | null>(null), ctxAudio = useRef<AudioContext | null>(null);
   useEffect(() => () => { void ctxAudio.current?.close().catch(() => null); }, []);   // fechar o player solta o áudio
-  const [t, setT] = useState(0), [tocando, setTocando] = useState(false), [legenda, setLegenda] = useState(true);
+  const [t, setT] = useState(0), [tocando, setTocando] = useState(false), [legenda, setLegenda] = useState(true), [ponteiro, setPonteiro] = useState(true);
   const pronto = video?.status === "done" && !!video.roteiro && !!video.tempos;
   const pos = useMemo(() => (pronto ? posicaoNoVideo(video!.roteiro!, video!.tempos!, t) : null), [pronto, video, t]);
 
@@ -49,6 +51,14 @@ export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: s
     const alvo = Math.max(0, Math.min(pos.inicioSlide.length - 1, pos.slide + d));
     a.currentTime = (pos.inicioSlide[alvo] ?? 0) + 0.01; setT(a.currentTime);
   }, [pos]);
+  // os tópicos que têm fala no slide da vez (só esses levam a algum lugar ao clicar) e o salto até a fala de um deles
+  const slideAtual = pos?.slide ?? -1;
+  const falados = useMemo(() => new Set(pronto && slideAtual >= 0 ? video!.roteiro!.slides[slideAtual]!.frases.map((f) => f.alvo) : []), [pronto, video, slideAtual]);
+  const irAlvo = useCallback((alvo: string) => {
+    const a = audio.current; if (!a || !pronto || slideAtual < 0) return;
+    const quando = inicioDoAlvo(video!.roteiro!, video!.tempos!, slideAtual, alvo); if (quando === null) return;
+    a.currentTime = quando + 0.01; setT(a.currentTime);
+  }, [pronto, video, slideAtual]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       // digitando em outro campo (o composer do chat), as teclas são do campo
@@ -86,22 +96,8 @@ export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: s
             {video && (video.status === "queued" || video.status === "running") && <Aviso><span className="animate-pulse">▮</span> a Zaeon está preparando o vídeo deste documento — lendo, roteirizando e gravando a voz…</Aviso>}
             {video?.status === "error" && <Aviso>{MOTIVO_ERRO[video.erro ?? ""] ?? `não deu pra gerar: ${video.erro ?? "erro"}`}</Aviso>}
             {slide && pos && (
-              <div className="flex h-full flex-col">
-                <div className="font-mono text-[10px] tracking-[0.2em]" style={{ color: AMARELO }}>SLIDE {String(pos.slide + 1).padStart(2, "0")} / {String(video!.roteiro!.slides.length).padStart(2, "0")}</div>
-                <h2 className="mt-2 font-mono text-[22px] font-semibold leading-tight md:text-[28px]" style={{ color: pos.alvo === "titulo" ? "#fff" : "#e8f6ff", textShadow: pos.alvo === "titulo" ? `0 0 18px ${CIANO}88` : undefined }}>{slide.titulo}</h2>
-                <ul className="mt-6 space-y-3">
-                  {slide.topicos.map((tp) => {
-                    const aceso = pos.alvo === tp.id, visto = pos.revelados.has(tp.id);
-                    return (
-                      <li key={tp.id} className="flex items-start gap-3 rounded-[3px] border px-3 py-2 text-[15px] leading-snug transition-all duration-500 md:text-[17px]"
-                        style={{ opacity: visto ? 1 : 0.18, borderColor: aceso ? CIANO : "transparent", background: aceso ? "rgba(127,224,255,.09)" : "transparent", boxShadow: aceso ? `0 0 16px ${CIANO}33` : undefined, color: "#e8f6ff" }}>
-                        <span className="mt-1 font-mono text-[11px]" style={{ color: aceso ? CIANO : "rgba(186,230,253,.5)" }}>{aceso ? "▶" : "•"}</span><span>{tp.texto}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {legenda && <div className="mt-auto rounded-[3px] bg-black/35 px-3 py-2 text-center text-[14px] text-sky-50/95">{pos.legenda}</div>}
-              </div>
+              <PalcoDoSlide slide={slide} numero={pos.slide + 1} total={video!.roteiro!.slides.length} alvo={pos.alvo} revelados={pos.revelados}
+                legenda={legenda ? pos.legenda : null} ponteiro={ponteiro} falados={falados} aoIr={irAlvo} />
             )}
           </div>
           {/* a ZAEON holograma */}
@@ -119,6 +115,7 @@ export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: s
             {pos?.inicioSlide.map((s, i) => <span key={i} className="absolute top-0 h-full w-px bg-white/30" style={{ left: `${total ? (s / total) * 100 : 0}%` }} />)}
           </div>
           <span className="w-20 text-right text-sky-200/70">{duracaoTexto(t || 0.001)} / {duracaoTexto(total)}</span>
+          <Botao onClick={() => setPonteiro((v) => !v)} titulo="Ponteiro: um ponto de luz acompanha o que está sendo falado e o resto recua">{ponteiro ? "Ponteiro ✓" : "Ponteiro"}</Botao>
           <Botao onClick={() => setLegenda((v) => !v)} titulo="Legenda">{legenda ? "CC ✓" : "CC"}</Botao>
           <Botao onClick={() => baixarLegendas("srt")} desab={!pronto} titulo="Baixar a legenda (SRT), para usar em qualquer player">SRT</Botao>
           <Botao onClick={() => baixarLegendas("vtt")} desab={!pronto} titulo="Baixar a legenda (VTT), o formato da web">VTT</Botao>
