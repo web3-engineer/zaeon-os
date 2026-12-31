@@ -78,7 +78,7 @@ export default function LoungeCosmicoPage() {
   if (fase === "personagem") return <EscolherPersonagem inicial={personagem} aoConcluir={() => setFase("pronto")} />;
   if (fase === "nave") {
     // não abriu neste aparelho: a nave em three.js, no mesmo lugar (e recarregar a página não insiste na outra)
-    const falhou = () => { window.history.replaceState(null, "", ROTA_NAVE_ATUAL); setNaveFalhou(true); setFase("pronto"); };
+    const falhou = () => { const sala = new URLSearchParams(window.location.search).get("sala"); window.history.replaceState(null, "", sala ? `${ROTA_NAVE_ATUAL}&sala=${encodeURIComponent(sala)}` : ROTA_NAVE_ATUAL); setNaveFalhou(true); setFase("pronto"); };
     return <div className="fixed inset-0 z-[200] bg-[#03030a]"><NaveUnity traje={traje} onErro={falhou} /></div>;
   }
   if (fase !== "pronto") return <div className="fixed inset-0 z-[200] bg-[#03030a]" />;
