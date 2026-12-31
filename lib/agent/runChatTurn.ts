@@ -21,6 +21,7 @@
  * responde. No fim sai um evento "quem respondeu" (serializarModelo) com o que o SERVIDOR usou.
  */
 import { PREFERENCIAS_PADRAO, blocoDasPreferencias, ehPadrao, reflexoesComEsforco } from "./preferenciasDoTurno";
+import { blocoDasLicoes } from "./licoesDeFalha";
 import { buildHarnessDeps, resolveHarnessOutput, type HarnessOutput } from "@/lib/agent/aura-harness";
 import { surfaceLedger } from "@/lib/llm/ledger";
 import { orquestrarTurno } from "@/lib/orquestra/orquestrador";
@@ -366,7 +367,7 @@ export async function runChatTurn(
     const vagoBlock = busca.vago ? (await import("@/lib/canal/pedidoVago")).INSTRUCAO_PEDIDO_VAGO.replace("conversa do canal", "conversa") : "";
     const outrosArquivosBlock = blocoOutrosArquivos(await outrosArquivosPromise, params.anexos ?? []);
     const prefs = params.preferencias ?? PREFERENCIAS_PADRAO;
-    const systemContextDoTurno = [prefs.semPerguntas ? "" : vagoBlock, blocoDasPreferencias(prefs), params.systemContext, memBlock, cartolinaBlock, tccBlock, entregaveisBlock, skillBlock, blocoDosAnexos(params.anexos ?? []), outrosArquivosBlock, colada.fonte ? blocoFonteColada(colada.fonte) : ""].filter(Boolean).join("\n\n") || undefined;
+    const systemContextDoTurno = [prefs.semPerguntas ? "" : vagoBlock, blocoDasPreferencias(prefs), blocoDasLicoes(userId), params.systemContext, memBlock, cartolinaBlock, tccBlock, entregaveisBlock, skillBlock, blocoDosAnexos(params.anexos ?? []), outrosArquivosBlock, colada.fonte ? blocoFonteColada(colada.fonte) : ""].filter(Boolean).join("\n\n") || undefined;
     const deps = buildHarnessDeps(hctx, {
       modelo: escolhido?.grupo,
       ...(keyGateway ? { chaveGateway: keyGateway } : {}),
