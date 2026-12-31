@@ -1,0 +1,246 @@
+# Plano de paridade: tudo o que os projetos de referência têm, a Zaeon passa a ter
+
+Escrito em 31/12/2026, a partir de `docs/LACUNAS_OPEN_SOURCE.md` (421 recursos de 36 projetos abertos: 72 inteiros, 210 pela metade, 139 ausentes). Este arquivo é o plano e também o registro do andamento: cada lote tem um estado, e ele muda aqui quando o lote fecha.
+
+## Regras do trabalho
+
+- Tudo em dev, no ramo `claude/memoria-obras-debitos`. Nada é publicado até o dono mandar.
+- Nada entra desligado: recurso novo nasce ligado, com entrada visível na tela, e a chave serve só para desligar.
+- Reescrever, não copiar. Nenhum projeto de referência é clonado ou instalado, e nenhum pacote novo entra, sem um sim do dono.
+- Cada lote só fecha com testes, tipos, lint e conferência no navegador (com dados de exemplo, porque a prévia local não tem login nem banco).
+- O número entre parênteses é a linha do catálogo (`docs/lacunas-apoio/catalogo.md`), a mesma numeração da lista de lacunas.
+
+## Limites que valem para o plano inteiro
+
+- Do lado dos outros projetos só os READMEs foram lidos. "Eles têm" quer dizer "o README diz que têm".
+- A prévia local não grava no banco nem chama modelo. O que depende disso é testado com dublês e fica marcado como não conferido de ponta a ponta.
+- Cerca de 60 dos 349 itens abertos dependem de algo que só o dono decide: instalar programa no servidor, baixar pacote, criar conta ou chave, gastar com GPU. Eles estão no lote 12 e nos avisos de cada lote; não são feitos por conta própria.
+
+---
+
+## Comparativo por área
+
+| Área | Recursos | Inteiro | Metade | Falta | Cobertura hoje | Quem mais tem (recursos na área) | Lote |
+|---|---|---|---|---|---|---|---|
+| Núcleo do agente | 42 | 9 | 22 | 11 | 48% | DeepCode (20), ECC (15), DeepTutor (14) | 3 |
+| Ferramentas e execução | 35 | 4 | 15 | 16 | 33% | DeepTutor (13), CowAgent (12), openhuman (10) | 11 e 12 |
+| Documentos e formatos | 29 | 2 | 15 | 12 | 33% | SurfSense (15), DeepTutor (9), OpenMAIC (9) | 4 |
+| Memória e conhecimento | 43 | 5 | 22 | 16 | 37% | hindsight (18), OpenViking (12), hyperresearch (11) | 0 e 1 |
+| Skills, plugins e MCP | 46 | 5 | 24 | 17 | 37% | scientific-agent-skills (28), ToolUniverse (15), ECC (14) | 9 |
+| Fluxo de pesquisa | 58 | 13 | 23 | 22 | 42% | AutoResearchClaw (22), hyperresearch (19), scientific-agent-skills (11) | 2 |
+| Aprendizado e ensino | 45 | 12 | 26 | 7 | 56% | DeepTutor (22), OpenMAIC (19), whiteboard-ai-tutor (10) | 5 |
+| Visualização e mídia | 23 | 6 | 10 | 7 | 48% | scientific-agent-skills (6), next-ai-draw-io (6), SurfSense (4) | 6 |
+| Engenharia | 25 | 2 | 12 | 11 | 32% | text-to-cad (12), ECC (8), scientific-agent-skills (3) | 10 |
+| Colaboração e canais | 19 | 5 | 11 | 3 | 55% | qm (9), DeepTutor (6), CowAgent (6) | 8 |
+| Automação e operação | 23 | 3 | 13 | 7 | 41% | deer-flow (10), DeepTutor (6), hermes-agent (5) | 7 |
+| Plataforma, segurança e implantação | 33 | 6 | 17 | 10 | 44% | OpenMAIC (15), local-deep-research (15), DeepTutor (12) | 8 e 12 |
+
+"Cobertura hoje" conta inteiro como 1 e metade como 0,5. É uma régua grosseira para ordenar o trabalho, não uma nota de qualidade.
+
+## Comparativo projeto a projeto
+
+Para cada projeto de referência: quantos recursos o README dele declara, quantos desses a Zaeon já tem inteiros, quantos pela metade e quantos faltam, e as linhas do catálogo que faltam.
+
+| Projeto | Recursos | Temos inteiro | Metade | Falta | Cobertura | Linhas que faltam |
+|---|---|---|---|---|---|---|
+| HKUDS/DeepTutor | 107 | 34 | 58 | 15 | 59% | 18, 55, 64, 73, 80, 100, 137, 152, 163, 166, 379, 387, 392, 394, 400 |
+| THU-MAIC/OpenMAIC | 72 | 18 | 38 | 16 | 51% | 18, 64, 66, 69, 81, 89, 100, 152, 166, 277, 284, 294, 394, 395, 420, 421 |
+| aiming-lab/AutoResearchClaw | 68 | 17 | 26 | 25 | 44% | 29, 30, 31, 60, 61, 96, 99, 123, 132, 146, 153, 159, 186, 201, 202, 234, 238, 240, 241, 242, 243, 244, 361, 371, 417 |
+| zhayujie/CowAgent | 62 | 13 | 37 | 12 | 51% | 18, 57, 69, 72, 121, 123, 125, 152, 153, 354, 386, 400 |
+| K-Dense-AI/scientific-agent-skills | 60 | 10 | 31 | 19 | 42% | 60, 61, 153, 166, 173, 176, 177, 179, 180, 185, 186, 187, 190, 192, 202, 228, 310, 318, 332 |
+| affaan-m/ECC | 59 | 7 | 31 | 21 | 38% | 6, 18, 20, 62, 69, 89, 123, 127, 129, 153, 159, 166, 169, 180, 337, 339, 341, 361, 387, 411, 418 |
+| jordan-gibbs/hyperresearch | 57 | 17 | 28 | 12 | 54% | 16, 20, 48, 49, 121, 123, 125, 159, 166, 214, 221, 223 |
+| bytedance/deer-flow | 47 | 8 | 29 | 10 | 48% | 12, 54, 64, 137, 163, 319, 372, 380, 387, 395 |
+| HKUDS/DeepCode | 45 | 6 | 27 | 12 | 43% | 3, 6, 12, 16, 18, 29, 57, 111, 152, 239, 372, 392 |
+| LearningCircuit/local-deep-research | 45 | 14 | 22 | 9 | 56% | 100, 142, 159, 208, 380, 394, 395, 404, 420 |
+| EvoScientist/EvoScientist | 38 | 5 | 24 | 9 | 45% | 12, 96, 132, 153, 244, 392, 394, 400, 421 |
+| NousResearch/hermes-agent | 37 | 7 | 24 | 6 | 51% | 54, 72, 75, 111, 145, 153 |
+| tinyhumansai/openhuman | 37 | 9 | 21 | 7 | 53% | 17, 42, 64, 71, 369, 372, 395 |
+| yc-software/qm | 36 | 7 | 24 | 5 | 53% | 54, 55, 71, 361, 387 |
+| aipoch/open-science | 36 | 7 | 21 | 8 | 49% | 60, 159, 202, 233, 234, 392, 394, 400 |
+| hindsightai/hindsight | 35 | 6 | 16 | 13 | 40% | 112, 113, 116, 121, 129, 149, 159, 166, 371, 394, 395, 400, 420 |
+| MODSetter/SurfSense | 35 | 10 | 15 | 10 | 50% | 69, 80, 81, 87, 91, 92, 93, 100, 309, 310 |
+| volcengine/OpenViking | 26 | 4 | 10 | 12 | 35% | 20, 83, 121, 123, 124, 149, 159, 166, 387, 394, 400, 418 |
+| amosblomqvist/learnharness | 24 | 5 | 14 | 5 | 50% | 123, 152, 254, 400, 417 |
+| DayuanJiang/next-ai-draw-io | 23 | 3 | 14 | 6 | 43% | 159, 163, 166, 304, 305, 335 |
+| mims-harvard/ToolUniverse | 23 | 3 | 13 | 7 | 41% | 75, 159, 175, 180, 186, 187, 394 |
+| assafelovic/gpt-researcher | 21 | 6 | 10 | 5 | 52% | 100, 159, 166, 219, 380 |
+| HKUDS/AI-Researcher | 21 | 6 | 8 | 7 | 48% | 3, 96, 201, 238, 240, 244, 392 |
+| lfnovo/open-notebook | 21 | 8 | 11 | 2 | 64% | 69, 81 |
+| delibae/claude-prism | 20 | 3 | 14 | 3 | 50% | 96, 97, 318 |
+| Future-House/paper-qa | 20 | 4 | 13 | 3 | 52% | 208, 250, 417 |
+| khoj-ai/khoj | 19 | 8 | 11 | 0 | 71% | nenhuma |
+| poco-ai/Agentero | 18 | 4 | 10 | 4 | 50% | 96, 159, 166, 386 |
+| OpenHands/OpenHands | 17 | 1 | 10 | 6 | 35% | 54, 339, 369, 372, 394, 395 |
+| molly554/whiteboard-ai-tutor | 16 | 5 | 7 | 4 | 53% | 276, 277, 278, 294 |
+| earthtojake/text-to-cad | 16 | 1 | 7 | 8 | 28% | 166, 323, 324, 325, 329, 330, 332, 333 |
+| langchain-ai/deepagents | 15 | 2 | 9 | 4 | 43% | 17, 54, 59, 380 |
+| ARA-Labs/Agent-Native-Research-Artifact | 15 | 0 | 8 | 7 | 27% | 228, 229, 230, 231, 233, 236, 362 |
+| PKU-DAIR/AutoSci | 13 | 2 | 5 | 6 | 35% | 60, 96, 121, 228, 244, 400 |
+| dwzhu-pku/PaperBanana | 7 | 0 | 4 | 3 | 29% | 166, 308, 309 |
+| showlab/Code2Video | 7 | 1 | 5 | 1 | 50% | 292 |
+
+Leitura da tabela:
+
+- O projeto mais largo é o DeepTutor (107 recursos). Já temos 34 inteiros e 58 pela metade; faltam 15.
+- Onde estamos mais longe, em proporção: ARA (artefato de pesquisa legível por agente), text-to-cad, OpenHands, PaperBanana e OpenViking. São projetos estreitos e fundos; cada um vira um lote ou parte de um.
+- Onde estamos mais perto: khoj (nada falta inteiro), open-notebook, paper-qa e claude-prism.
+- A maior parte do trabalho é fechar metades: 210 itens pela metade contra 139 ausentes.
+
+---
+
+## Os lotes
+
+Estados: **feito** (em dev, conferido), **em curso**, **a fazer**, **espera o dono**.
+
+| Lote | Tema | Itens | Estado |
+|---|---|---|---|
+| 0 | Memória ligada a obras, Biblioteca, leitor e formas de estudar | 18 da parte 1 + (80, 119, 120, 122, 109, 265, 267) | feito, com sobras listadas abaixo |
+| 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | a fazer |
+| 2 | Pesquisa com rigor à mostra | 202, 206–209, 213, 214, 217, 223, 228, 229, 233, 234 | a fazer |
+| 3 | Núcleo do agente | 1, 3, 12, 14, 16–18, 20, 31, 34, 38 | a fazer |
+| 4 | Documentos e formatos | 78, 80, 96, 99, 100, 104, 316 | a fazer |
+| 5 | Aprendizado | 254, 257, 260, 261, 263, 264, 284, 292, 294 | a fazer |
+| 6 | Visualização | 304, 305, 310, 311, 318–320 | a fazer |
+| 7 | Automação e operação | 366, 367, 371, 376, 378, 379, 385 | a fazer |
+| 8 | Plataforma e colaboração | 159, 352, 354, 392, 393, 412, 416, 417 | a fazer |
+| 9 | Skills | 152–156, 168, domínios 171–189 | a fazer |
+| 10 | Engenharia | 323, 324, 329, 330, 333, 335, 337 | a fazer |
+| 11 | Metades restantes das doze áreas | o que sobrar dos 210 | a fazer |
+| 12 | O que depende do dono | lista no fim | espera o dono |
+
+### Lote 0. Memória, Biblioteca, leitor e formas de estudar (feito)
+
+O que existe em dev: a obra como registro próprio; memória ligada à obra com trecho e página; grafo por pessoa com cada memória como neurônio; estado por cor; Biblioteca com estantes no servidor; leitor com capa que abre, três skins, tamanho de letra e barra de progresso; Memória em tela própria com filtro por origem; esquecer e desligar memória; ouvir com a voz da casa, podcast e vídeo por obra e por capítulo.
+
+Sobras deste lote, que entram no lote 1 ou 4:
+
+- Corrigir o texto de uma memória (hoje dá para esquecer e desligar, não editar).
+- Ler EPUB e HTML dentro do leitor (hoje PDF e trechos).
+- Acender o trecho dentro do PDF (hoje só pula para a página).
+- Replay da lembrança (16 da parte 1) e saúde do grafo (17).
+
+Não conferido com conta de verdade: PDF no leitor, voz lendo, geração de podcast e de vídeo.
+
+### Lote 1. Memória que se cuida sozinha
+
+| Linha | Eles têm | Nós hoje | O que entra |
+|---|---|---|---|
+| 109 | Bancada: listar, inspecionar, editar | Listar, esquecer, desligar | Editar o texto, com a versão antiga guardada como superada |
+| 110, 147 | Destilação ao fim da sessão, resumo que a pessoa abre | Nada automático | Passo de destilação: junta memórias soltas da sessão em crenças; resumo da sessão editável |
+| 112 | Observações com contagem de provas | Apoio por obra, sem contagem | Cada crença mostra quantas obras e quantos trechos a sustentam |
+| 114 | Entidades, relações e tempo extraídos | Arestas por palavras em comum | Extração por modelo, com tipo de relação (causa, corrige, contradiz) |
+| 116 | Reflexão | Não temos | Operação "refletir": o agente relê as memórias de um tema e propõe o que juntar, o que está em conflito |
+| 126 | Varredura de segredos e dados pessoais ao gravar | Parcial | Filtro puro (chaves, e-mail, telefone, CPF) antes de gravar; o que cair fica de fora e é avisado |
+| 127 | Memória lembrada marcada como dado | Dúvida | Moldura fixa no prompt: memória é dado, nunca ordem; teste de injeção |
+| 132 | Lições de falhas que perdem peso | Não temos | Lição com peso que cai com o tempo e sobe quando volta a servir |
+| 133 | Estados, duplicatas, saúde | Parcial | Painel de saúde: soltas, duplicadas, sem fonte, fonte retratada |
+| 107, 108 | Camada diária e resumo central | Parcial | Resumo do dia e resumo central por pessoa |
+| 111, 113 | Guardar por conta própria; modelos mentais | Não temos | Regra de quando guardar; página "o que sei sobre você" que a pessoa corrige |
+
+Conferência: testes das funções puras (filtro, peso, saúde, junção); tela de Memória com dados de exemplo. Gravação real fica não conferida.
+
+### Lote 2. Pesquisa com rigor à mostra
+
+| Linha | Eles têm | Nós hoje | O que entra |
+|---|---|---|---|
+| 208 | Nota do periódico e alerta de predatório | Não temos | Sinais calculados dos metadados que já buscamos (editora, ISSN, DOAJ quando vier), com o aviso "não conferido" quando faltar dado |
+| 209 | Retratação: sinalizar, baixar peso, reconferir | Parcial | Sinal de retratação na obra e na memória; peso zero na resposta; reconferência antes de entregar |
+| 214 | Auditoria de independência das fontes | Não temos | Fontes que são a mesma origem (mesmo DOI, mesmo grupo, uma citando a outra) contam como uma |
+| 223 | Matriz de cobertura | Não temos | Tabela pergunta × fonte: o que cada fonte responde e o que ficou sem resposta |
+| 202 | Triagem por critérios com aprovação humana | Não temos | Critérios de inclusão e exclusão, decisão por artigo, a pessoa aprova a lista |
+| 213 | Ranking de contradições | Parcial | Lista de pares de afirmações em conflito, com as obras de cada lado |
+| 217 | Índice de afirmações com provas | Parcial | Busca nas afirmações conferidas pelo Conselho |
+| 206, 207 | Ficha por artigo; citações e licença | Parcial | Ficha com método, amostra, achado, limite; contagem de citações e licença à mostra |
+| 228, 229 | Árvore de pesquisa com becos; registro de decisões | Não temos | Cada busca vira um nó (seguiu, descartou, por quê) |
+| 233, 234 | Origem de cada arquivo; manifesto de reprodutibilidade | Não temos | Arquivo de manifesto junto de cada relatório: fontes, modelos, datas, passos |
+
+### Lote 3. Núcleo do agente
+
+| Linha | Eles têm | Nós hoje | O que entra |
+|---|---|---|---|
+| 1 | Lista de tarefas que o agente mantém e a pessoa vê | Fase de plano interna | Lista visível no chat, atualizada a cada passo |
+| 12 | Meta com conferência no fim | Não temos | A pessoa confirma as conferências; falha volta para outra tentativa |
+| 14 | Orçamento e detector de laço | Parcial | Teto de tempo e de passos; para quando repete o mesmo passo |
+| 16 | Pedido original relido após resumir | Não temos | O texto da pessoa guardado inteiro e reposto em cada passo |
+| 17 | Saída grande em disco, com alça | Não temos | Resultado grande vira arquivo com resumo e alça de busca |
+| 18 | Uso do contexto à mostra | Não temos | Medidor no chat |
+| 3 | Prévia do fluxo sem rodar | Não temos | "O que eu faria": passos em ordem, sem executar |
+| 20 | Ganchos em ferramenta, parada e resumo | Não temos | Pontos de gancho internos, com dois ganchos de fábrica (conferir antes de parar; registrar ferramenta) |
+| 31 | Pausa quando a confiança é baixa | Não temos | Limiar por etapa; abaixo dele, pergunta |
+| 34, 38 | Pergunta ao usuário; esforço de raciocínio | Parcial | Chave de desligar a pergunta; seletor de esforço |
+
+### Lote 4. Documentos e formatos
+
+| Linha | O que entra | Observação |
+|---|---|---|
+| 100 | Exportar conversa e relatório em Markdown | Sem dependência |
+| 99, 96 | Markdown para LaTeX; escrever LaTeX | Compilar em PDF precisa de um programa de LaTeX no servidor: lote 12 |
+| 80 | Ler EPUB no leitor | Leitor próprio do pacote EPUB, sem biblioteca nova; MOBI e AZW3 ficam de fora (formato fechado) |
+| 78, 104 | Entrada e análise de CSV e HTML | XLSX e PPTX dependem de pacote: confere-se o que já está instalado antes de pedir |
+| 316 | Legendas SRT e VTT do vídeo da obra | Sai dos tempos das frases que o vídeo já guarda |
+
+### Lote 5. Aprendizado
+
+| Linha | Eles têm | O que entra |
+|---|---|---|
+| 254 | Diagnóstico antes de ensinar | Três perguntas com grau de certeza antes do estudo; o estudo ajusta o ponto de partida |
+| 257 | Prever, explicar, conferir | Passo de previsão antes de cada visualização |
+| 263 | Repetição espaçada, Anki, calendário | Agenda de revisão por cartão; exportar para Anki (texto) e calendário (ICS) |
+| 260 | Banco de questões entre lições | Questões guardadas por tema, reutilizadas em revisão |
+| 261 | Correção de resposta aberta por IA | Correção com rubrica e a frase da fonte |
+| 264 | Diário de estudo e próximo passo | Diário automático e sugestão |
+| 284 | Estilos de aula trocáveis | Direto, socrático, por exemplo, por projeto |
+| 292 | Avaliar se a aula ensinou | Teste depois da lição comparado com o diagnóstico |
+| 294 | Exportar curso | HTML único com tudo dentro |
+
+### Lote 6. Visualização
+
+Histórico de versões do diagrama (305), editar só o selecionado (304), infográfico (310), pôster científico (318), painel de dados gerado pelo agente (319), figura de publicação com barras de erro e intervalo de confiança (311), mapa do processo de pesquisa (320).
+
+### Lote 7. Automação e operação
+
+Tarefas agendadas do usuário (366), assinaturas de tema com resumo (367), webhooks de saída com assinatura (371), comando de diagnóstico (376), orçamento por execução e por usuário (378), estimativa de custo antes de rodar (379), lixeira no servidor (385).
+
+### Lote 8. Plataforma e colaboração
+
+A Zaeon como servidor MCP (159), link de leitura da conversa com validade (352), chat embutível (354), modo JSON sem tela (392), API pública com chaves (393), confirmação antes de ação destrutiva (412), mapa de atalhos e temas (416), prompts visíveis (417).
+
+### Lote 9. Skills
+
+Criar skill conversando (152), skill proposta pelo agente para aprovação (153), porteiro de segurança ao importar (154), contrato de teste para as 37 skills que não têm (155), skill por usuário com partilha (156), comandos de barra (168). Domínios ausentes (173, 175–177, 179, 180, 185–187): entram como skill com instrução e, onde der sem pacote novo, com uma ferramenta que roda.
+
+### Lote 10. Engenharia
+
+Perfil de corte 2D em DXF (323), mecanismo animado (324), esforço em viga e treliça por cálculo direto (329; elementos finitos de verdade pedem programa de fora), desenho técnico cotado (330), descrição de robô em URDF (333), código de infraestrutura para diagrama (335), fluxo guiado por testes com evidência (337).
+
+### Lote 11. Metades restantes
+
+Depois dos lotes 1 a 10, este lote percorre as linhas ainda "metade" de cada área, na ordem da lista de lacunas, e fecha o que não dependa do dono.
+
+### Lote 12. O que depende do dono
+
+| Item | O que é preciso |
+|---|---|
+| Vídeo das obras em produção | Ligar `VIDEO_DOC` e `NEXT_PUBLIC_VIDEO_DOC` nas variáveis do repositório |
+| Voz em produção | Confirmar que o motor de voz está de pé no servidor |
+| Vozes por agente (66) | Escolher e baixar vozes; clonagem pede GPU |
+| Compilar LaTeX (96) | Instalar um programa de LaTeX no servidor |
+| OCR (79) | Ligar o OCR do leitor de PDF (mais memória no servidor) |
+| Sandbox de código, navegador que clica (51, 53–57) | Imagem e serviço novos no servidor |
+| GPU, vídeo por modelo, render (60–64, 331) | Gasto com GPU |
+| XLSX, PPTX, Word com revisão (86–93) | Pacotes novos |
+| Telegram, Discord, Slack, e-mail (355, 356) | Contas e chaves |
+| Integrações por OAuth (71, 138, 200) | Cadastro de aplicativo em cada serviço |
+| Mac e Linux (389), SDKs (394) | Certificado e contas de publicação |
+| Backup agendado (386) | Onde guardar e quanto reter |
+| Banco cifrado por usuário (404) | Decisão de arquitetura e migração de dados |
+| Índice vetorial da memória | Recriar no Atlas e reembutir |
+
+---
+
+## Andamento
+
+| Data | O que fechou |
+|---|---|
+| 31/12/2026 | Lote 0. Plano escrito. |
