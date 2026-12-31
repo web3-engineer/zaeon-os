@@ -1,0 +1,26 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import CadernoDaPesquisa from "./CadernoDaPesquisa";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+describe("caderno da pesquisa, na tela", () => {
+  it("começa fechado e vazio; o exemplo organiza por tipo, mostra as ligações e o que ficou solto; baixa nos dois formatos", () => {
+    const blobs: Blob[] = []; URL.createObjectURL = ((b: Blob) => { blobs.push(b); return "blob:x"; }) as never; URL.revokeObjectURL = (() => {}) as never;
+    const nomes: string[] = []; vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { nomes.push(this.download); });
+    const { container } = render(<CadernoDaPesquisa />);
+    expect((container.querySelector("details") as HTMLDetailsElement).open).toBe(false); expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Usar notas de exemplo" }));
+    expect(screen.getByRole("status").textContent).toBe("7 notas: 1 pergunta, 1 leitura, 1 decisão, 1 experimento, 2 achados, 1 revisão.");
+    expect(container.querySelector('[data-nota="E1"]')!.textContent).toBe("E1 Três corridas a 60 °C, com e sem X. · citada por A1, R1"); expect(container.querySelector('[data-nota="A1"]')!.textContent).toContain("· liga a E1, P1");
+    expect(container.querySelector("[data-soltos]")!.textContent).toBe("O que ficou solto (1)A2 é um achado sem evidência ligada: cite o experimento ou a leitura que o sustenta.");
+    fireEvent.click(screen.getByRole("button", { name: "Baixar em Markdown" })); fireEvent.click(screen.getByRole("button", { name: "Baixar em JSON" }));
+    expect(nomes[0]).toMatch(/caderno-da-pesquisa.*\.md$/); expect(nomes[1]).toMatch(/\.json$/); expect(blobs.map((b) => b.type)).toEqual(["text/markdown;charset=utf-8", "application/json"]);
+  });
+  it("texto sem tipo avisa como marcar; caderno bem ligado diz que nada ficou solto", () => {
+    const { container } = render(<CadernoDaPesquisa />);
+    fireEvent.change(screen.getByLabelText("Suas notas"), { target: { value: "anotações sem marca" } }); expect(screen.getByRole("alert").textContent).toMatch(/Comece cada linha pelo tipo/);
+    fireEvent.change(screen.getByLabelText("Suas notas"), { target: { value: "Pergunta: X?\nLeitura: Y.\nAchado: Sim, por L1; responde P1." } });
+    expect(container.querySelector("[data-soltos]")!.textContent).toMatch(/^O que ficou solto \(0\)Nada: /);
+  });
+});
