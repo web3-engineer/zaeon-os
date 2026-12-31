@@ -165,7 +165,7 @@ export default function RigorModule({ references, evidence, pergunta = "", camin
               <p className="leading-relaxed">{f.titulo}</p>
               <p className={`mt-1 ${ROTULO}`}>
                 {[f.autores, f.ano, f.veiculo].filter(Boolean).map((x) => String(x).replace(/\.+$/, "")).join(". ")}{f.autores || f.ano || f.veiculo ? ". " : ""}
-                {f.citacoes == null ? "Citações não informadas" : `${f.citacoes} ${f.citacoes === 1 ? "citação" : "citações"}`}. {f.acessoAberto ? "Acesso aberto" : "Acesso fechado"}. {f.temTexto ? "Texto lido" : "Só o resumo"}.
+                {f.citacoes == null ? "Citações não informadas" : `${f.citacoes} ${f.citacoes === 1 ? "citação" : "citações"}`}. {f.acessoAberto ? "Acesso aberto" : "Acesso fechado"}. {f.licenca ? <span data-licenca={f.licenca.codigo}>Licença {f.licenca.nome}: {f.licenca.permite}. </span> : f.acessoAberto ? "Licença não informada pelo catálogo. " : ""}{f.temTexto ? "Texto lido" : "Só o resumo"}.
                 {" "}{f.sinais.includes("retratada") ? "Retratada: não conta como apoio." : f.afirmacoes ? `Sustenta ${f.afirmacoes} ${f.afirmacoes === 1 ? "afirmação" : "afirmações"}, ${f.conferidas} com trecho conferido.` : "Não sustenta nenhuma afirmação."}
               </p>
             </li>

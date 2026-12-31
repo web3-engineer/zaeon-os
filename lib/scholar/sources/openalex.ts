@@ -1,5 +1,6 @@
 import type { Paper } from "../types";
 import { fetchWithRetry } from "../http";
+import { codigoDaLicenca } from "../licenca";
 
 export function reconstructAbstract(inv?: Record<string, number[]>): string | undefined {
   if (!inv) return undefined;
@@ -24,6 +25,7 @@ export function parseOpenAlex(json: any): Paper[] {
       abstract: reconstructAbstract(w.abstract_inverted_index),
       citationCount: w.cited_by_count ?? undefined,
       openAccess: !!w.open_access?.is_oa,
+      license: codigoDaLicenca(w.best_oa_location?.license) ?? codigoDaLicenca(w.primary_location?.license) ?? undefined,
       sources: ["openalex"],
     };
   });

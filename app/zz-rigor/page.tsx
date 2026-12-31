@@ -9,9 +9,9 @@ import type { EvidenceRecord, Paper } from "@/lib/scholar/types";
 const p = (id: string, title: string, authors: string[], year: number, extra: Partial<Paper> = {}): Paper => ({ id, title, authors, year, openAccess: true, sources: ["crossref"], doi: `10.1000/${id}`, venue: "Journal of Physiology", ...extra });
 const e = (paperId: string, claim: string, verified = true): EvidenceRecord => ({ paperId, claim, quote: "Filtration is driven by hydrostatic pressure across the glomerular capillaries.", locator: { kind: "pdf", page: 4, paragraph: 2 }, confidence: "high", verified, fullTextAvailable: true });
 const REFS = [
-  p("a", "Renal filtration under pressure: a review", ["Silva, Ana", "Costa, Bruno"], 2021),
+  p("a", "Renal filtration under pressure: a review", ["Silva, Ana", "Costa, Bruno"], 2021, { license: "cc-by" }),
   p("b", "Renal filtration under pressure: a review", ["Silva, Ana", "Costa, Bruno"], 2020, { venue: "bioRxiv", doi: "10.1101/2020.01.01" }),
-  p("c", "Independent replication of glomerular filtration", ["Okafor, Maria", "Pessoa, Joao"], 2023),
+  p("c", "Independent replication of glomerular filtration", ["Okafor, Maria", "Pessoa, Joao"], 2023, { license: "cc-by-nc-nd" }),
   p("r", "RETRACTED: Urine is formed only in the glomerulus", ["Falso, F."], 2019),
   p("z", "Tubular reabsorption of sodium", ["Zed, Z."], 2018, { venue: undefined, doi: undefined }),
 ];

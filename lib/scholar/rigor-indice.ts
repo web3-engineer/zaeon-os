@@ -6,6 +6,7 @@
  *   • ficha da fonte: o que já sabemos de cada obra (citações, acesso aberto, veículo) e quanto ela sustentou;
  *   • manifesto: o registro do que entrou na pesquisa, em texto estável, para conferir depois com uma soma.
  */
+import { licencaDaObra, type Licenca } from "./licenca";
 import { gruposDependentes, retratada, sinaisDoVeiculo, type SinalDoVeiculo } from "./rigor";
 import type { EvidenceRecord, Locator, Paper } from "./types";
 
@@ -93,6 +94,8 @@ export type Ficha = {
   /** undefined = o catálogo não informou (não é zero) */
   citacoes?: number;
   acessoAberto: boolean; temTexto: boolean;
+  /** só quando o catálogo informou uma licença que reconhecemos */
+  licenca?: Licenca;
   sinais: SinalDoVeiculo[];
   afirmacoes: number; conferidas: number;
 };
@@ -104,7 +107,7 @@ export function fichasDasFontes(references: Paper[], evidence: EvidenceRecord[])
     const claims = new Set(es.map((e) => e.claim.replace(/\s+/g, " ").trim()));
     return {
       id: p.id, titulo: p.title, autores: p.authors.slice(0, 3).join("; ") + (p.authors.length > 3 ? " e outros" : ""), ano: p.year, veiculo: p.venue?.trim() || undefined, doi: p.doi,
-      citacoes: typeof p.citationCount === "number" ? p.citationCount : undefined, acessoAberto: p.openAccess, temTexto: es.some((e) => e.fullTextAvailable) || !!p.retrievedText,
+      citacoes: typeof p.citationCount === "number" ? p.citationCount : undefined, acessoAberto: p.openAccess, licenca: licencaDaObra(p.license) ?? undefined, temTexto: es.some((e) => e.fullTextAvailable) || !!p.retrievedText,
       sinais: sinaisDoVeiculo(p), afirmacoes: claims.size, conferidas: new Set(es.filter((e) => e.verified).map((e) => e.claim.replace(/\s+/g, " ").trim())).size,
     };
   }).sort((a, b) => b.afirmacoes - a.afirmacoes || (b.citacoes ?? -1) - (a.citacoes ?? -1));

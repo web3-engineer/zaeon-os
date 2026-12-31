@@ -35,6 +35,8 @@ export interface Paper {
   abstract?: string;
   citationCount?: number;
   openAccess: boolean;
+  /** código normalizado da licença (lib/scholar/licenca), quando o catálogo informa uma que reconhecemos */
+  license?: string;
   sources: string[];     // which APIs returned it
   retrievedText?: RetrievedText;
 }

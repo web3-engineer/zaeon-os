@@ -20,6 +20,7 @@ function merge(a: Paper, b: Paper): Paper {
     abstract: richer(a.abstract, b.abstract),
     citationCount: Math.max(a.citationCount ?? 0, b.citationCount ?? 0) || undefined,
     openAccess: a.openAccess || b.openAccess,
+    license: richer(a.license, b.license),
     retrievedText: richer(a.retrievedText, b.retrievedText),
     sources: Array.from(new Set([...a.sources, ...b.sources])),
     id: pick("id"),
