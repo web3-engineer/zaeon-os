@@ -18,6 +18,7 @@ import MemoriaDoProjeto from "@/components/agente/MemoriaDoProjeto";
 import MedirMemoria from "@/components/agente/MedirMemoria";
 import EditorDeHabilidade from "@/components/agente/EditorDeHabilidade";
 import MapaDoCodigo from "@/components/agente/MapaDoCodigo";
+import WorktreesParalelos from "@/components/agente/WorktreesParalelos";
 import TriagemDeIssues from "@/components/agente/TriagemDeIssues";
 
 const Grupo = ({ nome, children }: { nome: string; children: React.ReactNode }) => (
@@ -33,7 +34,7 @@ export default function PaginaDaBancada() {
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><BracoEmUrdf /></Grupo>
       <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><SelecaoDeRepositorios /><ConferirExperimento /><ExperimentoIncremental /><ProximoPasso /><ProvenienciaDeDados /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /></Grupo>
-      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><MemoriaDoProjeto /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><EditorDeHabilidade /></Grupo>
+      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><MemoriaDoProjeto /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><EditorDeHabilidade /></Grupo>
     </main>
   );
 }
