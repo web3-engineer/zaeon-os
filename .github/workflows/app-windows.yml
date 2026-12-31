@@ -1,0 +1,87 @@
+name: app-windows
+
+# Gera o INSTALADOR DE WINDOWS da Zaeon (apps/desktop, Tauri). NÃO é o deploy: não toca na produção.
+#   - PR que mexe em apps/desktop: compila, testa e deixa o instalador como artefato do run (para baixar e testar);
+#   - à mão (workflow_dispatch): o mesmo, de qualquer branch;
+#   - etiqueta `app-windows-v*`: além disso, publica o instalador num lançamento do GitHub.
+# Máquina Windows custa o dobro dos minutos: por isso só roda quando a pasta do app muda.
+# Sem certificado de assinatura, o Windows mostra o aviso do SmartScreen na 1ª instalação (docs/…apps-windows-mobile-design.md §4).
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/app-windows.yml"
+  push:
+    tags: ["app-windows-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instalador:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      # o Rust já vem na máquina; o cache guarda as dependências compiladas entre um run e outro
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: app-windows-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: app-windows-${{ runner.os }}-
+
+      - name: Instalar a ferramenta do Tauri
+        run: npm ci --no-audit --no-fund
+
+      - name: Testes da casca
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Gerar o instalador (.exe)
+        run: npx tauri build --bundles nsis -- --locked
+
+      - name: Guardar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaeon-windows
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  lancamento:
+    if: startsWith(github.ref, 'refs/tags/app-windows-v')
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zaeon-windows
+          path: instalador
+      - name: Publicar o lançamento
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ github.ref_name }}
+          NOTAS: "Instalador da Zaeon para Windows. Na primeira instalação o Windows pode mostrar um aviso azul; clique em Mais informações e depois em Executar assim mesmo."
+        run: gh release create "$ETIQUETA" instalador/*.exe --repo "$GITHUB_REPOSITORY" --title "Zaeon para Windows ($ETIQUETA)" --notes "$NOTAS"

@@ -14,6 +14,7 @@ function servidor(gerar: () => Response | Promise<Response> = () => json({ ok: t
     chamadas.push({ url: String(u), metodo, corpo: init?.body ? JSON.parse(init.body) : undefined });
     if (String(u) === "/api/estudo/sugestoes") return json({ sugestoes: [{ tema: "Programas Anchor", porque: "você estudou Solana" }] });
     if (String(u) === "/api/estudo/gerar") return gerar();
+    if (String(u) === "/api/estudo/e9/chamada") return json({ url: "/chamada/e9?convite=tok.mac" });
     return json({});
   });
   return chamadas;
@@ -30,6 +31,9 @@ describe("CartaoMissao (minimalista)", () => {
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByText(/Cartão de missão|Sugestões|Fundamento|Prova de conceito/)).toBeNull();
     expect(screen.getAllByRole("button").map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Fechar", "Gerar estudo"]);
+    // a bandeja do convite já está à vista, sem link ainda (o estudo não existe) e sem pedir nada
+    expect(screen.getByRole("region", { name: "Chamar seus amigos pra estudar" }).textContent).toContain("o link de convite aparece aqui");
+    expect(screen.queryByLabelText("Link de convite")).toBeNull();
     expect(chamadas).toHaveLength(0);
   });
   it("gerar: 2 letras desabilita; clique duplo manda UM POST só com o tema; pronto abre o estudo", async () => {
@@ -49,7 +53,17 @@ describe("CartaoMissao (minimalista)", () => {
     expect(posts[0].corpo).toEqual({ tema: "Estação com ESP32" });
     expect(await screen.findByText("Estação meteorológica")).toBeTruthy();
     expect(screen.queryByTestId("compartilhar")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Chamar o grupo" }));
+    // a bandeja: o link de convite chega sozinho (um POST só, sem trocar) e copia
+    const campo = (await screen.findByLabelText("Link de convite")) as HTMLInputElement;
+    expect(campo.value).toBe(`${window.location.origin}/chamada/e9?convite=tok.mac`);
+    const links = chamadas.filter((c) => c.url === "/api/estudo/e9/chamada");
+    expect(links).toEqual([{ url: "/api/estudo/e9/chamada", metodo: "POST", corpo: {} }]);
+    const escrever = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: escrever } });
+    fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
+    expect(await screen.findByRole("button", { name: "Link copiado" })).toBeTruthy();
+    expect(escrever).toHaveBeenCalledWith(campo.value);
+    fireEvent.click(screen.getByRole("button", { name: "Chamar pelo nome" }));
     expect(screen.getByTestId("compartilhar").getAttribute("data-estudo")).toBe("e9");
     fireEvent.click(screen.getByRole("button", { name: "Abrir estudo" }));
     expect(onCriado).toHaveBeenCalledWith("e9");
@@ -61,5 +75,21 @@ describe("CartaoMissao (minimalista)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerar estudo" }));
     expect(await screen.findByText("Você já gerou 2 estudos hoje.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+  });
+  it("o link falhou: a bandeja oferece tentar de novo, e o estudo abre do mesmo jeito", async () => {
+    const chamadas = servidor();
+    vi.mocked(globalThis.fetch).mockImplementation(async (u: any, init?: any) => {
+      chamadas.push({ url: String(u), metodo: init?.method ?? "GET" });
+      if (String(u) === "/api/estudo/gerar") return json({ ok: true, id: "e9", titulo: "Estação" });
+      return json({ error: "Not found" }, 404);
+    });
+    const onCriado = vi.fn();
+    render(<CartaoMissao onCriado={onCriado} onFechar={vi.fn()} />);
+    digitar("Estação com ESP32");
+    fireEvent.click(screen.getByRole("button", { name: "Gerar estudo" }));
+    expect(await screen.findByText("Não deu para criar o link agora.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir estudo" }));
+    expect(onCriado).toHaveBeenCalledWith("e9");
   });
 });

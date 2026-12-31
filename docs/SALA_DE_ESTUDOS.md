@@ -270,3 +270,11 @@ Regras do projeto que pesam aqui:
 | `prototipos/esteticas-por-dominio.html` | os 6 domínios, cada um com forma, entrada e movimento próprios | `TEMAS`, `FORMAS` (arco, chip, cápsula, faceta, facetas, pétala), `ENFEITES`, `linhas()` + `encolhe()` para os nomes dentro das peças |
 
 Os exemplos de estudo dos protótipos são inventados. Na sala de verdade tudo vem do estudo.
+
+## Criar estudo e chamar os amigos (dez/2026)
+
+- **Um jeito só de criar**: o botão "Novo estudo" (`components/estudo/BotaoNovoEstudo.tsx`, classes `.z-novo` em `estilo.ts`). "Criar estudo em coletivo" saiu; as pessoas entram por dentro do estudo.
+- **A bandeja "Chamar seus amigos pra estudar"** mora no cartão de criar (`CartaoMissao.tsx`). Antes de gerar ela só avisa; com o estudo criado, o link de convite aparece sozinho (`LinkDeConvite.tsx`), com "Copiar link" e, no celular, "Enviar". O mesmo bloco está em "Compartilhar" ("Chamar por link"), onde também dá para trocar o link.
+- **O link**: `/chamada/<estudoId>?convite=<token>` (`app/chamada/[id]/page.tsx`). Sem login, a pessoa passa pelo login e volta; logada, entra como **leitor** (`PUT /api/estudo/[id]/chamada`) e cai na Sala com o estudo aberto (`?estudo=<id>`, que a Sala lê e tira do endereço).
+- **Segurança** (`lib/estudo/chamada.ts`): token assinado com `NEXTAUTH_SECRET` (o mesmo da cartolina, `lib/cartolina/convite.ts`), vale 7 dias, só o dono cria (`POST`), o papel é sempre leitor, e "Trocar o link" troca `Estudo.conviteSalt` e mata os links antigos. O sal nunca sai nas respostas (`semSal` em `app/api/estudo/[id]/route.ts`). Convite que não vale e estudo de outra pessoa respondem igual: 404.
+- **Prévia sem login**: `/zz-cartao` (o botão de verdade + o cartão com respostas de mentira).

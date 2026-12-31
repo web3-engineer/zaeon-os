@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { licoesEmOrdem } from "@/lib/estudo/progressoAluno";
+import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import type { EventoLicao, ResultadoLicao } from "@/lib/estudo/resultado";
 import type { ArquivoSala } from "../useEstudo";
@@ -38,9 +39,10 @@ function guardarAbertos(estudoId: string, licao: string, n: number | null): void
   } catch { /* sem armazenamento */ }
 }
 
-export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, resultados, onAnotar, comecar, direita = 0 }: {
-  /** px que a janela da Aura cobre à direita: o anel e o feed chegam para o lado, se couber */
-  direita?: number;
+export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, resultados, onAnotar, comecar, aura }: {
+  /** o canto de baixo, à ESQUERDA, que a janela da Aura cobre (px): o anel chega para a direita, se couber, e os cards
+   *  da lição param antes dela. O visualizador da direita fica sempre livre. */
+  aura?: { largura: number; altura: number };
   estudoId: string; titulo: string; arvore: NoEstudo[]; feitas: ReadonlySet<string>;
   /** a lição escolhida na sala (a árvore também muda) */
   licao: string | null; onLicao: (id: string) => void;
@@ -95,7 +97,8 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     if (!el || !r || menosMovimento() || typeof el.animate !== "function") return;
     const c = el.getBoundingClientRect();
     if (!c.width || !c.height) return;
-    const longe = { transform: `translate(${r.left + r.width / 2 - c.left - c.width / 2}px, ${r.top + r.height / 2 - c.top - c.height / 2}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
+    const k = escalaDe(el);   // tela enorme: a sala está ampliada e a distância medida vem em px da tela
+    const longe = { transform: `translate(${naSala(r.left + r.width / 2 - c.left - c.width / 2, k)}px, ${naSala(r.top + r.height / 2 - c.top - c.height / 2, k)}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
     const perto = { transform: "none", opacity: 1 };
     el.animate(volta ? [perto, longe] : [longe, perto], { duration: volta ? TEMPO.volta : TEMPO.card, easing: volta ? "cubic-bezier(.6,0,.4,1)" : "cubic-bezier(.25,.9,.3,1)", fill: volta ? "forwards" : "none" });
   };
@@ -160,8 +163,11 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  const recuo = direita && larg - direita >= LUGAR_MIN ? direita : 0;
-  const lado = larg - recuo >= LADO_MIN;
+  // a janela da Aura fica embaixo, à esquerda (pedido do dono, 30/12: à direita ela tampava o visualizador e, com
+  // coluna própria, poluía o estudo). O anel chega para a direita; na lição, os cards param antes dela
+  const naTela = aura && larg >= LADO_MIN ? aura : undefined;
+  const recuo = naTela && larg - naTela.largura >= LUGAR_MIN ? naTela.largura : 0;
+  const lado = larg >= LADO_MIN;
 
   const daLicao = aberta ? ordem.find((l) => l.no.id === aberta) : undefined;
   const modulosDoAnel = arvore.filter((m) => m.tipo === "modulo" && m.filhos.some((l) => l.tipo === "licao"));
@@ -171,7 +177,7 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
   return (
     <div ref={raiz} className="z-papel relative h-full min-h-0 overflow-hidden" style={{ fontFamily: LETRA, color: C.tinta }} onPointerDown={() => { if (!aberta && !ocupado.current) vez.current++; }}>
       <style dangerouslySetInnerHTML={{ __html: `${CSS_MODO}\n[data-feed][data-saindo] { pointer-events: none; } [data-feed][data-saindo] ol { opacity: 0; transition: opacity .25s; }` }} />
-      <div className="z-lugar absolute inset-y-0 left-0 px-1 pb-[104px] pt-10 md:px-6 md:pb-6" style={{ right: recuo }}>
+      <div className="z-lugar absolute inset-y-0 right-0 px-1 pb-[104px] pt-10 md:px-6 md:pb-6" style={{ left: recuo }}>
         <AnelEstudo titulo={titulo} arvore={arvore} feitas={feitas} atual={atual} fica={fica} cena={cena} convite={convite} acabou={acabou}
           onPlay={() => void estudar(atual)} onLicao={(id) => void estudar(id)} />
       </div>
@@ -179,8 +185,8 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
       {/* no celular o anel é pequeno: a frase do Play sai de dentro dele */}
       {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute inset-x-[108px] bottom-[62px] text-center text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
       {daLicao && (
-        <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-y-0 left-0" style={{ right: recuo }}>
-          <FeedDaLicao ref={aoNascer} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
+        <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-0">
+          <FeedDaLicao ref={aoNascer} rodape={naTela?.altura} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
             inicio={Number(lerAbertos(estudoId)[daLicao.no.id]) || resultados?.[daLicao.no.id]?.vistos || 1}
             onAbertos={(n, total) => { if (!feitas.has(daLicao.no.id)) guardarAbertos(estudoId, daLicao.no.id, n); onAnotar?.(daLicao.no.id, { vistos: n, total }); }}
             segundos={resultados?.[daLicao.no.id]?.seg} onTempo={(seg) => onAnotar?.(daLicao.no.id, { seg })}
