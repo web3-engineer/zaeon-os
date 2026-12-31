@@ -1,5 +1,6 @@
 import Link from "next/link";
 import DadosDoAparelho from "@/components/aparelho/DadosDoAparelho";
+import HistoricoDeAjustes from "@/components/aparelho/HistoricoDeAjustes";
 
 export const metadata = {
   title: "Política de Privacidade — Zaeon",
@@ -82,6 +83,7 @@ export default function PrivacidadePage() {
           <section id="aparelho">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Seus dados neste aparelho</h2>
             <DadosDoAparelho />
+            <HistoricoDeAjustes />
           </section>
 
           <p className="text-[13px] text-slate-400 dark:text-white/40 border-t border-slate-200 dark:border-white/10 pt-6">

@@ -9,14 +9,15 @@ import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/ex
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
 import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
+import { CHAVE_AJUSTES, gravarAjustes } from "@/lib/aparelho/historicoDeAjustes";
 import { TrazerDeOutroAgente } from "./TrazerDeOutroAgente";
 import { MAX_INSTRUCOES, MAX_META, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
 
-const CHAVE = "zaeon:chat:ajustes";
+const CHAVE = CHAVE_AJUSTES;
 export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => void] {
   const [p, setP] = useState<Preferencias>(PREFERENCIAS_PADRAO);
   useEffect(() => { try { setP(lerPreferencias(JSON.parse(localStorage.getItem(CHAVE) ?? "null"))); } catch { /* fica o padrão */ } }, []);
-  return [p, (n) => { setP(n); try { localStorage.setItem(CHAVE, JSON.stringify(n)); } catch { /* sem armazenamento: vale só nesta visita */ } }];
+  return [p, (n) => { setP(n); try { gravarAjustes(localStorage, n); } catch { /* sem armazenamento: vale só nesta visita */ } }];
 }
 
 type Plano = { passos: string[]; revisoes: number };
