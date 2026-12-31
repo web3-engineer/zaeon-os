@@ -11,12 +11,35 @@ export type Painel = { cartoes: Cartao[]; graficos: GraficoDoPainel[]; avisos: s
 const br = (n: number): string => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 export const MAX_CATEGORIAS = 12;
 
+/** O QUE UM NÚMERO É: nem toda coluna numérica se soma. Código (id, CEP, matrícula) não é quantidade; ano é época; taxa (%, média,
+ *  preço unitário) tem média mas a soma não quer dizer nada. Só "medida" entra em soma e em gráfico de soma. */
+export type Natureza = "medida" | "taxa" | "ano" | "codigo";
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const RE_CODIGO = /(^|[^a-z])(id|cod|codigo|cep|cpf|cnpj|rg|matricula|telefone|fone|celular|protocolo|sku|isbn|ordem|n(?=[º°.])|no|num|numero)([^a-z]|$)/;
+const RE_ANO = /(^|[^a-z])(ano|year|safra|exercicio)([^a-z]|$)/;
+const RE_TAXA = /%|(^|[^a-z])(taxa|percentual|porcentagem|pct|media|indice|nota|preco|unitario|idade|temperatura|densidade|latitude|longitude)([^a-z]|$)/;
+export function naturezaDoNumero(coluna: string, valores: readonly number[]): Natureza {
+  const nome = semAcento(coluna), inteiros = valores.length > 0 && valores.every(Number.isInteger);
+  if (RE_ANO.test(nome) || (inteiros && valores.length >= 3 && valores.every((v) => v >= 1800 && v <= 2100))) return "ano";
+  if (RE_CODIGO.test(nome)) return "codigo";
+  // inteiros todos diferentes e em fila (1, 2, 3… ou 1001, 1002…) são numeração de linha, não quantidade
+  if (inteiros && valores.length >= 4 && new Set(valores).size === valores.length && Math.max(...valores) - Math.min(...valores) === valores.length - 1) return "codigo";
+  return RE_TAXA.test(nome) ? "taxa" : "medida";
+}
 export function painelDaTabela(t: Tabela): Painel {
   const r = resumirColunas(t), nums = r.filter((c) => c.tipo === "numero"), textos = r.filter((c) => c.tipo === "texto");
   const cartoes: Cartao[] = [{ nome: "linhas", valor: br(t.linhas.length) }, { nome: "colunas", valor: br(t.colunas.length) }];
-  for (const c of nums.slice(0, 3)) if (c.tipo === "numero") cartoes.push({ nome: `${c.coluna} (soma)`, valor: br(c.soma) }, { nome: `${c.coluna} (média)`, valor: br(c.media) });
+  const natureza = new Map(nums.map((c) => { const i = t.colunas.indexOf(c.coluna); return [c.coluna, naturezaDoNumero(c.coluna, t.linhas.map((l) => numeroDe(l[i] ?? "")).filter((v): v is number => v !== null))] as const; }));
+  let postos = 0;
+  for (const c of nums) {
+    if (c.tipo !== "numero" || postos >= 3) continue; const n = natureza.get(c.coluna);
+    if (n === "codigo") continue; postos++;
+    if (n === "ano") cartoes.push({ nome: c.coluna, valor: c.minimo === c.maximo ? String(c.minimo) : `${c.minimo} a ${c.maximo}` });
+    else if (n === "taxa") cartoes.push({ nome: `${c.coluna} (média)`, valor: br(c.media) });
+    else cartoes.push({ nome: `${c.coluna} (soma)`, valor: br(c.soma) }, { nome: `${c.coluna} (média)`, valor: br(c.media) });
+  }
   const graficos: GraficoDoPainel[] = [], avisos: string[] = [];
-  const medida = nums[0];
+  const medida = nums.find((c) => natureza.get(c.coluna) === "medida");
   for (const c of textos) {
     // um valor diferente por linha é identificador (código, nome), não categoria
     if (c.tipo !== "texto" || c.distintos < 2 || c.distintos >= c.preenchidos) continue;
