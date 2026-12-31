@@ -9,7 +9,7 @@ describe("ajustes do turno, na tela", () => {
     const aoMudar = vi.fn();
     render(<AjustesDoTurno valor={{ esforco: "profundo", semPerguntas: true }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
     expect(screen.getByText("Ajustes: profundo, sem perguntas")).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByLabelText("Não me faça perguntas de volta"));
     expect(aoMudar).toHaveBeenCalledWith({ esforco: "profundo", semPerguntas: false });
     expect((screen.getByRole("button", { name: "O que você faria?" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -23,6 +23,20 @@ describe("ajustes do turno, na tela", () => {
     rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, registro: "verbete" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
     expect(screen.getByText("Ajustes: verbete de enciclopédia")).toBeTruthy(); expect(container.querySelector("[data-registro-explica]")!.textContent).toMatch(/artigo de enciclopédia/);
     fireEvent.change(container.querySelector("select[data-registro]")!, { target: { value: "livre" } });
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
+  });
+  it("regras sempre ligadas: marcar liga, desmarcar a última tira o campo, e o resumo conta", () => {
+    const aoMudar = vi.fn();
+    const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    const caixa = (nome: string) => screen.getByLabelText(nome) as HTMLInputElement;
+    expect(container.querySelectorAll("[data-pacotes-de-regras] input[type=checkbox]").length).toBe(6);
+    fireEvent.click(caixa("Unidades do SI"));
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, regras: ["si"] });
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, regras: ["si"] }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(screen.getByText("Ajustes: 1 regra ligada")).toBeTruthy(); expect(caixa("Unidades do SI").checked).toBe(true);
+    fireEvent.click(caixa("Citações em ABNT"));
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, regras: ["abnt", "si"] });
+    fireEvent.click(caixa("Unidades do SI"));
     expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
   });
   it("o que você faria: pede o plano e mostra os passos, sem rodar nada", async () => {

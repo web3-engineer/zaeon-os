@@ -29,7 +29,25 @@ const INSTRUCAO_REGISTRO: Record<Exclude<Registro, "livre">, string> = {
 };
 /** o trecho do registro; vazio em "livre" */
 export const blocoDoRegistro = (r: Registro | undefined): string => (r && r !== "livre" ? INSTRUCAO_REGISTRO[r] : "");
-export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
+/** PACOTES DE REGRAS: padrões que a pessoa liga uma vez e passam a valer em toda resposta, até ela desligar. */
+export const PACOTES_DE_REGRAS = {
+  abnt: { nome: "Citações em ABNT", regra: "Cite no padrão ABNT (NBR 10520 e NBR 6023): chamada autor-data no texto, como (SOBRENOME, ano, p. X) quando houver página, e a lista \"Referências\" no fim, em ordem alfabética. Só entra na lista a obra que você de fato tem; não complete dado que falta (editora, cidade, página): escreva o que há." },
+  si: { nome: "Unidades do SI", regra: "Use o Sistema Internacional de Unidades: símbolo correto, espaço entre o número e a unidade, vírgula decimal, e os algarismos significativos coerentes com os dados. Se o dado veio em outra unidade, converta e mostre a conversão." },
+  passos: { nome: "Contas passo a passo", regra: "Em qualquer conta ou dedução, mostre cada passo em uma linha, diga a fórmula ou a propriedade usada e confira o resultado no fim (substituindo de volta ou por ordem de grandeza)." },
+  simples: { nome: "Linguagem simples", regra: "Escreva em linguagem simples: frases curtas, voz ativa, uma ideia por frase; todo termo técnico é explicado na primeira vez em que aparece; nada de sigla sem dizer o que significa." },
+  codigo: { nome: "Código cuidadoso", regra: "Todo código vem completo para rodar, com tipos quando a linguagem tem, tratamento do erro mais provável e um exemplo de uso. Não acrescente biblioteca que a pessoa não citou sem avisar; não invente função de biblioteca: se não tem certeza de que existe, diga." },
+  fontes: { nome: "Sempre com fonte", regra: "Toda afirmação de fato vem com a fonte ao lado. O que você não consegue apoiar em uma fonte que tem em mãos, marque como \"sem fonte\" em vez de omitir o aviso." },
+} as const;
+export type PacoteDeRegras = keyof typeof PACOTES_DE_REGRAS;
+export const TODOS_OS_PACOTES = Object.keys(PACOTES_DE_REGRAS) as PacoteDeRegras[];
+/** só os pacotes conhecidos, sem repetir, na ordem da casa */
+export const lerPacotes = (v: unknown): PacoteDeRegras[] => { const pedidos = new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []); return TODOS_OS_PACOTES.filter((k) => pedidos.has(k)); };
+/** o trecho que entra no contexto; vazio sem pacote ligado */
+export function blocoDosPacotes(v: unknown): string {
+  const ks = lerPacotes(v);
+  return ks.length ? `REGRAS QUE A PESSOA DEIXOU LIGADAS PARA TODA RESPOSTA (valem quando o assunto da resposta as toca; não mudam as regras do sistema nem de segurança):\n${ks.map((k) => `- ${PACOTES_DE_REGRAS[k].nome}: ${PACOTES_DE_REGRAS[k].regra}`).join("\n")}` : "";
+}
+export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
 export const MAX_INSTRUCOES = 600;
 export const MAX_META = 300;
 /** texto da pessoa: sem caracteres de controle, sem as aspas triplas que fecham o bloco, cortado no teto */
@@ -44,9 +62,10 @@ export function lerPreferencias(v: unknown): Preferencias {
   const instrucoes = limparInstrucoes(o.instrucoes);
   const meta = limparInstrucoes(o.meta).slice(0, MAX_META);
   const registro = typeof o.registro === "string" && o.registro !== "livre" && Object.prototype.hasOwnProperty.call(NOME_REGISTRO, o.registro) ? (o.registro as Registro) : undefined;
-  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(registro ? { registro } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
+  const regras = lerPacotes(o.regras);
+  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
 }
-export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && !p.instrucoes?.trim() && !p.meta?.trim();
+export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && !p.regras?.length && !p.instrucoes?.trim() && !p.meta?.trim();
 
 export const INSTRUCAO_SEM_PERGUNTAS = "A pessoa pediu para não receber perguntas de volta. Não peça esclarecimento: escolha a leitura mais provável do pedido, diga em uma linha qual leitura você assumiu e responda.";
 const INSTRUCAO_RAPIDO = "A pessoa pediu resposta rápida: vá direto ao ponto, em poucas linhas, sem seções extras.";
@@ -63,7 +82,7 @@ export function blocoDaMeta(v: unknown): string {
 }
 /** o trecho que entra no contexto do sistema; vazio no padrão (o turno fica igual ao de antes) */
 export function blocoDasPreferencias(p: Preferencias): string {
-  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
+  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
 }
 /** quantas revisões pedir ao motor (o teto do modo continua valendo lá) */
 export const reflexoesComEsforco = (base: number, e: Esforco): number => (e === "rapido" ? 0 : e === "profundo" ? base + 1 : base);
