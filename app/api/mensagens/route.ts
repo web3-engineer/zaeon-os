@@ -1,7 +1,7 @@
 /**
  * /api/mensagens — a lista das Mensagens (lib/mensagens/lista): "Seus agentes" + "Conversas" (privadas e grupos),
  * cada uma com a última mensagem e as não lidas (lib/mensagens/leitura).
- *   GET            → { agentes: ItemLista[], conversas: ItemLista[] }
+ *   GET            → { agentes: ItemLista[], conversas: ItemLista[], removidos? } (removidos: #1026 PR 2, lib/mensagens/removido)
  *   GET ?resumo=2  → { naoLidas } (o selo da sidebar — e é por esta resposta que o cliente sabe se a flag está ligada)
  * Flag MENSAGENS (404 desligada). #936: o ?resumo=2 desligado responde 200 { ligado: false } — o 404 aparecia como erro
  * vermelho no console de toda tela do Laboratório. O ?resumo=1 (aba aberta com o bundle de antes do deploy) continua 404:
@@ -22,6 +22,7 @@ import { filtroNaoLidas } from "@/lib/mensagens/leitura";
 import { montarLista, membrosDaFoto, semDuplicadas, type UltimaLinha } from "@/lib/mensagens/lista";
 import { escondidaNaLista, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { baterPresenca, vistosDe, type PresencaDb } from "@/lib/mensagens/presenca";
+import { removidosDe, type Removido } from "@/lib/mensagens/removido";
 
 export const MAX_CONVERSAS = 50;
 const json = (b: unknown, status = 200, tempos?: Tempos) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store", ...(tempos ? { "Server-Timing": tempos.cabecalho() } : {}) } });
@@ -104,10 +105,12 @@ export async function GET(req: Request) {
     return json({ naoLidas: [...n.values(), ...m.values()].reduce((s, x) => s + x, 0), eu: u.id }, 200, tempos);
   }
 
-  const [ultimasAchadas, naoLidas, mencoes] = await Promise.all([
+  const [ultimasAchadas, naoLidas, mencoes, removidos] = await Promise.all([
     Promise.all(canais.map((c) => prisma.canalMensagem.findFirst({ where: { canalId: c.id }, orderBy: { createdAt: "desc" }, select: { autorTipo: true, autorId: true, texto: true, createdAt: true, apagadaEm: true, apagadaPara: true } }))),
     naoLidasPorCanal(ids, u.id, lidoAte),
     naoLidasPorCanal(ids, u.id, lidoAte, true),
+    // a lista não pode deixar de abrir por causa do aviso
+    removidosDe(u.id, ids).catch((): Removido[] => []),
   ]);
   // #978 PR 2: a última de antes do "apagar conversa" não aparece; a apagada vira "Mensagem apagada"
   const porCanal = canais.map((c, i) => {
@@ -151,5 +154,5 @@ export async function GET(req: Request) {
   const some = (c: { id: string | null; naoLidas: number; arquivada?: boolean }) => !!c.id && escondidaNaLista({ arquivada: c.arquivada, naoLidas: c.naoLidas, apagadaAte: apagadaAte.get(c.id) ?? null, ultimaEm: ultimaEm.get(c.id) ?? null });
   const conversas = lista.conversas.filter((c) => !some(c));
   const arquivadasNaLista = [...lista.conversas, ...lista.agentes].filter((c) => c.arquivada && some(c) && !apagadaAte.has(c.id!));
-  return json({ ...lista, conversas, arquivadas: arquivadasNaLista }, 200, tempos);
+  return json({ ...lista, conversas, arquivadas: arquivadasNaLista, ...(removidos.length ? { removidos } : {}) }, 200, tempos);
 }

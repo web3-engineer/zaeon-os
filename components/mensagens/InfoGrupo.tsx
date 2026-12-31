@@ -1,10 +1,10 @@
 "use client";
 /**
  * InfoGrupo — #998 PR 2 (item 12): tocar no nome do grupo mostra quem está nele. Quem criou pode trocar o nome e
- * adicionar pessoas (os contatos dela); qualquer um pode sair.
+ * adicionar pessoas (os contatos dela); qualquer um pode sair. #1026 PR 2: quem criou também remove, com confirmação.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, LogOut, Pencil, UserPlus, X } from "lucide-react";
+import { Check, LogOut, Pencil, UserMinus, UserPlus, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { casaBusca } from "./ListaConversas";
@@ -39,6 +39,8 @@ export default function InfoGrupo({ canalId, eu, onFechar, onMudou, onSaiu }: {
   const [busca, setBusca] = useState("");
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [saindo, setSaindo] = useState(false);
+  /** quem estou para remover (a confirmação abre embaixo do nome) */
+  const [removendo, setRemovendo] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const campoNome = useRef<HTMLInputElement>(null);
 
@@ -78,6 +80,10 @@ export default function InfoGrupo({ canalId, eu, onFechar, onMudou, onSaiu }: {
     setContatos([...(j?.conversas ?? []), ...(j?.arquivadas ?? [])].filter((c) => c.tipo === "pessoa").map((c) => ({ chave: c.chave, nome: c.titulo, avatar: c.avatar })));
   };
   const adicionar = async () => { if (escolhidos.length && await mudar({ adicionar: escolhidos })) setAdicionando(false); };
+  // o foco volta para a linha certa: ao cancelar, o botão da pessoa; ao remover, o título da lista
+  const lista = useRef<HTMLHeadingElement>(null);
+  const desistirDeRemover = (id: string) => { setRemovendo(null); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-remover="${id}"]`)?.focus()); };
+  const remover = async (id: string) => { if (await mudar({ remover: id })) { setRemovendo(null); lista.current?.focus(); } };
   const sair = async () => {
     if (ocupado) return;
     setOcupado(true);
@@ -146,13 +152,28 @@ export default function InfoGrupo({ canalId, eu, onFechar, onMudou, onSaiu }: {
               </div>
             )}
           </div>
-          <h4 className={`px-2.5 pb-1 text-[12px] font-bold ${TXT_2}`}>{g.pessoas.length === 1 ? "1 pessoa" : `${g.pessoas.length} pessoas`}</h4>
+          <h4 ref={lista} tabIndex={-1} className={`px-2.5 pb-1 text-[12px] font-bold outline-none ${TXT_2}`}>{g.pessoas.length === 1 ? "1 pessoa" : `${g.pessoas.length} pessoas`}</h4>
           <ul aria-label="Pessoas do grupo">{g.pessoas.map((p) => (
-            <li key={p.id} className={LINHA}>
+            <li key={p.id}><div className={LINHA}>
               <AvatarPessoa src={p.avatar} nome={p.nome} chave={p.id} tam={38} />
               <span className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${TXT}`}>{p.id === eu ? "Você" : p.nome}</span>
               {p.admin && <span className={`shrink-0 text-[12px] ${TXT_2}`}>criou o grupo</span>}
-            </li>
+              {g.souAdmin && !g.daTurma && !p.admin && p.id !== eu && removendo !== p.id && (
+                <button type="button" data-remover={p.id} onClick={() => { setErro(null); setSaindo(false); setRemovendo(p.id); }} aria-label={`Remover ${p.nome} do grupo`} title="Remover do grupo"
+                  className={`grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-rose-600/10 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60 dark:hover:bg-rose-400/10 dark:hover:text-rose-300 ${TXT_2}`}><UserMinus className="h-[18px] w-[18px]" aria-hidden /></button>
+              )}
+            </div>
+            {removendo === p.id && (
+              <div role="group" aria-label={`Remover ${p.nome} do grupo?`} className="mb-2 rounded-2xl bg-rose-600/[0.07] px-3.5 py-3 dark:bg-rose-400/10">
+                <p className={`text-[14px] font-semibold ${TXT}`}>Remover {p.nome} do grupo?</p>
+                <p className={`mt-0.5 text-[13px] ${TXT_2}`}>Essa pessoa recebe um aviso e deixa de ver o grupo. O que ela escreveu continua aqui.</p>
+                {aviso}
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => void remover(p.id)} disabled={ocupado} className="min-h-[44px] rounded-full bg-rose-600 px-5 text-[14px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50">{ocupado ? "Removendo…" : "Remover"}</button>
+                  <button type="button" autoFocus onClick={() => desistirDeRemover(p.id)} className={`min-h-[44px] rounded-full px-5 text-[14px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 ${TXT_2}`}>Cancelar</button>
+                </div>
+              </div>
+            )}</li>
           ))}</ul>
           {g.agentes.length > 0 && <>
             <h4 className={`px-2.5 pb-1 pt-3 text-[12px] font-bold ${TXT_2}`}>{g.agentes.length === 1 ? "1 agente" : `${g.agentes.length} agentes`}</h4>
@@ -161,7 +182,7 @@ export default function InfoGrupo({ canalId, eu, onFechar, onMudou, onSaiu }: {
             ))}</ul>
           </>}
           <div className="mt-3 border-t border-slate-900/[0.08] pt-2 dark:border-white/10">
-            {aviso}
+            {!removendo && aviso}
             {g.daTurma ? <p className={`px-2.5 py-2 text-[13px] ${TXT_2}`}>Este é o grupo da turma de um estudo: quem entra ou sai do estudo entra ou sai daqui.</p>
               : saindo ? (
                 <div role="group" aria-label="Sair do grupo?" className="px-2.5 py-1">
@@ -174,7 +195,7 @@ export default function InfoGrupo({ canalId, eu, onFechar, onMudou, onSaiu }: {
                 </div>
               ) : (<>
                 {g.souAdmin && <button type="button" onClick={() => void abrirAdicionar()} className={`${ACAO} text-cyan-800 hover:bg-cyan-500/10 dark:text-cyan-200`}><UserPlus className="mx-2.5 h-[18px] w-[18px]" aria-hidden /> Adicionar pessoa</button>}
-                <button type="button" onClick={() => { setErro(null); setSaindo(true); }} className={`${ACAO} text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10`}><LogOut className="mx-2.5 h-[18px] w-[18px]" aria-hidden /> Sair do grupo</button>
+                <button type="button" onClick={() => { setErro(null); setRemovendo(null); setSaindo(true); }} className={`${ACAO} text-rose-700 hover:bg-rose-600/10 dark:text-rose-300 dark:hover:bg-rose-400/10`}><LogOut className="mx-2.5 h-[18px] w-[18px]" aria-hidden /> Sair do grupo</button>
               </>)}
           </div>
         </>)}
