@@ -25,7 +25,7 @@ Escrito em 31/12/2026, a partir de `docs/LACUNAS_OPEN_SOURCE.md` (421 recursos d
 | Núcleo do agente | 42 | 9 | 22 | 11 | 48% | DeepCode (20), ECC (15), DeepTutor (14) | 3 |
 | Ferramentas e execução | 35 | 4 | 15 | 16 | 33% | DeepTutor (13), CowAgent (12), openhuman (10) | 11 e 12 |
 | Documentos e formatos | 29 | 2 | 15 | 12 | 33% | SurfSense (15), DeepTutor (9), OpenMAIC (9) | 4 |
-| Memória e conhecimento | 43 | 5 | 22 | 16 | 37% | hindsight (18), OpenViking (12), hyperresearch (11) | 0 e 1 |
+| Memória e conhecimento | 43 | 5 | 22 | 16 | feito em dev, com metades. Feitos: 254 (Por onde começar: até 5 perguntas espalhadas, com a confiança de quem responde, e a lição indicada), 263 (cartões para o Anki e agenda de revisão em .ics, mais cedo onde houve erro), 292 (nota de cada lição aberta, tirada dos números da pessoa: acerto, ritmo, até onde foi). Pela metade: 260 (banco de perguntas do estudo com o que vale rever; sem marcar favorita nem citar no chat nem juntar estudos), 294 (o estudo inteiro em Markdown; sem PPTX, HTML único nem ZIP), 264 (já havia o Resumo e a sugestão de continuar; diário por dia não foi feito). Faltam 257 (prever antes de explicar), 261 (correção de resposta aberta por IA) e 284 (estilos de aula), que mexem no gerador de estudos. Visto no navegador em /zz-estudo?exatas; fórmula na pergunta do diagnóstico aparece crua |
 | Skills, plugins e MCP | 46 | 5 | 24 | 17 | 37% | scientific-agent-skills (28), ToolUniverse (15), ECC (14) | 9 |
 | Fluxo de pesquisa | 58 | 13 | 23 | 22 | 42% | AutoResearchClaw (22), hyperresearch (19), scientific-agent-skills (11) | 2 |
 | Aprendizado e ensino | 45 | 12 | 26 | 7 | 56% | DeepTutor (22), OpenMAIC (19), whiteboard-ai-tutor (10) | 5 |

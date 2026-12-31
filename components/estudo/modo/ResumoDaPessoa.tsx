@@ -13,6 +13,7 @@ import type { NoEstudo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "../useEstudo";
 import { C, LETRA, tom } from "../estilo";
 import { corDaFase, menosMovimento } from "./estilo";
+import LevarERever from "./LevarERever";
 
 const comoFoi = (p: PerguntaNoResumo): { texto: string; cor: string } =>
   p.erros === undefined ? { texto: "Ainda não respondida", cor: C.apagado }
@@ -58,6 +59,7 @@ export default function ResumoDaPessoa({ titulo, arvore, feitas, resultados, arq
           <ol>{f.licoes.map((l) => <Licao key={l.id} l={l} cor={corDaFase(i)} onEstudar={onEstudar} />)}</ol>
         </section>
       ))}
+      <LevarERever titulo={titulo} arvore={arvore} resumo={r} resultados={resultados} arquivosDa={arquivosDa} onEstudar={onEstudar} />
     </div>
   );
 }

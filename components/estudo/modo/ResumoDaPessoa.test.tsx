@@ -19,7 +19,8 @@ describe("ResumoDaPessoa", () => {
   it("nada aberto: diz isso e não mostra pontos nem perguntas", () => {
     abrir();
     expect(screen.getByText(/ainda não abriu nenhuma lição/)).toBeTruthy();
-    expect(document.querySelector("details")).toBeNull();
+    // os dois blocos do fim (Por onde começar, Levar e rever) são <details>; nas lições não há nenhum
+    expect(document.querySelector("[data-licao] details")).toBeNull();
   });
   it("o resultado em cima; na lição, até onde foi e cada pergunta; Continuar e Editar", () => {
     const p = abrir({ resultados: { [l.id]: { vistos: 2, total: l.total, seg: 125, resp: { [chaveDaPergunta(l.perguntas[0].pergunta)]: 0, [chaveDaPergunta(l.perguntas[1].pergunta)]: 1 } } } });
