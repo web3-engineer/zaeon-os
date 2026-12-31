@@ -25,6 +25,18 @@ describe("ajustes do turno, na tela", () => {
     fireEvent.change(container.querySelector("select[data-registro]")!, { target: { value: "livre" } });
     expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
   });
+  it("tamanho da pesquisa: escolher grava, mostra o orçamento e entra no resumo; voltar ao livre tira o campo", () => {
+    const aoMudar = vi.fn();
+    const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    const sel = container.querySelector("select[data-alcance]") as HTMLSelectElement;
+    expect(sel.value).toBe("livre"); expect([...sel.options].map((o) => o.textContent)).toEqual(["Livre", "Resposta rápida", "Resposta detalhada", "Relatório", "Estudo longo"]); expect(container.querySelector("[data-alcance-explica]")).toBeNull();
+    fireEvent.change(sel, { target: { value: "relatorio" } });
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, alcance: "relatorio" });
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, alcance: "relatorio" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(screen.getByText("Ajustes: relatório")).toBeTruthy(); expect(container.querySelector("[data-alcance-explica]")!.textContent).toBe("Pelo menos 8 fontes distintas, de 900 a 1800 palavras, 5 seções ou mais. É um pedido ao agente, não um teto: se as buscas não renderem, ele avisa no fim o que ficou abaixo.");
+    fireEvent.change(container.querySelector("select[data-alcance]")!, { target: { value: "livre" } });
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
+  });
   it("estilo da aula: só aparece com ensinar; escolher grava e explica; trocar o registro tira o estilo", () => {
     const aoMudar = vi.fn();
     const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, registro: "analisa" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);

@@ -11,7 +11,7 @@ import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
 import { CHAVE_AJUSTES, gravarAjustes } from "@/lib/aparelho/historicoDeAjustes";
 import { TrazerDeOutroAgente } from "./TrazerDeOutroAgente";
-import { MAX_INSTRUCOES, MAX_META, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
+import { MAX_INSTRUCOES, MAX_META, NOME_ALCANCE, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, orcamentoEmFrase, type Alcance, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = CHAVE_AJUSTES;
 export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => void] {
@@ -36,7 +36,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
   const anel = "focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
   return (
     <details className="mb-1.5 px-1 text-xs text-slate-500 dark:text-white/50">
-      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : "", valor.registro && valor.registro !== "livre" ? NOME_REGISTRO[valor.registro].toLowerCase() + (valor.registro === "ensina" && valor.aula && valor.aula !== "livre" ? ` (${NOME_AULA[valor.aula].toLowerCase()})` : "") : "", valor.regras?.length ? (valor.regras.length === 1 ? "1 regra ligada" : `${valor.regras.length} regras ligadas`) : "", valor.instrucoes?.trim() ? "com instruções suas" : ""].filter(Boolean).join(", ")}`}</summary>
+      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : "", valor.registro && valor.registro !== "livre" ? NOME_REGISTRO[valor.registro].toLowerCase() + (valor.registro === "ensina" && valor.aula && valor.aula !== "livre" ? ` (${NOME_AULA[valor.aula].toLowerCase()})` : "") : "", valor.alcance && valor.alcance !== "livre" ? NOME_ALCANCE[valor.alcance].toLowerCase() : "", valor.regras?.length ? (valor.regras.length === 1 ? "1 regra ligada" : `${valor.regras.length} regras ligadas`) : "", valor.instrucoes?.trim() ? "com instruções suas" : ""].filter(Boolean).join(", ")}`}</summary>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-1.5">Esforço
           <select value={valor.esforco} onChange={(e) => aoMudar({ ...valor, esforco: e.target.value as Esforco })} className={`rounded border border-slate-300 bg-transparent px-1.5 py-0.5 dark:border-white/15 ${anel}`}>
@@ -57,6 +57,12 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
         ) : null}
         {valor.registro === "ensina" && valor.aula && valor.aula !== "livre" ? <p data-aula-explica className="basis-full">{PARA_QUE_AULA[valor.aula]}</p> : null}
         {valor.registro && valor.registro !== "livre" ? <p data-registro-explica className="basis-full">{PARA_QUE_REGISTRO[valor.registro]}</p> : null}
+        <label className="flex items-center gap-1.5" title={orcamentoEmFrase(valor.alcance)}>Tamanho da pesquisa
+          <select data-alcance value={valor.alcance ?? "livre"} onChange={(e) => { const a = e.target.value as Alcance, { alcance: _fora, ...resto } = valor; void _fora; aoMudar(a === "livre" ? resto : { ...resto, alcance: a }); }} className={`rounded border border-slate-300 bg-transparent px-1.5 py-0.5 dark:border-white/15 ${anel}`}>
+            {(Object.keys(NOME_ALCANCE) as Alcance[]).map((a) => <option key={a} value={a}>{NOME_ALCANCE[a]}</option>)}
+          </select>
+        </label>
+        {valor.alcance && valor.alcance !== "livre" ? <p data-alcance-explica className="basis-full">{orcamentoEmFrase(valor.alcance)} É um pedido ao agente, não um teto: se as buscas não renderem, ele avisa no fim o que ficou abaixo.</p> : null}
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={valor.semPerguntas} onChange={(e) => aoMudar({ ...valor, semPerguntas: e.target.checked })} />Não me faça perguntas de volta</label>
         <button type="button" disabled={pedido.trim().length < 3 || estado === "vendo"} onClick={() => void ver()} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>{estado === "vendo" ? "Montando o plano…" : "O que você faria?"}</button>
         {children}

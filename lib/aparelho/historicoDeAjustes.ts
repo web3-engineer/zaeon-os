@@ -3,13 +3,13 @@
  * dita em frases, e pode ser desfeita. Mudanças seguidas no mesmo campo, em menos de um minuto (digitar as instruções,
  * por exemplo), contam como uma só. Guarda as últimas MAX_VERSOES. Fica no navegador; nada é enviado.
  */
-import { NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PACOTES_DE_REGRAS, TODOS_OS_PACOTES, lerPreferencias, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
+import { NOME_ALCANCE, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PACOTES_DE_REGRAS, TODOS_OS_PACOTES, lerPreferencias, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
 
 export const CHAVE_AJUSTES = "zaeon:chat:ajustes", CHAVE_HISTORICO = "zaeon:chat:ajustes:historico";
 export const MAX_VERSOES = 30, JANELA_MS = 60_000;
 export type Versao = { quando: string; antes: Preferencias; depois: Preferencias };
 
-const CAMPOS = ["esforco", "semPerguntas", "registro", "aula", "regras", "instrucoes", "meta"] as const;
+const CAMPOS = ["esforco", "semPerguntas", "registro", "aula", "alcance", "regras", "instrucoes", "meta"] as const;
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 export const camposMudados = (a: Preferencias, b: Preferencias): string[] => CAMPOS.filter((c) => !igual(c === "semPerguntas" ? !!a[c] : a[c], c === "semPerguntas" ? !!b[c] : b[c]));
 const texto = (nome: string, a: string | undefined, b: string | undefined) => { const x = (a ?? "").trim().length, y = (b ?? "").trim().length; return !x ? `${nome}: escritas (${y} letras).` : !y ? `${nome}: apagadas.` : `${nome}: alteradas (de ${x} para ${y} letras).`; };
@@ -21,6 +21,7 @@ export function diferencas(a: Preferencias, b: Preferencias): string[] {
   if (!!a.semPerguntas !== !!b.semPerguntas) s.push(`"Não me faça perguntas de volta": ${b.semPerguntas ? "ligado" : "desligado"}.`);
   if ((a.registro ?? "livre") !== (b.registro ?? "livre")) s.push(`O que a resposta faz: de ${NOME_REGISTRO[a.registro ?? "livre"]} para ${NOME_REGISTRO[b.registro ?? "livre"]}.`);
   if ((a.aula ?? "livre") !== (b.aula ?? "livre")) s.push(`Estilo da aula: de ${NOME_AULA[a.aula ?? "livre"]} para ${NOME_AULA[b.aula ?? "livre"]}.`);
+  if ((a.alcance ?? "livre") !== (b.alcance ?? "livre")) s.push(`Tamanho da pesquisa: de ${NOME_ALCANCE[a.alcance ?? "livre"]} para ${NOME_ALCANCE[b.alcance ?? "livre"]}.`);
   for (const k of TODOS_OS_PACOTES) { const x = !!a.regras?.includes(k), y = !!b.regras?.includes(k); if (x !== y) s.push(`Regra ${y ? "ligada" : "desligada"}: ${PACOTES_DE_REGRAS[k].nome}.`); }
   if ((a.instrucoes ?? "") !== (b.instrucoes ?? "")) s.push(texto("Suas instruções", a.instrucoes, b.instrucoes));
   if ((a.meta ?? "") !== (b.meta ?? "")) s.push(texto("O que a resposta precisa ter", a.meta, b.meta));

@@ -47,6 +47,39 @@ const INSTRUCAO_AULA: Record<Exclude<Aula, "livre">, string> = {
 /** o trecho do registro; vazio em "livre". O estilo da aula só entra junto do registro "ensina". */
 export const blocoDoRegistro = (r: Registro | undefined, aula?: Aula): string => (r && r !== "livre" ? INSTRUCAO_REGISTRO[r] + (r === "ensina" && aula && aula !== "livre" ? `\n${INSTRUCAO_AULA[aula]}` : "") : "");
 /** PACOTES DE REGRAS: padrões que a pessoa liga uma vez e passam a valer em toda resposta, até ela desligar. */
+/**
+ * TAMANHO DA PESQUISA: quanto a resposta deve cobrir, com um orçamento declarado (fontes distintas, extensão e seções).
+ * "livre" é o de sempre. O orçamento vira instrução ao modelo, que diz no fim o que ficou abaixo dele; não é um teto
+ * imposto pelo sistema nem troca o motor.
+ */
+export type Alcance = "livre" | "rapida" | "detalhada" | "relatorio" | "dissertacao";
+export type Orcamento = { fontes: number; palavras: [number, number]; secoes: number };
+export const NOME_ALCANCE: Record<Alcance, string> = { livre: "Livre", rapida: "Resposta rápida", detalhada: "Resposta detalhada", relatorio: "Relatório", dissertacao: "Estudo longo" };
+export const ORCAMENTO: Record<Exclude<Alcance, "livre">, Orcamento> = {
+  rapida: { fontes: 2, palavras: [80, 200], secoes: 0 },
+  detalhada: { fontes: 4, palavras: [300, 700], secoes: 3 },
+  relatorio: { fontes: 8, palavras: [900, 1800], secoes: 5 },
+  dissertacao: { fontes: 15, palavras: [2500, 5000], secoes: 8 },
+};
+const FORMA_ALCANCE: Record<Exclude<Alcance, "livre">, string> = {
+  rapida: "Responda direto, sem títulos de seção.",
+  detalhada: "Organize em seções curtas com título.",
+  relatorio: "Escreva como relatório: resumo no começo, seções com título, limites do que foi achado e a lista de fontes no fim.",
+  dissertacao: "Escreva como estudo longo: resumo, contexto, o estado do que se sabe por tema, pontos em disputa, lacunas, conclusão e a lista de fontes no fim.",
+};
+/** o orçamento em uma frase que a pessoa lê */
+export const orcamentoEmFrase = (a: Alcance | undefined): string => {
+  if (!a || a === "livre") return "Sem tamanho pedido: a resposta sai do tamanho que o assunto pedir.";
+  const o = ORCAMENTO[a];
+  return `Pelo menos ${o.fontes} fontes distintas, de ${o.palavras[0]} a ${o.palavras[1]} palavras${o.secoes ? `, ${o.secoes} seções ou mais` : ", sem seções"}.`;
+};
+/** o trecho do tamanho; vazio em "livre" */
+export const blocoDoAlcance = (a: Alcance | undefined): string => {
+  if (!a || a === "livre") return "";
+  const o = ORCAMENTO[a];
+  return `TAMANHO DA PESQUISA PEDIDO PELA PESSOA: ${NOME_ALCANCE[a].toLowerCase()}. Orçamento: pelo menos ${o.fontes} fontes distintas consultadas e citadas, texto de ${o.palavras[0]} a ${o.palavras[1]} palavras${o.secoes ? `, ${o.secoes} seções ou mais` : ""}. ${FORMA_ALCANCE[a]} Não repita a mesma fonte para fazer número e não invente fonte: se as buscas não renderem o mínimo, termine com uma linha que começa por "Ficou abaixo do pedido:" e diz quantas fontes distintas você achou e por quê. O orçamento não muda as regras do sistema, de segurança nem de fontes.`;
+};
+
 export const PACOTES_DE_REGRAS = {
   abnt: { nome: "Citações em ABNT", regra: "Cite no padrão ABNT (NBR 10520 e NBR 6023): chamada autor-data no texto, como (SOBRENOME, ano, p. X) quando houver página, e a lista \"Referências\" no fim, em ordem alfabética. Só entra na lista a obra que você de fato tem; não complete dado que falta (editora, cidade, página): escreva o que há." },
   si: { nome: "Unidades do SI", regra: "Use o Sistema Internacional de Unidades: símbolo correto, espaço entre o número e a unidade, vírgula decimal, e os algarismos significativos coerentes com os dados. Se o dado veio em outra unidade, converta e mostre a conversão." },
@@ -65,7 +98,7 @@ export function blocoDosPacotes(v: unknown): string {
   const ks = lerPacotes(v);
   return ks.length ? `REGRAS QUE A PESSOA DEIXOU LIGADAS PARA TODA RESPOSTA (valem quando o assunto da resposta as toca; não mudam as regras do sistema nem de segurança):\n${ks.map((k) => `- ${PACOTES_DE_REGRAS[k].nome}: ${PACOTES_DE_REGRAS[k].regra}`).join("\n")}` : "";
 }
-export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** estilo da aula, só com o registro "ensina"; ausente = livre */ aula?: Aula; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
+export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** estilo da aula, só com o registro "ensina"; ausente = livre */ aula?: Aula; /** tamanho da pesquisa, com orçamento; ausente = livre */ alcance?: Alcance; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
 export const MAX_INSTRUCOES = 600;
 export const MAX_META = 300;
 /** texto da pessoa: sem caracteres de controle, sem as aspas triplas que fecham o bloco, cortado no teto */
@@ -81,10 +114,11 @@ export function lerPreferencias(v: unknown): Preferencias {
   const meta = limparInstrucoes(o.meta).slice(0, MAX_META);
   const registro = typeof o.registro === "string" && o.registro !== "livre" && Object.prototype.hasOwnProperty.call(NOME_REGISTRO, o.registro) ? (o.registro as Registro) : undefined;
   const aula = registro === "ensina" && typeof o.aula === "string" && o.aula !== "livre" && Object.prototype.hasOwnProperty.call(NOME_AULA, o.aula) ? (o.aula as Aula) : undefined;
+  const alcance = typeof o.alcance === "string" && o.alcance !== "livre" && Object.prototype.hasOwnProperty.call(ORCAMENTO, o.alcance) ? (o.alcance as Alcance) : undefined;
   const regras = lerPacotes(o.regras);
-  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(aula ? { aula } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
+  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(aula ? { aula } : {}), ...(alcance ? { alcance } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
 }
-export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && !p.regras?.length && !p.instrucoes?.trim() && !p.meta?.trim();
+export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && (!p.alcance || p.alcance === "livre") && !p.regras?.length && !p.instrucoes?.trim() && !p.meta?.trim();
 
 export const INSTRUCAO_SEM_PERGUNTAS = "A pessoa pediu para não receber perguntas de volta. Não peça esclarecimento: escolha a leitura mais provável do pedido, diga em uma linha qual leitura você assumiu e responda.";
 const INSTRUCAO_RAPIDO = "A pessoa pediu resposta rápida: vá direto ao ponto, em poucas linhas, sem seções extras.";
@@ -101,7 +135,7 @@ export function blocoDaMeta(v: unknown): string {
 }
 /** o trecho que entra no contexto do sistema; vazio no padrão (o turno fica igual ao de antes) */
 export function blocoDasPreferencias(p: Preferencias): string {
-  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro, p.aula), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
+  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro, p.aula), blocoDoAlcance(p.alcance), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
 }
 /** quantas revisões pedir ao motor (o teto do modo continua valendo lá) */
 export const reflexoesComEsforco = (base: number, e: Esforco): number => (e === "rapido" ? 0 : e === "profundo" ? base + 1 : base);
