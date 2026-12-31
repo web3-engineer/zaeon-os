@@ -98,6 +98,8 @@ import {
 } from "@/lib/chat/threads";
 import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
 import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
+import { BaixarConversa } from "@/components/chat/AjustesDoTurno";
+import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
@@ -379,6 +381,10 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
 
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [messages, setMessages] = useState<Msg[]>([]);
+  // teto de gasto da conversa (components/chat/TetoDaConversa): atingido, o envio espera um sim; o sim vale até trocar de conversa
+  const [pedeSimDoTeto, setPedeSimDoTeto] = useState<string | null>(null);
+  const tetoLiberadoRef = useRef(false);
+  useEffect(() => { tetoLiberadoRef.current = false; setPedeSimDoTeto(null); }, [abaAtiva]);
   const [input, setInput] = useState("");
   // #618: o tour do laboratório leva o contorno pro ➤ quando o campo tem texto
   useAvisoTextoDoChat(input);
@@ -1257,6 +1263,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     if (typeof navigator !== "undefined" && navigator.onLine === false) { setSemRede(true); if (typeof override === "string") setInput((v) => (v.trim() ? v : prompt)); return; }
     // o TUTORIAL do tablet (lib/onboarding/tutorialLab): o tema escolhido não vai pro chat — vira a pesquisa na tela roxa
     if (temaNoTutorial()) { const tema = temaDoTexto(prompt); if (!tema) return; setInput(""); window.dispatchEvent(new CustomEvent(EVT_TEMA, { detail: { tema } })); return; }
+    if (!tetoLiberadoRef.current && passouDoTeto(armazem, msgsRef.current.reduce((n, m) => n + (m.text?.length ?? 0), 0))) { setPedeSimDoTeto(prompt); if (typeof override === "string") setInput((v) => (v.trim() ? v : prompt)); return; }
+    setPedeSimDoTeto(null);
     // #733: conversa NOVA (sem mensagens) começando com a mesma pergunta de outra que já existe: avisa antes de mandar
     if (!msgsRef.current.length && aceitouRepetir.current !== prompt) {
       const ja = conversaRepetida(threadsRef.current, abaAtivaRef.current, prompt);
@@ -2055,6 +2063,16 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
             </p>
           )}
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60 empty:hidden"><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_COWORK} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></div>
+          {messages.length > 0 && (
+            <details data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60">
+              <summary className="w-fit cursor-pointer select-none rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Baixar a conversa e teto de gasto</summary>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
+                <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
+              </div>
+            </details>
+          )}
+          {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
             <CoworkComposer
               ativo={active}
