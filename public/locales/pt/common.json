@@ -978,6 +978,7 @@
         },
         "interface": {
             "amostra_estudo": "Amostra de estudo",
+            "bancada_engenharia": "Bancada de engenharia",
             "privacidade_landing": "Privacidade na Zaeon",
             "apoio": "Financiamento e apoio",
             "mes": "Um mês grátis",
