@@ -3,11 +3,33 @@
  *   • esforço: rápido (sem revisão, resposta curta), normal (o de sempre) ou profundo (uma revisão a mais, dentro do
  *     teto do modo, e resposta mais desenvolvida). Não muda o modelo nem o quanto ele "pensa" por chamada.
  *   • sem perguntas: a IA não devolve pergunta de esclarecimento; assume a leitura mais provável e diz qual assumiu.
+ *   • registro: o que a resposta faz com o assunto (ensinar, dar o panorama, analisar, defender uma posição ou escrever um
+ *     verbete de enciclopédia). "livre" é o de sempre. Muda a forma e a postura do texto, nunca as regras de fontes.
  *   • âncora: a IA relê só as últimas mensagens (lib/ai/history). Quando o primeiro pedido da conversa já saiu dessa
  *     janela, ele volta inteiro, palavra por palavra, no contexto do sistema.
  */
 export type Esforco = "rapido" | "normal" | "profundo";
-export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
+export type Registro = "livre" | "ensina" | "panorama" | "analisa" | "defende" | "verbete";
+export const NOME_REGISTRO: Record<Registro, string> = { livre: "Livre", ensina: "Ensinar", panorama: "Dar o panorama", analisa: "Analisar", defende: "Defender uma posição", verbete: "Verbete de enciclopédia" };
+/** a frase que a pessoa lê ao escolher */
+export const PARA_QUE_REGISTRO: Record<Registro, string> = {
+  livre: "Eu escolho a forma pela pergunta.",
+  ensina: "Explico do começo, com exemplo, para quem está aprendendo.",
+  panorama: "Mostro o que existe sobre o assunto e quem diz o quê, sem tomar partido.",
+  analisa: "Comparo, peso as evidências e digo o que se sustenta e o que não.",
+  defende: "Sustento uma posição com os melhores argumentos e respondo às objeções.",
+  verbete: "Escrevo um artigo de enciclopédia: definição, seções, tom neutro e fontes.",
+};
+const INSTRUCAO_REGISTRO: Record<Exclude<Registro, "livre">, string> = {
+  ensina: "A pessoa pediu uma resposta que ENSINA: comece pelo que ela precisa saber antes, explique um passo de cada vez, dê pelo menos um exemplo concreto e termine com o que conferir para saber se entendeu. Não presuma vocabulário técnico sem explicar.",
+  panorama: "A pessoa pediu um PANORAMA: mostre as principais linhas, autores ou abordagens sobre o assunto, o que cada uma afirma e onde discordam. Não tome partido; se a evidência pende para um lado, diga isso como fato sobre a literatura, não como opinião sua.",
+  analisa: "A pessoa pediu uma ANÁLISE: separe o que é fato, o que é inferência e o que é opinião; compare as alternativas pelos mesmos critérios; diga quão forte é a evidência de cada ponto e o que mudaria a conclusão.",
+  defende: "A pessoa pediu que você DEFENDA UMA POSIÇÃO: diga logo no início qual posição é, sustente-a com os melhores argumentos e evidências, apresente as objeções mais fortes e responda a cada uma. Avise em uma linha que o texto é uma defesa, não um balanço neutro. Não invente evidência nem esconda a que pesa contra.",
+  verbete: "A pessoa pediu um VERBETE DE ENCICLOPÉDIA: abra com um parágrafo de definição que se sustenta sozinho; siga com seções de título curto (por exemplo: história, como funciona, usos, críticas); tom neutro e impessoal, sem \"você\" e sem opinião; cada afirmação de fato com a fonte que você tiver; termine com \"Ver também\" só se houver assuntos ligados de verdade. Não invente referência.",
+};
+/** o trecho do registro; vazio em "livre" */
+export const blocoDoRegistro = (r: Registro | undefined): string => (r && r !== "livre" ? INSTRUCAO_REGISTRO[r] : "");
+export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
 export const MAX_INSTRUCOES = 600;
 export const MAX_META = 300;
 /** texto da pessoa: sem caracteres de controle, sem as aspas triplas que fecham o bloco, cortado no teto */
@@ -21,9 +43,10 @@ export function lerPreferencias(v: unknown): Preferencias {
   const e = o.esforco;
   const instrucoes = limparInstrucoes(o.instrucoes);
   const meta = limparInstrucoes(o.meta).slice(0, MAX_META);
-  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
+  const registro = typeof o.registro === "string" && o.registro !== "livre" && Object.prototype.hasOwnProperty.call(NOME_REGISTRO, o.registro) ? (o.registro as Registro) : undefined;
+  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(registro ? { registro } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
 }
-export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && !p.instrucoes?.trim() && !p.meta?.trim();
+export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && !p.instrucoes?.trim() && !p.meta?.trim();
 
 export const INSTRUCAO_SEM_PERGUNTAS = "A pessoa pediu para não receber perguntas de volta. Não peça esclarecimento: escolha a leitura mais provável do pedido, diga em uma linha qual leitura você assumiu e responda.";
 const INSTRUCAO_RAPIDO = "A pessoa pediu resposta rápida: vá direto ao ponto, em poucas linhas, sem seções extras.";
@@ -40,7 +63,7 @@ export function blocoDaMeta(v: unknown): string {
 }
 /** o trecho que entra no contexto do sistema; vazio no padrão (o turno fica igual ao de antes) */
 export function blocoDasPreferencias(p: Preferencias): string {
-  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
+  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
 }
 /** quantas revisões pedir ao motor (o teto do modo continua valendo lá) */
 export const reflexoesComEsforco = (base: number, e: Esforco): number => (e === "rapido" ? 0 : e === "profundo" ? base + 1 : base);

@@ -13,6 +13,18 @@ describe("ajustes do turno, na tela", () => {
     expect(aoMudar).toHaveBeenCalledWith({ esforco: "profundo", semPerguntas: false });
     expect((screen.getByRole("button", { name: "O que você faria?" }) as HTMLButtonElement).disabled).toBe(true);
   });
+  it("o registro da resposta: escolher mostra a explicação e o resumo; voltar ao livre tira o campo", () => {
+    const aoMudar = vi.fn();
+    const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    const sel = container.querySelector("select[data-registro]") as HTMLSelectElement;
+    expect(sel.value).toBe("livre"); expect(container.querySelector("[data-registro-explica]")).toBeNull(); expect(screen.getByText("Ajustes")).toBeTruthy();
+    fireEvent.change(sel, { target: { value: "verbete" } });
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, registro: "verbete" });
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, registro: "verbete" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(screen.getByText("Ajustes: verbete de enciclopédia")).toBeTruthy(); expect(container.querySelector("[data-registro-explica]")!.textContent).toMatch(/artigo de enciclopédia/);
+    fireEvent.change(container.querySelector("select[data-registro]")!, { target: { value: "livre" } });
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
+  });
   it("o que você faria: pede o plano e mostra os passos, sem rodar nada", async () => {
     const f = vi.fn(async () => ({ ok: true, json: async () => ({ passos: ["Procurar artigos sobre “café”", "Ler o arquivo anexado"], revisoes: 1 }) }));
     vi.stubGlobal("fetch", f);
