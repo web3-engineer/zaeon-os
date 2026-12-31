@@ -91,7 +91,7 @@ export default function OmegaScholarWorkspace() {
           {mod === "refs" && <ReferencesModule references={s.references ?? []} evidence={s.evidence ?? []} />}
           {mod === "results" && <ResultadosModule results={s.results ?? []} />}
           {mod === "insights" && <InsightsModule insights={s.insights} />}
-          {mod === "rigor" && <RigorModule references={s.references ?? []} evidence={s.evidence ?? []} />}
+          {mod === "rigor" && <RigorModule references={s.references ?? []} evidence={s.evidence ?? []} pergunta={seed} />}
           {mod === "prereqs" && <PrereqsModule />}
 
         </>

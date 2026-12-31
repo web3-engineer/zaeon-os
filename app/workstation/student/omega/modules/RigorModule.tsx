@@ -4,15 +4,34 @@
  * fontes são de fato independentes, o que foi retratado, os sinais de cada veículo e a matriz de cobertura
  * (cada afirmação × as fontes que a sustentam). Nada aqui chama modelo nem rede.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { NOME_SINAL, rigorDaPesquisa } from "@/lib/scholar/rigor";
+import { buscarAfirmacoes, conflitos, fichasDasFontes, indiceDeAfirmacoes, manifestoDaPesquisa, somaDe, textoParaSoma } from "@/lib/scholar/rigor-indice";
 import type { EvidenceRecord, Paper } from "@/lib/scholar/types";
 
 const curto = (p?: Paper) => (p ? `${p.authors[0]?.split(",")[0]?.split(" ").pop() ?? "Sem autor"}${p.authors.length > 1 ? " et al." : ""}${p.year ? `, ${p.year}` : ""}` : "fonte");
 const CARTAO = "rounded-2xl border border-black/[0.06] dark:border-white/10 bg-white/60 dark:bg-white/[0.04] p-4";
 const ROTULO = "text-xs text-slate-500 dark:text-white/50";
 
-export default function RigorModule({ references, evidence }: { references: Paper[]; evidence: EvidenceRecord[] }) {
+const CAMPO = "w-full rounded-xl border border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/[0.06] px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
+const BOTAO = "rounded-xl border border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/[0.08] px-4 py-2 text-sm font-medium text-slate-900 dark:text-white hover:bg-white dark:hover:bg-white/[0.14] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 disabled:opacity-50";
+
+export default function RigorModule({ references, evidence, pergunta = "" }: { references: Paper[]; evidence: EvidenceRecord[]; pergunta?: string }) {
+  const [busca, setBusca] = useState("");
+  const [soma, setSoma] = useState("");
+  const indice = useMemo(() => indiceDeAfirmacoes(references, evidence), [references, evidence]);
+  const provasDe = useMemo(() => new Map(indice.map((a) => [a.texto, a.provas])), [indice]);
+  const achadas = useMemo(() => new Set(buscarAfirmacoes(indice, busca).map((a) => a.texto)), [indice, busca]);
+  const brigas = useMemo(() => conflitos(references, evidence), [references, evidence]);
+  const fichas = useMemo(() => fichasDasFontes(references, evidence), [references, evidence]);
+  const baixar = async () => {
+    const m = manifestoDaPesquisa({ pergunta, references, evidence }, new Date().toISOString());
+    const s = await somaDe(textoParaSoma(m));
+    setSoma(s);
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...m, soma: s }, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = "registro-da-pesquisa.json"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const r = useMemo(() => rigorDaPesquisa(references, evidence), [references, evidence]);
   const por = useMemo(() => new Map(references.map((p) => [p.id, p])), [references]);
   if (!references.length) return <p className="text-sm text-slate-500 dark:text-white/50">Esta pesquisa ainda não tem fontes para avaliar.</p>;
@@ -41,20 +60,56 @@ export default function RigorModule({ references, evidence }: { references: Pape
 
       <section aria-label="Matriz de cobertura" className={CARTAO}>
         <h3 className="text-base font-semibold text-slate-900 dark:text-white">O que cada afirmação tem por trás</h3>
+        {r.cobertura.length > 3 ? (
+          <label className="mt-3 block">
+            <span className={ROTULO}>Procurar nas afirmações e nos trechos</span>
+            <input type="search" value={busca} onChange={(ev) => setBusca(ev.target.value)} placeholder="Ex.: pressão glomérulo" className={`mt-1 ${CAMPO}`} />
+          </label>
+        ) : null}
+        {r.cobertura.length && !achadas.size ? <p className={`mt-3 ${ROTULO}`}>Nenhuma afirmação com essas palavras. Tente menos palavras.</p> : null}
         {r.cobertura.length ? (
           <ul className="mt-3 divide-y divide-black/[0.06] dark:divide-white/10">
-            {r.cobertura.map((c) => (
+            {r.cobertura.filter((c) => achadas.has(c.afirmacao)).map((c) => (
               <li key={c.afirmacao} className="py-3 first:pt-0 last:pb-0">
                 <p className="leading-relaxed">{c.afirmacao}</p>
                 <p className={`mt-1 ${ROTULO}`}>
                   {c.semApoio ? "Sem apoio: a fonte foi retratada."
                     : `${c.independentes} ${c.independentes === 1 ? "origem independente" : "origens independentes"}${c.fontes.length > c.independentes ? ` em ${c.fontes.length} fontes` : ""}: ${c.fontes.map((f) => curto(por.get(f))).join("; ")}. ${c.conferida ? "Trecho conferido no texto." : "Trecho não conferido no texto."}`}
                 </p>
+                {provasDe.get(c.afirmacao)?.some((x) => x.trecho) ? (
+                  <details className="mt-1">
+                    <summary className={`cursor-pointer ${ROTULO} underline underline-offset-2`}>Ver os trechos</summary>
+                    <ul className="mt-2 space-y-2">
+                      {provasDe.get(c.afirmacao)!.filter((x) => x.trecho).map((x, i) => (
+                        <li key={i} className="border-l-2 border-black/10 dark:border-white/15 pl-3">
+                          <q className="leading-relaxed">{x.trecho}</q>
+                          <span className={`block ${ROTULO}`}>{curto(por.get(x.paperId))}{x.onde ? `, ${x.onde}` : ""}. {x.conferida ? "Conferido no texto." : "Não conferido no texto."}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
               </li>
             ))}
           </ul>
         ) : <p className={`mt-2 ${ROTULO}`}>A pesquisa não registrou afirmações com fonte.</p>}
       </section>
+
+      {brigas.length ? (
+        <section aria-label="Possíveis conflitos" className={CARTAO}>
+          <h3 className="text-base font-semibold text-slate-900 dark:text-white">Possíveis conflitos entre as fontes</h3>
+          <ul className="mt-2 space-y-3">
+            {brigas.map((k) => (
+              <li key={k.a + k.b} className="leading-relaxed">
+                <p>{k.a} <span className={ROTULO}>({k.fontesA.map((f) => curto(por.get(f))).join("; ")})</span></p>
+                <p>{k.b} <span className={ROTULO}>({k.fontesB.map((f) => curto(por.get(f))).join("; ")})</span></p>
+                <span className={`block ${ROTULO}`}>{k.motivo === "negacao" ? "Uma afirma o que a outra nega." : "Apontam em sentidos opostos."}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={`mt-3 ${ROTULO}`}>Achado pelas palavras das afirmações, não por leitura. Vale conferir os trechos antes de concluir.</p>
+        </section>
+      ) : null}
 
       {r.grupos.length ? (
         <section aria-label="Fontes que contam como uma" className={CARTAO}>
@@ -81,6 +136,30 @@ export default function RigorModule({ references, evidence }: { references: Pape
           <p className={`mt-3 ${ROTULO}`}>Isto não é uma nota do periódico: a Zaeon ainda não consulta lista de revistas predatórias nem fator de impacto.</p>
         </section>
       ) : null}
+
+      <details className={CARTAO}>
+        <summary className="cursor-pointer text-base font-semibold text-slate-900 dark:text-white">Ficha de cada fonte</summary>
+        <ul className="mt-3 divide-y divide-black/[0.06] dark:divide-white/10">
+          {fichas.map((f) => (
+            <li key={f.id} className="py-3 first:pt-0 last:pb-0">
+              <p className="leading-relaxed">{f.titulo}</p>
+              <p className={`mt-1 ${ROTULO}`}>
+                {[f.autores, f.ano, f.veiculo].filter(Boolean).map((x) => String(x).replace(/\.+$/, "")).join(". ")}{f.autores || f.ano || f.veiculo ? ". " : ""}
+                {f.citacoes == null ? "Citações não informadas" : `${f.citacoes} ${f.citacoes === 1 ? "citação" : "citações"}`}. {f.acessoAberto ? "Acesso aberto" : "Acesso fechado"}. {f.temTexto ? "Texto lido" : "Só o resumo"}.
+                {" "}{f.sinais.includes("retratada") ? "Retratada: não conta como apoio." : f.afirmacoes ? `Sustenta ${f.afirmacoes} ${f.afirmacoes === 1 ? "afirmação" : "afirmações"}, ${f.conferidas} com trecho conferido.` : "Não sustenta nenhuma afirmação."}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p className={`mt-3 ${ROTULO}`}>A licença de uso de cada obra ainda não aparece aqui.</p>
+      </details>
+
+      <section aria-label="Registro da pesquisa" className={CARTAO}>
+        <h3 className="text-base font-semibold text-slate-900 dark:text-white">Registro desta pesquisa</h3>
+        <p className={`mt-1 ${ROTULO}`}>Um arquivo com as fontes, as afirmações e onde está cada prova, mais uma soma de conferência: quem refizer a pesquisa e chegar na mesma soma chegou no mesmo resultado.</p>
+        <button type="button" onClick={baixar} className={`mt-3 ${BOTAO}`}>Baixar o registro</button>
+        {soma ? <p className={`mt-2 break-all ${ROTULO}`} aria-live="polite">Soma: {soma}</p> : null}
+      </section>
 
       {r.semUso.length ? <p className={ROTULO}>{r.semUso.length} {r.semUso.length === 1 ? "fonte entrou na lista mas não sustenta" : "fontes entraram na lista mas não sustentam"} nenhuma afirmação da resposta.</p> : null}
     </div>
