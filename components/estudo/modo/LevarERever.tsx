@@ -15,6 +15,7 @@ import { markdownEmPagina } from "@/lib/docs/exportarHtml";
 import { posterLatex } from "@/lib/docs/poster";
 import { C } from "../estilo";
 import BancoDePerguntas from "./BancoDePerguntas";
+import { infograficoDoEstudo } from "@/lib/estudo/infografico";
 
 function baixar(nome: string, texto: string, tipo: string) {
   const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
@@ -56,6 +57,7 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
           <button type="button" className={BT} style={borda} disabled={!feitas.length} onClick={() => baixar(nomeDoArquivo(`${titulo} revisao`, "ics"), agendaEmIcs(titulo, agendaDeRevisao(licoes, Date.now()), Date.now()), "text/calendar")}>Baixar a agenda de revisão</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(titulo, "md"), estudoEmMarkdown(titulo, arvore, arquivosDa), "text/markdown")}>Baixar o estudo</button>
           <button type="button" className={BT} style={borda} title="Um arquivo só, que abre em qualquer navegador e imprime bem" onClick={() => baixar(nomeDoArquivo(titulo, "html"), markdownEmPagina(titulo, estudoEmMarkdown(titulo, arvore, arquivosDa).replace(/^#\s+.*\n+/, ""), { nota: "Estudo feito na Zaeon. Esta página é uma cópia: não muda mais e não precisa de conta para abrir." }), "text/html")}>Baixar como página</button>
+          <button type="button" className={BT} style={borda} title="Uma folha com o que o estudo cobre e como você foi" onClick={() => baixar(nomeDoArquivo(`${titulo} infografico`, "svg"), infograficoDoEstudo(titulo, resumo, { data: new Date().toLocaleDateString("pt-BR") }), "image/svg+xml")}>Baixar o infográfico</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(`${titulo} poster`, "tex"), posterLatex(estudoEmMarkdown(titulo, arvore, arquivosDa), { titulo }), "application/x-tex")}>Baixar o pôster (LaTeX)</button>
         </div>
         <BancoDePerguntas titulo={titulo} banco={banco} />
