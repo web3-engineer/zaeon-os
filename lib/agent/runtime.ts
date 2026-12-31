@@ -22,6 +22,7 @@ import {
 import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
+import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
@@ -492,6 +493,8 @@ registerTool(descreverVideoDef);
 // servidor de que dependam, então registradas SEM condição, como as demais tools de raciocínio.
 // É o kit que todo assistente sério tem e que o harness não tinha; entram em TOOLS_BASE (capacidades).
 TOOLS_BASICAS.forEach(registerTool);
+// Contas de ciência (estatística, sequências, massa molar): puras como as básicas, sempre registradas.
+TOOLS_CIENCIA.forEach(registerTool);
 
 /**
  * `descrever_imagem` (be my eyes) é CONDICIONAL a DUAS coisas: o gateway ligado (é o Claude que olha; sem

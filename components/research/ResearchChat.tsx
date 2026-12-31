@@ -28,6 +28,8 @@ import type { Armazem } from "@/lib/chat/threads";
 import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
 import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AtalhosDoChat } from "@/components/chat/AtalhosDoChat";
+import { ComandosDaPessoa } from "@/components/chat/ComandosDaPessoa";
+import { expandir, lerComandos } from "@/lib/chat/comandos";
 import StructuredAnswerView from "@/components/study/StructuredAnswerView";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
@@ -462,7 +464,9 @@ function ChatDaConta({
   // `text` presente = envio DIRETO (sugestão/conceito clicado na resposta) sem passar pelo
   // input; ausente = o que está digitado no composer.
   const send = useCallback(async (text?: string) => {
-    const prompt = (text ?? input).trim();
+    const cru = (text ?? input).trim();
+    // "/nome texto" vira o pedido que a pessoa guardou (Ajustes → Comandos de barra); o que não é comando segue como foi escrito
+    const prompt = expandir(cru, lerComandos(armazem))?.texto ?? cru;
     if (!prompt || sending) return;
     setQuick(isQuick(prompt));
     nomearPeloTema(prompt);
@@ -765,7 +769,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
-          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)) }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)) }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
