@@ -2201,6 +2201,8 @@ model Estudo {
   mapa      Json? // { partes, tarefas } do esqueleto (lib/estudo/gerador/criar: MapaGerado)
   geracao   Json? // { estado, total, feitas, falhas, ordem, objetivos, prontas, falharam, tocadaEm } (lib/estudo/gerador/criar: Geracao)
   concluidoEm DateTime? // fatia 3: a "Entrega final" foi provada (o projeto do grupo está pronto)
+  // o sal do LINK de convite ("Chamar seus amigos pra estudar", lib/estudo/chamada): trocar o sal mata os links já mandados
+  conviteSalt String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

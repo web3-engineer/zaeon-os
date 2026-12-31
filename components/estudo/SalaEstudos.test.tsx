@@ -131,6 +131,26 @@ describe("SalaEstudos — a lista", () => {
   });
 });
 
+describe("SalaEstudos — abrir pelo endereço (quem entrou por um link de convite)", () => {
+  afterEach(() => { window.history.replaceState(null, "", "/"); });
+  const ID = "a".repeat(24);
+  it("?estudo=<id> abre esse estudo e o parâmetro sai do endereço (o resto fica)", async () => {
+    servidor();
+    window.history.replaceState(null, "", `/research-lab?tab=sala-de-estudos&estudo=${ID}`);
+    render(<SalaEstudos />);
+    expect((await screen.findByTestId("sala")).getAttribute("data-estudo")).toBe(ID);
+    expect(window.location.search).toBe("?tab=sala-de-estudos");
+  });
+  it("um ?estudo= que não é um id não abre nada, e sai do endereço do mesmo jeito", async () => {
+    servidor();
+    window.history.replaceState(null, "", "/research-lab?estudo=../../x");
+    render(<SalaEstudos />);
+    expect(await screen.findByRole("button", { name: "Novo estudo" })).toBeTruthy();
+    expect(screen.queryByTestId("sala")).toBeNull();
+    expect(window.location.search).toBe("");
+  });
+});
+
 describe("SalaEstudos — abrir pelo cartão do chat", () => {
   it("o evento do cartão abre o estudo", async () => {
     servidor();

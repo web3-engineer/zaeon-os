@@ -1,0 +1,73 @@
+[
+ {
+  "chave": "rim",
+  "termo": "kidney",
+  "nome": "rim",
+  "nomes": [
+   "rins",
+   "néfron",
+   "nefron",
+   "renal"
+  ],
+  "camadas": 4,
+  "pecas": [
+   {
+    "id": "rind",
+    "nome": "Córtex"
+   },
+   {
+    "id": "core",
+    "nome": "Pirâmides"
+   },
+   {
+    "id": "way-out",
+    "nome": "Pelve renal"
+   },
+   {
+    "id": "artery",
+    "nome": "Artéria renal"
+   },
+   {
+    "id": "vein",
+    "nome": "Veia renal"
+   }
+  ],
+  "escrito": "Córtex Pirâmides Pelve renal Artéria renal Veia renal traz o sangue a limpar, cerca de um litro por minuto. guarda os filtros que tiram água e resíduos do sangue. recuperam a água e deixam a urina concentrada. recolhe a urina pronta, como um funil. leva embora o sangue já limpo, de volta ao coração. Glomérulos Túbulos Ramos entre pirâmides Ureter Cápsula Chega O sangue entra pela artéria renal, que sai direto da aorta. Filtra No córtex, filtros minúsculos tiram do sangue água, sais e resíduos. Recupera Cada filtro despeja num túbulo, que desce pela pirâmide e devolve a água. Goteja Na ponta de cada pirâmide a urina goteja para um cálice. Volta O sangue limpo junta-se em veias e sai pela veia renal. Sai O que sobra é urina: pinga na pelve renal e desce pelo ureter.",
+  "motor": "9eb072af3430"
+ },
+ {
+  "chave": "rolamento",
+  "termo": "ball bearing",
+  "nome": "rolamento",
+  "nomes": [
+   "rolamento de esferas",
+   "rolamentos",
+   "mancal de rolamento"
+  ],
+  "camadas": 1,
+  "pecas": [
+   {
+    "id": "outer-ring",
+    "nome": "Anel externo"
+   },
+   {
+    "id": "inner-ring",
+    "nome": "Anel interno"
+   },
+   {
+    "id": "balls",
+    "nome": "Esferas"
+   },
+   {
+    "id": "cage",
+    "nome": "Gaiola"
+   },
+   {
+    "id": "shaft",
+    "nome": "Eixo"
+   }
+  ],
+  "escrito": "Anel externo Anel interno Esferas Gaiola Eixo Fica parado e apoia as esferas por fora. Abraça o eixo e gira junto com ele. Rolam entre os anéis e carregam o peso. Mantém as esferas separadas, sem se tocarem. Gira e passa o peso ao rolamento. Chaveta Rebites Eixo O eixo gira e leva junto o anel interno, que está bem preso a ele. Esferas O anel interno empurra as esferas, e elas rolam em vez de raspar. Gaiola A gaiola acompanha as esferas e guarda sempre a mesma distância entre elas. Apoio O anel externo fica parado e recebe o peso que passou pelas esferas.",
+  "motor": "9eb072af3430"
+ }
+]

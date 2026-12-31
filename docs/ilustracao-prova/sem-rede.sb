@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath "/private/tmp/claude-501/s/253835463282/scratchpad/ilu"))
+(allow file-write* (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr") (literal "/dev/dtracehelper"))
+(deny process-exec*)
+(allow process-exec* (subpath "/opt/homebrew") (literal "/usr/bin/time"))
