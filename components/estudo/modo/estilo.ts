@@ -20,7 +20,10 @@ export const CSS_MODO = `
 .z-licao { cursor: pointer; outline: none; }
 .z-licao > g { transition: transform .3s; }
 .z-licao:hover > g, .z-licao:focus-visible > g { transform: translate(var(--hx), var(--hy)); }
-.z-licao:hover path, .z-licao:focus-visible path { stroke-width: 2.4; }
+.z-licao .z-vidro, .z-licao .z-filete { transition: stroke-opacity .25s, stroke-width .25s; }
+.z-licao:hover .z-vidro, .z-licao:focus-visible .z-vidro { stroke-width: 1.6; stroke-opacity: 1; }
+.z-licao:hover .z-filete, .z-licao:focus-visible .z-filete { stroke-width: 3; stroke-opacity: 1; }
+.z-licao:focus-visible .z-vidro { stroke-width: 2.4; }
 .z-play { cursor: pointer; outline: none; }
 .z-play .z-disco { transform-box: fill-box; transform-origin: center; transition: transform .3s; }
 .z-play:hover .z-disco, .z-play:focus-visible .z-disco { transform: scale(1.1); }

@@ -124,7 +124,7 @@ export function MenuArquivo({ nome, onRenomear, onApagar, destinos, atual, onMov
     painel = <CampoNome rotulo="Novo nome do arquivo" inicial={nome} acao="Salvar" onCancelar={fechar} onOk={(t) => { fechar(); onRenomear(t); }} />;
   } else if (modo === "mover" && destinos && onMover) {
     painel = (
-      <div role="menu" aria-label={`Mover ${nome} para`} className="max-h-[60vh] overflow-y-auto">
+      <div role="menu" aria-label={`Mover ${nome} para`} className="max-h-[calc(60*var(--z-vh,1vh))] overflow-y-auto">
         <p className="px-2.5 pb-1 pt-0.5 text-[12px]" style={{ color: C.apagado }}>Escolha a lição ou a pasta</p>
         {destinos.map((d) => (d.id === atual ? (
           <p key={d.id} className="py-1.5 pr-2.5 text-[13px]" style={{ color: C.suave, paddingLeft: 10 + d.nivel * 12 }}>{d.rotulo} · <span style={{ color: C.ambarTexto }}>aqui</span></p>

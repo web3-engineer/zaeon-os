@@ -131,7 +131,7 @@ function Editor({ a, onSalvar, onFechar }: { a: ArquivoSala; onSalvar: (conteudo
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void salvar(); }
           else if (e.key === "Escape" && !mudou) { e.preventDefault(); onFechar(); }
         }}
-        className="mt-2 block min-h-[50vh] w-full resize-y rounded-[3px] border bg-transparent p-3 text-[14px] leading-relaxed outline-none"
+        className="mt-2 block min-h-[calc(50*var(--z-vh,1vh))] w-full resize-y rounded-[3px] border bg-transparent p-3 text-[14px] leading-relaxed outline-none"
         style={{ borderColor: C.fio, color: C.tinta, fontFamily: a.tipo === "texto" ? undefined : MONO }}
       />
       <div className="mt-3 flex items-center gap-2">
@@ -245,7 +245,7 @@ function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc, onDuvida, palco
       : <img alt={a.nome} src={`${base}?arquivo=1`} onError={() => setImagemFalhou(true)} className="w-full max-w-[560px] rounded-[3px]" />;
   }
   if (studio && kind === "diagram") {
-    return <div className={palco ? "h-[calc(100cqh-2rem)]" : "h-[70vh] min-h-[360px]"}><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
+    return <div className={palco ? "h-[calc(100cqh-2rem)]" : "h-[calc(70*var(--z-vh,1vh))] min-h-[360px]"}><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
   }
   if (lido === null) return <Aviso texto="Abrindo o arquivo…" status />;
   if (lido === "erro") return <Aviso texto="Não consegui abrir este arquivo." />;
