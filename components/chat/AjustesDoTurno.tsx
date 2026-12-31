@@ -6,8 +6,9 @@
 import { useEffect, useState } from "react";
 import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/exportarMd";
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
+import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
-import { NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
+import { MAX_INSTRUCOES, NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = "zaeon:chat:ajustes";
 export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => void] {
@@ -32,7 +33,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
   const anel = "focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
   return (
     <details className="mb-1.5 px-1 text-xs text-slate-500 dark:text-white/50">
-      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : ""].filter(Boolean).join(", ")}`}</summary>
+      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : "", valor.instrucoes?.trim() ? "com instruções suas" : ""].filter(Boolean).join(", ")}`}</summary>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-1.5">Esforço
           <select value={valor.esforco} onChange={(e) => aoMudar({ ...valor, esforco: e.target.value as Esforco })} className={`rounded border border-slate-300 bg-transparent px-1.5 py-0.5 dark:border-white/15 ${anel}`}>
@@ -42,6 +43,13 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={valor.semPerguntas} onChange={(e) => aoMudar({ ...valor, semPerguntas: e.target.checked })} />Não me faça perguntas de volta</label>
         <button type="button" disabled={pedido.trim().length < 3 || estado === "vendo"} onClick={() => void ver()} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>{estado === "vendo" ? "Montando o plano…" : "O que você faria?"}</button>
         {children}
+        <details className="basis-full">
+          <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>Suas instruções para as respostas</summary>
+          <label className="mt-1.5 block">Como você quer que eu responda (vale para as próximas mensagens, neste aparelho):
+            <textarea value={valor.instrucoes ?? ""} maxLength={MAX_INSTRUCOES} rows={3} onChange={(e) => aoMudar({ ...valor, instrucoes: e.target.value })} placeholder="Por exemplo: respostas curtas, com um exemplo no fim." className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
+          </label>
+          <p className="mt-1">{(valor.instrucoes ?? "").length} de {MAX_INSTRUCOES} letras. Elas mudam o estilo da resposta, não as regras de fontes e de segurança.</p>
+        </details>
       </div>
       {estado && estado !== "vendo" ? <p role="alert" className="mt-2">{estado}</p> : null}
       {plano ? (
@@ -59,9 +67,9 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
 /** Baixar a conversa: em Markdown, ou em LaTeX (um .tex pronto para compilar fora daqui). */
 export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagens: readonly MsgExport[] }) {
   const tem = mensagens.some((m) => m.text.trim());
-  const baixar = (ext: "md" | "tex") => {
+  const baixar = (ext: "md" | "tex" | "html") => {
     const md = conversaEmMarkdown(titulo, mensagens, { feitoEm: Date.now() });
-    const url = URL.createObjectURL(new Blob([ext === "md" ? md : markdownParaLatex(md)], { type: ext === "md" ? "text/markdown" : "application/x-tex" }));
+    const url = URL.createObjectURL(new Blob([ext === "md" ? md : ext === "html" ? conversaEmHtml(titulo, mensagens, { feitoEm: Date.now() }) : markdownParaLatex(md)], { type: ext === "md" ? "text/markdown" : ext === "html" ? "text/html" : "application/x-tex" }));
     const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivo(titulo, ext); a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -69,5 +77,6 @@ export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagen
   return (<>
     <button type="button" disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
     <button type="button" disabled={!tem} onClick={() => baixar("tex")} className={cls}>Baixar em LaTeX</button>
+    <button type="button" disabled={!tem} onClick={() => baixar("html")} className={cls} title="Um arquivo só, que abre em qualquer navegador, para mandar a alguém">Baixar como página</button>
   </>);
 }
