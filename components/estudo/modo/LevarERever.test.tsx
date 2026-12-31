@@ -16,8 +16,9 @@ describe("levar e rever, no Resumo", () => {
     const ps = perguntasDoDiagnostico(bancoDePerguntas(arvore, arqs), 5);
     const ver = screen.getByRole("button", { name: "Ver por onde começar" }) as HTMLButtonElement;
     expect(ver.disabled).toBe(true);
+    const grupos = Array.from(document.querySelectorAll<HTMLElement>("fieldset"));
     ps.forEach((p, i) => {
-      const grupo = screen.getByRole("group", { name: `${i + 1}. ${p.q.pergunta}` });
+      const grupo = grupos[i];
       const radios = within(grupo).getAllByRole("radio");
       fireEvent.click(radios[(p.q.certa + 1) % p.q.opcoes.length]);          // erra todas
       fireEvent.click(within(grupo).getByLabelText("Tenho certeza"));

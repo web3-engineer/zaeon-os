@@ -10,6 +10,8 @@ import { minutosDaLicao, type ResultadoLicao, type ResumoDoEstudo } from "@/lib/
 import { passosDaLicao, separarPalco } from "@/lib/estudo/passos";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
 import type { Arquivo, NoEstudo } from "@/lib/estudo/tipos";
+import ChatMarkdown from "@/components/study/ChatMarkdown";
+import { posterLatex } from "@/lib/docs/poster";
 import { C } from "../estilo";
 
 function baixar(nome: string, texto: string, tipo: string) {
@@ -51,6 +53,7 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
           <button type="button" className={BT} style={borda} disabled={!banco.length} onClick={() => baixar(nomeDoArquivo(`${titulo} cartoes`, "txt"), cartoesAnki(titulo, banco), "text/plain")}>Baixar os cartões para o Anki</button>
           <button type="button" className={BT} style={borda} disabled={!feitas.length} onClick={() => baixar(nomeDoArquivo(`${titulo} revisao`, "ics"), agendaEmIcs(titulo, agendaDeRevisao(licoes, Date.now()), Date.now()), "text/calendar")}>Baixar a agenda de revisão</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(titulo, "md"), estudoEmMarkdown(titulo, arvore, arquivosDa), "text/markdown")}>Baixar o estudo</button>
+          <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(`${titulo} poster`, "tex"), posterLatex(estudoEmMarkdown(titulo, arvore, arquivosDa), { titulo }), "application/x-tex")}>Baixar o pôster (LaTeX)</button>
         </div>
         <p className="mt-3 text-[13px] leading-relaxed" style={{ color: C.suave }}>
           {banco.length} {banco.length === 1 ? "pergunta vira cartão" : "perguntas viram cartões"}: no Anki, use Arquivo e depois Importar.{" "}
@@ -77,12 +80,12 @@ function Diagnostico({ banco, licoes, onEstudar }: { banco: ReturnType<typeof ba
         {perguntas.map((p, i) => (
           <li key={p.licaoId}>
             <fieldset disabled={pronto}>
-              <legend className="text-[15px] font-semibold leading-snug">{i + 1}. {p.q.pergunta}</legend>
+              <legend className="flex gap-1.5 text-[15px] font-semibold leading-snug"><span>{i + 1}.</span><ChatMarkdown text={p.q.pergunta} /></legend>
               <div className="mt-2 space-y-1.5">
                 {p.q.opcoes.map((o, k) => (
                   <label key={k} className="flex items-start gap-2 text-[14.5px] leading-snug">
                     <input type="radio" className="mt-1" name={`diag-${p.licaoId}`} checked={marcada[p.licaoId] === k} onChange={() => setMarcada((m) => ({ ...m, [p.licaoId]: k }))} />
-                    <span>{o}{pronto && k === p.q.certa ? <strong style={{ color: C.verde }}> (certa)</strong> : null}</span>
+                    <span className="flex flex-wrap gap-x-1.5"><ChatMarkdown text={o} />{pronto && k === p.q.certa ? <strong style={{ color: C.verde }}> (certa)</strong> : null}</span>
                   </label>
                 ))}
               </div>
