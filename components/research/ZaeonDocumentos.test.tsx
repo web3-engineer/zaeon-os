@@ -33,15 +33,16 @@ describe("painel da assistente", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     const { rerender, container } = render(<ZaeonDocumentos persona="aura" />);
+    // a pose de frente usa os quadros "front-clasp" (os "clasp" sem "front" são da virada para a esquerda)
     const quadro = (estado: string) => container.querySelector(`.aura-pose[data-ativa="true"] img[src*="${estado}"]`) as HTMLImageElement;
-    expect(quadro("light-clasp-idle").style.opacity).toBe("1");
+    expect(quadro("light-front-clasp-idle").style.opacity).toBe("1");
     act(() => { vi.advanceTimersByTime(4200); });
-    expect(quadro("light-clasp-blink").style.opacity).toBe("1");
+    expect(quadro("light-front-clasp-blink").style.opacity).toBe("1");
     act(() => { vi.advanceTimersByTime(110); });
-    expect(quadro("light-clasp-idle").style.opacity).toBe("1");
+    expect(quadro("light-front-clasp-idle").style.opacity).toBe("1");
     tema.atual = "dark";
     rerender(<ZaeonDocumentos persona="aura" />);
-    expect(quadro("dark-clasp-idle").style.opacity).toBe("1");
+    expect(quadro("dark-front-clasp-idle").style.opacity).toBe("1");
   });
 
   it("muda a postura ao ler e responder", () => {
