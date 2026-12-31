@@ -1,0 +1,19 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import PaginaDaBancada from "./PaginaDaBancada";
+
+afterEach(cleanup);
+describe("página da bancada", () => {
+  it("tem os quatro grupos, na ordem, cada um com as suas ferramentas; as mais novas começam fechadas", () => {
+    const { container } = render(<PaginaDaBancada />);
+    const grupos = [...container.querySelectorAll("[data-grupo]")];
+    expect(grupos.map((g) => g.getAttribute("data-grupo"))).toEqual(["Engenharia", "Ciência", "Documentos", "Agentes e código"]);
+    expect(grupos.map((g) => g.querySelector("h2")!.textContent)).toEqual(["Engenharia", "Ciência", "Documentos", "Agentes e código"]);
+    expect(grupos.map((g) => g.children.length - 1)).toEqual([5, 3, 1, 5]);
+    expect(grupos[1].querySelector("[data-analise-de-resultados]")).not.toBeNull(); expect([...grupos[1].querySelectorAll(":scope > details > summary")].map((s) => s.textContent)).toEqual(["Validação de método analítico", "Caderno da pesquisa"]);
+    expect([...grupos[3].querySelectorAll(":scope > details > summary")].map((s) => s.textContent)).toEqual(["Varredura de segurança da configuração de um agente", "Memória do projeto a partir do git", "Mapa do código", "Editor de habilidade"]);
+    expect([...container.querySelectorAll("[data-grupo] > details")].every((d) => !(d as HTMLDetailsElement).open)).toBe(true);
+    expect(container.querySelector("h1")!.textContent).toBe("Bancada de engenharia");
+  });
+});
