@@ -10,6 +10,7 @@ import CadernoDaPesquisa from "@/components/ciencia/CadernoDaPesquisa";
 import SelecaoDeRepositorios from "@/components/ciencia/SelecaoDeRepositorios";
 import ConferirExperimento from "@/components/ciencia/ConferirExperimento";
 import ProximoPasso from "@/components/ciencia/ProximoPasso";
+import ProvenienciaDeDados from "@/components/ciencia/ProvenienciaDeDados";
 import ExperimentoIncremental from "@/components/ciencia/ExperimentoIncremental";
 import ConferirLatex from "@/components/docs/ConferirLatex";
 import VarreduraDeConfig from "@/components/agente/VarreduraDeConfig";
@@ -30,7 +31,7 @@ export default function PaginaDaBancada() {
     <main className="mx-auto flex max-w-4xl flex-col gap-14 px-5 pb-16 pt-28">
       <header><h1 className="text-3xl font-bold text-slate-900 dark:text-white">Bancada de engenharia</h1><p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-white/60">Ferramentas de conta, desenho e conferência que rodam aqui no seu aparelho. Nada do que você digitar sai dele.</p></header>
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><BracoEmUrdf /></Grupo>
-      <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><SelecaoDeRepositorios /><ConferirExperimento /><ExperimentoIncremental /><ProximoPasso /></Grupo>
+      <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><SelecaoDeRepositorios /><ConferirExperimento /><ExperimentoIncremental /><ProximoPasso /><ProvenienciaDeDados /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /></Grupo>
       <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><MemoriaDoProjeto /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><EditorDeHabilidade /></Grupo>
     </main>
