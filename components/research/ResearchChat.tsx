@@ -616,6 +616,8 @@ function ChatDaConta({
   // As conversas moram na SIDEBAR PRINCIPAL do app (slot por portal); sem ela, na coluna `lateral`
   // da sala; sem nenhuma das duas, ao lado do chat.
   const slotSidebar = useConversasSlot("pesquisa");
+  // a busca da barra olha também o texto guardado de cada conversa (lib/chat/buscaNasMensagens)
+  const mensagensDe = useCallback((id: string) => carregarMensagens<Msg>(armazem, id, ESCOPO_PESQUISA), [armazem]);
   const destinoConversas = slotSidebar ?? lateral ?? null;
   const barraConversas = comAbas && slotSidebar !== null ? (
     <ConversasSidebar
@@ -628,6 +630,7 @@ function ChatDaConta({
       aoFechar={fecharAba}
       aoRenomear={renomearAba}
       aoCriarSub={(id) => novaSub(id)}
+      mensagensDe={mensagensDe}
       className={!slotSidebar && lateral ? "h-full" : ""}
       embutida={!!slotSidebar}
     />

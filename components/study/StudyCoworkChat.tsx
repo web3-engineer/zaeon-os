@@ -443,6 +443,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const [editando, setEditando] = useState<string | null>(null);
   const zoom = useChatFontScale();
   const slotSidebar = useConversasSlot("estudos");
+  // a busca da barra olha também o texto guardado de cada conversa (lib/chat/buscaNasMensagens)
+  const mensagensDe = useCallback((id: string) => carregarMensagens<Msg>(armazem, id), [armazem]);
   // DOCUMENTOS em aba (diagrama interativo, aula — lib/chat/documentos): abertos aqui; `docAtivo`
   // = o que ocupa a sala agora (null = a conversa).
   // POR CONVERSA (como os trabalhos): um diagrama gerado numa conversa não aparece nas abas de outra.
@@ -1711,6 +1713,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
             aoFechar={fecharAba}
             aoRenomear={renomearAba}
             aoCriarSub={(id) => novaSub(id)}
+            mensagensDe={mensagensDe}
             embutida={!!slotSidebar}
           />
         );
