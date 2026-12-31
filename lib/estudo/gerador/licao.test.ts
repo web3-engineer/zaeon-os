@@ -312,3 +312,65 @@ describe("retomarSeParada", () => {
     expect(enfileirar).not.toHaveBeenCalled();
   });
 });
+
+describe("fim do módulo: o 3D (aoFecharModulo)", () => {
+  const forma = { tipo: "esfera", em: [0, 0, 0], gira: [0, 0, 0], tam: [1, 1, 1], cor: "#c0392b" };
+  const CENA = { titulo: "Coração", resumo: "Gire e toque.", vistas: [{ id: "fora", nome: "Por fora" }], partes: ["a", "b", "c"].map((id) => ({ id, nome: id, texto: "O que faz.", vista: "fora", formas: [forma] })) };
+  const escrever = (async () => md(false)) as unknown as GenTexto;
+  const quizGen = (async () => bom()) as unknown as GenJson;
+
+  it("a última lição do módulo ficou pronta: chama uma vez, com o módulo, o estudo e as lições (com objetivo)", async () => {
+    const { db } = fake();
+    const aoFecharModulo = vi.fn(async () => undefined);
+    expect(await gerarLicao({ db, escrever, rand: semEmbaralhar, gen: quizGen, avisar: async () => undefined, aoFecharModulo }, "e1", "l1")).toBe("feita");
+    expect(aoFecharModulo).toHaveBeenCalledTimes(1);
+    expect(aoFecharModulo).toHaveBeenCalledWith({ estudoId: "e1", noId: "m1", estudo: "Tema", modulo: "Fundamento", licoes: [{ titulo: "Lição 1", objetivo: "o1" }] });
+  });
+
+  it("ainda falta lição no módulo: não chama; a que fecha, chama (lição que falhou também conta como resolvida)", async () => {
+    const { db, estudo } = fake();
+    estudo.arvore = [{ id: "m1", tipo: "modulo", titulo: "Fundamento", filhos: [{ id: "l1", tipo: "licao", titulo: "Lição 1", filhos: [] }, { id: "l2", tipo: "licao", titulo: "Lição 2", filhos: [] }, { id: "l3", tipo: "licao", titulo: "Lição 3", filhos: [] }] }];
+    estudo.geracao.ordem = ["l1", "l2", "l3"]; estudo.geracao.total = 3;
+    const aoFecharModulo = vi.fn(async () => undefined);
+    const deps = { db, escrever, rand: semEmbaralhar, gen: quizGen, avisar: async () => undefined, aoFecharModulo };
+    await gerarLicao(deps, "e1", "l1");
+    expect(aoFecharModulo).not.toHaveBeenCalled();
+    await contarFalha(db, "e1", "l3", async () => undefined);
+    await gerarLicao(deps, "e1", "l2");
+    expect(aoFecharModulo).toHaveBeenCalledTimes(1);
+    expect((aoFecharModulo.mock.calls[0] as unknown as [{ licoes: unknown[] }])[0].licoes).toHaveLength(3);
+  });
+
+  it("o 3D caiu: a lição continua feita", async () => {
+    const { db } = fake();
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await gerarLicao({ db, escrever, rand: semEmbaralhar, gen: quizGen, avisar: async () => undefined, aoFecharModulo: async () => { throw new Error("modelo caiu"); } }, "e1", "l1")).toBe("feita");
+    expect(aviso).toHaveBeenCalled();
+    aviso.mockRestore();
+  });
+
+  it("padrão: desligado não gera nem grava; com ESTUDO_VISUAL3D=1 o modelo escreve a cena, ela é guardada e a sala é avisada", async () => {
+    const criados: any[] = [];
+    const comVisual = (db: LicaoDb) => Object.assign(db, { estudoVisual3D: {
+      findFirst: async ({ where }: any) => criados.find((v) => v.estudoId === where.estudoId && v.noId === where.noId) ?? null,
+      findUnique: async () => null, findMany: async () => criados,
+      create: async ({ data }: any) => { const v = { id: "f".repeat(24), ...data }; criados.push(v); return v; },
+    } });
+    const gen = vi.fn(async (system: string) => (system.includes("modela em 3D") ? CENA : bom())) as unknown as GenJson;
+    const antes = process.env.ESTUDO_VISUAL3D;
+    try {
+      delete process.env.ESTUDO_VISUAL3D;
+      const a = fake(); const avisarA = vi.fn(async () => undefined);
+      await gerarLicao({ db: comVisual(a.db), escrever, rand: semEmbaralhar, gen, avisar: avisarA }, "e1", "l1");
+      expect(criados).toHaveLength(0);
+      expect(avisarA).not.toHaveBeenCalledWith("visual3d-pronto", expect.anything());
+      process.env.ESTUDO_VISUAL3D = "1";
+      const b = fake(); const avisarB = vi.fn(async () => undefined);
+      await gerarLicao({ db: comVisual(b.db), escrever, rand: semEmbaralhar, gen, avisar: avisarB }, "e1", "l1");
+      expect(criados).toHaveLength(1);
+      expect(criados[0]).toMatchObject({ estudoId: "e1", noId: "m1", titulo: "Coração" });
+      expect(criados[0].chave).toMatch(/^[A-Za-z0-9_-]{16}$/);
+      expect(avisarB).toHaveBeenCalledWith("visual3d-pronto", { noId: "m1" });
+    } finally { if (antes === undefined) delete process.env.ESTUDO_VISUAL3D; else process.env.ESTUDO_VISUAL3D = antes; }
+  });
+});

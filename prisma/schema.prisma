@@ -2211,6 +2211,22 @@ model Estudo {
 }
 
 // uma linha por estudo GERADO (limite ESTUDO_GERADOR_POR_DIA por pessoa em 24 h; super-admin sem limite)
+// o 3D do fim de cada módulo (lib/estudo/gerador/visual3d, flag ESTUDO_VISUAL3D): a DESCRIÇÃO da cena que o modelo
+// escreveu (lib/visual3d/cena), um por módulo. `chave` vai no link público (/visual/e/<id>-<chave>): sem ela a página não abre.
+model EstudoVisual3D {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  estudoId  String   @db.ObjectId
+  noId      String
+  chave     String
+  titulo    String
+  resumo    String
+  cena      Json
+  createdAt DateTime @default(now())
+
+  @@unique([estudoId, noId])
+  @@map("estudo_visuais3d")
+}
+
 model EstudoGeracaoUso {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   userId    String   @db.ObjectId

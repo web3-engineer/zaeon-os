@@ -11,12 +11,14 @@ import { licoesEmOrdem } from "@/lib/estudo/progressoAluno";
 import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import type { EventoLicao, ResultadoLicao } from "@/lib/estudo/resultado";
+import { SLUG_DO_VISOR, visualDoModulo, type Visual3D } from "@/lib/visual3d/acervo";
 import type { ArquivoSala } from "../useEstudo";
 import EscolhaDeSkin from "@/components/skins/EscolhaDeSkin";
 import { C, LETRA } from "../estilo";
 import AnelEstudo from "./AnelEstudo";
 import EscolhaDeMusica from "./EscolhaDeMusica";
 import AnelMapa from "./AnelMapa";
+import ConviteVisual3D from "./ConviteVisual3D";
 import FeedDaLicao from "./FeedDaLicao";
 import { corDaFase, CSS_MODO, menosMovimento, TEMPO } from "./estilo";
 import { useSomDeEstudo } from "./useSomDeEstudo";
@@ -67,6 +69,42 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
   const [recado, setRecado] = useState<string | null>(null);
   /** a lição que acabou de ser concluída (o anel comemora até a próxima abrir) */
   const [acabou, setAcabou] = useState<string | null>(null);
+  /** fim de módulo com visual 3D: o convite fica na tela até a pessoa seguir (ou abrir outra lição) */
+  const [visual3d, setVisual3d] = useState<{ visual: Visual3D; fase: string; proxima: string | null } | null>(null);
+  /**
+   * o 3D que o gerador escreveu para cada módulo DESTE estudo (/api/estudo/<id>/visual3d). Módulo que ainda não tem
+   * (estudo antigo) é pedido em segundo plano quando a pessoa abre uma lição dele: até o fim do módulo, costuma estar pronto.
+   */
+  const gerados = useRef<{ ligado: boolean; do: Record<string, Visual3D>; pedidos: Set<string> }>({ ligado: false, do: {}, pedidos: new Set() });
+  const guardarGerado = (v: unknown) => {
+    const x = v as { noId?: unknown; titulo?: unknown; resumo?: unknown; endereco?: unknown } | null;
+    if (!x || typeof x.noId !== "string" || typeof x.titulo !== "string" || typeof x.resumo !== "string" || typeof x.endereco !== "string" || !x.endereco.startsWith("/visual/e/")) return;
+    gerados.current.do[x.noId] = { slug: SLUG_DO_VISOR, titulo: x.titulo, resumo: x.resumo, assuntos: [], vistas: [], partes: [], endereco: x.endereco };
+  };
+  useEffect(() => {
+    let vivo = true;
+    gerados.current = { ligado: false, do: {}, pedidos: new Set() };
+    if (typeof fetch !== "function") return;
+    fetch(`/api/estudo/${encodeURIComponent(estudoId)}/visual3d`, { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { ligado?: unknown; visuais?: unknown } | null) => { if (!vivo || !j) return; gerados.current.ligado = j.ligado === true; if (Array.isArray(j.visuais)) j.visuais.forEach(guardarGerado); })
+      .catch(() => undefined);
+    return () => { vivo = false; };
+  }, [estudoId]);
+  const pedir3D = (moduloId: string | undefined) => {
+    const g = gerados.current;
+    if (!moduloId || !g.ligado || g.do[moduloId] || typeof fetch !== "function") return;
+    const url = `/api/estudo/${encodeURIComponent(estudoId)}/visual3d`;
+    // a primeira lição aberta no módulo pede a geração; as seguintes só releem a lista (o gerador, ou o pedido de antes, pode ter terminado)
+    const primeira = !g.pedidos.has(moduloId);
+    g.pedidos.add(moduloId);
+    (primeira
+      ? fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ noId: moduloId }) })
+        .then((r) => (r.ok ? r.json() : null)).then((j: { visual?: unknown } | null) => (j?.visual ? [j.visual] : []))
+      : fetch(url, { credentials: "same-origin" })
+        .then((r) => (r.ok ? r.json() : null)).then((j: { visuais?: unknown } | null) => (Array.isArray(j?.visuais) ? (j.visuais as unknown[]) : [])))
+      .then((vs) => { if (gerados.current === g) vs.forEach(guardarGerado); }).catch(() => undefined);
+  };
   const som = useSomDeEstudo();
   // já tinha começado antes de abrir a sala? (lido uma vez, depois de montar)
   const [parouNoMeio, setParouNoMeio] = useState(false);
@@ -110,7 +148,8 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     ocupado.current = true;
     const eu = ++vez.current;
     som.comecar();
-    onLicao(id); setRecado(null); setAcabou(null); setFica(id); setCena("fora");
+    pedir3D(arvore.find((m) => m.filhos.some((l) => l.id === id))?.id);
+    onLicao(id); setRecado(null); setAcabou(null); setVisual3d(null); setFica(id); setCena("fora");
     await espera(TEMPO.sai);
     if (eu !== vez.current) return;
     origem.current = pedaco(id);
@@ -145,9 +184,14 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     const fase = arvore.find((m) => m.filhos.some((l) => l.id === id));
     const fechouFase = !!fase && !faltavam.some((l) => fase.filhos.some((x) => x.id === l.no.id));
     som.efeito(!proxima ? "estudo" : fechouFase ? "fase" : "licao");
+    // fim de módulo com visual 3D (o que o gerador escreveu para este módulo; senão, um do acervo): o estudo para e
+    // convida a ver tudo junto (a pessoa é quem segue)
+    const visual = fechouFase && fase ? gerados.current.do[fase.id] ?? visualDoModulo(titulo, fase) : null;
+    if (visual && fase) setVisual3d({ visual, fase: fase.titulo, proxima: proxima?.no.id ?? null });
     if (!proxima) { setRecado("Você terminou todas as lições deste estudo."); return; }
     onLicao(proxima.no.id);
     setRecado(`${fechouFase ? `Fase “${fase.titulo}” completa! ` : "Lição concluída! "}${ordem.length - faltavam.length} de ${ordem.length} feitas · ${faltavam.length === 1 ? "falta" : "faltam"} ${faltavam.length}`);
+    if (visual) return;
     await espera(TEMPO.respira);
     if (eu === vez.current) void estudar(proxima.no.id);
   };
@@ -182,6 +226,11 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
           onPlay={() => void estudar(atual)} onLicao={(id) => void estudar(id)} />
       </div>
       <p role="status" className="pointer-events-none absolute inset-x-4 top-2.5 text-center text-[14px] font-semibold md:inset-x-14 md:text-[15px]" style={{ color: C.tinta }}>{!aberta && recado ? <span className="z-recado inline-block">{recado}</span> : null}</p>
+      {!aberta && visual3d && (
+        <div className="absolute inset-x-3 bottom-[112px] z-30 flex justify-center md:bottom-6" style={{ left: recuo ? recuo + 12 : undefined }}>
+          <ConviteVisual3D visual={visual3d.visual} fase={visual3d.fase} onSeguir={visual3d.proxima ? () => void estudar(visual3d.proxima) : undefined} />
+        </div>
+      )}
       {/* no celular o anel é pequeno: a frase do Play sai de dentro dele */}
       {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute inset-x-[108px] bottom-[62px] text-center text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
       {daLicao && (

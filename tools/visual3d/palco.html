@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Visual 3D · Zaeon</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+    #film {
+      position: fixed;
+      inset: 0;
+    }
+  </style>
+  <!-- O palco: só o 3D. Quem desenha botões, nomes e textos é a página da Zaeon em volta (/visual/<slug>). -->
+  <div id="film"></div>
+  <!-- o tocador do raea (site.js) procura estes três; aqui ficam fora da vista, quem comanda é o palco.js -->
+  <div hidden>
+    <div id="said"></div>
+    <button id="play" disabled></button>
+    <input id="at" type="range" />
+  </div>
+  <script type="module" src="site.js"></script>
+  <script type="module" src="../../palco.js"></script>
+</html>

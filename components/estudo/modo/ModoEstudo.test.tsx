@@ -219,4 +219,141 @@ describe("ModoEstudo", () => {
     await passar(16_000);
     expect(onAnotar.mock.calls.some(([id, e]) => id === "l1" && e.seg >= 15)).toBe(true);
   });
+
+  describe("fim de módulo com visual 3D no acervo", () => {
+    const PEIXES: NoEstudo[] = [
+      { id: "m1", tipo: "modulo", titulo: "Anatomia dos peixes", filhos: [lic("p1", "Nadadeiras")] },
+      { id: "m2", tipo: "modulo", titulo: "Ecologia", filhos: [lic("p2", "Cadeia alimentar")] },
+    ];
+    const TEXTOS: Record<string, ArquivoSala[]> = { p1: [arq("a", "p1", "## Nadadeiras\n\nA caudal empurra.")], p2: [arq("b", "p2", "## Cadeia\n\nQuem come quem.")] };
+    function Sala({ titulo = "Biologia", arvore = PEIXES }: { titulo?: string; arvore?: NoEstudo[] }) {
+      const [feitas, setFeitas] = useState<string[]>([]), [licao, setLicao] = useState<string | null>(null);
+      return <ModoEstudo estudoId="e2" titulo={titulo} arvore={arvore} feitas={new Set(feitas)} licao={licao} onLicao={setLicao} arquivosDa={(id) => TEXTOS[id] ?? []} vazioDa={() => "Vazia"}
+        conteudoDoArquivo={(a) => <span>arquivo {a.id}</span>} onConcluir={async (id) => { setFeitas((f) => [...f, id]); return true; }} />;
+    }
+    // a lição destes testes tem um card só: o "Continuar" dele é o fim da lição
+    const terminarLicao = async () => { continuar(); await passar(3000); };
+
+    it("o estudo para no convite: link público para a página viva, e só segue quando a pessoa manda", async () => {
+      render(<Sala />);
+      await passar(100); fireEvent.click(screen.getByRole("button", { name: /Biologia$/ })); await passar(1500);
+      expect(screen.getByRole("heading", { name: "Nadadeiras" })).toBeTruthy();
+      await terminarLicao();
+      const convite = screen.getByRole("region", { name: "Visual 3D do módulo" });
+      expect(convite.textContent).toContain("Fase “Anatomia dos peixes” completa");
+      const link = screen.getByRole("link", { name: /Ver em 3D: Peixe ósseo/ }) as HTMLAnchorElement;
+      expect(link.getAttribute("href")).toBe("/visual/peixe-osseo");
+      expect(link.target).toBe("_blank");
+      // não pulou sozinho para a lição seguinte
+      await passar(6000);
+      expect(screen.queryByRole("heading", { name: "Cadeia alimentar" })).toBeNull();
+      expect(screen.getByRole("region", { name: "Visual 3D do módulo" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Seguir estudando" }));
+      await passar(1500);
+      expect(screen.getByRole("heading", { name: "Cadeia alimentar" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Visual 3D do módulo" })).toBeNull();
+    });
+
+    it("Copiar link leva só o endereço do visual, sem nada do estudo", async () => {
+      const escrever = vi.fn(async (_texto: string) => {});
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: escrever }, configurable: true });
+      render(<Sala />);
+      await passar(100); fireEvent.click(screen.getByRole("button", { name: /Biologia$/ })); await passar(1500);
+      await terminarLicao();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copiar link" })); });
+      expect(escrever).toHaveBeenCalledWith(`${window.location.origin}/visual/peixe-osseo`);
+      expect(escrever.mock.calls[0]![0]).not.toContain("e2");
+      expect(screen.getByText("Link copiado")).toBeTruthy();
+    });
+
+    it("módulo sem visual no acervo: nada de convite, e o estudo segue sozinho como antes", async () => {
+      render(<Sala arvore={[{ id: "m1", tipo: "modulo", titulo: "Base", filhos: [lic("p1", "Nadadeiras")] }, PEIXES[1]!]} titulo="Natação" />);
+      await passar(100); fireEvent.click(screen.getByRole("button", { name: /Natação$/ })); await passar(1500);
+      await terminarLicao();
+      expect(screen.queryByRole("region", { name: "Visual 3D do módulo" })).toBeNull();
+      await passar(6000);
+      expect(screen.getByRole("heading", { name: "Cadeia alimentar" })).toBeTruthy();
+    });
+  });
+
+  describe("fim de módulo com o 3D que o gerador escreveu para este estudo", () => {
+    const ARVORE: NoEstudo[] = [
+      { id: "m1", tipo: "modulo", titulo: "Fundamento", filhos: [lic("c1", "As quatro câmaras")] },
+      { id: "m2", tipo: "modulo", titulo: "Método", filhos: [lic("c2", "Válvulas")] },
+    ];
+    const TEXTOS: Record<string, ArquivoSala[]> = { c1: [arq("a", "c1", "## Câmaras\n\nDois átrios.")], c2: [arq("b", "c2", "## Válvulas\n\nQuatro.")] };
+    const GERADO = `/visual/e/${"a".repeat(24)}-AbCdEfGh12345678`;
+    function Sala({ titulo = "Cardiologia" }: { titulo?: string }) {
+      const [feitas, setFeitas] = useState<string[]>([]), [licao, setLicao] = useState<string | null>(null);
+      return <ModoEstudo estudoId="e9" titulo={titulo} arvore={ARVORE} feitas={new Set(feitas)} licao={licao} onLicao={setLicao} arquivosDa={(id) => TEXTOS[id] ?? []} vazioDa={() => "Vazia"}
+        conteudoDoArquivo={(a) => <span>arquivo {a.id}</span>} onConcluir={async (id) => { setFeitas((f) => [...f, id]); return true; }} />;
+    }
+    const resposta = (corpo: unknown, ok = true) => ({ ok, json: async () => corpo }) as Response;
+    let rede: ReturnType<typeof vi.fn>;
+    const comRede = (get: unknown, post: unknown = { visual: null }) => {
+      rede = vi.fn(async (_url: string, o?: RequestInit) => resposta(o?.method === "POST" ? post : get));
+      vi.stubGlobal("fetch", rede);
+    };
+    const posts = () => rede.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === "POST");
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const terminarLicao = async () => { continuar(); await passar(3000); };
+    const comecar = async () => { render(<Sala />); await passar(100); fireEvent.click(screen.getByRole("button", { name: /Cardiologia$/ })); await passar(1500); };
+
+    it("o módulo já tem 3D: o convite leva à página dele, e nada é pedido de novo", async () => {
+      comRede({ ligado: true, visuais: [{ noId: "m1", titulo: "Coração humano", resumo: "Gire e toque.", endereco: GERADO }] });
+      await comecar();
+      expect(rede).toHaveBeenCalledWith("/api/estudo/e9/visual3d", expect.anything());
+      await terminarLicao();
+      const link = screen.getByRole("link", { name: /Ver em 3D: Coração humano/ }) as HTMLAnchorElement;
+      expect(link.getAttribute("href")).toBe(GERADO);
+      expect(posts()).toHaveLength(0);
+    });
+
+    it("estudo antigo, sem 3D no módulo: pede uma vez ao começar a lição, e o convite aparece no fim", async () => {
+      comRede({ ligado: true, visuais: [] }, { visual: { noId: "m1", titulo: "Coração humano", resumo: "Gire.", endereco: GERADO } });
+      await comecar();
+      expect(posts()).toHaveLength(1);
+      expect(posts()[0]![0]).toBe("/api/estudo/e9/visual3d");
+      expect(JSON.parse(String((posts()[0]![1] as RequestInit).body))).toEqual({ noId: "m1" });
+      await terminarLicao();
+      expect((screen.getByRole("link", { name: /Ver em 3D: Coração humano/ }) as HTMLAnchorElement).getAttribute("href")).toBe(GERADO);
+    });
+
+    it("o 3D ficou pronto depois (o gerador fechou o módulo): a lição seguinte do módulo relê a lista, sem pedir de novo", async () => {
+      const DUAS: NoEstudo[] = [{ id: "m1", tipo: "modulo", titulo: "Fundamento", filhos: [lic("c1", "As quatro câmaras"), lic("c2", "Válvulas")] }];
+      function SalaDeDuas() {
+        const [feitas, setFeitas] = useState<string[]>([]), [licao, setLicao] = useState<string | null>(null);
+        return <ModoEstudo estudoId="e9" titulo="Cardiologia" arvore={DUAS} feitas={new Set(feitas)} licao={licao} onLicao={setLicao} arquivosDa={(id) => TEXTOS[id] ?? []} vazioDa={() => "Vazia"}
+          conteudoDoArquivo={(a) => <span>arquivo {a.id}</span>} onConcluir={async (id) => { setFeitas((f) => [...f, id]); return true; }} />;
+      }
+      let pronta = false;
+      rede = vi.fn(async (_url: string, o?: RequestInit) => resposta(o?.method === "POST" ? { visual: null } : { ligado: true, visuais: pronta ? [{ noId: "m1", titulo: "Coração humano", resumo: "Gire.", endereco: GERADO }] : [] }));
+      vi.stubGlobal("fetch", rede);
+      render(<SalaDeDuas />); await passar(100); fireEvent.click(screen.getByRole("button", { name: /Cardiologia$/ })); await passar(1500);
+      expect(posts()).toHaveLength(1);
+      pronta = true;
+      await terminarLicao(); await passar(6000);
+      expect(screen.getByRole("heading", { name: "Válvulas" })).toBeTruthy();
+      expect(posts()).toHaveLength(1);
+      await terminarLicao();
+      expect((screen.getByRole("link", { name: /Ver em 3D: Coração humano/ }) as HTMLAnchorElement).getAttribute("href")).toBe(GERADO);
+    });
+
+    it("desligado, ou sem resposta: não pede nada e o estudo segue como antes", async () => {
+      comRede({ ligado: false, visuais: [] });
+      await comecar();
+      await terminarLicao();
+      expect(posts()).toHaveLength(0);
+      expect(screen.queryByRole("region", { name: "Visual 3D do módulo" })).toBeNull();
+      await passar(6000);
+      expect(screen.getByRole("heading", { name: "Válvulas" })).toBeTruthy();
+    });
+
+    it("endereço que não é de visual gerado (resposta torta) não vira link", async () => {
+      comRede({ ligado: true, visuais: [{ noId: "m1", titulo: "X", resumo: "r", endereco: "https://outro.test/visual/e/x" }, { noId: "m1", titulo: "Y", resumo: "r", endereco: "javascript:alert(1)" }] }, { visual: { noId: "m1", titulo: "Z", resumo: "r", endereco: "//outro.test/visual/e/x" } });
+      await comecar();
+      await terminarLicao();
+      expect(screen.queryByRole("region", { name: "Visual 3D do módulo" })).toBeNull();
+    });
+  });
 });
