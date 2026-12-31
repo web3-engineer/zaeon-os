@@ -38,9 +38,9 @@ export const CSS_OBRAS = `
 .ob-prateleira::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px;border-radius:3px;
   background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.05) 30%,rgba(10,10,24,.9));box-shadow:0 14px 22px -8px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.35)}
 .ob-grade{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:start}
-@media (min-width:1000px){.ob-grade{grid-template-columns:minmax(0,1fr) 360px}}
+@media (min-width:1000px){.ob-grade.ob-com-painel{grid-template-columns:minmax(0,1fr) 360px}}
 .ob-neuronio{cursor:pointer;transition:opacity .25s}
-.ob-neuronio:focus-visible{outline:none}
+.ob-neuronio:focus,.ob-neuronio:focus-visible,.ob-lombadinha:focus{outline:none}
 .ob-neuronio:focus-visible circle:last-child{stroke:#fff;stroke-width:1.5}
 .ob-lombadinha{cursor:pointer}
 .ob-lombadinha:focus-visible{outline:none}
@@ -48,6 +48,8 @@ export const CSS_OBRAS = `
 @media (prefers-reduced-motion:no-preference){
   .ob-axonio-vivo{stroke-dasharray:3 7;animation:ob-corre 1.1s linear infinite}
   .ob-respira{animation:ob-respira 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+  .ob-dispara{animation:ob-dispara 9s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+  @keyframes ob-dispara{0%,86%,100%{transform:scale(1)}92%{transform:scale(1.9)}}
   @keyframes ob-corre{to{stroke-dashoffset:-20}}
   @keyframes ob-respira{50%{opacity:.25;transform:scale(1.35)}}
 }

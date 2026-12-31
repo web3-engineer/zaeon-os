@@ -40,6 +40,9 @@ function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
 export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer, aoDesligar }: Props) {
   // "Esquecer" pede um segundo toque (não dá para desfazer pela tela)
   const [confirma, setConfirma] = useState<string | null>(null);
+  // a tela nasce limpa (pedido do dono): só o cérebro e a estante. A legenda, os filtros, os nomes dos assuntos e as
+  // ações sobre a memória aparecem com "Ver detalhes"
+  const [detalhes, setDetalhes] = useState(false);
   const [escolha, setEscolha] = useState<Escolha>(null);
   const [filtro, setFiltro] = useState<Sustento | null>(null);
   const livroPorId = useMemo(() => new Map(livros.map((l) => [l.id!, l])), [livros]);
@@ -58,11 +61,19 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
     <div style={{ color: T.tinta, maxWidth: 1240, margin: "0 auto", padding: "clamp(18px,4vw,40px) clamp(14px,3vw,28px) 80px" }}>
       <style dangerouslySetInnerHTML={{ __html: CSS_OBRAS }} />
 
-      <header style={{ marginBottom: 22, maxWidth: 720 }}>
+      <header style={{ marginBottom: 18, display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
         <h1 style={{ fontFamily: SERIFA, fontSize: "clamp(28px,5vw,44px)", fontWeight: 500, lineHeight: 1.05, margin: 0, letterSpacing: "-0.01em" }}>Biblioteca</h1>
-        <p style={{ margin: "10px 0 0", color: T.suave, fontSize: 15, lineHeight: 1.5 }}>
-          Cada ponto é uma coisa que a Zaeon guardou de você. Cada livro é uma obra que existe. O fio entre os dois mostra em que a memória se apoia, e se alguém conferiu.
-        </p>
+        {!vazio ? (
+          <button type="button" aria-pressed={detalhes} onClick={() => setDetalhes((v) => !v)}
+            style={{ background: detalhes ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.04)", border: `1px solid ${T.linha}`, borderRadius: 999, padding: "7px 14px", color: T.tinta, fontSize: 13, cursor: "pointer" }}>
+            {detalhes ? "Esconder detalhes" : "Ver detalhes"}
+          </button>
+        ) : null}
+        {detalhes ? (
+          <p style={{ margin: 0, flexBasis: "100%", maxWidth: 720, color: T.suave, fontSize: 15, lineHeight: 1.5 }}>
+            Cada neurônio é uma coisa que a Zaeon guardou de você. Cada livro é uma obra que existe. O fio entre os dois mostra em que a memória se apoia, e se alguém conferiu.
+          </p>
+        ) : null}
       </header>
 
       {vazio ? (
@@ -71,9 +82,9 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
           <p style={{ margin: "8px 0 0", color: T.suave, fontSize: 14, lineHeight: 1.5 }}>Converse com a Aura, faça uma pesquisa ou gere um estudo. O que ela aprender com fontes aparece neste lugar, com a obra ao lado.</p>
         </GlassPanel>
       ) : (
-        <div className="ob-grade">
+        <div className={`ob-grade${escolha || detalhes ? " ob-com-painel" : ""}`}>
           <GlassPanel variant="shell" style={{ minWidth: 0, padding: "14px 10px 10px", overflow: "hidden" }}>
-            <div role="group" aria-label="Mostrar só" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "0 8px 8px" }}>
+            {detalhes ? <div role="group" aria-label="Mostrar só" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "0 8px 8px" }}>
               {SUSTENTOS.map((s) => {
                 const ligado = filtro === s;
                 return (
@@ -86,18 +97,19 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                   </button>
                 );
               })}
-            </div>
-            <CerebroDaMemoria grafo={grafo} escolha={escolha} aoEscolher={setEscolha} filtro={filtro} />
+            </div> : null}
+            <CerebroDaMemoria grafo={grafo} escolha={escolha} aoEscolher={setEscolha} filtro={detalhes ? filtro : null} rotulos={detalhes} />
           </GlassPanel>
 
-          <GlassPanel variant="shell" aria-live="polite" style={{ padding: 20, minWidth: 0, minHeight: 220 }}>
+          {escolha || detalhes ? <GlassPanel variant="shell" aria-live="polite" style={{ padding: 20, minWidth: 0, position: "relative" }}>
+            {escolha ? <button type="button" aria-label="Fechar" onClick={() => setEscolha(null)} style={{ position: "absolute", top: 10, right: 12, background: "none", border: 0, color: T.fraca, fontSize: 18, lineHeight: 1, cursor: "pointer", padding: 4 }}>×</button> : null}
             {neuronio ? (
               <>
                 <p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: COR_SUSTENTO[neuronio.sustento] }}>
                   <Ponto cor={COR_SUSTENTO[neuronio.sustento]} oco={neuronio.sustento === "solta"} /> {ROTULO_SUSTENTO[neuronio.sustento]}
                 </p>
                 <p style={{ margin: "12px 0 0", fontSize: 16, lineHeight: 1.5 }}>{neuronio.texto}</p>
-                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.fraca }}>
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.fraca, display: detalhes ? undefined : "none" }}>
                   {nomeDoLobo.get(neuronio.assunto) ?? "Conversas"}{neuronio.em ? `, ${new Date(neuronio.em).toLocaleDateString("pt-BR")}` : ""}{neuronio.aposentado ? ". Substituída por uma memória mais nova." : ""}
                 </p>
                 {neuronio.sustento === "solta" ? (
@@ -114,7 +126,7 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                             {o?.titulo ?? g?.titulo}
                           </button>
                           <p style={{ margin: "3px 0 0", fontSize: 12, color: T.fraca }}>{[o ? autoria(o) : g?.autoria, onde(a.localizador), ROTULO_SUSTENTO[a.estado]].filter(Boolean).join(" · ")}</p>
-                          {aoDesligar ? (
+                          {aoDesligar && detalhes ? (
                             <button type="button" onClick={() => aoDesligar(neuronio.id, a.para)} style={{ ...ACAO_DISCRETA, marginTop: 4 }}>Não é desta obra</button>
                           ) : null}
                         </li>
@@ -122,7 +134,7 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                     })}
                   </ul>
                 )}
-                {aoEsquecer ? (
+                {aoEsquecer && detalhes ? (
                   <p style={{ margin: "18px 0 0", paddingTop: 12, borderTop: `1px solid ${T.linha}`, fontSize: 12.5, color: T.fraca, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
                     {confirma === neuronio.id ? (
                       <>
@@ -153,7 +165,7 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                       {aoMover ? "Abrir na fonte" : <LiquidGlassButton tom="destaque" superficie="escura">{livro.lerUrl || livro.pdfUrl ? "Ler a obra" : "Abrir a obra"}</LiquidGlassButton>}
                     </a>
                   ) : null}
-                  {livro && aoMover ? (
+                  {livro && aoMover && detalhes ? (
                     <label style={{ fontSize: 12.5, color: T.suave, display: "inline-flex", alignItems: "center", gap: 6 }}>
                       Prateleira
                       <select value={livro.prateleira} onChange={(e) => aoMover(livro.id!, e.target.value as Prateleira)}
@@ -162,7 +174,7 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                       </select>
                     </label>
                   ) : null}
-                  {livro && aoTirar ? (
+                  {livro && aoTirar && detalhes ? (
                     <button type="button" onClick={() => { aoTirar(livro.id!); setEscolha(null); }} style={{ background: "none", border: 0, color: T.fraca, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 }}>Tirar da estante</button>
                   ) : null}
                 </div>
@@ -200,7 +212,7 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer
                 </dl>
               </>
             )}
-          </GlassPanel>
+          </GlassPanel> : null}
         </div>
       )}
 
