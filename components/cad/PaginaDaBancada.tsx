@@ -9,6 +9,7 @@ import ValidacaoDeMetodo from "@/components/ciencia/ValidacaoDeMetodo";
 import CadernoDaPesquisa from "@/components/ciencia/CadernoDaPesquisa";
 import SelecaoDeRepositorios from "@/components/ciencia/SelecaoDeRepositorios";
 import ArvoreDePesquisa from "@/components/ciencia/ArvoreDePesquisa";
+import CampoDoExperimento from "@/components/ciencia/CampoDoExperimento";
 import ConferirExperimento from "@/components/ciencia/ConferirExperimento";
 import SinaisDaCorrida from "@/components/ciencia/SinaisDaCorrida";
 import ProximoPasso from "@/components/ciencia/ProximoPasso";
@@ -38,7 +39,7 @@ export default function PaginaDaBancada() {
     <main className="mx-auto flex max-w-4xl flex-col gap-14 px-5 pb-16 pt-28">
       <header><h1 className="text-3xl font-bold text-slate-900 dark:text-white">Bancada de engenharia</h1><p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-white/60">Ferramentas de conta, desenho e conferência que rodam aqui no seu aparelho. Nada do que você digitar sai dele.</p></header>
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><BracoEmUrdf /></Grupo>
-      <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><ArvoreDePesquisa /><SelecaoDeRepositorios /><ConferirExperimento /><ExperimentoIncremental /><SinaisDaCorrida /><ProximoPasso /><ProvenienciaDeDados /></Grupo>
+      <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><ArvoreDePesquisa /><SelecaoDeRepositorios /><CampoDoExperimento /><ConferirExperimento /><ExperimentoIncremental /><SinaisDaCorrida /><ProximoPasso /><ProvenienciaDeDados /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /></Grupo>
       <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><CadeiaDePassos /><EditorDeHabilidade /></Grupo>
     </main>
