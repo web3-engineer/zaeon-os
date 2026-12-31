@@ -3,6 +3,7 @@
  *  (lib/agent/editorDeSkill). Também confere um arquivo que a pessoa já tem. Nada é enviado nem instalado. Fechado por padrão. */
 import { useMemo, useState } from "react";
 import { CAMPOS_VAZIOS, conferirSkill, montarSkillMd, nomeDeSkill, type CamposDaSkill, type ConferenciaDaSkill } from "@/lib/agent/editorDeSkill";
+import { arquivosDoPacoteDeSkill, pacoteDeSkillZip } from "@/lib/agent/empacotarSkill";
 
 const campo = "rounded border border-slate-300 bg-transparent px-2 py-1 text-slate-900 dark:border-white/15 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
 const rot = "flex flex-col gap-1 text-[13px] text-slate-600 dark:text-white/60";
@@ -24,6 +25,8 @@ export default function EditorDeHabilidade() {
   const [c, setC] = useState<CamposDaSkill>(CAMPOS_VAZIOS), [pronto, setPronto] = useState("");
   const muda = (k: keyof CamposDaSkill) => (e: { target: { value: string } }) => setC((v) => ({ ...v, [k]: e.target.value }));
   const vazio = !Object.values(c).some((v) => v.trim()), md = useMemo(() => montarSkillMd(c), [c]), conf = useMemo(() => (vazio ? null : conferirSkill(md)), [vazio, md]), confPronto = useMemo(() => (pronto.trim() ? conferirSkill(pronto) : null), [pronto]);
+  const [recado, setRecado] = useState(""), pacote = useMemo(() => (vazio ? null : arquivosDoPacoteDeSkill(md)), [vazio, md]);
+  const baixarPacote = async () => { try { const blob = await pacoteDeSkillZip(md); if (!blob || !pacote) return; const u = URL.createObjectURL(blob), el = document.createElement("a"); el.href = u; el.download = `habilidade-${pacote.nome}.zip`; el.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); setRecado("Pacote baixado."); } catch { setRecado("Não consegui montar o pacote."); } };
   const baixar = () => { const u = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" })), a = document.createElement("a"); a.href = u; a.download = "SKILL.md"; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
   return (
     <details data-editor-de-habilidade>
@@ -41,6 +44,16 @@ export default function EditorDeHabilidade() {
           <Conferencia c={conf} />
           <pre data-skill-md className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded border border-slate-200 p-3 text-[13px] text-slate-800 dark:border-white/10 dark:text-white/80">{md}</pre>
           <button type="button" className={`${bt} mt-2`} disabled={!conf.pronta} onClick={baixar}>Baixar o SKILL.md</button>
+          {pacote ? (
+            <details className="mt-2" data-pacote>
+              <summary className="w-fit cursor-pointer select-none rounded text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Levar para outros aplicativos de agente</summary>
+              <p className="mt-1 text-[13px] text-slate-600 dark:text-white/60">O pacote traz a mesma habilidade no formato de cada aplicativo. Extraia na raiz do projeto.</p>
+              <ul className="mt-1 list-disc pl-5 text-[13px] text-slate-700 dark:text-white/75">{pacote.arquivos.filter((x) => x.para !== "Você").map((x) => <li key={x.caminho}>{x.para}: <code>{x.caminho}</code>{x.colar ? " (trecho para colar no arquivo do projeto)" : ""}</li>)}</ul>
+              <button type="button" className={`${bt} mt-2`} disabled={!conf.pronta} onClick={() => void baixarPacote()}>Baixar o pacote (ZIP)</button>
+              <p className="mt-1 text-[13px] text-slate-600 dark:text-white/60">Só o arquivo do Claude Code é conferido aqui. Os outros seguem a convenção pública de cada aplicativo e não foram testados dentro deles.</p>
+              <p aria-live="polite" data-recado-pacote className="mt-1 text-[13px] text-slate-600 dark:text-white/60">{recado}</p>
+            </details>
+          ) : null}
           <p className="mt-2 text-[13px] text-slate-600 dark:text-white/60">Ponha o arquivo numa pasta com o mesmo nome da habilidade, dentro da pasta de habilidades do seu agente.</p>
         </div>
       ) : null}
