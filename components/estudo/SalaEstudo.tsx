@@ -781,7 +781,11 @@ function Sala({ chat, fonte, outros = [], slotSidebar, inicial, conversa, compar
         <h1 className="min-w-0 flex-1 text-[17px] font-semibold tracking-[-0.01em] md:flex-initial md:text-[18px]">
           {/* título longo: 1 linha com "…"; tocar (ou clicar) mostra inteiro (#896 item 09) */}
           <button type="button" onClick={() => setTituloInteiro((v) => !v)} aria-expanded={tituloInteiro}
-            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-1"}`}>{estudo.titulo}</button>
+            className={`z-foco max-w-full break-words rounded-[3px] text-left ${tituloInteiro ? "" : "line-clamp-1"}`}>
+            {estudo.titulo}
+            {/* a lição aberta aparece aqui, ao lado do nome do estudo: o feed não repete mais o título num card */}
+            {noModo && licaoNo ? <span className="font-normal" style={{ color: C.suave }}> · {licaoNo.titulo}</span> : null}
+          </button>
         </h1>
         {/* #926: o MEU progresso (lições que marquei como feitas), não a revisão do conteúdo */}
         {prog.licoes > 0 && (

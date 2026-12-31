@@ -28,6 +28,7 @@ import SalaEstudo, { type VistaLado } from "./SalaEstudo";
 import { MapaDoEstudoAberto } from "./mapa/MapaDoEstudo";
 import { PainelGrupoAberto } from "./grupo/PainelGrupo";
 import { GalhoConselhoAberto, PainelConselhoAberto } from "./conselho/PainelConselho";
+import AvisoDeGeracao from "./AvisoDeGeracao";
 import CartaoMissao from "./CartaoMissao";
 import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { ListaEmGrupo, useLinhasEmGrupo } from "./EmGrupo";
@@ -36,6 +37,8 @@ import BotaoNovoEstudo from "./BotaoNovoEstudo";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string;
+  /** a pasta do estudo: quem estuda junto (sem contar você), quantos são ao todo e os módulos */
+  autores?: string[]; pessoas?: number; modulos?: string[];
   /** #926: o MEU progresso neste estudo (lições feitas de quantas) */
   progresso?: ResumoProgresso };
 /** `em`: quando chegou (a hora do reenvio, se houve) — #917 */
@@ -215,6 +218,7 @@ export default function SalaEstudos() {
           />
         </div>
         {cartao && <CartaoMissao onFechar={() => { setCartao(false); void carregar(); }} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
+        {!cartao && <AvisoDeGeracao onVer={() => setCartao(true)} onAbrir={(id) => { abrir(id); void carregar(); }} aoCriar={() => void carregar()} />}
       </div>
     );
   }
@@ -472,27 +476,11 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       ) : estudos.length === 0 ? (
         <p className="px-2 py-2 text-[13px] leading-relaxed" style={{ color: suave }}>{VAZIO}</p>
       ) : !naSidebar ? (
-        // #930: a lista grande — "Seus estudos", um cartão por estudo com a barra e "com Ana" à direita
+        // dez/2026 (pedido do dono): cada estudo é uma PASTA, e as pastas são ligadas por um fio (a prateleira dos seus
+        // estudos). A pasta diz o que se estuda ali (o título e os módulos) e quem estuda (os autores).
         <section role="region" aria-label="Seus estudos">
-          <ul className="flex flex-col gap-2">
-            {estudos.map((e) => (
-              <li key={e.id}>
-                <button type="button" onClick={() => onAbrir(e.id)} className="z-foco z-alvo flex w-full flex-col gap-1.5 rounded-[6px] border px-3.5 py-2.5 text-left" style={{ borderColor: C.fio }}>
-                  <span className="flex w-full min-w-0 items-baseline gap-3">
-                    {/* #936: título longo em até 2 linhas, sem a dica do navegador */}
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-[14px] font-semibold">{e.titulo}</span>
-                    {e.donoNome && e.ownerId && e.papel !== "dono" && <span className="max-w-[40%] shrink-0 truncate text-[12px]" style={{ color: suave }}>com {e.donoNome}</span>}
-                  </span>
-                  <span className="flex w-full min-w-0 items-center gap-2.5 text-[12px]" style={{ color: suave }}>
-                    {atualizando ? <span aria-hidden className="inline-block h-[5px] w-[140px] rounded-[1px]" style={{ background: tom(C.traco, 10) }} />
-                      : <>
-                        {e.progresso && e.progresso.licoes > 0 && <Barra p={e.progresso} largura={140} />}
-                        <span className="shrink-0">{e.progresso ? rotuloProgresso(e.progresso) : ""}</span>
-                      </>}
-                  </span>
-                </button>
-              </li>
-            ))}
+          <ul className="relative ml-2 flex flex-col gap-6 border-l pb-1 pl-6 pt-3" style={{ borderColor: C.fio }}>
+            {estudos.map((e) => <li key={e.id} className="relative"><PastaDoEstudo e={e} suave={suave} atualizando={atualizando} onAbrir={() => onAbrir(e.id)} /></li>)}
           </ul>
         </section>
       ) : grupos.map(({ grupo, nos }) => (
@@ -520,6 +508,62 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
           #947: na lista grande, ele mora na aba "Em grupo"; na sidebar, continua embaixo dos estudos */}
       {naSidebar && linhasGrupo && <ListaEmGrupo linhas={linhasGrupo} naSidebar cores={{ tinta, suave }} />}
     </div>
+  );
+}
+
+/** a cor da aba da pasta: sai do id, então o mesmo estudo tem sempre a mesma cor */
+const CORES_DE_PASTA = [C.traco, C.ambar, "#a78bfa", "#5eead4", "#f472b6", "#fb923c"];
+const corDaPasta = (id: string): string => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return CORES_DE_PASTA[h % CORES_DE_PASTA.length]; };
+
+/** A PASTA de um estudo: a aba em cima, o título, os módulos (o que se estuda ali), os autores e o progresso. */
+function PastaDoEstudo({ e, suave, atualizando, onAbrir }: { e: ResumoCliente; suave: string; atualizando: boolean; onAbrir: () => void }) {
+  const cor = corDaPasta(e.id);
+  const meu = e.papel === "dono";
+  const outros = (e.autores ?? []).filter((n) => !(e.donoNome && !meu && n === e.donoNome));
+  const semNome = Math.max(0, (e.pessoas ?? 1) - 1 - outros.length - (!meu && e.donoNome ? 1 : 0));
+  const gente = [...(!meu && e.donoNome ? [e.donoNome] : []), ...outros];
+  const modulos = e.modulos ?? [];
+  return (
+    <>
+      {/* o fio que liga a pasta à prateleira */}
+      <span aria-hidden className="absolute -left-6 top-[30px] h-px w-6" style={{ background: C.fio }} />
+      <span aria-hidden className="absolute -left-[27px] top-[27px] h-[7px] w-[7px] rounded-full" style={{ background: cor }} />
+      <button type="button" onClick={onAbrir} className="z-foco z-alvo z-pasta group relative block w-full text-left">
+        <span aria-hidden className="absolute -top-[11px] left-0 h-[12px] w-[112px] rounded-t-[9px] border border-b-0" style={{ borderColor: tom(cor, 55), background: `color-mix(in srgb, ${cor} 22%, ${C.folha})` }} />
+        <span className="relative flex flex-col gap-3 rounded-[4px_14px_14px_14px] border px-5 py-4 transition-transform duration-200 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
+          style={{ borderColor: tom(cor, 55), background: `linear-gradient(180deg, color-mix(in srgb, ${cor} 9%, ${C.folha}), ${C.folha} 70%)`, boxShadow: "0 16px 30px -22px rgba(0,0,0,.7)" }}>
+          {/* #936: título longo em até 2 linhas, sem a dica do navegador */}
+          <span className="line-clamp-2 min-w-0 break-words text-[18px] font-semibold leading-snug tracking-[-0.01em]">{e.titulo}</span>
+          {modulos.length > 0 && (
+            <span className="flex flex-wrap gap-1.5">
+              {modulos.slice(0, 4).map((m, i) => <span key={i} className="max-w-full truncate rounded-full border px-2.5 py-0.5 text-[12px]" style={{ borderColor: C.linha, color: suave }}>{m}</span>)}
+              {modulos.length > 4 && <span className="px-1 py-0.5 text-[12px]" style={{ color: suave }}>mais {modulos.length - 4}</span>}
+            </span>
+          )}
+          <span className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]" style={{ color: suave }}>
+            <span className="flex min-w-0 items-center gap-2">
+              <span aria-hidden className="flex -space-x-1.5">
+                {[...(meu ? ["Você"] : []), ...gente].slice(0, 4).map((n, i) => (
+                  <span key={i} className="grid h-[22px] w-[22px] place-items-center rounded-full border text-[10.5px] font-semibold" style={{ borderColor: C.folha, background: i === 0 ? cor : tom(cor, 35), color: i === 0 ? C.sobre : C.tinta }}>{n[0]?.toUpperCase()}</span>
+                ))}
+              </span>
+              <span className="min-w-0 truncate">
+                {meu ? (gente.length ? <>Você{gente.map((n) => `, ${n}`).join("")}</> : semNome ? "Você" : "Só você")
+                  : e.donoNome ? <><span>com {e.donoNome}</span>{outros.map((n) => `, ${n}`).join("")}</> : "Em grupo"}
+                {semNome > 0 ? ` e mais ${semNome}` : ""}
+              </span>
+            </span>
+            <span className="ml-auto flex items-center gap-2.5">
+              {atualizando ? <span aria-hidden className="inline-block h-[5px] w-[140px] rounded-[1px]" style={{ background: tom(C.traco, 10) }} />
+                : <>
+                  {e.progresso && e.progresso.licoes > 0 && <Barra p={e.progresso} largura={140} />}
+                  <span className="shrink-0">{e.progresso ? rotuloProgresso(e.progresso) : ""}</span>
+                </>}
+            </span>
+          </span>
+        </span>
+      </button>
+    </>
   );
 }
 
@@ -585,6 +629,7 @@ export function EstudosNaSidebar({ ativo, onEntrar }: { ativo: boolean; onEntrar
         onResponder={(c, a) => void responder(c, a)} onRecarregar={() => void carregar()}
       />
       {cartao && <CartaoMissao onFechar={() => { setCartao(false); void carregar(); }} onCriado={(id) => { setCartao(false); abrir(id); void carregar(); }} />}
+      {!cartao && <AvisoDeGeracao onVer={() => setCartao(true)} onAbrir={(id) => { abrir(id); void carregar(); }} aoCriar={() => void carregar()} />}
     </>
   );
 }

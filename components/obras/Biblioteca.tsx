@@ -1,0 +1,198 @@
+"use client";
+/**
+ * A BIBLIOTECA: a memória (o cérebro de neurônios) e as obras (a estante) no mesmo lugar, uma apontando para a outra.
+ * Tocar num neurônio mostra a memória, o trecho da obra e a obra; tocar num livro mostra as memórias que ele sustenta.
+ * Não busca nada: recebe o grafo e a estante prontos (a página viva usa useBiblioteca; a prévia, dados de exemplo).
+ */
+import { useMemo, useState } from "react";
+import { GlassPanel } from "@/components/ui/GlassPanel";
+import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
+import { ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type Sustento } from "@/lib/obras/grafo";
+import { NOME_PRATELEIRA, PRATELEIRAS, type EstadoLigacao, type LivroNaEstante, type Localizador, type Prateleira } from "@/lib/obras/tipos";
+import CerebroDaMemoria, { type Escolha } from "./CerebroDaMemoria";
+import Livro from "./Livro";
+import { COR_SUSTENTO, CSS_OBRAS, SERIFA, T } from "./estilo";
+
+type Props = {
+  grafo: GrafoDaMemoria;
+  livros: LivroNaEstante[];
+  aoMover?: (obraId: string, prateleira: Prateleira) => void;
+  aoTirar?: (obraId: string) => void;
+};
+
+const onde = (l?: Localizador): string =>
+  !l ? "" : [l.pagina ? `p. ${l.pagina}` : "", l.secao ? l.secao : "", l.paragrafo ? `§ ${l.paragrafo}` : ""].filter(Boolean).join(", ");
+const autoria = (o: { autores: string[]; ano?: number }): string =>
+  [o.autores.length > 2 ? `${o.autores[0]} et al.` : o.autores.join(" e "), o.ano ? String(o.ano) : ""].filter(Boolean).join(", ");
+/** Para onde "Abrir a obra" leva: a leitura livre, depois o DOI, depois a página. Sempre https (conferido no servidor). */
+const enderecoDe = (o: LivroNaEstante): string | undefined => o.lerUrl ?? o.pdfUrl ?? (o.doi ? `https://doi.org/${o.doi}` : o.url);
+const ESTADO_OBRA = { identificada: "Achada em catálogo", declarada: "Citada pela IA, ainda sem registro em catálogo", retratada: "Retratada pela revista" } as const;
+
+function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
+  return <span aria-hidden style={{ display: "inline-block", width: 9, height: 9, borderRadius: 9, background: oco ? "transparent" : cor, border: `1.5px solid ${cor}`, flex: "none" }} />;
+}
+
+export default function Biblioteca({ grafo, livros, aoMover, aoTirar }: Props) {
+  const [escolha, setEscolha] = useState<Escolha>(null);
+  const [filtro, setFiltro] = useState<Sustento | null>(null);
+  const livroPorId = useMemo(() => new Map(livros.map((l) => [l.id!, l])), [livros]);
+  const neuronioPorId = useMemo(() => new Map(grafo.neuronios.map((n) => [n.id, n])), [grafo]);
+  const livroDoGrafo = useMemo(() => new Map(grafo.livros.map((l) => [l.id, l])), [grafo]);
+  const nomeDoLobo = useMemo(() => new Map(grafo.lobos.map((l) => [l.id, l.nome])), [grafo]);
+  const apoios = useMemo(() => grafo.sinapses.flatMap((s) => (s.tipo === "apoio" ? [s] : [])), [grafo]);
+
+  const neuronio = escolha?.tipo === "neuronio" ? neuronioPorId.get(escolha.id) : undefined;
+  const idDoLivro = escolha?.tipo === "livro" ? escolha.id : undefined;
+  const livro = idDoLivro ? livroPorId.get(idDoLivro) : undefined;
+  const lombadinha = idDoLivro ? livroDoGrafo.get(idDoLivro) : undefined;
+  const vazio = grafo.neuronios.length === 0 && livros.length === 0;
+
+  return (
+    <div style={{ color: T.tinta, maxWidth: 1240, margin: "0 auto", padding: "clamp(18px,4vw,40px) clamp(14px,3vw,28px) 80px" }}>
+      <style dangerouslySetInnerHTML={{ __html: CSS_OBRAS }} />
+
+      <header style={{ marginBottom: 22, maxWidth: 720 }}>
+        <h1 style={{ fontFamily: SERIFA, fontSize: "clamp(28px,5vw,44px)", fontWeight: 500, lineHeight: 1.05, margin: 0, letterSpacing: "-0.01em" }}>Biblioteca</h1>
+        <p style={{ margin: "10px 0 0", color: T.suave, fontSize: 15, lineHeight: 1.5 }}>
+          Cada ponto é uma coisa que a Zaeon guardou de você. Cada livro é uma obra que existe. O fio entre os dois mostra em que a memória se apoia, e se alguém conferiu.
+        </p>
+      </header>
+
+      {vazio ? (
+        <GlassPanel variant="shell" style={{ padding: "36px 28px", maxWidth: 560 }}>
+          <p style={{ margin: 0, fontSize: 16 }}>Ainda não há nada guardado aqui.</p>
+          <p style={{ margin: "8px 0 0", color: T.suave, fontSize: 14, lineHeight: 1.5 }}>Converse com a Aura, faça uma pesquisa ou gere um estudo. O que ela aprender com fontes aparece neste lugar, com a obra ao lado.</p>
+        </GlassPanel>
+      ) : (
+        <div className="ob-grade">
+          <GlassPanel variant="shell" style={{ minWidth: 0, padding: "14px 10px 10px", overflow: "hidden" }}>
+            <div role="group" aria-label="Mostrar só" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "0 8px 8px" }}>
+              {SUSTENTOS.map((s) => {
+                const ligado = filtro === s;
+                return (
+                  <button key={s} type="button" aria-pressed={ligado} onClick={() => { setFiltro(ligado ? null : s); setEscolha(null); }}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "6px 11px", borderRadius: 999, fontSize: 12.5, cursor: "pointer", color: ligado ? "#fff" : T.suave,
+                      background: ligado ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.04)", border: `1px solid ${ligado ? "rgba(255,255,255,0.32)" : T.linha}` }}>
+                    <Ponto cor={COR_SUSTENTO[s]} oco={s === "solta"} />
+                    {ROTULO_SUSTENTO[s]}
+                    <span style={{ color: T.fraca, fontVariantNumeric: "tabular-nums" }}>{grafo.contagem[s]}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <CerebroDaMemoria grafo={grafo} escolha={escolha} aoEscolher={setEscolha} filtro={filtro} />
+          </GlassPanel>
+
+          <GlassPanel variant="shell" aria-live="polite" style={{ padding: 20, minWidth: 0, minHeight: 220 }}>
+            {neuronio ? (
+              <>
+                <p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: COR_SUSTENTO[neuronio.sustento] }}>
+                  <Ponto cor={COR_SUSTENTO[neuronio.sustento]} oco={neuronio.sustento === "solta"} /> {ROTULO_SUSTENTO[neuronio.sustento]}
+                </p>
+                <p style={{ margin: "12px 0 0", fontSize: 16, lineHeight: 1.5 }}>{neuronio.texto}</p>
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.fraca }}>
+                  {nomeDoLobo.get(neuronio.assunto) ?? "Conversas"}{neuronio.em ? `, ${new Date(neuronio.em).toLocaleDateString("pt-BR")}` : ""}{neuronio.aposentado ? ". Substituída por uma memória mais nova." : ""}
+                </p>
+                {neuronio.sustento === "solta" ? (
+                  <p style={{ margin: "14px 0 0", fontSize: 13.5, color: T.suave, lineHeight: 1.5 }}>Esta memória não aponta para nenhuma obra. Veio da conversa, sem fonte.</p>
+                ) : (
+                  <ul style={{ listStyle: "none", margin: "16px 0 0", padding: 0, display: "grid", gap: 12 }}>
+                    {apoios.filter((a) => a.de === neuronio.id).map((a, i) => {
+                      const o = livroPorId.get(a.para), g = livroDoGrafo.get(a.para);
+                      return (
+                        <li key={i} style={{ borderLeft: `2px solid ${COR_SUSTENTO[a.estado]}`, paddingLeft: 12 }}>
+                          {a.trecho ? <blockquote style={{ margin: 0, fontFamily: SERIFA, fontSize: 14.5, lineHeight: 1.5, color: "#ded9c9" }}>“{a.trecho}”</blockquote> : null}
+                          <button type="button" onClick={() => setEscolha({ tipo: "livro", id: a.para })}
+                            style={{ marginTop: a.trecho ? 6 : 0, padding: 0, background: "none", border: 0, color: T.tinta, textAlign: "left", cursor: "pointer", fontSize: 13.5, textDecoration: "underline", textDecorationColor: "rgba(255,255,255,.3)", textUnderlineOffset: 3 }}>
+                            {o?.titulo ?? g?.titulo}
+                          </button>
+                          <p style={{ margin: "3px 0 0", fontSize: 12, color: T.fraca }}>{[o ? autoria(o) : g?.autoria, onde(a.localizador), ROTULO_SUSTENTO[a.estado]].filter(Boolean).join(" · ")}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            ) : idDoLivro && (livro || lombadinha) ? (
+              <>
+                <h2 style={{ fontFamily: SERIFA, fontSize: 21, fontWeight: 500, lineHeight: 1.2, margin: 0 }}>{livro?.titulo ?? lombadinha!.titulo}</h2>
+                <p style={{ margin: "6px 0 0", fontSize: 13, color: T.suave }}>{[livro ? autoria(livro) : lombadinha!.autoria, livro?.veiculo].filter(Boolean).join(" · ")}</p>
+                <p style={{ margin: "10px 0 0", fontSize: 12.5, color: (livro?.estado ?? lombadinha!.estado) === "retratada" ? COR_SUSTENTO.contestada : (livro?.estado ?? lombadinha!.estado) === "identificada" ? COR_SUSTENTO.conferida : COR_SUSTENTO.citada }}>
+                  {ESTADO_OBRA[livro?.estado ?? lombadinha!.estado]}{livro?.catalogos.length ? ` (${livro.catalogos.join(", ")})` : ""}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "14px 0 0", alignItems: "center" }}>
+                  {livro && enderecoDe(livro) ? (
+                    <a href={enderecoDe(livro)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
+                      <LiquidGlassButton tom="destaque" superficie="escura">{livro.lerUrl || livro.pdfUrl ? "Ler a obra" : "Abrir a obra"}</LiquidGlassButton>
+                    </a>
+                  ) : null}
+                  {livro && aoMover ? (
+                    <label style={{ fontSize: 12.5, color: T.suave, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      Prateleira
+                      <select value={livro.prateleira} onChange={(e) => aoMover(livro.id!, e.target.value as Prateleira)}
+                        style={{ background: "rgba(255,255,255,0.06)", color: T.tinta, border: `1px solid ${T.linha}`, borderRadius: 8, padding: "6px 8px", fontSize: 12.5 }}>
+                        {PRATELEIRAS.map((p) => <option key={p} value={p} style={{ color: "#111" }}>{NOME_PRATELEIRA[p]}</option>)}
+                      </select>
+                    </label>
+                  ) : null}
+                  {livro && aoTirar ? (
+                    <button type="button" onClick={() => { aoTirar(livro.id!); setEscolha(null); }} style={{ background: "none", border: 0, color: T.fraca, fontSize: 12.5, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 }}>Tirar da estante</button>
+                  ) : null}
+                </div>
+                {(() => {
+                  const dela = apoios.filter((a) => a.para === idDoLivro);
+                  if (!dela.length) return <p style={{ margin: "16px 0 0", fontSize: 13.5, color: T.suave }}>Nenhuma memória sua se apoia nesta obra ainda.</p>;
+                  return (
+                    <>
+                      <h3 style={{ margin: "18px 0 8px", fontSize: 12.5, fontWeight: 500, color: T.suave }}>{dela.length === 1 ? "A memória que se apoia aqui" : `As ${dela.length} memórias que se apoiam aqui`}</h3>
+                      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8, maxHeight: 300, overflowY: "auto" }}>
+                        {dela.map((a, i) => (
+                          <li key={i}>
+                            <button type="button" onClick={() => setEscolha({ tipo: "neuronio", id: a.de })}
+                              style={{ display: "flex", gap: 9, alignItems: "baseline", width: "100%", textAlign: "left", background: "rgba(255,255,255,0.04)", border: `1px solid ${T.linha}`, borderRadius: 10, padding: "9px 11px", color: T.tinta, fontSize: 13.5, lineHeight: 1.4, cursor: "pointer" }}>
+                              <Ponto cor={COR_SUSTENTO[a.estado]} />
+                              <span>{neuronioPorId.get(a.de)?.texto}{onde(a.localizador) ? <span style={{ color: T.fraca }}> ({onde(a.localizador)})</span> : null}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  );
+                })()}
+              </>
+            ) : (
+              <>
+                <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>Toque num ponto para ver a memória e o trecho da obra. Toque num livro para ver o que ele sustenta.</p>
+                <dl style={{ margin: "16px 0 0", display: "grid", gap: 10, fontSize: 13, color: T.suave, lineHeight: 1.45 }}>
+                  {([["conferida", "O trecho foi achado, letra por letra, no texto da obra, ou o Conselho comprovou pela fonte."], ["citada", "A obra foi apontada, mas ninguém abriu para conferir o trecho."], ["contestada", "Alguém conferiu e a obra não diz isso."], ["solta", "Veio da conversa, sem nenhuma fonte."]] as [Sustento, string][]).map(([s, texto]) => (
+                    <div key={s} style={{ display: "flex", gap: 9, alignItems: "baseline" }}>
+                      <Ponto cor={COR_SUSTENTO[s]} oco={s === "solta"} />
+                      <div><dt style={{ color: T.tinta, display: "inline" }}>{ROTULO_SUSTENTO[s]}. </dt><dd style={{ margin: 0, display: "inline" }}>{texto}</dd></div>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
+          </GlassPanel>
+        </div>
+      )}
+
+      {PRATELEIRAS.map((p) => {
+        const daqui = livros.filter((l) => l.prateleira === p);
+        if (!daqui.length) return null;
+        return (
+          <section key={p} aria-label={NOME_PRATELEIRA[p]} style={{ marginTop: 44 }}>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 500, color: T.suave }}>{NOME_PRATELEIRA[p]} <span style={{ color: T.fraca }}>{daqui.length}</span></h2>
+            <div className="ob-prateleira">
+              {daqui.map((l) => (
+                <Livro key={l.id} titulo={l.titulo} autoria={autoria(l)} cor={l.capaCor} capaUrl={l.capaUrl} paginas={l.paginas} progresso={l.progresso}
+                  apoios={l.apoios as Record<EstadoLigacao, number>} escolhido={idDoLivro === l.id}
+                  onClick={() => { setEscolha(idDoLivro === l.id ? null : { tipo: "livro", id: l.id! }); if (idDoLivro !== l.id && typeof window !== "undefined") window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

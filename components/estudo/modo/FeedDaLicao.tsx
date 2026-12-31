@@ -121,11 +121,13 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
       {/* ao lado do palco os cards encostam na esquerda: param antes dos botões de som */}
       <div ref={rolo} onScroll={rolou} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto ${!p.rodape && temPalco && p.lado ? "mb-[60px]" : ""}`} style={p.rodape ? { marginBottom: p.rodape } : undefined} data-rolo="">
         <div className="relative mx-auto max-w-[680px] px-4 pb-[calc(46*var(--z-vh,1vh))] pt-4 md:px-6">
-          <div ref={cardTitulo} className="sticky top-3 z-10 mb-5 overflow-hidden rounded-[14px] border shadow-[0_14px_34px_-20px_rgba(0,0,0,.65)]"
-            style={{ borderColor: p.cor, background: `color-mix(in srgb, ${p.cor} 20%, ${C.folha})` }}>
-            <button type="button" onClick={p.onVoltar} title="Voltar ao anel" className="flex w-full items-center gap-3 px-5 py-3 text-left">
-              {!noCanto && mapa && <span className="-ml-1.5">{mapa}</span>}
-              <h2 className="min-w-0 flex-1 text-[19px] font-bold leading-tight tracking-[-0.01em] md:text-[21px]">{p.titulo}</h2>
+          {/* dez/2026 (pedido do dono): o título fica só no topo da sala. Aqui sobra uma faixa fina, sem destaque:
+              o anelzinho, o tempo e a volta ao anel, com a linha do progresso embaixo. O título segue para leitor de tela. */}
+          <div ref={cardTitulo} className="sticky top-3 z-10 mb-5 overflow-hidden rounded-[12px] border backdrop-blur-md"
+            style={{ borderColor: C.linha, background: `color-mix(in srgb, ${C.folha} 78%, transparent)` }}>
+            <button type="button" onClick={p.onVoltar} title="Voltar ao anel" className="flex w-full items-center justify-end gap-3 px-3 py-1.5 text-left">
+              {!noCanto && mapa && <span className="-ml-1 mr-auto">{mapa}</span>}
+              <h2 className="sr-only">{p.titulo}</h2>
               {temPassos && !p.feita && <TempoDaLicao minutos={minutos} inicio={p.segundos ?? 0} cor={p.cor} onSegundos={(s) => p.onTempo?.(s)} onAcabou={avisar} />}
               <RotateCcw className="h-4 w-4 shrink-0" style={{ color: C.suave }} aria-hidden /><span className="sr-only">Voltar ao anel</span>
             </button>

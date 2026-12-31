@@ -583,6 +583,10 @@ export async function runChatTurn(
         userId, surface: hctx.activeTab, scopeId: ac.currentStudyId ?? ac.currentResearchId ?? null,
         prompt, answer, wing: mentor?.wing,
       });
+      // memória ligada a obras (MEMORIA_OBRAS=1): cada evidência com fonte vira "esta memória se apoia nesta obra". Nunca bloqueia.
+      void Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
+        .then(([o, a]) => o.memoriaObrasOn() ? o.registrarApoios(userId, a.apoiosDoChat(answer, ac.currentStudyId ?? ac.currentResearchId ?? null)) : 0)
+        .catch(() => null);
     }
     // Moderação: fora do chat (decisão do dono, 2026-10-22); o llama-guard saiu da Contabo.
     // Uso do agente (card founder): +1 em (mentor|aura, userId). Fire-and-forget; nunca derruba o turno.

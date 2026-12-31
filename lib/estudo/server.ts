@@ -29,7 +29,7 @@ export type EstudoDb = {
   conversation: { updateMany(a: { where: { estudoId: string }; data: { estudoId: null; noId: null } }): Promise<unknown> };
   estudoMembro: {
     findUnique(a: { where: { estudoId_userId: { estudoId: string; userId: string } } }): Promise<{ papel: string } | null>;
-    findMany(a: { where: { userId: string } }): Promise<{ estudoId: string; papel: string }[]>;
+    findMany(a: { where: { userId: string } | { estudoId: { in: string[] } } }): Promise<{ estudoId: string; papel: string; userId?: string }[]>;
     deleteMany(a: { where: { estudoId: string } }): Promise<unknown>;
   };
   estudoArquivo: {
@@ -63,7 +63,11 @@ const arvoreDe = (e: Pick<EstudoRow, "arvore">): NoEstudo[] => { try { return va
 /** `licaoIds`: as lições do estudo, na ordem (#926: a rota cruza com o progresso da pessoa e não devolve os ids) */
 export type ResumoEstudo = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: Papel; updatedAt: Date; licaoIds: string[];
   /** #930: os nomes das lições, na mesma ordem (o "Continuar" diz em qual lição a pessoa está) */
-  licaoTitulos: string[] };
+  licaoTitulos: string[];
+  /** dez/2026 (a pasta do estudo): quem estuda junto, sem contar quem pede (primeiros nomes, o dono na frente) e quantos são ao todo */
+  autores: string[]; pessoas: number;
+  /** os módulos do estudo, na ordem: é "o que se estuda ali" */
+  modulos: string[] };
 export type ArquivoComAutor = ArquivoRow & { autorNome?: string };
 
 export async function papelNoEstudo(db: EstudoDb, estudoId: string, userId: string): Promise<{ estudo: EstudoRow; papel: Papel } | null> {
@@ -110,7 +114,13 @@ export async function listarEstudos(db: EstudoDb, userId: string): Promise<Resum
     orderBy: { updatedAt: "desc" },
     take: TETO_LISTA,
   });
-  const outros = [...new Set(estudos.map((e) => e.ownerId).filter((o) => o !== userId))];
+  // quem está em cada estudo (a pasta mostra os autores): uma consulta só; se falhar, a lista sai sem os nomes
+  const daTurma = new Map<string, string[]>();
+  if (estudos.length) {
+    const todos = await db.estudoMembro.findMany({ where: { estudoId: { in: estudos.map((e) => e.id) } } }).catch(() => []);
+    for (const m of todos) if (m.userId) daTurma.set(m.estudoId, [...(daTurma.get(m.estudoId) ?? []), m.userId]);
+  }
+  const outros = [...new Set([...estudos.map((e) => e.ownerId), ...[...daTurma.values()].flat()].filter((o) => o !== userId))];
   const nomes = new Map<string, string | null>();
   if (outros.length) (await db.user.findMany({ where: { id: { in: outros } }, select: { id: true, name: true } })).forEach((u) => nomes.set(u.id, u.name));
   const out: ResumoEstudo[] = [];
@@ -118,7 +128,10 @@ export async function listarEstudos(db: EstudoDb, userId: string): Promise<Resum
     const papel = papelDe(e.ownerId, userId, papelPorId.get(e.id));
     if (!papel) continue;
     const licoes = licoesEmOrdem(arvoreDe(e));
-    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt, licaoIds: licoes.map((l) => l.no.id), licaoTitulos: licoes.map((l) => l.no.titulo) });
+    const gente = [...new Set([e.ownerId, ...(daTurma.get(e.id) ?? [])])];
+    const autores = gente.filter((g) => g !== userId).map((g) => primeiroNome(nomes.get(g))).filter((n): n is string => !!n).slice(0, 4);
+    const modulos = arvoreDe(e).filter((n) => n.tipo === "modulo").map((n) => n.titulo).slice(0, 6);
+    out.push({ id: e.id, titulo: e.titulo, ownerId: e.ownerId, donoNome: primeiroNome(nomes.get(e.ownerId)), papel, updatedAt: e.updatedAt, licaoIds: licoes.map((l) => l.no.id), licaoTitulos: licoes.map((l) => l.no.titulo), autores, pessoas: gente.length, modulos });
   }
   return out.sort((x, y) => y.updatedAt.getTime() - x.updatedAt.getTime()).slice(0, TETO_LISTA);
 }

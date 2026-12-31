@@ -19,7 +19,7 @@ function fake() {
     },
     estudoMembro: {
       findUnique: async ({ where }) => membros.find((m) => m.estudoId === where.estudoId_userId.estudoId && m.userId === where.estudoId_userId.userId) ?? null,
-      findMany: async ({ where }) => membros.filter((m) => m.userId === where.userId),
+      findMany: async ({ where }) => ("userId" in where ? membros.filter((m) => m.userId === where.userId) : membros.filter((m) => where.estudoId.in.includes(m.estudoId))),
       deleteMany: async ({ where }) => { for (let i = membros.length - 1; i >= 0; i--) if (membros[i].estudoId === where.estudoId) membros.splice(i, 1); },
     },
     estudoArquivo: {
@@ -163,6 +163,15 @@ describe("listarEstudos", () => {
     expect(l.map((x) => [x.id, x.papel]).sort()).toEqual([[e.id, "editor"], [meu.id, "dono"]].sort());
     expect(l.find((x) => x.id === e.id)?.donoNome).toBe("Ana");
     expect(await listarEstudos(db, "estranho")).toEqual([]);
+  });
+  it("a pasta: os autores (sem quem pede, o dono na frente), quantas pessoas e os módulos", async () => {
+    const { db, e, users } = await cenario();
+    Object.assign(users, { dono: "Ana Lima", le: "Bia Reis", ed: "Edu Sá" });
+    const daEd = (await listarEstudos(db, "ed")).find((x) => x.id === e.id)!;
+    expect(daEd).toMatchObject({ autores: ["Ana", "Bia"], pessoas: 3, modulos: ["M"] });
+    expect((await listarEstudos(db, "dono"))[0]).toMatchObject({ autores: ["Edu", "Bia"], pessoas: 3 });
+    const so = await criarEstudo(db, { ownerId: "ed", titulo: "Só", arvore: [] });
+    expect((await listarEstudos(db, "ed")).find((x) => x.id === so.id)).toMatchObject({ autores: [], pessoas: 1, modulos: [] });
   });
 });
 

@@ -1,0 +1,135 @@
+/**
+ * lib/obras/server.ts — o lado do servidor: a chave, o banco e as duas operações que o resto da Zaeon chama.
+ *
+ *   registrarApoios(userId, apoios)  — grava obras e ligações. Best-effort: nunca derruba quem chamou.
+ *   grafoDaPessoa(userId)            — memórias (gavetas do L3) + ligações + obras → o grafo de neurônios.
+ *
+ * MEMORIA_OBRAS=1 liga tudo. Desligada: registrarApoios não faz nada e as rotas respondem 404.
+ * Coleções (driver `mongodb`, mesma DATABASE_URL do Prisma e da memória L3): obras, memoria_obras, estante_itens.
+ */
+import type { Apoio } from "./apanhar";
+import { chaveDaMemoria } from "./apanhar";
+import { montarGrafo, type GrafoDaMemoria, type Memoria } from "./grafo";
+import { criarStore, type Colecao, type StoreDeObras } from "./store";
+
+type Env = Record<string, string | undefined>;
+export const memoriaObrasOn = (env: Env = process.env): boolean => env.MEMORIA_OBRAS === "1";
+
+type Doc = Record<string, any>;
+const ID = /^[a-f0-9]{24}$/i;
+
+/** Uma coleção do driver `mongodb` no contrato de lib/obras/store. `_id` string ↔ ObjectId. */
+export function colecaoMongo(col: any, ObjectIdCtor: any): Colecao {
+  const oid = (v: unknown) => (typeof v === "string" && ID.test(v) ? new ObjectIdCtor(v) : v);
+  const filtro = (f: Doc): Doc => {
+    if (f._id === undefined) return f;
+    const id = f._id;
+    return { ...f, _id: id && typeof id === "object" && Array.isArray(id.$in) ? { $in: id.$in.map(oid) } : oid(id) };
+  };
+  return {
+    async findOne(f) { return col.findOne(filtro(f)); },
+    async find(f, o) {
+      let c = col.find(filtro(f));
+      if (o?.ordem) c = c.sort(o.ordem);
+      return c.limit(o?.limite ?? 1000).toArray();
+    },
+    async insertOne(doc) { const r = await col.insertOne(doc); return { id: String(r.insertedId) }; },
+    async updateOne(f, m, o) { await col.updateOne(filtro(f), m, { upsert: Boolean(o?.upsert) }); },
+    async deleteMany(f) { return (await col.deleteMany(filtro(f))).deletedCount ?? 0; },
+  };
+}
+
+type Ligado = { store: StoreDeObras; gavetas: any };
+const g = globalThis as unknown as { __zaeonObras?: Promise<Ligado> | null; __zaeonObrasTeste?: Ligado | null };
+
+/** Só para testes: troca o banco por um de memória. */
+export function __setObrasParaTeste(l: Ligado | null): void { g.__zaeonObrasTeste = l; g.__zaeonObras = null; }
+
+async function ligar(env: Env): Promise<Ligado> {
+  const { MongoClient, ObjectId } = await import("mongodb");
+  const client = new MongoClient(env.DATABASE_URL!, { maxPoolSize: 5, serverSelectionTimeoutMS: 5000 });
+  await client.connect();
+  const db = client.db();
+  const obras = db.collection("obras"), ligacoes = db.collection("memoria_obras"), estante = db.collection("estante_itens");
+  // índices: a chave da obra é única; ligação e estante, uma por pessoa+obra(+alvo). Falha aqui não impede o uso.
+  await Promise.all([
+    obras.createIndex({ chave: 1 }, { unique: true }),
+    ligacoes.createIndex({ userId: 1, obraId: 1, "alvo.tipo": 1, "alvo.id": 1 }, { unique: true }),
+    ligacoes.createIndex({ userId: 1, em: -1 }),
+    estante.createIndex({ userId: 1, obraId: 1 }, { unique: true }),
+  ]).catch(() => undefined);
+  return {
+    store: criarStore({ obras: colecaoMongo(obras, ObjectId), ligacoes: colecaoMongo(ligacoes, ObjectId), estante: colecaoMongo(estante, ObjectId) }),
+    gavetas: { col: db.collection("memory_drawers"), ObjectId },
+  };
+}
+
+/** O banco das obras (uma conexão por processo). Lança se a chave está desligada ou o banco não responde. */
+export async function obrasDb(env: Env = process.env): Promise<Ligado> {
+  if (g.__zaeonObrasTeste) return g.__zaeonObrasTeste;
+  if (!memoriaObrasOn(env) || !env.DATABASE_URL) throw new Error("memoria_obras_desligada");
+  g.__zaeonObras ??= ligar(env).catch((e) => { g.__zaeonObras = null; throw e; });
+  return g.__zaeonObras;
+}
+
+export const MAX_APOIOS_POR_VEZ = 40;
+
+/**
+ * Grava os apoios de uma pessoa. Devolve quantos entraram. NUNCA lança: a memória ligada a obras é um acréscimo, e uma
+ * falha aqui não pode custar a resposta do chat nem a lição do estudo.
+ */
+export async function registrarApoios(userId: string, apoios: Apoio[], env: Env = process.env): Promise<number> {
+  if (!userId || !apoios.length) return 0;
+  if (!g.__zaeonObrasTeste && !memoriaObrasOn(env)) return 0;
+  try {
+    const { store } = await obrasDb(env);
+    let n = 0;
+    for (const a of apoios.slice(0, MAX_APOIOS_POR_VEZ)) {
+      const obra = await store.guardarObra(a.obra);
+      if (!obra.id) continue;
+      await store.ligar({ userId, obraId: obra.id, alvo: a.alvo, afirmacao: a.afirmacao, trecho: a.trecho, localizador: a.localizador, estado: a.estado, origem: a.origem, escopo: a.escopo });
+      n += 1;
+    }
+    return n;
+  } catch { return 0; }
+}
+
+export const MAX_GAVETAS_NO_GRAFO = 1200;
+
+/** Uma gaveta do L3 como memória do grafo. O id é a chave do TEXTO (é por ela que as ligações acham a gaveta). */
+export function memoriaDaGaveta(d: Doc, nomes: Map<string, string> = new Map()): Memoria | null {
+  const texto = typeof d.text === "string" ? d.text.trim() : "";
+  if (!texto) return null;
+  const assunto = String(d.room || "geral");
+  const acessos = Number(d.accessCount) || 0, importancia = Number(d.importance) || 0;
+  return {
+    id: chaveDaMemoria(texto), tipo: "gaveta", texto, assunto, assuntoNome: nomes.get(assunto) ?? (assunto === "geral" ? "Conversas" : undefined),
+    em: d.at instanceof Date ? d.at.toISOString() : typeof d.at === "string" ? d.at : undefined,
+    peso: Math.min(1, 0.3 + Math.min(acessos, 10) * 0.04 + Math.min(importancia, 5) * 0.06),
+    substituidaPor: d.supersededBy ? String(d.supersededBy) : undefined,
+  };
+}
+
+/**
+ * O grafo da pessoa. As gavetas vêm da coleção do L3 (só as dela, as mais recentes); as ligações que apontam para
+ * afirmações do Conselho ou frases de lição entram como memórias próprias (elas não têm gaveta).
+ */
+export async function grafoDaPessoa(userId: string, opcoes: { nomes?: Map<string, string> } = {}, env: Env = process.env): Promise<GrafoDaMemoria> {
+  const { store, gavetas } = await obrasDb(env);
+  const filtro = { userId: ID.test(userId) && gavetas.ObjectId ? new gavetas.ObjectId(userId) : userId, invalidatedAt: null };
+  const [docs, ligacoes]: [Doc[], Awaited<ReturnType<StoreDeObras["ligacoesDaPessoa"]>>] = await Promise.all([
+    gavetas.col ? gavetas.col.find(filtro, { projection: { embedding: 0, embeddingLocal: 0 } }).sort({ at: -1 }).limit(MAX_GAVETAS_NO_GRAFO).toArray() : Promise.resolve(gavetas.docs ?? []),
+    store.ligacoesDaPessoa(userId),
+  ]);
+  const nomes = opcoes.nomes ?? new Map<string, string>();
+  const memorias: Memoria[] = docs.flatMap((d) => { const m = memoriaDaGaveta(d, nomes); return m ? [m] : []; });
+  const tem = new Set(memorias.map((m) => m.id));
+  for (const l of ligacoes) {
+    if (tem.has(l.alvo.id)) continue;
+    tem.add(l.alvo.id);
+    const assunto = l.escopo || l.alvo.escopo || "geral";
+    memorias.push({ id: l.alvo.id, tipo: l.alvo.tipo, texto: l.afirmacao, assunto, assuntoNome: nomes.get(assunto), em: l.em, peso: l.estado === "conferida" ? 0.7 : 0.45 });
+  }
+  const obras = await store.lerObras([...new Set(ligacoes.map((l) => l.obraId))]);
+  return montarGrafo(memorias, ligacoes, obras);
+}

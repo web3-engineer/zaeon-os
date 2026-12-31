@@ -269,6 +269,10 @@ export async function verificarLicao(deps: DepsVerificar, estudoId: string, noId
       await db.estudoAfirmacao.upsert({ where: { estudoId_noId_chave: { estudoId, noId, chave: j.chave } }, create: { estudoId, noId, chave: j.chave, ...campos }, update: campos });
       deps.emitir?.({ tipo: "veredito", noId, chave: j.chave, afirmacao: j.texto, veredito: j.veredito, ...(j.pendencia ? { pendencia: j.pendencia } : {}) });
     }
+    // memória ligada a obras (MEMORIA_OBRAS=1): o que o Conselho comprovou ou corrigiu vira apoio na obra, para o dono do estudo. Nunca derruba a verificação
+    await Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
+      .then(([o, a]) => o.memoriaObrasOn() ? o.registrarApoios(estudo.ownerId, a.apoiosDoConselho(julgadas.map((j) => ({ id: `${estudoId}:${noId}:${j.chave}`, estudoId, noId, texto: j.texto, veredito: j.veredito, base: j.base ?? null, fontes: j.fontes })))) : 0)
+      .catch(() => 0);
     const atuais = new Set(todas.map((a) => a.chave));
     const velhas = minhas.filter((r) => !atuais.has(r.chave) && r.veredito !== "corrigido").map((r) => r.id);
     if (velhas.length) await db.estudoAfirmacao.updateMany({ where: { id: { in: velhas } }, data: { aposentadaEm: em } });

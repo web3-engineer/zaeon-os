@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { chaveDaObra, corDaCapa, doiLimpo, fundir, isbnLimpo, montarObra, obraDaFonteDoChat, obraDoArtigo, obraDoLivro, urlSegura } from "./chave";
+import { apoiosDaLicao, apoiosDaPesquisa, apoiosDoChat, apoiosDoConselho, chaveDaMemoria, numerosCitados, textoDaCitacao } from "./apanhar";
+import { colecaoNaMemoria, criarStore } from "./store";
+import { dispor, montarGrafo, sustentoDe, vizinhanca, type Memoria } from "./grafo";
+import { __setObrasParaTeste, grafoDaPessoa, memoriaDaGaveta, memoriaObrasOn, registrarApoios } from "./server";
+import type { Paper } from "@/lib/scholar/types";
+
+const artigo = (mais: Partial<Paper> = {}): Paper => ({
+  id: "doi:10.1000/abc", title: "Sleep and memory consolidation", authors: ["Ana Lima", "Bruno Reis", "Caio Sá"], year: 2019,
+  venue: "Nature", doi: "https://doi.org/10.1000/ABC.", url: "https://example.org/artigo", openAccess: true,
+  pdfUrl: "https://example.org/a.pdf", citationCount: 120, sources: ["crossref", "openalex"], ...mais,
+});
+const novoStore = () => criarStore({ obras: colecaoNaMemoria(), ligacoes: colecaoNaMemoria(), estante: colecaoNaMemoria(), agora: () => new Date("2026-12-31T12:00:00Z") });
+
+describe("identidade da obra", () => {
+  it("limpa DOI, ISBN e endereço", () => {
+    expect(doiLimpo("https://doi.org/10.1000/ABC.")).toBe("10.1000/abc");
+    expect(doiLimpo("sem doi")).toBe("");
+    expect(isbnLimpo("978-85-359-0277-5")).toBe("9788535902775");
+    expect(isbnLimpo("123")).toBe("");
+    expect(urlSegura("http://example.org")).toBeUndefined();
+    expect(urlSegura("https://libgen.is/book")).toBeUndefined();
+    expect(urlSegura("https://user:senha@example.org/x")).toBeUndefined();
+    expect(urlSegura("https://example.org/x")).toBe("https://example.org/x");
+  });
+
+  it("a mesma obra cai na mesma chave por caminhos diferentes", () => {
+    expect(chaveDaObra({ titulo: "Qualquer", doi: "10.1000/ABC" })).toBe("doi:10.1000/abc");
+    expect(chaveDaObra({ titulo: "Qualquer", url: "https://doi.org/10.1000/abc" })).toBe("doi:10.1000/abc");
+    expect(chaveDaObra({ titulo: "X", url: "https://www.example.org/pagina/?utm_source=a#topo" })).toBe("url:example.org/pagina");
+    expect(chaveDaObra({ titulo: "Dom Casmurro", autores: ["Machado de Assis"] })).toBe("titulo:dom casmurro|assis");
+    expect(chaveDaObra({ titulo: "ab" })).toBe("");
+  });
+
+  it("artigo de catálogo é identificado; fonte só dita pelo chat é declarada", () => {
+    const a = obraDoArtigo(artigo())!;
+    expect(a).toMatchObject({ chave: "doi:10.1000/abc", tipo: "artigo", estado: "identificada", citacoes: 120, pdfUrl: "https://example.org/a.pdf" });
+    expect(obraDoArtigo(artigo({ openAccess: false }))!.pdfUrl).toBeUndefined();
+    const c = obraDaFonteDoChat({ title: "Sleep and memory consolidation", url: "https://doi.org/10.1000/abc", authors: "Lima, A.; Reis, B." })!;
+    expect(c).toMatchObject({ chave: "doi:10.1000/abc", estado: "declarada", autores: ["Lima, A.", "Reis, B."] });
+    expect(obraDaFonteDoChat({ title: "" })).toBeNull();
+    expect(montarObra({ titulo: "RETRACTED: um estudo qualquer", doi: "10.1/x", catalogos: ["crossref"] })!.estado).toBe("retratada");
+  });
+
+  it("livro: ISBN manda, a cor é estável e nunca neon", () => {
+    const l = obraDoLivro({ titulo: "Biology 2e", autores: ["OpenStax"], ano: 2018, idiomas: ["en"], fonte: "openstax", acesso: "pdf_livre", pdfUrl: "https://openstax.org/b.pdf", lerUrl: null, paginaUrl: "https://openstax.org/details/biology-2e", licenca: "CC BY 4.0", isbn: "9781947172517", paginas: 1500 })!;
+    expect(l).toMatchObject({ chave: "isbn:9781947172517", tipo: "livro", estado: "identificada", paginas: 1500, licenca: "CC BY 4.0" });
+    expect(corDaCapa(l.chave)).toBe(l.capaCor);
+    expect(l.capaCor).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("fundir: o catálogo corrige o título dito pelo modelo, soma catálogos e o estado só sobe", () => {
+    const dita = obraDaFonteDoChat({ title: "sleep & memory", url: "https://doi.org/10.1000/abc" })!;
+    const junta = fundir(dita, obraDoArtigo(artigo())!);
+    expect(junta).toMatchObject({ titulo: "Sleep and memory consolidation", estado: "identificada", ano: 2019, catalogos: ["crossref", "openalex"] });
+    expect(junta.autores).toHaveLength(3);
+    expect(fundir(junta, dita).estado).toBe("identificada");
+    expect(fundir(junta, { ...junta, estado: "retratada" }).estado).toBe("retratada");
+  });
+});
+
+describe("de onde as ligações nascem", () => {
+  it("a chave da memória ignora caixa, acento e pontuação", () => {
+    expect(chaveDaMemoria("O sono consolida a memória.")).toBe(chaveDaMemoria("o SONO consolida a memoria"));
+    expect(chaveDaMemoria("a")).not.toBe(chaveDaMemoria("b"));
+    expect(chaveDaMemoria("x")).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("chat: evidência com fonte vira apoio citado, apontando para a gaveta que a memória grava", () => {
+    const [a] = apoiosDoChat({ evidencia: [{ claim: "O sono consolida a memória", source: { title: "Sleep and memory", url: "https://example.org/s", page: 4 } }, { claim: "sem fonte", source: { title: "" } }] }, "estudo1");
+    expect(a).toMatchObject({ estado: "citada", origem: "chat", escopo: "estudo1", localizador: { pagina: 4 } });
+    expect(a.alvo).toEqual({ tipo: "gaveta", id: chaveDaMemoria(textoDaCitacao("O sono consolida a memória", "Sleep and memory")) });
+    expect(apoiosDoChat({ evidencia: [{ claim: "sem fonte", source: { title: "" } }] })).toEqual([]);
+  });
+
+  it("pesquisa: trecho achado = conferida; procurado e não achado = contestada; sem texto = citada", () => {
+    const ev = (m: object) => ({ paperId: "doi:10.1000/abc", claim: "c", quote: "q", confidence: "high" as const, verified: false, fullTextAvailable: false, ...m });
+    const r = apoiosDaPesquisa([artigo()], [
+      ev({ claim: "um", verified: true, fullTextAvailable: true, locator: { kind: "pdf", page: 3, paragraph: 2 } }),
+      ev({ claim: "dois", fullTextAvailable: true }),
+      ev({ claim: "tres" }),
+      ev({ claim: "quatro", paperId: "nao-existe" }),
+    ]);
+    expect(r.map((x) => x.estado)).toEqual(["conferida", "contestada", "citada"]);
+    expect(r[0]).toMatchObject({ trecho: "q", localizador: { pagina: 3, paragrafo: 2 }, origem: "pesquisa" });
+  });
+
+  it("conselho: comprovado pela fonte com citação confere; corrigido contesta; suposição não vira apoio", () => {
+    const f = [{ titulo: "Guyton", url: "https://example.org/g", citacao: "o rim filtra" }];
+    const r = apoiosDoConselho([
+      { id: "a1", estudoId: "e1", noId: "n1", texto: "O rim filtra o sangue", veredito: "comprovado", base: "fonte", fontes: f },
+      { id: "a2", estudoId: "e1", noId: "n1", texto: "Dois", veredito: "comprovado", base: "consenso", fontes: f },
+      { id: "a3", estudoId: "e1", noId: "n1", texto: "Tres", veredito: "corrigido", fontes: f },
+      { id: "a4", estudoId: "e1", noId: "n1", texto: "Quatro", veredito: "suposicao", fontes: f },
+      { id: "a5", estudoId: "e1", noId: "n1", texto: "Cinco", veredito: "comprovado", base: "conta", fontes: [] },
+    ]);
+    expect(r.map((x) => [x.alvo.id, x.estado])).toEqual([["a1", "conferida"], ["a2", "citada"], ["a3", "contestada"]]);
+    expect(r[0]).toMatchObject({ trecho: "o rim filtra", escopo: "e1", alvo: { tipo: "afirmacao", escopo: "e1" } });
+  });
+
+  it("lição: cada frase com [n] se apoia na referência n", () => {
+    expect([...numerosCitados("como visto [2] e [1, 4]")].sort()).toEqual([1, 2, 4]);
+    const fontes = [{ n: 1, titulo: "Artigo um sobre o rim", autores: ["A"], doi: "10.1/a" }, { n: 2, titulo: "Artigo dois sobre o néfron", autores: ["B"], url: "https://example.org/2" }];
+    const r = apoiosDaLicao({ estudoId: "e1", noId: "l1", fontes, texto: "O néfron é a unidade funcional do rim [1, 2]. Frase sem citação alguma aqui. Curta [1]. A filtração acontece no glomérulo, sob pressão [2]." });
+    expect(r).toHaveLength(3);
+    expect(r[0]).toMatchObject({ afirmacao: "O néfron é a unidade funcional do rim.", estado: "citada", origem: "estudo" });
+    expect(r[0].alvo.id).toBe(r[1].alvo.id);
+    expect(r[2].obra.chave).toBe("url:example.org/2");
+    expect(apoiosDaLicao({ estudoId: "e", noId: "l", fontes, texto: "A B C [1]. ".repeat(40) + "Frase longa o bastante para valer um apoio [1]. ".repeat(40), max: 5 })).toHaveLength(5);
+  });
+});
+
+describe("store", () => {
+  it("guarda uma obra por chave e junta o que chega depois", async () => {
+    const s = novoStore();
+    const a = await s.guardarObra(obraDaFonteDoChat({ title: "sleep", url: "https://doi.org/10.1000/abc" })!);
+    const b = await s.guardarObra(obraDoArtigo(artigo())!);
+    expect(b.id).toBe(a.id);
+    expect((await s.lerObra(a.id!))).toMatchObject({ estado: "identificada", titulo: "Sleep and memory consolidation" });
+  });
+
+  it("ligar: uma por pessoa+alvo+obra, o estado só sobe, e a obra entra na estante de referências", async () => {
+    const s = novoStore();
+    const o = await s.guardarObra(obraDoArtigo(artigo())!);
+    const base = { userId: "u1", obraId: o.id!, alvo: { tipo: "gaveta" as const, id: "m1" }, afirmacao: "  O sono   consolida ", origem: "chat" as const };
+    await s.ligar({ ...base, estado: "conferida", trecho: "trecho literal" });
+    const depois = await s.ligar({ ...base, estado: "citada" });
+    expect(depois).toMatchObject({ estado: "conferida", trecho: "trecho literal", afirmacao: "O sono consolida" });
+    expect((await s.ligar({ ...base, estado: "contestada" })).estado).toBe("contestada");
+    expect(await s.ligacoesDaPessoa("u1")).toHaveLength(1);
+    expect(await s.ligacoesDaPessoa("u2")).toHaveLength(0);
+    const [livro] = await s.estanteDaPessoa("u1");
+    expect(livro).toMatchObject({ prateleira: "referencias", aMao: false, apoios: { conferida: 0, citada: 0, contestada: 1 } });
+  });
+
+  it("estante: pôr à mão move de prateleira; uma referência nova não tira o livro de 'lendo'; esquecer apaga só o da pessoa", async () => {
+    const s = novoStore();
+    const o = await s.guardarObra(obraDoArtigo(artigo())!);
+    await s.porNaEstante({ userId: "u1", obraId: o.id!, prateleira: "lendo", aMao: true, progresso: 0.4 });
+    await s.ligar({ userId: "u1", obraId: o.id!, alvo: { tipo: "gaveta", id: "m1" }, afirmacao: "x", estado: "citada", origem: "chat" });
+    await s.ligar({ userId: "u2", obraId: o.id!, alvo: { tipo: "gaveta", id: "m9" }, afirmacao: "y", estado: "citada", origem: "chat" });
+    expect((await s.estanteDaPessoa("u1"))[0]).toMatchObject({ prateleira: "lendo", progresso: 0.4, aMao: true });
+    await s.porNaEstante({ userId: "u1", obraId: o.id!, aMao: true, progresso: 7 });
+    expect((await s.estanteDaPessoa("u1"))[0].progresso).toBe(1);
+    expect(await s.esquecerTudo("u1")).toEqual({ ligacoes: 1, estante: 1 });
+    expect(await s.estanteDaPessoa("u2")).toHaveLength(1);
+    expect(await s.lerObra(o.id!)).not.toBeNull();
+    expect(await s.tirarDaEstante("u2", o.id!)).toBe(true);
+    expect(await s.ligacoesDaPessoa("u2")).toHaveLength(1);
+  });
+});
+
+describe("grafo de neurônios", () => {
+  const mem = (id: string, assunto = "a", mais: Partial<Memoria> = {}): Memoria => ({ id, tipo: "gaveta", texto: `memória ${id}`, assunto, ...mais });
+  const obra = (id: string) => ({ ...montarObra({ titulo: `Obra número ${id}`, doi: `10.1/${id}`, autores: ["Ana", "Bia", "Caio"], ano: 2020, catalogos: ["crossref"] })!, id });
+  const lig = (m: string, o: string, estado: "conferida" | "citada" | "contestada") => ({ userId: "u", obraId: o, alvo: { tipo: "gaveta" as const, id: m }, afirmacao: m, estado, origem: "chat" as const, trecho: `t-${m}` });
+
+  it("o pior caso manda na cor", () => {
+    expect(sustentoDe([])).toBe("solta");
+    expect(sustentoDe(["citada"])).toBe("citada");
+    expect(sustentoDe(["citada", "conferida"])).toBe("conferida");
+    expect(sustentoDe(["conferida", "contestada"])).toBe("contestada");
+  });
+
+  it("monta neurônios, livros e sinapses; ignora ligação órfã e memória repetida", () => {
+    const g = montarGrafo(
+      [mem("m1"), mem("m2"), mem("m3", "b"), mem("m4", "b", { substituidaPor: "m3" }), mem("m1"), mem("vazia", "a", { texto: " " })],
+      [lig("m1", "o1", "conferida"), lig("m2", "o1", "citada"), lig("m3", "o1", "contestada"), lig("m3", "o2", "conferida"), lig("fantasma", "o1", "citada"), lig("m1", "o9", "citada")],
+      [obra("o1"), obra("o2")],
+    );
+    expect(g.neuronios.map((n) => [n.id, n.sustento])).toEqual([["m1", "conferida"], ["m2", "citada"], ["m3", "contestada"], ["m4", "solta"]]);
+    expect(g.contagem).toEqual({ conferida: 1, citada: 1, contestada: 1, solta: 1 });
+    expect(g.livros.map((l) => [l.id, l.apoios])).toEqual([["o1", { conferida: 1, citada: 1, contestada: 1 }], ["o2", { conferida: 1, citada: 0, contestada: 0 }]]);
+    expect(g.livros[0].autoria).toBe("Ana et al., 2020");
+    expect(g.sinapses.filter((s) => s.tipo === "apoio")).toHaveLength(4);
+    expect(g.sinapses).toContainEqual({ tipo: "substitui", de: "m4", para: "m3" });
+    // m1 e m2 dividem o livro o1 no mesmo assunto: são vizinhas, com mais força do que m1–m3 (assuntos diferentes)
+    const viz = g.sinapses.filter((s) => s.tipo === "vizinhas") as { de: string; para: string; forca: number }[];
+    expect(viz.find((s) => s.de === "m1" && s.para === "m2")!.forca).toBeGreaterThan(viz.find((s) => s.de === "m1" && s.para === "m3")!.forca);
+    expect(g.lobos).toEqual([{ id: "a", nome: "a", neuronios: 2, conferidas: 1 }, { id: "b", nome: "b", neuronios: 2, conferidas: 0 }]);
+    expect(vizinhanca(g, "o1").neuronios.sort()).toEqual(["m1", "m2", "m3"]);
+    // o fio do tempo: só entre memórias datadas do mesmo assunto, e não conta como vizinhança
+    const t = montarGrafo([mem("a2", "x", { em: "2026-01-02" }), mem("a1", "x", { em: "2026-01-01" }), mem("b1", "y", { em: "2026-01-01" }), mem("a3", "x")], [], []);
+    expect(t.sinapses).toEqual([{ tipo: "sequencia", de: "a1", para: "a2" }]);
+    expect(vizinhanca(t, "a1").neuronios).toEqual([]);
+    expect(vizinhanca(g, "m3").livros.sort()).toEqual(["o1", "o2"]);
+  });
+
+  it("dispõe sempre igual, com os neurônios dentro do quadro e os livros em pé na prateleira", () => {
+    const ms = Array.from({ length: 60 }, (_, i) => mem(`m${i}`, i % 3 === 0 ? "a" : i % 3 === 1 ? "b" : "c"));
+    const g = montarGrafo(ms, [lig("m0", "o1", "conferida"), lig("m1", "o2", "citada")], [obra("o1"), obra("o2")]);
+    const d = dispor(g, 900, 600);
+    expect(dispor(g, 900, 600)).toEqual(d);
+    for (const p of Object.values(d.neuronios)) {
+      expect(p.x).toBeGreaterThan(0); expect(p.x).toBeLessThan(900);
+      expect(p.y).toBeGreaterThan(0); expect(p.y).toBeLessThan(d.prateleira.y - 40);
+    }
+    expect(Object.keys(d.livros)).toEqual(["o1", "o2"]);
+    expect(d.livros.o1.y).toBe(d.prateleira.y);
+    expect(d.livros.o1.x).toBeLessThan(d.livros.o2.x);
+    // sem livros, o cérebro ocupa o quadro todo
+    expect(dispor(montarGrafo(ms, [], []), 900, 600).cerebro.ry).toBeGreaterThan(d.cerebro.ry);
+  });
+});
+
+describe("servidor", () => {
+  it("a chave liga só com MEMORIA_OBRAS=1", () => {
+    expect(memoriaObrasOn({})).toBe(false);
+    expect(memoriaObrasOn({ MEMORIA_OBRAS: "1" })).toBe(true);
+  });
+
+  it("desligada, registrar não grava nada e não lança", async () => {
+    __setObrasParaTeste(null);
+    expect(await registrarApoios("u1", apoiosDoChat({ evidencia: [{ claim: "c", source: { title: "Título da fonte" } }] }), {})).toBe(0);
+  });
+
+  it("registra os apoios e monta o grafo da pessoa com as gavetas dela", async () => {
+    const store = novoStore();
+    const texto = textoDaCitacao("O sono consolida a memória", "Sleep and memory consolidation");
+    const docs = [
+      { userId: "u1", room: "estudo1", kind: "citacao", text: texto, at: new Date("2026-12-30T10:00:00Z"), accessCount: 3 },
+      { userId: "u1", room: "geral", kind: "mensagem", text: "Quero estudar o sono", at: "2026-12-30T09:00:00Z" },
+    ];
+    __setObrasParaTeste({ store, gavetas: { docs } });
+    const n = await registrarApoios("u1", [
+      ...apoiosDoChat({ evidencia: [{ claim: "O sono consolida a memória", source: { title: "Sleep and memory consolidation", url: "https://doi.org/10.1000/abc" } }] }, "estudo1"),
+      ...apoiosDoConselho([{ id: "af1", estudoId: "estudo1", noId: "n", texto: "A fase REM é a do sonho", veredito: "comprovado", base: "fonte", fontes: [{ titulo: "Sleep and memory consolidation", url: "https://doi.org/10.1000/abc", citacao: "REM" }] }]),
+    ]);
+    expect(n).toBe(2);
+    const g = await grafoDaPessoa("u1", { nomes: new Map([["estudo1", "O sono"]]) });
+    expect(g.livros).toHaveLength(1);
+    expect(g.livros[0].apoios).toEqual({ conferida: 1, citada: 1, contestada: 0 });
+    expect(g.contagem).toEqual({ conferida: 1, citada: 1, contestada: 0, solta: 1 });
+    expect(g.lobos.map((l) => l.nome)).toEqual(["O sono", "Conversas"]);
+    expect(memoriaDaGaveta({ text: " " })).toBeNull();
+    __setObrasParaTeste(null);
+  });
+});

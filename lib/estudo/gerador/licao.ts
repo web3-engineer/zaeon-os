@@ -263,6 +263,10 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const t = await gravar({ nome: nomeDoArquivoDaLicao(licao.titulo), tipo: "texto", conteudo: c.texto, chave: chave("texto") });
   if (!t.novo) { await marcar(db, estudoId, noId, "prontas"); return "ja_tinha"; } // outro worker terminou a mesma lição junto
 
+  // memória ligada a obras (MEMORIA_OBRAS=1): cada frase que cita [n] se apoia na referência n. Nunca derruba a lição
+  await Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
+    .then(([o, a]) => o.memoriaObrasOn() ? o.registrarApoios(estudo.ownerId, a.apoiosDaLicao({ estudoId, noId, texto: c.texto, fontes })) : 0)
+    .catch(() => 0);
   const avisar = deps.avisar ?? (await avisarPadrao(estudoId));
   const g = await marcar(db, estudoId, noId, "prontas");
   await avisar("licao-pronta", { noId });

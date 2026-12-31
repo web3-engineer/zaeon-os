@@ -1,0 +1,46 @@
+"use client";
+/** A Biblioteca com os dados da pessoa (as rotas /api/obras). Mostra o que deu errado em vez de uma tela vazia. */
+import { useCallback, useEffect, useState } from "react";
+import type { GrafoDaMemoria } from "@/lib/obras/grafo";
+import type { LivroNaEstante, Prateleira } from "@/lib/obras/tipos";
+import Biblioteca from "./Biblioteca";
+import { T } from "./estilo";
+
+type Estado = { fase: "carregando" } | { fase: "erro"; recado: string } | { fase: "pronto"; grafo: GrafoDaMemoria; livros: LivroNaEstante[] };
+
+export default function BibliotecaViva() {
+  const [e, setE] = useState<Estado>({ fase: "carregando" });
+  const ler = useCallback(async () => {
+    try {
+      const [g, s] = await Promise.all([fetch("/api/obras/grafo"), fetch("/api/obras/estante")]);
+      if (g.status === 401 || s.status === 401) return setE({ fase: "erro", recado: "Entre na sua conta para ver a sua biblioteca." });
+      if (!g.ok || !s.ok) return setE({ fase: "erro", recado: "A biblioteca não respondeu agora. Tente de novo em instantes." });
+      const [{ grafo }, { livros }] = await Promise.all([g.json(), s.json()]);
+      setE({ fase: "pronto", grafo, livros });
+    } catch { setE({ fase: "erro", recado: "Sem conexão. Confira a internet e tente de novo." }); }
+  }, []);
+  useEffect(() => { void ler(); }, [ler]);
+
+  const mover = useCallback(async (obraId: string, prateleira: Prateleira) => {
+    setE((x) => (x.fase === "pronto" ? { ...x, livros: x.livros.map((l) => (l.id === obraId ? { ...l, prateleira, aMao: true } : l)) } : x));
+    await fetch("/api/obras/estante", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ obraId, prateleira }) }).catch(() => null);
+    void ler();
+  }, [ler]);
+  const tirar = useCallback(async (obraId: string) => {
+    setE((x) => (x.fase === "pronto" ? { ...x, livros: x.livros.filter((l) => l.id !== obraId) } : x));
+    await fetch(`/api/obras/estante?obraId=${obraId}`, { method: "DELETE" }).catch(() => null);
+    void ler();
+  }, [ler]);
+
+  if (e.fase === "pronto") return <Biblioteca grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} />;
+  return (
+    <div role="status" style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: T.suave, fontSize: 15, padding: 24, textAlign: "center" }}>
+      {e.fase === "carregando" ? "Abrindo a sua biblioteca…" : (
+        <div>
+          <p style={{ margin: 0 }}>{e.recado}</p>
+          <button type="button" onClick={() => { setE({ fase: "carregando" }); void ler(); }} style={{ marginTop: 12, background: "none", border: 0, color: T.tinta, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer", fontSize: 14 }}>Tentar de novo</button>
+        </div>
+      )}
+    </div>
+  );
+}
