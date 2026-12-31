@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
-import { arquivosDoPacote, nomeDoPacote, pacoteBytes, pacoteZip } from "./pacote";
+import { arquivosDoPacote, nomeDoPacote, pacoteBytes, pacoteZip, slidesParaOPacote } from "./pacote";
 import { ESTUDO_EXATAS } from "./exemploExatas";
 import { resumoDoEstudo } from "./resultado";
 import type { Arquivo } from "./tipos";
@@ -30,5 +30,15 @@ describe("pacote do estudo", () => {
     expect(Object.keys(zip.files).sort()).toEqual(as.map((a) => a.nome).sort());
     expect(await zip.file("LEIA-ME.txt")!.async("string")).toBe(as[0]!.texto); expect(await zip.file("estudo.md")!.async("string")).toBe(as[1]!.texto);
     expect(nomeDoPacote("Física: Exatas")).toBe("fisica-exatas-pacote.zip");
+  });
+  it("com os slides, o pacote leva slides.pptx como arquivo de verdade (um ZIP dentro do ZIP) e o LEIA-ME o cita", async () => {
+    const resumo = resumoDoEstudo(arvore, new Set(), {}, arqs), slides = await slidesParaOPacote(base.titulo, resumo, base.agora, base.data);
+    expect(slides && [...slides.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const as = arquivosDoPacote({ ...base, resumo, slides });
+    expect(as.at(-1)!.nome).toBe("slides.pptx"); expect(as[0]!.texto).toContain("- slides.pptx: o estudo em apresentação");
+    const zip = await JSZip.loadAsync(await pacoteBytes(as, base.agora)), dentro = await zip.file("slides.pptx")!.async("uint8array");
+    expect(dentro.length).toBe(slides!.length);
+    const pptx = await JSZip.loadAsync(dentro); expect(await pptx.file("ppt/slides/slide1.xml")!.async("string")).toContain("Física: Exatas");
+    expect(arquivosDoPacote({ ...base, resumo }).map((a) => a.nome)).not.toContain("slides.pptx");
   });
 });

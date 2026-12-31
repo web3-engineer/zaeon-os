@@ -18,7 +18,7 @@ import BancoDePerguntas from "./BancoDePerguntas";
 import HorarioDeEstudo from "./HorarioDeEstudo";
 import DiarioDeEstudo from "./DiarioDeEstudo";
 import { infograficoDoEstudo } from "@/lib/estudo/infografico";
-import { arquivosDoPacote, nomeDoPacote, pacoteZip } from "@/lib/estudo/pacote";
+import { arquivosDoPacote, nomeDoPacote, pacoteZip, slidesParaOPacote } from "@/lib/estudo/pacote";
 
 function baixar(nome: string, texto: string, tipo: string) {
   const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
@@ -41,7 +41,8 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
   const baixarTudo = async () => {
     setPacote("montando");
     try {
-      const agora = Date.now(), blob = await pacoteZip(arquivosDoPacote({ titulo, arvore, resumo, resultados, arquivosDa, agora, data: new Date(agora).toLocaleDateString("pt-BR") }), agora);
+      const agora = Date.now(), data = new Date(agora).toLocaleDateString("pt-BR");
+      const blob = await pacoteZip(arquivosDoPacote({ titulo, arvore, resumo, resultados, arquivosDa, agora, data, slides: await slidesParaOPacote(titulo, resumo, agora, data) }), agora);
       const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = nomeDoPacote(titulo); a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000); setPacote("");
     } catch { setPacote("falhou"); }
@@ -75,7 +76,7 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
           </section>
         )}
         <div className="mt-5 flex flex-wrap gap-2.5">
-          <button type="button" className={BT} style={{ ...borda, borderColor: C.tinta }} disabled={pacote === "montando"} title="O estudo, a página, o infográfico, os cartões e a agenda num arquivo só" onClick={() => void baixarTudo()}>{pacote === "montando" ? "Montando o pacote" : "Baixar tudo (ZIP)"}</button>
+          <button type="button" className={BT} style={{ ...borda, borderColor: C.tinta }} disabled={pacote === "montando"} title="O estudo, a página, os slides, o infográfico, os cartões e a agenda num arquivo só" onClick={() => void baixarTudo()}>{pacote === "montando" ? "Montando o pacote" : "Baixar tudo (ZIP)"}</button>
           <button type="button" className={BT} style={borda} disabled={!banco.length} onClick={() => baixar(nomeDoArquivo(`${titulo} cartoes`, "txt"), cartoesAnki(titulo, banco), "text/plain")}>Baixar os cartões para o Anki</button>
           <button type="button" className={BT} style={borda} disabled={!feitas.length} onClick={() => baixar(nomeDoArquivo(`${titulo} revisao`, "ics"), agendaEmIcs(titulo, agendaDeRevisao(licoes, Date.now()), Date.now()), "text/calendar")}>Baixar a agenda de revisão</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(titulo, "md"), estudoEmMarkdown(titulo, arvore, arquivosDa), "text/markdown")}>Baixar o estudo</button>
