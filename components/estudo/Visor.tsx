@@ -26,6 +26,7 @@ import { blocoEmMarkdown } from "./blocoLegivel";
 import Peca3D from "./Peca3D";
 import Ilustracao from "./Ilustracao";
 import Montagem from "./Montagem";
+import Cena3D from "./Cena3D";
 import { ehDadosDaIlustracao } from "@/lib/ilustracao/tipos";
 import { ehDadosDaMontagem } from "@/lib/montagem/tipos";
 import { MenuArquivo, type Destino } from "./MenuNo";
@@ -180,6 +181,7 @@ function Corpo({ a, onAbrirTcc, onDuvida, palco }: Pick<Comum, "onAbrirTcc" | "o
 /** o 3D: anatomia do atlas, molécula ou peça construída (os dados são o `meta` do artefato do Studio) */
 function Ver3D({ kind, dados, onDuvida, palco }: Pick<Comum, "onDuvida" | "palco"> & { kind: string; dados: any }) {
   if (kind === "anatomia") return <Peca3D dados={dados} onDuvida={onDuvida} palco={palco} />;
+  if (kind === "cena3d") return <Cena3D dados={dados} palco={palco} />;
   if (kind === "montagem") return ehDadosDaMontagem(dados) ? <Montagem dados={dados} palco={palco} /> : <Aviso texto="Não consegui abrir esta montagem." />;
   if (kind === "ilustracao") return ehDadosDaIlustracao(dados) ? <Ilustracao dados={dados} palco={palco} /> : <Aviso texto="Não consegui abrir este desenho." />;
   const altura = palco ? "h-[max(150px,calc(100cqh-120px))]" : undefined;

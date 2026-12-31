@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GenJson } from "@/lib/map/gatekeeper";
 import {
-  SYSTEM_DA_CENA, criarVisualDoModulo, enderecoDoVisualGerado, gerarCena3D, lerEnderecoDoVisualGerado, pedidoDaCena, visual3dLigado,
+  SYSTEM_DA_CENA, TEMPO_DA_CENA, TEMPO_DA_CENA_DA_LICAO, criarVisualDoModulo, enderecoDoVisualGerado, gerarCena3D, gerarCenaDaLicao, pedidoDaCenaDaLicao, lerEnderecoDoVisualGerado, pedidoDaCena, visual3dLigado,
   visualGeradoDoEndereco, visuaisDoEstudo, type Visual3DDb, type Visual3DRow,
 } from "./visual3d";
 import { TIPOS_DE_FORMA } from "@/lib/visual3d/cena";
@@ -105,5 +105,31 @@ describe("guardar e achar", () => {
   it("a lista do estudo leva só o módulo, o título, o resumo e o endereço (nada da descrição nem do dono)", async () => {
     const { db } = banco([{ id: ID, estudoId: "e1", noId: "m1", chave: CHAVE, titulo: "Coração", resumo: "r", cena: BOA }, { id: "c".repeat(24), estudoId: "e2", noId: "m9", chave: CHAVE, titulo: "Outro", resumo: "r", cena: BOA }]);
     expect(await visuaisDoEstudo(db, "e1")).toEqual([{ noId: "m1", titulo: "Coração", resumo: "r", endereco: `/visual/e/${ID}-${CHAVE}` }]);
+  });
+});
+
+describe("a cena de uma lição (o painel ao lado do texto)", () => {
+  const LICAO = { estudo: "Botânica", licao: "A flor", oQue: "flor de angiosperma em corte", partes: ["pétala", "estame"], texto: "A pétala atrai o polinizador.\n\n\n\nO estame produz o pólen." };
+  it("o pedido leva o que modelar, as partes citadas, a lição e o tamanho menor; nada da pessoa", () => {
+    const p = pedidoDaCenaDaLicao(LICAO);
+    expect(p).toContain("O que modelar: flor de angiosperma em corte");
+    expect(p).toContain("pétala, estame");
+    expect(p).toContain("de 5 a 10 partes e no máximo 70 formas");
+    expect(p).toContain("A pétala atrai o polinizador.\n\nO estame produz o pólen.");
+    expect(pedidoDaCenaDaLicao({ ...LICAO, oQue: "", partes: [] })).toContain("O que modelar: A flor");
+  });
+  it("usa o mesmo sistema e o mesmo parser do módulo, com o prazo menor; recusada volta uma vez com os motivos", async () => {
+    const gen = vi.fn().mockResolvedValueOnce({ titulo: "Flor" }).mockResolvedValueOnce(BOA);
+    const cena = await gerarCenaDaLicao(gen as unknown as GenJson, LICAO);
+    expect(cena?.titulo).toBe("Coração");
+    expect(gen).toHaveBeenCalledTimes(2);
+    expect(gen.mock.calls[0]![0]).toBe(SYSTEM_DA_CENA);
+    expect(gen.mock.calls[0]![2]).toMatchObject({ timeoutMs: TEMPO_DA_CENA_DA_LICAO });
+    expect(TEMPO_DA_CENA_DA_LICAO).toBeLessThan(TEMPO_DA_CENA);
+    expect(gen.mock.calls[1]![1]).toContain("foi recusada");
+  });
+  it("o modelo caiu ou errou duas vezes: null (a lição segue com os outros visuais)", async () => {
+    expect(await gerarCenaDaLicao((async () => { throw new Error("caiu"); }) as unknown as GenJson, LICAO)).toBeNull();
+    expect(await gerarCenaDaLicao((async () => ({})) as unknown as GenJson, LICAO)).toBeNull();
   });
 });
