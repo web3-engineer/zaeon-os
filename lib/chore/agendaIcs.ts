@@ -7,8 +7,14 @@ const d2 = (n: number) => String(n).padStart(2, "0");
 const local = (d: Date) => `${d.getFullYear()}${d2(d.getMonth() + 1)}${d2(d.getDate())}T${d2(d.getHours())}${d2(d.getMinutes())}00`;
 /** texto de um campo: escapa o que o formato reserva e tira quebras */
 export const textoIcs = (t: string) => t.replace(/[\r\n]+/g, " ").replace(/([\\;,])/g, "\\$1").trim().slice(0, 200);
-/** linha de até 75 octetos, como a norma pede (aqui por letras, com folga) */
-const dobrar = (l: string) => l.length <= 70 ? l : (l.match(/.{1,70}/gu) ?? [l]).join("\r\n ");
+/** linha de até 75 octetos, como a norma pede: conta em bytes (letra acentuada vale 2) e nunca parte uma letra ao meio */
+const bytes = (c: string) => { const n = c.codePointAt(0)!; return n < 0x80 ? 1 : n < 0x800 ? 2 : n < 0x10000 ? 3 : 4; };
+export function dobrar(l: string): string {
+  const out: string[] = []; let atual = "", tam = 0;
+  for (const c of l) { const b = bytes(c), teto = out.length ? 73 : 74; if (tam + b > teto) { out.push(atual); atual = ""; tam = 0; } atual += c; tam += b; }
+  out.push(atual);
+  return out.join("\r\n ");
+}
 export function regraDe(a: Agenda): string | null {
   if (a.tipo === "mensal") return `FREQ=MONTHLY;BYMONTHDAY=${a.diaDoMes}`;
   if (a.tipo === "semanal") return !a.dias.length || a.dias.length === 7 ? "FREQ=DAILY" : `FREQ=WEEKLY;BYDAY=${a.dias.map((d) => DIA[d]).join(",")}`;

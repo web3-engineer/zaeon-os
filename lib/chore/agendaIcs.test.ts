@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agendaEmIcs, regraDe, textoIcs } from "./agendaIcs";
+import { agendaEmIcs, dobrar, regraDe, textoIcs } from "./agendaIcs";
 import { lerAgenda } from "./agendaNatural";
 
 const agora = new Date(2026, 11, 31, 10, 0, 0); // quinta-feira
@@ -26,5 +26,10 @@ describe("agenda em arquivo de calendário", () => {
     expect(textoIcs("a\\b")).toBe("a\\\\b"); expect(textoIcs("x".repeat(500))).toHaveLength(200);
     const s = agendaEmIcs("t".repeat(190), lerAgenda("todo dia 7h")!, agora)!;
     expect(s).toContain("\r\n t"); expect(s.split("\r\n").every((l) => l.length <= 75)).toBe(true);
+  });
+  it("a dobra conta bytes: linha cheia de acento não passa de 75 octetos e não perde letra", () => {
+    const l = "SUMMARY:" + "ção".repeat(60), d = dobrar(l), enc = new TextEncoder();
+    expect(d.split("\r\n").every((x) => enc.encode(x).length <= 75)).toBe(true);
+    expect(d.split("\r\n ").join("")).toBe(l); expect(dobrar("curta")).toBe("curta");
   });
 });
