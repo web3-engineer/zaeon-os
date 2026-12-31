@@ -3,6 +3,7 @@
  *  Organizado no aparelho (lib/docs/cadernoDaPesquisa); nada é enviado. Fechado por padrão. */
 import { useDeferredValue, useMemo, useState } from "react";
 import { MARCA, NOME_TIPO, TIPOS, cadernoEmJson, cadernoEmMarkdown, lerCaderno } from "@/lib/docs/cadernoDaPesquisa";
+import { pacoteDaPesquisaZip } from "@/lib/docs/pacoteDaPesquisa";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
 
 const bt = "rounded-full border border-slate-300 px-4 py-1.5 text-sm font-semibold text-slate-900 dark:border-white/15 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
@@ -13,6 +14,12 @@ const baixar = (conteudo: string, tipo: string, ext: string) => { const u = URL.
 export default function CadernoDaPesquisa() {
   const [texto, setTexto] = useState(""), [titulo, setTitulo] = useState(""), d = useDeferredValue(texto);
   const c = useMemo(() => (d.trim() ? lerCaderno(d) : null), [d]);
+  const [recado, setRecado] = useState("");
+  const baixarPacote = async () => {
+    if (!c) return;
+    try { const z = await pacoteDaPesquisaZip(c, { titulo }); if (!z) return; const u = URL.createObjectURL(z), el = document.createElement("a"); el.href = u; el.download = nomeDoArquivo("pacote-da-pesquisa", "zip"); el.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); setRecado("Pacote baixado."); }
+    catch { setRecado("Não consegui montar o pacote. Baixe em Markdown ou em JSON."); }
+  };
   return (
     <details data-caderno-da-pesquisa>
       <summary className="w-fit cursor-pointer select-none rounded text-xl font-bold text-slate-900 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Caderno da pesquisa</summary>
@@ -39,7 +46,10 @@ export default function CadernoDaPesquisa() {
             <label className="flex flex-col gap-1 text-[13px] text-slate-600 dark:text-white/60">Título (opcional)<input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} className={campo} /></label>
             <button type="button" className={bt} onClick={() => baixar(cadernoEmMarkdown(c, { titulo }), "text/markdown;charset=utf-8", "md")}>Baixar em Markdown</button>
             <button type="button" className={bt} onClick={() => baixar(cadernoEmJson(c), "application/json", "json")}>Baixar em JSON</button>
+            <button type="button" className={bt} onClick={() => void baixarPacote()}>Baixar o pacote (ZIP)</button>
           </div>
+          <p className="mt-2 max-w-2xl text-[13px] text-slate-600 dark:text-white/60">O pacote é uma pasta para entregar a outra pessoa ou a outro agente: uma página por achado com a evidência ligada, uma por experimento, a trilha das notas e um arquivo JSON com tudo.</p>
+          <p aria-live="polite" data-recado-pacote className="mt-1 text-[13px] text-slate-600 dark:text-white/60">{recado}</p>
         </div>
       ) : null}
     </details>

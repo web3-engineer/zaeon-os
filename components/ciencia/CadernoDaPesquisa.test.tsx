@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import CadernoDaPesquisa from "./CadernoDaPesquisa";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -22,5 +22,13 @@ describe("caderno da pesquisa, na tela", () => {
     fireEvent.change(screen.getByLabelText("Suas notas"), { target: { value: "anotações sem marca" } }); expect(screen.getByRole("alert").textContent).toMatch(/Comece cada linha pelo tipo/);
     fireEvent.change(screen.getByLabelText("Suas notas"), { target: { value: "Pergunta: X?\nLeitura: Y.\nAchado: Sim, por L1; responde P1." } });
     expect(container.querySelector("[data-soltos]")!.textContent).toMatch(/^O que ficou solto \(0\)Nada: /);
+  });
+  it("baixa o pacote em ZIP e avisa", async () => {
+    let blob: Blob | null = null; URL.createObjectURL = ((b: Blob) => { blob = b; return "blob:x"; }) as never; URL.revokeObjectURL = (() => {}) as never;
+    let nome = ""; vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { nome = this.download; });
+    const { container } = render(<CadernoDaPesquisa />);
+    fireEvent.click(screen.getByRole("button", { name: "Usar notas de exemplo" })); fireEvent.click(screen.getByRole("button", { name: "Baixar o pacote (ZIP)" }));
+    await waitFor(() => expect(container.querySelector("[data-recado-pacote]")!.textContent).toBe("Pacote baixado."));
+    expect(nome).toMatch(/pacote-da-pesquisa.*\.zip$/); expect(blob!.size).toBeGreaterThan(500);
   });
 });
