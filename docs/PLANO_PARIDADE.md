@@ -97,7 +97,7 @@ Estados: **feito** (em dev, conferido), **em curso**, **a fazer**, **espera o do
 |---|---|---|---|
 | 0 | Memória ligada a obras, Biblioteca, leitor e formas de estudar | 18 da parte 1 + (80, 119, 120, 122, 109, 265, 267) | feito, com sobras listadas abaixo |
 | 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | em curso: 109, 110, 112, 126, 127 e 133 feitos; faltam 107, 108, 111, 113, 114, 116, 132, 147 |
-| 2 | Pesquisa com rigor à mostra | 202, 206–209, 213, 214, 217, 223, 228, 229, 233, 234 | a fazer |
+| 2 | Pesquisa com rigor à mostra | 202, 206–209, 213, 214, 217, 223, 228, 229, 233, 234 | em curso: 208 (sinais, sem nota), 209, 214 e 223 feitos (aba Rigor); faltam 202, 206, 207, 213, 217, 228, 229, 233, 234 |
 | 3 | Núcleo do agente | 1, 3, 12, 14, 16–18, 20, 31, 34, 38 | a fazer |
 | 4 | Documentos e formatos | 78, 80, 96, 99, 100, 104, 316 | a fazer |
 | 5 | Aprendizado | 254, 257, 260, 261, 263, 264, 284, 292, 294 | a fazer |
