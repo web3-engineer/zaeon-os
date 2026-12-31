@@ -8,6 +8,7 @@
     "start": "NODE_ENV=production node server.js",
     "lint": "next lint",
     "sbom": "tsx scripts/sbom.ts",
+    "docs:env": "tsx scripts/variaveis-doc.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
