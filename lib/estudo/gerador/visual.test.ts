@@ -246,3 +246,71 @@ describe("a ilustração do acervo (ESTUDO_ILUSTRAR)", () => {
     expect(r.some((x) => x.ref.kind === "ilustracao")).toBe(false);
   });
 });
+
+describe("cena: o modelo 3D sob medida no painel da lição (ESTUDO_VISUAL3D)", () => {
+  const forma = { tipo: "esfera" as const, em: [0, 0, 0] as [number, number, number], gira: [0, 0, 0] as [number, number, number], tam: [1, 1, 1] as [number, number, number], pontos: [], cor: "#c0392b", brilho: 0, espelha: false };
+  const CENA = { titulo: "Flor em corte", resumo: "Gire e toque.", vistas: [{ id: "fora", nome: "Por fora" }],
+    partes: [{ id: "petala", nome: "Pétala", texto: "Atrai o polinizador.", vista: "fora", formas: [forma] }, { id: "estame", nome: "Estame", texto: "Produz o pólen.", vista: "fora", formas: [forma] }, { id: "ovario", nome: "Ovário", texto: "Guarda os óvulos.", vista: "fora", formas: [forma] }] };
+  const TEXTO_FLOR = "## A flor\n\nA pétala atrai o polinizador e o estame produz o pólen que chega ao ovário da flor.\n\n## O fruto\n\nDepois da fecundação, o ovário cresce e vira o fruto que protege as sementes.";
+  const QUIZ_FLOR = [{ pergunta: "O que o estame produz?", opcoes: ["Pólen", "Néctar"], certa: 0 }];
+  const PEDIDA = { tipo: "cena", titulo: "A flor por dentro", termo: "flor de angiosperma em corte", partes: ["pétala", "estame", "ovário"], trecho: "A pétala atrai o polinizador e o estame", perguntas: [1] };
+  const comCena = (cena: FontesDeVisual["cena"]) => ({ titulo: "A flor", estudo: "Botânica", texto: TEXTO_FLOR, quiz: QUIZ_FLOR, area: "geral" as const, fontes: { cena } });
+
+  it("sem a fonte o tipo nem é oferecido; com ela entra na lista, com a regra de quando usar", () => {
+    expect(promptDosVisuais("geral", {})).not.toContain('"tipo":"cena"');
+    const com = promptDosVisuais("geral", { cena: async () => null });
+    expect(com).toContain('"tipo":"cena"');
+    expect(com).toContain("No máximo UMA por lição");
+    expect(promptDosVisuais("reversa", { cena: async () => null })).not.toContain('"tipo":"cena"');
+  });
+  it("o modelo pede a cena: a fonte recebe o que modelar, as partes e a lição; o arquivo guarda a descrição (kind cena3d)", async () => {
+    const cena = vi.fn(async () => CENA);
+    const { r, revisar } = pedir([{ visuais: [PEDIDA] }], comCena(cena));
+    expect(await r).toEqual([{ nome: "A flor por dentro", tipo: "imagem", conteudo: JSON.stringify(CENA), ref: { kind: "cena3d", trecho: PEDIDA.trecho, perguntas: [QUIZ_FLOR[0].pergunta] } }]);
+    expect(cena).toHaveBeenCalledWith({ oQue: "flor de angiosperma em corte", partes: ["pétala", "estame", "ovário"], licao: "A flor", estudo: "Botânica", texto: TEXTO_FLOR });
+    // o revisor lê os nomes e os textos das partes, não as coordenadas
+    const lido = (revisar.mock.calls[0] as unknown[])[0] as string;
+    expect(lido).toContain("Estame: Produz o pólen.");
+    expect(lido).not.toContain('"formas"');
+  });
+  it("uma cena por lição: a segunda pedida volta na hora com o motivo, sem chamar a fonte de novo", async () => {
+    const cena = vi.fn(async () => CENA);
+    const { gen, r } = pedir([{ visuais: [PEDIDA, { ...PEDIDA, titulo: "Outra flor", perguntas: [] }] }, { visuais: [] }], comCena(cena));
+    expect((await r).map((v) => v.nome)).toEqual(["A flor por dentro"]);
+    expect(cena).toHaveBeenCalledTimes(1);
+    expect((gen.mock.calls[1] as unknown[])[1] as string).toContain("já foi pedida uma vez");
+  });
+  it("a revisão reprova a cena: ela sai e não é feita de novo", async () => {
+    const cena = vi.fn(async () => CENA);
+    const p = pedir([{ visuais: [PEDIDA] }, { visuais: [] }], comCena(cena));
+    p.revisoes.push({ problemas: [{ n: 1, motivo: "o estame não produz néctar" }] });
+    expect((await p.r).map((v) => v.nome)).toEqual(["Mapa da lição"]);
+    expect(cena).toHaveBeenCalledTimes(1);
+  });
+  it("nada passou: no lugar do mapa entra o modelo 3D do assunto da lição", async () => {
+    const cena = vi.fn(async () => CENA);
+    const { r } = pedir([{ visuais: [] }, { visuais: [] }], comCena(cena));
+    expect(await r).toEqual([{ nome: "Flor em corte", tipo: "imagem", conteudo: JSON.stringify(CENA), ref: { kind: "cena3d" } }]);
+    expect(cena).toHaveBeenCalledWith(expect.objectContaining({ oQue: "A flor", partes: [] }));
+  });
+  it("a reserva em 3D também passa pelo revisor; reprovada ou sem ficar pronta, o mapa continua sendo a última saída", async () => {
+    const reprovada = pedir([{ visuais: [] }, { visuais: [] }], comCena(async () => CENA));
+    reprovada.revisoes.push({ problemas: [{ n: 1, motivo: "texto errado" }] });
+    expect((await reprovada.r).map((v) => v.nome)).toEqual(["Mapa da lição"]);
+    expect((await pedir([{ visuais: [] }, { visuais: [] }], comCena(async () => null)).r).map((v) => v.nome)).toEqual(["Mapa da lição"]);
+    expect((await pedir([{ visuais: [] }, { visuais: [] }], comCena(async () => { throw new Error("caiu"); })).r).map((v) => v.nome)).toEqual(["Mapa da lição"]);
+  });
+  it("a lição tem o desenho dela: ele é a reserva e a cena nem é pedida; sem a fonte, tudo como antes", async () => {
+    const cena = vi.fn(async () => CENA);
+    const { r } = pedir([{ visuais: [] }, { visuais: [] }], { ...comCena(cena), diagrama: "flowchart TD\n  a[Flor] --> b[Fruto]" });
+    expect((await r).map((v) => v.nome)).toEqual(["Diagrama"]);
+    expect(cena).not.toHaveBeenCalled();
+    expect((await pedir([{ visuais: [PEDIDA] }, { visuais: [] }], { ...comCena(undefined), fontes: {} }).r).map((v) => v.nome)).toEqual(["Mapa da lição"]);
+  });
+  it("engenharia reversa continua só com fluxo e código", async () => {
+    const cena = vi.fn(async () => CENA);
+    const { r } = pedir([{ visuais: [PEDIDA] }, { visuais: [] }], { ...comCena(cena), area: "reversa" });
+    await r;
+    expect(cena).not.toHaveBeenCalled();
+  });
+});

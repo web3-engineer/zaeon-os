@@ -141,3 +141,18 @@ describe("Visor: o editor da sala (bloco de notas, diagrama, código)", () => {
     expect(screen.queryByRole("button", { name: "Editar" })).toBeNull();
   });
 });
+
+describe("Visor: o modelo 3D sob medida da lição (kind cena3d)", () => {
+  const forma = { tipo: "esfera", em: [0, 0, 0], gira: [0, 0, 0], tam: [1, 1, 1], cor: "#c0392b" };
+  const cena = { titulo: "Flor em corte", resumo: "Gire e toque.", vistas: [{ id: "fora", nome: "Por fora" }], partes: ["petala", "estame", "ovario"].map((id) => ({ id, nome: id, texto: "O que faz.", vista: "fora", formas: [forma] })) };
+  it("a descrição guardada no arquivo abre no visor único, com as partes", () => {
+    render(<Visor a={{ ...base, origem: "ia", tipo: "imagem", conteudo: JSON.stringify(cena), ref: { kind: "cena3d" } }} arvore={ARVORE} eu="eu1" />);
+    expect(document.querySelector("iframe")!.getAttribute("src")).toBe("/visual3d/cenas/visor/index.html");
+    expect(screen.getByRole("button", { name: "estame" })).toBeTruthy();
+  });
+  it("descrição estragada: aviso, sem moldura", () => {
+    render(<Visor a={{ ...base, origem: "ia", tipo: "imagem", conteudo: JSON.stringify({ titulo: "x" }), ref: { kind: "cena3d" } }} arvore={ARVORE} eu="eu1" />);
+    expect(screen.getByText("Não consegui abrir este modelo 3D.")).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+  });
+});

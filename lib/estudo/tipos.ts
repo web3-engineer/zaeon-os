@@ -55,10 +55,11 @@ export function lugarNaLicao(ref: unknown): Pick<RefArquivo, "trecho" | "pergunt
 
 /** o que se vê e se toca em 3D: abre a lição, em destaque */
 /** "ilustracao" = o desenho em corte, em camadas (lib/ilustracao); "montagem" = a bancada de eletrônica (lib/montagem):
- *  não são 3D de atlas, mas moram no mesmo lugar e abrem a lição */
-export const KINDS_3D: ReadonlySet<string> = new Set(["anatomia", "molecule", "cad", "ilustracao", "montagem"]);
+ *  não são 3D de atlas, mas moram no mesmo lugar e abrem a lição. "cena3d" = o modelo 3D sob medida que o gerador
+ *  escreveu para a lição (lib/visual3d/cena; o visor único o desenha) */
+export const KINDS_3D: ReadonlySet<string> = new Set(["anatomia", "molecule", "cad", "ilustracao", "montagem", "cena3d"]);
 /** os que ocupam o palco de ponta a ponta */
-export const ehPalcoCheio = (a: Pick<Arquivo, "ref">): boolean => a.ref?.kind === "anatomia" || a.ref?.kind === "ilustracao" || a.ref?.kind === "montagem";
+export const ehPalcoCheio = (a: Pick<Arquivo, "ref">): boolean => a.ref?.kind === "anatomia" || a.ref?.kind === "ilustracao" || a.ref?.kind === "montagem" || a.ref?.kind === "cena3d";
 export const eh3D = (a: Pick<Arquivo, "ref">): boolean => KINDS_3D.has(a.ref?.kind ?? "");
 
 export type StatusEstudo = "rascunho" | "em_revisao" | "aguardando_professor" | "revisado" | "publicado";

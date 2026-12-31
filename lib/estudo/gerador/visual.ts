@@ -4,14 +4,15 @@
  * cada parte importante, que visual explica aquilo. Ela só escolhe; o visual vem de fonte conferida:
  *
  *   ilustração → o acervo de desenhos em corte (lib/ilustracao; só com ESTUDO_ILUSTRAR=1) · montagem → a bancada de eletrônica
- *   (lib/montagem; só com ESTUDO_MONTAGEM=1 e em lição que monta um circuito com placa) · anatomia → o atlas · molécula → o PubChem · peça → o kernel CAD · gráfico, simulação, geometria e conta → os
+ *   (lib/montagem; só com ESTUDO_MONTAGEM=1 e em lição que monta um circuito com placa) · cena → o modelo 3D sob medida
+ *   (./visual3d; só com ESTUDO_VISUAL3D=1: o modelo escreve a descrição, o parser fechado confere, o visor desenha) · anatomia → o atlas · molécula → o PubChem · peça → o kernel CAD · gráfico, simulação, geometria e conta → os
  *   validadores do chat (parser fechado) · código em passos → linhas que existem · fluxo e linha do tempo → o diagrama é
  *   MONTADO aqui a partir das caixas (o modelo não escreve a sintaxe, então ele sempre abre).
  *
  * Depois da fonte vêm duas travas: o que está escrito no visual não pode entregar a resposta (regra fixa, `entregaResposta`;
  * num 3D o nome some e ele fica), e uma REVISÃO confere se o que ele diz está certo. O que não passa volta uma vez para o
- * modelo com o motivo. No fim sempre há pelo menos um: o desenho da própria lição ou
- * o mapa das partes dela. Na engenharia reversa o visual é detalhe: no máximo 2, só fluxo e código.
+ * modelo com o motivo. No fim sempre há pelo menos um: o desenho da própria lição, o modelo 3D do assunto
+ * (com ESTUDO_VISUAL3D=1) ou, na falta dos dois, o mapa das partes dela. Na engenharia reversa o visual é detalhe: no máximo 2, só fluxo e código.
  */
 import type { GenJson } from "@/lib/map/gatekeeper";
 import { validarMermaid } from "@/lib/chat/diagrama";
@@ -32,6 +33,7 @@ import { catalogoParaOPedido } from "@/lib/montagem/catalogo";
 import type { DadosDaMontagem, PassoDaMontagem } from "@/lib/montagem/tipos";
 import { falaDeMontagem, montagemLigada, validarMontagem } from "@/lib/montagem/validar";
 import type { Quiz } from "./didatica";
+import type { Cena3D } from "@/lib/visual3d/cena";
 
 export type VisualPronto = { nome: string; tipo: TipoArquivo; conteudo?: string; ref: RefArquivo };
 type Achado = { ok: true; conteudo?: string; studio?: string; /** o nome que aparece na tela */ naTela?: string; /** o mesmo 3D sem dizer o nome */ semNome?: string; /** o que é, para não repetir */ id?: string } | { ok: false; motivo: string };
@@ -48,9 +50,12 @@ export type FontesDeVisual = {
   ilustracao?: (termo: string, nome: string) => Promise<{ ok: true; dados: DadosDaIlustracao } | { ok: false; motivo: string }>;
   /** a bancada de eletrônica (lib/montagem) está ligada (ESTUDO_MONTAGEM=1); sem isto o tipo nem é oferecido */
   montagem?: boolean;
+  /** o modelo 3D sob medida (./visual3d, só com ESTUDO_VISUAL3D=1): o modelo forte escreve a descrição da cena e o visor
+   *  único a desenha no painel. null = não ficou pronta. Sem isto o tipo nem é oferecido. Uma por lição (leva minutos) */
+  cena?: (a: { oQue: string; partes: string[]; licao: string; estudo: string; texto: string }) => Promise<Cena3D | null>;
 };
 
-const TIPOS = ["ilustracao", "montagem", "anatomia", "molecula", "peca", "grafico", "simulacao", "geometria", "conta", "codigo", "fluxo", "linha"] as const;
+const TIPOS = ["ilustracao", "montagem", "anatomia", "molecula", "peca", "cena", "grafico", "simulacao", "geometria", "conta", "codigo", "fluxo", "linha"] as const;
 export type TipoVisual = (typeof TIPOS)[number];
 export const MAX_VISUAIS = 6, MAX_NA_REVERSA = 2;
 
@@ -62,6 +67,7 @@ const COMO: Record<TipoVisual, string> = {
   anatomia: `anatomia (3D do corpo humano; o atlas é de adulto masculino e não tem célula, tecido nem feto): {"tipo":"anatomia","termo":"<nome anatômico em INGLÊS, a menor estrutura que mostra o assunto: mitral valve, femur, left ventricle>","nome":"<o nome em português>","explica":"<1 frase do que olhar>"}`,
   molecula: `molecula (3D da substância real): {"tipo":"molecula","termo":"<nome da substância em INGLÊS, como no PubChem: caffeine>","nome":"<em português>"}`,
   peca: `peca (3D de uma peça mecânica simples, construída com medidas): {"tipo":"peca","termo":"<o que é a peça, com as medidas principais em mm>"}`,
+  cena: `cena (um modelo 3D feito SOB MEDIDA da coisa de que a lição fala: a pessoa gira, abre por dentro e toca em cada parte para ler o que ela é): {"tipo":"cena","termo":"<o que modelar, em português e bem específico: flor de angiosperma em corte>","partes":["<de 4 a 10 partes que a lição cita, com o nome que ela usa>"]}`,
   grafico: `grafico (funções de x, pontos e formas): {"tipo":"grafico","dados":{"funcoes":[{"expr":"x^2-4","rotulo":"f(x)"}],"x":[-5,5],"pontos":[{"x":2,"y":0,"rotulo":"raiz"}],"formas":[{"tipo":"vetor","de":[0,0],"ate":[2,1],"rotulo":"v"}]}} (formas: poligono com "pontos", circulo com "centro" e "raio", segmento, vetor)`,
   simulacao: `simulacao (a curva muda quando a pessoa mexe nos controles; o MELHOR para física e para "o que acontece se…"): {"tipo":"simulacao","dados":{"x":{"rotulo":"Tempo","unidade":"s","faixa":[0,4]},"y":{"rotulo":"Altura","unidade":"m"},"parametros":[{"nome":"v","rotulo":"Velocidade inicial","unidade":"m/s","min":5,"max":30,"valor":20}],"curvas":[{"expr":"v*x - 9.8*x^2/2","rotulo":"Altura"}]}} (a variável do eixo é sempre x; de 1 a 4 parâmetros com nome de letra minúscula, nunca x, e ou pi; ângulos em radianos; de 1 a 3 curvas)`,
   geometria: `geometria (construção que a pessoa arrasta): {"tipo":"geometria","dados":[{"nome":"A","tipo":"point","pais":[0,0],"papel":"vértice"},{"nome":"B","tipo":"point","pais":[4,0],"papel":"vértice"},{"nome":"r","tipo":"segment","pais":["A","B"],"papel":"base"}]} (tipos: point, segment, line, midpoint, perpendicular [reta, ponto], parallel [reta, ponto], bisector [A, vértice, B], intersection, circle [centro, ponto], polygon)`,
@@ -72,9 +78,9 @@ const COMO: Record<TipoVisual, string> = {
 };
 /** o que a área pede primeiro; os outros tipos continuam valendo */
 const PREFERE: Record<Area, TipoVisual[]> = {
-  corpo: ["ilustracao", "anatomia", "fluxo", "molecula"], quimica: ["molecula", "simulacao", "fluxo"], matematica: ["grafico", "geometria", "simulacao", "conta"],
-  fisica: ["simulacao", "grafico", "conta"], codigo: ["codigo", "fluxo"], reversa: ["fluxo", "codigo"], maquinas: ["ilustracao", "peca", "fluxo", "simulacao"],
-  geral: ["ilustracao", "fluxo", "linha", "anatomia", "molecula"],
+  corpo: ["ilustracao", "anatomia", "cena", "fluxo", "molecula"], quimica: ["molecula", "simulacao", "fluxo"], matematica: ["grafico", "geometria", "simulacao", "conta"],
+  fisica: ["simulacao", "grafico", "conta"], codigo: ["codigo", "fluxo"], reversa: ["fluxo", "codigo"], maquinas: ["ilustracao", "peca", "cena", "fluxo", "simulacao"],
+  geral: ["ilustracao", "cena", "fluxo", "linha", "anatomia", "molecula"],
 };
 /** o que a lição da área TEM de mostrar, quando a fonte existe: a forma de verdade, ou algo que se mexe */
 const MOSTRA: Partial<Record<Area, { tipos: TipoVisual[]; o: string }>> = {
@@ -82,7 +88,7 @@ const MOSTRA: Partial<Record<Area, { tipos: TipoVisual[]; o: string }>> = {
   maquinas: { tipos: ["peca", "ilustracao"], o: "uma peça em 3D (tipo peca)" }, matematica: { tipos: ["grafico", "geometria", "simulacao"], o: "um grafico, uma geometria ou uma simulacao" },
   fisica: { tipos: ["simulacao", "grafico"], o: "uma simulacao com controles" }, codigo: { tipos: ["codigo"], o: "o código da lição aceso por partes (tipo codigo)" },
 };
-const ROTULO: Record<TipoVisual, string> = { ilustracao: "Desenho", montagem: "Montagem", anatomia: "Em 3D", molecula: "Molécula em 3D", peca: "Peça em 3D", grafico: "Gráfico", simulacao: "Simulação", geometria: "Construção", conta: "Passo a passo", codigo: "Código", fluxo: "Diagrama", linha: "Linha do tempo" };
+const ROTULO: Record<TipoVisual, string> = { ilustracao: "Desenho", montagem: "Montagem", anatomia: "Em 3D", molecula: "Molécula em 3D", peca: "Peça em 3D", cena: "Modelo 3D", grafico: "Gráfico", simulacao: "Simulação", geometria: "Construção", conta: "Passo a passo", codigo: "Código", fluxo: "Diagrama", linha: "Linha do tempo" };
 
 const txt = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 // ">" e "<" são sintaxe do diagrama e, numa lição, costumam ser a informação ("pressão > aorta"): viram palavras
@@ -116,11 +122,13 @@ export function linhaEmMermaid(d: any, texto: string): { ok: true; mermaid: stri
   return { ok: true, mermaid: `flowchart TD\n${ev.map((e, i) => `  n${i}["${e.quando}: ${e.texto}"]`).join("\n")}\n  ${ev.map((_, i) => `n${i}`).join(" --> ")}` };
 }
 
-type Conferido = { ok: true; tipo: TipoVisual; arquivo: VisualPronto; /** tudo que se lê nele, fora o título */ escrito: string; id: string; semNome?: string };
+type Conferido = { ok: true; tipo: TipoVisual; arquivo: VisualPronto; /** tudo que se lê nele, fora o título */ escrito: string; id: string; semNome?: string; /** o que o revisor lê, quando o conteúdo guardado não é para gente (a cena: formas e coordenadas) */ lido?: string };
+/** a cena desta lição: quem a escreve (uma vez só) */
+type FazCena = (oQue: string, partes: string[]) => Promise<{ ok: true; cena: Cena3D } | { ok: false; motivo: string }>;
 const rotulos = (v: any): string => (Array.isArray(v) ? v.map(rotulos).join(" ") : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => (["rotulo", "titulo", "papel", "explica"].includes(k) ? String(x) : typeof x === "object" ? rotulos(x) : "")).join(" ") : "");
 
 /** o visual existe mesmo e abre? devolve o arquivo dele ou o motivo de não servir */
-async function conferir(v: any, texto: string, fontes: FontesDeVisual): Promise<Conferido | { ok: false; motivo: string }> {
+async function conferir(v: any, texto: string, fontes: FontesDeVisual, fazCena?: FazCena): Promise<Conferido | { ok: false; motivo: string }> {
   const tipo = v?.tipo as TipoVisual, titulo = txt(v?.titulo, 60) || ROTULO[tipo], termo = txt(v?.termo, 200);
   const nao = (motivo: string) => ({ ok: false as const, motivo });
   const bloco = (lang: string, corpo: string, escrito: string) => ({ ok: true as const, tipo, escrito, id: `${tipo}:${corpo}`, arquivo: { nome: titulo, tipo: "diagrama" as const, conteudo: cerca(lang, corpo), ref: {} } });
@@ -160,6 +168,15 @@ async function conferir(v: any, texto: string, fontes: FontesDeVisual): Promise<
     case "anatomia": return !fontes.anatomia ? nao("o atlas não está disponível agora") : termo ? tresD(await fontes.anatomia(termo, nome, txt(v?.explica, 240)), "anatomia") : nao("falta o termo");
     case "molecula": return !fontes.molecula ? nao("o banco de moléculas não está disponível agora") : termo ? tresD(await fontes.molecula(termo, nome), "molecule") : nao("falta o termo");
     case "peca": return !fontes.peca ? nao("a peça em 3D não está disponível agora") : termo ? tresD(await fontes.peca(termo), "cad") : nao("falta o termo");
+    case "cena": {
+      if (!fazCena) return nao("o modelo 3D sob medida não está disponível agora");
+      if (!termo) return nao("falta o termo (o que modelar)");
+      const r = await fazCena(termo, (Array.isArray(v?.partes) ? v.partes : []).map((p: unknown) => txt(p, 60)).filter(Boolean).slice(0, 12));
+      if (!r.ok) return nao(r.motivo);
+      // na pergunta o painel esconde os nomes das partes (components/estudo/Cena3D): o que pode entregar a resposta é só o título
+      return { ok: true as const, tipo, escrito: "", id: "cena", lido: r.cena.partes.map((p) => `${p.nome}: ${p.texto}`).join("\n"),
+        arquivo: { nome: txt(v?.titulo, 60) || r.cena.titulo.slice(0, 60), tipo: "imagem" as const, conteudo: JSON.stringify(r.cena), ref: { kind: "cena3d" } } };
+    }
     case "grafico": {
       // barras e linhas de "dados" ficam de fora: o modelo inventaria os números
       if (ehGraficoDeDados(json)) return nao("gráfico de dados não vale aqui: use só funções, pontos e formas");
@@ -226,7 +243,7 @@ const REVISAO = `Você é o revisor dos visuais de uma lição. Seja exigente: u
 Só aponte problema real. Responda SOMENTE JSON: {"problemas":[{"n":1,"motivo":"<até 25 palavras, em português>"}]} (lista vazia se está tudo bem).`;
 
 export function promptDosVisuais(area: Area, fontes: FontesDeVisual, /** a lição cita algo do acervo de desenhos */ temDesenho = false, /** a lição monta um circuito com placa */ temBancada = false): string {
-  const ha = (t: TipoVisual) => (t === "ilustracao" ? !!fontes.ilustracao && temDesenho : t === "montagem" ? !!fontes.montagem && temBancada : t === "anatomia" || t === "molecula" || t === "peca" ? !!fontes[t] : true);
+  const ha = (t: TipoVisual) => (t === "ilustracao" ? !!fontes.ilustracao && temDesenho : t === "montagem" ? !!fontes.montagem && temBancada : t === "cena" ? !!fontes.cena : t === "anatomia" || t === "molecula" || t === "peca" ? !!fontes[t] : true);
   if (area === "reversa") {
     return `Você escolhe o que uma lição de ENGENHARIA REVERSA mostra ao lado do texto. Aqui o visual é um DETALHE de apoio: o foco é o trabalho no Ghidra e nas outras ferramentas. ` +
       `Escolha 1 ou 2 visuais, simples: o fluxo do trabalho ou do programa analisado, ou um trecho curto de assembly/pseudocódigo aceso por partes. Só o que está na lição; nada inventado.\nTipos:\n- ${COMO.fluxo}\n- ${COMO.codigo}\n${FORMATO}`;
@@ -237,6 +254,7 @@ export function promptDosVisuais(area: Area, fontes: FontesDeVisual, /** a liç�
     `Escolha de 3 a ${MAX_VISUAIS} visuais que cubram TODAS as perguntas. Uns mostram o contexto geral, outros o detalhe de uma pergunta; um visual pode servir a mais de uma.\n` +
     `Regras:\n- Use só o que está na lição. Os números, nomes e relações têm de estar certos.\n- Nada de entregar a resposta: nada escrito no visual pode dizer qual opção é a certa. Mostre o que a pessoa precisa olhar para concluir sozinha. Uma conta NUNCA resolve a pergunta: ela usa outros números, ou mostra outra situação.\n` +
     `- Prefira o que dá para mexer e o que é 3D quando o assunto tem forma física. Nunca use um 3D só parecido com o assunto.\n- Não repita o mesmo visual.\n` +
+    (ha("cena") ? `- "cena" é para a COISA física de que a lição fala e que os outros 3D não têm (bicho ou planta, célula, órgão fora do atlas, aparelho, instrumento, estrutura, construção). No máximo UMA por lição. Nunca para ideia sem corpo, processo, conta ou código.\n` : "") +
     // o método de escolha entra junto com a ilustração ou a montagem (ESTUDO_ILUSTRAR, ESTUDO_MONTAGEM): sem elas o pedido é o de sempre
     (fontes.ilustracao || fontes.montagem ? `${METODO_DE_ESCOLHA}\n` : "") +
     `Tipos que combinam com esta lição (comece por eles):\n${prefere.map((t) => `- ${COMO[t]}`).join("\n")}\nOutros, se couberem melhor:\n${resto.map((t) => `- ${COMO[t]}`).join("\n")}\n${FORMATO}`;
@@ -263,6 +281,14 @@ export async function escolherVisuais(a: { gen: GenJson; titulo: string; estudo:
   const temBancada = !reversa && !!a.fontes.montagem && falaDeMontagem(a.texto, a.titulo);
   const fontes: FontesDeVisual = { ...a.fontes, montagem: temBancada, ...(a.fontes.ilustracao ? { ilustracao: async (termo, nome) => (doAcervo.some((x) => liso(x.termo) === liso(termo))
     ? a.fontes.ilustracao!(termo, nome) : { ok: false as const, motivo: doAcervo.length ? `a lição não fala de "${termo}": do acervo, só ${doAcervo.map((x) => x.termo).join(", ")}` : "a lição não cita nada do acervo de desenhos: use outro tipo" }) } : {}) };
+  // a cena sob medida leva minutos: UMA tentativa por lição (a segunda pedida volta na hora, com o motivo)
+  let cenaTentada = false;
+  const fazCena: FazCena | undefined = reversa || !a.fontes.cena ? undefined : async (oQue, partes) => {
+    if (cenaTentada) return { ok: false, motivo: "a cena 3D desta lição já foi pedida uma vez: use outro tipo" };
+    cenaTentada = true;
+    const cena = await a.fontes.cena!({ oQue, partes, licao: a.titulo, estudo: a.estudo, texto: a.texto }).catch(() => null);
+    return cena ? { ok: true, cena } : { ok: false, motivo: "a cena 3D não ficou pronta: use outro tipo" };
+  };
   const exige = MOSTRA[a.area], podeExigir = !!exige?.tipos.some((t) => (t === "ilustracao" ? doAcervo.length > 0 : !DA_FONTE.includes(t) || fontes[t as "anatomia" | "molecula" | "peca"]));
   const system = promptDosVisuais(a.area, fontes, doAcervo.length > 0, temBancada);
   const doAtlas = a.area === "corpo" ? a.fontes.noAtlas?.(a.texto, a.titulo) ?? [] : [];
@@ -281,12 +307,12 @@ export async function escolherVisuais(a: { gen: GenJson; titulo: string; estudo:
     // as fontes de fora respondem juntas; a ordem é a do modelo
     const conferidos = await Promise.all(lista.slice(0, max + 2).map((v) => (reversa && !["fluxo", "codigo"].includes((v as any)?.tipo)
       ? Promise.resolve({ ok: false as const, motivo: "aqui só valem fluxo e codigo" })
-      : conferir(v, a.texto, fontes).catch((e) => ({ ok: false as const, motivo: `não abriu (${(e as Error)?.message?.slice(0, 80)})` })))));
+      : conferir(v, a.texto, fontes, fazCena).catch((e) => ({ ok: false as const, motivo: `não abriu (${(e as Error)?.message?.slice(0, 80)})` })))));
     // o que o modelo escreveu (o 3D vem pronto da fonte) passa pela revisão; se ela cair, valem as regras fixas
     const revisar = conferidos.flatMap((c, i) => (c.ok && !DA_FONTE.includes(c.tipo) && !usados.has(c.id) ? [i] : []));
     if (revisar.length) {
       try {
-        const r = await a.gen<{ problemas?: unknown }>(REVISAO, `${pedido}\n\nOS VISUAIS:\n${revisar.map((i, k) => { const c = conferidos[i] as Conferido; return `${k + 1}. ${c.arquivo.nome}\n${c.arquivo.conteudo?.slice(0, 3000)}`; }).join("\n\n")}`, { temperature: 0, timeoutMs: 60_000 });
+        const r = await a.gen<{ problemas?: unknown }>(REVISAO, `${pedido}\n\nOS VISUAIS:\n${revisar.map((i, k) => { const c = conferidos[i] as Conferido; return `${k + 1}. ${c.arquivo.nome}\n${(c.lido ?? c.arquivo.conteudo)?.slice(0, 3000)}`; }).join("\n\n")}`, { temperature: 0, timeoutMs: 60_000 });
         for (const p of (Array.isArray(r?.problemas) ? r.problemas : []) as { n?: unknown; motivo?: unknown }[]) {
           const i = revisar[Number(p?.n) - 1];
           if (i !== undefined) conferidos[i] = { ok: false, motivo: txt(p?.motivo, 200) || "a revisão achou erro" };
@@ -323,7 +349,7 @@ export async function escolherVisuais(a: { gen: GenJson; titulo: string; estudo:
     });
     const semVisual = reversa ? [] : a.quiz.map((_, i) => i + 1).filter((n) => !cobertas.has(n));
     if (semVisual.length) faltas.push(`ainda sem visual: pergunta${semVisual.length > 1 ? "s" : ""} ${semVisual.join(", ")}`);
-    if (exige && podeExigir && !prontos.some((p) => exige.tipos.includes(p.tipo))) faltas.push(`a lição ainda não mostra ${exige.o}`);
+    if (exige && podeExigir && !prontos.some((p) => exige.tipos.includes(p.tipo) || p.tipo === "cena")) faltas.push(`a lição ainda não mostra ${exige.o}`);
     if (temBancada && !prontos.some((p) => p.tipo === "montagem") && !faltas.some((f) => /montagem|catálogo|pino|peça/.test(f))) faltas.push("a lição monta um circuito e ainda não mostra a bancada (tipo montagem, só com peças do catálogo)");
     if (!faltas.length || (reversa && prontos.length)) break;
     recado = `${prontos.length ? `Estes já estão prontos, não repita: ${prontos.map((p) => `"${p.arquivo.nome}"`).join(", ")}.\n` : ""}Corrija e mande SÓ os que faltam (no máximo ${max - prontos.length}):\n- ${faltas.join("\n- ")}`;
@@ -343,6 +369,19 @@ export async function escolherVisuais(a: { gen: GenJson; titulo: string; estudo:
   if (doAcervo[0] && !prontos.some((p) => p.tipo === "ilustracao")) {
     const x = doAcervo[0], c = await conferir({ tipo: "ilustracao", titulo: `${x.nome[0]!.toUpperCase()}${x.nome.slice(1)} por dentro`, termo: x.termo, nome: x.nome }, a.texto, fontes).catch(() => null);
     if (c?.ok) { if (prontos.length >= max) prontos.pop(); prontos.unshift({ tipo: "ilustracao", arquivo: c.arquivo }); }
+  }
+  // nada passou e a lição não tem o desenho dela: no lugar do mapa das seções, o modelo 3D do assunto (se ainda não foi
+  // tentado), lido pelo mesmo revisor. Sem ele, o mapa continua sendo a última saída
+  if (!prontos.length && fazCena && !cenaTentada && !(a.diagrama && validarMermaid(a.diagrama).ok)) {
+    const c = await conferir({ tipo: "cena", termo: a.titulo }, a.texto, fontes, fazCena).catch(() => null);
+    if (c?.ok) {
+      let certo = true;
+      try {
+        const r = await a.gen<{ problemas?: unknown }>(REVISAO, `${pedido}\n\nOS VISUAIS:\n1. ${c.arquivo.nome}\n${c.lido?.slice(0, 3000)}`, { temperature: 0, timeoutMs: 60_000 });
+        certo = !(Array.isArray(r?.problemas) && r.problemas.length);
+      } catch (e) { console.warn("[estudo-gerar] a revisão da cena de reserva falhou:", (e as Error)?.message); }
+      if (certo) prontos.push({ tipo: "cena", arquivo: c.arquivo });
+    }
   }
   const out = prontos.length ? prontos.map((p) => p.arquivo) : [visualDeReserva(a.titulo, a.texto, a.diagrama)];
   // dois com o mesmo título confundem os botões do palco

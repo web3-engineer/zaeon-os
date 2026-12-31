@@ -234,7 +234,10 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   const visuais = await (deps.visuais ?? (async (x) => {
     const { escolherVisuais, fontesDeVisual } = await import("./visual");
     const escolher: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? 90_000, ...quem, fase: "visual", temperature: o?.temperature, maxOutputTokens: 8_000 }));
-    return escolherVisuais({ ...x, gen: escolher, fontes: await fontesDeVisual(estudo.ownerId) });
+    // o modelo 3D sob medida (ESTUDO_VISUAL3D=1): a mesma descrição de cena do fim do módulo, menor, para o painel da lição
+    const { visual3dLigado, gerarCenaDaLicao, TEMPO_DA_CENA_DA_LICAO } = await import("./visual3d");
+    const daCena: GenJson = deps.gen ?? (<T,>(s: string, u: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(s, u, { timeoutMs: o?.timeoutMs ?? TEMPO_DA_CENA_DA_LICAO, ...quem, fase: "visual3d-licao", temperature: o?.temperature, maxOutputTokens: 12_000 }));
+    return escolherVisuais({ ...x, gen: escolher, fontes: { ...(await fontesDeVisual(estudo.ownerId)), ...(visual3dLigado() ? { cena: (p: Parameters<typeof gerarCenaDaLicao>[1]) => gerarCenaDaLicao(daCena, p) } : {}) } });
   }))({ titulo: licao.titulo, estudo: estudo.titulo, texto, quiz: comLugar, area, diagrama: l.diagrama });
 
   const base = { estudoId, noId, origem: "ia" as const, autorId: estudo.ownerId };

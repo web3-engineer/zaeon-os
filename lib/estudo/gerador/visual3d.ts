@@ -69,14 +69,31 @@ export function pedidoDaCena(a: PedidoDeCena): string {
   return `Estudo: ${curto(a.estudo, 140)}\nMódulo que acabou: ${curto(a.modulo, 140)}\n\nO que o módulo ensinou:\n${licoes}\n\nDevolva o JSON da cena 3D deste módulo.`;
 }
 
+/** a cena de UMA lição (fica no painel ao lado do texto): o que modelar e as partes que a lição cita */
+export type PedidoDeCenaDaLicao = { estudo: string; licao: string; oQue: string; partes?: string[]; texto: string };
+/** menor que a do módulo (metade das formas): a lição só fica pronta depois dela */
+export const TEMPO_DA_CENA_DA_LICAO = 150_000;
+
+export function pedidoDaCenaDaLicao(a: PedidoDeCenaDaLicao): string {
+  const partes = (a.partes ?? []).map((p) => curto(p, 60)).filter(Boolean).slice(0, 12);
+  return `Estudo: ${curto(a.estudo, 140)}\nLição: ${curto(a.licao, 140)}\nO que modelar: ${curto(a.oQue, 200) || curto(a.licao, 140)}\n` +
+    (partes.length ? `Partes que a lição cita (use as que fizerem sentido, com o nome que a lição usa): ${partes.join(", ")}\n` : "") +
+    `\nEsta cena fica AO LADO do texto da lição, num painel pequeno. Por isso, só aqui: de 5 a 10 partes e no máximo 70 formas no total. Modele só o que a lição ensina.\n` +
+    `Os textos das partes só dizem o que a LIÇÃO diz (ela já foi conferida); nada além dela. Não escreva neles a resposta de exercício nenhum.\n\n` +
+    `A lição:\n${a.texto.replace(/\n{3,}/g, "\n\n").trim().slice(0, 12_000)}\n\nDevolva o JSON da cena 3D desta lição.`;
+}
+
 /** o modelo escreve a descrição; o parser confere; o que não passa volta uma vez com os motivos. null = ficou sem 3D */
-export async function gerarCena3D(gen: GenJson, a: PedidoDeCena): Promise<Cena3D | null> {
-  const user = pedidoDaCena(a);
+export const gerarCena3D = (gen: GenJson, a: PedidoDeCena): Promise<Cena3D | null> => escreverCena(gen, pedidoDaCena(a), TEMPO_DA_CENA);
+/** o mesmo, para a cena de uma lição */
+export const gerarCenaDaLicao = (gen: GenJson, a: PedidoDeCenaDaLicao): Promise<Cena3D | null> => escreverCena(gen, pedidoDaCenaDaLicao(a), TEMPO_DA_CENA_DA_LICAO);
+
+async function escreverCena(gen: GenJson, user: string, timeoutMs: number): Promise<Cena3D | null> {
   let motivos: string[] = [];
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     const conserto = motivos.length ? `\n\nA descrição anterior foi recusada. Corrija e devolva o JSON inteiro de novo:\n${motivos.map((m) => `- ${m}`).join("\n")}` : "";
     let bruto: unknown;
-    try { bruto = await gen<unknown>(SYSTEM_DA_CENA, user + conserto, { temperature: 0.4, timeoutMs: TEMPO_DA_CENA }); } catch (e) {
+    try { bruto = await gen<unknown>(SYSTEM_DA_CENA, user + conserto, { temperature: 0.4, timeoutMs }); } catch (e) {
       console.warn("[estudo-visual3d] modelo falhou:", (e as Error)?.message);
       return null;
     }
