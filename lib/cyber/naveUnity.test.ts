@@ -10,6 +10,11 @@ describe("nave nova — quando ela abre", () => {
   });
 });
 
+it("com a vida a bordo ligada, o convite abre nela; o mundo e a nave atual não", () => {
+  expect(abreNaveUnity("?sala=abc", true)).toBe(true);
+  for (const s of ["?mundo=1&sala=abc", "?nave=atual&sala=abc"]) expect(abreNaveUnity(s, true), s).toBe(false);
+});
+
 describe("nave nova — as mensagens e o endereço", () => {
   it("lê só os eventos dela", () => {
     for (const evento of ["pronto", "erro", "portal", "estudos"]) expect(lerEventoNave({ type: TIPO_NAVE, dados: { evento } })).toBe(evento);

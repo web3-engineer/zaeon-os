@@ -3,10 +3,11 @@
  * (dez/2026, pedido do dono). Mora em public/nave e roda num iframe da mesma origem (components/cyber/NaveUnity), com o
  * mesmo jeito de conversar da Travessia (lib/cyber/travessia), só que com o tipo `zaeon:nave`.
  *
- * Ela ainda não tem as outras pessoas, a conversa nem os estudos dentro dela: isso segue na nave em three.js, que abre
- * com `?nave=atual`. Convite (`?sala=`) e o mundo de todos (`?mundo=1`) também são de lá.
+ * As outras pessoas, a conversa, os estudos e a voz entram com a fatia "bordo" (lib/cyber/coworking/flags). Desligada, isso segue na
+ * nave em three.js (`?nave=atual`), e o convite (`?sala=`) também abre lá. O mundo de todos (`?mundo=1`) é sempre de lá.
  */
 import { LOUNGE_ROTA } from "@/lib/ui/loungeHub";
+import { fatiaLigada } from "@/lib/cyber/coworking/flags";
 
 export const ENDERECO_NAVE = "/nave/index.html";
 export const TIPO_NAVE = "zaeon:nave";
@@ -16,10 +17,10 @@ export const ROTA_NAVE_ATUAL = `${LOUNGE_ROTA}?nave=atual`;
 /** onde se chega depois da Travessia: o mundo de todos */
 export const ROTA_CHEGADA = `${LOUNGE_ROTA}?mundo=1&chegada=travessia`;
 
-/** este endereço abre a nave nova? (convite, mundo e `?nave=atual` são da nave em three.js) */
-export function abreNaveUnity(search: string): boolean {
+/** este endereço abre a nave nova? (o mundo e `?nave=atual` são da nave em three.js; o convite também, sem a fatia "bordo") */
+export function abreNaveUnity(search: string, comConvite = fatiaLigada("bordo")): boolean {
   const q = new URLSearchParams(search);
-  return q.get("mundo") !== "1" && !q.get("sala") && q.get("nave") !== "atual";
+  return q.get("mundo") !== "1" && (comConvite || !q.get("sala")) && q.get("nave") !== "atual";
 }
 
 export type EventoNave = "pronto" | "erro" | "portal" | "estudos";
