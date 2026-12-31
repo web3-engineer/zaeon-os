@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/exportarMd";
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
+import { estimar } from "@/lib/llm/custo";
 import { NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = "zaeon:chat:ajustes";
@@ -16,7 +17,7 @@ export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => vo
 }
 
 type Plano = { passos: string[]; revisoes: number };
-export function AjustesDoTurno({ valor, aoMudar, pedido, sala, children }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; children?: React.ReactNode }) {
+export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, children }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
   const [plano, setPlano] = useState<Plano | null>(null);
   const [estado, setEstado] = useState<"" | "vendo" | string>("");
   const ver = async () => {
@@ -48,6 +49,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, children }: { val
           <p>Nada foi feito ainda. Para este pedido eu faria:</p>
           <ol className="mt-1 list-decimal space-y-0.5 pl-5">{plano.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>
           <p className="mt-1">{plano.revisoes ? `Depois, até ${plano.revisoes} ${plano.revisoes === 1 ? "revisão" : "revisões"} da resposta.` : "Sem revisão depois."}</p>
+          <p className="mt-1" data-estimativa>{estimar(plano.passos.length > 3 ? "pesquisa" : "resposta", pedido.length + contexto).frase.replace(/\.$/, "")}, por alto.</p>
         </div>
       ) : null}
     </details>

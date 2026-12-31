@@ -25,6 +25,8 @@ import { hydrateTranscript, type TranscriptWire } from "@/lib/agent/transcriptCl
 import { useArmazemDaConta } from "@/lib/chat/contaNoNavegador";
 import { apagarNoServidor, cortarNoServidor, gravarArtefato, gravarTurno, juntarBlocos, mensagensDoServidor, renomearNoServidor, sincronizarConversas, type Bloco } from "@/lib/chat/conversasServidor";
 import type { Armazem } from "@/lib/chat/threads";
+import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
+import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import StructuredAnswerView from "@/components/study/StructuredAnswerView";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structured-client";
@@ -59,7 +61,7 @@ import { BarraBase } from "@/components/chat/MinhaBase";
 import {
   carregarThreads, salvarThreads, criarThread, criarSubThread, fecharThread, renomearThread, tocarThread,
   carregarMensagens, salvarMensagens, threadAtiva, marcarAtiva, tituloAPartirDe,
-  ESCOPO_PESQUISA, TITULO_PADRAO, type Thread,
+  ESCOPO_PESQUISA, MAX_ABAS, TITULO_PADRAO, novoId, type Thread,
 } from "@/lib/chat/threads";
 
 // `answer` presente = resposta estruturada do harness (render rico); `text` = nucleo (histórico).
@@ -320,6 +322,9 @@ function ChatDaConta({
   }, []);
   const fecharAba = (id: string) => {
     if (sending) return;
+    // antes de apagar, uma cópia vai para a lixeira deste aparelho (30 dias), com as sub-conversas
+    for (const t of threadsRef.current) if (t.id === id || t.parentId === id) jogarNaLixeira(armazem, ESCOPO_PESQUISA, t, t.id === abaAtivaRef.current ? messages : carregarMensagens<Msg>(armazem, t.id, ESCOPO_PESQUISA));
+    setVersaoDaLixeira((v) => v + 1);
     const { threads: lista, proxima } = fecharThread(armazem, threadsRef.current, id, ESCOPO_PESQUISA);
     void apagarNoServidor("pesquisa", id, armazem, ESCOPO_PESQUISA);
     threadsRef.current = lista; salvarThreads(armazem, lista, ESCOPO_PESQUISA); setThreads(lista);
@@ -329,6 +334,17 @@ function ChatDaConta({
       marcarAtiva(armazem, proxima, ESCOPO_PESQUISA);
       setMessages(carregarMensagens<Msg>(armazem, proxima, ESCOPO_PESQUISA));
     }
+  };
+  const [versaoDaLixeira, setVersaoDaLixeira] = useState(0);
+  // Da lixeira de volta para a lista: com número novo (o antigo pode ainda estar na fila de apagar) e regravada no servidor.
+  const restaurarDaLixeira = (i: NaLixeira<Msg>): boolean => {
+    if (threadsRef.current.length >= MAX_ABAS) return false;
+    const agora = Date.now(), nova = { ...i.thread, id: novoId(), parentId: undefined, tocadaEm: agora };
+    const lista = [...threadsRef.current, nova];
+    salvarMensagens(armazem, nova.id, i.mensagens, ESCOPO_PESQUISA);
+    threadsRef.current = lista; salvarThreads(armazem, lista, ESCOPO_PESQUISA); setThreads(lista);
+    void fetch("/api/ai/conversas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ surface: "pesquisa", scopeId: nova.id, titulo: nova.titulo, contexto: nova.contexto, mensagens: i.mensagens.map((m) => ({ role: m.role, text: m.text, at: m.at })) }) }).catch(() => {});
+    return true;
   };
   const renomearAba = (id: string, titulo: string) => {
     const lista = renomearThread(threadsRef.current, id, titulo);
@@ -748,7 +764,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
-          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa"><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /></AjustesDoTurno>
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
