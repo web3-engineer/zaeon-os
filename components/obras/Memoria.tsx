@@ -6,6 +6,7 @@
  * Não busca nada: recebe o grafo e a estante prontos (a página viva usa BibliotecaViva; a prévia, dados de exemplo).
  */
 import { useMemo, useState } from "react";
+import { saudeDaMemoria } from "@/lib/obras/saude";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
 import { NOME_ORIGEM, recortarPorOrigem, ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type OrigemDaMemoria, type Sustento } from "@/lib/obras/grafo";
@@ -25,7 +26,41 @@ type Props = {
   /** a pessoa manda na própria memória: esquecer de vez, ou desfazer a ligação com uma obra */
   aoEsquecer?: (memoriaId: string) => void;
   aoDesligar?: (memoriaId: string, obraId: string) => void;
+  /** corrigir o texto de uma memória de conversa; devolve o recado quando não deu */
+  aoCorrigir?: (memoriaId: string, texto: string) => Promise<string | null>;
 };
+
+/** A saúde da memória: o que pede atenção, com um toque que leva à memória. */
+function Saude({ grafo, aoAbrir }: { grafo: GrafoDaMemoria; aoAbrir: (id: string) => void }) {
+  const s = useMemo(() => saudeDaMemoria(grafo), [grafo]);
+  const texto = (id: string) => grafo.neuronios.find((n) => n.id === id)?.texto ?? "";
+  const grupos: { nome: string; explica: string; ids: string[] }[] = [
+    { nome: "Repetidas", explica: "Dizem o mesmo que outra memória. Dá para esquecer uma delas.", ids: s.repetidas.flatMap((g) => g.slice(1)) },
+    { nome: "Contestadas", explica: "O Conselho encontrou fonte que diz o contrário.", ids: s.contestadas },
+    { nome: "Apoiadas em obra retratada", explica: "A obra foi retirada pela revista; a memória perdeu o apoio.", ids: s.retratadas.map((r) => r.memoria) },
+  ].filter((g) => g.ids.length);
+  return (
+    <section aria-label="Saúde da memória" style={{ margin: "0 0 18px", paddingBottom: 16, borderBottom: `1px solid ${T.linha}` }}>
+      <p style={{ margin: 0, fontSize: 12.5, color: T.fraca }}>Saúde da memória</p>
+      <p style={{ margin: "4px 0 0", fontFamily: SERIFA, fontSize: 26, lineHeight: 1.1 }}>{s.nota}%</p>
+      <p style={{ margin: "6px 0 0", fontSize: 13, lineHeight: 1.5, color: T.suave }}>
+        {grupos.length ? `${s.total} memórias, ${new Set(grupos.flatMap((g) => g.ids)).size} pedem atenção.` : `${s.total} memórias, nenhuma pede atenção.`}
+        {s.semFonte.length ? ` ${s.semFonte.length} não têm obra por trás, o que é comum em conversa.` : ""}
+      </p>
+      {grupos.map((g) => (
+        <details key={g.nome} style={{ margin: "10px 0 0" }}>
+          <summary style={{ cursor: "pointer", fontSize: 13.5 }}>{g.nome} ({g.ids.length})</summary>
+          <p style={{ margin: "6px 0 0", fontSize: 12.5, color: T.fraca }}>{g.explica}</p>
+          <ul style={{ listStyle: "none", margin: "6px 0 0", padding: 0, display: "grid", gap: 6 }}>
+            {g.ids.slice(0, 12).map((id) => (
+              <li key={id}><button type="button" onClick={() => aoAbrir(id)} style={{ ...ACAO_DISCRETA, color: T.suave, fontSize: 13, textAlign: "left", textDecoration: "none", lineHeight: 1.4 }}>{texto(id).slice(0, 110)}{texto(id).length > 110 ? "…" : ""}</button></li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </section>
+  );
+}
 
 const onde = (l?: Localizador): string =>
   !l ? "" : [l.pagina ? `p. ${l.pagina}` : "", l.secao ? l.secao : "", l.paragrafo ? `§ ${l.paragrafo}` : ""].filter(Boolean).join(", ");
@@ -43,7 +78,8 @@ function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
 
 const ORIGENS: readonly OrigemDaMemoria[] = ["conversa", "estudo"];
 
-export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/biblioteca", hrefLer = (id) => `/biblioteca/ler/${id}`, aoMover, aoTirar, aoEsquecer, aoDesligar }: Props) {
+export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/biblioteca", hrefLer = (id) => `/biblioteca/ler/${id}`, aoMover, aoTirar, aoEsquecer, aoDesligar, aoCorrigir }: Props) {
+  const [corrige, setCorrige] = useState<{ id: string; texto: string; recado?: string; enviando?: boolean } | null>(null);
   const [origem, setOrigem] = useState<OrigemDaMemoria | null>(null);
   const grafo = useMemo(() => recortarPorOrigem(inteiro, origem), [inteiro, origem]);
   const quantas = useMemo(() => ({ conversa: inteiro.neuronios.filter((n) => n.origem === "conversa").length, estudo: inteiro.neuronios.filter((n) => n.origem === "estudo").length }), [inteiro]);
@@ -128,12 +164,27 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
 
           {escolha || detalhes ? <GlassPanel variant="shell" aria-live="polite" style={{ padding: 20, minWidth: 0, position: "relative" }}>
             {escolha ? <button type="button" aria-label="Fechar" onClick={() => setEscolha(null)} style={{ position: "absolute", top: 10, right: 12, background: "none", border: 0, color: T.fraca, fontSize: 18, lineHeight: 1, cursor: "pointer", padding: 4 }}>×</button> : null}
+            {detalhes && !escolha ? <Saude grafo={grafo} aoAbrir={(id) => setEscolha({ tipo: "neuronio", id })} /> : null}
             {neuronio ? (
               <>
                 <p style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: COR_SUSTENTO[neuronio.sustento] }}>
                   <Ponto cor={COR_SUSTENTO[neuronio.sustento]} oco={neuronio.sustento === "solta"} /> {ROTULO_SUSTENTO[neuronio.sustento]}
                 </p>
-                <p style={{ margin: "12px 0 0", fontSize: 16, lineHeight: 1.5 }}>{neuronio.texto}</p>
+                {corrige?.id === neuronio.id ? (
+                  <form onSubmit={async (ev) => { ev.preventDefault(); if (!aoCorrigir || corrige.enviando) return; setCorrige({ ...corrige, enviando: true, recado: undefined }); const recado = await aoCorrigir(neuronio.id, corrige.texto); if (recado) setCorrige({ ...corrige, enviando: false, recado }); else { setCorrige(null); setEscolha(null); } }} style={{ margin: "12px 0 0", display: "grid", gap: 8 }}>
+                    <label style={{ display: "grid", gap: 6, fontSize: 12.5, color: T.fraca }}>
+                      Como a memória deve ficar
+                      <textarea value={corrige.texto} onChange={(ev) => setCorrige({ ...corrige, texto: ev.target.value })} rows={5} maxLength={4000}
+                        style={{ width: "100%", boxSizing: "border-box", resize: "vertical", borderRadius: 12, border: `1px solid ${T.linha}`, background: "rgba(255,255,255,0.04)", color: T.tinta, padding: 10, font: "inherit", fontSize: 15, lineHeight: 1.5 }} />
+                    </label>
+                    {corrige.recado ? <p role="alert" style={{ margin: 0, fontSize: 12.5, color: COR_SUSTENTO.contestada }}>{corrige.recado}</p> : null}
+                    <p style={{ margin: 0, display: "flex", gap: 12, alignItems: "center", fontSize: 12.5 }}>
+                      <button type="submit" disabled={corrige.enviando} style={{ border: `1px solid ${T.linha}`, borderRadius: 999, background: "rgba(255,255,255,0.1)", color: T.tinta, padding: "6px 14px", fontSize: 13, cursor: "pointer" }}>{corrige.enviando ? "Guardando…" : "Guardar a correção"}</button>
+                      <button type="button" onClick={() => setCorrige(null)} style={ACAO_DISCRETA}>Cancelar</button>
+                    </p>
+                    <p style={{ margin: 0, fontSize: 12, color: T.fraca }}>A versão antiga fica guardada como superada e a IA passa a usar esta.</p>
+                  </form>
+                ) : <p style={{ margin: "12px 0 0", fontSize: 16, lineHeight: 1.5 }}>{neuronio.texto}</p>}
                 <p style={{ margin: "8px 0 0", fontSize: 12.5, color: T.fraca, display: detalhes ? undefined : "none" }}>
                   {nomeDoLobo.get(neuronio.assunto) ?? "Conversas"}{neuronio.em ? `, ${new Date(neuronio.em).toLocaleDateString("pt-BR")}` : ""}{neuronio.aposentado ? ". Substituída por uma memória mais nova." : ""}
                 </p>
@@ -167,7 +218,12 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
                         <button type="button" onClick={() => { aoEsquecer(neuronio.id); setConfirma(null); setEscolha(null); }} style={{ ...ACAO_DISCRETA, color: COR_SUSTENTO.contestada }}>Esquecer de vez</button>
                         <button type="button" onClick={() => setConfirma(null)} style={ACAO_DISCRETA}>Manter</button>
                       </>
-                    ) : <button type="button" onClick={() => setConfirma(neuronio.id)} style={ACAO_DISCRETA}>Esquecer esta memória</button>}
+                    ) : (
+                      <>
+                        {aoCorrigir && neuronio.origem === "conversa" && corrige?.id !== neuronio.id ? <button type="button" onClick={() => setCorrige({ id: neuronio.id, texto: neuronio.texto })} style={ACAO_DISCRETA}>Corrigir</button> : null}
+                        <button type="button" onClick={() => setConfirma(neuronio.id)} style={ACAO_DISCRETA}>Esquecer esta memória</button>
+                      </>
+                    )}
                   </p>
                 ) : null}
               </>

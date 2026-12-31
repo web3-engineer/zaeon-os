@@ -19,6 +19,7 @@
 // ───────────────────────────── Tipos do palácio ─────────────────────────────
 
 /** Dimensão do vetor: 1024, a do Qwen3-Embedding da casa (era 1536, do gemini-embedding-001, até dez/2026). */
+import { varrerSegredos } from "./memory-segredos";
 export const EMBED_DIM = 1024;
 /**
  * O CAMPO do vetor no documento. Os vetores do Qwen3 vão em `embeddingLocal`; o `embedding` (1536, do Gemini) dos
@@ -298,7 +299,8 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
     wakeUp: (scope, hint, k) => recall(hint?.trim() || scope.room || scope.wingLabel || "", scope, k),
     search: (query, scope, k) => recall(query, scope, k),
     async write(items) {
-      const keep = items.filter((d) => d.userId && isMemorable(d.text, d.kind));
+      // segredos e dados pessoais saem ANTES de qualquer coisa (curadoria, vetor, banco): lib/agent/memory-segredos
+      const keep = items.map((d) => ({ ...d, text: varrerSegredos(d.text).limpo })).filter((d) => d.userId && isMemorable(d.text, d.kind));
       if (!keep.length) return;
       const curate = deps.curate ?? decideCurationHeuristic;
       const now = new Date().toISOString();

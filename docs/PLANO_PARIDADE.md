@@ -96,7 +96,7 @@ Estados: **feito** (em dev, conferido), **em curso**, **a fazer**, **espera o do
 | Lote | Tema | Itens | Estado |
 |---|---|---|---|
 | 0 | Memória ligada a obras, Biblioteca, leitor e formas de estudar | 18 da parte 1 + (80, 119, 120, 122, 109, 265, 267) | feito, com sobras listadas abaixo |
-| 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | a fazer |
+| 1 | Memória que se cuida sozinha | 107–116, 126, 127, 132, 133, 147 | em curso: 109, 126 e 133 feitos |
 | 2 | Pesquisa com rigor à mostra | 202, 206–209, 213, 214, 217, 223, 228, 229, 233, 234 | a fazer |
 | 3 | Núcleo do agente | 1, 3, 12, 14, 16–18, 20, 31, 34, 38 | a fazer |
 | 4 | Documentos e formatos | 78, 80, 96, 99, 100, 104, 316 | a fazer |
@@ -244,3 +244,5 @@ Depois dos lotes 1 a 10, este lote percorre as linhas ainda "metade" de cada ár
 | Data | O que fechou |
 |---|---|
 | 31/12/2026 | Lote 0. Plano escrito. |
+| 31/12/2026 | Obra em capítulos (ouvir, podcast e vídeo por capítulo ou da obra inteira). |
+| 31/12/2026 | Lote 1, primeira parte: corrigir memória (109), filtro de segredos e dados pessoais na gravação (126), saúde da memória na tela (133). Gravação real não conferida. |

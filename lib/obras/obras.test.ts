@@ -353,3 +353,80 @@ describe("a obra em capítulos", () => {
     expect(await textoParaGerar(obra, "u9", 7, { texto, agora: 2 })).toBeNull();
   });
 });
+
+describe("lote 1: a memória que se cuida", () => {
+  it("segredos e dados pessoais saem antes de a memória ser gravada; o resto do texto fica", async () => {
+    const { varrerSegredos } = await import("@/lib/agent/memory-segredos");
+    const chave = "sk-" + "a1B2".repeat(8);
+    const r = varrerSegredos(`Minha chave é ${chave} e a senha: hunter2secreta. Fala comigo em ana@exemplo.org ou (85) 98888-7777. CPF 529.982.247-25, cartão 4111 1111 1111 1111.`);
+    expect(r.limpo).not.toContain(chave);
+    expect(r.limpo).not.toContain("hunter2secreta");
+    expect(r.limpo).not.toContain("ana@exemplo.org");
+    expect(r.limpo).not.toContain("98888-7777");
+    expect(r.limpo).not.toContain("529.982.247-25");
+    expect(r.limpo).not.toContain("4111 1111");
+    expect(new Set(r.achados)).toEqual(new Set(["chave", "senha", "email", "telefone", "cpf", "cartao"]));
+    // números que só parecem: CPF com dígito errado e sequência que não passa no Luhn ficam
+    const fica = "O protocolo 529.982.247-26 e o lote 1234 5678 9012 3456 têm 12345678901 amostras em 2026.";
+    expect(varrerSegredos(fica)).toEqual({ limpo: fica, achados: [] });
+  });
+
+  it("a gravação da memória do agente passa pelo filtro", async () => {
+    const { createMongoMemory } = await import("@/lib/agent/memory");
+    const gravados: { text: string }[] = [];
+    const m = createMongoMemory({ drawers: { aggregate: async () => [], insertMany: async (d: { text: string }[]) => { gravados.push(...d); } } as never, embed: async (t) => t.map(() => [0]) });
+    await m.write([{ userId: "u", wing: { kind: "usuario", label: "geral" }, room: "geral", kind: "nota", text: "O token do servidor de testes é ghp_" + "x".repeat(36) + " e vale até março." }]);
+    expect(gravados).toHaveLength(1);
+    expect(gravados[0].text).toContain("[chave removida]");
+    expect(gravados[0].text).not.toContain("ghp_");
+  });
+
+  it("a saúde aponta as repetidas, as sem fonte, as contestadas e as apoiadas em obra retratada", async () => {
+    const { saudeDaMemoria } = await import("./saude");
+    const n = (id: string, texto: string, sustento: string, obras: string[] = []) => ({ id, origem: "conversa", texto, assunto: "geral", sustento, peso: 0.5, obras, aposentado: false });
+    const g = {
+      neuronios: [
+        n("a", "O néfron é a unidade funcional do rim humano", "conferida", ["o1"]),
+        n("b", "O néfron é a unidade funcional do rim humano.", "solta"),
+        n("c", "A filtração acontece no glomérulo por pressão", "contestada", ["o2"]),
+        n("d", "A mitocôndria produz ATP na respiração celular", "citada", ["o2"]),
+        { ...n("e", "O néfron é a unidade funcional do rim humano", "solta"), aposentado: true },
+      ],
+      livros: [{ id: "o1", estado: "identificada" }, { id: "o2", estado: "retratada" }], sinapses: [], lobos: [], contagem: {},
+    } as never;
+    const s = saudeDaMemoria(g);
+    expect(s.total).toBe(4);
+    expect(s.repetidas).toEqual([["a", "b"]]);
+    expect(s.semFonte).toEqual(["b"]);
+    expect(s.contestadas).toEqual(["c"]);
+    expect(s.retratadas).toEqual([{ memoria: "c", obra: "o2" }, { memoria: "d", obra: "o2" }]);
+    expect(s.nota).toBe(25);   // b (repetida), c e d pedem atenção: sobra 1 de 4
+    expect(saudeDaMemoria({ neuronios: [], livros: [], sinapses: [], lobos: [], contagem: {} } as never).nota).toBe(100);
+  });
+
+  it("corrigir troca a gaveta (a antiga fica superada), grava a nova e leva as ligações", async () => {
+    const { __setObrasParaTeste, corrigirMemoria } = await import("./server");
+    const { criarStore, colecaoNaMemoria } = await import("./store");
+    const { chaveDaMemoria } = await import("./apanhar");
+    const antigo = "O néfron é a unidade funcional do pulmão, segundo o livro.";
+    const novo = "O néfron é a unidade funcional do rim, segundo o livro de fisiologia.";
+    const ligacoes = colecaoNaMemoria([{ userId: "u1", obraId: "a".repeat(24), alvo: { tipo: "gaveta", id: chaveDaMemoria(antigo) }, afirmacao: antigo, estado: "citada" }]);
+    const gavetas = { docs: [{ userId: "u1", text: antigo, room: "geral", wingKind: "usuario", wingLabel: "geral" }, { userId: "u2", text: antigo }] };
+    __setObrasParaTeste({ store: criarStore({ obras: colecaoNaMemoria(), ligacoes, estante: colecaoNaMemoria() }), gavetas });
+    const escritos: { text: string; userId: string }[] = [];
+    const memoria = { write: async (d: unknown[]) => { escritos.push(...(d as never[])); } };
+    expect(await corrigirMemoria("u1", chaveDaMemoria(antigo), "curto", { memoria, ligada: true })).toEqual({ motivo: "vazio" });
+    expect(await corrigirMemoria("u1", "no:xyz", novo, { memoria, ligada: true })).toEqual({ motivo: "nao_e_conversa" });
+    // memória desligada: nada muda
+    expect(await corrigirMemoria("u1", chaveDaMemoria(antigo), novo, { memoria, ligada: false })).toEqual({ motivo: "memoria_desligada" });
+    expect((gavetas.docs[0] as { invalidatedAt?: Date }).invalidatedAt).toBeUndefined();
+    const r = await corrigirMemoria("u1", chaveDaMemoria(antigo), novo, { memoria, ligada: true });
+    expect(r).toEqual({ ok: true, id: chaveDaMemoria(novo), ligacoes: 1 });
+    expect(escritos).toHaveLength(1);
+    expect(escritos[0]).toMatchObject({ userId: "u1", text: novo });
+    expect((gavetas.docs[0] as { invalidatedAt?: Date }).invalidatedAt).toBeInstanceOf(Date);
+    expect((gavetas.docs[1] as { invalidatedAt?: Date }).invalidatedAt).toBeUndefined();   // a de outra pessoa não é tocada
+    expect(ligacoes.docs[0].alvo.id).toBe(chaveDaMemoria(novo));
+    __setObrasParaTeste(null);
+  });
+});

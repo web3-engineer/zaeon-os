@@ -158,3 +158,38 @@ export async function esquecerMemoria(userId: string, memoriaId: string, env: En
   }
   return { gavetas: n, ligacoes: await store.desligar(userId, memoriaId) };
 }
+
+export type ResultadoCorrigir = { ok: true; id: string; ligacoes: number } | { motivo: "nao_e_conversa" | "memoria_desligada" | "vazio" | "igual" };
+/**
+ * CORRIGIR uma memória da pessoa. A memória do agente é literal, então corrigir é trocar: a gaveta antiga é
+ * aposentada (fica como superada, fora do recall), a nova entra com o texto corrigido pelo caminho normal de gravação
+ * (filtro de segredos, vetor) e as ligações com obras passam para a nova. Só memórias de conversa: frase de lição e
+ * afirmação do Conselho são do estudo, e se corrigem lá. Sem a memória do agente ligada, não mexe em nada.
+ */
+export async function corrigirMemoria(userId: string, memoriaId: string, texto: string, deps: { memoria?: { write(d: unknown[]): Promise<void> }; ligada?: boolean } = {}, env: Env = process.env): Promise<ResultadoCorrigir> {
+  const novo = texto.replace(/\s+/g, " ").trim().slice(0, 4000);
+  if (novo.length < 40) return { motivo: "vazio" };
+  const novoId = chaveDaMemoria(novo);
+  if (novoId === memoriaId) return { motivo: "igual" };
+  const { store, gavetas } = await obrasDb(env);
+  const dono = ID.test(userId) && gavetas.ObjectId ? new gavetas.ObjectId(userId) : userId;
+  const docs: Doc[] = gavetas.col
+    ? await gavetas.col.find({ userId: dono, invalidatedAt: null }, { projection: { embedding: 0, embeddingLocal: 0 } }).sort({ at: -1 }).limit(MAX_GAVETAS_NO_GRAFO).toArray()
+    : ((gavetas.docs ?? []) as Doc[]).filter((d) => String(d.userId) === userId && !d.invalidatedAt);
+  const antigas = docs.filter((d) => typeof d.text === "string" && chaveDaMemoria(d.text.trim()) === memoriaId);
+  if (!antigas.length) return { motivo: "nao_e_conversa" };
+  const prov = await import("@/lib/agent/memory-provider");
+  if (!(deps.ligada ?? prov.isMemoryConfigured())) return { motivo: "memoria_desligada" };
+  const a = antigas[0];
+  // primeiro aposenta a antiga (senão a curadoria acha a nova "repetida" e não grava), depois grava a nova
+  await esquecerSoGavetas(gavetas, dono, userId, memoriaId);
+  await (deps.memoria ?? prov.getMemory()).write([{ userId, wing: { kind: a.wingKind ?? "usuario", label: a.wingLabel ?? "geral" }, room: a.room ?? "geral", kind: "nota", text: novo, sourceRef: a.sourceRef ?? undefined, meta: { ...(a.meta ?? {}), corrigidaDe: memoriaId }, importance: a.importance }]);
+  return { ok: true, id: novoId, ligacoes: await store.remarcar(userId, memoriaId, novoId, novo) };
+}
+async function esquecerSoGavetas(gavetas: any, dono: unknown, userId: string, memoriaId: string): Promise<void> {
+  if (gavetas.col) {
+    const docs: Doc[] = await gavetas.col.find({ userId: dono, invalidatedAt: null }, { projection: { text: 1 } }).sort({ at: -1 }).limit(MAX_GAVETAS_NO_GRAFO).toArray();
+    const ids = docs.filter((d) => typeof d.text === "string" && chaveDaMemoria(d.text.trim()) === memoriaId).map((d) => d._id);
+    if (ids.length) await gavetas.col.updateMany({ _id: { $in: ids }, userId: dono }, { $set: { invalidatedAt: new Date() } });
+  } else for (const d of (gavetas.docs ?? []) as Doc[]) if (String(d.userId) === userId && !d.invalidatedAt && typeof d.text === "string" && chaveDaMemoria(d.text.trim()) === memoriaId) d.invalidatedAt = new Date();
+}

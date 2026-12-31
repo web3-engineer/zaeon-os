@@ -43,9 +43,17 @@ export default function BibliotecaViva({ vista = "livros" }: { vista?: "livros" 
     void ler();
   }, [ler]);
 
+  const corrigir = useCallback(async (memoriaId: string, texto: string): Promise<string | null> => {
+    const r = await fetch("/api/obras/memoria", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: memoriaId, texto }) }).catch(() => null);
+    if (!r) return "Sem conexão. Confira a internet e tente de novo.";
+    if (!r.ok) return (await r.json().catch(() => null))?.error ?? "Não deu para corrigir a memória agora.";
+    void ler();
+    return null;
+  }, [ler]);
+
   if (e.fase === "pronto") {
     return vista === "memoria"
-      ? <Memoria grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} />
+      ? <Memoria grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} aoCorrigir={corrigir} />
       : <Estantes livros={e.livros} aoMover={mover} aoTirar={tirar} />;
   }
   return (

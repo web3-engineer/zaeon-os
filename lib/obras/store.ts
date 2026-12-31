@@ -131,11 +131,19 @@ export function criarStore(c: Colecoes) {
     return c.ligacoes.deleteMany({ userId, "alvo.id": alvoId, ...(obraId ? { obraId } : {}) });
   }
 
+  /** A memória foi CORRIGIDA (texto novo, id novo): as ligações dela com obras passam para a nova. */
+  async function remarcar(userId: string, de: string, para: string, afirmacao?: string): Promise<number> {
+    if (!userId || !de || !para || de === para) return 0;
+    const ls = await c.ligacoes.find({ userId, "alvo.id": de }, { limite: 500 });
+    for (const l of ls) await c.ligacoes.updateOne({ _id: idDe(l) }, { $set: { alvo: { ...l.alvo, id: para }, ...(afirmacao ? { afirmacao: afirmacao.slice(0, MAX_AFIRMACAO) } : {}) } });
+    return ls.length;
+  }
+
   async function esquecerTudo(userId: string): Promise<{ ligacoes: number; estante: number }> {
     return { ligacoes: await c.ligacoes.deleteMany({ userId }), estante: await c.estante.deleteMany({ userId }) };
   }
 
-  return { guardarObra, lerObra, lerObras, ligar, ligacoesDaPessoa, desligar, porNaEstante, tirarDaEstante, estanteDaPessoa, esquecerTudo };
+  return { guardarObra, lerObra, lerObras, ligar, ligacoesDaPessoa, desligar, remarcar, porNaEstante, tirarDaEstante, estanteDaPessoa, esquecerTudo };
 }
 export type StoreDeObras = ReturnType<typeof criarStore>;
 
