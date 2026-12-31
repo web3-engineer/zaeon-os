@@ -75,7 +75,7 @@ export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagen
   };
   const cls = "rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
   return (<>
-    <button type="button" disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
+    <button type="button" data-baixar-conversa disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
     <button type="button" disabled={!tem} onClick={() => baixar("tex")} className={cls}>Baixar em LaTeX</button>
     <button type="button" disabled={!tem} onClick={() => baixar("html")} className={cls} title="Um arquivo só, que abre em qualquer navegador, para mandar a alguém">Baixar como página</button>
   </>);
