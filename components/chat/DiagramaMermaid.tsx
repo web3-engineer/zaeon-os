@@ -13,7 +13,8 @@
  * Antes de a biblioteca carregar, e se o desenho falhar (sintaxe que o Mermaid recusa), o código do
  * diagrama fica na tela: o aluno nunca recebe um espaço em branco.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { diferencaDeDiagramas, ouvirVersoes, registrarVersao, versoesDe } from "@/lib/chat/diagramaVersoes";
 import { parseDiagrama, validarMermaid, type Diagrama } from "@/lib/chat/diagrama";
 
 type MermaidMod = {
@@ -60,6 +61,12 @@ export default function DiagramaMermaid({ json, codigo }: { json?: string; codig
     return () => { vivo = false; };
   }, [r, id]);
 
+  // versões deste diagrama na conversa: a fila é pelo título (lib/chat/diagramaVersoes)
+  const titulo = r.ok ? r.diagrama.titulo : "", codigoAtual = r.ok ? r.diagrama.mermaid.trim() : "";
+  useEffect(() => { if (titulo && codigoAtual) registrarVersao(titulo, codigoAtual); }, [titulo, codigoAtual]);
+  const versoes = useSyncExternalStore(ouvirVersoes, () => versoesDe(titulo), () => versoesDe(""));
+  const [verAnterior, setVerAnterior] = useState(false);
+
   if (!r.ok) {
     return (
       <div data-diagrama-erro className="my-2 rounded-xl border border-amber-300/50 bg-amber-50/60 dark:bg-amber-400/[0.07] px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200">
@@ -85,6 +92,23 @@ export default function DiagramaMermaid({ json, codigo }: { json?: string; codig
       )}
       {falhou && <p className="mt-1 text-[12px] text-amber-800 dark:text-amber-200">Não foi possível desenhar; o código do diagrama está acima.</p>}
       {d.leitura && <p className="mt-1.5 text-[12px] leading-[1.5] text-slate-600 dark:text-white/60">{d.leitura}</p>}
+      {(() => {
+        const i = versoes.indexOf(codigoAtual); if (i < 1) return null;
+        const anterior = versoes[i - 1]!, dif = diferencaDeDiagramas(anterior, codigoAtual);
+        return (
+          <details data-diagrama-versoes className="mt-1.5 text-[12px] leading-[1.5] text-slate-600 dark:text-white/60">
+            <summary className="w-fit cursor-pointer select-none rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Versão {i + 1} de {versoes.length}: o que mudou</summary>
+            {dif.entraram.length || dif.sairam.length ? (
+              <ul className="mt-1 space-y-0.5 font-mono text-[11.5px]">
+                {dif.entraram.map((l, k) => <li key={`e${k}`}><span className="font-sans font-semibold text-emerald-700 dark:text-emerald-300">Entrou:</span> {l}</li>)}
+                {dif.sairam.map((l, k) => <li key={`s${k}`}><span className="font-sans font-semibold text-rose-700 dark:text-rose-300">Saiu:</span> {l}</li>)}
+              </ul>
+            ) : <p className="mt-1">Só mudou a arrumação do código; o desenho é o mesmo.</p>}
+            <button type="button" aria-expanded={verAnterior} onClick={() => setVerAnterior((v) => !v)} className="mt-1.5 rounded border border-slate-300 px-2 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15">{verAnterior ? "Esconder a versão anterior" : "Ver a versão anterior"}</button>
+            {verAnterior && <DiagramaMermaid codigo={anterior} />}
+          </details>
+        );
+      })()}
     </figure>
   );
 }

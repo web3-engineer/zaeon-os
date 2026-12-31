@@ -1,4 +1,5 @@
 "use client";
+import { limparSeMudou } from "@/lib/chat/diagramaVersoes";
 import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
 /**
@@ -256,6 +257,9 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   // aba tem histórico próprio, e a antiga vira a aba #1 na primeira carga (ver threads.ts).
   const [threads, setThreads] = useState<Thread[]>([]);
   const [abaAtiva, setAbaAtiva] = useState<string | null>(null);
+  // trocou de conversa: as filas de versões de diagrama recomeçam, antes de os diagramas novos se anotarem
+  const conversaDasVersoes = useRef<string | null>(null);
+  limparSeMudou(conversaDasVersoes, abaAtiva || null);
   const [cartolinaAberta, setCartolinaAberta] = useState(false);
   // TRABALHOS da conversa (TCC/artigo/relatório): os da aba (scopeId), na ordem em que nasceram, e o que
   // está ABERTO no editor por cima do chat (null = nenhum). No chat único são vários; fora dele, no máximo um.

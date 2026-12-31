@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** As figuras de formulas-katex e diagrama-mermaid no chat: o que aparece, e o que fica quando a biblioteca falha. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 
 const mm = vi.hoisted(() => ({ config: null as Record<string, unknown> | null, pedidos: [] as string[], falhar: false }));
 vi.mock("mermaid", () => ({
@@ -18,6 +18,7 @@ vi.mock("mermaid", () => ({
 import PassosMatematica from "./PassosMatematica";
 import DiagramaMermaid from "./DiagramaMermaid";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
+import { limparVersoes } from "@/lib/chat/diagramaVersoes";
 
 const PASSOS = JSON.stringify([
   { passo: 1, latex: "2x + 6 = 10", explicacao: "Equação original." },
@@ -84,6 +85,29 @@ describe("DiagramaMermaid", () => {
     const { container } = render(<DiagramaMermaid codigo={"sequenceDiagram\n  A->>B: oi"} />);
     await waitFor(() => expect(container.querySelector("[data-diagrama-svg]")).not.toBeNull());
     expect(container.querySelector("[data-diagrama]")!.getAttribute("data-diagrama")).toBe("sequence");
+  });
+});
+
+describe("versões do diagrama na conversa", () => {
+  const d = (mermaid: string) => JSON.stringify({ titulo: "Fluxo de acesso", tipo: "flowchart", mermaid, leitura: "" });
+  it("o primeiro não mostra nada; o refeito com o mesmo título mostra o que mudou e deixa ver o anterior", async () => {
+    limparVersoes();
+    const { container } = render(<><DiagramaMermaid json={d("flowchart TD\n  A --> B\n  B --> C")} /><DiagramaMermaid json={d("flowchart TD\n  A --> B\n  B --> D")} /></>);
+    await waitFor(() => expect(container.querySelectorAll("[data-diagrama-versoes]")).toHaveLength(1));
+    const figs = container.querySelectorAll("figure[data-diagrama]"), v = container.querySelector("[data-diagrama-versoes]")!;
+    expect(figs[0]!.querySelector("[data-diagrama-versoes]")).toBeNull(); expect(figs[1]!.contains(v)).toBe(true);
+    expect(v.querySelector("summary")!.textContent).toBe("Versão 2 de 2: o que mudou");
+    expect([...v.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["Entrou: B --> D", "Saiu: B --> C"]);
+    const bt = v.querySelector("button")!; expect(bt.textContent).toBe("Ver a versão anterior");
+    fireEvent.click(bt);
+    await waitFor(() => expect(mm.pedidos.filter((p) => p.includes("B --> C")).length).toBeGreaterThanOrEqual(2));
+    expect(bt.textContent).toBe("Esconder a versão anterior"); expect(bt.getAttribute("aria-expanded")).toBe("true");
+  });
+  it("diagrama sem título (bloco de código direto) não entra em fila", async () => {
+    limparVersoes();
+    const { container } = render(<><DiagramaMermaid codigo={"flowchart TD\n A --> B"} /><DiagramaMermaid codigo={"flowchart TD\n A --> C"} /></>);
+    await waitFor(() => expect(container.querySelectorAll("[data-diagrama-svg]")).toHaveLength(2));
+    expect(container.querySelector("[data-diagrama-versoes]")).toBeNull();
   });
 });
 

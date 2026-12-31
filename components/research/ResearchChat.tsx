@@ -1,4 +1,5 @@
 "use client";
+import { limparSeMudou } from "@/lib/chat/diagramaVersoes";
 import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
 /**
@@ -205,6 +206,9 @@ function ChatDaConta({
   // Conversas (temas): cada aba tem histórico próprio. Sem `comAbas` há uma só (igual a antes).
   const [threads, setThreads] = useState<Thread[]>([]);
   const [abaAtiva, setAbaAtiva] = useState<string | null>(null);
+  // trocou de conversa: as filas de versões de diagrama recomeçam, antes de os diagramas novos se anotarem
+  const conversaDasVersoes = useRef<string | null>(null);
+  limparSeMudou(conversaDasVersoes, abaAtiva || null);
   const threadsRef = useRef<Thread[]>([]);
   const abaAtivaRef = useRef<string | null>(null);
   // Cérebro da conversa ativa (HANDOFF_CEREBRO_AURA §3): bolinha + painel, atrás de NEXT_PUBLIC_MAP_HARNESS.
