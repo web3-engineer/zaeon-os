@@ -54,7 +54,11 @@ export function lugarNaLicao(ref: unknown): Pick<RefArquivo, "trecho" | "pergunt
 }
 
 /** o que se vê e se toca em 3D: abre a lição, em destaque */
-export const KINDS_3D: ReadonlySet<string> = new Set(["anatomia", "molecule", "cad"]);
+/** "ilustracao" = o desenho em corte, em camadas (lib/ilustracao); "montagem" = a bancada de eletrônica (lib/montagem):
+ *  não são 3D de atlas, mas moram no mesmo lugar e abrem a lição */
+export const KINDS_3D: ReadonlySet<string> = new Set(["anatomia", "molecule", "cad", "ilustracao", "montagem"]);
+/** os que ocupam o palco de ponta a ponta */
+export const ehPalcoCheio = (a: Pick<Arquivo, "ref">): boolean => a.ref?.kind === "anatomia" || a.ref?.kind === "ilustracao" || a.ref?.kind === "montagem";
 export const eh3D = (a: Pick<Arquivo, "ref">): boolean => KINDS_3D.has(a.ref?.kind ?? "");
 
 export type StatusEstudo = "rascunho" | "em_revisao" | "aguardando_professor" | "revisado" | "publicado";

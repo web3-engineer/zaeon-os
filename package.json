@@ -73,6 +73,7 @@
     "@types/three": "^0.182.0",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.37.0",
+    "@wokwi/elements": "1.9.2",
     "3dmol": "^2.5.5",
     "abcjs": "^6.7.2",
     "axios": "^1.22.0",

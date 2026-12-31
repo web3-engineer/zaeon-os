@@ -29,7 +29,7 @@ import ConversaDaLicao from "./ConversaDaLicao";
 import MenuNo, { CampoNome, MenuEstudo, type Destino } from "./MenuNo";
 import Compartilhar from "./Compartilhar";
 import Visor, { ConteudoDoArquivo } from "./Visor";
-import JanelaDaAura, { LARGURA_AURA } from "./JanelaDaAura";
+import JanelaDaAura, { ALTURA_AURA_NO_ESTUDO, FOLGA_DO_SOM, LARGURA_AURA } from "./JanelaDaAura";
 import ModoEstudo from "./modo/ModoEstudo";
 import ResumoDaPessoa from "./modo/ResumoDaPessoa";
 import GenteDoEstudo from "./GenteDoEstudo";
@@ -911,7 +911,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, inicial, conversa, compar
           <div data-centro="" className={`z-papel min-h-0 flex-1 ${noModo ? "overflow-hidden" : "overflow-y-auto"}`} style={{ paddingRight: noModo ? undefined : recuoDaAura || undefined }}>
             {centro ? centro : noModo ? (
               <ModoEstudo
-                direita={auraNaTela && !auraGrande ? LARGURA_AURA + 24 : 0}
+                aura={auraNaTela && !auraGrande ? { largura: FOLGA_DO_SOM + LARGURA_AURA + 12, altura: ALTURA_AURA_NO_ESTUDO + 8 } : undefined}
                 estudoId={estudo.id} titulo={estudo.titulo} arvore={arvore} feitas={feitasSet} licao={licao} onLicao={setLicao}
                 arquivosDa={arquivosDa} vazioDa={vazioDa} onDuvida={ligada ? duvidaNoTexto : undefined}
                 resultados={fonte.resultados} onAnotar={fonte.anotar} comecar={comecar}
@@ -960,7 +960,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, inicial, conversa, compar
         {/* a conversa da Aura: uma janelinha, como a das pessoas (JanelaDaAura) */}
         {chatAberto && (
           <JanelaDaAura tamanho={paineis.estado.conversa.tamanho} onTamanho={(t) => paineis.mudar("conversa", { tamanho: t })} onFechar={() => setChatAberto(false)}
-            licao={licaoNo?.titulo} novidade={novaDaAura}>
+            licao={licaoNo?.titulo} novidade={novaDaAura} noEstudo={noModo}>
             {conversa({ licao, arvore, escolherLicao: escolherPorId, abrir, carimbar: setRecem, revelar, respondeu })}
           </JanelaDaAura>
         )}
@@ -983,7 +983,7 @@ function Sala({ chat, fonte, outros = [], slotSidebar, inicial, conversa, compar
 
       {compartilhar && <Compartilhar estudoId={estudo.id} onFechar={() => setCompartilhar(false)} />}
       {/* as janelinhas do chat direto ficam à esquerda da janela da Aura */}
-      {chat && <JanelasDeChat chat={chat} direita={espacoDaAura + LARGURA_TRILHO + 16} auraAberta={auraNaTela} auraGrande={auraGrande} />}
+      {chat && <JanelasDeChat chat={chat} direita={(noModo ? 0 : espacoDaAura) + LARGURA_TRILHO + 16} auraAberta={auraNaTela} auraGrande={auraGrande} />}
     </div>
   );
 }

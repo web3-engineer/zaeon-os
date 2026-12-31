@@ -90,9 +90,19 @@ export default function AnelEstudo({ titulo, arvore, feitas, atual, fica, cena, 
         <g className="z-play" data-play="" role="button" tabIndex={0} aria-label={`${convite} ${titulo}`} onClick={onPlay} onKeyDown={tecla(onPlay)}>
           <circle cx={CX} cy={CY} r={MIOLO} fill={C.folha} stroke={C.fio} strokeWidth={1.4} />
           <circle cx={CX} cy={CY - 14} r={21} fill="none" stroke={C.traco} strokeWidth={1.2} className="z-onda" opacity={0} />
+          {/* o Play: uma lente de vidro na cor do traço da sala (segue o tema e a skin), não mais o disco âmbar (pedido do
+              dono, 30/12). O brilho vem de cima, à esquerda; o triângulo é claro, de cantos arredondados */}
+          <defs>
+            <radialGradient id="z-play-vidro" cx="34%" cy="26%" r="82%">
+              <stop offset="0" style={{ stopColor: C.traco, stopOpacity: 0.62 }} />
+              <stop offset="0.55" style={{ stopColor: C.realce, stopOpacity: 0.95 }} />
+              <stop offset="1" style={{ stopColor: C.fundo }} />
+            </radialGradient>
+          </defs>
           <g className="z-disco">
-            <circle cx={CX} cy={CY - 14} r={21} fill={C.ambar} />
-            <path d={`M${CX - 6.5} ${CY - 25} L${CX + 12} ${CY - 14} L${CX - 6.5} ${CY - 3}Z`} fill={C.sobre} strokeLinejoin="round" />
+            <circle cx={CX} cy={CY - 14} r={21} fill="url(#z-play-vidro)" stroke={C.traco} strokeWidth={1.6} />
+            <circle cx={CX} cy={CY - 14} r={17.6} fill="none" stroke={C.tinta} strokeWidth={0.6} opacity={0.22} />
+            <path d={`M${CX - 4.6} ${CY - 22.4} L${CX + 9.6} ${CY - 14} L${CX - 4.6} ${CY - 5.6}Z`} fill={C.tinta} stroke={C.tinta} strokeWidth={2.4} strokeLinejoin="round" />
           </g>
           <Nome x={CX} y={CY + 21} giro={0} linhas={nome} tam={tamNome} forte />
           <text className="hidden md:block" x={CX} y={CY + 40} textAnchor="middle" fontSize={5.6} fill={C.suave}>{convite}</text>

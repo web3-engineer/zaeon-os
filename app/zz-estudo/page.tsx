@@ -9,6 +9,8 @@ import SalaEstudo from "@/components/estudo/SalaEstudo";
 import SidebarLabSimulada, { SIDEBAR_ABERTA, SIDEBAR_FECHADA } from "@/components/estudo/SidebarLabSimulada";
 import { ESTUDO_EXEMPLO } from "@/lib/estudo/exemplo";
 import { ESTUDO_EXATAS } from "@/lib/estudo/exemploExatas";
+import { ESTUDO_RIM } from "@/lib/estudo/exemploRim";
+import { ESTUDO_LED } from "@/lib/estudo/exemploLed";
 import { C } from "@/components/estudo/estilo";
 import type { ChatDaSala } from "@/components/estudo/useChatDaSala";
 import { abrirJanela, alternarJanela, fecharJanela, minimizarJanela, type Janela } from "@/lib/estudo/janelas";
@@ -99,7 +101,7 @@ const OUTROS = [
 ];
 
 export default function Previa() {
-  const [qual, setQual] = useState<"anatomia" | "fases" | "exatas">("anatomia");
+  const [qual, setQual] = useState<"anatomia" | "fases" | "exatas" | "rim" | "led">("anatomia");
   const [presa, setPresa] = useState(false);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const chat = useChatDeMentira();
@@ -108,7 +110,7 @@ export default function Previa() {
     { id: "estudar", rotulo: "Estudar", Icone: GraduationCap, ativa: vista === "estudar", onClick: () => setVista("estudar") },
     { id: "arquivos", rotulo: "Resumo", Icone: ClipboardList, ativa: vista === "arquivos", onClick: () => setVista("arquivos") },
   ];
-  useEffect(() => { const q = new URLSearchParams(location.search); setQual(q.has("fases") ? "fases" : q.has("exatas") ? "exatas" : "anatomia"); }, []);
+  useEffect(() => { const q = new URLSearchParams(location.search); setQual(q.has("fases") ? "fases" : q.has("exatas") ? "exatas" : q.has("rim") ? "rim" : q.has("led") ? "led" : "anatomia"); }, []);
   const recuo = (presa ? SIDEBAR_ABERTA : SIDEBAR_FECHADA) + 26 + 16;
 
   return (
@@ -116,7 +118,7 @@ export default function Previa() {
       <SkinDoLab />
       <SidebarLabSimulada presa={presa} onPresa={setPresa} onSlot={setSlot} />
       <div className="absolute inset-y-4 right-4 overflow-hidden rounded-[20px] border border-white/10" style={{ left: recuo, transition: "left .22s" }}>
-        <SalaEstudo key={qual} estudo={qual === "fases" ? FASES : qual === "exatas" ? ESTUDO_EXATAS : ESTUDO} modoEstudo={vista === "estudar"} resumo={{ onEstudar: () => setVista("estudar") }} vistasLado={vistasLado} onSairDoCentro={() => setVista("arquivos")} outros={OUTROS} slotSidebar={slot} chatPrevia={chat} />
+        <SalaEstudo key={qual} estudo={qual === "fases" ? FASES : qual === "exatas" ? ESTUDO_EXATAS : qual === "rim" ? ESTUDO_RIM : qual === "led" ? ESTUDO_LED : ESTUDO} modoEstudo={vista === "estudar"} resumo={{ onEstudar: () => setVista("estudar") }} vistasLado={vistasLado} onSairDoCentro={() => setVista("arquivos")} outros={OUTROS} slotSidebar={slot} chatPrevia={chat} />
       </div>
     </div>
   );
