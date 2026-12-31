@@ -1,6 +1,7 @@
 /** As ferramentas de ciência do agente (contas de lib/agent/ciencia): `estatistica`, `sequencia` e `massa_molar`.
  *  Puras como as básicas: sem rede, sempre registradas. Só TIPOS do runtime, para não fechar ciclo de import. */
 import type { Finding, ToolDef, ToolResult } from "@/lib/agent/runtime";
+import { MATERIAIS, calcularViga } from "@/lib/cad/viga";
 import { compararMedias, conteudoGC, correlacao, descrever, limparSeq, massaDaProteina, massaMolar, reversoComplementar, tamanhoDaAmostra, tipoDaSeq, tmDoIniciador, traduzir, transcrever } from "./ciencia";
 
 const ok = (claim: string, titulo: string): ToolResult => ({ ok: true, findings: [{ claim, source: { title: titulo }, confidence: "alta" } as Finding], provenance: { at: new Date().toISOString() } });
@@ -45,4 +46,17 @@ export const sequenciaDef: ToolDef = { ...base, name: "sequencia", schema: esque
   sequencia: { type: "STRING" as any, description: "a sequência, com ou sem cabeçalho FASTA" }, operacao: { type: "STRING" as any, description: "resumo | reverso_complementar | transcrever | traduzir | tm" }, quadro: { type: "NUMBER" as any, description: "quadro de leitura 0, 1 ou 2 (traduzir)" }, ate_parada: { type: "BOOLEAN" as any, description: "parar no primeiro códon de parada" } }, ["sequencia"]), async run(args) { return rodarSequencia(args ?? {}); } };
 export const massaMolarDef: ToolDef = { ...base, name: "massa_molar", schema: esquema("massa_molar", "Calcula a massa molar e a composição em massa de uma fórmula química (ex.: C6H12O6, Ca(OH)2, CuSO4·5H2O) e, se vier a massa em gramas, quantos mols são.", {
   formula: { type: "STRING" as any, description: "a fórmula química" }, gramas: { type: "NUMBER" as any, description: "massa da amostra em gramas (opcional)" } }, ["formula"]), async run(args) { return rodarMassaMolar(args ?? {}); } };
-export const TOOLS_CIENCIA: readonly ToolDef[] = [estatisticaDef, sequenciaDef, massaMolarDef];
+export function rodarViga(args: Record<string, unknown>): ToolResult {
+  const num = (k: string) => Number(args?.[k]), mat = MATERIAIS[String(args?.material ?? "aco").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()];
+  if (!mat) return falha(`material desconhecido; use um destes: ${Object.keys(MATERIAIS).join(", ")}`);
+  const forma = String(args?.secao ?? "retangular");
+  const secao = forma === "circular" ? { tipo: "circular" as const, diametro: num("diametro") } : forma === "tubo" ? { tipo: "tubo" as const, externo: num("diametro"), interno: num("diametro_interno") } : { tipo: "retangular" as const, largura: num("largura"), altura: num("altura") };
+  const r = calcularViga({ apoio: String(args?.apoio) === "biapoiada" ? "biapoiada" : "engastada", vao: num("vao"), secao, carga: num("carga_por_mm") > 0 ? { tipo: "distribuida", porMm: num("carga_por_mm") } : { tipo: "pontual", forca: num("forca") }, material: mat });
+  if ("erro" in r) return falha(`não consegui calcular a viga: ${r.erro}`);
+  return ok(`Viga de ${mat.nome}: tensão máxima de ${n(r.tensao)} MPa ${r.onde} (escoamento em ${mat.escoamento} MPa), coeficiente de segurança ${n(r.seguranca, 3)}, flecha máxima de ${n(r.flecha)} mm. ${r.leitura}`, "resistência dos materiais");
+}
+export const vigaDef: ToolDef = { ...base, name: "viga", schema: esquema("viga", "Calcula tensão máxima, flecha e coeficiente de segurança de uma viga reta (engastada ou biapoiada) pelas fórmulas da resistência dos materiais. Medidas em mm e N. É uma primeira estimativa, não análise por elementos finitos.", {
+  apoio: { type: "STRING" as any, description: "engastada (carga na ponta) | biapoiada (carga no meio)" }, vao: { type: "NUMBER" as any, description: "comprimento do vão, mm" }, secao: { type: "STRING" as any, description: "retangular | circular | tubo" },
+  largura: { type: "NUMBER" as any, description: "mm (retangular)" }, altura: { type: "NUMBER" as any, description: "mm, na direção da carga (retangular)" }, diametro: { type: "NUMBER" as any, description: "mm (circular; externo no tubo)" }, diametro_interno: { type: "NUMBER" as any, description: "mm (tubo)" },
+  forca: { type: "NUMBER" as any, description: "carga pontual, N" }, carga_por_mm: { type: "NUMBER" as any, description: "carga distribuída, N/mm (se vier, vale no lugar da pontual)" }, material: { type: "STRING" as any, description: "aco | inox | aluminio | pla | abs | madeira" } }, ["apoio", "vao", "secao"]), async run(args) { return rodarViga(args ?? {}); } };
+export const TOOLS_CIENCIA: readonly ToolDef[] = [estatisticaDef, sequenciaDef, massaMolarDef, vigaDef];

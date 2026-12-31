@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compararMedias, conteudoGC, correlacao, descrever, limparSeq, massaDaProteina, massaMolar, pDoT, reversoComplementar, tCritico, tamanhoDaAmostra, tipoDaSeq, tmDoIniciador, traduzir, zDe } from "./ciencia";
-import { TOOLS_CIENCIA, rodarEstatistica, rodarMassaMolar, rodarSequencia } from "./toolsCiencia";
+import { TOOLS_CIENCIA, rodarEstatistica, rodarMassaMolar, rodarSequencia, rodarViga } from "./toolsCiencia";
 
 const claim = (r: { ok: boolean; findings?: { claim: string }[] }) => r.findings?.[0]?.claim ?? "";
 
@@ -76,7 +76,9 @@ describe("massa molar", () => {
 
 describe("as ferramentas", () => {
   it("devolvem frase com os números e erro claro quando falta dado", () => {
-    expect(TOOLS_CIENCIA.map((t) => t.name)).toEqual(["estatistica", "sequencia", "massa_molar"]);
+    expect(TOOLS_CIENCIA.map((t) => t.name)).toEqual(["estatistica", "sequencia", "massa_molar", "viga"]);
+    expect(claim(rodarViga({ apoio: "engastada", vao: 500, secao: "retangular", largura: 20, altura: 10, forca: 100, material: "Aço" }))).toContain("tensão máxima de 150 MPa no engaste");
+    expect(rodarViga({ apoio: "engastada", vao: 500, secao: "retangular", material: "vibranium" }).ok).toBe(false);
     expect(TOOLS_CIENCIA.every((t) => t.risk === "read")).toBe(true);
     expect(claim(rodarEstatistica({ operacao: "descrever", a: "2; 4; 4; 4; 5; 5; 7; 9" }))).toContain("média = 5");
     expect(claim(rodarEstatistica({ operacao: "comparar", a: [7.1, 7.4, 6.8, 7.6, 7.2], b: [5.9, 6.4, 5.2, 6.1, 5.6] }))).toMatch(/Welch.*p < 0,001|Welch.*p = 0[.,]00/);

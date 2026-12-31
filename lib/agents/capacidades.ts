@@ -66,6 +66,7 @@ export const TOOLS_BASE: readonly string[] = [
   "estatistica",
   "sequencia",
   "massa_molar",
+  "viga",
 ];
 
 /**
