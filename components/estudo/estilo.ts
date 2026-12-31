@@ -122,6 +122,31 @@ export const CSS = `
 }
 .z-foco:focus-visible { outline: 2px solid ${C.ambarTexto}; outline-offset: 1px; }
 .z-foco:hover { background-color: ${C.linha}; }
+/* a AÇÃO de criar/convidar (dez/2026): cheia, na cor do traço da sala (segue o tema e a skin), no lugar do âmbar */
+.z-acao { background: ${C.traco}; color: ${C.fundo}; transition: filter .15s ease, transform .12s ease; }
+.z-acao:hover:not(:disabled) { filter: brightness(1.08); }
+.z-acao:active:not(:disabled) { transform: scale(.98); }
+.z-acao:focus-visible { outline: 2px solid ${C.ambarTexto}; outline-offset: 2px; }
+/* "Novo estudo" na lista: vidro com o traço da sala, o "+" numa pastilha cheia e uma linha dizendo para que serve */
+.z-novo { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 12px; text-align: left;
+  padding: 8px 20px 8px 8px; border-radius: 16px; color: ${C.tinta};
+  border: 1px solid color-mix(in srgb, ${C.traco} 50%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, ${C.traco} 24%, ${C.folha}), ${C.folha} 68%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent), 0 10px 24px -16px ${C.traco};
+  transition: transform .16s ease, box-shadow .2s ease, border-color .2s ease; }
+.z-novo:hover:not(:disabled) { transform: translateY(-1px); border-color: ${C.traco}; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent), 0 14px 28px -14px ${C.traco}; }
+.z-novo:active:not(:disabled) { transform: scale(.985); }
+.z-novo:focus-visible { outline: 2px solid ${C.ambarTexto}; outline-offset: 2px; }
+.z-novo:disabled { opacity: .45; }
+.z-novo-mais { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: ${C.traco}; color: ${C.fundo};
+  transition: transform .3s cubic-bezier(.2,.9,.3,1.3); }
+.z-novo::after { content: ""; position: absolute; inset: 0; z-index: -1; transform: translateX(-130%);
+  background: linear-gradient(105deg, transparent 38%, color-mix(in srgb, #fff 20%, transparent) 50%, transparent 62%); }
+@media (prefers-reduced-motion: no-preference) {
+  .z-novo:hover:not(:disabled) .z-novo-mais { transform: rotate(90deg); }
+  .z-novo:hover:not(:disabled)::after { transform: translateX(130%); transition: transform .7s ease; }
+}
+@media (prefers-reduced-motion: reduce) { .z-novo, .z-acao { transition: none; } .z-novo:hover:not(:disabled) { transform: none; } }
 @media (hover: hover) {
   .z-linha .z-menu { opacity: 0; }
   .z-linha:hover .z-menu, .z-linha:focus-within .z-menu, .z-menu[aria-expanded="true"] { opacity: 1; }
