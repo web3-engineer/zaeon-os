@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fatiasDosModulos, letraQueCabe, linhasDoNome } from "./anel";
+import { fatiasDosModulos, arcoRedondo, linhaDeArco, letraQueCabe, linhasDoNome } from "./anel";
 
 const V = Math.PI * 2;
 describe("fatiasDosModulos", () => {
@@ -31,4 +31,21 @@ it("a letra encolhe para caber e nunca some", () => {
   expect(letraQueCabe(["oi"], 60, 30, 8)).toBe(8);
   expect(letraQueCabe(["Eletroencefalograma"], 57, 30, 8)).toBeCloseTo(5);
   expect(letraQueCabe(["x"], 60, 0.5, 8)).toBe(2.5);
+});
+
+it("a peça arredondada: fecha o desenho, tem os dois arcos e os quatro cantos", () => {
+  const d = arcoRedondo(100, 180, 0, Math.PI / 4);
+  expect(d.startsWith("M")).toBe(true);
+  expect(d.endsWith("Z")).toBe(true);
+  expect(d.match(/A/g)).toHaveLength(2);
+  expect(d.match(/Q/g)).toHaveLength(4);
+  expect(d).not.toContain("NaN");
+});
+it("a peça arredondada: estreita demais para o vão não desenha nada; o canto encolhe na peça fina", () => {
+  expect(arcoRedondo(100, 180, 0, 0.01)).toBe("");
+  expect(arcoRedondo(100, 104, 0, 1, 9)).not.toContain("NaN");
+});
+it("a linha de arco: de trás para a frente começa no fim (o texto de baixo fica de pé)", () => {
+  expect(linhaDeArco(100, 0, Math.PI / 2)).toBe("M300 200 A100 100 0 0 1 200 300");
+  expect(linhaDeArco(100, 0, Math.PI / 2, false)).toBe("M200 300 A100 100 0 0 0 300 200");
 });

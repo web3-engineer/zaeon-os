@@ -5,6 +5,7 @@ import HeroPage from "@/components/sub/hero-content";
 import Encryption, { TituloConhecimento } from "@/components/main/encryption";
 import Faq from "@/components/main/Faq";
 import CyberespacoExplica from "@/components/main/CyberespacoExplica";
+import BaixarApp from "@/components/main/BaixarApp";
 import { Footer } from "@/components/main/footer";
 import styles from "./entrada.module.css";
 
@@ -30,9 +31,19 @@ export default function HomeLanding() {
         };
         irPraAncora();
         window.addEventListener("hashchange", irPraAncora);
+        // Clicar de novo no link da âncora em que a página JÁ está (o "App" do menu, um item do rodapé) não muda o
+        // endereço, então nenhum aviso chega: sem isto o segundo clique não levava a lugar nenhum.
+        const noClique = (e: MouseEvent) => {
+            const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+            if (!link || !window.location.hash) return;
+            const destino = new URL(link.href, window.location.href);
+            if (destino.origin === window.location.origin && destino.pathname === window.location.pathname && destino.hash === window.location.hash) irPraAncora();
+        };
+        document.addEventListener("click", noClique);
         return () => {
             clearTimeout(timer);
             window.removeEventListener("hashchange", irPraAncora);
+            document.removeEventListener("click", noClique);
         };
     }, []);
 
@@ -50,6 +61,7 @@ export default function HomeLanding() {
                     <div id="study-rooms" className="w-full">
                         <CyberespacoExplica />
                     </div>
+                    <BaixarApp />
                     <Faq />
                 </div>
                 <Footer />

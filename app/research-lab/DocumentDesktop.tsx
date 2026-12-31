@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 
 import { usePersona } from "@/components/research/usePersona";
 
-/** a AVATAR da IA no lugar dos documentos (components/research/ZaeonDocumentos — three + o VRM: só no computador). Os
+/** A avatar 2D da IA no lugar dos documentos, no computador. Os
  *  arquivos ficam na PASTA (📁, como sempre); a avatar só reage a um arquivo jogado nela */
 const ZaeonDocumentos = dynamic(() => import("@/components/research/ZaeonDocumentos"), { ssr: false });
 const naoCelular = () => typeof window !== "undefined" && (window.matchMedia?.("(pointer: fine)").matches ?? false) && window.innerWidth >= 768;
@@ -153,7 +153,7 @@ export default function DocumentDesktop({
       )}
 
       {/* Content: citações / lixeira / pastas / grid de docs. A AVATAR fica sempre montada no mesmo espaço e só se
-          esconde enquanto um ícone (📁 🔖 🗑️) está aberto — clicar de novo a traz de volta sem recarregar o 3D */}
+          esconde enquanto um ícone (📁 🔖 🗑️) está aberto — clicar de novo a traz de volta. */}
       <div className="flex-1 overflow-y-auto min-h-0 relative">
         {comAvatar && (
           <div className={openPopover === "citations" || showTrash || showFolder ? "hidden" : "h-full"}>

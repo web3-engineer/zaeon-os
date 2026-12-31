@@ -116,7 +116,7 @@ export type CorpoAstronautaHandle = {
   /** copia a pose do esqueleto do avatar (chamar depois de toda a animação/IK do quadro, antes do rosto VRM) */
   atualizar(): void;
   visivel(on: boolean): void;
-  /** onde fica o REPULSOR da palma (mundo) — é dele que os poderes saem; null sem manopla */
+  /** onde fica o REPULSOR da palma (mundo) — é dele que os poderes saem; null na versão leve */
   repulsor(lado: "direita" | "esquerda", out: THREE.Vector3): THREE.Vector3 | null;
   dispose(): void;
 };
@@ -243,10 +243,9 @@ export function vestirAstronauta(gltf: GLTF, modelo: THREE.Object3D, corpo: THRE
     if (/^(casco|visera)/.test(m.name)) doCapacete.push(m, t);
   }
 
-  // as MANOPLAS: o punho blindado e a placa nas costas de cada mão (os dedos do modelo ficam), presos no osso da mão,
-  // no desenho (toon + contorno de tinta)
-  // (no LEVE, sem manopla: são ~12 peças com contorno — ~24 chamadas de desenho por personagem; os poderes saem da mão)
-  const luvas = op.leve ? { mats: [], repulsores: {} as Partial<Record<"direita" | "esquerda", THREE.Object3D>>, dispose() {} } : vestirManoplas(alvo, rim, comContorno);
+  // os REPULSORES: o anel aceso na palma de cada mão, preso no osso da mão, no desenho (toon + contorno de tinta)
+  // (no LEVE, sem repulsor: são chamadas de desenho a mais por personagem; os poderes saem da mão)
+  const luvas = op.leve ? { mats: [], repulsores: {} as Partial<Record<"direita" | "esquerda", THREE.Object3D>>, dispose() {} } : vestirRepulsores(alvo, rim, comContorno);
   for (const x of luvas.mats) { mats.push(x); originais.set(x, x.color.clone()); }
 
   // a ÂNCORA dos olhos: filha da cabeça do astronauta, acima e à frente (medida no corpo, na pose de bind)
@@ -317,12 +316,11 @@ export function vestirAstronauta(gltf: GLTF, modelo: THREE.Object3D, corpo: THRE
   };
 }
 
-/** as MANOPLAS do traje (m): o punho blindado (raio no pulso, na boca, comprimento), a placa nas costas da mão e o
- *  REPULSOR na palma (de onde saem os poderes) — os dedos do modelo ficam à mostra */
-export const MANOPLA = { punho: { r: 0.042, boca: 0.05, comp: 0.075 }, placa: { larg: 0.034, comp: 0.036, esp: 0.01 } } as const;
-function vestirManoplas(ossos: Map<string, THREE.Object3D>, rim: THREE.Color, malhas: THREE.SkinnedMesh[]) {
-  const matPlaca = toon(new THREE.Color(0xeeeeee).multiplyScalar(DESENHO.clareia), { rim, rimForca: 0.5, brilho: 0.45 }); matPlaca.name = "armadura_manopla";
-  const matFriso = toon(new THREE.Color(0x2a2a30).multiplyScalar(DESENHO.clareia), { rim, rimForca: 0.5, brilho: 0.45 }); matFriso.name = "tubos_manopla";
+/** os REPULSORES do traje: o anel aceso na palma de cada mão, de onde saem os poderes. A luva é a do PRÓPRIO modelo.
+ *  (até dez/2026 havia também um punho em cone e uma placa por cima dela, presos no osso da mão: atravessavam o
+ *  bracelete do antebraço e, com o pulso dobrado, o cone saía do braço — parecia uma segunda luva solta) */
+function vestirRepulsores(ossos: Map<string, THREE.Object3D>, rim: THREE.Color, malhas: THREE.SkinnedMesh[]) {
+  const matFriso = toon(new THREE.Color(0x2a2a30).multiplyScalar(DESENHO.clareia), { rim, rimForca: 0.5, brilho: 0.45 }); matFriso.name = "tubos_repulsor";
   const matTinta = tintaFixa(DESENHO.tinta * 0.7);
   const matLuz = new THREE.MeshBasicMaterial({ color: rim.clone().lerp(new THREE.Color(0xffffff), 0.45), side: THREE.DoubleSide });
   const repulsores: Partial<Record<"direita" | "esquerda", THREE.Object3D>> = {};
@@ -331,7 +329,7 @@ function vestirManoplas(ossos: Map<string, THREE.Object3D>, rim: THREE.Color, ma
     geos.push(g); const x = new THREE.Mesh(g, m); x.frustumCulled = false; pai.add(x);
     const t = new THREE.Mesh(g, matTinta); t.frustumCulled = false; x.add(t); return x;
   };
-  const ws = new THREE.Vector3(), { punho: P, placa: L } = MANOPLA;
+  const ws = new THREE.Vector3();
   for (const lado of ["Left", "Right"] as const) {
     const mao = ossos.get(`${lado}Hand`); if (!mao) continue;
     // os eixos no referencial do osso da mão, na pose de BIND alinhada à do Soldier (a pose T: palmas pra baixo, as
@@ -343,34 +341,25 @@ function vestirManoplas(ossos: Map<string, THREE.Object3D>, rim: THREE.Color, ma
     const dDorso = new THREE.Vector3(0, 1, 0).applyQuaternion(qInv); dDorso.addScaledVector(dLong, -dDorso.dot(dLong)).normalize();
     const dLado = new THREE.Vector3().crossVectors(dLong, dDorso).normalize();
     // o grupo: X = de lado, Y = pros dedos, Z = pras COSTAS da mão; na escala do MUNDO (o modelo é em cm)
-    const g = new THREE.Group(); g.name = `manopla${lado}`;
+    const g = new THREE.Group(); g.name = `repulsor${lado}`;
     g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dLado, dLong, dDorso));
     g.scale.set(1 / ws.x, 1 / ws.y, 1 / ws.z); mao.add(g);
-    // a MÃO DE VERDADE (cada modelo tem a sua — a da Eve é grande e grossa): os vértices presos no osso da mão, no
-    // referencial do grupo (m) — dá o comprimento, as costas, a palma e a grossura do pulso
+    // a MÃO DE VERDADE (cada modelo tem a sua): os vértices presos no osso da mão, no referencial do grupo (m) — dá o
+    // comprimento e a palma
     const med = medirMao(mao, malhas, g.quaternion, ws.x);
-    const k = med ? Math.max(0.8, Math.min(2.2, med.comp / 0.1)) : 1;   // (as peças crescem com a mão)
-    const zCostas = med ? med.costas : 0.02, zPalma = med ? med.palma : -0.02, zc = med ? med.centro : 0, rPulso = Math.min(med ? med.pulso : P.r, P.r * k), yMeio = med ? med.comp * 0.32 : L.comp * 0.95;
-    // o PUNHO blindado: um cone aberto que sobe pelo antebraço e abre na boca, com um friso escuro na borda
-    const cano = peca(new THREE.CylinderGeometry(rPulso * 1.12, rPulso * 1.12 * (P.boca / P.r), P.comp * k, 20, 1, true), matPlaca, g); cano.position.set(0, -P.comp * k * 0.38, zc);
-    (cano.material as THREE.Material).side = THREE.DoubleSide;
-    const friso = peca(new THREE.TorusGeometry(rPulso * 1.12 * (P.boca / P.r) * 0.99, 0.005 * k, 6, 24), matFriso, g); friso.rotation.x = Math.PI / 2; friso.position.set(0, -P.comp * k * 0.88, zc);
-    // a PLACA nas costas da mão (meia casca achatada) e a junta dos nós dos dedos
-    const placa = peca(new THREE.SphereGeometry(1, 18, 12), matPlaca, g);
-    placa.scale.set(L.larg * k, L.comp * k, L.esp * k); placa.position.set(0, yMeio, zCostas - L.esp * k * 0.35);
-    const nos = peca(new THREE.CapsuleGeometry(0.008, L.larg * 1.1, 3, 8), matFriso, g); nos.rotation.z = Math.PI / 2; nos.scale.setScalar(k); nos.position.set(0, yMeio + L.comp * k * 0.75, zCostas - 0.004 * k);
+    const k = med ? Math.max(0.8, Math.min(2.2, med.comp / 0.1)) : 1;   // (o repulsor cresce com a mão)
+    const zPalma = med ? med.palma : -0.02, yMeio = med ? med.comp * 0.32 : 0.034;
     // o REPULSOR na palma (como a manopla do Homem de Ferro): é dele que os poderes saem — um anel escuro com o
     // núcleo aceso na cor da luz do jogador
     const anel = peca(new THREE.CylinderGeometry(0.017, 0.019, 0.008, 18), matFriso, g); anel.rotation.x = Math.PI / 2; anel.scale.setScalar(k); anel.position.set(0, yMeio, zPalma + 0.002 * k);
     const nucleo = new THREE.Mesh(new THREE.CircleGeometry(0.012, 18), matLuz); geos.push(nucleo.geometry); nucleo.rotation.x = Math.PI; nucleo.scale.setScalar(k); nucleo.position.set(0, yMeio, zPalma - 0.0025 * k); g.add(nucleo);
     repulsores[lado === "Right" ? "direita" : "esquerda"] = nucleo;
   }
-  return { mats: [matPlaca, matFriso], repulsores, dispose() { matTinta.dispose(); matLuz.dispose(); for (const x of geos) x.dispose(); } };
+  return { mats: [matFriso], repulsores, dispose() { matTinta.dispose(); matLuz.dispose(); for (const x of geos) x.dispose(); } };
 }
 
 /** os vértices pesados no osso `mao` (peso > 0,4), no referencial do grupo (rotação `q` em relação ao osso, `ws` = a
- *  escala do osso no mundo): o comprimento (m, pros dedos), as COSTAS (+z máx. no meio da mão), a PALMA (−z mín.) e o
- *  raio do pulso */
+ *  escala do osso no mundo): o comprimento (m, pros dedos) e a PALMA (−z mín. no meio da mão) */
 function medirMao(mao: THREE.Object3D, malhas: THREE.SkinnedMesh[], q: THREE.Quaternion, ws: number) {
   const qi = q.clone().invert(), v = new THREE.Vector3(), pts: THREE.Vector3[] = [], vistos = new Set<ArrayLike<number>>();
   for (const m of malhas) {
@@ -394,9 +383,7 @@ function medirMao(mao: THREE.Object3D, malhas: THREE.SkinnedMesh[], q: THREE.Qua
   const comp = pct(pts.map((p) => p.y), 0.97);
   const meio = pts.filter((p) => p.y > comp * 0.15 && p.y < comp * 0.5);
   if (meio.length < 6) return null;
-  const costas = pct(meio.map((p) => p.z), 0.9), palma = pct(meio.map((p) => p.z), 0.1), zc = (costas + palma) / 2;
-  const punho = pts.filter((p) => p.y > -comp * 0.05 && p.y < comp * 0.1);
-  return { comp, costas, palma, centro: zc, pulso: punho.length >= 6 ? pct(punho.map((p) => Math.hypot(p.x, p.z - zc)), 0.85) : MANOPLA.punho.r };
+  return { comp, palma: pct(meio.map((p) => p.z), 0.1) };
 }
 
 /** a âncora das COSTAS (ver `costas` no handle): os vértices presos no osso do peito (peso > 0,4), no referencial do

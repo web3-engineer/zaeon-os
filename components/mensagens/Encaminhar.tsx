@@ -15,6 +15,7 @@ import { Check, Search, X } from "lucide-react";
 import AgentAvatar from "@/components/agents/AgentAvatar";
 import AvatarPessoa, { AvatarGrupo } from "./AvatarPessoa";
 import { casaBusca, ESMAECER_BORDAS } from "./ListaConversas";
+import MiniaturaFoto from "./MiniaturaFoto";
 import type { ItemLista } from "@/lib/mensagens/lista";
 import { textoDaPrevia } from "@/lib/mensagens/emojisAgentes";
 import { MAX_TEXTO_MENSAGEM } from "@/lib/mensagens/acoes";
@@ -50,10 +51,12 @@ export function textoFalhou(destinos: { titulo: string }[]): string {
   return `Não foi para ${lista}. Tente de novo.`;
 }
 
-export default function Encaminhar({ titulo = "Encaminhar para…", texto, comTexto = false, canalAtual = "", rotuloBusca = "Buscar conversa para encaminhar", onFechar, onEnviar }: {
+export default function Encaminhar({ titulo = "Encaminhar para…", texto, foto, comTexto = false, canalAtual = "", rotuloBusca = "Buscar conversa para encaminhar", onFechar, onEnviar }: {
   titulo?: string;
   /** a prévia do que vai (a mensagem encaminhada, ou "3 mensagens") */
   texto?: string;
+  /** #1026 (item 3): a foto da mensagem encaminhada (aparece ao lado da prévia) */
+  foto?: { canalId: string; id: string };
   /** #991 (item 5): em vez da prévia, um campo para escrever a mensagem nova */
   comTexto?: boolean;
   canalAtual?: string;
@@ -125,7 +128,12 @@ export default function Encaminhar({ titulo = "Encaminhar para…", texto, comTe
             placeholder="Escreva a mensagem" aria-label="Mensagem para as conversas escolhidas"
             className={`mb-3 max-h-40 min-h-[76px] resize-none rounded-2xl px-3.5 py-2.5 text-[14px] leading-6 outline-none ${VIDRO_INPUT} ${TXT}`} />
         ) : (
-          texto !== undefined && <p data-encaminhar-previa="" className={`mb-3 truncate rounded-xl bg-slate-900/[0.05] px-3 py-2 text-[13px] dark:bg-white/[0.06] ${TXT_2}`}>{textoDaPrevia(texto)}</p>
+          texto !== undefined && (
+            <div className={`mb-3 flex items-center gap-2.5 rounded-xl bg-slate-900/[0.05] px-3 py-2 text-[13px] dark:bg-white/[0.06] ${TXT_2}`}>
+              {foto && <MiniaturaFoto canalId={foto.canalId} id={foto.id} />}
+              <p data-encaminhar-previa="" className="min-w-0 truncate">{textoDaPrevia(texto)}</p>
+            </div>
+          )
         )}
         <label className="flex items-center gap-2.5 rounded-2xl border border-cyan-600/50 bg-white px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-cyan-500/40 dark:border-cyan-300/40 dark:bg-white/[0.04]">
           <Search className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" aria-hidden />

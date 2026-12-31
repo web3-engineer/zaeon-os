@@ -76,11 +76,11 @@ function Linha({ item, ativo, onAbrir, rascunho }: { item: ItemLista; ativo: boo
           : item.tipo === "grupo"
             ? <AvatarGrupo membros={item.membros} agentes={item.agentesNoGrupo} tam={44} />
             : <AvatarPessoa src={item.avatar} nome={item.titulo} chave={item.chave} tam={44} />}
-        {item.tipo === "pessoa" && estaOnline(item.vistoEm) && <BolinhaOnline />}
+        {item.tipo === "pessoa" && estaOnline(item.vistoEm, Date.now(), item.saiuEm) && <BolinhaOnline />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={`truncate ${nova ? "font-extrabold" : "font-semibold"} ${TXT}`}>{item.titulo}{item.tipo === "pessoa" && estaOnline(item.vistoEm) && <span className="sr-only">, online</span>}</span>
+          <span className={`truncate ${nova ? "font-extrabold" : "font-semibold"} ${TXT}`}>{item.titulo}{item.tipo === "pessoa" && estaOnline(item.vistoEm, Date.now(), item.saiuEm) && <span className="sr-only">, online</span>}</span>
           {item.ultima && <span className={`shrink-0 text-[11px] ${item.naoLidas ? "text-blue-600 dark:text-cyan-300" : TXT_MUDO}`}>{horaCurta(item.ultima.em)}</span>}
         </span>
         <span className="flex items-center justify-between gap-2">

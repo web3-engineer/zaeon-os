@@ -4,12 +4,16 @@
  *   CartaoAnexo     (item 13) o PDF como cartão: prévia da 1ª página, nome, "12 páginas · 2,3 MB"; tocar abre, ⤓ baixa
  *   CartaoEnquete   (item 9)  pergunta, opções com barra e porcentagem; tocar vota, tocar de novo tira, outra troca
  *   TextoComMencoes (item 8)  os @Nomes marcados em destaque
+ *   FotosDaBolha    (#998 PR 2, item 9) as fotos, com o lugar delas já guardado; tocar abre grande
  * Desenho aprovado no rascunho do achado F (WhatsApp, Slack, Google Classroom, Stream Chat).
  */
-import { useEffect, useRef, useState } from "react";
-import { Check, Download } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import type { PDFDocumentLoadingTask } from "pdfjs-dist";
+import { Check, Download, Loader2 } from "lucide-react";
 import { urlDoAnexo, type AnexoWire, type EnqueteWire } from "@/lib/canal/wire";
-import { detalheDoAnexo, meuVoto, partesComMencao, porcento, totalDeVotos } from "@/lib/mensagens/extras";
+import { carregarPdfjs } from "@/lib/mensagens/pdfjs";
+import { enderecoDaFoto } from "@/lib/mensagens/fotosDaTela";
+import { detalheDoAnexo, meuVoto, partesComMencao, porcento, PREVIA_MAX_BYTES, totalDeVotos } from "@/lib/mensagens/extras";
 import { TextoComFigurinhas } from "./Figurinha";
 
 /** o ícone de papel com a ponta dobrada e "PDF" */
@@ -22,6 +26,11 @@ export function IconePdf({ pequeno = false }: { pequeno?: boolean }) {
   );
 }
 
+/** a prévia não veio até aqui: fica só o cartão (o quadro não fica em branco para sempre) */
+const ESPERA_PREVIA_MS = 20_000;
+/** a altura do quadro da prévia, em relação à largura */
+const PREVIA_ALTURA = 0.42;
+
 /** desenha a 1ª página do PDF num canvas pequeno — só quando o cartão aparece na tela (e só uma vez) */
 function PreviaPdf({ url, onFalhou }: { url: string; onFalhou: () => void }) {
   const tela = useRef<HTMLCanvasElement>(null);
@@ -30,40 +39,107 @@ function PreviaPdf({ url, onFalhou }: { url: string; onFalhou: () => void }) {
     const c = tela.current;
     if (!c || typeof IntersectionObserver === "undefined") { onFalhou(); return; }
     let parou = false;
+    let prazo: ReturnType<typeof setTimeout> | undefined;
+    let tarefa: PDFDocumentLoadingTask | undefined;
     const obs = new IntersectionObserver(async ([e]) => {
       if (!e?.isIntersecting) return;
       obs.disconnect();
+      prazo = setTimeout(() => { parou = true; void tarefa?.destroy(); onFalhou(); }, ESPERA_PREVIA_MS);
       try {
-        const pdfjs = await import("pdfjs-dist");
-        if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = "https://unpkg.com/pdfjs-dist@3.4.120/build/pdf.worker.min.js";
-        const doc = await pdfjs.getDocument({ url, withCredentials: true }).promise;
+        const pdfjs = await carregarPdfjs();
+        if (parou) return;
+        tarefa = pdfjs.getDocument({ url, withCredentials: true });
+        const doc = await tarefa.promise;
         const pag = await doc.getPage(1);
         const base = pag.getViewport({ scale: 1 });
         const vp = pag.getViewport({ scale: (290 * Math.min(2, window.devicePixelRatio || 1)) / base.width });
         if (parou) return;
-        c.width = vp.width; c.height = Math.min(vp.height, vp.width * 0.42);
+        c.width = vp.width; c.height = Math.min(vp.height, vp.width * PREVIA_ALTURA);
         const ctx = c.getContext("2d");
         if (!ctx) throw new Error("sem canvas");
         await pag.render({ canvasContext: ctx, viewport: vp }).promise;
+        clearTimeout(prazo);
         if (!parou) setPronta(true);
         void doc.destroy();
-      } catch { if (!parou) onFalhou(); }
+      } catch { clearTimeout(prazo); if (!parou) onFalhou(); }
     }, { rootMargin: "200px" });
     obs.observe(c);
-    return () => { parou = true; obs.disconnect(); };
+    return () => { parou = true; clearTimeout(prazo); obs.disconnect(); void tarefa?.destroy(); };
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <canvas ref={tela} data-previa-pdf={pronta ? "pronta" : "carregando"} aria-hidden className={`block h-[120px] w-full bg-slate-50 object-cover object-top ${pronta ? "" : "animate-pulse"}`} />;
+  // #998 PR 2 (item 17): o quadro tem a MESMA proporção do desenho — antes a altura era fixa (120px) e, no celular, onde o
+  // cartão é mais estreito, os lados da página eram cortados
+  return (
+    <span className="relative block w-full overflow-hidden bg-slate-50" style={{ aspectRatio: `1 / ${PREVIA_ALTURA}` }}>
+      <canvas ref={tela} data-previa-pdf={pronta ? "pronta" : "carregando"} aria-hidden className="absolute inset-0 h-full w-full object-cover object-top" />
+      {!pronta && <Loader2 data-previa-girando="" className="absolute left-1/2 top-1/2 -ml-3 -mt-3 h-6 w-6 animate-spin text-cyan-600" aria-hidden />}
+    </span>
+  );
 }
 
-export function CartaoAnexo({ canalId, a, minha }: { canalId: string; a: AnexoWire; minha: boolean }) {
-  const [semPrevia, setSemPrevia] = useState(false);
+/** #998 PR 2 (item 14): o toque abre dentro da Zaeon; Ctrl+clique e o botão do meio continuam abrindo noutra aba */
+const aoTocar = (a: AnexoWire, onAbrir?: (a: AnexoWire) => void) => (e: MouseEvent) => {
+  if (!onAbrir || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  onAbrir(a);
+};
+
+/** #1026 (item 2): a altura máxima da foto na conversa, e a proporção (largura ÷ altura) a partir da qual ela é cortada */
+const FOTO_ALTURA_MAX_PX = 390;
+const FOTO_RAZAO_MIN = 0.45;
+
+/** uma foto: a cópia do aparelho aparece na hora; a do servidor, desfocada até completar (#1026, item 8) */
+function FotoNaBolha({ canalId, a }: { canalId: string; a: AnexoWire }) {
+  const doServidor = urlDoAnexo(canalId, a.id);
+  const [src, setSrc] = useState(() => enderecoDaFoto(canalId, a.id));
+  const [pronta, setPronta] = useState(false);
+  const local = src !== doServidor;
+  const img = useRef<HTMLImageElement>(null);
+  // já estava guardada pelo navegador: o aviso de "carregou" pode ter vindo antes de a tela ouvir
+  useEffect(() => { if (img.current?.complete && img.current.naturalWidth) setPronta(true); }, [src]);
+  const visivel = pronta || local;
+  return (
+    <>
+      {!visivel && (a.mini
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img data-foto-mini="" src={a.mini} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover object-top blur-md" />
+        : <Loader2 data-foto-girando="" className="absolute left-1/2 top-1/2 -ml-3 -mt-3 h-6 w-6 animate-spin opacity-60" aria-hidden />)}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={img} src={src} alt="" loading={local ? "eager" : "lazy"} decoding={local ? "sync" : "async"} draggable={false}
+        onLoad={() => setPronta(true)} onError={() => { if (local) setSrc(doServidor); else setPronta(true); }}
+        className={`relative h-full w-full object-cover object-top transition-opacity duration-200 motion-reduce:transition-none ${visivel ? "opacity-100" : "opacity-0"}`} />
+    </>
+  );
+}
+
+export function FotosDaBolha({ canalId, fotos, onAbrir }: { canalId: string; fotos: readonly AnexoWire[]; onAbrir?: (a: AnexoWire) => void }) {
+  const varias = fotos.length > 1;
+  // #1026 (item 2): a foto em pé aparece INTEIRA (fica mais estreita, como no WhatsApp); só a muito comprida é cortada, e
+  // mostra o começo — antes sumiam o alto e o pé, e com eles o título da página. O lugar dela já fica guardado.
+  const u = fotos[0];
+  const razao = varias || !u ? 1 : Math.min(2.2, Math.max(FOTO_RAZAO_MIN, u.largura && u.altura ? u.largura / u.altura : 4 / 3));
+  return (
+    <div data-fotos={fotos.length} className={`mb-1 max-w-full ${varias ? "grid grid-cols-2 gap-1" : ""}`} style={{ width: varias ? 290 : Math.min(290, Math.round(FOTO_ALTURA_MAX_PX * razao)) }}>
+      {fotos.map((a) => (
+        <a key={a.id} data-foto={a.id} href={urlDoAnexo(canalId, a.id)} onClick={aoTocar(a, onAbrir)} draggable={false} aria-label="Abrir a foto"
+          className="relative block overflow-hidden rounded-[14px] bg-slate-900/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 dark:bg-white/10" style={{ aspectRatio: String(razao) }}>
+          <FotoNaBolha canalId={canalId} a={a} />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+export function CartaoAnexo({ canalId, a, minha, onAbrir }: { canalId: string; a: AnexoWire; minha: boolean; onAbrir?: (a: AnexoWire) => void }) {
+  const [falhou, setSemPrevia] = useState(false);
+  // #998 PR 2 (item 16): num PDF grande, só o cartão
+  const semPrevia = falhou || a.bytes > PREVIA_MAX_BYTES;
   const detalhe = detalheDoAnexo(a);
   const enviando = a.id.startsWith("tmp");
   const abrir = urlDoAnexo(canalId, a.id);
   return (
-    <div data-anexo={a.id} className={`mb-1 w-[min(290px,100%)] overflow-hidden rounded-[14px] ${minha ? "bg-white/[0.14]" : "border border-cyan-500/25 bg-cyan-500/[0.08] dark:border-cyan-300/25"}`}>
+    <div data-anexo={a.id} className={`mb-1 w-[290px] max-w-full overflow-hidden rounded-[14px] ${minha ? "bg-white/[0.14]" : "border border-cyan-500/25 bg-cyan-500/[0.08] dark:border-cyan-300/25"}`}>
       {!semPrevia && !enviando && (
-        <a href={abrir} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden className="block">
+        <a href={abrir} onClick={aoTocar(a, onAbrir)} tabIndex={-1} aria-hidden className="block">
           <PreviaPdf url={abrir} onFalhou={() => setSemPrevia(true)} />
         </a>
       )}
@@ -75,7 +151,7 @@ export function CartaoAnexo({ canalId, a, minha }: { canalId: string; a: AnexoWi
             <span className="block text-[11.5px] opacity-80">{detalhe}</span>
           </span>
         ) : (
-          <a href={abrir} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${a.nome}, ${detalhe}`} className="min-w-0 flex-1 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+          <a href={abrir} onClick={aoTocar(a, onAbrir)} aria-label={`Abrir ${a.nome}, ${detalhe}`} className="min-w-0 flex-1 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
             <span className="block truncate text-[13.5px] font-semibold">{a.nome}</span>
             <span className="block text-[11.5px] opacity-80">{detalhe}</span>
           </a>
@@ -95,8 +171,9 @@ export function CartaoEnquete({ e, eu, minha, onVotar }: { e: EnqueteWire; eu: s
   const total = totalDeVotos(e);
   const meu = eu ? meuVoto(e, eu) : null;
   return (
-    <div data-enquete="" role="group" aria-label={`Enquete: ${e.pergunta}`} className="min-w-[min(260px,70vw)]">
-      <div className="mb-0.5 text-[15px] font-semibold leading-snug">{e.pergunta}</div>
+    // #998 PR 2 (item 18): largura certa, mas nunca maior que o balão (o mínimo de antes, 70% da TELA, passava da borda)
+    <div data-enquete="" role="group" aria-label={`Enquete: ${e.pergunta}`} className="w-[290px] max-w-full">
+      <div className="mb-0.5 break-words text-[15px] font-semibold leading-snug">{e.pergunta}</div>
       <div className={`mb-2 text-[11.5px] ${minha ? "text-cyan-50/80" : "opacity-70"}`}>{meu === null ? "Toque numa opção para votar" : "Toque de novo para tirar o voto"}</div>
       <div className="flex flex-col gap-1.5">
         {e.opcoes.map((o, i) => {

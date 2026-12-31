@@ -15,13 +15,13 @@
  * #988: as mensagens seguidas da mesma pessoa viram um bloco (cantos colados, lib/mensagens/sequencia); com o menu de
  * uma mensagem aberto, a linha dela ganha uma faixa ciano (#988 PR 2 — antes as outras apagavam e as figurinhas viravam
  * "fantasma"); no celular, segurar vibra, arrastar para a direita responde e
- * dois toques rápidos mandam ❤️; só emoji (até 3) aparece grande e sem balão; link ganha o cartão da prévia.
+ * dois toques rápidos mandam ❤️ (#1026: não em cima de botão ou link); só emoji (até 3) aparece grande e sem balão; link ganha o cartão da prévia.
  */
 import { useRef, useState } from "react";
 import { Ban, Bookmark, ChevronDown, Reply } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import AgentAvatar from "@/components/agents/AgentAvatar";
-import type { MensagemWire } from "@/lib/canal/wire";
+import type { AnexoWire, MensagemWire } from "@/lib/canal/wire";
 import type { Tique } from "@/lib/mensagens/leitura";
 import { TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { limparMarkdownDoAgente } from "@/lib/canal/textoAgente";
@@ -34,8 +34,9 @@ import { emojisSoltos } from "@/lib/mensagens/soEmoji";
 import { cantosDaBolha, posicaoNoBloco } from "@/lib/mensagens/sequencia";
 import { linkDaMensagem } from "@/lib/mensagens/previaLink";
 import PreviaLink from "./PreviaLink";
-import { CartaoAnexo, CartaoEnquete, TextoComMencoes } from "./ExtrasDaBolha";
-import { textoDosAnexos } from "@/lib/mensagens/extras";
+import MiniaturaFoto from "./MiniaturaFoto";
+import { CartaoAnexo, CartaoEnquete, FotosDaBolha, TextoComMencoes } from "./ExtrasDaBolha";
+import { legendaDe } from "@/lib/mensagens/extras";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** #978 PR 2: quanto tempo segurando a mensagem (celular) abre o menu */
@@ -50,8 +51,10 @@ export function vibrar(ms = 12): void {
   try { (navigator as Navigator & { vibrate?: (p: number) => boolean }).vibrate?.(ms); } catch { /* ignore */ }
 }
 
-export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false, nomesMencao = [], onVotar }: {
+export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia = true, mostrarNome, tique, erro, eu = null, menuAberto = false, onAbrirMenu, onSegurar, onReagir, onIrPara, onTentarDeNovo, onDescartar, onResponder, onToqueDuplo, destacada = false, nomesMencao = [], onVotar, onAbrirAnexo }: {
   m: MensagemWire;
+  /** #998 PR 2 (itens 9 e 14): abrir o PDF ou a foto por cima da conversa */
+  onAbrirAnexo?: (a: AnexoWire) => void;
   /** #991 PR 2 (item 8): os nomes (pessoas e agentes) que ficam em destaque quando vêm depois de um @ */
   nomesMencao?: readonly string[];
   /** #991 PR 2 (item 9): votar na enquete desta mensagem (null tira o voto) */
@@ -121,7 +124,7 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
         setArrasto(novo);
       }
     },
-    onTouchEnd: () => {
+    onTouchEnd: (e: React.TouchEvent) => {
       soltar();
       const ini = toque.current;
       toque.current = null;
@@ -132,6 +135,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
       }
       // toque curto, sem mexer e sem ter aberto o menu: conta para o toque duplo
       if (!ini || ini.abriu || ini.lado !== null || Date.now() - ini.em > 250 || !onToqueDuplo) return;
+      // #1026 (item 5): votar e tirar o voto depressa mandava ❤️ — o toque em botão ou link é dele, não da mensagem
+      if ((e.target as Element | null)?.closest?.("button, a")) { ultimoToque.current = 0; return; }
       const agora = Date.now();
       if (agora - ultimoToque.current < TOQUE_DUPLO_MS) { ultimoToque.current = 0; vibrar(8); onToqueDuplo(); }
       else ultimoToque.current = agora;
@@ -145,7 +150,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
   // #988: só emoji (de 1 a 3, sem texto) também fica solto e grande
   const emojis = !m.apagada && !comExtra && m.autorTipo !== "agente" && !soltas.length ? emojisSoltos(m.texto) : [];
   // #991 PR 2 (item 13): o texto automático "📎 nome.pdf" não aparece embaixo do cartão; a legenda sim
-  const legenda = m.anexos?.length ? (m.texto === textoDosAnexos(m.anexos.map((a) => a.nome)) ? "" : m.texto) : m.texto;
+  const legenda = legendaDe(m);
+  const fotos = m.anexos?.filter((a) => a.tipo === "foto") ?? [];
   const solta = soltas.length > 0 || emojis.length > 0;
   const cantos = cantosDaBolha(posicaoNoBloco(primeiraDaSequencia, ultimaDaSequencia), minha);
   // #988 (ideia 8): o primeiro link da mensagem de uma pessoa ganha o cartão da prévia (as respostas dos agentes trazem
@@ -158,13 +164,20 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
   const citacaoClara = minha && !solta;
   // #983 PR 2 (achado A): a citação de uma mensagem minha mostra "Você", não o meu nome
   const citado = m.respondeA ? (eu && m.respondeA.autorId === eu ? "Você" : m.respondeA.autorNome) : "";
-  const citacao = m.respondeA && (
+  // #1026 (item 4): a mensagem apagada não mostra mais a quem respondia
+  const citacao = m.respondeA && !m.apagada && (
     <button type="button" data-citacao="" onClick={() => onIrPara?.(m.respondeA!.id)} aria-label={`Ir para a mensagem de ${citado || "alguém"}`}
       className={`mb-1 block w-full min-w-[120px] rounded-lg border-l-[3px] px-2 py-1 text-left text-[12px] leading-snug ${citacaoClara ? "border-white/80 bg-white/15 text-white" : `border-cyan-600 bg-cyan-700/[0.07] dark:border-cyan-300 dark:bg-white/[0.06] ${solta ? `${VIDRO_BOLHA} ${TXT}` : ""}`}`}>
       {citado && <span className={`block font-semibold ${citacaoClara ? "" : "text-cyan-800 dark:text-cyan-200"}`}>{citado}</span>}
       {/* #986 (achado N): citou uma figurinha → a miniatura e "Figurinha" (antes era só o rostinho de 16px) */}
       {!m.respondeA.apagada && figurinhasSoltas(m.respondeA.texto).length ? (
         <span data-citacao-figurinha="" className="flex items-center gap-1.5 opacity-90"><TextoInline texto={m.respondeA.texto} tam={32} /><span>{textoDaPrevia(m.respondeA.texto)}</span></span>
+      ) : m.respondeA.foto && !m.respondeA.apagada ? (
+        // #1026 (item 3): respondeu a uma foto → a miniatura dela
+        <span className="flex items-center gap-2">
+          <MiniaturaFoto canalId={m.canalId} id={m.respondeA.foto} />
+          <span className="line-clamp-2 min-w-0 opacity-90"><TextoInline texto={m.respondeA.texto} tam={16} /></span>
+        </span>
       ) : (
         <span className={`line-clamp-2 ${m.respondeA.apagada ? "italic opacity-80" : "opacity-90"}`}><TextoInline texto={m.respondeA.texto} tam={16} /></span>
       )}
@@ -228,7 +241,8 @@ export default function Bolha({ m, minha, primeiraDaSequencia, ultimaDaSequencia
               <CartaoEnquete e={m.enquete} eu={eu} minha={minha} onVotar={enviando ? undefined : onVotar} />
             ) : (
               <>
-                {m.anexos?.map((a) => <CartaoAnexo key={a.id} canalId={m.canalId} a={a} minha={minha} />)}
+                {fotos.length > 0 && <FotosDaBolha canalId={m.canalId} fotos={fotos} onAbrir={onAbrirAnexo} />}
+                {m.anexos?.map((a) => a.tipo !== "foto" && <CartaoAnexo key={a.id} canalId={m.canalId} a={a} minha={minha} onAbrir={onAbrirAnexo} />)}
                 {legenda && (
                   <div className="break-words text-[15px] leading-relaxed">
                     {m.autorTipo === "agente" ? <ChatMarkdown text={limparMarkdownDoAgente(legenda)} />

@@ -119,6 +119,32 @@ export function inserirMencao(valor: string, cursor: number, nome: string): { va
 }
 
 // ── 13. anexo ──────────────────────────────────────────────────────────────────────────────────────────────────────
+/** #998 PR 2 (item 16): acima disto o cartão do PDF não mostra a prévia (para ver a 1ª página é preciso baixar o arquivo todo) */
+export const PREVIA_MAX_BYTES = 3 * 1024 * 1024;
+/** #998 PR 2 (item 9): a foto chega aqui já reduzida pela tela (lib/mensagens/prepararFoto); isto é só o teto */
+export const FOTO_MAX_BYTES = 10 * 1024 * 1024;
+export type TipoFoto = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+/** que imagem é, pelos primeiros bytes (o nome e o tipo que o navegador diz não valem) — null se não é uma destas */
+export function tipoDaFoto(b: Uint8Array): TipoFoto | null {
+  const em = (i: number, ...x: number[]) => x.every((v, k) => b[i + k] === v);
+  if (em(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (em(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (em(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (em(0, 0x52, 0x49, 0x46, 0x46) && em(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  return null;
+}
+/** a largura ou a altura que a tela mandou (só para guardar o lugar da foto) — algo estranho vira undefined */
+export function medidaDaFoto(v: unknown): number | undefined {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 && n <= 20_000 ? n : undefined;
+}
+/** #1026 (item 8): a foto pequenina que a tela mandou — só um JPG embutido e curto; qualquer outra coisa é ignorada */
+export const MINI_MAX = 2_000;
+export const miniDaFoto = (v: unknown): string | undefined => (typeof v === "string" && v.length <= MINI_MAX && /^data:image\/jpeg;base64,[a-z0-9+/]+=*$/i.test(v) ? v : undefined);
+/** o que dá para mandar numa conversa com pessoas: PDF e foto (o resto a tela avisa que ficou de fora) */
+export const pareceFoto = (f: { name: string; type?: string }) =>
+  (/^image\//i.test(f.type ?? "") && !/svg/i.test(f.type ?? "")) || (!f.type && /\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(f.name));
+
 /** 20 MB por PDF (o mesmo teto da base do agente) */
 export const ANEXO_MAX_BYTES = 20 * 1024 * 1024;
 export const ANEXOS_POR_MENSAGEM = 5;
@@ -129,16 +155,24 @@ export function lerAnexos(v: unknown): AnexoWire[] {
     if (!a || typeof a !== "object") return [];
     const x = a as Record<string, unknown>;
     if (typeof x.id !== "string" || !OBJ_ID.test(x.id) || typeof x.nome !== "string" || typeof x.bytes !== "number") return [];
-    return [{ id: x.id, nome: x.nome, bytes: x.bytes, paginas: typeof x.paginas === "number" ? x.paginas : null }];
+    const [largura, altura] = [medidaDaFoto(x.largura), medidaDaFoto(x.altura)], mini = miniDaFoto(x.mini);
+    return [{ id: x.id, nome: x.nome, bytes: x.bytes, paginas: typeof x.paginas === "number" ? x.paginas : null,
+      ...(x.tipo === "foto" ? { tipo: "foto" as const, ...(largura && altura ? { largura, altura } : {}), ...(mini ? { mini } : {}) } : {}) }];
   });
 }
 
 /** o texto automático quando o PDF vai sem legenda — a bolha não repete ele embaixo do cartão */
 export const textoDosAnexos = (nomes: readonly string[]) => `📎 ${nomes.join(", ")}`;
 
-/** #998: o que a pessoa escreveu junto do PDF ("" quando foi só o PDF) */
-export const legendaDe = (m: { texto: string; anexos?: readonly { nome: string }[] | null }): string =>
-  m.anexos?.length && m.texto === textoDosAnexos(m.anexos.map((a) => a.nome)) ? "" : m.texto;
+/** #998 PR 2 (item 9): o mesmo, com fotos — "📷 Foto", "📷 3 fotos" (o nome "IMG_2024.jpg" não diz nada); com PDF junto, os nomes */
+export function textoSemLegenda(anexos: readonly { nome: string; tipo?: string }[]): string {
+  if (anexos.length && anexos.every((a) => a.tipo === "foto")) return anexos.length === 1 ? "📷 Foto" : `📷 ${anexos.length} fotos`;
+  return textoDosAnexos(anexos.map((a) => a.nome));
+}
+
+/** #998: o que a pessoa escreveu junto do arquivo ("" quando foi só o arquivo) */
+export const legendaDe = (m: { texto: string; anexos?: readonly { nome: string; tipo?: string }[] | null }): string =>
+  m.anexos?.length && m.texto === textoSemLegenda(m.anexos) ? "" : m.texto;
 
 /** "1,2 MB" · "340 KB" */
 export function tamanhoLegivel(bytes: number): string {
@@ -163,4 +197,15 @@ export const ehPdf = (bytes: Uint8Array) => bytes.length > 4 && bytes[0] === 0x2
 export function comSalva<W extends { id: string; salva?: boolean }>(rows: readonly { id: string; salvaPor?: string[] | null }[], wires: W[], eu: string): W[] {
   const minhas = new Set(rows.filter((r) => (r.salvaPor ?? []).includes(eu)).map((r) => r.id));
   return minhas.size ? wires.map((w) => (minhas.has(w.id) ? { ...w, salva: true } : w)) : wires;
+}
+
+// ── #1026 (item 3): a foto na resposta e no encaminhar ─────────────────────────────────
+type ComFoto = { texto: string; anexos?: readonly { id: string; nome: string; tipo?: string }[] | null };
+/** a foto que vira miniatura: a primeira da mensagem */
+export const primeiraFoto = (m: ComFoto): string | undefined => m.anexos?.find((a) => a.tipo === "foto")?.id;
+/** o texto ao lado da miniatura: "📷 Foto", "📷 Foto · a legenda", "📷 3 fotos · a legenda" (sem foto, o texto de sempre) */
+export function textoComFoto(m: ComFoto): string {
+  const a = m.anexos ?? [];
+  const legenda = legendaDe(m);
+  return a.length && a.every((x) => x.tipo === "foto") && legenda ? `${textoSemLegenda(a)} · ${legenda}` : m.texto;
 }

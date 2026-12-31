@@ -1,18 +1,20 @@
 "use client";
 /**
- * AnelEstudo — a entrada da vista "Estudar": o desenho Anéis do mapa (./../mapa/estilos/Aneis) em movimento, com o Play
- * no centro. Anel de dentro = módulos; de fora = lições, com o nome dentro da peça. `cena` "fora" desmonta (as peças voam,
+ * AnelEstudo — a entrada da vista "Estudar": o anel do estudo em movimento, com o Play no centro. Anel de dentro = módulos
+ * (uma faixa fina, o nome em curva); de fora = lições, com o nome dentro da peça. `cena` "fora" desmonta (as peças voam,
  * menos a `fica`, que vira o card) e "dentro" monta de novo, fase por fase, de baixo para cima.
+ * Visual (dez/2026): peças SOLTAS de canto arredondado, com canais retos entre elas, a cor que cresce para a borda e um
+ * filete de luz na borda de fora — a feita fica cheia, a que falta fica de vidro. As setas do teclado (e do controle de
+ * uma TV) andam pelas lições.
  */
-import type { CSSProperties, KeyboardEvent } from "react";
-import { fatiasDosModulos, letraQueCabe, linhasDoNome } from "@/lib/estudo/anel";
+import { useId, type CSSProperties, type KeyboardEvent } from "react";
+import { arcoRedondo, fatiasDosModulos, letraQueCabe, linhaDeArco, linhasDoNome } from "@/lib/estudo/anel";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import { C, LETRA } from "../estilo";
-import { arco } from "../mapa/estilos/Aneis";
 import { f } from "../mapa/estilos/comum";
 import { corDaFase } from "./estilo";
 
-const CX = 200, CY = 200, MIOLO = 60, F1 = 64, F2 = 102, L1 = 105, L2 = 190;
+const CX = 200, CY = 200, MIOLO = 58, F1 = 67, F2 = 90, L1 = 96, L2 = 188;
 const graus = (r: number) => (r * 180) / Math.PI;
 /** de pé: nenhum nome fica de cabeça para baixo */
 const dePe = (g: number) => { const x = ((g % 360) + 360) % 360; return x > 90 && x <= 270 ? x - 180 : x; };
@@ -41,39 +43,68 @@ export default function AnelEstudo({ titulo, arvore, feitas, atual, fica, cena, 
   const total = licoesDe.reduce((s, l) => s + l.length, 0), prontas = licoesDe.flat().filter((l) => feitas.has(l.id)).length, tudo = total > 0 && prontas === total;
   const voa = (meio: number, longe: number, i: number) => ({ "--dx": `${f(Math.cos(meio) * longe)}px`, "--dy": `${f(Math.sin(meio) * longe)}px`, "--giro": `${i % 2 ? 9 : -9}deg`, "--i": i } as CSSProperties);
   let ordem = 0, voce: [number, number] | null = null;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  /** as setas andam pelas lições (teclado e controle de TV); do Play, a primeira seta cai na lição atual */
+  const setas = (e: KeyboardEvent<SVGSVGElement>) => {
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!d) return;
+    const pecas = [...e.currentTarget.querySelectorAll<SVGGElement>(".z-licao")];
+    if (!pecas.length) return;
+    const i = pecas.indexOf((e.target as Element).closest?.(".z-licao") as SVGGElement);
+    e.preventDefault();
+    (i < 0 ? pecas.find((x) => x.closest("[data-peca]")?.getAttribute("data-peca") === atual) ?? pecas[0] : pecas[(i + d + pecas.length) % pecas.length])?.focus?.();
+  };
   const nome = linhasDoNome(titulo, 15);
   const tamNome = letraQueCabe(nome, 96, 20, 9);
   return (
-    <svg viewBox="0 0 400 400" role="group" aria-label={`Lições de ${titulo}`} aria-hidden={fora || undefined} data-cena={cena} data-tudo={tudo && acabou ? "" : undefined} className="z-anel block h-full w-full overflow-visible" style={{ fontFamily: LETRA }}>
+    <svg viewBox="0 0 400 400" role="group" aria-label={`Lições de ${titulo}`} aria-hidden={fora || undefined} data-cena={cena} data-tudo={tudo && acabou ? "" : undefined} className="z-anel block h-full w-full overflow-visible" onKeyDown={setas} style={{ fontFamily: LETRA }}>
+      <defs>
+        {/* a cor cresce do miolo para a borda: de vidro (a que falta) e cheia (a feita). Uma dupla por cor de fase */}
+        {[0, 1, 2, 3].map((i) => (
+          <g key={i}>
+            <radialGradient id={`${uid}v${i}`} gradientUnits="userSpaceOnUse" cx={CX} cy={CY} r={L2}>
+              <stop offset={L1 / L2} style={{ stopColor: corDaFase(i), stopOpacity: 0.07 }} /><stop offset={1} style={{ stopColor: corDaFase(i), stopOpacity: 0.34 }} />
+            </radialGradient>
+            <radialGradient id={`${uid}c${i}`} gradientUnits="userSpaceOnUse" cx={CX} cy={CY} r={L2}>
+              <stop offset={L1 / L2} style={{ stopColor: corDaFase(i), stopOpacity: 0.42 }} /><stop offset={1} style={{ stopColor: corDaFase(i), stopOpacity: 0.86 }} />
+            </radialGradient>
+          </g>
+        ))}
+      </defs>
       {modulos.map((m, i) => {
         const { ini, span } = fatias[i]!, cor = corDaFase(i), meio = ini + span / 2, r = (F1 + F2) / 2;
         const ls = licoesDe[i]!, passo = span / ls.length;
-        const linhas = linhasDoNome(m.titulo, 18);
-        const corda = 2 * r * Math.sin(Math.min(span, Math.PI) / 2) * 0.86;
+        // o nome da fase acompanha a curva; na metade de baixo o arco é desenhado ao contrário, para a letra ficar de pé
+        const embaixo = Math.sin(meio) > 0.2, tamFase = letraQueCabe([m.titulo], r * span * 0.84, (F2 - F1) * 0.66 * 1.15, 10.5);
         const idx = ordem++, fechou = ls.every((l) => feitas.has(l.id)), fechouAgora = fechou && ls.some((l) => l.id === acabou);
         return (
           <g key={m.id}>
             <g className="z-peca" style={voa(meio, 120, idx)}>
-              <path d={arco(F1, F2, ini + 0.01, ini + span - 0.01)} fill={cor} fillOpacity={fechou ? 0.5 : 0.2} stroke={cor} strokeWidth={1.2} className={fechouAgora ? "z-acende" : undefined} data-fase-fechada={fechou ? "" : undefined} />
-              <Nome x={CX + Math.cos(meio) * r} y={CY + Math.sin(meio) * r} giro={dePe(graus(meio) + 90)} linhas={linhas} tam={letraQueCabe(linhas, corda, 30, 8.5)} forte />
+              <path d={arcoRedondo(F1, F2, ini, ini + span, 4, 1.4)} fill={cor} fillOpacity={fechou ? 0.62 : 0.24} className={fechouAgora ? "z-acende" : undefined} data-fase-fechada={fechou ? "" : undefined} />
+              <path d={linhaDeArco(F2 - 0.7, ini + 5 / F2, ini + span - 5 / F2)} fill="none" stroke={cor} strokeWidth={1.4} strokeLinecap="round" strokeOpacity={fechou ? 1 : 0.7} style={{ pointerEvents: "none" }} />
+              <path id={`${uid}n${i}`} d={linhaDeArco(r + (embaixo ? tamFase * 0.36 : -tamFase * 0.36), ini + 0.03, ini + span - 0.03, !embaixo)} fill="none" />
+              <text fontSize={f(tamFase)} fontWeight={700} fill={C.tinta} textAnchor="middle" style={{ pointerEvents: "none" }}><textPath href={`#${uid}n${i}`} startOffset="50%">{m.titulo}</textPath></text>
             </g>
             {ls.map((l, j) => {
-              const a = ini + j * passo, mm = a + passo / 2, rm = (L1 + L2) / 2, feita = feitas.has(l.id);
+              const a = ini + j * passo, mm = a + passo / 2, rm = (L1 + L2) / 2, feita = feitas.has(l.id), aqui = l.id === atual;
               const ln = linhasDoNome(l.titulo), num = `${arvore.indexOf(m) + 1}.${m.filhos.indexOf(l) + 1}`;
-              if (l.id === atual) voce = [CX + Math.cos(mm) * (L2 - 7), CY + Math.sin(mm) * (L2 - 7)];
+              const forma = arcoRedondo(L1, L2, a, a + passo, 6, 1.5);
+              if (aqui) voce = [CX + Math.cos(mm) * (L2 - 8), CY + Math.sin(mm) * (L2 - 8)];
               return (
                 <g key={l.id} className="z-peca" data-peca={l.id} data-fica={l.id === fica ? "" : undefined} style={voa(mm, 150, ordem++)}>
-                  <g className="z-licao" role="button" tabIndex={0} aria-label={`${num} ${l.titulo}${feita ? " (feita)" : l.id === atual ? " (você está aqui)" : ""}`}
+                  <g className="z-licao" role="button" tabIndex={0} aria-label={`${num} ${l.titulo}${feita ? " (feita)" : aqui ? " (você está aqui)" : ""}`}
                     onClick={() => onLicao(l.id)} onKeyDown={tecla(() => onLicao(l.id))}
                     style={{ "--hx": `${f(Math.cos(mm) * 6)}px`, "--hy": `${f(Math.sin(mm) * 6)}px` } as CSSProperties}>
                     <title>{l.titulo}</title>
                     <g className={feita ? (l.id === acabou ? "z-acende" : "z-acesa") : undefined} data-acabou={l.id === acabou ? "" : undefined}>
-                      <path d={arco(L1, L2, a + 0.008, a + passo - 0.008)} fill={cor} fillOpacity={feita ? 0.62 : 0.26} stroke={cor} strokeWidth={1.2} />
-                      <Nome x={CX + Math.cos(mm) * (rm - 2)} y={CY + Math.sin(mm) * (rm - 2)} giro={dePe(graus(mm))} linhas={feita && l.id !== acabou ? [...ln.slice(0, -1), `${ln.at(-1)} ✓`] : ln} tam={letraQueCabe(ln, 66, passo * rm * 0.8, 9)} />
-                      {l.id === acabou && <path className="z-visto" pathLength={1} d={`M${f(CX + Math.cos(mm) * (L2 - 11) - 6)} ${f(CY + Math.sin(mm) * (L2 - 11))} l4 4.4 l8 -9`} fill="none" stroke={C.verde} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />}
+                      <path className="z-vidro" d={forma} fill={`url(#${uid}${feita ? "c" : "v"}${i % 4})`} stroke={cor} strokeWidth={aqui && !feita ? 1.5 : 0.5} strokeOpacity={aqui && !feita ? 0.95 : 0.3} />
+                      {/* o filete de luz na borda de fora */}
+                      <path className="z-filete" d={linhaDeArco(L2 - 1.1, a + 8 / L2, a + passo - 8 / L2)} fill="none" stroke={cor} strokeWidth={feita ? 2.2 : 1.6} strokeLinecap="round" strokeOpacity={feita ? 1 : 0.62} />
+                      <Nome x={CX + Math.cos(mm) * (rm - 2)} y={CY + Math.sin(mm) * (rm - 2)} giro={dePe(graus(mm))} linhas={feita && l.id !== acabou ? [...ln.slice(0, -1), `${ln.at(-1)} ✓`] : ln} tam={letraQueCabe(ln, 68, passo * rm * 0.8, 9)} />
+                      {l.id === acabou && <path className="z-visto" pathLength={1} d={`M${f(CX + Math.cos(mm) * (L2 - 13) - 6)} ${f(CY + Math.sin(mm) * (L2 - 13))} l4 4.4 l8 -9`} fill="none" stroke={C.verde} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />}
                     </g>
                   </g>
-                  {l.id === acabou && <path className="z-brilho" d={arco(L1, L2, a + 0.008, a + passo - 0.008)} fill="none" stroke={C.verde} strokeWidth={2.6} opacity={0} style={{ pointerEvents: "none" }} />}
+                  {l.id === acabou && <path className="z-brilho" d={forma} fill="none" stroke={C.verde} strokeWidth={2.6} opacity={0} style={{ pointerEvents: "none" }} />}
                 </g>
               );
             })}
@@ -88,7 +119,7 @@ export default function AnelEstudo({ titulo, arvore, feitas, atual, fica, cena, 
         </g>
         {voce && <circle cx={f(voce[0])} cy={f(voce[1])} r={3.2} fill={C.tinta} className="z-mapa-pulsa" style={{ pointerEvents: "none" }} />}
         <g className="z-play" data-play="" role="button" tabIndex={0} aria-label={`${convite} ${titulo}`} onClick={onPlay} onKeyDown={tecla(onPlay)}>
-          <circle cx={CX} cy={CY} r={MIOLO} fill={C.folha} stroke={C.fio} strokeWidth={1.4} />
+          <circle cx={CX} cy={CY} r={MIOLO} fill={C.folha} stroke={C.fio} strokeWidth={1.2} />
           <circle cx={CX} cy={CY - 14} r={21} fill="none" stroke={C.traco} strokeWidth={1.2} className="z-onda" opacity={0} />
           <g className="z-disco">
             <circle cx={CX} cy={CY - 14} r={21} fill={C.ambar} />

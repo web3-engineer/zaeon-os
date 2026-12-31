@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronsLeft, ChevronsRight, Maximize2, RectangleVertical } from "lucide-react";
 import { LIMIAR_MINI, MINI, PADRAO, PASSO_TECLADO, lerPaineis, type EstadoPaineis, type EstadoPainel, type Painel, type Tamanho } from "@/lib/estudo/paineis";
+import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
 import { C } from "./estilo";
 
 export const CHAVE_PAINEIS = "zaeon.sala.paineis";
@@ -51,11 +52,11 @@ export function BordaArrastavel({ painel, lado, largura, max, onArrastando, onSo
   onSoltar(px: number): void;
   onNormal(): void;
 }) {
-  const inicio = useRef<{ x: number; w: number } | null>(null);
+  const inicio = useRef<{ x: number; w: number; /** a escala da sala (tela enorme) */ k: number } | null>(null);
   const ultimo = useRef(largura);
   const [ativa, setAtiva] = useState(false);
   const calcular = (x: number) => {
-    const i = inicio.current!, dx = x - i.x;
+    const i = inicio.current!, dx = naSala(x - i.x, i.k);
     return Math.max(0, Math.min(max, lado === "direita" ? i.w + dx : i.w - dx));
   };
   const descer = (e: PointerEvent<HTMLDivElement>) => {
@@ -63,7 +64,7 @@ export function BordaArrastavel({ painel, lado, largura, max, onArrastando, onSo
     e.preventDefault();
     // a captura pode falhar (ponteiro que já não está ativo): o arraste segue sem ela
     try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* sem captura */ }
-    inicio.current = { x: e.clientX, w: largura }; ultimo.current = largura;
+    inicio.current = { x: e.clientX, w: largura, k: escalaDe(e.currentTarget) }; ultimo.current = largura;
     setAtiva(true);
   };
   const mover = (e: PointerEvent<HTMLDivElement>) => {

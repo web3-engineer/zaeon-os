@@ -85,7 +85,7 @@ export type TemaMini = {
 };
 
 /** o CONVÉS: piso, paredes, janela, escotilhas, costelas, teto com a cúpula, a cabine acesa e o portal */
-export function montarConves(k: KitMini, T: TemaMini, o: { teto?: boolean; submersa?: boolean }) {
+export function montarConves(k: KitMini, T: TemaMini, o: { teto?: boolean; submersa?: boolean; saida?: boolean }) {
   const { add, mat, luz, textura, anim, descartar, K, H } = k, R = N.roda, C = N.cupula, TOPO = TOPO_MINI;
   const contorno = contornoDoMini(K);
   const forma = () => new THREE.Shape(contorno.map((p) => new THREE.Vector2(p.x, -p.z)));
@@ -149,7 +149,7 @@ export function montarConves(k: KitMini, T: TemaMini, o: { teto?: boolean; subme
 
   // ── o TETO (com o furo da cúpula em cima da roda), as vigas curvas, a CÚPULA de vidro e o poço de luz ──
   const teto = new THREE.Group(); add(teto); teto.visible = o.teto ?? true;
-  { const sh = forma(), furo = new THREE.Path(); furo.absellipse(R.x, -R.z, C.a, C.b, 0, Math.PI * 2, true, 0); sh.holes.push(furo); if (!o.submersa) sh.holes.push(vaoDaEscotilha());
+  { const sh = forma(), furo = new THREE.Path(); furo.absellipse(R.x, -R.z, C.a, C.b, 0, Math.PI * 2, true, 0); sh.holes.push(furo); if (!o.submersa || o.saida) sh.holes.push(vaoDaEscotilha());
     const geo = new THREE.ShapeGeometry(sh, 48), uv = geo.attributes.uv as THREE.BufferAttribute, pos = geo.attributes.position as THREE.BufferAttribute; descartar.push(geo);
     for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + N.a) / (2 * N.a), (N.b + pos.getY(i)) / (2 * N.b));
     const placa = add(new THREE.Mesh(geo, T.tetoPlaca), teto); placa.rotation.x = -Math.PI / 2; placa.position.y = H;

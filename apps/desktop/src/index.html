@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Zaeon</title>
+  <link rel="stylesheet" href="abrir.css">
+</head>
+<body>
+  <main>
+    <img src="zaeon.png" alt="" width="88" height="88">
+    <section id="abrindo" aria-live="polite">
+      <h1>Abrindo a Zaeon</h1>
+      <div class="barra" role="progressbar" aria-label="Abrindo"></div>
+    </section>
+    <section id="sem-conexao" hidden>
+      <h1>Sem conexão</h1>
+      <p>Não consegui chegar à Zaeon. Confira a internet deste computador e tente de novo.</p>
+      <button id="tentar" type="button">Tentar de novo</button>
+    </section>
+  </main>
+  <script src="abrir.js"></script>
+</body>
+</html>

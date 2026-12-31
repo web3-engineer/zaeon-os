@@ -1,4 +1,5 @@
 "use client";
+import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
 /**
  * StudyCoworkChat — a aba "Meus Estudos" como um CO-WORKING estilo chat do Claude.
@@ -404,6 +405,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   }, []);
   // a avatar do painel dos documentos escreve no tablet enquanto a resposta sai (components/research/ZaeonDocumentos)
   useEffect(() => { avisarEscrevendo(sending); }, [sending]);
+  useAtividadeDiretora("estudos", sending, messages);
   const [libOpen, setLibOpen] = useState(true);
   // celular: a biblioteca começa RECOLHIDA (empilhada embaixo, ela roubava metade da tela da conversa)
   const celular = useIsMobile(QUERY_CELULAR);

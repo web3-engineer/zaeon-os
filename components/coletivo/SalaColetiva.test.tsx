@@ -64,11 +64,11 @@ describe("ListaColetivos", () => {
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
     expect(container.textContent).toBe("");
   });
-  it("flag ligada: as minhas salas e o botão de criar", async () => {
+  it("flag ligada: as minhas salas, sem botão de criar", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u: any) =>
       new Response(JSON.stringify(String(u).includes("flag") ? { ligado: true } : { salas: [{ id: "s1", titulo: "Cálculo", topico: "Cálculo", souDono: true, pessoas: 2 }] })));
     render(<ListaColetivos cores={cores} />);
     expect(await screen.findByText("Cálculo")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Novo estudo coletivo/ })).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

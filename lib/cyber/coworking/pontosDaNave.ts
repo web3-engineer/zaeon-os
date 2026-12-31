@@ -22,6 +22,11 @@ export type PontoNave = {
  *  É uma projeção de luz (sem colisão): cabe na popa a bombordo, longe da chegada, do portal e da torre/planta */
 export const MESA_CONSELHO = { x: -4.6, z: -9.4, raio: 0.95, lugares: 1.55 } as const;
 
+/** o CONSELHO aparece dentro da nave? (dez/2026, o dono: "não precisa ser visto dentro da nave… é mais uma coisa de
+ *  back-end, por enquanto") Fora da vista: a mesa, o ponto do F e os convites da Zaeon pra ir até lá. O que ele faz por
+ *  trás segue igual. Pra voltar, a mesa precisa de OUTRO lugar: onde ela ficava agora passa a escada (lib/cyber/minhaNave) */
+export const CONSELHO_NA_NAVE: boolean = false;
+
 /** todos os pontos da nave nesta skin (ligados ou não) */
 function todos(skin: SkinMini): PontoNave[] {
   return [
@@ -38,7 +43,7 @@ function todos(skin: SkinMini): PontoNave[] {
 
 /** os pontos LIGADOS (pelas fatias) da nave nesta skin */
 export function pontosDaNave(skin: SkinMini, ligadas: readonly FatiaCoworking[]): PontoNave[] {
-  return todos(skin).filter((p) => ligadas.includes(p.fatia));
+  return todos(skin).filter((p) => ligadas.includes(p.fatia) && (p.id !== "conselho" || CONSELHO_NA_NAVE));
 }
 
 /** o ponto ao alcance de quem está em `l` (local da nave): o mais perto dentro do raio dele; nenhum → null */

@@ -19,6 +19,7 @@ const COLS: FooterCol[] = [
       { label: "amostra_estudo", href: "/#amostra-estudo" },
       { label: "laboratorio", href: "/research-lab" },
       { label: "marketplace", href: "/marketplace" },
+      { label: "app_rodape", href: "/#app" },
     ],
   },
   {
