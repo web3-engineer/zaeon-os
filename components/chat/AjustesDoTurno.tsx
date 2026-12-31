@@ -3,6 +3,7 @@
  * Os ajustes do turno, fechados numa linha: esforço da resposta, não receber perguntas de volta, e "o que você faria?"
  * (o plano, sem rodar nada). Os ajustes ficam guardados neste aparelho.
  */
+import { ataEmMarkdown } from "@/lib/docs/ataDaConversa";
 import { useEffect, useState } from "react";
 import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/exportarMd";
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
@@ -74,7 +75,9 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
 /** Baixar a conversa: em Markdown, ou em LaTeX (um .tex pronto para compilar fora daqui). */
 export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagens: readonly MsgExport[] }) {
   const tem = mensagens.some((m) => m.text.trim());
-  const baixar = (ext: "md" | "tex" | "html") => {
+  const baixar = (tipo: "md" | "tex" | "html" | "resumo") => {
+    if (tipo === "resumo") { const u = URL.createObjectURL(new Blob([ataEmMarkdown(titulo, mensagens, { feitoEm: Date.now() })], { type: "text/markdown" })); const l = document.createElement("a"); l.href = u; l.download = nomeDoArquivo(`resumo ${titulo}`, "md"); l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); return; }
+    const ext = tipo;
     const md = conversaEmMarkdown(titulo, mensagens, { feitoEm: Date.now() });
     const url = URL.createObjectURL(new Blob([ext === "md" ? md : ext === "html" ? conversaEmHtml(titulo, mensagens, { feitoEm: Date.now() }) : markdownParaLatex(md)], { type: ext === "md" ? "text/markdown" : ext === "html" ? "text/html" : "application/x-tex" }));
     const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivo(titulo, ext); a.click();
@@ -84,6 +87,7 @@ export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagen
   return (<>
     <button type="button" data-baixar-conversa disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
     <button type="button" disabled={!tem} onClick={() => baixar("tex")} className={cls}>Baixar em LaTeX</button>
+    <button type="button" data-baixar-resumo disabled={!tem} onClick={() => baixar("resumo")} className={cls} title="O que foi perguntado, o começo de cada resposta, as fontes e o que ficou para depois, num arquivo que você pode editar">Baixar o resumo</button>
     <button type="button" disabled={!tem} onClick={() => baixar("html")} className={cls} title="Um arquivo só, que abre em qualquer navegador, para mandar a alguém">Baixar como página</button>
   </>);
 }
