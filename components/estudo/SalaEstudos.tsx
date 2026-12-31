@@ -30,7 +30,6 @@ import { PainelGrupoAberto } from "./grupo/PainelGrupo";
 import { GalhoConselhoAberto, PainelConselhoAberto } from "./conselho/PainelConselho";
 import CartaoMissao from "./CartaoMissao";
 import { useEstudoGeradorFlag } from "./useEstudoFlag";
-import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
 import { ListaEmGrupo, useLinhasEmGrupo } from "./EmGrupo";
 import { C, CSS, LETRA, MONO, tom } from "./estilo";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
@@ -306,21 +305,6 @@ function BlueprintDaConversa({ scopeId, onVoltar }: { scopeId: string | null; on
   );
 }
 
-/** #930: "Estudo em grupo" ao lado do "Novo estudo" (só com o estudo coletivo ligado): cria a sala do grupo */
-function EstudoEmGrupo() {
-  const on = useColetivoFlag();
-  const { nova, ocupado, aviso } = useNovoColetivo();
-  if (!on) return null;
-  return (
-    <>
-      <button type="button" onClick={() => void nova()} disabled={ocupado} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] px-1 py-1 text-[13px] disabled:opacity-40" style={{ color: C.traco }}>
-        <Users className="h-3.5 w-3.5" aria-hidden /> Estudo em grupo
-      </button>
-      {aviso && <p role="status" className="w-full text-[12.5px]" style={{ color: ocupado ? C.suave : C.coral }}>{aviso}</p>}
-    </>
-  );
-}
-
 /** #947: as abas da lista grande */
 type AbaDaLista = "meus" | "grupo";
 
@@ -423,12 +407,12 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
       )}
 
       {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto.
-          #930: "Estudo em grupo" na mesma linha, discreto. #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo") */}
+          #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo"). "Estudo em grupo" saiu (dez/2026): criar é sempre
+          "Novo estudo" e as pessoas entram por dentro dele (Compartilhar) — duas portas de criar davam versões em conflito */}
       <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5 [@media(max-height:500px)_and_(pointer:coarse)]:mb-2"}`}>
         <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.sobre }}>
           <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
         </button>
-        {!naSidebar && <EstudoEmGrupo />}
       </div>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}
 

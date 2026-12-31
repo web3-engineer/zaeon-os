@@ -46,6 +46,14 @@ export const hora = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hou
 
 /** os fios da árvore (esquema técnico), o papel quadriculado, o carimbo de "salvo", o foco visível e o menu do nó */
 export const CSS = `
+/* TELAS ENORMES (monitor 4K sem escala do sistema, TV ligada num computador): a sala inteira cresce junto, em degraus, com a
+   referência de 1920×1080. Sem isso só o anel (que é desenho) crescia e as colunas, os textos e as janelas ficavam do
+   tamanho de formiga. Quem mede a tela por código divide pela escala (lib/estudo/telaGrande). */
+.z-sala { --z-vh: 1vh; }
+@media (min-width: 2200px) and (min-height: 1200px) { .z-sala { zoom: 1.2; --z-vh: calc(1vh / 1.2); } }
+@media (min-width: 2500px) and (min-height: 1380px) { .z-sala { zoom: 1.33; --z-vh: calc(1vh / 1.33); } }
+@media (min-width: 3000px) and (min-height: 1650px) { .z-sala { zoom: 1.6; --z-vh: calc(1vh / 1.6); } }
+@media (min-width: 3700px) and (min-height: 2050px) { .z-sala { zoom: 2; --z-vh: calc(1vh / 2); } }
 /* os fios da árvore: o trilho de base (fino, apagado; liga também os arquivos) e, por cima, o fio de circuito de cada nó
    (FioCircuito): tronco até a linha, cotovelo chanfrado, o tronco que segue e as faíscas. --z-meio = meio da linha. */
 .z-fios { border-left: 1px solid ${C.linha}; --z-meio: 14px; --z-trilho: path("M0 0 L0 9 L5.6 14.6 L12 14.6"); }
