@@ -239,6 +239,55 @@ Depois dos lotes 1 a 10, este lote percorre as linhas ainda "metade" de cada ár
 
 ---
 
+## Recontagem depois do merge (31/12/2026)
+
+Feita depois de os lotes 1 a 11 (33 levas) entrarem na main pelo PR #1041. A base é a classificação de `docs/lacunas-apoio/cruzamento-a.md` e `cruzamento-b.md`; o estado novo de cada item foi dado lendo as notas dos lotes neste arquivo, com um critério estreito: **inteiro** só quando o recurso do catálogo está entregue como descrito e ligado a uma tela ou ao motor; o resto fica **metade**, mesmo que tenha melhorado.
+
+| | Antes | Agora |
+|---|---|---|
+| Inteiros | 72 | 111 |
+| Pela metade | 210 | 213 |
+| Ausentes | 139 | 97 |
+| Cobertura (inteiro 1, metade 0,5) | 42% | 52% |
+
+Das 349 lacunas da lista, 78 foram tocadas:
+
+- 21 saíram de ausente para inteiro e 18 de metade para inteiro: 1, 3, 12, 16, 18, 20, 34, 99, 100, 104, 109, 110, 111, 112, 113, 126, 127, 133, 168, 171, 172, 184, 209, 214, 217, 223, 228, 229, 234, 254, 263, 264, 292, 294, 311, 319, 320, 333, 376.
+- 21 saíram de ausente para metade e 18 eram metade e seguem metade, melhores: 17, 31, 38, 78, 80, 96, 107, 108, 114, 116, 132, 147, 154, 155, 202, 207, 208, 213, 233, 260, 305, 310, 316, 318, 323, 324, 329, 330, 335, 337, 352, 366, 371, 378, 379, 385, 412, 416, 417.
+
+O que não foi tocado:
+
+- 50 esperam o dono (lote 12 e os domínios científicos que pedem download).
+- 222 nunca foram tocadas, das quais 68 ausentes e 154 pela metade. É o maior pedaço que falta.
+
+| Área | Recursos | Antes (inteiro / metade / falta) | Cobertura antes | Agora (inteiro / metade / falta) | Cobertura agora | Esperam o dono | Nunca tocadas |
+|---|---|---|---|---|---|---|---|
+| Núcleo do agente | 42 | 9 / 22 / 11 | 48% | 16 / 22 / 4 | 64% | 0 | 23 |
+| Ferramentas e execução | 35 | 4 / 15 / 16 | 33% | 4 / 15 / 16 | 33% | 13 | 18 |
+| Documentos e formatos | 29 | 2 / 15 / 12 | 33% | 5 / 16 / 8 | 45% | 9 | 13 |
+| Memória e conhecimento | 43 | 5 / 22 / 16 | 37% | 13 / 20 / 10 | 53% | 1 | 23 |
+| Skills, plugins e MCP | 46 | 5 / 24 / 17 | 37% | 9 / 20 / 17 | 41% | 16 | 19 |
+| Fluxo de pesquisa | 58 | 13 / 23 / 22 | 42% | 20 / 24 / 14 | 55% | 1 | 32 |
+| Aprendizado e ensino | 45 | 12 / 26 / 7 | 56% | 17 / 24 / 4 | 64% | 0 | 27 |
+| Visualização e mídia | 23 | 6 / 10 / 7 | 48% | 9 / 11 / 3 | 63% | 0 | 10 |
+| Engenharia | 25 | 2 / 12 / 11 | 32% | 3 / 18 / 4 | 48% | 1 | 15 |
+| Colaboração e canais | 19 | 5 / 11 / 3 | 55% | 5 / 11 / 3 | 55% | 3 | 10 |
+| Automação e operação | 23 | 3 / 13 / 7 | 41% | 4 / 14 / 5 | 48% | 1 | 13 |
+| Plataforma, segurança e implantação | 33 | 6 / 17 / 10 | 44% | 6 / 18 / 9 | 45% | 5 | 19 |
+| **Total** | 421 | 72 / 210 / 139 | 42% | 111 / 213 / 97 | 52% | 50 | 222 |
+
+Leitura:
+
+- As áreas que mais subiram são as dos lotes 1, 2, 3 e 5: núcleo do agente, memória, pesquisa e aprendizado.
+- **Ferramentas e execução** e **Colaboração e canais** não saíram do lugar: quase tudo ali pede serviço novo no servidor (sandbox de código, navegador que clica) ou contas e chaves (canais).
+- **Plataforma** subiu um ponto: as peças feitas ficaram todas pela metade, porque dependem de gravação no banco.
+
+Limites desta recontagem:
+
+- É uma leitura das notas, não uma nova varredura do código item a item.
+- O lote 0 (memória ligada a obras, Biblioteca, leitor, ouvir, podcast e vídeo) não foi reclassificado, porque as notas dele não citam os números do catálogo; a área de memória pode estar contada para menos.
+- Quase nada do que mudou no chat foi conferido com conta real.
+
 ## Andamento
 
 | Data | O que fechou |
@@ -247,3 +296,4 @@ Depois dos lotes 1 a 10, este lote percorre as linhas ainda "metade" de cada ár
 | 31/12/2026 | Obra em capítulos (ouvir, podcast e vídeo por capítulo ou da obra inteira). |
 | 31/12/2026 | Lote 1, primeira parte: corrigir memória (109), filtro de segredos e dados pessoais na gravação (126), saúde da memória na tela (133). Gravação real não conferida. |
 | 31/12/2026 | Lote 1, segunda parte: lembrança entra no prompt como dado (127), contagem de provas por memória (112), destilação com aprovação da pessoa (110). Na tela só o estado "nada para juntar" foi visto; as propostas estão cobertas por teste. |
+| 31/12/2026 | Lotes 1 a 11 (33 levas) fundidos na main pelo PR #1041 e no ar. Recontagem: 111 inteiros, 213 pela metade, 97 ausentes. |
