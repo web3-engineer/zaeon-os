@@ -16,6 +16,7 @@ import { posterLatex } from "@/lib/docs/poster";
 import { C } from "../estilo";
 import BancoDePerguntas from "./BancoDePerguntas";
 import HorarioDeEstudo from "./HorarioDeEstudo";
+import DiarioDeEstudo from "./DiarioDeEstudo";
 import { infograficoDoEstudo } from "@/lib/estudo/infografico";
 
 function baixar(nome: string, texto: string, tipo: string) {
@@ -63,6 +64,7 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
         </div>
         <BancoDePerguntas titulo={titulo} banco={banco} />
         <HorarioDeEstudo titulo={titulo} />
+        <DiarioDeEstudo titulo={titulo} resumo={resumo} />
         <p className="mt-3 text-[13px] leading-relaxed" style={{ color: C.suave }}>
           {banco.length} {banco.length === 1 ? "pergunta vira cartão" : "perguntas viram cartões"}: no Anki, use Arquivo e depois Importar.{" "}
           {feitas.length ? `A agenda marca 4 revisões para cada uma das ${feitas.length} ${feitas.length === 1 ? "lição feita" : "lições feitas"}, mais cedo onde houve erro.` : "A agenda de revisão aparece depois da primeira lição feita."}
