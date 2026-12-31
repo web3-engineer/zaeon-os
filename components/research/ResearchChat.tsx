@@ -268,6 +268,7 @@ function ChatDaConta({
   // Trocar/criar/fechar conversa — bloqueado enquanto responde (a resposta em curso pertence
   // à conversa que a pediu; trocar no meio a perderia).
   const rootRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const focarComposer = () => requestAnimationFrame(() => rootRef.current?.querySelector("textarea")?.focus({ preventScroll: true }));
   const sendRef = useRef<(t?: string) => void>(() => {});
   // 📎 / soltar arquivo na conversa: a IA lê o PDF (não abre o leitor). ▶ da biblioteca também chega aqui.
@@ -511,6 +512,9 @@ function ChatDaConta({
       return;
     }
 
+    // Parar a resposta (botão ou Esc): corta o envio e fica na tela o que já tinha chegado.
+    const ctl = new AbortController(); abortRef.current = ctl;
+    let fecharDigitacao = (): number => 0;
     try {
       const { fetchChatComAnexo } = await import("@/lib/chat/anexoCliente");
       const r = await fetchChatComAnexo(fetch, {
@@ -518,7 +522,7 @@ function ChatDaConta({
         systemContext: SYS(wt) + contextoDaSub() + contextoDoLote(loteRef.current) + (lendo ? ` O aluno anexou o arquivo "${lendo.nome}" (vai junto nesta mensagem): leia o CONTEÚDO dele e responda com base nele, citando a página/seção quando der.` : ""),
         // Memória por conversa: o grafo/cartolina é o da ABA ativa e o nó lembra de qual resposta veio.
         agentContext: { activeTab: "pesquisa", cartolinaScopeId: abaAtivaRef.current ?? undefined, cartolinaMsgId: asstId },
-      }, lendo ?? await doLote);
+      }, lendo ?? await doLote, ctl.signal);
       if (!r.ok || !r.body) { patch("Não consegui responder agora. Tente de novo."); return; }
 
       const reader = r.body.getReader();
@@ -532,6 +536,7 @@ function ChatDaConta({
           } else if (ended) { clearInterval(id); resolve(); }
         }, 18);
       });
+      fecharDigitacao = () => { target = target.slice(0, shown); ended = true; return shown; };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -579,8 +584,10 @@ function ChatDaConta({
         else gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, limpo);
       }
     } catch {
-      patch("Falha de rede ao falar com o agente.");
+      if (ctl.signal.aborted) { if (!fecharDigitacao()) patch("Resposta interrompida."); }
+      else patch("Falha de rede ao falar com o agente.");
     } finally {
+      if (abortRef.current === ctl) abortRef.current = null;
       setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: undefined } : m)));
       setSending(false);
       if (cerebro.ligado) cerebro.conferirDepoisDoTurno(); // o gatekeeper/fixar são fire-and-forget no servidor
@@ -770,7 +777,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
-          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), parar: () => abortRef.current?.abort(), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
@@ -783,6 +790,7 @@ function ChatDaConta({
             placeholder={anexo ? `Pergunte sobre ${anexo.nome}…` : lote.length ? `Pergunte sobre os ${lote.length} arquivos…` : ""}
             onFiles={(f) => void anexarArquivos(f)}
           >
+            {sending ? <div className="px-1 pb-2"><button type="button" onClick={() => abortRef.current?.abort()} className="rounded-full border border-slate-300 px-3 py-0.5 text-[12px] font-semibold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15 dark:text-white/80">Parar a resposta</button></div> : null}
             <SugestoesDeComando texto={input} armazem={armazem} aoEscolher={setInput} />
             <BarraBase envios={envios} versao={versaoBase} />
             {anexo && <ChipAnexo anexo={anexo} onTirar={tirarAnexo} />}
