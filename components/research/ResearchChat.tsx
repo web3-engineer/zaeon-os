@@ -31,6 +31,7 @@ import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structur
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
 import { listaDePassos, type Passo } from "@/lib/agent/tarefas";
 import { PassosDoTurno, UsoDaConversa } from "@/components/chat/PassosDoTurno";
+import { AjustesDoTurno, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { TCC_CROSS_ON, avisarTccMudou, tccApi } from "@/lib/tcc/client";
 import { empurrarPontos, pontosDaResposta } from "@/lib/lounge3d/pontos";
 import { DIRETRIZ_PESQUISA } from "@/lib/ai/salaPersona";
@@ -173,6 +174,9 @@ function ChatDaConta({
   const modoTcc = TCC_CROSS_ON && !!tccWorkId && lapidar;
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
+  const [prefs, setPrefs] = usePreferenciasDoTurno();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const [sending, setSending] = useState(false);
   // a ZAEON do painel de documentos (components/research/ZaeonDocumentos) escreve no tablet enquanto a resposta sai
   useEffect(() => { avisarEscrevendo(sending); }, [sending]);
@@ -487,7 +491,7 @@ function ChatDaConta({
     try {
       const { fetchChatComAnexo } = await import("@/lib/chat/anexoCliente");
       const r = await fetchChatComAnexo(fetch, {
-        prompt, agent: "aura", surface: "pesquisa", history, stream: true,
+        prompt, agent: "aura", surface: "pesquisa", history, stream: true, preferencias: prefsRef.current,
         systemContext: SYS(wt) + contextoDaSub() + contextoDoLote(loteRef.current) + (lendo ? ` O aluno anexou o arquivo "${lendo.nome}" (vai junto nesta mensagem): leia o CONTEÚDO dele e responda com base nele, citando a página/seção quando der.` : ""),
         // Memória por conversa: o grafo/cartolina é o da ABA ativa e o nó lembra de qual resposta veio.
         agentContext: { activeTab: "pesquisa", cartolinaScopeId: abaAtivaRef.current ?? undefined, cartolinaMsgId: asstId },
@@ -743,6 +747,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" />
           <CoworkComposer
             value={input}
             onChange={setInput}

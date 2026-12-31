@@ -1,0 +1,52 @@
+"use client";
+/**
+ * Os ajustes do turno, fechados numa linha: esforço da resposta, não receber perguntas de volta, e "o que você faria?"
+ * (o plano, sem rodar nada). Os ajustes ficam guardados neste aparelho.
+ */
+import { useEffect, useState } from "react";
+import { NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
+
+const CHAVE = "zaeon:chat:ajustes";
+export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => void] {
+  const [p, setP] = useState<Preferencias>(PREFERENCIAS_PADRAO);
+  useEffect(() => { try { setP(lerPreferencias(JSON.parse(localStorage.getItem(CHAVE) ?? "null"))); } catch { /* fica o padrão */ } }, []);
+  return [p, (n) => { setP(n); try { localStorage.setItem(CHAVE, JSON.stringify(n)); } catch { /* sem armazenamento: vale só nesta visita */ } }];
+}
+
+type Plano = { passos: string[]; revisoes: number };
+export function AjustesDoTurno({ valor, aoMudar, pedido, sala }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string }) {
+  const [plano, setPlano] = useState<Plano | null>(null);
+  const [estado, setEstado] = useState<"" | "vendo" | string>("");
+  const ver = async () => {
+    setEstado("vendo"); setPlano(null);
+    try {
+      const r = await fetch("/api/ai/chat/previa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: pedido, surface: sala }) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !Array.isArray(j?.passos)) { setEstado(typeof j?.error === "string" ? j.error : "Não consegui montar o plano agora."); return; }
+      setPlano({ passos: j.passos.map(String), revisoes: Number(j.revisoes) || 0 }); setEstado("");
+    } catch { setEstado("Não consegui montar o plano agora."); }
+  };
+  const anel = "focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
+  return (
+    <details className="mb-1.5 px-1 text-xs text-slate-500 dark:text-white/50">
+      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : ""].filter(Boolean).join(", ")}`}</summary>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex items-center gap-1.5">Esforço
+          <select value={valor.esforco} onChange={(e) => aoMudar({ ...valor, esforco: e.target.value as Esforco })} className={`rounded border border-slate-300 bg-transparent px-1.5 py-0.5 dark:border-white/15 ${anel}`}>
+            {(Object.keys(NOME_ESFORCO) as Esforco[]).map((e) => <option key={e} value={e}>{NOME_ESFORCO[e]}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={valor.semPerguntas} onChange={(e) => aoMudar({ ...valor, semPerguntas: e.target.checked })} />Não me faça perguntas de volta</label>
+        <button type="button" disabled={pedido.trim().length < 3 || estado === "vendo"} onClick={() => void ver()} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>{estado === "vendo" ? "Montando o plano…" : "O que você faria?"}</button>
+      </div>
+      {estado && estado !== "vendo" ? <p role="alert" className="mt-2">{estado}</p> : null}
+      {plano ? (
+        <div className="mt-2" aria-live="polite">
+          <p>Nada foi feito ainda. Para este pedido eu faria:</p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-5">{plano.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>
+          <p className="mt-1">{plano.revisoes ? `Depois, até ${plano.revisoes} ${plano.revisoes === 1 ? "revisão" : "revisões"} da resposta.` : "Sem revisão depois."}</p>
+        </div>
+      ) : null}
+    </details>
+  );
+}

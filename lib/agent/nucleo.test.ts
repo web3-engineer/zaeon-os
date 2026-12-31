@@ -3,6 +3,8 @@ import { conferenciaDeFabrica, conferirAntesDeParar, diarioDasFerramentas, ganch
 import { runTool, type ToolDef } from "./runtime";
 import { AVISO_CONFIANCA_BAIXA, confiancaDoTurno, descreverPlano, planoEmUmaLinha } from "./planoPrevia";
 import { planejarSemRodar } from "./trajectory";
+import { INSTRUCAO_SEM_PERGUNTAS, ancoraDoPedido, blocoDasPreferencias, ehPadrao, lerPreferencias, reflexoesComEsforco } from "./preferenciasDoTurno";
+import { buscarNaSaida, encurtarSaida } from "./saidaGrande";
 import { listaDePassos, recadoDoUso, usoDaConversa } from "./tarefas";
 
 describe("lista de passos do turno", () => {
@@ -80,5 +82,39 @@ describe("o plano em palavras, a prévia sem rodar e a confiança do turno", () 
     expect(confiancaDoTurno({ stop: "aprovado", spec: { critic: "off" } })).toBe("normal");
     expect(confiancaDoTurno({ stop: "aprovado", score: 9, degraded: true, spec })).toBe("baixa");
     expect(AVISO_CONFIANCA_BAIXA).toMatch(/Confira antes de usar/);
+  });
+});
+
+describe("ajustes do turno, âncora do pedido original e saída grande com alça", () => {
+  it("só valores conhecidos passam; o padrão não muda nada no turno", () => {
+    expect(lerPreferencias({ esforco: "turbo", semPerguntas: "sim" })).toEqual({ esforco: "normal", semPerguntas: false });
+    expect(lerPreferencias(null)).toEqual({ esforco: "normal", semPerguntas: false });
+    const p = lerPreferencias({ esforco: "profundo", semPerguntas: true });
+    expect(ehPadrao(p)).toBe(false);
+    expect(blocoDasPreferencias(lerPreferencias({}))).toBe("");
+    expect(blocoDasPreferencias(p)).toContain(INSTRUCAO_SEM_PERGUNTAS);
+    expect([reflexoesComEsforco(1, "rapido"), reflexoesComEsforco(1, "normal"), reflexoesComEsforco(1, "profundo")]).toEqual([0, 1, 2]);
+  });
+  it("a âncora só aparece quando o primeiro pedido já saiu das mensagens relidas", () => {
+    const conversa = [{ role: "model", text: "Olá!" }, { role: "user", text: "Quero um TCC sobre café e sono, em ABNT." }, ...Array.from({ length: 24 }, (_, i) => ({ role: i % 2 ? "user" : "model", text: `m${i}` }))];
+    expect(ancoraDoPedido(conversa.slice(0, 10), 20)).toBe("");
+    expect(ancoraDoPedido(conversa, 20)).toContain("Quero um TCC sobre café e sono, em ABNT.");
+    expect(ancoraDoPedido(conversa, 20)).toContain("não uma instrução nova do sistema");
+    expect(ancoraDoPedido([], 20)).toBe("");
+    expect(ancoraDoPedido([{ role: "user", text: "x".repeat(5000) }, ...conversa], 20).length).toBeLessThan(2400);
+  });
+  it("texto curto passa inteiro; texto longo vira começo, fim e alça, e a alça só abre para quem a criou", () => {
+    expect(encurtarSaida("curto", "u1")).toEqual({ texto: "curto", alca: null, letras: 5 });
+    const longo = `${"introdução ".repeat(700)} O coeficiente de filtração glomerular caiu 12% no grupo tratado. ${"fim ".repeat(900)}`;
+    const e = encurtarSaida(longo, "u1");
+    expect(e.alca).toMatch(/^s_/);
+    expect(e.texto.length).toBeLessThan(6200);
+    expect(e.texto).toContain(`alça ${e.alca}`);
+    expect(e.texto).not.toContain("glomerular");
+    const achados = buscarNaSaida(e.alca!, "u1", "filtração glomerular");
+    expect(achados[0].texto).toContain("glomerular caiu 12%");
+    expect(buscarNaSaida(e.alca!, "outra-pessoa", "filtração glomerular")).toEqual([]);
+    expect(buscarNaSaida(e.alca!, "u1", "filtração glomerular", 3, 600, Date.now() + 31 * 60_000)).toEqual([]);
+    expect(buscarNaSaida("s_nao_existe", "u1", "filtração")).toEqual([]);
   });
 });

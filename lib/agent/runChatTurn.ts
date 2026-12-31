@@ -20,6 +20,7 @@
  * esse modelo; Zaeon (local) → o caminho enxuto, e se o local não começar a responder, o Claude
  * responde. No fim sai um evento "quem respondeu" (serializarModelo) com o que o SERVIDOR usou.
  */
+import { PREFERENCIAS_PADRAO, blocoDasPreferencias, ehPadrao, reflexoesComEsforco } from "./preferenciasDoTurno";
 import { buildHarnessDeps, resolveHarnessOutput, type HarnessOutput } from "@/lib/agent/aura-harness";
 import { surfaceLedger } from "@/lib/llm/ledger";
 import { orquestrarTurno } from "@/lib/orquestra/orquestrador";
@@ -85,6 +86,8 @@ export type ChatTurnParams = {
    * continua sendo da Aura; a orquestra confere plano e chave e, se puder, entrega o trabalho a esse motor.
    */
   motorPedido?: string;
+  /** os ajustes que a pessoa escolheu para o turno (lib/agent/preferenciasDoTurno); a rota já validou. Ausente = padrão. */
+  preferencias?: import("@/lib/agent/preferenciasDoTurno").Preferencias;
   /**
    * O id da tarefa a que as chamadas deste turno pertencem no TokenLedger (`taskId`). O console da orquestra
    * reserva o id antes de rodar, pra a trilha e o ledger do turno andarem juntos. Ausente = um id novo.
@@ -293,7 +296,7 @@ export async function runChatTurn(
     // #764: pedido de IMAGEM nunca consulta o cache — "faça uma imagem do coração humano" tinha virado explicação antes
     // do #756, e o cache seguia servindo essa explicação (com diagrama) em vez de deixar o turno gerar a imagem
     // #499 Parte 2: turno com anexo/imagem nunca usa nem grava o cache compartilhado (senão responderia sem ler o arquivo)
-    const usaCache = cache.cacheLigado() && !colada.fonte && !(params.anexos?.length) && !(params.imagens?.length) && (!escolhido || escolhido.id === MODELO_PADRAO) && cache.perguntaCacheavel(prompt) && !pedeImagem(prompt) && !querTrechos;
+    const usaCache = ehPadrao(params.preferencias ?? PREFERENCIAS_PADRAO) && cache.cacheLigado() && !colada.fonte && !(params.anexos?.length) && !(params.imagens?.length) && (!escolhido || escolhido.id === MODELO_PADRAO) && cache.perguntaCacheavel(prompt) && !pedeImagem(prompt) && !querTrechos;
     const cacheP = usaCache
       ? Promise.all([import("@/lib/rag/pg"), import("@/lib/rag/embed")])
         .then(async ([{ ragPg }, { embedPerguntaCompartilhado }]) => cache.consultarCache(ragPg(), { pergunta: prompt, vetor: await embedPerguntaCompartilhado(objetivo), escopo: escopoCache }))
@@ -362,7 +365,8 @@ export async function runChatTurn(
     // #873 PR 3 (parte 2): pedido vago ("resume") sem anexo → usar a conversa; se ela não disser, perguntar "de quê?"
     const vagoBlock = busca.vago ? (await import("@/lib/canal/pedidoVago")).INSTRUCAO_PEDIDO_VAGO.replace("conversa do canal", "conversa") : "";
     const outrosArquivosBlock = blocoOutrosArquivos(await outrosArquivosPromise, params.anexos ?? []);
-    const systemContextDoTurno = [vagoBlock, params.systemContext, memBlock, cartolinaBlock, tccBlock, entregaveisBlock, skillBlock, blocoDosAnexos(params.anexos ?? []), outrosArquivosBlock, colada.fonte ? blocoFonteColada(colada.fonte) : ""].filter(Boolean).join("\n\n") || undefined;
+    const prefs = params.preferencias ?? PREFERENCIAS_PADRAO;
+    const systemContextDoTurno = [prefs.semPerguntas ? "" : vagoBlock, blocoDasPreferencias(prefs), params.systemContext, memBlock, cartolinaBlock, tccBlock, entregaveisBlock, skillBlock, blocoDosAnexos(params.anexos ?? []), outrosArquivosBlock, colada.fonte ? blocoFonteColada(colada.fonte) : ""].filter(Boolean).join("\n\n") || undefined;
     const deps = buildHarnessDeps(hctx, {
       modelo: escolhido?.grupo,
       ...(keyGateway ? { chaveGateway: keyGateway } : {}),
@@ -411,7 +415,7 @@ export async function runChatTurn(
       narrar,
       motorPedido: params.motorPedido,
       // o PROTOCOLO do cargo vale também quando a Aura responde por dentro da orquestra
-      opcoesTrajetoria: { reflexoes: cap.protocolo.reflexoes },
+      opcoesTrajetoria: { reflexoes: reflexoesComEsforco(cap.protocolo.reflexoes, prefs.esforco) },
       // as MESMAS bases por área do RAG do turno (a da agente antes da do mentor) — viram a tool dos motores
       areas: (await import("@/lib/rag/areas")).areasDoTurno(cap.area ?? mentor?.slug),
     });
