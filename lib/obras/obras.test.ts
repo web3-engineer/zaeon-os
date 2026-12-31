@@ -205,14 +205,15 @@ describe("grafo de neurônios", () => {
 });
 
 describe("servidor", () => {
-  it("a chave liga só com MEMORIA_OBRAS=1", () => {
-    expect(memoriaObrasOn({})).toBe(false);
+  it("ligada por padrão; só MEMORIA_OBRAS=0 desliga", () => {
+    expect(memoriaObrasOn({})).toBe(true);
     expect(memoriaObrasOn({ MEMORIA_OBRAS: "1" })).toBe(true);
+    expect(memoriaObrasOn({ MEMORIA_OBRAS: "0" })).toBe(false);
   });
 
   it("desligada, registrar não grava nada e não lança", async () => {
     __setObrasParaTeste(null);
-    expect(await registrarApoios("u1", apoiosDoChat({ evidencia: [{ claim: "c", source: { title: "Título da fonte" } }] }), {})).toBe(0);
+    expect(await registrarApoios("u1", apoiosDoChat({ evidencia: [{ claim: "c", source: { title: "Título da fonte" } }] }), { MEMORIA_OBRAS: "0" })).toBe(0);
   });
 
   it("registra os apoios e monta o grafo da pessoa com as gavetas dela", async () => {

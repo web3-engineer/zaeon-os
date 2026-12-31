@@ -583,7 +583,7 @@ export async function runChatTurn(
         userId, surface: hctx.activeTab, scopeId: ac.currentStudyId ?? ac.currentResearchId ?? null,
         prompt, answer, wing: mentor?.wing,
       });
-      // memória ligada a obras (MEMORIA_OBRAS=1): cada evidência com fonte vira "esta memória se apoia nesta obra". Nunca bloqueia.
+      // memória ligada a obras (ligada por padrão; MEMORIA_OBRAS=0 desliga): cada evidência com fonte vira "esta memória se apoia nesta obra". Nunca bloqueia.
       void Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
         .then(([o, a]) => o.memoriaObrasOn() ? o.registrarApoios(userId, a.apoiosDoChat(answer, ac.currentStudyId ?? ac.currentResearchId ?? null)) : 0)
         .catch(() => null);

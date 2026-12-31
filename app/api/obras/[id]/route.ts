@@ -1,6 +1,6 @@
 /**
  * GET /api/obras/[id] → a obra e o que a PESSOA tem com ela: { obra, apoios: Ligacao[] } (as memórias dela que se
- * apoiam nesta obra, com o trecho e o estado). Atrás de MEMORIA_OBRAS=1.
+ * apoiam nesta obra, com o trecho e o estado). Ligada por padrão (MEMORIA_OBRAS=0 desliga).
  */
 import { NextResponse } from "next/server";
 import { entrar, erro, ID_OBRA } from "@/lib/obras/route-auth";

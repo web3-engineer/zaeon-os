@@ -15,7 +15,7 @@
  * e ignora essa origem (lib/chat/documentos).
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, ClipboardList, GraduationCap, Map as IconeMapa, Network, Plus, Users, X } from "lucide-react";
+import { ArrowLeft, ClipboardList, GraduationCap, Map as IconeMapa, Network, Plus, Users, X, LibraryBig } from "lucide-react";
 import DocumentoArtefato from "@/components/studio/DocumentoArtefato";
 import PranchaBlueprint from "@/components/blueprint/PranchaBlueprint";
 import type { BlueprintCliente } from "@/components/blueprint/useBlueprint";
@@ -434,7 +434,13 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
             <span className="grid h-5 w-5 place-items-center rounded-[6px]" style={{ background: tom(C.traco, 20), color: C.traco }}><Plus className="h-3.5 w-3.5" aria-hidden /></span> Novo estudo
           </button>
         ) : (
-          <BotaoNovoEstudo onClick={onNovo} disabled={ocupado} />
+          <>
+            <BotaoNovoEstudo onClick={onNovo} disabled={ocupado} />
+            {/* a memória e as obras em que ela se apoia (app/biblioteca) */}
+            <a href="/biblioteca" className="z-foco z-alvo flex items-center gap-2 rounded-[10px] border px-3.5 py-2 text-[13.5px] font-semibold" style={{ borderColor: C.fio, color: C.tinta }}>
+              <LibraryBig className="h-4 w-4" aria-hidden style={{ color: C.traco }} /> Biblioteca
+            </a>
+          </>
         )}
       </div>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}

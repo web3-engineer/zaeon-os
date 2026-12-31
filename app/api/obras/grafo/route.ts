@@ -1,6 +1,6 @@
 /**
  * GET /api/obras/grafo → o grafo da memória da PESSOA: neurônios (memórias), livros (obras) e sinapses.
- * Só o que é dela (sessão). Atrás de MEMORIA_OBRAS=1.
+ * Só o que é dela (sessão). Ligada por padrão (MEMORIA_OBRAS=0 desliga).
  */
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";

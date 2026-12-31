@@ -4,7 +4,7 @@
  *   registrarApoios(userId, apoios)  — grava obras e ligações. Best-effort: nunca derruba quem chamou.
  *   grafoDaPessoa(userId)            — memórias (gavetas do L3) + ligações + obras → o grafo de neurônios.
  *
- * MEMORIA_OBRAS=1 liga tudo. Desligada: registrarApoios não faz nada e as rotas respondem 404.
+ * Ligada por padrão. MEMORIA_OBRAS=0 desliga: registrarApoios não faz nada e as rotas respondem 404.
  * Coleções (driver `mongodb`, mesma DATABASE_URL do Prisma e da memória L3): obras, memoria_obras, estante_itens.
  */
 import type { Apoio } from "./apanhar";
@@ -13,7 +13,8 @@ import { montarGrafo, type GrafoDaMemoria, type Memoria } from "./grafo";
 import { criarStore, type Colecao, type StoreDeObras } from "./store";
 
 type Env = Record<string, string | undefined>;
-export const memoriaObrasOn = (env: Env = process.env): boolean => env.MEMORIA_OBRAS === "1";
+/** Ligada por padrão (decisão do dono, 31/12/2026: nada sobe desligado). MEMORIA_OBRAS=0 desliga numa emergência. */
+export const memoriaObrasOn = (env: Env = process.env): boolean => env.MEMORIA_OBRAS !== "0";
 
 type Doc = Record<string, any>;
 const ID = /^[a-f0-9]{24}$/i;

@@ -1,5 +1,5 @@
 /**
- * /api/obras/estante — a biblioteca da PESSOA. Atrás de MEMORIA_OBRAS=1; tudo pela sessão.
+ * /api/obras/estante — a biblioteca da PESSOA. Ligada por padrão (MEMORIA_OBRAS=0 desliga); tudo pela sessão.
  *   GET    → { livros: LivroNaEstante[] }
  *   POST   { livro }                         → põe na estante um livro achado pela busca de livros (lib/livros/busca)
  *   PATCH  { obraId, prateleira?, progresso? } → muda de prateleira ou marca o quanto leu

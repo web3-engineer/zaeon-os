@@ -1,6 +1,6 @@
 /**
  * /biblioteca — a memória da pessoa (o cérebro de neurônios) e as obras em que ela se apoia (a estante).
- * Atrás de MEMORIA_OBRAS=1: desligada, a página não existe. Os dados vêm das rotas /api/obras, pela sessão.
+ * Ligada por padrão (MEMORIA_OBRAS=0 desliga, e aí a página não existe). Os dados vêm das rotas /api/obras, pela sessão.
  */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
