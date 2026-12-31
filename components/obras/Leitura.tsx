@@ -6,6 +6,7 @@
  * O PDF livre vem pelo proxy da casa (/api/ai/scholar/pdf, com login e guarda contra endereço interno). Obra sem cópia
  * livre: os trechos viram a própria página de leitura, e a fonte abre em outra aba.
  */
+import NotasDeMargem from "./NotasDeMargem";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FORMAS, formaDe, NOME_FORMA, type Forma } from "@/lib/obras/formas";
 import { ROTULO_SUSTENTO } from "@/lib/obras/grafo";
@@ -257,6 +258,7 @@ export default function Leitura({ obraId, dados, hrefVoltar = "/biblioteca", tex
               {fonte ? <a href={fonte} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12.5, color: c.suave, textUnderlineOffset: 3 }}>Abrir na fonte</a> : null}
             </div>
           ) : null}
+          <NotasDeMargem obraId={obraId} titulo={obra.titulo} pagina={obra.pdfUrl ? pagina ?? 1 : undefined} irPara={obra.pdfUrl ? irPara : undefined} c={c} />
         </section>
       </div>
       )}
