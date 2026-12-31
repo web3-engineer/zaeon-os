@@ -34,6 +34,7 @@ import { useEstudoGeradorFlag } from "./useEstudoFlag";
 import { ListaEmGrupo, useLinhasEmGrupo } from "./EmGrupo";
 import { C, CSS, LETRA, MONO, tom } from "./estilo";
 import BotaoNovoEstudo from "./BotaoNovoEstudo";
+import DiarioGeral from "./DiarioGeral";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string;
@@ -488,6 +489,7 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         // dez/2026 (pedido do dono): cada estudo é uma PASTA, e as pastas são ligadas por um fio (a prateleira dos seus
         // estudos). A pasta diz o que se estuda ali (o título e os módulos) e quem estuda (os autores).
         <section role="region" aria-label="Seus estudos">
+          <DiarioGeral estudos={estudos} onAbrir={onAbrir} />
           <ul className="relative ml-2 flex flex-col gap-6 border-l pb-1 pl-6 pt-3" style={{ borderColor: C.fio }}>
             {estudos.map((e) => <li key={e.id} className="relative"><PastaDoEstudo e={e} suave={suave} atualizando={atualizando} onAbrir={() => onAbrir(e.id)} /></li>)}
           </ul>

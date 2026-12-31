@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anotarNoDiario, chaveDoDiario, diasDoDiario, lerRetratos, sequencia } from "./diario";
+import { anotarNoDiario, chaveDoDiario, diasDoDiario, lerRetratos, panoramaDosEstudos, sequencia } from "./diario";
 
 const guarda = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const d = (dia: number, h = 10) => new Date(2026, 11, dia, h);
@@ -28,5 +28,23 @@ describe("diário do estudo", () => {
     expect(lerRetratos(g, "X")).toEqual([{ dia: "2026-12-30", feitas: 0, respondidas: 0, seg: 70 }]);
     anotarNoDiario(g, "X", r(5, 5, 500), d(29)); expect(lerRetratos(g, "X")).toHaveLength(1);
     expect(diasDoDiario([{ dia: "2026-12-29", feitas: 4, respondidas: 8, seg: 600 }, { dia: "2026-12-30", feitas: 1, respondidas: 2, seg: 620 }])).toEqual([{ dia: "2026-12-29", licoes: 4, perguntas: 8, seg: 600 }]);
+  });
+  it("panorama: soma os dias de todos os estudos, conta a sequência geral e aponta o estudo parado há mais tempo", () => {
+    const g = guarda();
+    anotarNoDiario(g, "Física 1", r(1, 2, 300), d(24)); anotarNoDiario(g, "Física 1", r(2, 4, 700), d(25));
+    anotarNoDiario(g, "Química", r(1, 1, 120), d(29)); anotarNoDiario(g, "Química", r(3, 5, 600), d(30)); anotarNoDiario(g, "Química", r(4, 6, 900), d(31));
+    const p = panoramaDosEstudos(g, ["Física 1", "Química", "Química", "Sem diário"], d(31));
+    expect(p.dias.map((x) => x.dia)).toEqual(["2026-12-31", "2026-12-30", "2026-12-29", "2026-12-25", "2026-12-24"]);
+    expect(p.dias[0]).toEqual({ dia: "2026-12-31", licoes: 1, perguntas: 1, seg: 300 }); expect(p.seguidos).toBe(3);
+    expect(p.porEstudo).toEqual([{ titulo: "Física 1", ultimoDia: "2026-12-25", diasParado: 6, dias: 2 }, { titulo: "Química", ultimoDia: "2026-12-31", diasParado: 0, dias: 3 }]);
+    expect(p.retomar).toEqual({ titulo: "Física 1", diasParado: 6 });
+    anotarNoDiario(g, "Biologia", r(1, 0, 60), d(30)); anotarNoDiario(g, "Física 1", r(1, 0, 60), d(30)); // mesmo dia em dois estudos: soma
+    expect(panoramaDosEstudos(g, ["Biologia", "Química"], d(31)).dias[1]).toEqual({ dia: "2026-12-30", licoes: 3, perguntas: 4, seg: 540 });
+  });
+  it("panorama: um estudo só, ou todos recentes, não sugere retomar; sem diário nenhum fica vazio", () => {
+    const g = guarda();
+    expect(panoramaDosEstudos(g, ["A", "B"], d(31))).toEqual({ dias: [], seguidos: 0, porEstudo: [], retomar: null });
+    anotarNoDiario(g, "A", r(1, 0, 60), d(20)); expect(panoramaDosEstudos(g, ["A"], d(31)).retomar).toBeNull();
+    anotarNoDiario(g, "B", r(1, 0, 60), d(30)); anotarNoDiario(g, "A", r(2, 0, 120), d(29)); expect(panoramaDosEstudos(g, ["A", "B"], d(31)).retomar).toBeNull();
   });
 });

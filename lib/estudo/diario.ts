@@ -48,3 +48,23 @@ export function sequencia(dias: readonly DiaDoDiario[], hoje: Date): number {
   let k = 0; while (tem.has(diaDe(c))) { k++; c.setDate(c.getDate() - 1); }
   return k;
 }
+
+/** PANORAMA DE TODOS OS ESTUDOS: junta os diários dos estudos da pessoa neste aparelho. Diz quantos dias ela estudou, a sequência
+ *  contando qualquer estudo, e qual estudo está parado há mais tempo (o que retomar). Estudo sem diário não entra. */
+export type Panorama = { dias: DiaDoDiario[]; seguidos: number; porEstudo: { titulo: string; ultimoDia: string; diasParado: number; dias: number }[]; retomar: { titulo: string; diasParado: number } | null };
+export const DIAS_PARA_RETOMAR = 3;
+const meioDia = (dia: string) => new Date(`${dia}T12:00:00`).getTime();
+export function panoramaDosEstudos(g: Guarda, titulos: readonly string[], hoje: Date): Panorama {
+  const soma = new Map<string, DiaDoDiario>(), porEstudo: Panorama["porEstudo"] = [], vistos = new Set<string>(), agora = meioDia(diaDe(hoje));
+  for (const titulo of titulos) {
+    const chave = chaveDoDiario(titulo); if (vistos.has(chave)) continue; vistos.add(chave);
+    const dias = diasDoDiario(lerRetratos(g, titulo)); if (!dias.length) continue;
+    for (const d of dias) { const a = soma.get(d.dia) ?? { dia: d.dia, licoes: 0, perguntas: 0, seg: 0 }; soma.set(d.dia, { dia: d.dia, licoes: a.licoes + d.licoes, perguntas: a.perguntas + d.perguntas, seg: a.seg + d.seg }); }
+    const ultimoDia = dias[0]!.dia;
+    porEstudo.push({ titulo, ultimoDia, diasParado: Math.max(0, Math.round((agora - meioDia(ultimoDia)) / 86_400_000)), dias: dias.length });
+  }
+  const dias = [...soma.values()].sort((a, b) => b.dia.localeCompare(a.dia));
+  porEstudo.sort((a, b) => b.diasParado - a.diasParado || a.titulo.localeCompare(b.titulo));
+  const parado = porEstudo.length >= 2 && porEstudo[0]!.diasParado >= DIAS_PARA_RETOMAR ? porEstudo[0]! : null;
+  return { dias, seguidos: sequencia(dias, hoje), porEstudo, retomar: parado ? { titulo: parado.titulo, diasParado: parado.diasParado } : null };
+}

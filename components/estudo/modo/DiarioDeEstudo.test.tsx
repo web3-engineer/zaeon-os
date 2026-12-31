@@ -18,7 +18,7 @@ describe("diário do estudo na tela", () => {
     window.localStorage.setItem(chaveDoDiario("Física 1"), JSON.stringify([{ dia: "2026-12-29", feitas: 1, respondidas: 3, seg: 600 }, { dia: "2026-12-30", feitas: 2, respondidas: 5, seg: 1500 }]));
     render(<DiarioDeEstudo titulo="Física 1" resumo={resumo(3, 5, 1560)} agora={agora} />);
     expect(screen.getByText("Diário do estudo (3 dias, 3 seguidos)")).toBeTruthy();
-    expect(screen.getByText(/quinta-feira, 31 de dezembro/)).toBeTruthy();
+    expect(screen.getByText("Quinta-feira, 31 de dezembro")).toBeTruthy();
     expect(screen.getByText(": 1 lição feita, 1 min de estudo")).toBeTruthy();
     expect(screen.getByText(": 1 lição feita, 2 perguntas respondidas, 15 min de estudo")).toBeTruthy();
     expect(JSON.parse(window.localStorage.getItem(chaveDoDiario("Física 1"))!)).toHaveLength(3);
