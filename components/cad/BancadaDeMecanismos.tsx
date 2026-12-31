@@ -2,7 +2,7 @@
 /** Bancada de mecanismos: um braço de duas juntas que se move na tela e sai em URDF (o formato dos simuladores de robótica),
  *  e a leitura da saída de um teste. Tudo calculado aqui no aparelho, sem enviar nada. */
 import { useMemo, useState } from "react";
-import { conferirRobo, posicoesNoPlano, roboEmUrdf, type Robo } from "@/lib/cad/robo";
+import { conferirRobo, posicoesNoPlano, roboEmMjcf, roboEmUrdf, type Robo } from "@/lib/cad/robo";
 import { lerSaidaDeTeste } from "@/lib/octa/tdd";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
 
@@ -47,7 +47,8 @@ export function BracoEmUrdf() {
         </svg>
         <p aria-live="polite" className="mt-2 text-sm text-slate-600 dark:text-white/60">Ponta a {mm(ponta.x)} mm para a frente e {mm(ponta.y)} mm para o lado. O círculo tracejado é o alcance máximo, de {mm(alcance)} mm.</p>
       </>) : null}
-      <div className="mt-3"><button type="button" className={bt} disabled={erros.length > 0} onClick={() => baixar(nomeDoArquivo("braco", "urdf"), roboEmUrdf(robo), "application/xml")}>Baixar a descrição (URDF)</button></div>
+      <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={bt} disabled={erros.length > 0} onClick={() => baixar(nomeDoArquivo("braco", "urdf"), roboEmUrdf(robo), "application/xml")}>Baixar a descrição (URDF)</button>
+        <button type="button" className={bt} disabled={erros.length > 0} title="O formato do simulador MuJoCo, com um motor de posição em cada junta" onClick={() => { const m = roboEmMjcf(robo); if (m) baixar(nomeDoArquivo("braco", "xml"), m, "application/xml"); }}>Baixar para o MuJoCo (MJCF)</button></div>
     </section>
   );
 }
