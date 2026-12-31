@@ -16,6 +16,10 @@
  * capacidades, que é derivado do registry, anunciaria uma capacidade que não existe.
  */
 import { baixarUrl, lerUrl, type ErroLeitor, type Leitura } from "@/lib/leitor/cliente";
+import { criarLeitorEducado } from "@/lib/leitor/educado";
+
+/** O link que a pessoa mandou é lido como um navegador leria (sem robots.txt), mas com os pedidos ao mesmo site espaçados. */
+const lerComCalma = criarLeitorEducado({ lerUrl: (url) => lerUrl(url) });
 import { isSafePublicHttpUrl } from "@/lib/scholar/ssrf";
 // SÓ TIPOS do runtime: é o `runtime` que importa esta tool pra registrar, e um import de VALOR aqui
 // fecharia o ciclo. Por isso o helper de erro é local em vez de reusar o `err` de lá.
@@ -53,6 +57,7 @@ const CODIGO: Record<ErroLeitor["code"], string> = {
   leitor_ocupado: "leitor_ocupado",
   leitor_loop_redirect: "loop_redirect",
   leitor_endereco_interno: "endereco_interno",
+  leitor_robots: "url_recusada",
 };
 
 const ehErro = (r: Leitura | ErroLeitor): r is ErroLeitor => "code" in r;
@@ -101,7 +106,7 @@ export const abrirUrlDef: ToolDef = {
     if (!url) return falha("endereço vazio", "bad_args");
     // 1ª barreira (a string) aqui; o Leitor confere a allowlist e o IP de verdade do lado dele
     if (!isSafePublicHttpUrl(url)) return falha("endereço não é público (http/https)", "bad_args");
-    return leituraParaResultado(await lerUrl(url), url, ctx?.userId);
+    return leituraParaResultado(await lerComCalma(url, {}), url, ctx?.userId);
   },
 };
 

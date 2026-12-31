@@ -26,7 +26,9 @@ export type ErroLeitor = {
     // os três abaixo CAÍAM em `leitor_recusou`, e o aluno lia "o site recusou a leitura" — frase
     // que não diz o que houve, não sugere saída, e nem sequer é verdade (quem recusou fomos nós).
     // O dono viu exatamente isso num print e teve de perguntar se as flags estavam desligadas.
-    | "leitor_ocupado" | "leitor_loop_redirect" | "leitor_endereco_interno";
+    | "leitor_ocupado" | "leitor_loop_redirect" | "leitor_endereco_interno"
+    // o site pede, no robots.txt, que robôs não leiam o endereço (lib/leitor/educado); só as tarefas automáticas consultam
+    | "leitor_robots";
   erro: string; status?: number;
 };
 

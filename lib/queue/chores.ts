@@ -46,12 +46,15 @@ export async function depsReais(env: Env = process.env): Promise<RunDeps> {
   const { prisma } = await import("@/src/lib/prisma");
   const { gerar } = await import("@/lib/llm/envelope");
   const { lerUrl } = await import("@/lib/leitor/cliente");
+  const { criarLeitorEducado } = await import("@/lib/leitor/educado");
+  // tarefa automática lê sem ninguém ter pedido aquele endereço: consulta o robots.txt do site e espaça os pedidos
+  const lerEducado = criarLeitorEducado({ lerUrl: (url, opts) => lerUrl(url, { ...opts, env }), robots: true });
   const { publicarPusher, EV_MENSAGEM, EV_DIGITANDO } = await import("@/lib/canal/realtime");
   const db = prisma as unknown as ChoreDb;
   return {
     db, env, agora: Date.now,
     gerar: (req) => gerar(req),
-    lerUrl: (url, opts) => lerUrl(url, { ...opts, env }),
+    lerUrl: (url, opts) => lerEducado(url, opts),
     postsHoje: (canalId) => postsHoje(db, canalId),
     // o mesmo evento do turno do agente (lib/canal/agent-turn.ts): a tela mostra "Aura está pesquisando…"
     avisarEstado: (canalId, agentKey, estado) => publicarPusher(canalId, EV_DIGITANDO, { agentKey, estado }),
