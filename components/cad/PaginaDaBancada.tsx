@@ -12,6 +12,7 @@ import VarreduraDeConfig from "@/components/agente/VarreduraDeConfig";
 import MemoriaDoProjeto from "@/components/agente/MemoriaDoProjeto";
 import EditorDeHabilidade from "@/components/agente/EditorDeHabilidade";
 import MapaDoCodigo from "@/components/agente/MapaDoCodigo";
+import TriagemDeIssues from "@/components/agente/TriagemDeIssues";
 
 const Grupo = ({ nome, children }: { nome: string; children: React.ReactNode }) => (
   <section data-grupo={nome} aria-label={nome} className="flex flex-col gap-10">
@@ -26,7 +27,7 @@ export default function PaginaDaBancada() {
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><BracoEmUrdf /></Grupo>
       <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /></Grupo>
-      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><MemoriaDoProjeto /><MapaDoCodigo /><EditorDeHabilidade /></Grupo>
+      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><MemoriaDoProjeto /><MapaDoCodigo /><TriagemDeIssues /><EditorDeHabilidade /></Grupo>
     </main>
   );
 }
