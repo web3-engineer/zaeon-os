@@ -10,7 +10,7 @@
  *
  * Plano: docs/superpowers/plans/2026-12-24-coworking-vivo.md
  */
-export const FATIAS_COWORKING = ["juntos", "voz", "skins", "telas", "tablet", "zaeon", "conselho", "vivo"] as const;
+export const FATIAS_COWORKING = ["juntos", "voz", "skins", "telas", "tablet", "zaeon", "conselho", "vivo", "bordo"] as const;
 export type FatiaCoworking = (typeof FATIAS_COWORKING)[number];
 
 const ehFatia = (s: string): s is FatiaCoworking => (FATIAS_COWORKING as readonly string[]).includes(s);
