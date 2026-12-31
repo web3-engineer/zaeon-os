@@ -41,7 +41,8 @@ export function colecaoMongo(col: any, ObjectIdCtor: any): Colecao {
 }
 
 type Ligado = { store: StoreDeObras; gavetas: any };
-const g = globalThis as unknown as { __zaeonObras?: Promise<Ligado> | null; __zaeonObrasTeste?: Ligado | null };
+const g = globalThis as unknown as { __zaeonObras?: Promise<Ligado> | null; __zaeonObrasTeste?: Ligado | null; __zaeonObrasFalhouEm?: number };
+export const PAUSA_APOS_FALHA_MS = 60_000;
 
 /** Só para testes: troca o banco por um de memória. */
 export function __setObrasParaTeste(l: Ligado | null): void { g.__zaeonObrasTeste = l; g.__zaeonObras = null; }
@@ -69,7 +70,9 @@ async function ligar(env: Env): Promise<Ligado> {
 export async function obrasDb(env: Env = process.env): Promise<Ligado> {
   if (g.__zaeonObrasTeste) return g.__zaeonObrasTeste;
   if (!memoriaObrasOn(env) || !env.DATABASE_URL) throw new Error("memoria_obras_desligada");
-  g.__zaeonObras ??= ligar(env).catch((e) => { g.__zaeonObras = null; throw e; });
+  // banco fora do ar: não tenta de novo a cada pedido (cada tentativa espera 5 s), só depois da pausa
+  if (g.__zaeonObrasFalhouEm && Date.now() - g.__zaeonObrasFalhouEm < PAUSA_APOS_FALHA_MS) throw new Error("memoria_obras_sem_banco");
+  g.__zaeonObras ??= ligar(env).then((l) => { g.__zaeonObrasFalhouEm = 0; return l; }, (e) => { g.__zaeonObras = null; g.__zaeonObrasFalhouEm = Date.now(); throw e; });
   return g.__zaeonObras;
 }
 

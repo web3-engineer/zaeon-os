@@ -153,7 +153,7 @@ export async function runScholarPipeline(
   };
   const saved = await prisma.scholarSession.update({ where: { id: sessionId }, data: updateData });
   // memória ligada a obras (ligada por padrão; MEMORIA_OBRAS=0 desliga): cada evidência vira apoio no artigo, conferida se o trecho foi achado no texto. Nunca derruba a pesquisa
-  await Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
+  /* em segundo plano: um banco lento não segura a entrega */ void Promise.all([import("@/lib/obras/server"), import("@/lib/obras/apanhar")])
     .then(([o, a]) => o.memoriaObrasOn() ? o.registrarApoios(String(saved.userId), a.apoiosDaPesquisa(unique, r.evidence ?? [], sessionId)) : 0)
     .catch(() => 0);
   await emit({ type: "done", session: saved } as ScholarEvent);
