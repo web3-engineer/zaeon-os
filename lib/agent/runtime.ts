@@ -377,11 +377,18 @@ export const literatureSearchDef: ToolDef = {
 
 /** Busca web → ToolResult (Findings com fonte web). Usada pelo `web_search` e como fallback do `literature_search`. */
 async function buscarNaWeb(query: string): Promise<ToolResult> {
+  const { buscasGuardadas } = await import("@/lib/agent/buscasGuardadas");
+  const { chaveDaConsulta } = await import("@/lib/agent/cacheDeRede");
+  const chave = chaveDaConsulta(query), ja = buscasGuardadas.pegar(chave);
+  // a mesma busca feita há pouco: os mesmos resultados, com a hora em que foram trazidos (provenance.at)
+  if (ja) return ja.valor;
   const { webSearch } = await import("@/lib/search/web");
   const w = await webSearch(query);
   if (!w.ok) return { ok: false, error: w.error, code: w.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
   const findings: Finding[] = w.results.map((r) => ({ claim: `${r.title}${r.snippet ? ` — ${r.snippet}` : ""}`, source: { title: r.title, url: r.url }, confidence: "baixa" as const }));
-  return { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
+  const saida: ToolResult = { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
+  if (findings.length) buscasGuardadas.por(chave, saida, findings.reduce((n, f) => n + f.claim.length, 0));
+  return saida;
 }
 
 /**

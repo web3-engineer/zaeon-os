@@ -174,8 +174,24 @@ describe("runtime · web_search + fallback do literature_search", () => {
     const r = await runToolByName("literature_search", { query: "tema raro" }, ctx());
     expect(r.ok).toBe(true); expect(r.findings![0]!.source!.url).toBe("https://w.io"); expect((r.provenance as any).toolsUsed).toEqual(["web_search"]);
     s2.mockResolvedValue({ ok: false, code: "web_unavailable", error: "x" });
+    // a mesma consulta, feita há pouco, é reaproveitada mesmo com a busca fora do ar (lib/agent/cacheDeRede)
+    expect((await runToolByName("literature_search", { query: "tema raro" }, ctx())).ok).toBe(true);
+    (await import("@/lib/agent/buscasGuardadas")).buscasGuardadas.limpar();
     expect((await runToolByName("literature_search", { query: "tema raro" }, ctx())).code).toBe("no_results");
     s1.mockRestore(); s2.mockRestore();
+  });
+  it("a mesma busca, repetida há pouco, não vai à rede de novo; busca vazia ou com falha não fica guardada", async () => {
+    const { buscasGuardadas } = await import("@/lib/agent/buscasGuardadas"); buscasGuardadas.limpar();
+    const web = await import("@/lib/search/web");
+    const s = vi.spyOn(web, "webSearch").mockResolvedValue({ ok: true, provider: "searxng", results: [{ title: "A", url: "https://a.io", snippet: "s" }] });
+    const r1 = await runToolByName("web_search", { query: "Marés  vivas" }, ctx()), r2 = await runToolByName("web_search", { query: "marés vivas " }, ctx());
+    expect(s).toHaveBeenCalledTimes(1); expect(r2.findings).toEqual(r1.findings); expect((r2.provenance as any).at).toBe((r1.provenance as any).at);
+    await runToolByName("web_search", { query: "outra coisa" }, ctx()); expect(s).toHaveBeenCalledTimes(2);
+    s.mockResolvedValue({ ok: false, code: "web_error", error: "x" });
+    await runToolByName("web_search", { query: "falhou" }, ctx()); await runToolByName("web_search", { query: "falhou" }, ctx()); expect(s).toHaveBeenCalledTimes(4);
+    s.mockResolvedValue({ ok: true, provider: "searxng", results: [] });
+    await runToolByName("web_search", { query: "vazia" }, ctx()); await runToolByName("web_search", { query: "vazia" }, ctx()); expect(s).toHaveBeenCalledTimes(6);
+    s.mockRestore(); buscasGuardadas.limpar();
   });
 });
 

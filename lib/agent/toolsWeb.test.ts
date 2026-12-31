@@ -135,6 +135,28 @@ describe("abrirUrlDef.run · as barreiras antes do Leitor", () => {
     expect(r.findings![0].source!.url).toBe("https://exemplo.com/a");
   });
 
+  it("o mesmo link, aberto de novo pela mesma pessoa, não vai ao site outra vez e diz que é reaproveitado", async () => {
+    const { leiturasGuardadas } = await import("./toolsWeb"); leiturasGuardadas.limpar();
+    vi.mocked(lerUrl).mockResolvedValue(leitura());
+    const a = await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, { userId: "p1" } as any);
+    const b = await abrirUrlDef.run({ url: "https://exemplo.com/guardado#secao" }, { userId: "p1" } as any);
+    expect(lerUrl).toHaveBeenCalledTimes(1);
+    expect(a.findings![0].claim).not.toContain("reaproveitada"); expect(b.findings![0].claim).toContain("[página lida há menos de 1 minuto, reaproveitada sem ir ao site de novo]");
+    expect(b.findings![0].claim.replace(/ \[página lida[^\]]*\]/, "")).toBe(a.findings![0].claim);
+    // outra pessoa, e quem não tem conta, vão à rede: nada cruza de uma pessoa para outra
+    await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, { userId: "p2" } as any); expect(lerUrl).toHaveBeenCalledTimes(2);
+    await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, {} as any); await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, {} as any); expect(lerUrl).toHaveBeenCalledTimes(4);
+    leiturasGuardadas.limpar();
+  }, 15_000);
+  it("leitura que falhou, ou página que respondeu erro ou veio sem texto, não fica guardada", async () => {
+    const { leiturasGuardadas } = await import("./toolsWeb"); leiturasGuardadas.limpar();
+    const ruins = [{ ok: false, code: "leitor_offline", erro: "x" }, { ...leitura(), ok: false, status: 404 }, { ...leitura(), texto: "   " }];
+    const url = (i: number) => `https://ruim${i}.exemplo.com/p`;
+    vi.mocked(lerUrl).mockImplementation((async (u: string) => ruins[Number(/ruim(\d)/.exec(String(u))?.[1] ?? 0)]) as any);
+    await Promise.all(ruins.map(async (_r, i) => { await abrirUrlDef.run({ url: url(i) }, { userId: "p1" } as any); await abrirUrlDef.run({ url: url(i) }, { userId: "p1" } as any); }));
+    expect(lerUrl).toHaveBeenCalledTimes(6); expect(leiturasGuardadas.entradas).toBe(0);
+  }, 15_000);
+
   it("é tool de LEITURA (risco read): nunca cai em aprovação no modo guiado", () => {
     expect(abrirUrlDef.risk).toBe("read");
     expect(abrirUrlDef.minPlan).toBe("free");

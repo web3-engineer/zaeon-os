@@ -25,6 +25,10 @@ import { isSafePublicHttpUrl } from "@/lib/scholar/ssrf";
 // fecharia o ciclo. Por isso o helper de erro é local em vez de reusar o `err` de lá.
 import type { Finding, ToolDef, ToolResult } from "@/lib/agent/runtime";
 import { guardarSaida } from "@/lib/agent/saidaGrande";
+import { VALIDADE_LEITURA_MS, chaveDoLink, criarDeposito, haQuanto } from "@/lib/agent/cacheDeRede";
+
+/** as páginas que cada pessoa abriu há pouco (lib/agent/cacheDeRede): o mesmo link, na mesma conversa, não vai à rede de novo */
+export const leiturasGuardadas = criarDeposito<Leitura>({ validadeMs: VALIDADE_LEITURA_MS, maxEntradas: 200, maxLetras: 20_000_000 });
 
 const falha = (error: string, code: string): ToolResult => ({ ok: false, error, code, provenance: {} });
 
@@ -63,7 +67,7 @@ const CODIGO: Record<ErroLeitor["code"], string> = {
 const ehErro = (r: Leitura | ErroLeitor): r is ErroLeitor => "code" in r;
 
 /** A leitura do Leitor → ToolResult. Pura (o teste não precisa de proxy). */
-export function leituraParaResultado(r: Leitura | ErroLeitor, url: string, userId?: string): ToolResult {
+export function leituraParaResultado(r: Leitura | ErroLeitor, url: string, userId?: string, /** a leitura veio do guardado: há quantos ms ela foi feita */ reaproveitadaHaMs?: number): ToolResult {
   const at = new Date().toISOString();
   if (ehErro(r)) return { ok: false, error: r.erro, code: CODIGO[r.code] ?? "skill_error", provenance: { toolsUsed: ["abrir_url"], at } };
   // A PÁGINA respondeu, mas não com 2xx: é fato sobre o link (morto, pago, bloqueado), não falha nossa.
@@ -76,7 +80,7 @@ export function leituraParaResultado(r: Leitura | ErroLeitor, url: string, userI
   // página maior que o corte: o texto inteiro fica guardado para esta pessoa e a ferramenta buscar_no_guardado acha trechos nele
   const alca = userId && corte.length < texto.length ? guardarSaida(texto, userId) : null;
   const finding: Finding = {
-    claim: `${titulo} <${r.finalUrl || url}>\n${corte}${alca ? `\n[…página maior que isto: faltam ${texto.length - corte.length} letras, guardadas por 30 minutos. Para achar um trecho do resto, chame buscar_no_guardado com a alça ${alca} e o que você procura]` : cortado ? "\n[…página maior que isto; o resto não foi lido]" : ""}`,
+    claim: `${titulo} <${r.finalUrl || url}>${reaproveitadaHaMs === undefined ? "" : ` [página lida ${haQuanto(reaproveitadaHaMs)}, reaproveitada sem ir ao site de novo]`}\n${corte}${alca ? `\n[…página maior que isto: faltam ${texto.length - corte.length} letras, guardadas por 30 minutos. Para achar um trecho do resto, chame buscar_no_guardado com a alça ${alca} e o que você procura]` : cortado ? "\n[…página maior que isto; o resto não foi lido]" : ""}`,
     source: { title: titulo, url: r.finalUrl || url },
     // "baixa" é o rótulo de fonte WEB (lib/agent/runtime), e `rotuloDasFontes` conta por ele:
     // com "média" a página apareceria pro aluno como "artigo acadêmico", o que seria falso.
@@ -106,7 +110,13 @@ export const abrirUrlDef: ToolDef = {
     if (!url) return falha("endereço vazio", "bad_args");
     // 1ª barreira (a string) aqui; o Leitor confere a allowlist e o IP de verdade do lado dele
     if (!isSafePublicHttpUrl(url)) return falha("endereço não é público (http/https)", "bad_args");
-    return leituraParaResultado(await lerComCalma(url, {}), url, ctx?.userId);
+    const chave = chaveDoLink(ctx?.userId, url);
+    const ja = chave ? leiturasGuardadas.pegar(chave) : null;
+    if (ja) return leituraParaResultado(ja.valor, url, ctx?.userId, ja.haMs);
+    const r = await lerComCalma(url, {});
+    // só a leitura que deu certo e trouxe texto fica guardada; falha é tentada de novo na vez seguinte
+    if (chave && !ehErro(r) && r.ok && String(r.texto ?? "").trim()) leiturasGuardadas.por(chave, r, r.texto.length);
+    return leituraParaResultado(r, url, ctx?.userId);
   },
 };
 
