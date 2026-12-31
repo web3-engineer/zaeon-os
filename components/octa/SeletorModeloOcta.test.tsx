@@ -5,14 +5,14 @@ import { SeletorModeloOcta, useModeloOcta, type OpcaoModelo } from "./SeletorMod
 
 const TODOS = {
   modelos: [
-    { id: "octa", nome: "Gemini", tipo: "padrao" },
+    { id: "octa", nome: "Padrão da casa", tipo: "padrao" },
     { id: "coder", nome: "Qwen3-Coder", tipo: "local" },
     { id: "claude", nome: "Claude (Sonnet)", tipo: "premium" },
-    { id: "codex", nome: "Codex (GPT)", tipo: "premium" },
+    { id: "opus", nome: "Claude (Opus)", tipo: "premium" },
   ] as OpcaoModelo[],
   premium: true,
 };
-const SO_OCTA = { modelos: [{ id: "octa", nome: "Gemini", tipo: "padrao" }] as OpcaoModelo[], premium: false };
+const SO_OCTA = { modelos: [{ id: "octa", nome: "Padrão da casa", tipo: "padrao" }] as OpcaoModelo[], premium: false };
 
 const mockFetch = (payload: unknown) => vi.fn().mockResolvedValue({ json: async () => payload } as Response);
 
@@ -31,7 +31,7 @@ describe("useModeloOcta", () => {
     vi.stubGlobal("fetch", mockFetch(TODOS));
     const { result } = renderHook(() => useModeloOcta());
     await waitFor(() => expect(result.current.temEscolha).toBe(true));
-    expect(result.current.opcoes.map((m) => m.id)).toEqual(["octa", "coder", "claude", "codex"]);
+    expect(result.current.opcoes.map((m) => m.id)).toEqual(["octa", "coder", "claude", "opus"]);
     act(() => result.current.escolher("coder"));
     expect(result.current.modelo).toBe("coder");
     expect(localStorage.getItem("octa.modelo")).toBe("coder");
@@ -65,7 +65,7 @@ describe("SeletorModeloOcta", () => {
   it("pílula mostra o atual, abre a lista e troca chama onChange", () => {
     const onChange = vi.fn();
     render(<SeletorModeloOcta modelo="octa" opcoes={opcoes} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: /Gemini/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Padrão da casa/ }));
     expect(screen.getAllByRole("option")).toHaveLength(4);
     fireEvent.click(screen.getByText("Claude (Sonnet)"));
     expect(onChange).toHaveBeenCalledWith("claude");
@@ -77,7 +77,7 @@ describe("SeletorModeloOcta", () => {
     const pilula = screen.getByRole("button", { name: /Claude/ });
     expect(pilula.textContent).toContain("✦");
     fireEvent.click(pilula);
-    expect(screen.getAllByText("Max").length).toBeGreaterThan(0);  // claude e codex marcados
+    expect(screen.getAllByText("Max").length).toBeGreaterThan(0);  // os dois premium marcados
   });
 
   it("local (Qwen3-Coder) ganha ⬡ e o selo Plus — não Max", () => {
@@ -89,9 +89,9 @@ describe("SeletorModeloOcta", () => {
     expect(screen.getAllByText("Plus").length).toBe(1);  // só o coder
   });
 
-  it("padrão (Gemini) ganha ⬢ e nenhum selo na pílula", () => {
+  it("padrão da casa ganha ⬢ e nenhum selo na pílula", () => {
     render(<SeletorModeloOcta modelo="octa" opcoes={opcoes} onChange={() => {}} />);
-    const pilula = screen.getByRole("button", { name: /Gemini/ });
+    const pilula = screen.getByRole("button", { name: /Padrão da casa/ });
     expect(pilula.textContent).toContain("⬢");
     expect(pilula.textContent).not.toMatch(/Plus|Max/);
   });

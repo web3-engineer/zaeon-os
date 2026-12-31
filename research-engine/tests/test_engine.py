@@ -72,7 +72,7 @@ async def test_gerar_sugestao_manda_referencias_numeradas(cliente):
     c = cliente(resp({**SAIDA_OK, "citadas": [1]}))
     req = SuggestRequest(topic="orquídeas", level="phd", references=REFS)
     r = await gerar_sugestao(req)
-    msg = c.chamadas[0]["contents"]
+    msg = c.chamadas[0]["mensagem"]
     assert "[1] Anthocyanin biosynthesis in Phalaenopsis" in msg
     assert "[2] Plant bioacoustics: a review" in msg
     assert r.citadas == [1] and r.resposta.references[0].doi.startswith("10.1016")
@@ -81,4 +81,4 @@ async def test_gerar_sugestao_manda_referencias_numeradas(cliente):
 async def test_gerar_sugestao_sem_refs_avisa_o_modelo(cliente):
     c = cliente(resp(SAIDA_OK))
     await gerar_sugestao(SuggestRequest(topic="orquídeas", level="grad"))
-    assert "REFERÊNCIAS FORNECIDAS: nenhuma" in c.chamadas[0]["contents"]
+    assert "REFERÊNCIAS FORNECIDAS: nenhuma" in c.chamadas[0]["mensagem"]

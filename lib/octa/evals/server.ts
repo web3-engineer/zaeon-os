@@ -5,7 +5,9 @@
 import type { AgenteSobAvaliacao, AgentOutput, Relatorio } from "./core";
 import { rodarSuite } from "./core";
 import { SUITE_CANONICA } from "./fixtures";
-import { emitirVirtualKey, classificarRespostaGateway, octaGatewayConfigurado, gatewayCfg, modeloReal } from "@/lib/octa/litellm";
+import { amostragemPara, emitirVirtualKey, classificarRespostaGateway, octaGatewayConfigurado, gatewayCfg, modeloReal } from "@/lib/octa/litellm";
+import { extrairJson } from "@/lib/octa/gatewayJson";
+import { ehNomeClaude } from "@/lib/llm/modelos";
 
 // ───────────────────────────── store ─────────────────────────────
 export interface EvalStore {
@@ -75,18 +77,19 @@ export function agenteChatLiteLLM(env = process.env, f: typeof fetch = fetch): A
         headers: { authorization: `Bearer ${vk.vk.key}`, "content-type": "application/json" },
         body: JSON.stringify({
           model: modelo,
-          temperature: ancora.temperatura ?? 0.7,
+          ...amostragemPara(modelo, ancora.temperatura ?? 0.7),
           messages: [
             { role: "system", content: SISTEMA + (ancora.recarregarSkill ? "\nRegra extra: cite trechos LITERAIS; nunca parafraseie no campo trecho." : "") },
             { role: "user", content: `${arquivos}\n\nPergunta: ${fx.prompt}` },
           ],
-          response_format: { type: "json_object" },
+          // o Claude devolve JSON por instrução (o SISTEMA já exige); `response_format` só vai ao modelo local
+          ...(ehNomeClaude(modelo) ? {} : { response_format: { type: "json_object" } }),
         }),
       });
       const cls = await classificarRespostaGateway(r.clone());
       if (!cls.ok) throw new Error(cls.error);
       const j: any = await r.json();
-      const parsed = JSON.parse(j.choices?.[0]?.message?.content ?? "{}");
+      const parsed: any = extrairJson(String(j.choices?.[0]?.message?.content ?? "")) ?? {};
       return { resposta: String(parsed.resposta ?? ""), claims: Array.isArray(parsed.claims) ? parsed.claims : [], tools: [] };
     },
   };

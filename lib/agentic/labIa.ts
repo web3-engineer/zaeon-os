@@ -1,27 +1,25 @@
 /**
- * lib/agentic/labIa.ts — #883 (parte 3a): a IA dos LABORATÓRIOS AGÊNTICOS (BioSim 3D, CodeLab, QuantumLab), sem depender
- * do Google.
+ * lib/agentic/labIa.ts — #883 (parte 3a): a IA dos LABORATÓRIOS AGÊNTICOS (BioSim 3D, CodeLab, QuantumLab).
  *
- * Antes cada rota (`app/api/agentic/{biosim,codelab,quantum}`) chamava o SDK do Vertex direto: com o Google fora do ar
- * (403 "requires billing"), o laboratório não respondia. Agora o texto passa pelo ENVELOPE (lib/llm/envelope), o mesmo
- * do chat da Aura: Hugging Face primeiro (com `LLM_PRIMARIO=hf`), o Vertex só de queda, e o HF de reserva quando o
- * Vertex falha. Cada chamada vai pro TokenLedger como `lab:<laboratório>`.
+ * O texto passa pelo ENVELOPE (lib/llm/envelope), o mesmo do chat da Aura. Dez/2026: só Claude — o degrau RÁPIDO
+ * (haiku), que cabe no prazo curto destas rotas. Cada chamada vai pro TokenLedger como `lab:<laboratório>`.
  *
- * Fica de fora (parte 4 do #883, visão): a FOTO enviada no BioSim continua indo ao Gemini, que lê imagem.
+ * Fica de fora (etapa 2 da troca de provedores, visão): a FOTO enviada no BioSim ainda vai ao Gemini.
  */
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { MODELO_RAPIDO } from "@/lib/llm/modelos";
 import type { Deps } from "@/lib/llm/envelope";
 
 export type Laboratorio = "biosim" | "codelab" | "quantum";
 
 /**
- * O tempo de cada laboratório (#883, revisão): `tentativaMs` é o prazo de CADA tentativa (HF, depois o Google); `totalMs`
- * é o prazo do pedido INTEIRO, abaixo do `maxDuration` da rota, para a resposta (ou o erro) sair antes de a rota ser cortada.
+ * O tempo de cada laboratório (#883, revisão): `tentativaMs` é o prazo da chamada ao modelo (hoje UMA: não há segundo
+ * provedor atrás); `totalMs` é o prazo do pedido INTEIRO, abaixo do `maxDuration` da rota, para a resposta (ou o erro)
+ * sair antes de a rota ser cortada.
  */
 export const PRAZOS_LAB: Readonly<Record<Laboratorio, { tentativaMs: number; totalMs: number }>> = {
-  codelab: { tentativaMs: 10_000, totalMs: 25_000 },   // rota com maxDuration 30
-  quantum: { tentativaMs: 10_000, totalMs: 25_000 },   // rota com maxDuration 30
-  biosim: { tentativaMs: 20_000, totalMs: 50_000 },    // rota com maxDuration 60 (o voxel é longo)
+  codelab: { tentativaMs: 20_000, totalMs: 25_000 },   // rota com maxDuration 30
+  quantum: { tentativaMs: 20_000, totalMs: 25_000 },   // rota com maxDuration 30
+  biosim: { tentativaMs: 45_000, totalMs: 50_000 },    // rota com maxDuration 60 (o voxel é longo)
 };
 
 /** o id do aluno na sessão (o ledger soma o uso por aluno; sem id, o uso some do relatório dele) */
@@ -48,7 +46,7 @@ export async function iaDoLaboratorio(
     const r = await Promise.race([
       gerar(
         {
-          system, user, json: true, rota: "vertex", model: GEMINI_MODEL_FLASH,
+          system, user, json: true, model: MODELO_RAPIDO,
           temperature: o.temperature, maxOutputTokens: o.maxOutputTokens, timeoutMs: prazo.tentativaMs,
           ctx: { agentKey: `lab:${lab}`, surface: "estudos", userId: o.userId },
         },

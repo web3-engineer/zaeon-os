@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { SecretVault, MemoryVaultStore, SecretError, redact } from "./secrets";
-import { emitirVirtualKey, classificarRespostaGateway, octaGatewayConfigurado, modeloReal } from "./litellm";
+import { emitirVirtualKey, classificarRespostaGateway, octaGatewayConfigurado, modeloReal, amostragemPara } from "./litellm";
 
 const KEY = randomBytes(32).toString("base64");
 const VALOR = "ghp_SUPERSECRETO_123456";
@@ -72,9 +72,14 @@ describe("octa · LiteLLM virtual keys (§3)", () => {
   });
   it("usa o gateway da infra e o modelo REAL do app (sem apelido)", () => {
     expect(octaGatewayConfigurado({ LITELLM_URL: "x", LITELLM_MASTER_KEY: "y" } as any)).toBe(false); // nomes antigos não valem
-    expect(modeloReal("padrao", { GEMINI_MODEL: "gemini-3.5-flash" } as any)).toBe("vertex_ai/gemini-3.5-flash");
-    expect(modeloReal("forte", { GEMINI_MODEL_PRO: "gemini-3.1-pro" } as any)).toBe("vertex_ai/gemini-3.1-pro");
-    expect(modeloReal("forte", {} as any)).toBe("vertex_ai/gemini-2.5-pro"); // mesmo default do lib/ai/model.ts
+    // o modelo real é o Claude (lib/llm/modelos); env do Google que sobrou não muda nada
+    expect(modeloReal("padrao", { GEMINI_MODEL: "gemini-3.5-flash" } as any)).toBe("claude-sonnet");
+    expect(modeloReal("forte", { GEMINI_MODEL_PRO: "gemini-3.1-pro" } as any)).toBe("claude-opus");
+    expect(modeloReal("padrao", { CLAUDE_MODELO_PADRAO: "claude-opus" } as any)).toBe("claude-opus"); // o mesmo degrau do chat
+    expect(modeloReal("padrao", { OCTA_MODELO_PADRAO: "zaeon-local-coder" } as any)).toBe("zaeon-local-coder");
+    expect(modeloReal("padrao", { OCTA_MODELO_PADRAO: "gpt-5-codex" } as any)).toBe("claude-sonnet"); // nome de fora é ignorado
+    expect(amostragemPara("claude-sonnet", 0.2)).toEqual({});               // o Claude recusa temperatura
+    expect(amostragemPara("zaeon-local-coder", 0.2)).toEqual({ temperature: 0.2 });
   });
   it("budget estourado vira recusa", async () => {
     const r = await classificarRespostaGateway(new Response('{"error":"Budget has been exceeded! Current cost: 2.1"}', { status: 400 }));

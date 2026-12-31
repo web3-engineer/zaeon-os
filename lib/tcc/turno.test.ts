@@ -14,7 +14,7 @@ vi.mock("@/lib/cartolina/store", async (orig) => ({
   ...(await orig<any>()),
   findOwnBoard: m.findBoard, createBoard: m.createBoard, patchBoard: m.patchBoard,
 }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: m.gen }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: m.gen }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => null })); // route-auth não arrasta next-auth/db
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 
@@ -250,7 +250,7 @@ describe("geração em background (POST /api/tcc e 'crie um TCC' sem texto)", ()
     expect(m.marcar).toHaveBeenCalledWith("w1", "u1", "erro");
   });
 
-  it("sem gen injetado usa o geminiJson (mockado aqui)", async () => {
+  it("sem gen injetado usa o llmJson (mockado aqui)", async () => {
     m.gen.mockResolvedValue({});
     m.aplicar.mockResolvedValue({ ok: true, tcc: {}, efeitos: [] });
     await gerarTccEmBackground("w1", "u1", "foto");

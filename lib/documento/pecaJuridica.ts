@@ -140,8 +140,8 @@ type Gen = (sys: string, user: string) => Promise<SaidaPeca | null>;
 
 const genPadrao: Gen = async (sys, user) => {
   // o envelope (lib/llm/envelope) escolhe o provedor; nada de Vertex direto aqui
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  return geminiJson<SaidaPeca>(sys, user, { temperature: 0.3, timeoutMs: 90_000 });
+  const { llmJson } = await import("@/lib/scholar/llm");
+  return llmJson<SaidaPeca>(sys, user, { temperature: 0.3, timeoutMs: 90_000 });
 };
 
 /** título sem acento/pontuação/caixa: "Dos Pedidos." = "DOS PEDIDOS" (o modelo varia a grafia) */

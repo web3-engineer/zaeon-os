@@ -16,7 +16,7 @@ suggestion-forge/
 ├── models.py       # contrato Pydantic v2 (engine_spec §2)
 ├── classifier.py   # tier determinístico + invariantes I-1..I-10 + Monte Carlo
 ├── prompts.py      # loader de seções do OMEGA_SCHOLAR.md + vocabulário de lacunas + F1-F5
-├── engine.py       # chamada Gemini + parser + retry loop (0.7→0.5→0.3) + calibração
+├── engine.py       # chamada ao modelo (gateway da casa) + parser + retry loop + calibração
 ├── conftest.py     # shim de sys.path para os testes
 ├── tests/          # models, classifier, prompts, engine, main + fixtures
 └── requirements.txt
@@ -27,7 +27,7 @@ suggestion-forge/
 - **Tier sempre recomputado pelo servidor** (`classifier.compute_tier`), sobrescreve o LLM — auditável.
 - **Cut-points recalibrados** para `0.45 / 0.60 / 0.73` (ADR-001 D5): a fórmula original era
   inconsistente com sua distribuição-alvo. Pesos `0.30/0.30/0.25/0.15` inalterados.
-- **Gemini** via `google-generativeai` + `GEMINI_API_KEY` (igual `research-engine`; o lado Next usa Vertex).
+- **Modelo** pelo gateway da casa (`GATEWAY_URL` + `GATEWAY_KEY_DEFAULT`; padrão `claude-sonnet`), igual ao `research-engine`. Sem SDK de provedor (o Gemini saiu em dez/2026).
 - **Loader do OMEGA** keyed por título de header (numeração do doc tem drift).
 
 ## Rodar
@@ -35,9 +35,9 @@ suggestion-forge/
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # preencha GEMINI_API_KEY
+cp .env.example .env   # preencha GATEWAY_URL e a chave do gateway
 
-# testes (não precisam de chave — Gemini é mockado)
+# testes (não precisam de chave — o modelo é mockado)
 python -m pytest -v --cov=. --cov-report=term-missing   # alvo: coverage >= 85%
 
 # calibração Monte Carlo (gate de CI)
@@ -58,4 +58,4 @@ curl -s -X POST http://localhost:8003/forge -H 'Content-Type: application/json' 
 | POST | `/forge`   | `ForgeRequest` → `ForgeResponse` (N sugestões) |
 | POST | `/reforge` | Igual, mas exige `exclude_titles` populado (diversificação forçada) |
 
-Erros: `422` payload inválido · `503` Gemini indisponível/rate-limited · `500` inesperado.
+Erros: `422` payload inválido · `503` modelo indisponível/rate-limited · `500` inesperado.

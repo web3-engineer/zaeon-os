@@ -1,7 +1,7 @@
 """Tests for the engine: JSON parsing, tier override, retry loop, downgrade.
 
-Gemini is always mocked (no network, no API key needed) by monkeypatching
-engine._call_gemini.
+The model is always mocked (no network, no key needed) by monkeypatching
+engine._call_llm.
 """
 import json
 import pathlib
@@ -17,7 +17,7 @@ from models import ForgeRequest
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 
 
-# --- raw-Gemini-output builders (no id / quality_tier — server computes those) ---
+# --- raw-model-output builders (no id / quality_tier — server computes those) ---
 
 def gemini_suggestion(axes=None, desdobramentos=None, **over):
     base = dict(
@@ -91,7 +91,7 @@ def test_parse_sanitizes_out_of_range_ref_indices():
 
 def test_generate_returns_forge_response(monkeypatch):
     fake = FakeGemini(gemini_payload([gemini_suggestion(), gemini_suggestion(gap_type="temporal")]))
-    monkeypatch.setattr(engine, "_call_gemini", fake)
+    monkeypatch.setattr(engine, "_call_llm", fake)
     resp = engine.generate_suggestions(make_request(count=2))
     assert len(resp.suggestions) == 2
     assert resp.generated_at  # ISO timestamp present
@@ -104,7 +104,7 @@ def test_generate_retries_on_invariant_violation_then_succeeds(monkeypatch):
                                             gap_score=0.95)])  # score>=0.73 -> excepcional, but grad -> I-1
     good = gemini_payload([gemini_suggestion()])
     fake = FakeGemini(bad, good)
-    monkeypatch.setattr(engine, "_call_gemini", fake)
+    monkeypatch.setattr(engine, "_call_llm", fake)
     resp = engine.generate_suggestions(make_request(count=1))
     assert fake.temps == [0.7, 0.5]  # retried once with lower temperature
     assert resp.gemini_overconfidence_count == 0  # good response needed no calibration
@@ -115,7 +115,7 @@ def test_generate_downgrades_after_exhausting_retries(monkeypatch):
                                                       estimated_months_min=12, estimated_months_max=18),
                                             gap_score=0.95)])
     fake = FakeGemini(bad)  # always overconfident
-    monkeypatch.setattr(engine, "_call_gemini", fake)
+    monkeypatch.setattr(engine, "_call_llm", fake)
     resp = engine.generate_suggestions(make_request(count=1))
     assert fake.temps == [0.7, 0.5, 0.3]  # all three attempts
     assert resp.gemini_overconfidence_count >= 1
@@ -124,7 +124,7 @@ def test_generate_downgrades_after_exhausting_retries(monkeypatch):
 
 def test_generate_raises_on_persistently_malformed_output(monkeypatch):
     fake = FakeGemini("not json at all {{{")
-    monkeypatch.setattr(engine, "_call_gemini", fake)
+    monkeypatch.setattr(engine, "_call_llm", fake)
     with pytest.raises(ValueError):
         engine.generate_suggestions(make_request(count=1))
 
@@ -146,34 +146,66 @@ def test_malformed_fixture_makes_extract_json_raise():
 
 def test_overconfident_fixture_is_downgraded(monkeypatch):
     fake = FakeGemini((FIXTURES / "overconfident_response.json").read_text())
-    monkeypatch.setattr(engine, "_call_gemini", fake)
+    monkeypatch.setattr(engine, "_call_llm", fake)
     resp = engine.generate_suggestions(make_request(count=1))
     assert resp.suggestions[0].quality_tier == "muito_bom"  # grad excepcional cascades down
     assert resp.gemini_overconfidence_count >= 1
 
 
-# --- live-Gemini wiring (no key / fake model) -------------------------------
+# --- ligação com o gateway da casa (sem chave / transporte falso) ------------
 
-def test_get_model_raises_without_api_key(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.setattr(engine, "_model", None)
+_GW = ("GATEWAY_URL", "GATEWAY_KEY_SUGGESTION_FORGE", "GATEWAY_KEY_DEFAULT", "GATEWAY_MASTER_KEY", "SUGGESTION_FORGE_MODEL")
+
+
+def _sem_gateway(monkeypatch):
+    for nome in _GW:
+        monkeypatch.delenv(nome, raising=False)
+
+
+def test_sem_gateway_falha_declarado(monkeypatch):
+    _sem_gateway(monkeypatch)
+    # credencial de provedor de fora NÃO conta: só o gateway da casa
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("GOOGLE_API_KEY", "k")
     with pytest.raises(RuntimeError):
-        engine._get_model()
+        engine._call_llm("sys", "usr", 0.5)
+    monkeypatch.setenv("GATEWAY_URL", "http://litellm:4000")  # endereço sem chave
+    with pytest.raises(RuntimeError):
+        engine._call_llm("sys", "usr", 0.5)
 
 
-def test_call_gemini_passes_temperature_to_model(monkeypatch):
-    captured = {}
+class _RespFalsa:
+    def __init__(self, conteudo):
+        self._conteudo = conteudo
 
-    class FakeResp:
-        text = '{"suggestions": [], "coverage_summary": "x"}'
+    def raise_for_status(self):
+        return None
 
-    class FakeModel:
-        def generate_content(self, contents, generation_config=None):
-            captured["temp"] = generation_config.temperature
-            return FakeResp()
+    def json(self):
+        return {"choices": [{"message": {"content": self._conteudo}}]}
 
-    monkeypatch.setattr(engine, "_get_model", lambda: FakeModel())
-    out = engine._call_gemini("sys", "usr", 0.42)
+
+def test_call_llm_pede_ao_gateway(monkeypatch):
+    _sem_gateway(monkeypatch)
+    monkeypatch.setenv("GATEWAY_URL", "http://litellm:4000/v1/")
+    monkeypatch.setenv("GATEWAY_KEY_DEFAULT", "chave-falsa")
+    pedidos = []
+
+    def post(url, json=None, headers=None, timeout=None):
+        pedidos.append({"url": url, "json": json, "headers": headers})
+        return _RespFalsa('{"suggestions": [], "coverage_summary": "x"}')
+
+    monkeypatch.setattr(engine.httpx, "post", post)
+    out = engine._call_llm("sys", "usr", 0.42)
     assert "suggestions" in out
-    assert captured["temp"] == 0.42
+    p = pedidos[0]
+    assert p["url"] == "http://litellm:4000/v1/chat/completions"  # /v1 da base não duplica
+    assert p["headers"]["Authorization"] == "Bearer chave-falsa"
+    assert p["json"]["model"] == "claude-sonnet"
+    assert [m["role"] for m in p["json"]["messages"]] == ["system", "user"]
+    assert "temperature" not in p["json"]  # o Claude recusa temperatura fora do padrão
+
+    # modelo local: a temperatura da tentativa vai no pedido
+    monkeypatch.setenv("SUGGESTION_FORGE_MODEL", "zaeon-local-lfm2")
+    engine._call_llm("sys", "usr", 0.42)
+    assert pedidos[1]["json"]["model"] == "zaeon-local-lfm2" and pedidos[1]["json"]["temperature"] == 0.42

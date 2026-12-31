@@ -14,7 +14,7 @@ export function estadoNaLoja(plano: Plan, modo: ModoOrquestra, motores: Motor[],
   return AGENTES_ORQUESTRA.map((a) => {
     const m = motores.find((x) => x.id === a.motor);
     if (modo !== "on") return { ...a, estado: "pausado", aviso: "A orquestra está pausada no servidor — por enquanto a Aura responde." };
-    if (!m || !m.disponivel(env)) return { ...a, estado: "aguardando_chave", aviso: `Em breve: falta ligar a conta da ${a.laboratorio} no servidor.` };
+    if (!m || !m.disponivel(env)) return { ...a, estado: "aguardando_chave", aviso: "Em breve: os modelos deste agente ainda não estão ligados no servidor." };
     if (!planAtLeast(plano, a.minPlan)) return { ...a, estado: "exige_plano", aviso: `Disponível no plano ${a.minPlan === "max" ? "Max" : "Pro"}.` };
     return { ...a, estado: "liberado", aviso: null };
   });

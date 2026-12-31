@@ -5,9 +5,10 @@
  *
  * Usa o MESMO gateway da infra (docker-compose.beta.yml, perfil "gateway"): GATEWAY_URL + GATEWAY_MASTER_KEY.
  * Sem eles → `octaGatewayConfigurado() === false` e tudo recusa limpo (portão do dono: subir o gateway).
- * O modelo é o REAL que o app usa (lib/ai/model.ts), chamado como `vertex_ai/<id>` — nada de apelido.
+ * O modelo é o REAL que o app usa (lib/llm/modelos): o grupo do Claude no gateway. O Google saiu (dez/2026).
  * Endpoints do proxy LiteLLM: POST /key/generate, POST /key/delete, GET /key/info.
  */
+import { ehModeloLocal, ehNomeClaude, grupoDoDegrau } from "@/lib/llm/modelos";
 export type VirtualKey = { key: string; userId: string; sessionId: string; maxBudget: number; expiraEm?: string };
 export type GatewayErro = { ok: false; code: "gateway_off" | "budget_exceeded" | "gateway_error"; error: string };
 
@@ -23,12 +24,22 @@ export function octaGatewayConfigurado(env: NodeJS.ProcessEnv = process.env): bo
   return !!(c.url && c.master);
 }
 
-/** O modelo REAL em uso no app (o mesmo do chat), no formato que o gateway roteia: `vertex_ai/<id>`. */
+/**
+ * O modelo REAL em uso no app (o mesmo do chat), pelo nome do grupo no gateway: "padrao" = Claude Sonnet,
+ * "forte" = Claude Opus. OCTA_MODELO_PADRAO / OCTA_MODELO_FORTE trocam sem deploy (só nomes `claude-*`/`zaeon-local-*`).
+ */
 export function modeloReal(tier: "padrao" | "forte", env: NodeJS.ProcessEnv = process.env): string {
-  const flash = env.GEMINI_MODEL || env.GEMINI_MODEL_FLASH || "gemini-2.5-flash";
-  const pro = env.GEMINI_MODEL_PRO || "gemini-2.5-pro";
-  return `vertex_ai/${tier === "forte" ? pro : flash}`;
+  const pedido = (tier === "forte" ? env.OCTA_MODELO_FORTE : env.OCTA_MODELO_PADRAO)?.trim();
+  if (pedido && (ehNomeClaude(pedido) || ehModeloLocal(pedido))) return pedido;
+  return grupoDoDegrau(tier === "forte" ? "profundo" : "padrao", env);
 }
+
+/**
+ * Campos de amostragem para o corpo do pedido: o Claude RECUSA `temperature` fora do padrão (400), então para
+ * ele não vai nada; para o modelo local vai a temperatura pedida.
+ */
+export const amostragemPara = (modelo: string, temperature: number): { temperature?: number } =>
+  ehNomeClaude(modelo) ? {} : { temperature };
 
 /** Emite uma virtual key com teto de gasto (USD) e duração (ex.: "8h", "1d"). */
 export async function emitirVirtualKey(

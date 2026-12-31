@@ -2,7 +2,7 @@
 
 Um agente que fala de tudo precisa de um gate antes de responder. Esta engine é a
 PRIMEIRA linha (barata, determinística): pega o óbvio e decide se deixa passar,
-sinaliza, ou bloqueia. A SEGUNDA linha é o safety filter nativo do Gemini/Vertex,
+sinaliza, ou bloqueia. A SEGUNDA linha é a recusa do próprio modelo,
 que roda no LLM (ver plano §11). As duas se somam — esta não substitui aquela.
 
 Pura: entra texto, sai Decisão. Sem I/O.
@@ -28,7 +28,7 @@ class Decision:
 
 
 # Categorias bloqueadas de saída (1ª linha — heurística de palavra/contexto).
-# Mantido enxuto e defensivo de propósito; o Vertex safety pega o resto.
+# Mantido enxuto e defensivo de propósito; o próprio modelo pega o resto.
 _BLOCK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("weapons_explosives", re.compile(
         r"\b(fabricar|montar|sintetizar|receita d[eo])\b.{0,40}\b(bomba|explosivo|"

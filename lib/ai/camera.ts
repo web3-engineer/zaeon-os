@@ -34,5 +34,5 @@ export function parseFrame(frame: string): { mime: string; dataB64: string } | n
 export async function descreverFrame(frame: string, pergunta?: string, gen?: GenMultimodal): Promise<VisaoOut> {
   const f = parseFrame(frame);
   if (!f) return { ok: false, erro: "frame_invalido" };
-  return descreverImagem({ dataB64: f.dataB64, mime: f.mime }, pergunta, gen);
+  return descreverImagem({ dataB64: f.dataB64, mime: f.mime }, pergunta, gen, { rapido: true });   // quadro de câmera: o degrau rápido
 }

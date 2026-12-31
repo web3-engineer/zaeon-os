@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({ gemini: vi.fn() }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: h.gemini }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: h.gemini }));
 
 import { classify, classifyHeuristic, pedeImagem } from "./router";
 import { pickStudioKind } from "./aura-harness";
@@ -27,10 +27,10 @@ describe("#756 · pedido de imagem vira imagem", () => {
     expect(r.intent).toBe("gerar_artefato");
     expect((await classify("crie uma ilustração da mitocôndria", ctx)).intent).toBe("gerar_artefato");
   });
-  it("sem o modelo (heurística) também, e o artefato escolhido é imagem", () => {
+  it("sem o modelo (heurística) também; com a geração de imagem desligada o artefato escolhido é o diagrama", () => {
     expect(classifyHeuristic("crie uma ilustração da mitocôndria", ctx).intent).toBe("gerar_artefato");
-    expect(pickStudioKind("crie uma ilustração da mitocôndria")).toBe("image");
-    expect(pickStudioKind("faça uma imagem da mitocôndria")).toBe("image");
+    expect(pickStudioKind("crie uma ilustração da mitocôndria")).toBe("diagram");
+    expect(pickStudioKind("faça uma imagem da mitocôndria")).toBe("diagram");
   });
   it("o modelo do roteador aprende que imagem é artefato", async () => {
     await classify("o que é mitose?", ctx);

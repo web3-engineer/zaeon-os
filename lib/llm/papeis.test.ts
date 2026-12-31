@@ -8,13 +8,17 @@ const resposta = (status: number, body: unknown, headers: Record<string, string>
   new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const okLocal = (content: string) => resposta(200, { model: "gpt-oss-20b", choices: [{ message: { content }, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 5, total_tokens: 55 } }, { "x-litellm-model-id": "contabo-geral" });
 
-function deps(over: Partial<Deps> = {}): Deps & { linhas: any[]; vertexModelos: string[] } {
-  const linhas: any[] = []; const vertexModelos: string[] = [];
-  return {
-    vertex: async (_req: unknown, modelo: string) => { vertexModelos.push(modelo); return { texto: '{"via":"google"}', usage: { promptTokens: 1, completionTokens: 1, cachedTokens: 0, totalTokens: 2, reportado: true }, modelo }; },
-    registrar: async (l: any) => { linhas.push(l); return true; },
-    env: ENV, ...over, linhas, vertexModelos,
-  } as any;
+const okClaude = (content = '{"via":"claude"}') => resposta(200, { model: "claude-haiku-5-5", choices: [{ message: { content }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }, { "x-litellm-model-id": "anthropic-haiku" });
+const corpoDe = (init: RequestInit | undefined) => JSON.parse(String(init?.body ?? "{}"));
+/** a rede de mentira: o modelo LOCAL responde o que o teste mandar; o Claude (a reserva) responde `claude` (padrão: ok) */
+function rede(local: () => Response | Promise<Response>, claude: () => Response | Promise<Response> = () => okClaude()) {
+  return vi.fn(async (_url: unknown, init?: RequestInit) => (String(corpoDe(init).model).startsWith("zaeon-local-") ? local() : claude()));
+}
+const modelos = (f: ReturnType<typeof rede>) => f.mock.calls.map((c) => corpoDe(c[1]).model);
+
+function deps(over: Partial<Deps> = {}): Deps & { linhas: any[] } {
+  const linhas: any[] = [];
+  return { registrar: async (l: any) => { linhas.push(l); return true; }, env: ENV, ...over, linhas } as any;
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -37,7 +41,7 @@ describe("papelLocalLigado — flag por papel", () => {
 
 describe("gerarPapel — escolha do modelo local", () => {
   it("curto → zaeon-local-lfm2 (LFM2-8B-A1B) no gateway, key local; ledger alvo contabo", async () => {
-    const f = vi.fn(async () => okLocal('{"estudavel":true}'));
+    const f = rede(() => okLocal('{"estudavel":true}'));
     const d = deps({ fetchImpl: f as any });
     const r = await gerarPapel("curto", { system: "s", user: "pergunta", json: true, ctx }, d);
     expect(r.texto).toBe('{"estudavel":true}'); expect(r.alvo).toBe("contabo"); expect(r.fallback).toBeUndefined();
@@ -47,15 +51,14 @@ describe("gerarPapel — escolha do modelo local", () => {
     const body = JSON.parse(init.body);
     expect(body.model).toBe("zaeon-local-lfm2"); expect(body.reasoning_effort).toBeUndefined();
     expect(body.messages.at(-1).content).toBe("pergunta");
-    expect(d.vertexModelos).toEqual([]);
+    expect(modelos(f)).toEqual(["zaeon-local-lfm2"]);   // a reserva nem é chamada
     await tick();
     expect(d.linhas).toHaveLength(1); expect(d.linhas[0]).toMatchObject({ alvo: "contabo", ok: true, phase: "curto" });
   });
-  it("systemGoogle: o local vai sem system (só o user); o Google recebe o system", async () => {
-    const f = vi.fn(async () => okLocal("ok"));
-    const r = await gerarPapel("curto", { user: "oi", systemGoogle: "classifique", ctx }, deps({ fetchImpl: f as any }));
-    const body = JSON.parse((f.mock.calls[0] as any)[1].body);
-    expect(body.messages).toEqual([{ role: "user", content: "oi" }]);
+  it("systemReserva: o local vai sem system (só o user)", async () => {
+    const f = rede(() => okLocal("ok"));
+    const r = await gerarPapel("curto", { user: "oi", systemReserva: "classifique", ctx }, deps({ fetchImpl: f as any }));
+    expect(corpoDe(f.mock.calls[0][1]).messages).toEqual([{ role: "user", content: "oi" }]);
     expect(r.texto).toBe("ok");
   });
   it("tira o <think> que o Qwen3 às vezes devolve no conteúdo", async () => {
@@ -66,83 +69,82 @@ describe("gerarPapel — escolha do modelo local", () => {
   });
 });
 
-describe("gerarPapel — fallback Google", () => {
-  it("Contabo 500 → Google (modelo de verdade, rota vertex) na mesma chamada; ledger: contabo ok:false + vertex ok:true", async () => {
-    const f = vi.fn(async () => resposta(500, { error: { message: "ollama down" } }));
+describe("gerarPapel — a reserva é o Claude rápido (não há Google atrás)", () => {
+  it("a reserva de todo papel é um modelo do Claude", () => {
+    for (const p of Object.values(PAPEIS)) for (const m of p.reserva()) expect(m).toMatch(/^claude-/);
+    expect(PAPEIS.curto.reserva()).toEqual(["claude-haiku"]);
+  });
+  it("Contabo 500 → Claude rápido na mesma chamada, com a key do agente; ledger: contabo ok:false + anthropic ok:true", async () => {
+    const f = rede(() => resposta(500, { error: { message: "ollama down" } }));
     const d = deps({ fetchImpl: f as any });
     const r = await gerarPapel("curto", { system: "s", user: "u", ctx }, d);
-    expect(r.fallback).toBe("erro"); expect(r.alvo).toBe("vertex"); expect(r.texto).toBe('{"via":"google"}');
-    expect(d.vertexModelos).toEqual(PAPEIS.curto.google());
-    expect(d.vertexModelos[0]).not.toMatch(/^zaeon-local-/);
+    expect(r.fallback).toBe("erro"); expect(r.alvo).toBe("anthropic"); expect(r.texto).toBe('{"via":"claude"}');
+    expect(modelos(f)).toEqual(["zaeon-local-lfm2", "claude-haiku"]);
+    expect((f.mock.calls[1][1]!.headers as any).Authorization).toBe("Bearer sk-aura");
     await tick();
-    expect(d.linhas.map((l) => [l.alvo, l.ok])).toEqual([["contabo", false], ["vertex", true]]);
+    expect(d.linhas.map((l) => [l.alvo, l.ok])).toEqual([["contabo", false], ["anthropic", true]]);
   });
-  it("timeout local → Google", async () => {
-    const f = vi.fn(async () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); });
+  it("timeout local → Claude", async () => {
+    const f = rede(() => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); });
     const r = await gerarPapel("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }));
-    expect(r.fallback).toBe("erro"); expect(r.alvo).toBe("vertex");
+    expect(r.fallback).toBe("erro"); expect(r.alvo).toBe("anthropic");
   });
-  it("resposta vazia (ou só pensamento) → Google", async () => {
-    const f = vi.fn(async () => okLocal("<think>pensando…</think>"));
+  it("resposta vazia (ou só pensamento) → Claude", async () => {
+    const f = rede(() => okLocal("<think>pensando…</think>"));
     const r = await gerarPapel("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }));
-    expect(r.fallback).toBe("vazio"); expect(r.alvo).toBe("vertex");
+    expect(r.fallback).toBe("vazio"); expect(r.alvo).toBe("anthropic");
   });
-  it("resposta que o chamador não aceita (JSON quebrado) → Google", async () => {
-    const f = vi.fn(async () => okLocal("claro! aqui vai"));
+  it("resposta que o chamador não aceita (JSON quebrado) → Claude", async () => {
+    const f = rede(() => okLocal("claro! aqui vai"));
     const { valor, res } = await gerarPapelJson<{ via: string }>("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }));
-    expect(res.fallback).toBe("vazio"); expect(valor).toEqual({ via: "google" });
+    expect(res.fallback).toBe("vazio"); expect(valor).toEqual({ via: "claude" });
   });
-  it("JSON com conversa em volta do 4B é aproveitado (não gasta Google à toa)", async () => {
-    const f = vi.fn(async () => okLocal('Resposta: {"score":0.8} pronto'));
+  it("JSON com conversa em volta do 4B é aproveitado (não gasta Claude à toa)", async () => {
+    const f = rede(() => okLocal('Resposta: {"score":0.8} pronto'));
     const { valor, res } = await gerarPapelJson<{ score: number }>("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }));
     expect(res.alvo).toBe("contabo"); expect(valor.score).toBe(0.8);
+    expect(modelos(f)).toEqual(["zaeon-local-lfm2"]);
   });
-  it("flag desligada → Google direto, ZERO fetch na Contabo", async () => {
-    const f = vi.fn();
+  it("flag desligada → Claude direto, ZERO chamada à Contabo", async () => {
+    const f = rede(() => okLocal("não devia"));
     const r = await gerarPapel("curto", { user: "u", ctx }, deps({ fetchImpl: f as any, env: { ...ENV, LOCAL_CURTO: "0" } }));
-    expect(f).not.toHaveBeenCalled(); expect(r.fallback).toBe("desligado"); expect(r.alvo).toBe("vertex");
+    expect(modelos(f)).toEqual(["claude-haiku"]); expect(r.fallback).toBe("desligado"); expect(r.alvo).toBe("anthropic");
   });
-  it("teto em voo: com o papel ocupado vai direto pro Google (não enfileira na CPU)", async () => {
+  it("teto em voo: com o papel ocupado vai direto pro Claude (não enfileira na CPU)", async () => {
     _emVoo.curto = PAPEIS.curto.maxEmVoo;
-    const f = vi.fn();
+    const f = rede(() => okLocal("não devia"));
     const r = await gerarPapel("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }));
-    expect(f).not.toHaveBeenCalled(); expect(r.fallback).toBe("ocupado");
+    expect(modelos(f)).toEqual(["claude-haiku"]); expect(r.fallback).toBe("ocupado");
   });
   it("o contador em voo volta a zero depois de erro", async () => {
-    const f = vi.fn(async () => resposta(503, { error: { message: "x" } }));
+    const f = rede(() => resposta(503, { error: { message: "x" } }));
     await gerarPapel("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }));
     expect(_emVoo.curto).toBe(0);
   });
-  it("systemGoogle só entra no fallback (o local vai só com o user)", async () => {
-    const f = vi.fn(async () => resposta(500, { error: { message: "x" } }));
-    const vistos: any[] = [];
-    const d = deps({
-      fetchImpl: f as any,
-      vertex: async (req, modelo) => { vistos.push([modelo, req.system]); return { texto: "safe", usage: { promptTokens: 1, completionTokens: 1, cachedTokens: 0, totalTokens: 2, reportado: true }, modelo }; },
-    });
-    const r = await gerarPapel("curto", { user: "oi", systemGoogle: "SYS", ctx }, d);
+  it("systemReserva só entra na reserva (o local vai só com o user)", async () => {
+    const f = rede(() => resposta(500, { error: { message: "x" } }), () => okClaude("safe"));
+    const r = await gerarPapel("curto", { user: "oi", systemReserva: "SYS", ctx }, deps({ fetchImpl: f as any }));
     expect(r.texto).toBe("safe");
-    expect(vistos).toEqual([[PAPEIS.curto.google()[0], "SYS"]]);
-    expect(JSON.parse((f.mock.calls[0] as any)[1].body).messages[0].role).toBe("user");
+    expect(corpoDe(f.mock.calls[0][1]).messages[0].role).toBe("user");
+    expect(corpoDe(f.mock.calls[1][1]).messages[0]).toEqual({ role: "system", content: "SYS" });
   });
-  it("Contabo E Google fora → erro sobe pra quem chamou (eles são best-effort e engolem)", async () => {
-    const f = vi.fn(async () => resposta(500, { error: { message: "x" } }));
-    const d = deps({ fetchImpl: f as any, vertex: async () => { throw new Error("vertex 503"); } });
-    await expect(gerarPapel("curto", { user: "u", ctx }, d)).rejects.toThrow(/vertex 503/);
+  it("Contabo E Claude fora → erro sobe pra quem chamou (eles são best-effort e engolem)", async () => {
+    const f = rede(() => resposta(500, { error: { message: "x" } }), () => resposta(503, { error: { message: "anthropic 503" } }));
+    await expect(gerarPapel("curto", { user: "u", ctx }, deps({ fetchImpl: f as any }))).rejects.toThrow(/anthropic 503/);
   });
 });
 
 describe("papel artefato (Studio em segundo plano)", () => {
-  it("vai pro zaeon-local-lfm2 com 5 min de teto; LOCAL_ARTEFATO=0 manda direto pro Google", async () => {
+  it("vai pro zaeon-local-lfm2 com 5 min de teto; LOCAL_ARTEFATO=0 manda direto pro Claude", async () => {
     _emVoo.artefato = 0;
     expect(PAPEIS.artefato.modeloLocal).toBe("zaeon-local-lfm2");
     expect(PAPEIS.artefato.timeoutMs).toBe(300_000);
-    const f = vi.fn(async () => okLocal('{"items":[]}'));
+    const f = rede(() => okLocal('{"items":[]}'));
     const r = await gerarPapel("artefato", { user: "u", json: true, ctx }, deps({ fetchImpl: f as any }));
-    expect(JSON.parse((f.mock.calls[0] as any)[1].body).model).toBe("zaeon-local-lfm2");
+    expect(modelos(f)).toEqual(["zaeon-local-lfm2"]);
     expect(r.alvo).toBe("contabo");
-    const g = vi.fn();
+    const g = rede(() => okLocal("não devia"));
     const r2 = await gerarPapel("artefato", { user: "u", ctx }, deps({ fetchImpl: g as any, env: { ...ENV, LOCAL_ARTEFATO: "0" } }));
-    expect(g).not.toHaveBeenCalled(); expect(r2.fallback).toBe("desligado");
+    expect(modelos(g)).toEqual(["claude-haiku"]); expect(r2.fallback).toBe("desligado");
   });
 });

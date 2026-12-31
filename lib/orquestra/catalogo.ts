@@ -26,36 +26,41 @@ export type AgenteLoja = {
   minPlan: Plan;
 };
 
+/**
+ * Os ids (`orq-*`) são os que ficaram gravados em quem já plugou um agente: NÃO mudam, mesmo com os nomes de
+ * laboratório de quando nasceram. O que mudou (dez/2026) é quem trabalha atrás de cada um: todos são Claude, pelo
+ * gateway da casa — os laboratórios de fora saíram. O nome e o texto dizem o que o agente faz hoje.
+ */
 export const AGENTES_ORQUESTRA: readonly AgenteLoja[] = [
   {
-    id: "orq-deepseek", motor: "deepseek-v4-profundo", nome: "DeepSeek V4", laboratorio: "DeepSeek", sigla: "DS", cor: "#4D6BFE",
+    id: "orq-deepseek", motor: "claude-profundo", nome: "Pesquisador profundo", laboratorio: "Claude Opus", sigla: "PP", cor: "#4D6BFE",
     formato: "profundo", minPlan: "pro",
     resumo: "Pesquisador profundo: dezenas de buscas encadeadas antes de escrever.",
-    comoTrabalha: "Um agente que raciocina entre cada busca nas bases acadêmicas, na web e na base da Zaeon, e só escreve quando a evidência fecha.",
+    comoTrabalha: "O modelo mais forte da casa raciocina entre cada busca nas bases acadêmicas, na web e na base da Zaeon, e só escreve quando a evidência fecha.",
   },
   {
-    id: "orq-tongyi", motor: "tongyi-deepresearch", nome: "Tongyi DeepResearch", laboratorio: "Alibaba", sigla: "TY", cor: "#FF6A00",
+    id: "orq-tongyi", motor: "claude-folego", nome: "Pesquisador de fôlego", laboratorio: "Claude Sonnet", sigla: "PF", cor: "#FF6A00",
     formato: "profundo", minPlan: "pro",
-    resumo: "Treinado para pesquisa de horizonte longo: vai fundo num tema só.",
-    comoTrabalha: "Modelo aberto da Alibaba treinado por reforço pra pesquisa longa — muitas consultas, comparando fontes antes de concluir.",
+    resumo: "Pesquisa de horizonte longo: vai fundo num tema só.",
+    comoTrabalha: "Um agente com mais passos de pesquisa: muitas consultas, comparando fontes antes de concluir.",
   },
   {
-    id: "orq-qwen", motor: "qwen-profundo", nome: "Qwen 3.5", laboratorio: "Alibaba", sigla: "QW", cor: "#615CED",
+    id: "orq-qwen", motor: "claude-agil", nome: "Pesquisador ágil", laboratorio: "Claude Haiku", sigla: "PA", cor: "#615CED",
     formato: "profundo", minPlan: "pro",
-    resumo: "O modelo aberto mais forte da Alibaba, pesquisando em profundidade.",
-    comoTrabalha: "Qwen 3.5 em laço longo: planeja, busca nas bases acadêmicas e na base da Zaeon, compara e só então escreve.",
+    resumo: "O mesmo laço de pesquisa, mais rápido: bom pra levantamento direto.",
+    comoTrabalha: "Planeja, busca nas bases acadêmicas e na base da Zaeon, compara e escreve — com o modelo mais rápido da casa.",
   },
   {
-    id: "orq-kimi", motor: "kimi-enxame", nome: "Kimi K2.6 · enxame", laboratorio: "Moonshot AI", sigla: "KM", cor: "#16C2A3",
+    id: "orq-kimi", motor: "claude-enxame", nome: "Equipe de pesquisa", laboratorio: "Claude Sonnet + Haiku", sigla: "EQ", cor: "#16C2A3",
     formato: "enxame", minPlan: "pro",
-    resumo: "Uma equipe: o Kimi divide o pedido e põe vários subagentes pesquisando ao mesmo tempo.",
-    comoTrabalha: "O Kimi foi treinado pra decompor tarefas em partes paralelas; cada subagente pesquisa a sua com contexto próprio e o Kimi junta tudo. Pro: até 4 subagentes · Max: até 12.",
+    resumo: "Uma equipe: um orquestrador divide o pedido e põe vários subagentes pesquisando ao mesmo tempo.",
+    comoTrabalha: "O orquestrador decompõe a tarefa em partes paralelas; cada subagente pesquisa a sua com contexto próprio e o orquestrador junta tudo. Pro: até 4 subagentes · Max: até 12.",
   },
   {
-    id: "orq-enxame", motor: "enxame-misto", nome: "Enxame misto", laboratorio: "Zaeon", sigla: "ZX", cor: "#22D3EE",
+    id: "orq-enxame", motor: "enxame-misto", nome: "Equipe mista", laboratorio: "Claude Opus + Sonnet + Haiku", sigla: "ZX", cor: "#22D3EE",
     formato: "enxame", minPlan: "pro",
-    resumo: "Laboratórios diferentes trabalhando juntos na mesma tarefa.",
-    comoTrabalha: "Um orquestrador distribui as partes entre subagentes DeepSeek, Kimi e Qwen em rodízio — arquiteturas diferentes se completando. Pro: até 4 · Max: até 12.",
+    resumo: "Modelos de portes diferentes trabalhando juntos na mesma tarefa.",
+    comoTrabalha: "O modelo mais forte orquestra e distribui as partes entre subagentes de dois portes em rodízio — a parte difícil com o mais forte, o volume com o mais rápido. Pro: até 4 · Max: até 12.",
   },
 ];
 

@@ -1,5 +1,5 @@
 """
-Modelos Pydantic v2 do /suggest e /refresh (e o schema que vai pro Gemini como response_schema).
+Modelos Pydantic v2 do /suggest e /refresh (e o schema que vai no pedido ao modelo).
 
 Regra anti-alucinação: referência NUNCA vem da memória do modelo. Quem chama manda as
 referências reais (busca de verdade: OpenAlex, PubMed, arXiv…); o modelo só pode citá-las pelo
@@ -160,7 +160,7 @@ class InlineModelo(BaseModel):
 
 
 class SaidaModelo(BaseModel):
-    """O que o Gemini devolve. Lenient: tipo desconhecido → None (a engine põe o do nível)."""
+    """O que o modelo devolve. Lenient: tipo desconhecido → None (a engine põe o do nível)."""
 
     type: SuggestionType | None = Field(
         default=None, description="Exploratória | Experimental | Pioneira"

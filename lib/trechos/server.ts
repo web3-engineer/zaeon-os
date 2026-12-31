@@ -17,8 +17,8 @@ export async function acharTrechosDaPessoa(
   e: { userId?: string | null; pergunta: string; areas?: string[]; ledger?: Partial<LedgerCtx>; anexos?: import("@/lib/trechos/achar").AnexoParaTrechos[] },
   o: Opcoes = {},
 ): Promise<Resultado> {
-  const [{ gerar }, { GEMINI_MODEL_FLASH }, { baseParaTurno, escopoDaPessoa }, { K_AMPLO }, { ragPg }, { trechosDoDocumento, marcasDosTrechos }, { paginaNoOffset }] = await Promise.all([
-    import("@/lib/llm/envelope"), import("@/lib/ai/model"), import("@/lib/rag/turno"), import("@/lib/rag/porDocumento"),
+  const [{ gerar }, { MODELO_PADRAO }, { baseParaTurno, escopoDaPessoa }, { K_AMPLO }, { ragPg }, { trechosDoDocumento, marcasDosTrechos }, { paginaNoOffset }] = await Promise.all([
+    import("@/lib/llm/envelope"), import("@/lib/llm/modelos"), import("@/lib/rag/turno"), import("@/lib/rag/porDocumento"),
     import("@/lib/rag/pg"), import("@/lib/rag/store"), import("@/lib/agent/anexos"),
   ]);
   const uid = e.userId?.trim() || "";
@@ -34,7 +34,7 @@ export async function acharTrechosDaPessoa(
   return acharTrechos(e.pergunta, {
     llm: async (p) => (await gerar({
       system: p.system, user: p.user, json: true, temperature: p.fase === "juiz" ? 0.1 : 0.3,
-      model: process.env.TRECHOS_MODELO?.trim() || GEMINI_MODEL_FLASH, pensar: "low",
+      model: process.env.TRECHOS_MODELO?.trim() || MODELO_PADRAO, pensar: "low",
       timeoutMs: p.fase === "juiz" ? 20_000 : 8_000,
       ctx: { agentKey: "zaeon", surface: "estudos", ...e.ledger, userId: uid || null, phase: `trechos-${p.fase}` },
     })).texto,

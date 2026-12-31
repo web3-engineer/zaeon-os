@@ -1,5 +1,7 @@
 # Auditoria: onde a Zaeon ainda depende do Google
 
+> **RESOLVIDO (dez/2026).** A dependência do Google para IA foi removida por completo: texto, imagem, voz, embeddings e busca passam só pelos modelos locais e pelo Claude. Do Google ficou apenas o **login** (`GOOGLE_CLIENT_ID/SECRET`) e a busca de livros/vídeos públicos. O levantamento abaixo é o retrato de antes.
+
 Feita em 27/11/2026, a partir da `main` (commit 68adf246).
 
 **Por quê:** o Martinez pediu para "tirar o Google da equação". Hoje o projeto do Google está sem faturamento: o `/api/studio/diag` devolve 403 ("requires billing to be enabled"). Então **tudo que chama o Google sem outra saída está fora do ar**.

@@ -8,7 +8,7 @@
 #
 # Orçamento de RAM (limites): web 1.5g + voz 1g + abnt 1.2g + redis 0.38g + caddy 0.25g
 #   + pdf-loader 0.896g ≈ 5.2g → folga ~2.8g em 8g.
-#   Voz padrão = Gemini-TTS (nuvem); voice-engine local só fallback Piper (Kokoro lazy).
+#   Voz = só o voice-engine local (Kokoro, com Piper de reserva) — nada de voz na nuvem (dez/2026).
 #   pdf-loader em modo FAST (sem OCR/Hybrid); ligar Hybrid só com 16 GB.
 #
 # Subir:   docker compose -f docker-compose.beta.yml up -d --build
@@ -53,7 +53,7 @@ services:
         NEXT_PUBLIC_COLYSEUS_URL: ${NEXT_PUBLIC_COLYSEUS_URL:-}
     container_name: zaeon_web
     # .env = base (vive no VPS). .env.secrets = segredos de runtime escritos pelo
-    # deploy a partir dos GitHub Actions secrets (ex.: GOOGLE_CREDENTIALS). O último vence.
+    # deploy a partir dos GitHub Actions secrets (ex.: OCTA_CRON_SECRET, Upstash). O último vence.
     env_file: [.env, .env.secrets]
     environment:
       GIT_SHA: ${GIT_SHA:-unknown}
@@ -73,7 +73,7 @@ services:
       QUALITY_ENGINE_URL: http://quality-engine:8003 # termômetro acadêmico (/api/quality)
       # Busca NA INTERNET (tool web_search / fallback da pesquisa): SearXNG self-hosted abaixo. Se o
       # container não estiver de pé, a chamada falha rápido e a IA responde pelo conhecimento do modelo.
-      # Tavily/Brave: TAVILY_API_KEY / BRAVE_API_KEY no .env (WEB_SEARCH_PROVIDER força qual usar).
+      # É o ÚNICO provedor de busca (Tavily/Brave saíram): nenhuma consulta vai a serviço de fora.
       SEARXNG_URL: http://searxng:8080
       # Sala de Pesquisa em BACKGROUND: o web só ENFILEIRA (SCHOLAR_WORKER=0); quem roda
       # o pipeline até o fim é o serviço `worker` abaixo. Assim, sair da sala não para a
@@ -124,8 +124,8 @@ services:
       HARNESS_ACAO: ${HARNESS_ACAO:-1}
       HARNESS_VOLTAS_ACAO: ${HARNESS_VOLTAS_ACAO:-}
       # ORQUESTRA (lib/orquestra · docs/ORQUESTRA.md): LIGADA. Os agentes plugados na Loja e o roteador por plano
-      # entregam o trabalho a DeepSeek/Tongyi/Kimi/enxames — só quando a chave do laboratório está no .env (sem
-      # chave, a Aura responde como antes). Desligar: ORQUESTRA=off no .env da VPS + recriar web e worker.
+      # entregam o trabalho aos agentes profundos e aos enxames, todos Claude pelo gateway da casa (sem gateway, a
+      # Aura responde como antes). Desligar: ORQUESTRA=off no .env da VPS + recriar web e worker.
       ORQUESTRA: ${ORQUESTRA:-on}
       # F7 · o Pro nas fases pesadas (plus/pro). Vazio = LIGADO (o código trata vazio como ausente);
       # `PRO_PESADAS=0` é o rollback, e precisa chegar nos DOIS serviços pra valer de verdade.
@@ -143,7 +143,7 @@ services:
       # compose, e não no `script:` do deploy.yml (que tem teto de 21.000 bytes). Para desligar um
       # deles sem deploy de código: `NOME=0` no `.env` do VPS e recriar o container.
       # No web E no worker, porque com CHAT_BG=1 é o worker que roda o turno do chat.
-      VISAO_HARNESS: ${VISAO_HARNESS:-1}        # descrever_imagem no harness; exige a credencial Vertex
+      VISAO_HARNESS: ${VISAO_HARNESS:-1}        # descrever_imagem no harness; quem lê é o Claude, pelo gateway
       MEMORY_L3: ${MEMORY_L3:-1}                # memória semântica (memory_drawers no Atlas); falha no boot = segue sem memória
       CACHE_RESPOSTAS: ${CACHE_RESPOSTAS:-1}    # pergunta de conceito já respondida volta sem modelo
       ROTEADOR_KNN: ${ROTEADOR_KNN:-on}         # roteador de intenção por embedding; "sombra" só mede, "off" desliga
@@ -180,13 +180,13 @@ services:
       # F-visão · "be my eyes". VISAO_HARNESS (roteamento da IMAGEM anexada pro harness: route.ts +
       # a tool descrever_imagem) já está no bloco "LIGADOS POR PADRÃO" acima, com default 1 — não
       # repetir aqui, senão o Compose recusa o arquivo (chave duplicada). VISAO_CAMERA liga a CÂMERA
-      # AO VIVO (/api/ai/camera), OFF por padrão. Ambas precisam da credencial Vertex (GOOGLE_*) —
-      # com a flag mas sem credencial, o recibo (/api/health) diz `sem_credencial`, não mente.
+      # AO VIVO (/api/ai/camera), OFF por padrão. Quem lê a imagem é o Claude, pelo gateway —
+      # com a flag mas sem o gateway, o recibo (/api/health) diz que não há quem leia, não mente.
       VISAO_CAMERA: ${VISAO_CAMERA:-}
-      # Octa · modelos premium (Claude/Codex no agente de código geral, lib/octa/modelosPremium).
-      # OCTA_MODELOS_PREMIUM = ids ligados ("claude,codex"); vazio = off. OCTA_PREMIUM_BUDGET_USD =
+      # Octa · modelos premium (Claude no agente de código geral, lib/octa/modelosPremium).
+      # OCTA_MODELOS_PREMIUM = ids ligados ("claude"); vazio = off. OCTA_PREMIUM_BUDGET_USD =
       # teto USD/pessoa/janela dos turnos premium (vazio = 2). Só ligam com a chave da conta de API
-      # da ORG no gateway (ANTHROPIC_API_KEY/OPENAI_API_KEY no .env do VPS, mantido À MÃO — o litellm faz
+      # da ORG no gateway (ANTHROPIC_API_KEY no .env do VPS, mantido À MÃO — o litellm faz
       # env_file; NÃO no .env.secrets, que o deploy reescreve) e só plano Max vê o picker. Vazio = prod idêntico.
       OCTA_MODELOS_PREMIUM: ${OCTA_MODELOS_PREMIUM:-}
       OCTA_PREMIUM_BUDGET_USD: ${OCTA_PREMIUM_BUDGET_USD:-}
@@ -223,8 +223,8 @@ services:
       FORUM_ESTUDOS: ${FORUM_ESTUDOS:-0}
       MENSAGENS: ${MENSAGENS:-0}
       CEREBRO_BG: "0"       # "1" SÓ com o worker de pé (profile worker): o job do cérebro vai pra fila "cerebro". 0 = gera inline no web.
-      # Gateway de LLM (PR-G1): vazio = Vertex direto (byte a byte como hoje). "http://litellm:4000" só com
-      # `--profile gateway` de pé. Só o turno do canal opta; pesquisa/estudos/mentores seguem no Vertex.
+      # Gateway de LLM: OBRIGATÓRIO desde dez/2026 — toda a IA de texto sai por ele (modelos locais + Claude).
+      # Vazio = a IA não responde (não há mais caminho direto a provedor nenhum). "http://litellm:4000" com o perfil gateway de pé.
       GATEWAY_URL: ${GATEWAY_URL:-}
       # Leitor (Fatia 7, G6): vazio = Leitor fora do ar (lei 5). "http://leitor-proxy:8787" só com o perfil chores de pé.
       LEITOR_PROXY_URL: ${LEITOR_PROXY_URL:-http://leitor-proxy:8787}
@@ -321,8 +321,8 @@ services:
       HARNESS_ACAO: ${HARNESS_ACAO:-1}
       HARNESS_VOLTAS_ACAO: ${HARNESS_VOLTAS_ACAO:-}
       # ORQUESTRA (lib/orquestra · docs/ORQUESTRA.md): LIGADA. Os agentes plugados na Loja e o roteador por plano
-      # entregam o trabalho a DeepSeek/Tongyi/Kimi/enxames — só quando a chave do laboratório está no .env (sem
-      # chave, a Aura responde como antes). Desligar: ORQUESTRA=off no .env da VPS + recriar web e worker.
+      # entregam o trabalho aos agentes profundos e aos enxames, todos Claude pelo gateway da casa (sem gateway, a
+      # Aura responde como antes). Desligar: ORQUESTRA=off no .env da VPS + recriar web e worker.
       ORQUESTRA: ${ORQUESTRA:-on}
       # F7 · o Pro nas fases pesadas (plus/pro). Vazio = LIGADO (o código trata vazio como ausente);
       # `PRO_PESADAS=0` é o rollback, e precisa chegar nos DOIS serviços pra valer de verdade.
@@ -340,7 +340,7 @@ services:
       # compose, e não no `script:` do deploy.yml (que tem teto de 21.000 bytes). Para desligar um
       # deles sem deploy de código: `NOME=0` no `.env` do VPS e recriar o container.
       # No web E no worker, porque com CHAT_BG=1 é o worker que roda o turno do chat.
-      VISAO_HARNESS: ${VISAO_HARNESS:-1}        # descrever_imagem no harness; exige a credencial Vertex
+      VISAO_HARNESS: ${VISAO_HARNESS:-1}        # descrever_imagem no harness; quem lê é o Claude, pelo gateway
       MEMORY_L3: ${MEMORY_L3:-1}                # memória semântica (memory_drawers no Atlas); falha no boot = segue sem memória
       CACHE_RESPOSTAS: ${CACHE_RESPOSTAS:-1}    # pergunta de conceito já respondida volta sem modelo
       ROTEADOR_KNN: ${ROTEADOR_KNN:-on}         # roteador de intenção por embedding; "sombra" só mede, "off" desliga
@@ -402,13 +402,13 @@ services:
       # F-visão · "be my eyes". VISAO_HARNESS (roteamento da IMAGEM anexada pro harness: route.ts +
       # a tool descrever_imagem) já está no bloco "LIGADOS POR PADRÃO" acima, com default 1 — não
       # repetir aqui, senão o Compose recusa o arquivo (chave duplicada). VISAO_CAMERA liga a CÂMERA
-      # AO VIVO (/api/ai/camera), OFF por padrão. Ambas precisam da credencial Vertex (GOOGLE_*) —
-      # com a flag mas sem credencial, o recibo (/api/health) diz `sem_credencial`, não mente.
+      # AO VIVO (/api/ai/camera), OFF por padrão. Quem lê a imagem é o Claude, pelo gateway —
+      # com a flag mas sem o gateway, o recibo (/api/health) diz que não há quem leia, não mente.
       VISAO_CAMERA: ${VISAO_CAMERA:-}
-      # Octa · modelos premium (Claude/Codex no agente de código geral, lib/octa/modelosPremium).
-      # OCTA_MODELOS_PREMIUM = ids ligados ("claude,codex"); vazio = off. OCTA_PREMIUM_BUDGET_USD =
+      # Octa · modelos premium (Claude no agente de código geral, lib/octa/modelosPremium).
+      # OCTA_MODELOS_PREMIUM = ids ligados ("claude"); vazio = off. OCTA_PREMIUM_BUDGET_USD =
       # teto USD/pessoa/janela dos turnos premium (vazio = 2). Só ligam com a chave da conta de API
-      # da ORG no gateway (ANTHROPIC_API_KEY/OPENAI_API_KEY no .env do VPS, mantido À MÃO — o litellm faz
+      # da ORG no gateway (ANTHROPIC_API_KEY no .env do VPS, mantido À MÃO — o litellm faz
       # env_file; NÃO no .env.secrets, que o deploy reescreve) e só plano Max vê o picker. Vazio = prod idêntico.
       OCTA_MODELOS_PREMIUM: ${OCTA_MODELOS_PREMIUM:-}
       OCTA_PREMIUM_BUDGET_USD: ${OCTA_PREMIUM_BUDGET_USD:-}
@@ -449,20 +449,21 @@ services:
       resources:
         limits: { memory: 1536m }   # turno do Octa na fila também captura (Chromium)
 
-  # ── Voz neural (Kokoro, CPU-only). Gated por perfil (admin → aba "Voz"). ──
+  # ── Voz neural (Kokoro, CPU-only; Piper dentro dele de reserva). É a ÚNICA voz da Zaeon (lib/voice/sintetizar):
+  #    o Hugging Face e o Gemini-TTS saíram. ──
   voice-engine:
     build: { context: ./voice-engine, dockerfile: Dockerfile }
     container_name: zaeon_voice
     environment:
       KOKORO_LANG: p
-      ZAEON_TTS_DEFAULT: natural-br   # default Piper (Kokoro lazy, não infla RAM)
+      ZAEON_TTS_DEFAULT: aura-f   # a voz da Zaeon (Kokoro pf_dora): o boot já aquece o Kokoro, e a 1ª fala não paga a carga
       HF_HOME: /app/.hf
     volumes: ["hf_cache:/app/.hf"]   # cacheia os pesos do modelo entre restarts
     expose: ["8004"]
     restart: unless-stopped
     deploy:
       resources:
-        limits: { memory: 1g }   # era 3g (Kokoro); voz padrão é Gemini-TTS (nuvem), local só fallback Piper
+        limits: { memory: 3g }   # o Kokoro (PyTorch) fica carregado: é a voz principal agora. Com 1g ele só cabia como reserva (Piper)
 
   # ── ABNT (FastAPI + LibreOffice headless) ──
   # web depende deste com condition: service_started (não service_healthy):
@@ -668,7 +669,7 @@ services:
       AGENTE_MAX_TEXTO: ${AGENTE_MAX_TEXTO:-20000}
       AGENTE_TIMEOUT_MS: ${AGENTE_TIMEOUT_MS:-20000}
       # F10 · A ÚNICA credencial deste container, e ela é exceção NOMEADA à regra "zero credencial",
-      # não um afrouxamento dela: o token dá acesso AO PRÓPRIO NAVEGADOR, não a Vertex/Mongo/Pusher.
+      # não um afrouxamento dela: o token dá acesso AO PRÓPRIO NAVEGADOR, não ao gateway/Mongo/Pusher.
       # Quem já comprometeu este container não ganha nada novo com ele. Vazio = sem autenticação, que
       # é o modo correto na rede interna do compose (a fronteira do compose é o controle, como no
       # leitor-proxy). OBRIGATÓRIO quando o serviço roda em OUTRO SERVIDOR — aí a porta atravessa
@@ -696,7 +697,7 @@ services:
   # ── HOST DE MOTORES PYTHON (research-engine) — perfil "motores": NÃO sobe no deploy enxuto ──
   #    Contrato /motor/v1 (research-engine/README.md) consumido pelo adaptador motorHttp do
   #    lib/orquestra/: o web fala http://research-engine:8002. Interno (expose, sem ports).
-  #    Credencial do Vertex: GOOGLE_CREDENTIALS, que vive no .env.secrets (por isso os dois env_file).
+  #    Quem pensa é o Claude, pelo gateway da casa (GATEWAY_URL + uma GATEWAY_KEY_* do .env) — sobe junto do perfil "gateway".
   #    MOTOR_TOKEN (opcional, no .env) liga o Bearer obrigatório — o web manda o mesmo valor.
   #    Ligar: docker compose -f docker-compose.beta.yml --profile motores up -d --build research-engine
   research-engine:
@@ -705,11 +706,9 @@ services:
     profiles: ["motores"]
     env_file: [.env, .env.secrets]
     environment:
-      # Vertex por padrão (mesma service account do web); "false" = cai no GEMINI_API_KEY.
-      GOOGLE_GENAI_USE_VERTEXAI: ${RESEARCH_ENGINE_USE_VERTEXAI:-true}
-      # "global": onde o gemini-3.5-flash existe neste projeto (404 em us-central1).
-      GOOGLE_CLOUD_LOCATION: ${GEMINI_TEXT_LOCATION:-global}
-      RESEARCH_ENGINE_MODEL: ${RESEARCH_ENGINE_MODEL:-gemini-3.5-flash}
+      # grupo do gateway (infra/litellm.config.yaml): o Claude padrão. Trocar = RESEARCH_ENGINE_MODEL no .env.
+      RESEARCH_ENGINE_MODEL: ${RESEARCH_ENGINE_MODEL:-claude-sonnet}
+      GATEWAY_URL: ${GATEWAY_URL:-http://litellm:4000}
     expose: ["8002"]
     restart: unless-stopped
     healthcheck:
@@ -740,9 +739,6 @@ services:
       # Explícito além do general_settings.database_url: no gate local o readiness veio "db: disconnected"
       # quando o LiteLLM subiu antes do Postgres — virtual keys (PR-G2) EXIGEM o banco.
       DATABASE_URL: ${LITELLM_DATABASE_URL:-}
-      # Location do Gemini TEXTO (lib/ai/vertex-credentials geminiTextLocation): "global" espalha a cota
-      # e é onde o 3.5-flash existe. Sem a env = GOOGLE_LOCATION (comportamento antigo).
-      GEMINI_TEXT_LOCATION: ${GEMINI_TEXT_LOCATION:-${GOOGLE_LOCATION:-us-central1}}
     command: ["--config", "/app/litellm.config.yaml", "--port", "4000"]
     volumes: ["./infra/litellm.config.yaml:/app/litellm.config.yaml:ro"]
     expose: ["4000"]

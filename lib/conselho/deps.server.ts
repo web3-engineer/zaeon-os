@@ -40,16 +40,16 @@ export function modeloReal(): ModeloConselho {
         const { gerarForteTexto } = await import("@/lib/estudo/gerador/modelo");
         return gerarForteTexto(system, emTexto(a.mensagens), { timeoutMs: 120_000, userId: a.userId, fase: a.fase, temperature: 0.2, maxOutputTokens: 2_500 });
       }
-      const [{ gerar }, { GEMINI_MODEL_FLASH }] = await Promise.all([import("@/lib/llm/envelope"), import("@/lib/ai/model")]);
-      return (await gerar({ system, messages: a.mensagens, model: GEMINI_MODEL_FLASH, temperature: 0.2, timeoutMs: 60_000, maxOutputTokens: 1_200, ctx: ctx(a) })).texto;
+      const [{ gerar }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/llm/envelope"), import("@/lib/llm/modelos")]);
+      return (await gerar({ system, messages: a.mensagens, model: MODELO_PADRAO, temperature: 0.2, timeoutMs: 60_000, maxOutputTokens: 1_200, ctx: ctx(a) })).texto;
     },
     async json(a) {
       if (a.tier === "forte") {
         const { gerarForte } = await import("@/lib/estudo/gerador/modelo");
         return gerarForte<unknown>(a.system, a.user, { timeoutMs: 120_000, userId: a.userId, fase: a.fase, temperature: 0.2, maxOutputTokens: 3_000 });
       }
-      const [{ gerarJson }, { GEMINI_MODEL_FLASH }] = await Promise.all([import("@/lib/llm/envelope"), import("@/lib/ai/model")]);
-      return gerarJson<unknown>({ system: a.system, user: a.user, json: true, model: GEMINI_MODEL_FLASH, temperature: 0.2, timeoutMs: 45_000, maxOutputTokens: 1_500, ctx: ctx(a) });
+      const [{ gerarJson }, { MODELO_PADRAO }] = await Promise.all([import("@/lib/llm/envelope"), import("@/lib/llm/modelos")]);
+      return gerarJson<unknown>({ system: a.system, user: a.user, json: true, model: MODELO_PADRAO, temperature: 0.2, timeoutMs: 45_000, maxOutputTokens: 1_500, ctx: ctx(a) });
     },
   };
 }

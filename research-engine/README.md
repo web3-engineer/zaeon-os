@@ -14,7 +14,7 @@ inventada. Hoje nenhum código TS chama esses dois (o Next usa o port em `lib/sc
 ```
 main.py            app FastAPI: /health, /suggest, /refresh + router /motor/v1
 config.py          leitura de env (a cada chamada)
-llm.py             google-genai: saída estruturada, timeout, retentativa, erros tipados
+llm.py             gateway da casa (httpx): saída estruturada, timeout, retentativa, erros tipados
 engine.py          lógica de sugestão (referências SÓ do chamador)
 models.py          Pydantic do /suggest + schema da saída do modelo (enums lenientes)
 prompts.py         prompt do Arquiteto de Pesquisa
@@ -75,7 +75,7 @@ evidência citada.
 
 ### Motor `zaeon-sugestao`
 
-- `formato: "unico"`, `origem: "zaeon"`. `disponivel` = há credencial do Gemini configurada.
+- `formato: "unico"`, `origem: "zaeon"`. `disponivel` = há endereço e chave do gateway configurados.
 - Cada evidência vira uma referência numerada para o modelo (índice i ↔ `E#`, até 30), e o `claim`
   entra como snippet. O modelo devolve índices em `citadas`; índice fora da faixa é descartado e
   o motor escreve `[E#]` no texto. Por construção, ele não consegue citar chave inexistente.
@@ -102,47 +102,47 @@ evidência citada.
   grampeado.
 - Erros: 504 `prazo` · 503 `provedor_indisponivel` · 502 `saida_invalida` · 422 `corpo_invalido`.
 
-## LLM (google-genai)
+## LLM (gateway da casa)
 
-- SDK `google-genai` 2.34.0. O `google-generativeai` foi descontinuado. A linha 3.x existe, mas
-  troca o transporte para `httpx2`; atualize de propósito, rodando `tests/test_sdk_real.py`.
-- Saída estruturada nativa: `response_mime_type="application/json"` + `response_schema` gerado do
-  Pydantic (`models.SaidaModelo`). A validação é feita por nós, com os validadores lenientes.
+- O serviço só fala com o **gateway da Zaeon** (LiteLLM, `POST {GATEWAY_URL}/v1/chat/completions`), que
+  serve os nossos modelos locais e o Claude. Sem SDK de provedor: `httpx` puro. O Google (SDK
+  `google-genai`, Vertex, API key do Gemini) saiu em dez/2026.
+- Saída estruturada: o JSON Schema do Pydantic (`models.SaidaModelo`) vai no `system`; a resposta é
+  validada por nós, com os validadores lenientes. Cerca de código ou texto em volta do objeto são
+  tolerados (`llm.extrair_json`).
+- O Claude recusa `temperature` fora do padrão: ela só vai no pedido para os modelos locais.
 - Timeout por chamada (`RESEARCH_ENGINE_TIMEOUT_MS`, limitado pelo que resta do prazo).
-- Retentativa em 429, 5xx, timeout, JSON inválido e truncamento por MAX_TOKENS: no máximo 2, com
-  backoff `base·2^n + jitter[0, base]`, e nunca além do deadline. Outros 4xx (ex.: 404 de modelo
-  aposentado) não são retentados e viram 503.
+- Retentativa em 429, 5xx, timeout, JSON inválido e corte no teto de tokens: no máximo 2, com
+  backoff `base·2^n + jitter[0, base]`, e nunca além do deadline. Outros 4xx (ex.: 401 de chave
+  recusada, 404 de grupo que não existe) não são retentados e viram 503.
+- `tests/test_gateway_http.py` exercita o cliente de verdade com transporte `httpx` falso (sem rede).
 
 ## Variáveis de ambiente
 
 | Variável | Padrão | Para quê |
 |---|---|---|
-| `GOOGLE_GENAI_USE_VERTEXAI` | `false` | `true` usa o Vertex; senão, a API key |
-| `GOOGLE_CLOUD_PROJECT` | — | projeto Vertex (fallback: `GOOGLE_PROJECT_ID`, depois o `project_id` do `GOOGLE_CREDENTIALS`) |
-| `GOOGLE_CLOUD_LOCATION` | `global` | location Vertex (fallback: `GEMINI_TEXT_LOCATION`, `GOOGLE_LOCATION`) |
-| `GOOGLE_CREDENTIALS` | — | JSON da service account (aceita `\n` real na private_key); sem ele, usa ADC (`GOOGLE_APPLICATION_CREDENTIALS`) |
-| `GEMINI_API_KEY` | — | API key, usada quando o Vertex está desligado (fallback: `GOOGLE_API_KEY`) |
-| `RESEARCH_ENGINE_MODEL` | `gemini-3.5-flash` | modelo (os 2.x estão aposentados) |
-| `RESEARCH_ENGINE_TIMEOUT_MS` | `25000` | teto de uma chamada ao Gemini |
+| `GATEWAY_URL` | — | endereço do gateway (ex.: `http://litellm:4000`), com ou sem `/v1` |
+| `GATEWAY_KEY_RESEARCH_ENGINE` | — | chave do gateway deste serviço. Na falta: `GATEWAY_KEY_ORQUESTRA`, `GATEWAY_KEY_DEFAULT`, `GATEWAY_MASTER_KEY` |
+| `RESEARCH_ENGINE_MODEL` | `claude-sonnet` | grupo do gateway (`infra/litellm.config.yaml`) |
+| `RESEARCH_ENGINE_TIMEOUT_MS` | `25000` | teto de uma chamada ao modelo |
 | `RESEARCH_ENGINE_PRAZO_MS` | `30000` | prazo total do `/suggest`/`/refresh` (o `/motor/v1` usa o `prazo_ms` da tarefa) |
 | `RESEARCH_ENGINE_MAX_RETRIES` | `2` | retentativas além da 1ª (teto duro: 2) |
 | `RESEARCH_ENGINE_BACKOFF_BASE_MS` | `500` | base do backoff |
-| `RESEARCH_ENGINE_MAX_OUTPUT_TOKENS` | `8192` | teto de saída (o "pensamento" do 3.x conta aqui) |
-| `RESEARCH_ENGINE_THINKING_LEVEL` | vazio | vazio usa o padrão do modelo (aceita `low`, `medium`, `high`) |
+| `RESEARCH_ENGINE_MAX_OUTPUT_TOKENS` | `8192` | teto de saída (o "pensamento" do modelo conta aqui) |
+| `RESEARCH_ENGINE_THINKING_LEVEL` | vazio | vazio usa o padrão do modelo; `low`, `medium`, `high` vão como `reasoning_effort` |
 | `MOTOR_TOKEN` | vazio | com valor, exige `Authorization: Bearer` |
 | `LOG_LEVEL` | `INFO` | |
 
 No compose da beta (`docker-compose.beta.yml`, perfil `motores`), o serviço recebe `.env` +
-`.env.secrets` (é onde fica o `GOOGLE_CREDENTIALS`) e liga
-`GOOGLE_GENAI_USE_VERTEXAI=${RESEARCH_ENGINE_USE_VERTEXAI:-true}` e
-`GOOGLE_CLOUD_LOCATION=${GEMINI_TEXT_LOCATION:-global}`.
+`.env.secrets` (de onde vêm as chaves do gateway) e `GATEWAY_URL=http://litellm:4000` — precisa do
+perfil `gateway` de pé.
 
 ## Rodar
 
 ```bash
 cd research-engine
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-cp .env.example .env            # preencha GEMINI_API_KEY ou o Vertex
+cp .env.example .env            # preencha GATEWAY_URL e uma chave do gateway
 .venv/bin/python -m uvicorn main:app --port 8002 --reload
 ```
 

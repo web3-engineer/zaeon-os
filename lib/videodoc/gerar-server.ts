@@ -68,11 +68,11 @@ export async function gerarVideoDoc(artId: string, entrada: { titulo: string; te
 
 /** as dependências reais (Vertex + storage do Studio + Prisma) */
 export async function depsReais(userId: string): Promise<GerarDeps> {
-  const [{ geminiJson }, { GEMINI_MODEL_FLASH }, { sintetizarVoz }, { concatWav }, { writeStudioFile }, { prisma }] = await Promise.all([
-    import("@/lib/scholar/gemini"), import("@/lib/ai/model"), import("@/lib/voice/sintetizar"), import("@/lib/studio/wav"), import("@/lib/studio/storage"), import("@/src/lib/prisma"),
+  const [{ llmJson }, { MODELO_PADRAO }, { sintetizarVoz }, { concatWav }, { writeStudioFile }, { prisma }] = await Promise.all([
+    import("@/lib/scholar/llm"), import("@/lib/llm/modelos"), import("@/lib/voice/sintetizar"), import("@/lib/studio/wav"), import("@/lib/studio/storage"), import("@/src/lib/prisma"),
   ]);
   return {
-    gen: <T,>(system: string, user: string) => geminiJson<T>(system, user, { temperature: 0.3, model: GEMINI_MODEL_FLASH, timeoutMs: 90_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, phase: "videodoc" } }),
+    gen: <T,>(system: string, user: string) => llmJson<T>(system, user, { temperature: 0.3, model: MODELO_PADRAO, timeoutMs: 90_000, ctx: { agentKey: "zaeon", surface: "estudos", userId, phase: "videodoc" } }),
     tts: async (texto) => {
       const a = await comEsperaDeCota(() => sintetizarVoz(texto, VOZ_ZAEON, 45_000));
       if (!a?.audio_base64) throw new Error("a voz da Zaeon falhou");

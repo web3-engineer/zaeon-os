@@ -10,7 +10,7 @@
  * (scripts/avatars/gerar.ts) usa `gerarSetAvatar` pra regerar em lote o que já foi aprovado.
  */
 import sharp from "sharp";
-import { gerarImagemGemini } from "./gemini-image";
+import { gerarImagemAvatar } from "./gerador";
 import { colarComMascara, mascaraDeEdicao, FRACAO_MAX, FRACAO_MIN } from "./mascara";
 import { PREFIXO_REFERENCIA, promptBase, promptEdicao, ORDEM_GERACAO } from "./prompts";
 import type { EstadoSprite } from "./estados";
@@ -65,8 +65,8 @@ export async function gerarBase(personagem: string, cor?: readonly [string, stri
   for (let t = 0; t < tentativas; t++) {
     try {
       const gerada = referencia
-        ? await gerarImagemGemini(`${PREFIXO_REFERENCIA}\n${prompt}`, { data: referencia, mimeType: "image/webp" })
-        : await gerarImagemGemini(prompt);
+        ? await gerarImagemAvatar(`${PREFIXO_REFERENCIA}\n${prompt}`, { data: referencia, mimeType: "image/webp" })
+        : await gerarImagemAvatar(prompt);
       const base = await normalizarBase(gerada);
       return { base, idle: await saidas(await cru(base)) };
     } catch (e) { erro = (e as Error).message; }
@@ -88,7 +88,7 @@ export async function gerarQuadro(base: Buffer, estado: EstadoEditavel, ajuste?:
   let ultimo = "";
   for (let t = 0; t < tentativas; t++) {
     try {
-      const editada = await gerarImagemGemini(promptEdicao(estado, ajuste), { data: base, mimeType: "image/webp" });
+      const editada = await gerarImagemAvatar(promptEdicao(estado, ajuste), { data: base, mimeType: "image/webp" });
       const edRgb = await cru(editada);
       const { alfa, fracao } = mascaraDeEdicao(baseRgb, edRgb, LADO, LADO);
       if (fracao < FRACAO_MIN) { ultimo = `a edição não mudou nada (${(fracao * 100).toFixed(2)}%)`; continue; }

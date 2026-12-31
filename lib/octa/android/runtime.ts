@@ -22,7 +22,7 @@ async function projection() {
   if (!projectionPromise)
     projectionPromise = (async () => {
       const { MongoClient } = await import("mongodb");
-      const { embedGemini } = await import("../../rag/embed");
+      const { embedMemoria } = await import("../../rag/embed");
       const { createReaProjection } = await import(
         "../../agent/learning/rea-projection"
       );
@@ -33,7 +33,7 @@ async function projection() {
       await client.connect();
       return createReaProjection(
         client.db().collection("rea_success_drawers"),
-        (texts, dim) => embedGemini(texts, { dim: dim ?? 1536 }),
+        embedMemoria,
       );
     })().catch((e) => {
       projectionPromise = null;

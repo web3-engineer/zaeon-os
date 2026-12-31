@@ -157,9 +157,10 @@ export async function POST(req: Request) {
         system: systemPromptFor(level, task),
         prompt: userMsg,
         json: wantsJson,
+        userId: dbUser.id,
         temperature: task === "architecture" || task === "debug" ? 0.2 : 0.4,
-        // Thinking is disabled (router); these caps keep each call well under 10s.
-        maxOutputTokens: wantsFilelist ? 768 : wantsGenfile ? 2048 : wantsScaffold ? 2048 : wantsJson ? 2048 : 1200,
+        // Tetos de saída por tarefa (o envelope garante o piso do Claude, que pensa antes de escrever).
+        maxOutputTokens: wantsFilelist ? 2048 : wantsGenfile ? 6000 : wantsScaffold ? 6000 : wantsJson ? 4000 : 3000,
       },
     );
 

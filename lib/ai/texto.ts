@@ -1,18 +1,17 @@
 /**
- * geminiText — geração de texto simples via Gemini (Vertex AI), tier FLASH.
+ * llmTexto — geração de texto simples, no Claude padrão, pelo gateway da casa.
  *
- * Ponto único para chamadas de texto "leves" do app. Padroniza o Gemini Flash
- * como a ÚNICA IA (substitui usos diretos de Groq/OpenAI). Troca de modelo = env
- * GEMINI_MODEL/GEMINI_MODEL_FLASH (ver lib/ai/model.ts).
+ * Ponto único para as chamadas de texto "leves" das rotas antigas (resumo, aula, correção…). Troca de modelo =
+ * CLAUDE_MODELO_PADRAO (ver lib/llm/modelos.ts). Chamava-se `geminiText` até dez/2026.
  *
- * Desde a Fatia 1 (PR-A1) é um wrapper FINO do envelope (lib/llm/envelope.ts, C5): mesma assinatura,
+ * É um wrapper FINO do envelope (lib/llm/envelope.ts, C5): mesma assinatura,
  * mesmos defaults (temperatura 0.5, timeout 45s, histórico + prompt), e cada chamada grava usage no
  * TokenLedger (best-effort). `ctx` é opcional — default {agentKey:"sistema", surface:"outro"}.
  */
-import { GEMINI_MODEL_FLASH } from "./model";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import type { LedgerCtx } from "@/lib/llm/ledger";
 
-export async function geminiText(opts: {
+export async function llmTexto(opts: {
   prompt: string;
   system?: string;
   temperature?: number;
@@ -31,8 +30,8 @@ export async function geminiText(opts: {
     .map((h) => ({ role: (h.role === "model" ? "model" : "user") as "user" | "model", text: (h.parts ?? []).map((p) => p?.text ?? "").join("") }))
     .filter((m) => m.text);
   const r = await gerar({
-    system: opts.system, messages, user: opts.prompt, json: !!opts.json, rota: "vertex",
-    model: opts.model || GEMINI_MODEL_FLASH, temperature: opts.temperature ?? 0.5, timeoutMs: opts.timeoutMs ?? 45_000,
+    system: opts.system, messages, user: opts.prompt, json: !!opts.json, rota: "principal",
+    model: opts.model || MODELO_PADRAO, temperature: opts.temperature ?? 0.5, timeoutMs: opts.timeoutMs ?? 45_000,
     ctx: opts.ctx ?? { agentKey: "sistema", surface: "outro" },
   });
   return r.texto;

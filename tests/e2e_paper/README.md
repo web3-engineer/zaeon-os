@@ -2,7 +2,7 @@
 
 Testa o caminho **real e logado**: o app Next.js de pé, sessão NextAuth de verdade, as rotas que a tela usa
 (`/api/rag/minha-base`, `/api/ai/chat` em stream, `/api/tcc/:id`, `/api/tcc/:id/edit`), MongoDB e Postgres+pgvector
-de verdade, o pdf-loader de verdade e o Vertex de verdade. Nada de roteiro chamando o pipeline por fora — é a aluna
+de verdade, o pdf-loader de verdade e a IA de verdade (o gateway da casa: modelos locais + Claude). Nada de roteiro chamando o pipeline por fora — é a aluna
 usando o produto.
 
 ## A história (cada arquivo é uma cena, em ordem)
@@ -54,10 +54,12 @@ python -m pytest tests/e2e_paper -v
 - Guardar bancos e logs no fim: `--manter` (a pasta fica em `tests/e2e_paper/.saida/pasta-da-infra.txt`)
 
 **Segurança.** Os bancos são criados numa pasta temporária, em portas livres, e as URIs são conferidas como locais
-antes de subir o app. Do `.env` principal só as variáveis `GOOGLE_*` (Vertex) são lidas, em memória, e passadas ao
+antes de subir o app. Do `.env` principal só `GATEWAY_URL` e as chaves do gateway (`GATEWAY_KEY_*`, `GATEWAY_MASTER_KEY`) são lidos, em
+memória, e passados ao
 processo do app — nunca gravadas em disco. O `MONGODB_URI` do `.env` (produção) nunca é lido.
 
-**Custo e tempo.** As cenas 3 e 4 geram dois trabalhos inteiros no Vertex (≈15–30 min cada). As cenas 1, 2, 5 e 6
+**Custo e tempo.** As cenas 3 e 4 geram dois trabalhos inteiros no Claude, pagos por uso (≈15–30 min cada). O endereço do
+gateway no `.env` costuma ser o nome interno do compose; rodando fora da VPS, aponte `E2E_GATEWAY_URL` para um túnel. As cenas 1, 2, 5 e 6
 levam poucos minutos.
 
 ## O que fica pra leitura humana

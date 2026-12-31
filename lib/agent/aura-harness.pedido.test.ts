@@ -74,10 +74,10 @@ describe("flag desligada: nenhum caminho do roteador cai em pedir_estudo", () =>
     vi.stubEnv("PEDIDOS_ESTUDO", "0");
     vi.stubEnv("ROTEADOR_KNN", "off");
     const { classify } = await import("./router");
-    vi.doMock("@/lib/scholar/gemini", () => ({ geminiJson: async () => ({ intent: "pedir_estudo", kind: null }) }));
+    vi.doMock("@/lib/scholar/llm", () => ({ llmJson: async () => ({ intent: "pedir_estudo", kind: null }) }));
     const r = await classify("me ajuda com isso aqui por favor agora", {});
     expect(r.intent).toBe("conversa");
-    vi.doUnmock("@/lib/scholar/gemini");
+    vi.doUnmock("@/lib/scholar/llm");
   });
 });
 

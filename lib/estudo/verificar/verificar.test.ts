@@ -5,7 +5,7 @@ import { comoVoto, emTextoDoCaso, foraDaVerificacao, resolvidaNoJuiz, PROMPT_JUI
 import { cortarReferencias, registrarLicaoGerada, verificarLicao, type AfirmacaoRow, type DepsVerificar, type VerificacaoRow, type VerificarDb } from "./motor";
 import { acervoDaLicao, citacaoConfere, provasDoAcervo, MAX_PEDIDOS } from "./provas";
 import { afirmacoesDoQuiz, chaveDe, hashDoTexto, normalizarAfirmacoes, PROMPT_SEPARAR } from "./separar";
-import { familiaDe, modelosDosMembros, tetosDaVerificacao, verificarOn } from "./flag";
+import { familiaDe, familiaPrincipal, modelosDosMembros, tetosDaVerificacao, verificarOn } from "./flag";
 import type { Afirmacao, EventoVerificacao, VotoMembro } from "./tipos";
 
 const A = (x: Partial<Afirmacao> = {}): Afirmacao => ({ chave: "k", tipo: "fato", texto: "O coração humano tem quatro câmaras.", trecho: "o coração tem quatro câmaras", busca: "human heart chambers", central: false, ...x });
@@ -20,8 +20,9 @@ describe("as chaves e os tetos", () => {
     expect(verificarOn({ ESTUDO_VERIFICAR: "1" })).toBe(false);
     expect(verificarOn({ ESTUDO_VERIFICAR: "1", ESTUDO_ARTEFATO: "1" })).toBe(true);
   });
-  it("o especialista e o refutador vêm de famílias diferentes da principal, e dá para trocar por env", () => {
-    expect(modelosDosMembros({}).map(familiaDe)).toEqual(["zai-org", "moonshotai"]);
+  it("o especialista e o refutador são modelos do Claude DIFERENTES do principal (opus), e dá para trocar por env", () => {
+    expect(modelosDosMembros({})).toEqual(["claude-sonnet", "claude-haiku"]);
+    expect(new Set([familiaPrincipal({}), ...modelosDosMembros({}).map(familiaDe)]).size).toBe(3);   // três rótulos distintos na mesa
     expect(modelosDosMembros({ ESTUDO_VERIFICAR_MODELOS: "x/a:p, y/b:q, z/c" })).toEqual(["x/a:p", "y/b:q"]);
     expect(tetosDaVerificacao({ ESTUDO_VERIFICAR_TETO_LICAO: "3" }).licao).toBe(8);
     expect(tetosDaVerificacao({})).toEqual({ licao: 80, estudoDia: 1_500, dia: 8_000 });

@@ -7,8 +7,7 @@ import { sintetizarVoz } from "@/lib/voice/sintetizar";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// #883 (parte 2): a voz vem de lib/voice/sintetizar — Hugging Face (Kokoro pt-BR) primeiro, o Gemini-TTS só de
-// reserva enquanto a credencial existir, e o Piper do voice-engine por último (a reserva que esta rota já tinha).
+// A voz vem de lib/voice/sintetizar: só o motor da casa (voice-engine — Kokoro em português, Piper de reserva).
 
 function json(data: unknown, status: number) {
   return new Response(JSON.stringify(data), {
@@ -37,12 +36,12 @@ export async function POST(req: Request) {
   if (text.length < 1) return json({ error: "Texto vazio." }, 400);
   if (text.length > 4000) return json({ error: "Texto muito longo (máx. 4000)." }, 400);
 
-  // 45 s para o pedido inteiro (a rota tem 60): texto longo vira vários trechos no HF.
+  // 45 s para o pedido inteiro (a rota tem 60): texto longo vira vários trechos no motor.
   try {
     const out = await sintetizarVoz(text, voice, 45_000);
     return json(out, 200);
   } catch (e) {
-    // o motivo vai para o log (sintetizar já registra cada provedor); o aluno recebe a frase curta
+    // o motivo vai para o log (sintetizar já registra); o aluno recebe a frase curta
     console.warn("[ai/voice]", (e as Error)?.message || e);
     return json({ error: "A voz está fora do ar agora." }, 503);
   }

@@ -12,18 +12,22 @@
  * agent-gateway (owner_id sempre no filtro; embed com output_dimensionality).
  *
  * Wiring (PR-M3): `createMongoMemory({ drawers, embed })` onde `drawers` é a coleção
- * `memory_drawers` e `embed` chama gemini-embedding-001. `search` usa o estágio
+ * `memory_drawers` e `embed` é o Qwen3 da casa (lib/rag/embed `embedMemoria`). `search` usa o estágio
  * `$vectorSearch` do Atlas com `filter: { userId }`. Ver §4.3/§6 do doc.
  */
 
 // ───────────────────────────── Tipos do palácio ─────────────────────────────
 
-/** Dimensão do vetor. gemini-embedding-001 suporta output_dimensionality; fixamos 1536
- *  (igual ao agent-gateway) — trocar para 768 se migrar p/ embeddinggemma-300m. */
-export const EMBED_DIM = 1536;
+/** Dimensão do vetor: 1024, a do Qwen3-Embedding da casa (era 1536, do gemini-embedding-001, até dez/2026). */
+export const EMBED_DIM = 1024;
+/**
+ * O CAMPO do vetor no documento. Os vetores do Qwen3 vão em `embeddingLocal`; o `embedding` (1536, do Gemini) dos
+ * drawers antigos fica onde está, parado — o `scripts/memoria-reembed.ts` preenche o campo novo neles.
+ */
+export const VECTOR_PATH = "embeddingLocal";
 /** k padrão do recall (top-k drawers). Barato: é ANN, sem LLM. */
 export const DEFAULT_K = 8;
-/** Nome do índice Atlas Vector Search sobre memory_drawers.embedding (cosine, filter userId). */
+/** Nome do índice Atlas Vector Search sobre memory_drawers.<VECTOR_PATH> (cosine, filter userId). */
 export const VECTOR_INDEX = "memory_drawers_vec";
 
 export type WingKind = "usuario" | "curso" | "projeto" | "agente";
@@ -43,7 +47,7 @@ export type Drawer = {
   kind: DrawerKind;
   text: string;                // literal, nunca resumido por LLM
   sourceRef?: string;          // conversationId/messageId/studyId de origem (L1)
-  embedding?: number[];        // preenchido no write; comprimento = EMBED_DIM
+  embedding?: number[];        // o vetor (no banco: campo VECTOR_PATH); preenchido no write; comprimento = EMBED_DIM
   meta?: Record<string, unknown>;  // provenance
   at?: string;                 // ISO
   // curadoria + re-rank (A7/A9) — projeção dos campos do model MemoryDrawer.
@@ -87,7 +91,11 @@ export interface DrawerCollection {
   updateMany?(filter: Record<string, unknown>, update: Record<string, unknown>): Promise<unknown>;
 }
 
-export type EmbedFn = (texts: string[], dim?: number) => Promise<number[][]>;
+/**
+ * `tipo`: "pergunta" = o texto que BUSCA (o embedder põe a instrução de busca); "documento" (padrão) = o que se grava
+ * ou se compara verbatim. Embedder simétrico pode ignorar.
+ */
+export type EmbedFn = (texts: string[], dim?: number, tipo?: "documento" | "pergunta") => Promise<number[][]>;
 
 /** A operação da curadoria (A7). O modelo decide SÓ a operação — nunca reescreve o texto. */
 export type CurationOp = { type: "ADD" } | { type: "NOOP" } | { type: "SUPERSEDE"; targetId: string };
@@ -96,7 +104,7 @@ export type CurateFn = (candidate: Drawer, similars: RecallHit[]) => Promise<Cur
 
 export type MemoryDeps = {
   drawers: DrawerCollection;   // coleção memory_drawers
-  embed: EmbedFn;              // gemini-embedding-001 (output_dimensionality = dim)
+  embed: EmbedFn;              // o Qwen3 da casa (dim fixa = EMBED_DIM)
   supportsRankFusion?: boolean; // cluster ≥ 8.1 → $rankFusion nativo; senão RRF app-side (A9)
   curate?: CurateFn;           // curadoria no write (default: heurística sem LLM)
   halfLifeHours?: number;      // meia-vida do decay de recency no re-rank (default 72h)
@@ -214,7 +222,7 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
   }
 
   const vectorPipeline = (qv: number[], filter: Record<string, unknown>, k: number) => [
-    { $vectorSearch: { index: VECTOR_INDEX, path: "embedding", queryVector: qv, numCandidates: Math.max(100, k * 12), limit: k, filter } },
+    { $vectorSearch: { index: VECTOR_INDEX, path: VECTOR_PATH, queryVector: qv, numCandidates: Math.max(100, k * 12), limit: k, filter } },
     projectStage("vectorSearchScore"),
   ];
   const textPipeline = (query: string, filter: Record<string, unknown>, k: number) => [
@@ -228,7 +236,7 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
       $rankFusion: {
         input: {
           pipelines: {
-            vector: [{ $vectorSearch: { index: VECTOR_INDEX, path: "embedding", queryVector: qv, numCandidates: Math.max(100, k * 12), limit: k, filter } }],
+            vector: [{ $vectorSearch: { index: VECTOR_INDEX, path: VECTOR_PATH, queryVector: qv, numCandidates: Math.max(100, k * 12), limit: k, filter } }],
             text: [{ $search: { index: TEXT_INDEX, text: { query, path: ["text", "room"] } } }, { $match: filter }, { $limit: k }],
           },
         },
@@ -265,7 +273,7 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
     if (!scope.userId) return []; // guarda-corpo: NUNCA busca sem dono
     let hits: RecallHit[] = [];
     try {
-      const [qv] = await embed([queryText], EMBED_DIM);
+      const [qv] = await embed([queryText], EMBED_DIM, "pergunta");
       const filter = baseFilter(scope);
       if (deps.supportsRankFusion) {
         hits = await drawers.aggregate(rankFusionPipeline(qv, queryText, filter, k)); // A9 nativo
@@ -317,7 +325,7 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
           kind: d.kind,
           text: d.text, // LITERAL — nunca resumido por LLM
           sourceRef: d.sourceRef ?? null,
-          embedding: vectors[i],
+          [VECTOR_PATH]: vectors[i],
           meta: d.meta ?? null,
           at: d.at || now,
           importance: d.importance ?? null,

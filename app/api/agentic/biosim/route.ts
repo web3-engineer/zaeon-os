@@ -1,4 +1,3 @@
-import { vertexCredentials, vertexTextClientOpts } from "@/lib/ai/vertex-credentials";
 /**
  * POST /api/agentic/biosim
  *
@@ -6,7 +5,7 @@ import { vertexCredentials, vertexTextClientOpts } from "@/lib/ai/vertex-credent
  *
  * Priority chain:
  * 1. Validate courseRoom policy exists
- * 2. Gemini classifies the prompt → intent (molecule | protein | descriptor)
+ * 2. The model (Claude, via lib/llm/envelope) classifies the prompt → intent (molecule | protein | descriptor)
  * with room policy injected into the system prompt. If an image is provided, 
  * it also generates a custom 'voxels' array mimicking the image subject.
  * 3. Enforce intent allowlist
@@ -18,12 +17,10 @@ import { vertexCredentials, vertexTextClientOpts } from "@/lib/ai/vertex-credent
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/src/lib/auth';
-import { VertexAI } from '@google-cloud/vertexai';
-// #883 (parte 3a): sem foto, a IA sai pelo envelope (Hugging Face primeiro, Google só de queda)
+import { gerar, jsonDaResposta } from '@/lib/llm/envelope';
+import { MODELO_PADRAO } from '@/lib/llm/modelos';
 import { iaDoLaboratorio, idDoAluno } from '@/lib/agentic/labIa';
 import { promptBiosim, mensagemBiosim } from '@/lib/agentic/prompts';
-import { registrarTokens } from '@/lib/llm/ledger';
-import { usageDoVertex, USAGE_VAZIO } from '@/lib/llm/usage';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -37,51 +34,17 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 // ─── Base classifier prompt (room policy appended at runtime) ─────────────────
-// ─── Vertex AI client factory ─────────────────────────────────────────────────
-function getModel() {
-  const credentials = (() => { const __v = vertexCredentials(); return { project_id: __v.project, client_email: __v.client_email, private_key: __v.private_key }; })(); // robust parse
-  const vertexAI = new VertexAI({
-    project:  credentials.project_id || process.env.GOOGLE_PROJECT_ID,
-    ...vertexTextClientOpts(),
-    googleAuthOptions: {
-      credentials: {
-        client_email: credentials.client_email,
-        private_key:  credentials.private_key,
-      },
-    },
-  });
-  return vertexAI.getGenerativeModel({
-    model: (process.env.GEMINI_MODEL || 'gemini-2.5-flash'),
-    generationConfig: {
-      temperature:      0.2,
-      maxOutputTokens:  8192, // Increased for voxel payload
-      responseMimeType: 'application/json',
-    },
-  });
-}
-
 // ─── Call the AI ───────────────────────────────────────────────────────────────
-// #883: só TEXTO → envelope (HF primeiro). Com FOTO → o Gemini, que lê imagem (sai na parte 4 do #883, a da visão).
+// Só TEXTO → iaDoLaboratorio (Claude rápido). Com FOTO → o Claude padrão lê a imagem, pelo mesmo envelope
+// (o custo entra no ledger como lab:biosim nos dois casos).
 async function callGemini(systemPrompt: string, userMessage: string, imagePart: { inlineData: { data: string; mimeType: string } } | undefined, userId: string | null): Promise<string> {
   if (!imagePart) return iaDoLaboratorio('biosim', systemPrompt, userMessage, { temperature: 0.2, maxOutputTokens: 8192, userId });
-  const model = getModel();
-  const parts: any[] = [{ text: userMessage }];
-  if (imagePart) parts.push(imagePart);
-
-  // a foto também entra no ledger como lab:biosim (#883, revisão)
-  const ini = Date.now(), modelo = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const ctx = { agentKey: 'lab:biosim', surface: 'estudos' as const, userId, jsonValido: null };
-  try {
-    const result = await model.generateContent({
-      systemInstruction: { role: 'system', parts: [{ text: systemPrompt }] },
-      contents: [{ role: 'user', parts }],
-    });
-    void registrarTokens({ ...ctx, model: modelo, provedor: 'vertex', rota: 'vertex', usage: usageDoVertex(result.response?.usageMetadata), ms: Date.now() - ini, ok: true, erro: null, alvo: 'vertex' }).catch(() => undefined);
-    return result.response?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  } catch (e) {
-    void registrarTokens({ ...ctx, model: modelo, provedor: 'vertex', rota: 'vertex', usage: USAGE_VAZIO, ms: Date.now() - ini, ok: false, erro: /timeout|abort/i.test(String((e as Error)?.message ?? e)) ? 'timeout' : 'outro', alvo: 'vertex' }).catch(() => undefined);
-    throw e;
-  }
+  const r = await gerar({
+    system: systemPrompt, user: userMessage, json: true, model: MODELO_PADRAO, pensar: 'low', maxOutputTokens: 12_000, timeoutMs: 50_000,
+    anexos: [{ tipo: 'imagem', mime: imagePart.inlineData.mimeType || 'image/jpeg', base64: imagePart.inlineData.data }],
+    ctx: { agentKey: 'lab:biosim', surface: 'estudos', userId, phase: 'biosim-foto' },
+  });
+  return jsonDaResposta(r.texto);
 }
 
 // ─── Internal sub-route fetchers ──────────────────────────────────────────────

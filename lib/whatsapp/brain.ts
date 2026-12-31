@@ -6,7 +6,7 @@
  * `runTrajectoryTraced`) e o transcript L1 (surface "whatsapp"). Sem sessão HTTP: o `userId` vem
  * do vínculo telefone↔usuário (WhatsAppLink), nunca de cookie.
  *
- * AURA_HARNESS="0" (kill-switch) ou erro no laço → fallback Gemini Flash direto (mesma persona).
+ * AURA_HARNESS="0" (kill-switch) ou erro no laço → conversa direta pelo envelope (Claude, mesma persona).
  */
 import { prisma } from "@/src/lib/prisma";
 import { buildPersona } from "@/lib/ai/personas";
@@ -15,7 +15,7 @@ import { WHATSAPP_STYLE } from "./voice";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
 
 export type BrainInput = { userId: string; text: string };
-export type BrainOutput = { text: string; via: "harness" | "gemini" | "fallback"; mentor: string | null };
+export type BrainOutput = { text: string; via: "harness" | "direto" | "fallback"; mentor: string | null };
 
 const HISTORY_TURNS = 12;
 
@@ -68,23 +68,28 @@ export async function answerOnWhatsApp({ userId, text }: BrainInput): Promise<Br
       rendered = renderStructuredAnswer(a); // mesmo render texto do cliente web (sem sentinelas)
       via = "harness";
     } catch (e) {
-      console.warn("[whatsapp:brain] harness falhou, caindo no Gemini direto:", (e as any)?.message ?? e);
+      console.warn("[whatsapp:brain] harness falhou, caindo na conversa direta:", (e as any)?.message ?? e);
     }
   }
 
   if (!answer) {
     try {
-      const [{ getGeminiChatModel, extractText }, { sanitizeHistory }] = await Promise.all([
-        import("@/lib/scholar/gemini"),
+      // a conversa direta (sem o laço de ferramentas), com a mesma persona — pelo envelope, no Claude
+      const [{ gerar }, { MODELO_PADRAO }, { sanitizeHistory }] = await Promise.all([
+        import("@/lib/llm/envelope"),
+        import("@/lib/llm/modelos"),
         import("@/lib/ai/history"),
       ]);
-      const model = getGeminiChatModel(`${persona}\n\n=== CONTEXTO ===\n${systemContext}`);
-      const chat = model.startChat({ history: sanitizeHistory(history) }); // começa em user, alternado
-      const res = await chat.sendMessage(text);
-      const out = extractText(res).trim();
-      if (out) { answer = { nucleo: out }; rendered = out; via = "gemini"; }
+      const res = await gerar({
+        system: `${persona}\n\n=== CONTEXTO ===\n${systemContext}`,
+        messages: sanitizeHistory(history).map((t) => ({ role: t.role, text: t.parts.map((x) => x.text).join("") })), // começa em user, alternado
+        user: text, model: MODELO_PADRAO, pensar: "low", maxOutputTokens: 4_000,
+        ctx: { agentKey: mentor?.slug ?? "aura", surface: "whatsapp", userId, phase: "conversa-direta" },
+      });
+      const out = res.texto.trim();
+      if (out) { answer = { nucleo: out }; rendered = out; via = "direto"; }
     } catch (e) {
-      console.warn("[whatsapp:brain] gemini falhou:", (e as any)?.message ?? e);
+      console.warn("[whatsapp:brain] conversa direta falhou:", (e as any)?.message ?? e);
     }
   }
 

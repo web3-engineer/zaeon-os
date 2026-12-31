@@ -1,5 +1,5 @@
 # Zaeon Research Engine — host de motores Python (FastAPI, porta 8002). Imagem para o VPS.
-# Sem deps nativas hoje (google-genai/fastapi são wheels puros) → estágio único, slim, non-root.
+# Sem deps nativas hoje (fastapi/httpx são wheels puros) → estágio único, slim, non-root.
 # Motor OSS que precisar de pacote pesado: acrescente no requirements.txt (ver README).
 FROM python:3.12.7-slim-bookworm
 

@@ -10,7 +10,7 @@
  * `literature_search` é real (lib/agent/runtime.ts → lib/scholar/retrieve, bases gratuitas);
  * memory_search segue como stub no runtime (sem base de memória configurada).
  */
-import type { FunctionDeclaration } from "@google-cloud/vertexai";
+import type { DeclaracaoFerramenta as FunctionDeclaration } from "@/lib/llm/ferramentas";
 
 // Kinds canônicos aceitos pelo Studio (bate com os endpoints /api/studio/*):
 //   texto (síncrono): guide | mindmap | timeline | flashcards | faq

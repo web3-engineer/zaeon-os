@@ -35,14 +35,15 @@ type Casa = { slug: string; nome: string };
 // Ao adicionar um .svg oficial na pasta, inclua o slug aqui.
 const COM_LOGO = new Set<string>(["anthropic"]);
 
+// Desde dez/2026 a Zaeon roda só com o Claude (Anthropic) e com os modelos do nosso próprio servidor.
 const CASAS: Casa[] = [
-    { slug: "openai", nome: "OpenAI" },
     { slug: "anthropic", nome: "Anthropic" },
-    { slug: "google", nome: "Google" },
-    { slug: "meta", nome: "Meta" },
-    { slug: "mistral", nome: "Mistral" },
-    { slug: "deepseek", nome: "DeepSeek" },
-    { slug: "xai", nome: "xAI" },
+    { slug: "claude-opus", nome: "Claude Opus" },
+    { slug: "claude-sonnet", nome: "Claude Sonnet" },
+    { slug: "claude-haiku", nome: "Claude Haiku" },
+    { slug: "qwen3", nome: "Qwen3 · local" },
+    { slug: "lfm2", nome: "LFM2 · local" },
+    { slug: "kokoro", nome: "Kokoro · voz local" },
 ];
 
 export default function EquipadosCom({ className = "" }: { className?: string }) {

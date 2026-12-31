@@ -10,7 +10,7 @@ import { rodarEnxame, emParalelo, lerPartes } from "@/lib/orquestra/enxame";
 import { normalizarCitacoes, revisarGlobal, verificarCitacoes } from "@/lib/orquestra/verificador";
 import { paraStructuredAnswer, renumerar, separarSecoes } from "@/lib/orquestra/formatar";
 import { decidir, escolherMotor, modoOrquestra } from "@/lib/orquestra/roteador";
-import { MOTORES_NATIVOS, enxameMisto, kimiEnxame, motoresHttpDoEnv, motorHttp, trabalhadoresMistos } from "@/lib/orquestra/motores";
+import { MOTORES_NATIVOS, enxameMisto, claudeEnxame, motoresHttpDoEnv, motorHttp, orquestradorMisto, trabalhadoresMistos } from "@/lib/orquestra/motores";
 import { orquestrarTurno } from "@/lib/orquestra/orquestrador";
 import { planoDe } from "@/lib/orquestra/plano";
 import { criarTrilha, type Trilha } from "@/lib/orquestra/trilha";
@@ -21,13 +21,13 @@ function trilhaFalsa(): Trilha & { fins: any[]; inicios: any[] } {
   const t = criarTrilha({ env: { ORQ_TRILHA: "0" } });
   return { ...t, iniciar: (i) => { inicios.push(i); t.iniciar(i); }, concluir: async (f) => { fins.push(f); }, fins, inicios };
 }
-import type { ChamarModelo, PedidoModelo, RespostaModelo } from "@/lib/orquestra/provedores";
+import { ErroProvedor, type ChamarModelo, type PedidoModelo, type RespostaModelo } from "@/lib/orquestra/provedores";
 import type { Evidencia, Execucao, Tarefa } from "@/lib/orquestra/contrato";
 import type { ToolDef } from "@/lib/agent/runtime";
 
 const USO = { promptTokens: 100, completionTokens: 50, cachedTokens: 0, totalTokens: 150, reportado: true };
-const resp = (conteudo: string, chamadas: RespostaModelo["chamadas"] = [], modelo = "kimi-k2.6"): RespostaModelo =>
-  ({ conteudo, chamadas, uso: USO, modelo, provedor: "moonshot", ms: 5, cortada: false });
+const resp = (conteudo: string, chamadas: RespostaModelo["chamadas"] = [], modelo = "claude-sonnet"): RespostaModelo =>
+  ({ conteudo, chamadas, uso: USO, modelo, provedor: "gateway", ms: 5, cortada: false });
 const chamada = (nome: string, args: unknown, id = `c-${Math.random()}`) => ({ id, nome, args, bruto: JSON.stringify(args) });
 
 const toolBusca: ToolDef = {
@@ -88,7 +88,7 @@ describe("react · um agente com function-calling nativo", () => {
     let n = 0;
     const chamar: ChamarModelo = async () => (++n === 1 ? resp("", [chamada("literature_search", { query: "fotossintese" })]) : resp("Resposta final [E1]."));
     const x = execucao(chamar);
-    const r = await rodarAgente({ nome: "DeepSeek", modelo: "deepseek-v4-pro", sistema: "s", pedido: "p", maxPassos: 5, fase: "orquestra", taskId: "t" }, x);
+    const r = await rodarAgente({ nome: "Claude Opus", modelo: "claude-opus", sistema: "s", pedido: "p", maxPassos: 5, fase: "orquestra", taskId: "t" }, x);
     expect(r.texto).toBe("Resposta final [E1].");
     expect(r.forcado).toBe(false);
     expect(r.chamadasDeFerramenta).toBe(1);
@@ -96,13 +96,53 @@ describe("react · um agente com function-calling nativo", () => {
     expect(x.eventos).toContain("ferramenta|literature_search: fotossintese");
   });
 
-  it("no teto de passos, conclui à força SEM ferramentas", async () => {
+  it("no teto de passos, conclui à força: as MESMAS ferramentas, proibidas (o histórico não muda)", async () => {
     const pedidos: PedidoModelo[] = [];
-    const chamar: ChamarModelo = async (p) => { pedidos.push(p); return p.ferramentas ? resp("", [chamada("literature_search", { query: `q${pedidos.length}` })]) : resp("fechei"); };
-    const r = await rodarAgente({ nome: "a", modelo: "kimi-k2.6", sistema: "s", pedido: "p", maxPassos: 2, fase: "f", taskId: "t" }, execucao(chamar));
+    const chamar: ChamarModelo = async (p) => { pedidos.push(p); return p.proibirFerramentas ? resp("fechei") : resp("", [chamada("literature_search", { query: `q${pedidos.length}` })]); };
+    const r = await rodarAgente({ nome: "a", modelo: "claude-sonnet", sistema: "s", pedido: "p", maxPassos: 2, fase: "f", taskId: "t" }, execucao(chamar));
     expect(r.forcado).toBe(true);
     expect(r.texto).toBe("fechei");
-    expect(pedidos.at(-1)!.ferramentas).toBeUndefined();
+    expect(pedidos.at(-1)!.proibirFerramentas).toBe(true);
+    expect(pedidos.at(-1)!.ferramentas).toEqual(pedidos[0].ferramentas);
+  });
+
+  it("gateway que recusa tool_choice none: a conclusão sai na segunda tentativa, sem a proibição", async () => {
+    const pedidos: PedidoModelo[] = [];
+    const chamar: ChamarModelo = async (p) => {
+      pedidos.push(p);
+      if (p.proibirFerramentas) throw new ErroProvedor("requisicao", "gateway 400 tool_choice", 400);
+      return pedidos.length <= 2 ? resp("", [chamada("literature_search", { query: `q${pedidos.length}` })]) : resp("fechei assim mesmo");
+    };
+    const r = await rodarAgente({ nome: "a", modelo: "claude-sonnet", sistema: "s", pedido: "p", maxPassos: 2, fase: "f", taskId: "t" }, execucao(chamar));
+    expect(r.texto).toBe("fechei assim mesmo");
+    expect(pedidos.at(-1)!.proibirFerramentas).toBeUndefined();
+  });
+
+  it("os blocos de pensamento do Claude voltam intactos na mensagem do assistente", async () => {
+    const blocos = [{ type: "thinking", thinking: "", signature: "sig-1" }];
+    const pedidos: PedidoModelo[] = [];
+    const chamar: ChamarModelo = async (p) => {
+      pedidos.push({ ...p, mensagens: [...p.mensagens] });
+      return pedidos.length === 1 ? { ...resp("", [chamada("literature_search", { query: "x" })]), blocosDePensamento: blocos } : resp("pronto [E1]");
+    };
+    await rodarAgente({ nome: "a", modelo: "claude-opus", sistema: "s", pedido: "p", maxPassos: 5, fase: "f", taskId: "t" }, execucao(chamar));
+    const assistente = pedidos[1].mensagens.find((m) => m.role === "assistant") as any;
+    expect(assistente.thinking_blocks).toBe(blocos);
+    expect(assistente.tool_calls).toHaveLength(1);
+  });
+
+  it("gateway recusou os blocos (semPensamento): o agente para de mandá-los", async () => {
+    const blocos = [{ type: "thinking", thinking: "", signature: "sig-1" }];
+    const pedidos: PedidoModelo[] = [];
+    const chamar: ChamarModelo = async (p) => {
+      pedidos.push({ ...p, mensagens: [...p.mensagens] });
+      if (pedidos.length === 1) return { ...resp("", [chamada("literature_search", { query: "a" })]), blocosDePensamento: blocos };
+      if (pedidos.length === 2) return { ...resp("", [chamada("literature_search", { query: "b" })]), blocosDePensamento: blocos, semPensamento: true };
+      return resp("pronto [E1]");
+    };
+    await rodarAgente({ nome: "a", modelo: "claude-opus", sistema: "s", pedido: "p", maxPassos: 5, fase: "f", taskId: "t" }, execucao(chamar));
+    expect(pedidos[1].mensagens.some((m: any) => m.thinking_blocks)).toBe(true);
+    expect(pedidos[2].mensagens.some((m: any) => m.thinking_blocks)).toBe(false);
   });
 
   it("compactar mantém a estrutura e as linhas de evidência das observações antigas", () => {
@@ -117,17 +157,29 @@ describe("react · um agente com function-calling nativo", () => {
     expect(c[3].content).not.toContain("lixo");
     expect(c.at(-1)!.content).toContain("lixo"); // as recentes ficam inteiras
   });
+
+  it("compactar edita o histórico: os blocos de pensamento saem TODOS (um do meio faria a API recusar)", () => {
+    const msgs: any[] = [{ role: "system", content: "s" }, { role: "user", content: "u" }];
+    for (let i = 1; i <= 4; i++) {
+      msgs.push({ role: "assistant", content: null, thinking_blocks: [{ type: "thinking", signature: `s${i}` }], tool_calls: [{ id: `c${i}`, type: "function", function: { name: "x", arguments: "{}" } }] });
+      msgs.push({ role: "tool", tool_call_id: `c${i}`, content: `[E${i}] claim` });
+    }
+    const c = compactar(msgs, 2);
+    expect(c.some((m: any) => "thinking_blocks" in m)).toBe(false);
+    expect(c.filter((m: any) => m.role === "assistant").every((m: any) => m.tool_calls.length === 1)).toBe(true);
+    expect(msgs[2].thinking_blocks).toHaveLength(1); // pura
+  });
 });
 
 describe("enxame · o runtime da Zaeon", () => {
-  it("orquestrador delega, subagentes rodam em paralelo com rodízio de laboratórios, evidência é compartilhada", async () => {
+  it("orquestrador delega, subagentes rodam em paralelo com rodízio de modelos, evidência é compartilhada", async () => {
     const chamar = roteiroDoEnxame();
     const x = execucao(chamar);
-    const r = await rodarEnxame(tarefa(), x, { nome: "Misto", orquestrador: "kimi-k2.6", trabalhadores: ["deepseek-v4-flash", "tongyi-deepresearch"] });
+    const r = await rodarEnxame(tarefa(), x, { nome: "Misto", orquestrador: "claude-opus", trabalhadores: ["claude-sonnet", "claude-haiku"] });
     expect(r.subagentes).toBe(3);
     expect(r.evidencias.map((e) => e.chave)).toEqual(["E1", "E2", "E3"]);
     const modelosSub = chamar.pedidos.filter((p) => p.ledger.phase === "subagente").map((p) => p.modelo);
-    expect(new Set(modelosSub)).toEqual(new Set(["deepseek-v4-flash", "tongyi-deepresearch"]));
+    expect(new Set(modelosSub)).toEqual(new Set(["claude-sonnet", "claude-haiku"]));
     // contexto ISOLADO: o subagente não recebe o pedido do aluno como mensagem, só a parte dele
     const sub = chamar.pedidos.find((p) => p.ledger.phase === "subagente")!;
     expect((sub.mensagens[1] as any).content).toMatch(/CRISPR/);
@@ -166,16 +218,16 @@ describe("verificador · portão de citação", () => {
 
   it("verificador global: aprovado não revisa; reprovado revisa uma vez; fora do ar não derruba", async () => {
     const x = execucao(async () => resp('{"aprovado": true, "problemas": []}'));
-    expect((await revisarGlobal("t [E1]", ev, x, { modelo: "deepseek-v4-flash", taskId: "t", objetivo: "o" })).revisou).toBe(false);
+    expect((await revisarGlobal("t [E1]", ev, x, { modelo: "claude-haiku", taskId: "t", objetivo: "o" })).revisou).toBe(false);
 
     let n = 0;
     const x2 = execucao(async () => (++n === 1 ? resp('{"aprovado": false, "problemas": ["sem fonte no 2º parágrafo"]}') : resp("texto revisado e completo [E2] [E50]")));
-    const g = await revisarGlobal("texto original curto [E1]", ev, x2, { modelo: "deepseek-v4-flash", taskId: "t", objetivo: "o" });
+    const g = await revisarGlobal("texto original curto [E1]", ev, x2, { modelo: "claude-haiku", taskId: "t", objetivo: "o" });
     expect(g.revisou).toBe(true);
     expect(g.veredito.invalidas).toEqual(["E50"]);
 
     const x3 = execucao(async () => { throw new Error("503"); });
-    const g3 = await revisarGlobal("t [E1]", ev, x3, { modelo: "deepseek-v4-flash", taskId: "t", objetivo: "o" });
+    const g3 = await revisarGlobal("t [E1]", ev, x3, { modelo: "claude-haiku", taskId: "t", objetivo: "o" });
     expect(g3.aprovado).toBe(true);
     expect(g3.problemas[0]).toMatch(/indisponível/);
   });
@@ -193,12 +245,12 @@ describe("formatar · a resposta no formato da casa", () => {
     expect(separarSecoes("resumo\n\n## A\ncorpo a\n## B\ncorpo b")).toEqual({ resumo: "resumo", secoes: [{ title: "A", body: "corpo a" }, { title: "B", body: "corpo b" }] });
   });
   it("criar_trabalho vira work com seções + Referências ABNT, e provenance aponta o motor", () => {
-    const a = paraStructuredAnswer("Resumo [E1].\n\n## Introdução\nTexto [E2].", ev, tarefa(), { motor: "kimi-enxame", modelos: ["kimi-k2.6"] });
+    const a = paraStructuredAnswer("Resumo [E1].\n\n## Introdução\nTexto [E2].", ev, tarefa(), { motor: "claude-enxame", modelos: ["claude-sonnet"] });
     expect(a.nucleo).toBe("Resumo [1].");
     expect(a.work?.sections.map((s) => s.title)).toEqual(["Introdução", "Referências"]);
     expect(a.work?.sections[1].body).toContain("Paper Um");
     expect(a.referencias).toHaveLength(2);
-    expect(a.provenance).toMatchObject({ by: "kimi-enxame", traceId: "b".repeat(24), model: "kimi-k2.6" });
+    expect(a.provenance).toMatchObject({ by: "claude-enxame", traceId: "b".repeat(24), model: "claude-sonnet" });
   });
   it("explicação vira nucleo + desenvolvimento", () => {
     const a = paraStructuredAnswer("Direto [E1].\n\n## Mais\nDetalhe.", ev, tarefa({ intent: "explicar_conceito" }), { motor: "m", modelos: [] });
@@ -209,7 +261,7 @@ describe("formatar · a resposta no formato da casa", () => {
 });
 
 describe("roteador · plano × formato da tarefa", () => {
-  const envTodos = { DEEPSEEK_API_KEY: "a", MOONSHOT_API_KEY: "b", OPENROUTER_API_KEY: "c", ORQ_AUTOMATICO: "1" };
+  const envTodos = { GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k", ORQ_AUTOMATICO: "1" };
   const base = { plano: "max" as const, intent: "criar_trabalho" as const, mode: "research" as const, emSegundoPlano: true, trabalhoGeradoNoCliente: false };
 
   it("flag", () => {
@@ -217,12 +269,12 @@ describe("roteador · plano × formato da tarefa", () => {
     expect(modoOrquestra({ ORQUESTRA: "sombra" })).toBe("sombra");
     expect(modoOrquestra({ ORQUESTRA: "on" })).toBe("on");
   });
-  it("MAX + trabalho → enxame (Kimi primeiro), 12 subagentes, verificador global", () => {
-    expect(decidir(base, envTodos, [...MOTORES_NATIVOS])).toMatchObject({ motor: "kimi-enxame", formato: "enxame", maxSubagentes: 12, verificadorGlobal: true });
+  it("MAX + trabalho → enxame (a Equipe de pesquisa primeiro), 12 subagentes, verificador global", () => {
+    expect(decidir(base, envTodos, [...MOTORES_NATIVOS])).toMatchObject({ motor: "claude-enxame", formato: "enxame", maxSubagentes: 12, verificadorGlobal: true });
   });
   it("PRO + trabalho → equipe pequena; PRO + revisar → profundo", () => {
     expect(decidir({ ...base, plano: "pro" }, envTodos, [...MOTORES_NATIVOS])).toMatchObject({ formato: "enxame", maxSubagentes: 4, verificadorGlobal: false });
-    expect(decidir({ ...base, plano: "pro", intent: "revisar" }, envTodos, [...MOTORES_NATIVOS])).toMatchObject({ motor: "deepseek-v4-profundo" });
+    expect(decidir({ ...base, plano: "pro", intent: "revisar" }, envTodos, [...MOTORES_NATIVOS])).toMatchObject({ motor: "claude-profundo" });
   });
   it("free/plus, conversa, inline e trabalho gerado no cliente ficam com a Aura", () => {
     expect(decidir({ ...base, plano: "plus" }, envTodos, [...MOTORES_NATIVOS]).motor).toBe("aura");
@@ -231,24 +283,33 @@ describe("roteador · plano × formato da tarefa", () => {
     expect(decidir({ ...base, trabalhoGeradoNoCliente: true }, envTodos, [...MOTORES_NATIVOS]).motor).toBe("aura");
     expect(decidir({ ...base, intent: "explicar_conceito", plano: "pro" }, envTodos, [...MOTORES_NATIVOS]).motor).toBe("aura");
   });
-  it("sem chave de enxame, tarefa ampla ganha um agente profundo; sem chave nenhuma, Aura", () => {
-    expect(decidir(base, { DEEPSEEK_API_KEY: "a", ORQ_AUTOMATICO: "1" }, [...MOTORES_NATIVOS])).toMatchObject({ motor: "deepseek-v4-profundo", formato: "profundo" });
+  it("sem motor de enxame, tarefa ampla ganha um agente profundo; sem gateway (ou só com chave de laboratório de fora), Aura", () => {
+    const semEnxame = MOTORES_NATIVOS.filter((m) => m.formato !== "enxame");
+    expect(decidir(base, envTodos, semEnxame)).toMatchObject({ motor: "claude-profundo", formato: "profundo" });
     expect(decidir(base, { ORQ_AUTOMATICO: "1" }, [...MOTORES_NATIVOS]).motor).toBe("aura");
+    expect(decidir(base, { ORQ_AUTOMATICO: "1", DEEPSEEK_API_KEY: "a", MOONSHOT_API_KEY: "b", OPENROUTER_API_KEY: "c", HF_TOKEN: "d" }, [...MOTORES_NATIVOS]).motor).toBe("aura");
   });
-  it("sem ORQ_AUTOMATICO, com chave e tudo, o roteador NÃO manda sozinho — só o agente escolhido na Loja", () => {
+  it("sem ORQ_AUTOMATICO, com o gateway e tudo, o roteador NÃO manda sozinho — só o agente escolhido na Loja", () => {
     const { ORQ_AUTOMATICO: _a, ...semAuto } = envTodos;
     expect(decidir(base, semAuto, [...MOTORES_NATIVOS])).toMatchObject({ motor: "aura", motivo: expect.stringMatching(/automático desligado/) });
-    expect(decidir({ ...base, pedido: "kimi-enxame" }, semAuto, [...MOTORES_NATIVOS]).motor).toBe("kimi-enxame");
+    expect(decidir({ ...base, pedido: "claude-enxame" }, semAuto, [...MOTORES_NATIVOS]).motor).toBe("claude-enxame");
   });
   it("ORQ_SORTEIO testa o mercado: sorteia entre os disponíveis do formato", () => {
     const env = { ...envTodos, ORQ_SORTEIO: "1" };
     expect(escolherMotor("enxame", env, [...MOTORES_NATIVOS], () => 0.99)?.id).toBe("enxame-misto");
-    expect(escolherMotor("enxame", env, [...MOTORES_NATIVOS], () => 0)?.id).toBe("kimi-enxame");
+    expect(escolherMotor("enxame", env, [...MOTORES_NATIVOS], () => 0)?.id).toBe("claude-enxame");
   });
-  it("enxame misto precisa de ≥ 2 laboratórios", () => {
-    expect(enxameMisto.disponivel({ MOONSHOT_API_KEY: "b" })).toBe(false);
-    expect(trabalhadoresMistos(envTodos)).toEqual(["deepseek-v4-flash", "kimi-k2.6", "tongyi-deepresearch", "qwen"]);
-    expect(kimiEnxame.disponivel({ OPENROUTER_API_KEY: "c" })).toBe(true); // Kimi também sai pelo OpenRouter
+  it("os cinco motores são Claude: enxame misto = Opus orquestrando Sonnet e Haiku; sem gateway, nenhum", () => {
+    expect(MOTORES_NATIVOS.map((m) => m.id)).toEqual(["claude-profundo", "claude-folego", "claude-agil", "claude-enxame", "enxame-misto"]);
+    expect(MOTORES_NATIVOS.every((m) => m.origem === "anthropic" || m.origem === "zaeon")).toBe(true);
+    expect(MOTORES_NATIVOS.every((m) => m.disponivel(envTodos))).toBe(true);
+    expect(MOTORES_NATIVOS.some((m) => m.disponivel({ MOONSHOT_API_KEY: "b", OPENROUTER_API_KEY: "c" }))).toBe(false);
+    expect(orquestradorMisto(envTodos)).toBe("claude-opus");
+    expect(trabalhadoresMistos(envTodos)).toEqual(["claude-sonnet", "claude-haiku"]);
+    // nome de laboratório antigo no env é ignorado; com um só trabalhador válido o misto não roda
+    expect(trabalhadoresMistos({ ...envTodos, ORQ_TRABALHADORES_MISTOS: "kimi-k2.6,claude-haiku,qwen" })).toEqual(["claude-haiku"]);
+    expect(enxameMisto.disponivel({ ...envTodos, ORQ_TRABALHADORES_MISTOS: "kimi-k2.6,claude-haiku" })).toBe(false);
+    expect(claudeEnxame.disponivel(envTodos)).toBe(true);
   });
   it("plano real da conta: pago vencido cai pra free", () => {
     expect(planoDe({ plan: "max", plusUntil: new Date(Date.now() + 864e5) })).toBe("max");
@@ -299,7 +360,7 @@ describe("orquestrador · a Zaeon decide quem trabalha", () => {
   });
 
   it("sombra: decide e loga, mas a Aura responde — e o classify é reaproveitado", async () => {
-    await orquestrarTurno(entrada({ env: { ORQUESTRA: "sombra", MOONSHOT_API_KEY: "k" } }));
+    await orquestrarTurno(entrada({ env: { ORQUESTRA: "sombra", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" } }));
     expect(runTrajectoryTraced).toHaveBeenCalledTimes(1);
     const depsUsadas = runTrajectoryTraced.mock.calls[0][2];
     await depsUsadas.classify("x", {});
@@ -309,14 +370,14 @@ describe("orquestrador · a Zaeon decide quem trabalha", () => {
   it("on + MAX + trabalho: o enxame entrega no formato da casa, com citação conferida", async () => {
     const narrar = vi.fn();
     const r = await orquestrarTurno(entrada({
-      env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", MOONSHOT_API_KEY: "k", ORQ_VERIFICADOR: "0" },
+      env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k", ORQ_VERIFICADOR: "0" },
       chamar: roteiroDoEnxame(), caixa: caixaFalsa(), narrar,
     }));
     expect(runTrajectoryTraced).not.toHaveBeenCalled();
-    expect(r.relatorio).toMatchObject({ motor: "kimi-enxame", subagentes: 3, evidencias: 3, invalidas: 1 });
+    expect(r.relatorio).toMatchObject({ motor: "claude-enxame", subagentes: 3, evidencias: 3, invalidas: 1 });
     expect(r.answer.work?.sections.map((s) => s.title)).toEqual(["Introdução", "Conclusão", "Referências"]);
     expect(JSON.stringify(r.answer)).not.toContain("E99");
-    expect(r.servidoPor).toMatch(/Kimi K2\.6 · enxame \+ 3 subagentes/);
+    expect(r.servidoPor).toMatch(/Equipe de pesquisa \+ 3 subagentes/);
     expect(r.state.degraded).toBe(false);
     const progresso = narrar.mock.calls.map((c) => String(c[0])).join("");
     expect(progresso).toContain("assumiu este pedido");
@@ -325,8 +386,8 @@ describe("orquestrador · a Zaeon decide quem trabalha", () => {
 
   it("a trilha registra início, eventos com tempo e o fim com evidências e texto [E#]", async () => {
     const trilha = trilhaFalsa();
-    await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", MOONSHOT_API_KEY: "k", ORQ_VERIFICADOR: "0" }, chamar: roteiroDoEnxame(), caixa: caixaFalsa(), trilha, origem: "arena", tarefaId: "c".repeat(24) }));
-    expect(trilha.inicios[0]).toMatchObject({ id: "c".repeat(24), origem: "arena", motor: "kimi-enxame", intent: "criar_trabalho", plano: "max" });
+    await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k", ORQ_VERIFICADOR: "0" }, chamar: roteiroDoEnxame(), caixa: caixaFalsa(), trilha, origem: "arena", tarefaId: "c".repeat(24) }));
+    expect(trilha.inicios[0]).toMatchObject({ id: "c".repeat(24), origem: "arena", motor: "claude-enxame", intent: "criar_trabalho", plano: "max" });
     expect(trilha.eventos().some((e) => e.fase === "subagente" && e.agente?.startsWith("subagente"))).toBe(true);
     expect(trilha.fins[0].status).toBe("concluida");
     expect(trilha.fins[0].texto).toContain("[E1]");
@@ -337,7 +398,7 @@ describe("orquestrador · a Zaeon decide quem trabalha", () => {
   it("motor que falha: a Aura assume, com aviso no progresso — e a trilha grava fallback", async () => {
     const narrar = vi.fn();
     const trilha = trilhaFalsa();
-    const r = await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", DEEPSEEK_API_KEY: "k" }, chamar: async () => { throw new Error("503 geral"); }, caixa: caixaFalsa(), narrar, trilha }));
+    const r = await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" }, chamar: async () => { throw new Error("503 geral"); }, caixa: caixaFalsa(), narrar, trilha }));
     expect(r.answer.nucleo).toBe("da Aura");
     expect(trilha.fins[0]).toMatchObject({ status: "fallback", erro: "503 geral" });
     expect(narrar.mock.calls.map((c) => String(c[0])).join("")).toContain("não concluiu — a Aura assume");
@@ -346,7 +407,7 @@ describe("orquestrador · a Zaeon decide quem trabalha", () => {
   it("aluno cancelou: não chama a Aura de consolação", async () => {
     const ctrl = new AbortController();
     ctrl.abort(new Error("saiu"));
-    await expect(orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", DEEPSEEK_API_KEY: "k" }, chamar: async (p: PedidoModelo) => { throw p.prazo.signal.reason; }, caixa: caixaFalsa(), signal: ctrl.signal }))).rejects.toBeTruthy();
+    await expect(orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" }, chamar: async (p: PedidoModelo) => { throw p.prazo.signal.reason; }, caixa: caixaFalsa(), signal: ctrl.signal }))).rejects.toBeTruthy();
     expect(runTrajectoryTraced).not.toHaveBeenCalled();
   });
 
@@ -354,27 +415,27 @@ describe("orquestrador · a Zaeon decide quem trabalha", () => {
     let soltar!: () => void;
     const segura = new Promise<void>((r) => { soltar = r; });
     const lento: ChamarModelo = async () => { await segura; return resp("feito [E1]"); };
-    const env = { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", DEEPSEEK_API_KEY: "k", ORQ_MAX_SIMULTANEAS: "1" };
-    const primeiro = orquestrarTurno(entrada({ env, chamar: lento, caixa: caixaFalsa() }));
+    const env = { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k", ORQ_MAX_SIMULTANEAS: "1" };
+    const primeiro = orquestrarTurno(entrada({ env, chamar: lento, caixa: caixaFalsa(), motorPedido: "claude-profundo" }));
     await new Promise((r) => setTimeout(r, 5));
     const segundo = await orquestrarTurno(entrada({ env, chamar: lento, caixa: caixaFalsa() }));
     expect(segundo.answer.nucleo).toBe("da Aura");
     soltar();
-    expect((await primeiro).relatorio?.motor).toBe("deepseek-v4-profundo");
+    expect((await primeiro).relatorio?.motor).toBe("claude-profundo");
   });
 
-  it("agente plugado na Loja: PRO pedindo o DeepSeek pra explicar um conceito — o motor dele trabalha", async () => {
+  it("agente plugado na Loja: PRO pedindo o Pesquisador profundo pra explicar um conceito — o motor dele trabalha", async () => {
     classify.mockImplementationOnce(async () => ({ intent: "explicar_conceito" as any, mode: "elaborated" as any, academicMode: "flexible" as any, kind: undefined as any }));
     let n = 0;
     const chamar: ChamarModelo = async (p) => (++n === 1 ? resp("", [chamada("literature_search", { query: "fotossintese" })], p.modelo) : resp("Explicação com fonte [E1].", [], p.modelo));
-    const r = await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", DEEPSEEK_API_KEY: "k" }, plano: "pro", motorPedido: "deepseek-v4-profundo", chamar, caixa: caixaFalsa() }));
-    expect(r.relatorio).toMatchObject({ motor: "deepseek-v4-profundo" });
+    const r = await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" }, plano: "pro", motorPedido: "claude-profundo", chamar, caixa: caixaFalsa() }));
+    expect(r.relatorio).toMatchObject({ motor: "claude-profundo" });
     expect(r.relatorio?.decisao.motivo).toMatch(/escolhido pelo aluno/);
     expect(runTrajectoryTraced).not.toHaveBeenCalled();
   });
 
   it("plano free nem classifica: direto pra Aura", async () => {
-    await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", DEEPSEEK_API_KEY: "k" }, plano: "free" }));
+    await orquestrarTurno(entrada({ env: { ORQUESTRA: "on", ORQ_AUTOMATICO: "1", GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" }, plano: "free" }));
     expect(classify).not.toHaveBeenCalled();
     expect(runTrajectoryTraced).toHaveBeenCalledTimes(1);
   });
@@ -419,13 +480,13 @@ describe("datasets · as bases da casa pros motores de fora", () => {
     expect(await caixa.executar("base_conhecimento", { query: "x" }, "a", criarPrazo(5_000))).toMatch(/não encontrou nada/);
   });
 
-  it("catálogo: todas as áreas + turma + pessoal + datasets do HF, com contagem do Postgres", async () => {
+  it("catálogo: todas as áreas + turma + pessoal, com contagem do Postgres (nada do Hugging Face)", async () => {
     const db = { query: vi.fn(async (sql: string) => ({ rowCount: 1, rows: sql.includes("rag_documentos") ? [{ area: "area:medicina", n: "12" }] : [{ area: "area:medicina", n: "340" }] })) };
     const contagem = await contarPorArea(db as any);
-    const cat = catalogoDeDatasets(contagem, { RAG_PG_URL: "postgres://x", HF_DATASETS_TOKEN: "t", HF_DATASETS_ORG: "nk" });
+    const cat = catalogoDeDatasets(contagem, { RAG_PG_URL: "postgres://x", HF_DATASETS_TOKEN: "t", HF_DATASETS_ORG: "nk" }); // sobra no ambiente não muda nada
     expect(cat.find((d) => d.id === "rag:area:medicina")).toMatchObject({ documentos: 12, trechos: 340, conectado: true });
     expect(cat.find((d) => d.id === "rag:area:fisica")).toMatchObject({ trechos: 0, conectado: false });
-    expect(cat.find((d) => d.id === "hf:zaeon-orquestra-trajetorias")).toMatchObject({ fonte: "nk/zaeon-orquestra-trajetorias", conectado: true });
+    expect(cat.some((d) => d.id.startsWith("hf:"))).toBe(false);
     expect(await contarPorArea({ query: async () => { throw new Error("pg fora"); } } as any)).toBeNull();
     expect(catalogoDeDatasets(null, {}).find((d) => d.id === "rag:area:geral")).toMatchObject({ documentos: null, conectado: false });
   });

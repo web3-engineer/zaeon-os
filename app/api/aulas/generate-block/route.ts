@@ -5,7 +5,7 @@
  * (lib/aulas/generateParse.buildQuestionBlock). Saída degenerada → 502. Professor edita depois.
  */
 import { NextResponse } from "next/server";
-import { geminiText } from "@/lib/ai/gemini-text";
+import { llmTexto } from "@/lib/ai/texto";
 import { guard } from "@/src/lib/ratelimit";
 import { isTeacherSession } from "@/lib/aulas/roles";
 import { currentUser } from "@/lib/aulas/auth";
@@ -39,10 +39,10 @@ export async function POST(req: Request) {
 
   let block;
   try {
-    const first = await geminiText({ temperature: 0.5, system: SYSTEM, prompt: `Tema: ${topic}` });
+    const first = await llmTexto({ temperature: 0.5, system: SYSTEM, prompt: `Tema: ${topic}` });
     block = buildQuestionBlock(first, kind);
     if (!block) {
-      const second = await geminiText({ temperature: 0.2, system: SYSTEM, prompt: `Tema: ${topic}${RETRY}` });
+      const second = await llmTexto({ temperature: 0.2, system: SYSTEM, prompt: `Tema: ${topic}${RETRY}` });
       block = buildQuestionBlock(second, kind);
     }
   } catch {

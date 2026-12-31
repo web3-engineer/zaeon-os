@@ -12,7 +12,7 @@
  * Node de longa duração (server.js), não função serverless que congela após a resposta.
  */
 import { prisma } from "@/src/lib/prisma";
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { sintetizarVoz } from "@/lib/voice/sintetizar";
 import { concatWav } from "@/lib/studio/wav";
 import { writeStudioFile } from "@/lib/studio/storage";
@@ -42,11 +42,11 @@ export async function runPodcastGeneration(
 
     // 1) roteiro — esboço e depois o diálogo completo (Gemini JSON)
     const outlineP = buildOutlinePrompt(content, hosts, options);
-    const outline = normalizeOutline(await geminiJson<any>(outlineP.system, outlineP.user, { timeoutMs: 60_000 }));
+    const outline = normalizeOutline(await llmJson<any>(outlineP.system, outlineP.user, { timeoutMs: 60_000 }));
 
     const transcriptP = buildTranscriptPrompt(content, outline, hosts, options);
     const transcript = normalizeTranscript(
-      await geminiJson<any>(transcriptP.system, transcriptP.user, { timeoutMs: 90_000 }),
+      await llmJson<any>(transcriptP.system, transcriptP.user, { timeoutMs: 90_000 }),
       hosts,
     );
 

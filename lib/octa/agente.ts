@@ -405,10 +405,14 @@ export type ParteConteudo = { type: "text"; text: string } | { type: "image_url"
 export type MsgModelo =
   | { role: "system"; content: string }
   | { role: "user"; content: string | ParteConteudo[] }
-  | { role: "assistant"; content: string | null; tool_calls?: ChamadaTool[] }
+  | { role: "assistant"; content: string | null; tool_calls?: ChamadaTool[]; thinking_blocks?: unknown[] }
   | { role: "tool"; tool_call_id: string; content: string };
 export type ChamadaTool = { id: string; type: "function"; function: { name: string; arguments: string } };
-export type RespostaModelo = { content: string | null; tool_calls?: ChamadaTool[]; usage?: { prompt_tokens: number; completion_tokens: number } };
+/**
+ * `thinking_blocks`: os blocos de pensamento que o Claude devolve (pelo gateway). Num laço de ferramentas eles TÊM de
+ * voltar, intactos, na mensagem do assistente do pedido seguinte — sem eles a Anthropic recusa o turno (400).
+ */
+export type RespostaModelo = { content: string | null; tool_calls?: ChamadaTool[]; thinking_blocks?: unknown[]; usage?: { prompt_tokens: number; completion_tokens: number } };
 export type ChamarModelo = (msgs: MsgModelo[]) => Promise<RespostaModelo>;
 
 export type TurnoOcta = {
@@ -476,6 +480,18 @@ const temImagem = (m: MsgModelo) => m.role === "user" && Array.isArray(m.content
  * As msgs sem nenhuma imagem: a mensagem com imagem (a da captura) vira INTEIRA a nota CAPTURA_OMITIDA; outra mensagem
  * em partes vira o texto delas. Não muta a entrada.
  */
+/**
+ * As mensagens SEM os blocos de pensamento do Claude — para o passo que vai a um modelo que não é o Claude (o coder
+ * local): o campo é só dele, e outro modelo pode recusar o pedido por causa de um campo que não conhece.
+ */
+export function semPensamento(msgs: readonly MsgModelo[]): MsgModelo[] {
+  return msgs.map((m): MsgModelo => {
+    if (m.role !== "assistant" || !m.thinking_blocks) return m;
+    const { thinking_blocks: _b, ...resto } = m;
+    return resto;
+  });
+}
+
 export function semImagens(msgs: readonly MsgModelo[]): MsgModelo[] {
   return msgs.map((m): MsgModelo => {
     if (m.role !== "user" || !Array.isArray(m.content)) return m;
@@ -685,7 +701,7 @@ export async function rodarAgenteOcta(t: TurnoOcta, chamar: ChamarModelo, opts: 
       s.tracer.registrar("modelo", { texto: (r.content ?? "").slice(0, 2000), tools: r.tool_calls?.map((c) => c.function.name) },
         r.usage ? { tokens: { entrada: r.usage.prompt_tokens, saida: r.usage.completion_tokens } } : {});
       if (!r.tool_calls?.length) { resposta = r.content ?? ""; break; }
-      msgs.push({ role: "assistant", content: r.content ?? null, tool_calls: r.tool_calls });
+      msgs.push({ role: "assistant", content: r.content ?? null, tool_calls: r.tool_calls, ...(r.thinking_blocks?.length ? { thinking_blocks: r.thinking_blocks } : {}) });
       for (const c of r.tool_calls) if (!(await processar(c))) break;
       if (pendente) break;
       anexarCapturas();

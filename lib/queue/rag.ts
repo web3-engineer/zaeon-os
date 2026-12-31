@@ -12,7 +12,6 @@
 import type { EmbedRag } from "@/lib/rag/embed";
 import type { RagDb } from "@/lib/rag/pg";
 import { buscarPorId, marcarErro, registrarVetores, trechosSemVetor } from "@/lib/rag/store";
-import { embedLocalLigado } from "@/lib/rag/embedEscolha";
 
 export const RAG_QUEUE = "rag-index";
 type Env = Record<string, string | undefined>;
@@ -95,8 +94,8 @@ export type OpcoesFila = { prioridade?: number };
  * de re-adicionar; esperando/ativo/atrasado já está na fila — não adiciona de novo.
  */
 export async function enfileirarNaFila(q: FilaRag, documentoId: string, opcoes: OpcoesFila = {}): Promise<"fila"> {
-  // O embedder entra no id (#499): job do Vertex ainda ATIVO num worker velho não engole o pedido de re-embedar no nosso.
-  const jobId = "rag_" + documentoId + (embedLocalLigado() ? "_local" : "");
+  // O `_local` entrou no id na troca de embedder (#499) e FICA: é o id dos jobs que já estão na fila de produção.
+  const jobId = "rag_" + documentoId + "_local";
   const existente = await q.getJob(jobId);
   if (existente) {
     const estado = await existente.getState();

@@ -1,5 +1,7 @@
 /**
- * /api/studio/video — Vídeo Overview (Nível A: slides Imagen + narração Gemini-TTS).
+ * /api/studio/video — Vídeo Overview (Nível A: uma imagem por cena + narração).
+ * DESLIGADO enquanto não houver gerador de imagem (lib/studio/imagen): cada cena precisa de uma imagem, então a rota
+ * responde 503 antes de gastar roteiro e narração. Pelo chat, pedido de vídeo já vira a aula interativa.
  * Cria o artefato (queued) e gera em background (ffmpeg); o cliente faz polling em
  * /api/studio/[id] e toca /api/studio/[id]/file quando done. Cache por sourceIds.
  */
@@ -11,6 +13,7 @@ import { studioUid } from "@/lib/studio/auth";
 import { loadStudyContext, sameIdSet } from "@/lib/studio/content";
 import { runVideoGeneration } from "@/lib/studio/video-pipeline";
 import type { VideoOptions } from "@/lib/studio/video";
+import { imagenAvailable } from "@/lib/studio/imagen";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -21,6 +24,10 @@ export async function POST(req: Request) {
 
   const rl = await guard(req, "studio-video", "ai-heavy");
   if (!rl.ok) return rl.response;
+
+  if (!imagenAvailable()) {
+    return NextResponse.json({ error: "A geração de vídeo está desligada." }, { status: 503 });
+  }
 
   const body = await req.json().catch(() => ({} as any));
   const sourceIds: string[] | undefined = Array.isArray(body.sourceIds) ? body.sourceIds.map(String) : undefined;

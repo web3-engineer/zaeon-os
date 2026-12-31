@@ -2,9 +2,5 @@
 fastapi==0.128.0
 uvicorn==0.40.0
 pydantic==2.12.5
-httpx==0.28.1
+httpx==0.28.1          # é por ele que o serviço fala com o gateway da casa (sem SDK de provedor)
 python-dotenv==1.2.4
-
-# Gemini (SDK atual; substitui o google-generativeai descontinuado). Linha 2.x: usa httpx
-# (a 3.0.0 troca pra httpx2 — bumpar deliberadamente, com os testes).
-google-genai==2.34.0

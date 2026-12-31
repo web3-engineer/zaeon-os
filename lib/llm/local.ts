@@ -3,22 +3,23 @@
  *
  * `papeis.ts` usa os locais em 2 papéis engessados (curto/artefato) e SÓ fire-and-forget. Aqui qualquer fluxo
  * pede o local DE PROPÓSITO — "texto" (LFM2-8B-A1B) ou "codigo" (qwen3-coder 30B, que o app ainda não usava) —
- * local-first com Google atrás, e SEM a trava de fire-and-forget: pode entrar no caminho ao vivo.
+ * local-first com o Claude atrás, e SEM a trava de fire-and-forget: pode entrar no caminho ao vivo.
  *
- *   gerarLocal({ modelo: "codigo", google: [GEMINI_MODEL_PRO] }, req)
+ *   gerarLocal({ modelo: "codigo", reserva: [MODELO_PROFUNDO] }, req)
  *     → tenta `zaeon-local-coder` no gateway (por nome, key que enxerga zaeon-local-*); falhou/timeout/vazio/
- *       ocupado → o MESMO pedido nos modelos `google`, em ordem. `res.local` diz quem serviu (true = Contabo).
- *     → `google: []` desliga a rede: o motivo do fallback sobe como erro pra quem chamou (gate local PURO).
+ *       ocupado → o MESMO pedido nos modelos `reserva` (Claude), em ordem. `res.local` diz quem serviu (true = Contabo).
+ *     → `reserva: []` desliga a reserva: o motivo sobe como erro pra quem chamou (gate local PURO).
  *
- * Teto de em-voo por GRUPO REAL (o Ollama roda NUM_PARALLEL=1): estourou → direto pro Google, em vez de
+ * Teto de em-voo por GRUPO REAL (o Ollama roda NUM_PARALLEL=1): estourou → direto pro Claude, em vez de
  * enfileirar na CPU. Dívida conhecida: este contador e o de `papeis.ts` (por papel) não se enxergam — os dois
  * batem no mesmo LFM2; unificar num gate de concorrência por backend numa fatia futura.
  *
- * Desligar sem deploy: LOCAL_DIRETO="0"/"off" (flag-mestre do gate) → tudo vai direto pro Google.
+ * Desligar sem deploy: LOCAL_DIRETO="0"/"off" (flag-mestre do gate) → tudo vai direto pro Claude.
  * Trocar o grupo real sem deploy: LOCAL_TEXTO_MODELO / LOCAL_CODIGO_MODELO.
  */
 import { gerar, type Deps, type GerarReq, type GerarRes } from "@/lib/llm/envelope";
-import { chaveLocal, limparPensamento } from "@/lib/llm/papeis";
+import { limparPensamento } from "@/lib/llm/papeis";
+import { chaveLocal } from "@/lib/llm/modelos";
 import { gatewayLigado } from "@/lib/llm/usage";
 
 type Env = Record<string, string | undefined>;
@@ -57,16 +58,16 @@ export const _emVoo = emVoo;
 export type OpcoesLocal = {
   /** Qual modelo local: "texto" (LFM2) ou "codigo" (qwen3-coder). */
   modelo: LocalModelo;
-  /** Fallback Google, em ordem: o 1º que responder. `[]` = gate PURO (erro sobe em vez de cair no Google). */
-  google: string[];
-  /** Teto da tentativa local. Default por modelo (TIMEOUT_PADRAO). O Google usa o `timeoutMs` do req. */
+  /** Reserva no Claude, em ordem: o 1º que responder. `[]` = gate PURO (erro sobe em vez de cair no Claude). */
+  reserva: string[];
+  /** Teto da tentativa local. Default por modelo (TIMEOUT_PADRAO). A reserva usa o `timeoutMs` do req. */
   timeoutMs?: number;
-  /** Chamadas locais simultâneas no MESMO grupo antes de mandar direto pro Google. Default 1. */
+  /** Chamadas locais simultâneas no MESMO grupo antes de mandar direto pro Claude. Default 1. */
   maxEmVoo?: number;
-  /** Valida a resposta local além de "não vazia" (ex.: JSON parseável). false = cai pro Google. */
+  /** Valida a resposta local além de "não vazia" (ex.: JSON parseável). false = cai pro Claude. */
   aceita?: (texto: string) => boolean;
-  /** System SÓ do fallback Google (quando o modelo local já sabe a tarefa sem ele). Vence `system`. */
-  systemGoogle?: string;
+  /** System SÓ da reserva (quando o modelo local já sabe a tarefa sem ele). Vence `system`. */
+  systemReserva?: string;
   /** Campos extras do corpo OpenAI pro modelo local (ex.: desligar o "pensar" que a CPU não paga). */
   extra?: Record<string, unknown>;
 };
@@ -74,19 +75,19 @@ export type OpcoesLocal = {
 export type ReqLocal = Omit<GerarReq, "model" | "rota" | "chaveGateway" | "extra">;
 
 export type LocalRes = GerarRes & {
-  /** true = serviu o modelo da Contabo; false = serviu o Google. */
+  /** true = serviu o modelo da Contabo; false = serviu o Claude (reserva). */
   local: boolean;
   /** Por que o local não serviu (undefined = serviu). */
   fallback?: "desligado" | "ocupado" | "erro" | "vazio";
 };
 
 /**
- * Pede o modelo local DE PROPÓSITO, com Google atrás. Espelha o gerarPapel, mas é genérico (qualquer
+ * Pede o modelo local DE PROPÓSITO, com o Claude atrás. Espelha o gerarPapel, mas é genérico (qualquer
  * modelo/fluxo) e sem a trava de fire-and-forget.
  */
 export async function gerarLocal(opts: OpcoesLocal, req: ReqLocal, deps: Deps = {}): Promise<LocalRes> {
   const env = deps.env ?? process.env;
-  const { modelo, google, timeoutMs, maxEmVoo = 1, aceita, systemGoogle, extra } = opts;
+  const { modelo, reserva, timeoutMs, maxEmVoo = 1, aceita, systemReserva, extra } = opts;
   const grupo = grupoDe(modelo, env);
   const tetoLocal = timeoutMs ?? TIMEOUT_PADRAO[modelo];
 
@@ -105,20 +106,19 @@ export async function gerarLocal(opts: OpcoesLocal, req: ReqLocal, deps: Deps = 
       fallback = "vazio";
     } catch (e) {
       fallback = "erro";
-      console.warn(`[local] ${modelo} (${grupo}) falhou — Google: ${String((e as any)?.message ?? e).slice(0, 160)}`);
+      console.warn(`[local] ${modelo} (${grupo}) falhou — Claude: ${String((e as any)?.message ?? e).slice(0, 160)}`);
     } finally {
       emVoo[grupo]--;
     }
   }
 
-  // Gate PURO: sem modelos Google, o motivo do fallback sobe como erro (quem chamou decide o que fazer).
-  if (google.length === 0) throw new Error(`modelo local "${modelo}" indisponível (${fallback}) e sem fallback Google`);
-
-  // Google: o mesmo pedido, rota vertex, modelo de verdade. Erro no último modelo sobe pra quem chamou.
+  // Gate PURO: sem reserva, o motivo sobe como erro (quem chamou decide o que fazer).
+  if (reserva.length === 0) throw new Error(`modelo local "${modelo}" indisponível (${fallback}) e sem reserva`);
+  // Reserva: o mesmo pedido no Claude. Erro no último modelo sobe pra quem chamou.
   let ultimoErro: unknown = null;
-  for (const m of google) {
+  for (const m of reserva) {
     try {
-      const r = await gerar({ ...req, model: m, rota: "vertex", ...(systemGoogle ? { system: systemGoogle } : {}) }, deps);
+      const r = await gerar({ ...req, model: m, ...(systemReserva ? { system: systemReserva } : {}) }, deps);
       return { ...r, local: false, fallback };
     } catch (e) {
       ultimoErro = e;
@@ -127,7 +127,7 @@ export async function gerarLocal(opts: OpcoesLocal, req: ReqLocal, deps: Deps = 
   throw ultimoErro;
 }
 
-/** = gerarLocal com json:true + parse (cercas ```json toleradas). Resposta local que não parseia cai pro Google. */
+/** = gerarLocal com json:true + parse (cercas ```json toleradas). Resposta local que não parseia cai pro Claude. */
 export async function gerarLocalJson<T>(
   opts: Omit<OpcoesLocal, "aceita">,
   req: Omit<ReqLocal, "json">,

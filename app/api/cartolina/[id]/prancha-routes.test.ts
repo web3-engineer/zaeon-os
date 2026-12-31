@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/src/lib/ratelimit", () => ({ guard: async () => ({ ok: true }) }));
 vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => m.userId }));
 vi.mock("@/lib/cartolina/store", async (o) => ({ ...(await o<any>()), getBoardForUser: async () => m.board, patchBoard: m.patch }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: m.gemini }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: m.gemini }));
 vi.mock("@/lib/studio/imagen", () => ({ imagenAvailable: () => m.imagen, generateImage: m.gerarImg }));
 vi.mock("@/lib/studio/storage", () => ({ writeStudioFile: m.write, readStudioFile: m.read }));
 vi.mock("@/src/lib/prisma", () => ({ prisma: { studioArtifact: { create: m.artCreate, update: m.artUpdate, findUnique: m.artFind } } }));

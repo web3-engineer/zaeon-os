@@ -30,12 +30,12 @@ export function membrosReais(userId: string, env: Env = process.env): MembroVeri
     ({ valor: await principal<unknown>(s, u, o), modelo: "principal", familia: familiaPrincipal(env) });
   // o modelo do membro; se ele cair, o do OUTRO membro (ainda é outra família que a do principal); só no fim o principal,
   // e aí o acordo deixa de valer (./debate: cópias do mesmo modelo erram juntas)
-  const noHf = (modelos: string[], agentKey: string) => async (s: string, u: string, o?: { temperature?: number; timeoutMs?: number }): Promise<RespostaMembro> => {
-    const { gerarJsonNoHf } = await import("@/lib/llm/envelope");
+  const noModelo = (modelos: string[], agentKey: string) => async (s: string, u: string, o?: { temperature?: number; timeoutMs?: number }): Promise<RespostaMembro> => {
+    const { gerarJsonRes } = await import("@/lib/llm/envelope");
     const ctx = { agentKey, surface: "estudos", userId, phase: "estudo-verificar-mesa" } as GerarReq["ctx"];
     for (const modelo of modelos) {
       try {
-        const { valor, res } = await gerarJsonNoHf<unknown>({ system: s, user: u, temperature: o?.temperature ?? 0.1, timeoutMs: Math.max(o?.timeoutMs ?? 0, 120_000), maxOutputTokens: 16_000, extra: { reasoning_effort: "medium" }, ctx }, modelo);
+        const { valor, res } = await gerarJsonRes<unknown>({ system: s, user: u, model: modelo, temperature: o?.temperature ?? 0.1, timeoutMs: Math.max(o?.timeoutMs ?? 0, 120_000), maxOutputTokens: 16_000, pensar: "medium", ctx });
         return { valor, modelo: res.modelo, familia: familiaDe(modelo) };
       } catch (e) {
         console.warn("[estudo-verificar] membro sem o modelo dele:", modelo, (e as Error)?.message?.slice(0, 160));
@@ -44,8 +44,8 @@ export function membrosReais(userId: string, env: Env = process.env): MembroVeri
     return doPrincipal(s, u, o);
   };
   return [
-    { ...ROSTOS.especialista, papel: "especialista", gen: m2 ? noHf(m3 ? [m2, m3] : [m2], ROSTOS.especialista.agentKey) : doPrincipal },
-    { ...ROSTOS.refutador, papel: "refutador", gen: m3 ? noHf(m2 ? [m3, m2] : [m3], ROSTOS.refutador.agentKey) : doPrincipal },
+    { ...ROSTOS.especialista, papel: "especialista", gen: m2 ? noModelo(m3 ? [m2, m3] : [m2], ROSTOS.especialista.agentKey) : doPrincipal },
+    { ...ROSTOS.refutador, papel: "refutador", gen: m3 ? noModelo(m2 ? [m3, m2] : [m3], ROSTOS.refutador.agentKey) : doPrincipal },
   ];
 }
 export const verificadorReal = (env: Env = process.env) => ({ nome: ROSTOS.verificador.nome, familia: familiaPrincipal(env) });

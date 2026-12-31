@@ -7,7 +7,8 @@
  * o personagem (base salva):
  *   npx tsx scripts/avatars/gerar.ts aura --estados think,confused
  *   npx tsx scripts/avatars/gerar.ts --indice        # só reconstrói public/avatars/index.json
- * Credencial: a mesma do Vertex (GOOGLE_CREDENTIALS…) — lida de `.env` ou de AVATAR_ENV_FILE.
+ * ATENÇÃO (dez/2026): a geração de imagem está DESLIGADA (lib/studio/imagen) — não há modelo de imagem na casa
+ * e o Google saiu. `--estados` hoje falha com esse aviso; `--indice` (só disco) segue funcionando.
  */
 import fs from "node:fs";
 import path from "node:path";

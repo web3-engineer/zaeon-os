@@ -7,7 +7,7 @@
  * depende de `response_format` (nem toda ponte de provedor respeita): pede JSON no prompt e extrai
  * o objeto do texto, tolerante a cerca de markdown. Nunca lança por conteúdo — só por rede/HTTP.
  */
-import { gatewayCfg } from "@/lib/octa/litellm";
+import { amostragemPara, gatewayCfg } from "@/lib/octa/litellm";
 
 type Env = NodeJS.ProcessEnv | Record<string, string | undefined>;
 
@@ -61,7 +61,7 @@ export async function gatewayJson<T>(system: string, user: string, opts: Gateway
           { role: "system", content: `${system}\n\nResponda SOMENTE com JSON válido, sem comentário nem texto fora do JSON.` },
           { role: "user", content: user },
         ],
-        temperature: opts.temperature ?? 0.3,
+        ...amostragemPara(opts.model, opts.temperature ?? 0.3),
         max_tokens: opts.maxTokens ?? 4096,
         stream: false,
       }),

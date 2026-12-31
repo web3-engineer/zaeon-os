@@ -82,12 +82,12 @@ describe("runChore", () => {
     expect(d.postar).not.toHaveBeenCalled();
   });
 
-  it("origemConteudo anexo → gerar com rota vertex (dado de aluno nunca sai do Vertex)", async () => {
+  it("origemConteudo anexo → gerar com rota principal (dado de aluno nunca vai ao modelo do pool)", async () => {
     const d = deps();
     const row = await nova(d.db, { tipo: "extrair_campos", alvo: { texto: "DOI 10.1590/abc", campos: ["doi", "preco"] }, origemConteudo: "anexo" });
     const r = await runChore(row, d);
     expect(r.status).toBe("done");
-    expect((d.gerar as any).mock.calls[0][0].rota).toBe("vertex");
+    expect((d.gerar as any).mock.calls[0][0].rota).toBe("principal");
     expect(d.lerUrl).not.toHaveBeenCalled();
   });
 
@@ -95,7 +95,7 @@ describe("runChore", () => {
     const d = deps();
     const row = await nova(d.db, { tipo: "traduzir_trecho", alvo: { texto: "hello world", para: "pt-BR" }, origemConteudo: "web" });
     await runChore(row, d);
-    expect((d.gerar as any).mock.calls[0][0].rota).toBe("vertex");
+    expect((d.gerar as any).mock.calls[0][0].rota).toBe("principal");
   });
 
   it("extrair_campos web: fetch → extract → format(schema) → post", async () => {

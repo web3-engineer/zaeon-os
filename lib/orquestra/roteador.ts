@@ -8,7 +8,7 @@
  *  - max: tarefa ampla → ENXAME grande; revisão e explicação elaborada → agente profundo, com o
  *    verificador global ligado.
  *
- * Enxame ganha em tarefa ampla (o PARL do Kimi: −4,5× de latência e +F1 em busca larga), não em
+ * Enxame ganha em tarefa ampla (subagentes em paralelo: menos latência e mais cobertura em busca larga), não em
  * pergunta curta. Por isso conversa, dúvida rápida, livro e artefato ficam SEMPRE na Aura — 300
  * agentes pra "o que é mitose?" é dinheiro queimado e aluno esperando.
  *
@@ -64,7 +64,7 @@ const AMPLAS: ReadonlySet<IntentId> = new Set(["criar_trabalho", "pesquisar_font
 const SEMPRE_AURA: ReadonlySet<IntentId> = new Set(["conversa", "sobre_a_aura", "duvida_rapida", "buscar_livro", "gerar_artefato"]);
 
 function preferencia(env: Env, formato: Formato): string[] {
-  const padrao = formato === "enxame" ? "kimi-enxame,enxame-misto" : "deepseek-v4-profundo,tongyi-deepresearch";
+  const padrao = formato === "enxame" ? "claude-enxame,enxame-misto" : "claude-profundo,claude-folego";
   const v = formato === "enxame" ? env.ORQ_PREFERENCIA_ENXAME : env.ORQ_PREFERENCIA_PROFUNDO;
   return (v?.trim() || padrao).split(",").map((s) => s.trim()).filter(Boolean);
 }
@@ -111,7 +111,7 @@ export function decidir(e: EntradaRoteador, env: Env = process.env, motores: Mot
     const min = planoMinimoDoMotor(e.pedido);
     if (!m || !min) return AURA(`motor pedido desconhecido (${e.pedido})`);
     if (!planAtLeast(e.plano, min)) return AURA(`${m.nome} exige o plano ${min} (conta ${e.plano})`);
-    if (!m.disponivel(env)) return AURA(`${m.nome} sem chave configurada no servidor`);
+    if (!m.disponivel(env)) return AURA(`${m.nome} indisponível: o gateway não está configurado no servidor`);
     const maxP = planAtLeast(e.plano, "max");
     return {
       motor: m.id, formato: m.formato, motivo: `escolhido pelo aluno na Loja (${e.plano} · ${e.intent})`,
@@ -121,9 +121,9 @@ export function decidir(e: EntradaRoteador, env: Env = process.env, motores: Mot
     };
   }
 
-  // ROTEAMENTO AUTOMÁTICO (sem o aluno pedir): só com ORQ_AUTOMATICO=1. Com uma chave de laboratório no servidor
-  // (o HF_TOKEN já está em prod), ligar a orquestra mandaria TODO trabalho de Pro/Max pra um enxame que ninguém viu
-  // rodar em produção. Primeiro a escolha explícita na Loja e a Arena; o automático vem depois, por decisão.
+  // ROTEAMENTO AUTOMÁTICO (sem o aluno pedir): só com ORQ_AUTOMATICO=1. Os motores estão sempre disponíveis (é o
+  // mesmo gateway do chat): sem esta chave, ligar a orquestra mandaria TODO trabalho de Pro/Max pra um enxame que
+  // ninguém viu rodar em produção. Primeiro a escolha explícita na Loja e a Arena; o automático vem por decisão.
   if (env.ORQ_AUTOMATICO !== "1") return AURA("roteamento automático desligado (ORQ_AUTOMATICO) — só agentes escolhidos na Loja");
 
   const minimo = (env.ORQ_PLANO_MINIMO?.trim() || "pro") as Plan;
@@ -139,7 +139,7 @@ export function decidir(e: EntradaRoteador, env: Env = process.env, motores: Mot
   let m = escolherMotor(formato, env, motores, aleatorio);
   // sem enxame configurado, uma tarefa ampla ainda ganha um agente profundo
   if (!m && formato === "enxame") { formato = "profundo"; m = escolherMotor("profundo", env, motores, aleatorio); }
-  if (!m) return AURA(`nenhum motor ${formato} configurado (faltam chaves)`);
+  if (!m) return AURA(`nenhum motor ${formato} disponível (gateway não configurado)`);
 
   return {
     motor: m.id,

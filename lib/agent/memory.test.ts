@@ -91,6 +91,7 @@ describe("memory · createMongoMemory.search", () => {
     expect(vs.$vectorSearch.filter.userId).toBe("u1");
     expect(vs.$vectorSearch.filter.invalidatedAt).toBe(null);
     expect(vs.$vectorSearch.filter.room).toBe("fisica");
+    expect(vs.$vectorSearch.path).toBe("embeddingLocal");   // o campo do Qwen3 da casa, não o do Gemini
   });
 
   it("híbrido app-side: funde vetor + texto (2 aggregates, RRF)", async () => {
@@ -139,7 +140,7 @@ describe("memory · createMongoMemory.write (curadoria A7)", () => {
     userId: "u1", wing: { kind: "usuario", label: "estudos" }, room: "geral", kind: "nota", text,
   });
 
-  it("candidato novo → ADD (insere FLAT, verbatim + embedding)", async () => {
+  it("candidato novo → ADD (insere FLAT, verbatim + vetor no campo do Qwen3 da casa)", async () => {
     const coll = makeColl(async () => []); // sem similares
     const mem = createMongoMemory({ drawers: coll, embed });
     await mem.write([cand("uma nota com bastante substância pra ser memorável de verdade")]);
@@ -147,7 +148,9 @@ describe("memory · createMongoMemory.write (curadoria A7)", () => {
     const doc = coll.inserted[0];
     expect(doc.wingKind).toBe("usuario"); // FLAT (bate com o model)
     expect(doc.text).toMatch(/substância/); // VERBATIM
-    expect(doc.embedding.length).toBe(EMBED_DIM);
+    expect(EMBED_DIM).toBe(1024);
+    expect(doc.embeddingLocal.length).toBe(EMBED_DIM);
+    expect(doc.embedding).toBeUndefined();   // o campo do vetor do Gemini (1536) não é mais gravado
     expect(doc.invalidatedAt).toBe(null);
   });
 

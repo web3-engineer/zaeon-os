@@ -39,9 +39,12 @@ services:
       # Teto de modelos carregados AO MESMO TEMPO. Impede estourar a RAM: ao pedir
       # um 3º/4º grande, o Ollama DESCARREGA o LRU em vez de dar OOM.
       OLLAMA_MAX_LOADED_MODELS: "4"   # era 3 (2026-10-22): guard 5,6 + mini 3,2 + gpt-oss 13 + coder 18 GB cabem juntos
-      # Descarrega modelo ocioso depois de 6h (era 30min: quase toda chamada da moderação pegava o modelo
-      # FRIO — 21 s de média contra 0,6 s quente). A RAM sobra: 94 GB na box, a ChipFlow usa ~5.
-      OLLAMA_KEEP_ALIVE: "6h"
+      # Nunca descarrega (2026-12-29; era 6h, antes 30min). O coder FRIO leva mais de 5 min pra subir do disco
+      # (18 GB + repack) e quem chama desiste antes (o app espera 5 min), o que CANCELA a carga: a 1ª chamada
+      # depois do ócio falhava sempre. LFM2 5 GB + coder 19 GB cabem no mem_limit; a RAM sobra (94 GB na box).
+      OLLAMA_KEEP_ALIVE: "-1"
+      # Prazo de carga: o padrão (5m) estourava na carga fria do coder ("timed out waiting for llama-server").
+      OLLAMA_LOAD_TIMEOUT: "15m"
       # 1 geração pesada por vez (em CPU, paralelismo só deixaria tudo lento).
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_HOST: "0.0.0.0:11434"

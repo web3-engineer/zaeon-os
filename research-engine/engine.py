@@ -99,7 +99,7 @@ async def gerar_sugestao(
     deadline: float | None = None,
     contexto: str | None = None,
 ) -> ResultadoSugestao:
-    """Chama o Gemini (estruturado, com retentativa) e devolve a sugestão já saneada."""
+    """Chama o modelo (estruturado, com retentativa) e devolve a sugestão já saneada."""
     if deadline is None:
         deadline = asyncio.get_running_loop().time() + config.prazo_padrao_ms() / 1000
     saida, uso = await llm.gerar_estruturado(

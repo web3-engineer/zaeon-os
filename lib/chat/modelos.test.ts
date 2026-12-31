@@ -2,32 +2,26 @@ import { describe, it, expect } from "vitest";
 import { MODELOS_CHAT, MODELO_PADRAO, modeloDoId, nomeDoModeloServido, viaGateway } from "./modelos";
 
 describe("catálogo de modelos do chat", () => {
-  it("Google + Claude no seletor; padrão = Gemini 3.5 Flash", () => {
-    expect(MODELOS_CHAT.map((m) => m.id)).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-pro", "claude-opus", "claude-sonnet"]);
-    expect(MODELO_PADRAO).toBe("gemini-3.5-flash");
-    // google precisa de vertex; o resto (zaeon/anthropic) precisa de grupo (rota do gateway)
-    for (const m of MODELOS_CHAT) expect(m.provedor === "google" ? !!m.vertex : !!m.grupo).toBe(true);
+  it("só Claude no seletor; padrão = Claude Sonnet", () => {
+    expect(MODELOS_CHAT.map((m) => m.id)).toEqual(["claude-sonnet", "claude-haiku", "claude-opus"]);
+    expect(MODELO_PADRAO).toBe("claude-sonnet");
+    for (const m of MODELOS_CHAT) { expect(m.provedor).toBe("anthropic"); expect(m.grupo).toBe(m.id); }   // grupo = model_name no litellm-config
   });
-  it("os Claude roteiam pelo gateway; os Gemini não", () => {
-    expect(viaGateway(modeloDoId("claude-opus"))).toBe(true);
-    expect(viaGateway(modeloDoId("claude-sonnet"))).toBe(true);
-    expect(viaGateway(modeloDoId("gemini-3.5-flash"))).toBe(false);
+  it("o Claude usa o HARNESS inteiro: nenhum modelo do catálogo vai pelo caminho enxuto", () => {
+    for (const m of MODELOS_CHAT) expect(viaGateway(m)).toBe(false);
     expect(viaGateway(null)).toBe(false);
-    expect(modeloDoId("claude-opus")?.grupo).toBe("claude-opus");   // = model_name no litellm-config
+    expect(viaGateway({ ...MODELOS_CHAT[0], provedor: "zaeon", grupo: "zaeon-local-lfm2" })).toBe(true);   // se um local voltar ao catálogo
   });
-  it("só aceita id do catálogo (nome solto do cliente = null)", () => {
-    expect(modeloDoId("zaeon-qwen30")).toBeNull();
-    expect(modeloDoId("gemini-2.5-pro")?.vertex).toBe("gemini-2.5-pro");
-    expect(modeloDoId("gpt-4o")).toBeNull();
-    expect(modeloDoId("claude-3")).toBeNull();
-    expect(modeloDoId(42)).toBeNull();
+  it("só aceita id do catálogo (nome solto do cliente e id antigo guardado no aparelho = null)", () => {
+    expect(modeloDoId("claude-opus")?.grupo).toBe("claude-opus");
+    for (const id of ["gemini-3.5-flash", "gemini-2.5-pro", "zaeon-qwen30", "gpt-4o", "claude-3", 42]) expect(modeloDoId(id)).toBeNull();
   });
   it("nome de quem respondeu, a partir do que o servidor usou", () => {
-    expect(nomeDoModeloServido("gemini-3.5-flash", "vertex")).toBe("Gemini 3.5 Flash");
-    expect(nomeDoModeloServido("claude-opus")).toBe("Claude Opus");   // grupo → nome, sem "· local"
-    expect(nomeDoModeloServido("claude-sonnet")).toBe("Claude Sonnet");
+    expect(nomeDoModeloServido("claude-opus")).toBe("Claude Opus");   // grupo → nome
+    expect(nomeDoModeloServido("claude-sonnet-5-5", "anthropic")).toBe("Claude Sonnet");   // o id real que o gateway devolve
+    expect(nomeDoModeloServido("claude-haiku-5-5", "anthropic")).toBe("Claude Haiku");
     expect(nomeDoModeloServido("zaeon-local-qwen30", "contabo")).toBe("qwen30 · local");
-    expect(nomeDoModeloServido("openai/gpt-oss-120b", "huggingface")).toBe("gpt-oss-120b");   // #873 PR 3: sem "· reserva"
+    expect(nomeDoModeloServido("openai/gpt-oss-120b", "huggingface")).toBe("gpt-oss-120b");   // linha antiga do ledger
     expect(nomeDoModeloServido("", null)).toBe("?");
   });
 });

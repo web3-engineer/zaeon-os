@@ -1,5 +1,7 @@
 # Hugging Face como provedor PRINCIPAL de LLM (Google vira a queda)
 
+> **APOSENTADO (dez/2026).** O Hugging Face e o Google saíram da Zaeon: a IA roda só nos modelos locais do nosso servidor e no Claude, pelo gateway (`infra/litellm.config.yaml`, `lib/llm/envelope.ts`). Este documento fica como registro do que existiu; as variáveis e os grupos `zaeon-hf-*` citados aqui não existem mais.
+
 Decisão do dono (2026-11-21): o HF tem mais modelos; o texto da Zaeon passa a sair primeiro pelo router do
 Hugging Face (Inference Providers, `https://router.huggingface.co`) e o Google/Vertex fica como queda.
 Tudo atrás de **uma flag** — `LLM_PRIMARIO=hf` — que volta atrás sem deploy de código.

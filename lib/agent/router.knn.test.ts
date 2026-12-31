@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const h = vi.hoisted(() => ({ voto: null as any, gemini: vi.fn(), info: vi.fn() }));
 vi.mock("./roteadorKnn", async (orig) => ({ ...(await orig<typeof import("./roteadorKnn")>()), indiceSePronto: () => ({ versao: "t", itens: [] }), votar: () => h.voto }));
 vi.mock("@/lib/rag/embed", () => ({ embedRag: vi.fn(), embedPerguntaCompartilhado: async () => [1, 0] }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: h.gemini }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: h.gemini }));
 
 import { classify } from "./router";
 const ctx: any = { activeTab: "sala-de-estudos" };

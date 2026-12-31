@@ -12,7 +12,7 @@ import type { GerarReq, GerarRes } from "@/lib/llm/envelope";
 import { ErroLlm } from "@/lib/llm/envelope";
 import { classificarErroLlm, gatewayLigado } from "@/lib/llm/usage";
 import { MODELO_POOL } from "@/lib/llm/pool";
-import { GEMINI_MODEL_FLASH } from "@/lib/ai/model";
+import { MODELO_PADRAO } from "@/lib/llm/modelos";
 import { formatAbntReference } from "@/lib/scholar/abnt";
 import type { Paper } from "@/lib/scholar/types";
 import { limparSaidaAgente } from "@/lib/canal/saida";
@@ -141,7 +141,7 @@ async function chamarLlm(ctx: ChoreCtx, r: ReqLlm): Promise<RespLlm> {
     const res = await deps.gerar({
       system: SYSTEM_LEITOR,
       user: `${r.instrucao}\n\n${blocoLido(r.conteudo)}`,
-      model: rota === "gateway" ? MODELO_POOL : GEMINI_MODEL_FLASH,
+      model: rota === "gateway" ? MODELO_POOL : MODELO_PADRAO,
       rota, json: r.json, temperature: 0.2, maxOutputTokens: MAX_OUTPUT_TOKENS,
       timeoutMs: Math.min(PASSO_TIMEOUT_MS, restante), tentativa: ctx.tentativa,
       ctx: { agentKey: chore.agentKey, surface: "chore", scopeId: chore.canalId, userId: chore.requesterId },

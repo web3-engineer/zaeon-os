@@ -46,8 +46,8 @@ export type RevisaoDb = Omit<ConteudoDb, "estudo" | "researchWork" | "studioArti
 
 /** o modelo de verdade, registrado como `estudo-revisao` no ledger (mesmo molde do genReal da publicação) */
 export const genRevisor: Gen = async <T,>(system: string, user: string, opts?: { temperature?: number; timeoutMs?: number }) => {
-  const { geminiJson } = await import("@/lib/scholar/gemini");
-  return geminiJson<T>(system, user, { ...opts, ctx: { agentKey: "examiner", surface: "estudo-revisao" } });
+  const { llmJson } = await import("@/lib/scholar/llm");
+  return llmJson<T>(system, user, { ...opts, ctx: { agentKey: "examiner", surface: "estudo-revisao" } });
 };
 
 const arvoreDe = (e: Pick<EstudoRow, "arvore">): NoEstudo[] => { try { return validarArvore(e.arvore); } catch { return []; } };

@@ -1,8 +1,8 @@
 /**
  * lib/orquestra/verificador.ts — o PORTÃO DE QUALIDADE único, aplicado à saída de QUALQUER motor.
  *
- * É o que garante que o aluno PRO/MAX recebe o padrão Zaeon venha a resposta do Kimi, do DeepSeek
- * ou do Tongyi. Duas camadas:
+ * É o que garante que o aluno PRO/MAX recebe o padrão Zaeon venha a resposta de um agente profundo
+ * ou de um enxame. Duas camadas:
  *
  *  1. DETERMINÍSTICA (sempre, custo zero): citação só por chave que existe no registro. Chave
  *     inventada ([E99] que nenhuma ferramenta devolveu) é CORTADA do texto e contada. Mede a

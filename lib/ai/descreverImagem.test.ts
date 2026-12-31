@@ -1,14 +1,8 @@
-import { describe, it, expect } from "vitest";
-import {
-  descreverImagem,
-  genHfMultimodal,
-  modelosVisaoHf,
-  visaoDisponivel,
-  visaoHfLigada,
-  MIMES_IMAGEM,
-  PERGUNTA_PADRAO,
-  type GenMultimodal,
-} from "@/lib/ai/descreverImagem";
+import { describe, it, expect, vi } from "vitest";
+import { descreverImagem, modeloDaVisao, visaoDisponivel, MIMES_IMAGEM, PERGUNTA_PADRAO, type GenMultimodal } from "@/lib/ai/descreverImagem";
+
+const gerarMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/llm/envelope", () => ({ gerar: gerarMock }));
 
 const img = { dataB64: "AAAA", mime: "image/png" };
 const genOk: GenMultimodal = async () => "uma placa escrita PARE";
@@ -46,33 +40,45 @@ describe("descreverImagem · chamada", () => {
 });
 
 describe("visaoDisponivel", () => {
-  it("true com GOOGLE_CREDENTIALS, três vars Vertex ou HF_TOKEN; false sem credencial", () => {
-    expect(visaoDisponivel({ GOOGLE_CREDENTIALS: "{}" })).toBe(true);
-    expect(visaoDisponivel({ GOOGLE_PROJECT_ID: "p", GOOGLE_CLIENT_EMAIL: "e", GOOGLE_PRIVATE_KEY: "k" })).toBe(true);
-    expect(visaoDisponivel({ HF_TOKEN: "hf_teste" })).toBe(true);
-    expect(visaoDisponivel({ HF_TOKEN: "hf_teste", VISAO_HF: "0" })).toBe(false);
-    expect(visaoDisponivel({ GOOGLE_PROJECT_ID: "p" })).toBe(false);
+  it("depende só do gateway (o Claude lê a imagem); credencial do Google ou do HF não conta mais", () => {
+    expect(visaoDisponivel({ GATEWAY_URL: "http://gw:4000" })).toBe(true);
+    expect(visaoDisponivel({ GATEWAY_URL: "http://gw:4000", VISAO: "0" })).toBe(false);
+    expect(visaoDisponivel({ GOOGLE_CREDENTIALS: "{}" })).toBe(false);
+    expect(visaoDisponivel({ GOOGLE_PROJECT_ID: "p", GOOGLE_CLIENT_EMAIL: "e", GOOGLE_PRIVATE_KEY: "k" })).toBe(false);
+    expect(visaoDisponivel({ HF_TOKEN: "hf_teste" })).toBe(false);
     expect(visaoDisponivel({})).toBe(false);
   });
 
-  it("genHfMultimodal envia imagem em base64 para o router do HF sem Google", async () => {
-    expect(visaoHfLigada({ HF_TOKEN: "hf_1" })).toBe(true);
-    expect(modelosVisaoHf({ VISAO_HF_MODELO: "Qwen/Qwen2.5-VL-7B-Instruct" })).toEqual(["Qwen/Qwen2.5-VL-7B-Instruct"]);
+  it("o modelo que olha: Claude padrão; quadro de câmera usa o rápido; VISAO_MODELO troca os dois", () => {
+    expect(modeloDaVisao({}, {})).toBe("claude-sonnet");
+    expect(modeloDaVisao({ rapido: true }, {})).toBe("claude-haiku");
+    expect(modeloDaVisao({ rapido: true }, { VISAO_MODELO: "claude-opus" })).toBe("claude-opus");
+  });
+});
 
-    let payload: any = null;
-    const f = async (_u: any, init: any) => {
-      payload = JSON.parse(init.body);
-      return new Response(JSON.stringify({ choices: [{ message: { content: "Gráfico com pico em 42%" } }] }), { status: 200 });
-    };
-    const out = await genHfMultimodal(
-      "sys",
-      [{ inlineData: { mimeType: "image/png", data: "AAAA" } }, { text: "leia o gráfico" }],
-      { env: { HF_TOKEN: "hf_1" }, fetch: f as any },
-    );
-    expect(out).toBe("Gráfico com pico em 42%");
-    expect(payload.messages[1].content[0]).toEqual({
-      type: "image_url",
-      image_url: { url: "data:image/png;base64,AAAA" },
-    });
+describe("descreverImagem · a chamada real vai ao Claude pelo envelope", () => {
+  it("a imagem vira ANEXO do pedido (nada de Hugging Face nem Vertex) e o texto volta como resposta", async () => {
+    gerarMock.mockResolvedValueOnce({ texto: "Gráfico com pico em 42%" });
+    const out = await descreverImagem({ dataB64: "AAAA", mime: "image/png" }, "leia o gráfico");
+    expect(out).toEqual({ ok: true, texto: "Gráfico com pico em 42%" });
+    const req = gerarMock.mock.calls.at(-1)![0];
+    expect(req.model).toBe("claude-sonnet");
+    expect(req.user).toBe("leia o gráfico");
+    expect(req.anexos).toEqual([{ tipo: "imagem", mime: "image/png", base64: "AAAA" }]);
+    expect(req.ctx).toMatchObject({ agentKey: "aura", phase: "visao" });
+  });
+
+  it("quadro de câmera pede o degrau rápido; falha do envelope vira { ok:false } (nunca lança)", async () => {
+    gerarMock.mockResolvedValueOnce({ texto: "uma mão" });
+    await descreverImagem({ dataB64: "AAAA", mime: "image/jpeg" }, undefined, undefined, { rapido: true });
+    expect(gerarMock.mock.calls.at(-1)![0]).toMatchObject({ model: "claude-haiku", ctx: { phase: "visao-camera" } });
+    gerarMock.mockRejectedValueOnce(new Error("provedor_fora"));
+    expect(await descreverImagem({ dataB64: "AAAA", mime: "image/png" })).toMatchObject({ ok: false, erro: expect.stringContaining("visao_falhou") });
+  });
+
+  it("HEIC/HEIF saíram da lista: o Claude não lê, então recusa antes de chamar", async () => {
+    const antes = gerarMock.mock.calls.length;
+    expect(await descreverImagem({ dataB64: "AAAA", mime: "image/heic" })).toMatchObject({ ok: false, erro: "mime_nao_imagem" });
+    expect(gerarMock.mock.calls.length).toBe(antes);
   });
 });

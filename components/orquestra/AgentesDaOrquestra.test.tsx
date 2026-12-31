@@ -6,27 +6,28 @@ import { estadoNaLoja } from "@/lib/orquestra/loja";
 import { MOTORES_NATIVOS } from "@/lib/orquestra/motores";
 import { pluginsPlugados } from "@/lib/plugins/chatPlugins";
 
+const GW = { GATEWAY_URL: "http://gw:4000", GATEWAY_MASTER_KEY: "k" };
 const responder = (agentes: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ plano: "pro", agentes }), { status: 200 })));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe("Loja · agentes da orquestra", () => {
   it("liberado: adicionar pluga no seletor; remover despluga", async () => {
-    responder(estadoNaLoja("pro", "on", [...MOTORES_NATIVOS], { DEEPSEEK_API_KEY: "a", MOONSHOT_API_KEY: "b", OPENROUTER_API_KEY: "c" }));
+    responder(estadoNaLoja("pro", "on", [...MOTORES_NATIVOS], GW));
     render(<AgentesDaOrquestra />);
-    await screen.findByText("DeepSeek V4");
+    await screen.findByText("Pesquisador profundo");
     fireEvent.click(screen.getAllByRole("button", { name: /adicionar aos meus agentes/ })[0]);
     expect(pluginsPlugados()).toEqual(["orq-deepseek"]);
     await screen.findByRole("button", { name: /nos seus agentes/ });
     fireEvent.click(screen.getByRole("button", { name: /nos seus agentes/ }));
     expect(pluginsPlugados()).toEqual([]);
   });
-  it("sem chave: 'em breve', sem botão de adicionar; plano baixo: cadeado com o plano", async () => {
+  it("sem o servidor de modelos: 'em breve', sem botão de adicionar; plano baixo: cadeado com o plano", async () => {
     responder([
       estadoNaLoja("pro", "on", [...MOTORES_NATIVOS], {}).find((a) => a.id === "orq-deepseek"),
-      estadoNaLoja("free", "on", [...MOTORES_NATIVOS], { MOONSHOT_API_KEY: "b" }).find((a) => a.id === "orq-kimi"),
+      estadoNaLoja("free", "on", [...MOTORES_NATIVOS], GW).find((a) => a.id === "orq-kimi"),
     ]);
     render(<AgentesDaOrquestra />);
-    await screen.findByText(/falta ligar a conta da DeepSeek/);
+    await screen.findByText(/ainda não estão ligados no servidor/);
     expect(screen.getByText(/Disponível no plano Pro/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /adicionar aos meus agentes/ })).toBeNull();
   });

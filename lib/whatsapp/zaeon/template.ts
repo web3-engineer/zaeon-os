@@ -6,8 +6,7 @@
 import type { Acao } from "./rotina";
 import { contextoEmTexto, type Contexto } from "./contexto";
 import { toWhatsAppText } from "../format";
-import { disparosHfPrimario, historicoParaTerceiro } from "@/lib/llm/reservaHf";
-import { MARCA_NOME, ocultarNome, reporNome } from "./semNome";
+import { MARCA_NOME, historicoNoDisparo, nomeOcultoNoDisparo, ocultarNome, reporNome } from "./semNome";
 
 /** As instruções do harness da Zaeon no WhatsApp (o "jeito" dela). */
 export const INSTRUCOES_ZAEON = [
@@ -53,11 +52,11 @@ export function mensagemPadrao(acao: Acao, c: Pick<Contexto, "nome" | "estudosRe
 type Gerar = (req: { system: string; user: string }) => Promise<{ mensagem?: string }>;
 
 /**
- * O retrato que VAI PRO MODELO. Quando o disparo sai por provedor de terceiro (HF primário), duas
- * coisas mudam, e nenhuma delas é o conteúdo útil:
- *   • o nome do aluno vira `{{NOME}}` (reposto na volta) — privacidade de graça, zero perda;
- *   • o histórico de conversa pode ser cortado por `DISPAROS_HF_SEM_HISTORICO` (default: mantém).
- * No Vertex (o caminho de sempre) nada disso acontece: o retrato vai inteiro, como sempre foi.
+ * O retrato que VAI PRO MODELO. O disparo é escrito por um modelo de fora do servidor (o Claude), então duas
+ * coisas mudam, e nenhuma delas é o conteúdo útil (lib/whatsapp/zaeon/semNome):
+ *   • o nome do aluno vira `{{NOME}}` (reposto na volta) — privacidade de graça, zero perda. É o padrão;
+ *     `DISPAROS_NOME_OCULTO=0` manda o retrato inteiro, com o nome;
+ *   • o histórico de conversa pode ser cortado por `DISPAROS_SEM_HISTORICO=1` (padrão: mantém).
  */
 export function retratoParaModelo(c: Contexto, opts: { terceiro: boolean; historico: boolean }): string {
   const base = opts.terceiro && !opts.historico ? { ...c, conversaWhatsApp: [] } : c;
@@ -67,16 +66,14 @@ export function retratoParaModelo(c: Contexto, opts: { terceiro: boolean; histor
 
 /** compõe a mensagem da Zaeon pra esta ação. `gerar` injetável (teste); o padrão é o envelope. */
 export async function comporMensagem(acao: Acao, c: Contexto, gerar?: Gerar): Promise<{ texto: string; doModelo: boolean }> {
-  // `pularVertex` inverte a ordem do envelope: HF primeiro, Vertex como queda. Com DISPAROS_HF off,
-  // tudo segue idêntico ao de antes — inclusive a reserva HF quando o Vertex falha.
-  const terceiro = disparosHfPrimario();
+  // `terceiro` só decide o RETRATO (nome oculto / sem histórico): o modelo é o do envelope.
+  const terceiro = nomeOcultoNoDisparo();
   const g = gerar ?? (async (req) => {
     const { gerarJsonRes } = await import("@/lib/llm/envelope");
     const { valor } = await gerarJsonRes<{ mensagem?: string }>({
       system: req.system, user: req.user, json: true, temperature: 0.7, pensar: "low", timeoutMs: 25_000,
       ctx: { agentKey: "zaeon", surface: "estudos" as const, phase: "whatsapp" },
-      // `hfPrimario` só muda o log: sem ele, um disparo servido pelo HF imprimia "Vertex falhou".
-    }, terceiro ? { pularVertex: true, hfPrimario: true } : {});
+    });
     return valor;
   });
   try {
@@ -85,7 +82,7 @@ export async function comporMensagem(acao: Acao, c: Contexto, gerar?: Gerar): Pr
         // A marca só é explicada ao modelo quando ela existe no prompt — senão é instrução morta
         // convidando o modelo a escrever "{{NOME}}" num texto que nunca teve nome pra esconder.
         + (terceiro && c.nome ? `\nTrate a pessoa por ${MARCA_NOME} — escreva ${MARCA_NOME} exatamente assim onde o nome dela entraria.` : ""),
-      user: `OBJETIVO DESTA MENSAGEM:\n${objetivoDa(acao)}\n\nRETRATO DA PESSOA:\n${retratoParaModelo(c, { terceiro, historico: historicoParaTerceiro() })}`,
+      user: `OBJETIVO DESTA MENSAGEM:\n${objetivoDa(acao)}\n\nRETRATO DA PESSOA:\n${retratoParaModelo(c, { terceiro, historico: historicoNoDisparo() })}`,
     });
     const t = String(out?.mensagem ?? "").trim();
     // o modelo escreve markdown (**negrito**, ###): o WhatsApp só entende *negrito* — visto no dry-run em prod (24/10)

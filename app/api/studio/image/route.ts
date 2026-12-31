@@ -1,5 +1,6 @@
 /**
- * /api/studio/image — gera uma imagem didática (Gemini image; Imagen só via override) a partir de:
+ * /api/studio/image — DESLIGADA (503) enquanto não houver gerador de imagem da casa (lib/studio/imagen).
+ * Quando houver, gera uma imagem didática a partir de:
  *   - um `prompt` direto (chat: "gere uma imagem de…"), ou
  *   - um estudo (`spaceId`/`sourceIds`) → a Zaeon cria o prompt a partir do conteúdo.
  *
@@ -10,7 +11,7 @@ import { skinDaVitrine } from "@/lib/estudos/skinVitrine";
 import { NextResponse } from "next/server";
 import { prisma } from "@/src/lib/prisma";
 import { guard } from "@/src/lib/ratelimit";
-import { geminiJson } from "@/lib/scholar/gemini";
+import { llmJson } from "@/lib/scholar/llm";
 import { studioUid } from "@/lib/studio/auth";
 import { loadStudyContext } from "@/lib/studio/content";
 import { generateImageResult, imagenAvailable } from "@/lib/studio/imagen";
@@ -26,7 +27,7 @@ async function craftPromptFromStudy(content: string): Promise<string> {
     "— ex.: diagrama anatômico, esquema, ilustração científica. Sem texto/legendas dentro da imagem. " +
     'Responda SOMENTE JSON: {"prompt":"..."}';
   try {
-    const out = await geminiJson<{ prompt?: string }>(system, `Material:\n${content.slice(0, 8000)}\n\nGere o prompt.`);
+    const out = await llmJson<{ prompt?: string }>(system, `Material:\n${content.slice(0, 8000)}\n\nGere o prompt.`);
     return (out?.prompt || "").trim();
   } catch {
     return "";
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   if (!rl.ok) return rl.response;
 
   if (!imagenAvailable()) {
-    return NextResponse.json({ error: "Geração de imagem indisponível agora." }, { status: 503 });
+    return NextResponse.json({ error: "A geração de imagem está desligada." }, { status: 503 });
   }
 
   const body = await req.json().catch(() => ({} as any));

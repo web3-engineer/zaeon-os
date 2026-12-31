@@ -1,36 +1,22 @@
 /**
- * lib/rag/embed.ts — embeddings da base RAG.
+ * lib/rag/embed.ts — embeddings da casa: a base RAG, a memória L3 e a projeção do REA.
  *
- * DOIS EMBEDDERS, UM DE CADA VEZ (#499, dez/2026). O vetor de um trecho e o da pergunta têm que sair do MESMO
- * modelo/dimensão, e o índice é fixo em 1024:
- * - `embedVertex`: gemini-embedding-001 no Vertex, direto. Era o padrão; desde 27/11 o projeto do Google está sem
- *   faturamento e responde 403, e a base parou de indexar.
- * - `embedLocal`: o NOSSO — Qwen3-Embedding-0.6B (GGUF no llama.cpp) na Contabo, 1024 dim, atrás do LiteLLM de lá
- *   (`CONTABO_LLM_URL`). Dois servidores do mesmo arquivo (infra/zaeon-models): `zaeon-embed` pra PERGUNTA (nunca
- *   fica atrás de um lote) e `zaeon-embed-lote` pra indexar. `RAG_EMBED=local` liga.
+ * UM EMBEDDER SÓ (dez/2026): o NOSSO — Qwen3-Embedding-0.6B (GGUF no llama.cpp) na Contabo, 1024 dim, atrás do
+ * LiteLLM de lá (`CONTABO_LLM_URL`). Dois servidores do mesmo arquivo (infra/zaeon-models): `zaeon-embed` pra PERGUNTA
+ * (nunca fica atrás de um lote) e `zaeon-embed-lote` pra indexar. O Vertex (gemini-embedding-001) saiu — nenhum
+ * texto de aluno vai mais a provedor de fora pra virar vetor.
  *
- * `embedRag` é o que a base usa (indexação, busca do turno, cache de respostas, roteador kNN). Cada embedder tem a
- * sua coluna (lib/rag/embedEscolha): ligar o nosso exige re-embedar (scripts/rag-reembed.ts põe os documentos na
- * fila); enquanto isso o trecho sem vetor no nosso só é achado por palavra. A memória L3 (1536 dim) continua no `embedGemini` — fora desta troca.
+ * `embedRag` é o que a base usa (indexação, busca do turno, cache de respostas, roteador kNN); os vetores ficam na
+ * coluna `embedding_local` (lib/rag/embedEscolha). `criarEmbedMemoria` é o da memória L3 (lib/agent/memory-boot) e da
+ * projeção do REA: mesmo modelo, sempre no servidor da PERGUNTA (são textos curtos, dentro do turno).
  */
-import { vertexCredentials, geminiTextLocation, vertexHost } from "@/lib/ai/vertex-credentials";
-import { vertexAccessToken } from "@/lib/ai/contextCache";
 import { colunaVetor, embedLocalLigado } from "./embedEscolha";
 
 export { colunaVetor, embedLocalLigado };
 
-export const RAG_EMBED_MODEL = "gemini-embedding-001";
 export const RAG_EMBED_DIM = 1024;
-/** Instâncias por chamada `:predict`. */
-export const LOTE_EMBED = 16;
-
-/** Prazo de cada chamada `:predict`. */
-const PRAZO_HTTP_MS = 30_000;
 
 export type EmbedRag = (textos: string[], tipo: "documento" | "pergunta") => Promise<number[][]>;
-
-export const embedVertex: EmbedRag = (textos, tipo) =>
-  embedGemini(textos, { dim: RAG_EMBED_DIM, taskType: tipo === "pergunta" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT" });
 
 // ───────────────────────────── o nosso (Contabo) ─────────────────────────────
 
@@ -118,20 +104,20 @@ export function criarEmbedLocal(env: Record<string, string | undefined> = proces
 
 export const embedLocal: EmbedRag = (textos, tipo) => criarEmbedLocal()(textos, tipo);
 
-/** O embedder da base: o nosso com `RAG_EMBED=local`, senão o Vertex. Decidido a cada chamada (env de runtime). */
-export const embedRag: EmbedRag = (textos, tipo) => (embedLocalLigado() ? embedLocal(textos, tipo) : embedVertex(textos, tipo));
+/** O embedder da base: o nosso, sempre. */
+export const embedRag: EmbedRag = (textos, tipo) => embedLocal(textos, tipo);
 
 /**
  * O vetor da PERGUNTA do turno, COMPARTILHADO (out/2026): o RAG da turma (lib/rag/turno) e o cache de respostas
- * (lib/rag/cacheRespostas) precisam do mesmo vetor — uma chamada ao Vertex só. Memo por texto por 60 s (a mesma
+ * (lib/rag/cacheRespostas) precisam do mesmo vetor — uma chamada só ao embedder. Memo por texto por 60 s (a mesma
  * promessa serve os dois, mesmo pedidos ao mesmo tempo); falhou → sai do memo (a próxima tenta de novo).
  */
 const memoPergunta = new Map<string, { em: number; p: Promise<number[]> }>();
 export function embedPerguntaCompartilhado(texto: string, embed: EmbedRag = embedRag, agora: () => number = Date.now): Promise<number[]> {
   const t = agora();
   for (const [k, v] of memoPergunta) if (t - v.em > 60_000) memoPergunta.delete(k);
-  // a chave leva o embedder: virar `RAG_EMBED` não pode devolver um vetor do OUTRO modelo guardado no memo
-  const chave = `${embed === embedRag && embedLocalLigado() ? "local" : embed === embedRag ? "vertex" : "outro"}:${texto}`;
+  // a chave leva o embedder: um embedder injetado (teste, outro modelo) não pode receber o vetor do nosso
+  const chave = `${embed === embedRag ? "local" : "outro"}:${texto}`;
   const achado = memoPergunta.get(chave);
   if (achado) return achado.p;
   const p = embed([texto], "pergunta").then((vs) => { if (!vs[0]) throw new Error("embed_vazio"); return vs[0]; });
@@ -144,40 +130,53 @@ export function embedPerguntaCompartilhado(texto: string, embed: EmbedRag = embe
 export const embedRagCompartilhado: EmbedRag = (textos, tipo) =>
   tipo === "pergunta" && textos.length === 1 ? embedPerguntaCompartilhado(textos[0]!).then((v) => [v]) : embedRag(textos, tipo);
 
-/**
- * gemini-embedding-001 no Vertex com a dimensão pedida. Também serve a memória L3 (1536, sem task_type:
- * o mesmo vetor serve pra gravar e pra buscar). Lotes de LOTE_EMBED; erro HTTP/timeout lança.
- */
-export async function embedGemini(textos: string[], o: { dim: number; taskType?: "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT" }): Promise<number[][]> {
-  if (textos.length === 0) return [];
-  const { project, client_email, private_key } = vertexCredentials();
-  const loc = geminiTextLocation();
-  const token = await vertexAccessToken(client_email, private_key);
-  if (!token) throw new Error("embed_sem_token");
-  const url = `https://${vertexHost(loc)}/v1/projects/${project}/locations/${loc}/publishers/google/models/${RAG_EMBED_MODEL}:predict`;
+// ───────────────────────────── memória L3 e projeção do REA ─────────────────────────────
 
-  const out: number[][] = [];
-  for (let i = 0; i < textos.length; i += LOTE_EMBED) {
-    const lote = textos.slice(i, i + LOTE_EMBED);
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      // autoTruncate: uma tabela inteira (que o corte não parte) pode passar do limite de entrada — Vertex trunca em vez de falhar.
-      body: JSON.stringify({
-        instances: lote.map((content) => (o.taskType ? { content, task_type: o.taskType } : { content })),
-        parameters: { outputDimensionality: o.dim, autoTruncate: true },
-      }),
-      // Sem prazo, um Vertex pendurado travaria o worker; abort vira erro lançado e a fila repete.
-      signal: AbortSignal.timeout(PRAZO_HTTP_MS),
-    });
-    if (!res.ok) {
-      const corpo = await res.text().catch(() => "");
-      throw new Error(`embed_http_${res.status}${corpo ? `: ${corpo.slice(0, 200)}` : ""}`);
+/** A instrução do lado da BUSCA na memória (a lembrança gravada vai crua). Em inglês: é a forma do treino do Qwen3. */
+export const INSTRUCAO_MEMORIA = "Instruct: Given a message from a conversation, retrieve earlier notes and messages from the same person that are relevant to it\nQuery: ";
+/** O servidor da pergunta aceita ~2048 tokens por texto; ~5 mil caracteres ficam abaixo disso em português. */
+export const MAX_CHARS_EMBED_MEMORIA = 5_000;
+const PRAZO_MEMORIA_BUSCA_MS = 3_000;
+const PRAZO_MEMORIA_GRAVAR_MS = 20_000;
+
+export type EmbedMemoria = (textos: string[], dim?: number, tipo?: "documento" | "pergunta") => Promise<number[][]>;
+
+/**
+ * O embedder da memória L3: o mesmo Qwen3, sempre no servidor da PERGUNTA (`zaeon-embed`) — lembrança é texto curto
+ * e é gravada no fim do turno; não pode esperar atrás de um lote de indexação. `tipo` "pergunta" leva a instrução;
+ * "documento" (o padrão: o que se GRAVA) vai cru. A dimensão é fixa em 1024: pedir outra lança.
+ */
+export function criarEmbedMemoria(env: Record<string, string | undefined> = process.env, fetchImpl: typeof fetch = fetch): EmbedMemoria {
+  return async (textos, dim, tipo = "documento") => {
+    if (dim != null && dim !== RAG_EMBED_DIM) throw new Error(`embed_memoria_dim_${dim}`);
+    if (textos.length === 0) return [];
+    const url = `${baseLocal(env)}/v1/embeddings`;
+    const modelo = env.MEMORIA_EMBED_MODELO?.trim() || env.RAG_EMBED_MODELO_PERGUNTA?.trim() || "zaeon-embed";
+    const chave = (env.RAG_EMBED_KEY || env.CONTABO_LLM_KEY || "").trim();
+    const pergunta = tipo === "pergunta";
+    const entrada = textos.map((t) => (pergunta ? INSTRUCAO_MEMORIA : "") + String(t ?? "").slice(0, MAX_CHARS_EMBED_MEMORIA));
+    const out: number[][] = [];
+    for (let i = 0; i < entrada.length; i += LOTE_EMBED_LOCAL) {
+      const lote = entrada.slice(i, i + LOTE_EMBED_LOCAL);
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(chave ? { Authorization: `Bearer ${chave}` } : {}) },
+        body: JSON.stringify({ model: modelo, input: lote }),
+        signal: AbortSignal.timeout(pergunta ? PRAZO_MEMORIA_BUSCA_MS : PRAZO_MEMORIA_GRAVAR_MS),
+      });
+      if (!res.ok) {
+        const corpo = await res.text().catch(() => "");
+        throw new Error(`embed_local_http_${res.status}${corpo ? `: ${corpo.slice(0, 200)}` : ""}`);
+      }
+      const json = (await res.json()) as { data?: { index?: number; embedding?: number[] }[] };
+      const vetores = [...(json.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding);
+      if (vetores.length !== lote.length || vetores.some((v) => !Array.isArray(v) || v.length !== RAG_EMBED_DIM)) {
+        throw new Error("embed_local_resposta_invalida");
+      }
+      out.push(...(vetores as number[][]));
     }
-    const json = (await res.json()) as { predictions?: { embeddings?: { values?: number[] } }[] };
-    const vetores = (json.predictions ?? []).map((p) => p.embeddings?.values);
-    if (vetores.length !== lote.length || vetores.some((v) => !Array.isArray(v))) throw new Error("embed_resposta_invalida");
-    out.push(...(vetores as number[][]));
-  }
-  return out;
+    return out;
+  };
 }
+
+export const embedMemoria: EmbedMemoria = (textos, dim, tipo) => criarEmbedMemoria()(textos, dim, tipo);

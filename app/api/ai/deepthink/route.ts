@@ -11,8 +11,8 @@
  * O foco do app segue sendo o Flash (/api/ai/chat); este modo é opcional.
  */
 import { NextResponse } from "next/server";
-import { geminiText } from "@/lib/ai/gemini-text";
-import { GEMINI_MODEL_PRO } from "@/lib/ai/model";
+import { llmTexto } from "@/lib/ai/texto";
+import { MODELO_PROFUNDO } from "@/lib/llm/modelos";
 import { guard } from "@/src/lib/ratelimit";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/src/lib/auth";
@@ -52,8 +52,8 @@ export async function POST(req: Request) {
 
     if (step === "plan") {
       // Passo 1 — raciocínio curto (cabe folgado em <10s).
-      const text = await geminiText({
-        model: GEMINI_MODEL_PRO,
+      const text = await llmTexto({
+        model: MODELO_PROFUNDO,
         temperature: 0.3,
         history: chatHistory,
         system: "Você é a Zaeon em modo de pensamento profundo. Liste em 3 a 6 bullets curtos o raciocínio/plano para responder bem à pergunta. Só os bullets, sem introdução.",
@@ -63,8 +63,8 @@ export async function POST(req: Request) {
     }
 
     // Passo 2 — resposta final seguindo o plano.
-    const text = await geminiText({
-      model: GEMINI_MODEL_PRO,
+    const text = await llmTexto({
+      model: MODELO_PROFUNDO,
       temperature: 0.5,
       history: chatHistory,
       system: "Você é a Zaeon — calorosa, clara e profunda. Escreva a resposta final em português do Brasil seguindo o PLANO dado, em texto corrido e bem fundamentado, sem citar que existe um plano nem qual IA você usa.",

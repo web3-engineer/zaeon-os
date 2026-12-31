@@ -53,7 +53,7 @@ describe("runChatTurn × cache de respostas", () => {
     expect(h.consultar).not.toHaveBeenCalled(); expect(h.guardar).not.toHaveBeenCalled();
   });
   it("outro modelo escolhido no composer: sem cache", async () => {
-    await runChatTurn(null, params({ modelo: "gemini-2.5-pro" }), () => {}); await esperar();
+    await runChatTurn(null, params({ modelo: "claude-haiku" }), () => {}); await esperar();
     expect(h.consultar).not.toHaveBeenCalled();
   });
   it("o cache falhou: o turno segue normal pelo motor", async () => {

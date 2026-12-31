@@ -1,6 +1,6 @@
 """Providers fake — implementam as interfaces com saídas canônicas.
 
-Servem aos testes de unidade do orquestrador (sem GCP/Postgres/Evolution) e como
+Servem aos testes de unidade do orquestrador (sem gateway/Postgres/WhatsApp) e como
 referência viva do contrato. NÃO usar em produção.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ class FakeLLM(LLMProvider):
         for tok in self.reply.split():
             yield tok + " "
 
-    async def embed(self, texts, *, dim: int = 1536) -> list[list[float]]:
+    async def embed(self, texts, *, dim: int = 1024) -> list[list[float]]:
         return [[0.1] * dim for _ in texts]
 
 

@@ -10,9 +10,12 @@
  *
  * Contrato (fonte-da-verdade = lib/agent/memory.ts):
  *   coleção      : memory_drawers            (MemoryDeps.drawers)
- *   VECTOR_INDEX : "memory_drawers_vec"      · $vectorSearch { index, path:"embedding", filter }
+ *   VECTOR_INDEX : "memory_drawers_vec"      · $vectorSearch { index, path:"embeddingLocal", filter }
  *   TEXT_INDEX   : "memory_drawers_text"     · $search { index, text:{ path:["text","room","wingLabel"] } }
- *   EMBED_DIM    : 1536                       · gemini-embedding-001, similarity cosine
+ *   EMBED_DIM    : 1024                       · Qwen3-Embedding da casa, similarity cosine
+ *                  (até dez/2026 era 1536 no campo `embedding`, do gemini-embedding-001. Rodar este script de novo
+ *                  REAPONTA o índice que já existe para o campo novo, sem gastar vaga; os vetores antigos ficam
+ *                  nos documentos e `scripts/memoria-reembed.ts` preenche o campo novo neles.)
  *   filtro       : { userId, invalidatedAt } — aplicado como estágio $match (não precisa índice),
  *                  mas userId vai como `token` no índice de texto p/ paridade de escopo.
  *
@@ -28,7 +31,8 @@
 const COLLECTION = "memory_drawers";
 const VECTOR_INDEX = "memory_drawers_vec";
 const TEXT_INDEX = "memory_drawers_text";
-const EMBED_DIM = 1536;
+const EMBED_DIM = 1024;
+const VECTOR_PATH = "embeddingLocal";
 
 const col = db.getCollection(COLLECTION);
 
@@ -48,7 +52,7 @@ const existing = new Set(col.getSearchIndexes().map((ix) => ix.name));
 // recall engole o erro. Até 2026-10-21 só havia userId: o wakeUp de todo turno voltava vazio.
 const VECTOR_DEF = {
   fields: [
-    { type: "vector", path: "embedding", numDimensions: EMBED_DIM, similarity: "cosine" },
+    { type: "vector", path: VECTOR_PATH, numDimensions: EMBED_DIM, similarity: "cosine" },
     { type: "filter", path: "userId" },
     { type: "filter", path: "invalidatedAt" },
     { type: "filter", path: "wingKind" },
@@ -58,7 +62,7 @@ const VECTOR_DEF = {
 };
 if (existing.has(VECTOR_INDEX)) {
   col.updateSearchIndex(VECTOR_INDEX, VECTOR_DEF); // reaplica a definição (não gasta vaga nova de índice)
-  print(`~ ${VECTOR_INDEX} atualizado (filtros: userId, invalidatedAt, wingKind, wingLabel, room)`);
+  print(`~ ${VECTOR_INDEX} atualizado (${VECTOR_PATH}, ${EMBED_DIM}d; filtros: userId, invalidatedAt, wingKind, wingLabel, room)`);
 } else {
   col.createSearchIndex(VECTOR_INDEX, "vectorSearch", VECTOR_DEF);
   print(`+ criado ${VECTOR_INDEX} (vectorSearch, ${EMBED_DIM}d cosine, filtros do baseFilter)`);

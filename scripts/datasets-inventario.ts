@@ -83,7 +83,7 @@ function porAgente() {
     const cap = (CAPACIDADES as Partial<Record<AgenteChatId, CapacidadeDoAgente>>)[a.id];
     const bases = areasDoTurno(cap?.area ?? null);
     const dono = cap?.area ? MENTOR_SEED.find((m) => m.slug === cap.area)?.name : null;
-    // nome de agente da orquestra é longo ("Tongyi DeepResearch"): corta pra coluna não quebrar
+    // nome de agente da orquestra é longo ("Pesquisador de fôlego"): corta pra coluna não quebrar
     console.log(
       `  ${a.nome.slice(0, 19).padEnd(20)} tela:${a.tela.padEnd(5)} área: ${String(cap?.area ?? "—").padEnd(12)} `
       + `lê: ${bases.join(", ").padEnd(30)}${dono && dono !== a.nome ? `(mesma área do mentor ${dono})` : ""}`,

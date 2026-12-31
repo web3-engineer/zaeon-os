@@ -1,7 +1,7 @@
 /**
  * lib/orquestra/ferramentas.ts — a CAIXA DE FERRAMENTAS que todo motor recebe.
  *
- * O motor é dos outros; as ferramentas são da Zaeon. É assim que um DeepSeek ou um Kimi passa a
+ * O modelo é o Claude; as ferramentas são da Zaeon. É assim que qualquer motor passa a
  * buscar nas MESMAS 8 bases acadêmicas do Scholar, na web da casa e na memória do aluno — e é
  * assim que a resposta deles continua auditável.
  *

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 // Revisão do PR #932: a pergunta sobre a Aura não pode esperar embedding (2,5 s) nem modelo (8 s) — a regra decide antes.
 const gemini = vi.fn(async () => ({ intent: "pesquisar_fontes" }));
-vi.mock("@/lib/scholar/gemini", () => ({ geminiJson: (...a: any[]) => gemini(...(a as [])) }));
+vi.mock("@/lib/scholar/llm", () => ({ llmJson: (...a: any[]) => gemini(...(a as [])) }));
 const voto = vi.fn();
 vi.mock("./roteadorKnn", () => ({ modoKnn: () => { voto(); return "on"; } }));
 
