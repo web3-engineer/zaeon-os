@@ -18,6 +18,7 @@ import BancoDePerguntas from "./BancoDePerguntas";
 import HorarioDeEstudo from "./HorarioDeEstudo";
 import DiarioDeEstudo from "./DiarioDeEstudo";
 import { infograficoDoEstudo } from "@/lib/estudo/infografico";
+import { arquivosDoPacote, nomeDoPacote, pacoteZip } from "@/lib/estudo/pacote";
 
 function baixar(nome: string, texto: string, tipo: string) {
   const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
@@ -36,6 +37,15 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
   const feitas = licoes.filter((l) => l.feita);
   const abertas = licoes.filter((l) => l.aberta);
   const borda = { borderColor: C.fio, background: C.folha };
+  const [pacote, setPacote] = useState<"" | "montando" | "falhou">("");
+  const baixarTudo = async () => {
+    setPacote("montando");
+    try {
+      const agora = Date.now(), blob = await pacoteZip(arquivosDoPacote({ titulo, arvore, resumo, resultados, arquivosDa, agora, data: new Date(agora).toLocaleDateString("pt-BR") }), agora);
+      const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = nomeDoPacote(titulo); a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); setPacote("");
+    } catch { setPacote("falhou"); }
+  };
   if (!banco.length && !licoes.length) return null;
   return (
     <div className="mt-12 space-y-3">
@@ -55,6 +65,7 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
           </section>
         )}
         <div className="mt-5 flex flex-wrap gap-2.5">
+          <button type="button" className={BT} style={{ ...borda, borderColor: C.tinta }} disabled={pacote === "montando"} title="O estudo, a página, o infográfico, os cartões e a agenda num arquivo só" onClick={() => void baixarTudo()}>{pacote === "montando" ? "Montando o pacote" : "Baixar tudo (ZIP)"}</button>
           <button type="button" className={BT} style={borda} disabled={!banco.length} onClick={() => baixar(nomeDoArquivo(`${titulo} cartoes`, "txt"), cartoesAnki(titulo, banco), "text/plain")}>Baixar os cartões para o Anki</button>
           <button type="button" className={BT} style={borda} disabled={!feitas.length} onClick={() => baixar(nomeDoArquivo(`${titulo} revisao`, "ics"), agendaEmIcs(titulo, agendaDeRevisao(licoes, Date.now()), Date.now()), "text/calendar")}>Baixar a agenda de revisão</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(titulo, "md"), estudoEmMarkdown(titulo, arvore, arquivosDa), "text/markdown")}>Baixar o estudo</button>
@@ -62,6 +73,7 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
           <button type="button" className={BT} style={borda} title="Uma folha com o que o estudo cobre e como você foi" onClick={() => baixar(nomeDoArquivo(`${titulo} infografico`, "svg"), infograficoDoEstudo(titulo, resumo, { data: new Date().toLocaleDateString("pt-BR") }), "image/svg+xml")}>Baixar o infográfico</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(`${titulo} poster`, "tex"), posterLatex(estudoEmMarkdown(titulo, arvore, arquivosDa), { titulo }), "application/x-tex")}>Baixar o pôster (LaTeX)</button>
         </div>
+        {pacote === "falhou" && <p role="alert" className="mt-2 text-[13px]" style={{ color: C.suave }}>Não consegui montar o pacote. Os arquivos podem ser baixados um a um nos botões acima.</p>}
         <BancoDePerguntas titulo={titulo} banco={banco} />
         <HorarioDeEstudo titulo={titulo} />
         <DiarioDeEstudo titulo={titulo} resumo={resumo} />

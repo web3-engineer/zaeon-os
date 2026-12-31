@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import LevarERever from "./LevarERever";
 import { ESTUDO_EXATAS } from "@/lib/estudo/exemploExatas";
 import { resumoDoEstudo } from "@/lib/estudo/resultado";
@@ -34,5 +34,14 @@ describe("levar e rever, no Resumo", () => {
     expect((screen.getByRole("button", { name: "Baixar a agenda de revisão" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Baixar os cartões para o Anki" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText(/A agenda de revisão aparece depois da primeira lição feita/)).toBeTruthy();
+  });
+  it("Baixar tudo monta o ZIP e baixa com o nome do estudo", async () => {
+    const criar = vi.fn((_: Blob) => "blob:z"); Object.assign(URL, { createObjectURL: criar, revokeObjectURL: vi.fn() });
+    const baixados: string[] = [], clique = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { baixados.push(this.download); });
+    render(<LevarERever titulo="Exatas" arvore={arvore} resumo={resumoDoEstudo(arvore, new Set(), {}, arqs)} resultados={{}} arquivosDa={arqs} />);
+    fireEvent.click(screen.getByRole("button", { name: "Baixar tudo (ZIP)" }));
+    await waitFor(() => expect(baixados).toEqual(["exatas-pacote.zip"]));
+    expect(criar.mock.calls[0]![0].type).toBe("application/zip"); expect(screen.getByRole("button", { name: "Baixar tudo (ZIP)" })).toBeTruthy();
+    clique.mockRestore();
   });
 });
