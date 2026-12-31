@@ -90,7 +90,7 @@ export function MenuCriar({ onCriar, onPedir }: { onCriar(m: ModeloArtefato): vo
           <form className="mt-1 border-t px-1 pb-0.5 pt-2" style={{ borderColor: C.linha }} onSubmit={(e) => { e.preventDefault(); pedir(); }}>
             <label className="block px-1 text-[12px]" style={{ color: C.suave }} htmlFor="criar-outra">Outra coisa? A Aura cria</label>
             <div className="mt-1 flex gap-1.5">
-              <input id="criar-outra" value={outra} onChange={(e) => setOutra(e.target.value)} placeholder="Ex.: um mapa mental, flashcards…" maxLength={400}
+              <input id="criar-outra" value={outra} onChange={(e) => setOutra(e.target.value)} maxLength={400}
                 className="min-w-0 flex-1 rounded-[3px] border bg-transparent px-2 py-1 text-[12.5px] outline-none" style={{ borderColor: C.linha, color: C.tinta }} />
               <button type="submit" disabled={!pedido} className="z-foco rounded-[3px] px-2 text-[12.5px] font-semibold disabled:opacity-40" style={{ background: C.ambar, color: C.sobre }}>Pedir</button>
             </div>

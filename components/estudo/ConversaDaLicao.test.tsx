@@ -102,7 +102,7 @@ describe("ConversaDaLicao", () => {
     const antes = m.opcoes.length;
     rerender(<ConversaDaLicao estudoId="e1" noId="l2" papel="editor" arvore={ARVORE} />);
     await waitFor(() => expect(screen.queryByText("da l1")).toBeNull());
-    expect(screen.getByPlaceholderText(/Coluna/)).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeTruthy();
     // o chat da conversa da l1 não renderiza mais (nenhuma chamada nova ao hook com t1)
     expect(m.opcoes.slice(antes + 1).some((o) => o.scopeId === "t1")).toBe(false);
   });
@@ -228,7 +228,7 @@ describe("ConversaDaLicao", () => {
       expect(m.opcoes.at(-1)?.scopeId).toBe("t9");
       const antes = m.opcoes.length;
       rerender(<ConversaDaLicao estudoId="e1" noId="l2" papel="editor" arvore={ARVORE} onEscolherLicao={() => {}} />);
-      await waitFor(() => expect(screen.getByPlaceholderText(/Coluna/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeTruthy());
       // na l2 abre a conversa da l2 (o mock devolve t1), nunca a t9 que salva na l1
       await waitFor(() => expect(m.opcoes.at(-1)?.scopeId).toBe("t1"));
       // (o 1º render da troca ainda é o de antes do efeito, como no teste "trocar de lição")
@@ -261,9 +261,9 @@ describe("ConversaDaLicao — #926", () => {
     expect(screen.queryByText(/não existe mais/)).toBeNull();
   });
 
-  it("o exemplo da caixa fala da lição escolhida", async () => {
+  it("a caixa não traz exemplo escrito (pedido do dono: os exemplos poluíam os campos)", async () => {
     servidor();
     render(<ConversaDaLicao estudoId="e1" noId="l2" papel="dono" arvore={ARVORE} />);
-    await waitFor(() => expect((screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement).placeholder).toBe("Ex.: faz um resumo de Coluna"));
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Mensagem" }) as HTMLTextAreaElement).placeholder).toBe(""));
   });
 });

@@ -34,7 +34,9 @@ describe("CartaoMissao (minimalista)", () => {
     expect(screen.queryByText(/Cartão de missão|Sugestões|Fundamento|Prova de conceito/)).toBeNull();
     expect(screen.getAllByRole("button").map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Fechar", "Gerar estudo"]);
     // a bandeja do convite já está à vista, sem link ainda (o estudo não existe) e sem pedir nada
-    expect(screen.getByRole("region", { name: "Chamar seus amigos pra estudar" }).textContent).toContain("o link de convite aparece aqui");
+    // sem exemplo no campo e sem a bandeja antes da hora: ela vem com o link, no cartão do estudo criado
+    expect((screen.getByRole("textbox", { name: "Tema do estudo" }) as HTMLTextAreaElement).placeholder).toBe("");
+    expect(screen.queryByRole("region", { name: "Chamar seus amigos pra estudar" })).toBeNull();
     expect(screen.queryByLabelText("Link de convite")).toBeNull();
     expect(chamadas).toHaveLength(0);
   });
@@ -67,7 +69,7 @@ describe("CartaoMissao (minimalista)", () => {
     expect(escrever).toHaveBeenCalledWith(campo.value);
     fireEvent.click(screen.getByRole("button", { name: "Chamar pelo nome" }));
     expect(screen.getByTestId("compartilhar").getAttribute("data-estudo")).toBe("e9");
-    fireEvent.click(screen.getByRole("button", { name: "Abrir estudo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar estudo" }));
     expect(onCriado).toHaveBeenCalledWith("e9");
   });
   it("429: a mensagem do servidor e 'Tentar de novo'", async () => {
@@ -91,7 +93,7 @@ describe("CartaoMissao (minimalista)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerar estudo" }));
     expect(await screen.findByText("Não deu para criar o link agora.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir estudo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar estudo" }));
     expect(onCriado).toHaveBeenCalledWith("e9");
   });
   it("sair da tela de espera NÃO para a geração: o cartão fecha, o pedido segue e o aviso leva ao estudo", async () => {
