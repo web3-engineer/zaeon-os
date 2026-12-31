@@ -157,8 +157,8 @@
   },
   "overrides": {
     "effect": "^3.22.1",
-    "ws": "^8.23.1",
-    "tar": "^8.0.5",
+    "ws": "^8.23.4",
+    "tar": "^8.2.3",
     "dompurify": "^3.5.0",
     "mongodb": "$mongodb",
     "http-cache-semantics": "^4.3.0",
