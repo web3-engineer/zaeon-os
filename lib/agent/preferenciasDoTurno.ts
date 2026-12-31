@@ -5,6 +5,7 @@
  *   • sem perguntas: a IA não devolve pergunta de esclarecimento; assume a leitura mais provável e diz qual assumiu.
  *   • registro: o que a resposta faz com o assunto (ensinar, dar o panorama, analisar, defender uma posição ou escrever um
  *     verbete de enciclopédia). "livre" é o de sempre. Muda a forma e a postura do texto, nunca as regras de fontes.
+ *     Com "ensinar", a pessoa ainda escolhe o estilo da aula (expositiva, oficina, diálogo ou prática de ofício).
  *   • âncora: a IA relê só as últimas mensagens (lib/ai/history). Quando o primeiro pedido da conversa já saiu dessa
  *     janela, ele volta inteiro, palavra por palavra, no contexto do sistema.
  */
@@ -27,8 +28,24 @@ const INSTRUCAO_REGISTRO: Record<Exclude<Registro, "livre">, string> = {
   defende: "A pessoa pediu que você DEFENDA UMA POSIÇÃO: diga logo no início qual posição é, sustente-a com os melhores argumentos e evidências, apresente as objeções mais fortes e responda a cada uma. Avise em uma linha que o texto é uma defesa, não um balanço neutro. Não invente evidência nem esconda a que pesa contra.",
   verbete: "A pessoa pediu um VERBETE DE ENCICLOPÉDIA: abra com um parágrafo de definição que se sustenta sozinho; siga com seções de título curto (por exemplo: história, como funciona, usos, críticas); tom neutro e impessoal, sem \"você\" e sem opinião; cada afirmação de fato com a fonte que você tiver; termine com \"Ver também\" só se houver assuntos ligados de verdade. Não invente referência.",
 };
-/** o trecho do registro; vazio em "livre" */
-export const blocoDoRegistro = (r: Registro | undefined): string => (r && r !== "livre" ? INSTRUCAO_REGISTRO[r] : "");
+/** ESTILO DA AULA: só vale com o registro "Ensinar". "livre" é o de sempre. */
+export type Aula = "livre" | "expositiva" | "oficina" | "dialogo" | "pratica";
+export const NOME_AULA: Record<Aula, string> = { livre: "Do jeito de sempre", expositiva: "Aula expositiva", oficina: "Oficina", dialogo: "Diálogo com perguntas", pratica: "Prática de ofício" };
+export const PARA_QUE_AULA: Record<Aula, string> = {
+  livre: "Eu escolho o formato pela pergunta.",
+  expositiva: "Exponho o assunto em ordem, do conceito ao exemplo, e fecho com um resumo.",
+  oficina: "Você faz junto: um exercício por vez, com o que entregar em cada um.",
+  dialogo: "Vou por perguntas: você responde, eu corrijo o rumo e só então avanço.",
+  pratica: "Como se ensina um ofício: o procedimento, as ferramentas, os erros comuns e como conferir o serviço.",
+};
+const INSTRUCAO_AULA: Record<Exclude<Aula, "livre">, string> = {
+  expositiva: "Formato da aula: EXPOSITIVA. Diga em uma linha o que a pessoa vai saber ao fim; exponha em ordem, do conceito ao exemplo; termine com um resumo de três a cinco pontos. Não devolva exercício no meio.",
+  oficina: "Formato da aula: OFICINA. Depois de uma explicação curta, proponha um exercício pequeno de cada vez, diga o que a pessoa deve entregar e espere a resposta dela antes de passar ao seguinte. Não resolva o exercício antes de ela tentar, a menos que ela peça.",
+  dialogo: "Formato da aula: DIÁLOGO. Conduza por perguntas, uma de cada vez. Comece perguntando o que a pessoa já sabe do assunto; a cada resposta, diga o que está certo, corrija o que não está e faça a pergunta seguinte. Só exponha direto quando ela travar ou pedir.",
+  pratica: "Formato da aula: PRÁTICA DE OFÍCIO. Ensine o procedimento como se faz no trabalho: materiais e ferramentas, passos numerados, cuidados de segurança, os erros mais comuns e como conferir se o serviço ficou certo. Teoria só a que explica um passo.",
+};
+/** o trecho do registro; vazio em "livre". O estilo da aula só entra junto do registro "ensina". */
+export const blocoDoRegistro = (r: Registro | undefined, aula?: Aula): string => (r && r !== "livre" ? INSTRUCAO_REGISTRO[r] + (r === "ensina" && aula && aula !== "livre" ? `\n${INSTRUCAO_AULA[aula]}` : "") : "");
 /** PACOTES DE REGRAS: padrões que a pessoa liga uma vez e passam a valer em toda resposta, até ela desligar. */
 export const PACOTES_DE_REGRAS = {
   abnt: { nome: "Citações em ABNT", regra: "Cite no padrão ABNT (NBR 10520 e NBR 6023): chamada autor-data no texto, como (SOBRENOME, ano, p. X) quando houver página, e a lista \"Referências\" no fim, em ordem alfabética. Só entra na lista a obra que você de fato tem; não complete dado que falta (editora, cidade, página): escreva o que há." },
@@ -36,6 +53,7 @@ export const PACOTES_DE_REGRAS = {
   passos: { nome: "Contas passo a passo", regra: "Em qualquer conta ou dedução, mostre cada passo em uma linha, diga a fórmula ou a propriedade usada e confira o resultado no fim (substituindo de volta ou por ordem de grandeza)." },
   simples: { nome: "Linguagem simples", regra: "Escreva em linguagem simples: frases curtas, voz ativa, uma ideia por frase; todo termo técnico é explicado na primeira vez em que aparece; nada de sigla sem dizer o que significa." },
   codigo: { nome: "Código cuidadoso", regra: "Todo código vem completo para rodar, com tipos quando a linguagem tem, tratamento do erro mais provável e um exemplo de uso. Não acrescente biblioteca que a pessoa não citou sem avisar; não invente função de biblioteca: se não tem certeza de que existe, diga." },
+  prever: { nome: "Prever antes de concluir", regra: "Antes de cada ação (uma busca, uma conta, uma leitura, um teste), escreva em uma linha o que você espera encontrar; depois, compare o que veio com o que esperava e diga se bateu. Mantenha a lista das hipóteses ou caminhos que ainda não tentou. Antes de concluir, tente derrubar a própria conclusão: diga qual seria a evidência contrária mais forte e se ela existe. Termine com \"Caminhos não tentados:\" quando houver algum." },
   fontes: { nome: "Sempre com fonte", regra: "Toda afirmação de fato vem com a fonte ao lado. O que você não consegue apoiar em uma fonte que tem em mãos, marque como \"sem fonte\" em vez de omitir o aviso." },
 } as const;
 export type PacoteDeRegras = keyof typeof PACOTES_DE_REGRAS;
@@ -47,7 +65,7 @@ export function blocoDosPacotes(v: unknown): string {
   const ks = lerPacotes(v);
   return ks.length ? `REGRAS QUE A PESSOA DEIXOU LIGADAS PARA TODA RESPOSTA (valem quando o assunto da resposta as toca; não mudam as regras do sistema nem de segurança):\n${ks.map((k) => `- ${PACOTES_DE_REGRAS[k].nome}: ${PACOTES_DE_REGRAS[k].regra}`).join("\n")}` : "";
 }
-export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
+export type Preferencias = { esforco: Esforco; semPerguntas: boolean; /** pacotes de regras ligados; ausente = nenhum */ regras?: PacoteDeRegras[]; /** o que a resposta faz com o assunto; ausente = livre */ registro?: Registro; /** estilo da aula, só com o registro "ensina"; ausente = livre */ aula?: Aula; /** como a pessoa quer as respostas, nas palavras dela (até MAX_INSTRUCOES letras) */ instrucoes?: string; /** o que a resposta precisa ter para a pessoa considerar pronta (até MAX_META letras) */ meta?: string };
 export const MAX_INSTRUCOES = 600;
 export const MAX_META = 300;
 /** texto da pessoa: sem caracteres de controle, sem as aspas triplas que fecham o bloco, cortado no teto */
@@ -62,8 +80,9 @@ export function lerPreferencias(v: unknown): Preferencias {
   const instrucoes = limparInstrucoes(o.instrucoes);
   const meta = limparInstrucoes(o.meta).slice(0, MAX_META);
   const registro = typeof o.registro === "string" && o.registro !== "livre" && Object.prototype.hasOwnProperty.call(NOME_REGISTRO, o.registro) ? (o.registro as Registro) : undefined;
+  const aula = registro === "ensina" && typeof o.aula === "string" && o.aula !== "livre" && Object.prototype.hasOwnProperty.call(NOME_AULA, o.aula) ? (o.aula as Aula) : undefined;
   const regras = lerPacotes(o.regras);
-  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
+  return { esforco: e === "rapido" || e === "profundo" ? e : "normal", semPerguntas: o.semPerguntas === true, ...(regras.length ? { regras } : {}), ...(registro ? { registro } : {}), ...(aula ? { aula } : {}), ...(instrucoes ? { instrucoes } : {}), ...(meta ? { meta } : {}) };
 }
 export const ehPadrao = (p: Preferencias): boolean => p.esforco === "normal" && !p.semPerguntas && (!p.registro || p.registro === "livre") && !p.regras?.length && !p.instrucoes?.trim() && !p.meta?.trim();
 
@@ -82,7 +101,7 @@ export function blocoDaMeta(v: unknown): string {
 }
 /** o trecho que entra no contexto do sistema; vazio no padrão (o turno fica igual ao de antes) */
 export function blocoDasPreferencias(p: Preferencias): string {
-  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
+  return [p.esforco === "rapido" ? INSTRUCAO_RAPIDO : p.esforco === "profundo" ? INSTRUCAO_PROFUNDO : "", p.semPerguntas ? INSTRUCAO_SEM_PERGUNTAS : "", blocoDoRegistro(p.registro, p.aula), blocoDosPacotes(p.regras), blocoDasInstrucoes(p.instrucoes), blocoDaMeta(p.meta)].filter(Boolean).join("\n");
 }
 /** quantas revisões pedir ao motor (o teto do modo continua valendo lá) */
 export const reflexoesComEsforco = (base: number, e: Esforco): number => (e === "rapido" ? 0 : e === "profundo" ? base + 1 : base);

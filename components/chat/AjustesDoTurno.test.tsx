@@ -25,11 +25,24 @@ describe("ajustes do turno, na tela", () => {
     fireEvent.change(container.querySelector("select[data-registro]")!, { target: { value: "livre" } });
     expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
   });
+  it("estilo da aula: só aparece com ensinar; escolher grava e explica; trocar o registro tira o estilo", () => {
+    const aoMudar = vi.fn();
+    const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, registro: "analisa" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(container.querySelector("select[data-aula]")).toBeNull();
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, registro: "ensina" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    const sel = container.querySelector("select[data-aula]") as HTMLSelectElement; expect(sel.value).toBe("livre"); expect([...sel.options].map((o) => o.textContent)).toEqual(["Do jeito de sempre", "Aula expositiva", "Oficina", "Diálogo com perguntas", "Prática de ofício"]);
+    expect(container.querySelector("[data-aula-explica]")).toBeNull();
+    fireEvent.change(sel, { target: { value: "oficina" } }); expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, registro: "ensina", aula: "oficina" });
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, registro: "ensina", aula: "oficina" }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(container.querySelector("[data-aula-explica]")!.textContent).toMatch(/um exercício por vez/); expect(screen.getByText("Ajustes: ensinar (oficina)")).toBeTruthy();
+    fireEvent.change(container.querySelector("select[data-aula]")!, { target: { value: "livre" } }); expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, registro: "ensina" });
+    fireEvent.change(container.querySelector("select[data-registro]")!, { target: { value: "analisa" } }); expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, registro: "analisa" });
+  });
   it("regras sempre ligadas: marcar liga, desmarcar a última tira o campo, e o resumo conta", () => {
     const aoMudar = vi.fn();
     const { rerender, container } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
     const caixa = (nome: string) => screen.getByLabelText(nome) as HTMLInputElement;
-    expect(container.querySelectorAll("[data-pacotes-de-regras] input[type=checkbox]").length).toBe(6);
+    expect(container.querySelectorAll("[data-pacotes-de-regras] input[type=checkbox]").length).toBe(7);
     fireEvent.click(caixa("Unidades do SI"));
     expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, regras: ["si"] });
     rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, regras: ["si"] }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
