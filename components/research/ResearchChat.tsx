@@ -23,6 +23,7 @@ import LivrosCartao from "@/components/chat/LivrosCartao";
 import { researchWorkType } from "@/lib/agent/tools";
 import { hydrateTranscript, type TranscriptWire } from "@/lib/agent/transcriptClient";
 import { useArmazemDaConta } from "@/lib/chat/contaNoNavegador";
+import { textoInterrompido } from "@/lib/chat/interrompida";
 import { apagarNoServidor, cortarNoServidor, gravarArtefato, gravarTurno, juntarBlocos, mensagensDoServidor, renomearNoServidor, sincronizarConversas, type Bloco } from "@/lib/chat/conversasServidor";
 import type { Armazem } from "@/lib/chat/threads";
 import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
@@ -520,7 +521,7 @@ function ChatDaConta({
 
     // Parar a resposta (botão ou Esc): corta o envio e fica na tela o que já tinha chegado.
     const ctl = new AbortController(); abortRef.current = ctl;
-    let fecharDigitacao = (): number => 0;
+    let fecharDigitacao = (): string => "";
     try {
       const { fetchChatComAnexo } = await import("@/lib/chat/anexoCliente");
       const r = await fetchChatComAnexo(fetch, {
@@ -542,7 +543,7 @@ function ChatDaConta({
           } else if (ended) { clearInterval(id); resolve(); }
         }, 18);
       });
-      fecharDigitacao = () => { target = target.slice(0, shown); ended = true; return shown; };
+      fecharDigitacao = () => { target = target.slice(0, shown); ended = true; return target; };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -590,7 +591,11 @@ function ChatDaConta({
         else gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, limpo);
       }
     } catch {
-      if (ctl.signal.aborted) { if (!fecharDigitacao()) patch("Resposta interrompida."); }
+      if (ctl.signal.aborted) {
+        // o que já tinha chegado fica na tela e na conversa guardada, com a marca de que foi interrompido
+        const parada = textoInterrompido(fecharDigitacao()); patch(parada.texto);
+        if (parada.guardar) gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, parada.texto);
+      }
       else patch("Falha de rede ao falar com o agente.");
     } finally {
       if (abortRef.current === ctl) abortRef.current = null;
