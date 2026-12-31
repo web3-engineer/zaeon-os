@@ -127,7 +127,7 @@ function Painel({ fonte, ligado }: { fonte: FonteEstudo; ligado: boolean }) {
   const botao = (rotulo: string, onClick: () => void, forte = false) => (
     <button
       type="button" onClick={onClick} disabled={ocupado}
-      className="z-foco rounded-[3px] border px-2.5 py-1 text-[13px] disabled:opacity-40"
+      className="z-foco z-alvo rounded-[3px] border px-2.5 py-1 text-[13px] disabled:opacity-40"
       style={forte ? { background: C.ambar, borderColor: C.ambar, color: C.sobre, fontWeight: 600 } : { borderColor: C.fio, color: C.tinta }}
     >{rotulo}</button>
   );

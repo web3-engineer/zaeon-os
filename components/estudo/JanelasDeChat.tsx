@@ -14,6 +14,7 @@ import type { ChatDaSala } from "./useChatDaSala";
 import { Foto } from "./GenteDoEstudo";
 import { C, LETRA } from "./estilo";
 import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
+import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 
 export const LARGURA_JANELA = 320;
 const ALTURA_JANELA = 440, VAO = 12;
@@ -57,6 +58,9 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false, 
   const chaveNaTela = vistas.filter((j) => j.aberta).map((j) => j.userId).join(",");
   const { naTela, lida } = chat;
   useEffect(() => { naTela(chaveNaTela ? chaveNaTela.split(",") : []); }, [naTela, chaveNaTela]);
+  // celular: a janela aberta cobre boa parte da tela; o ◀ do aparelho a minimiza, em vez de sair da sala
+  const abertaNoCelular = estreita ? vistas.find((j) => j.aberta)?.userId : undefined;
+  useFecharNoVoltar(!!abertaNoCelular, () => { if (abertaNoCelular) chat.minimizar(abertaNoCelular); });
   if (!chat.ligado || (!vistas.length && !chat.erro)) return null;
 
   return (
@@ -90,11 +94,11 @@ export default function JanelasDeChat({ chat, direita = 16, auraAberta = false, 
                 )}
               </button>
               {j.aberta && (
-                <button type="button" onClick={() => chat.minimizar(j.userId)} aria-label="Minimizar" title="Minimizar" className="z-foco grid h-8 w-8 place-items-center rounded-[4px]" style={{ color: C.suave }}>
+                <button type="button" onClick={() => chat.minimizar(j.userId)} aria-label="Minimizar" title="Minimizar" className="z-foco z-icone grid h-8 w-8 place-items-center rounded-[4px]" style={{ color: C.suave }}>
                   <Minus className="h-4 w-4" aria-hidden />
                 </button>
               )}
-              <button type="button" onClick={() => chat.fechar(j.userId)} aria-label={`Fechar a conversa com ${p.nome}`} title="Fechar" className="z-foco grid h-8 w-8 place-items-center rounded-[4px]" style={{ color: C.suave }}>
+              <button type="button" onClick={() => chat.fechar(j.userId)} aria-label={`Fechar a conversa com ${p.nome}`} title="Fechar" className="z-foco z-icone grid h-8 w-8 place-items-center rounded-[4px]" style={{ color: C.suave }}>
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </div>

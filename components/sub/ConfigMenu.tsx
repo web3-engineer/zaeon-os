@@ -137,7 +137,7 @@ export default function ConfigMenu() {
         aria-expanded={aberto}
         aria-label={t("siteNav.settings")}
         title={t("siteNav.settings")}
-        className="relative p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+        className="relative p-2.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
       >
         <Cog6ToothIcon className={`w-6 h-6 text-slate-700 dark:text-slate-200 transition-transform duration-500 ${aberto ? "rotate-90" : ""}`} />
       </button>
