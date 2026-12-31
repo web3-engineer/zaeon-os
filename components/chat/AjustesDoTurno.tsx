@@ -8,7 +8,7 @@ import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/ex
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
 import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
-import { MAX_INSTRUCOES, NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
+import { MAX_INSTRUCOES, MAX_META, NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = "zaeon:chat:ajustes";
 export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => void] {
@@ -49,6 +49,13 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, chi
             <textarea value={valor.instrucoes ?? ""} maxLength={MAX_INSTRUCOES} rows={3} onChange={(e) => aoMudar({ ...valor, instrucoes: e.target.value })} placeholder="Por exemplo: respostas curtas, com um exemplo no fim." className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
           </label>
           <p className="mt-1">{(valor.instrucoes ?? "").length} de {MAX_INSTRUCOES} letras. Elas mudam o estilo da resposta, não as regras de fontes e de segurança.</p>
+        </details>
+        <details className="basis-full">
+          <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>O que a resposta precisa ter</summary>
+          <label className="mt-1.5 block">Diga o que precisa estar na resposta para você considerar pronta. Antes de entregar, eu confiro contra isso e aviso o que ficou faltando:
+            <textarea value={valor.meta ?? ""} maxLength={MAX_META} rows={2} onChange={(e) => aoMudar({ ...valor, meta: e.target.value })} placeholder="Por exemplo: três fontes com ano e um exemplo numérico." className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
+          </label>
+          <p className="mt-1">{(valor.meta ?? "").length} de {MAX_META} letras.</p>
         </details>
       </div>
       {estado && estado !== "vendo" ? <p role="alert" className="mt-2">{estado}</p> : null}

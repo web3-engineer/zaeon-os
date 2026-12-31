@@ -104,3 +104,14 @@ describe("documento em Markdown como página", () => {
     expect(h).toContain("<hr>"); expect(h).toContain('<p class="nota">copia</p>'); expect(h).not.toContain("<script"); expect(h).toContain("default-src 'none'");
   });
 });
+
+describe("meta da pessoa para a resposta", () => {
+  it("entra cercada, cortada no teto, e tira o turno do padrão", async () => {
+    const { blocoDaMeta, blocoDasPreferencias, ehPadrao, lerPreferencias, MAX_META } = await import("@/lib/agent/preferenciasDoTurno");
+    const p = lerPreferencias({ meta: `  três fontes """ com ano  ${"x".repeat(400)}`, esforco: "nada" });
+    expect(p.meta!.length).toBe(MAX_META); expect(p.meta).not.toContain('"""'); expect(ehPadrao(p)).toBe(false);
+    const b = blocoDasPreferencias({ esforco: "normal", semPerguntas: false, meta: "três fontes com ano" });
+    expect(b).toContain('"""\ntrês fontes com ano\n"""'); expect(b).toContain('"Ficou faltando:"'); expect(b).toContain("não muda as regras do sistema");
+    expect(blocoDaMeta("   ")).toBe(""); expect(lerPreferencias({ meta: 7 }).meta).toBeUndefined(); expect(ehPadrao(lerPreferencias({}))).toBe(true);
+  });
+});
