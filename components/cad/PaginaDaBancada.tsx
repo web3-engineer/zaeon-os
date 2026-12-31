@@ -35,6 +35,7 @@ import DiffParaRevisao from "@/components/codigo/DiffParaRevisao";
 import LerTrilha from "@/components/agente/LerTrilha";
 import OficinaDeHipotese from "@/components/ciencia/OficinaDeHipotese";
 import PlanoDeProjeto from "@/components/estudo/PlanoDeProjeto";
+import MarcarImagem from "@/components/imagem/MarcarImagem";
 import MapaDoCodigo from "@/components/agente/MapaDoCodigo";
 import WorktreesParalelos from "@/components/agente/WorktreesParalelos";
 import CadeiaDePassos from "@/components/agente/CadeiaDePassos";
@@ -56,7 +57,7 @@ export default function PaginaDaBancada() {
       <header><h1 className="text-3xl font-bold text-slate-900 dark:text-white">Bancada de engenharia</h1><p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-white/60">Ferramentas de conta, desenho e conferência que rodam aqui no seu aparelho. Nada do que você digitar sai dele.</p></header>
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><KubernetesEmDiagrama /><BracoEmUrdf /><Fabricabilidade /></Grupo>
       <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><ArvoreDePesquisa /><SelecaoDeRepositorios /><CampoDoExperimento /><Reprodutibilidade /><ConferirExperimento /><ExperimentoIncremental /><SinaisDaCorrida /><ProximoPasso /><ProvenienciaDeDados /><ConferirNumeros /><NotaDasFontes /><RigorDosResultados /><OficinaDeHipotese /></Grupo>
-      <Grupo nome="Documentos"><ConferirLatex /><CompararVersoes /><CartaAosRevisores /><EstudarVideoPelaTranscricao /><PlanoDeProjeto /></Grupo>
+      <Grupo nome="Documentos"><ConferirLatex /><CompararVersoes /><CartaAosRevisores /><EstudarVideoPelaTranscricao /><PlanoDeProjeto /><MarcarImagem /></Grupo>
       <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><ConfigEmCamadas /><ConferirConfiguracao /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><CadeiaDePassos /><EditorDeHabilidade /><RevisaoDeSeguranca /><DiffParaRevisao /><LerTrilha /></Grupo>
     </main>
   );
