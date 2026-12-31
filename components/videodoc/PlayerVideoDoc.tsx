@@ -9,6 +9,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { posicaoNoVideo } from "@/lib/videodoc/roteiro";
+import { deixas, legendasSrt, legendasVtt } from "@/lib/videodoc/legendas";
+import { nomeDoArquivo } from "@/lib/docs/exportarMd";
 import { MOTIVO_ERRO, duracaoTexto, useVideoDoc } from "./useVideoDoc";
 
 const HoloZaeonCena = dynamic(() => import("./HoloZaeonCena"), { ssr: false });
@@ -60,6 +62,11 @@ export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: s
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [onFechar, tocar, irSlide]);
 
+  const baixarLegendas = (ext: "srt" | "vtt") => {
+    if (!pronto) return;
+    const ds = deixas(video!.roteiro!, video!.tempos!, video!.duracao ?? 0), u = URL.createObjectURL(new Blob([ext === "srt" ? legendasSrt(ds) : legendasVtt(ds)], { type: ext === "srt" ? "application/x-subrip" : "text/vtt" }));
+    const a = document.createElement("a"); a.href = u; a.download = nomeDoArquivo(video?.documento?.titulo ?? video?.titulo ?? "video", ext); a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+  };
   const slide = pronto && pos ? video!.roteiro!.slides[pos.slide]! : null;
   const total = video?.duracao ?? 0;
   return (
@@ -113,6 +120,8 @@ export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: s
           </div>
           <span className="w-20 text-right text-sky-200/70">{duracaoTexto(t || 0.001)} / {duracaoTexto(total)}</span>
           <Botao onClick={() => setLegenda((v) => !v)} titulo="Legenda">{legenda ? "CC ✓" : "CC"}</Botao>
+          <Botao onClick={() => baixarLegendas("srt")} desab={!pronto} titulo="Baixar a legenda (SRT), para usar em qualquer player">SRT</Botao>
+          <Botao onClick={() => baixarLegendas("vtt")} desab={!pronto} titulo="Baixar a legenda (VTT), o formato da web">VTT</Botao>
         </div>
         {pronto && <audio ref={audio} src={`/api/videodoc/${videoId}/audio`} preload="auto" onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onPlay={() => setTocando(true)} onPause={() => setTocando(false)} onEnded={() => setTocando(false)} />}
       </div>

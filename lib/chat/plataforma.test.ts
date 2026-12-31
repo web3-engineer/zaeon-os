@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ATALHOS, acaoDaTecla, ehCampoDeTexto, teclasDe } from "./atalhos";
-import { conversaEmHtml } from "@/lib/docs/exportarHtml";
+import { conversaEmHtml, markdownEmPagina } from "@/lib/docs/exportarHtml";
 import { MAX_INSTRUCOES, blocoDasPreferencias, ehPadrao, lerPreferencias } from "@/lib/agent/preferenciasDoTurno";
 import { chaveDoSim, comandoPerigoso, julgar } from "@/lib/agent/acaoQuePedeSim";
 
@@ -90,5 +90,17 @@ describe("ação que pede um sim", () => {
   it("o sim vale para uma ação só", () => {
     expect(chaveDoSim({ ferramenta: "apagar", args: { b: 1, a: 2 } })).toBe(chaveDoSim({ ferramenta: "apagar", args: { a: 2, b: 1 } }));
     expect(chaveDoSim({ ferramenta: "apagar", args: { a: 2 } })).not.toBe(chaveDoSim({ ferramenta: "apagar", args: { a: 3 } }));
+  });
+});
+
+describe("documento em Markdown como página", () => {
+  it("títulos, listas, citação, código e link seguro; nada do texto vira HTML", () => {
+    const h = markdownEmPagina("Estudo <x>", "## Parte 1\n\nTexto **forte** e *leve* com `cod`.\nsegunda linha\n\n- um\n- dois <b>\n\n1. a\n2. b\n\n> citado\n\n```js\nconst a = \"<script>\";\n```\n\n[fonte](https://ex.org/a?b=1&c=2) e [ruim](javascript:alert(1))\n\n---", { nota: "copia" });
+    expect(h).toContain("<title>Estudo &lt;x&gt;</title>"); expect(h).toContain("<h3>Parte 1</h3>");
+    expect(h).toContain("<p>Texto <strong>forte</strong> e <em>leve</em> com <code>cod</code>.<br>segunda linha</p>");
+    expect(h).toContain("<ul>\n<li>um</li>\n<li>dois &lt;b&gt;</li>\n</ul>"); expect(h).toContain("<ol>\n<li>a</li>\n<li>b</li>\n</ol>");
+    expect(h).toContain("<blockquote>citado</blockquote>"); expect(h).toContain("<pre><code>const a = &quot;&lt;script&gt;&quot;;</code></pre>");
+    expect(h).toContain('<a href="https://ex.org/a?b=1&amp;c=2" rel="noopener noreferrer nofollow">fonte</a>'); expect(h).not.toContain("javascript:alert(1)\"");
+    expect(h).toContain("<hr>"); expect(h).toContain('<p class="nota">copia</p>'); expect(h).not.toContain("<script"); expect(h).toContain("default-src 'none'");
   });
 });

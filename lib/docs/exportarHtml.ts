@@ -36,3 +36,53 @@ ${corpo}
 </body></html>
 `;
 }
+
+/** negrito, itálico, código e link http(s) numa linha já escapada */
+function linhaEmHtml(cru: string): string {
+  return escaparHtml(cru)
+    .replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, r: string, u: string) => { const ok = enderecoSeguro(u.replace(/&amp;/g, "&")); return ok ? `<a href="${escaparHtml(ok)}" rel="noopener noreferrer nofollow">${r}</a>` : r; });
+}
+/** UM DOCUMENTO EM MARKDOWN (o estudo, um relatório) COMO UMA PÁGINA SÓ: títulos, listas, citações, código e parágrafos.
+ *  Mesmo cuidado da conversa: tudo escapado, sem script, nada de fora. Tabela e fórmula ficam como texto. */
+export function markdownEmPagina(titulo: string, md: string, o: { nota?: string } = {}): string {
+  const t = escaparHtml(titulo.trim() || "Documento"), out: string[] = [];
+  let lista: "ul" | "ol" | null = null, par: string[] = [], codigo: string[] | null = null;
+  const fechaPar = () => { if (par.length) { out.push(`<p>${par.map(linhaEmHtml).join("<br>")}</p>`); par = []; } };
+  const fechaLista = () => { if (lista) { out.push(`</${lista}>`); lista = null; } };
+  for (const l of md.replace(/\r\n?/g, "\n").split("\n")) {
+    if (codigo) { if (/^```/.test(l)) { out.push(`<pre><code>${escaparHtml(codigo.join("\n"))}</code></pre>`); codigo = null; } else codigo.push(l); continue; }
+    if (/^```/.test(l)) { fechaPar(); fechaLista(); codigo = []; continue; }
+    const h = /^(#{1,6})\s+(.*)$/.exec(l), li = /^\s*(?:([-*+])|(\d+)[.)])\s+(.*)$/.exec(l), cit = /^>\s?(.*)$/.exec(l);
+    if (h) { fechaPar(); fechaLista(); const n = Math.min(6, h[1].length + 1); out.push(`<h${n}>${linhaEmHtml(h[2])}</h${n}>`); }
+    else if (li) { fechaPar(); const tipo = li[1] ? "ul" : "ol"; if (lista !== tipo) { fechaLista(); out.push(`<${tipo}>`); lista = tipo; } out.push(`<li>${linhaEmHtml(li[3])}</li>`); }
+    else if (cit) { fechaPar(); fechaLista(); out.push(`<blockquote>${linhaEmHtml(cit[1])}</blockquote>`); }
+    else if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { fechaPar(); fechaLista(); out.push("<hr>"); }
+    else if (!l.trim()) { fechaPar(); fechaLista(); }
+    else { fechaLista(); par.push(l.trim()); }
+  }
+  if (codigo) out.push(`<pre><code>${escaparHtml(codigo.join("\n"))}</code></pre>`);
+  fechaPar(); fechaLista();
+  return `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>${t}</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0 auto;max-width:42rem;padding:2.5rem 1.25rem 4rem;font:17px/1.65 Georgia,"Times New Roman",serif;background:#fbfaf7;color:#1b1d21}
+h1,h2,h3,h4,h5,h6{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.25;margin:2rem 0 .5rem}
+h1{font-size:1.9rem;margin-top:0}h2{font-size:1.4rem}h3{font-size:1.15rem}
+.nota{font:.875rem/1.5 system-ui,sans-serif;color:#5d6570;margin:0 0 2rem}
+p,ul,ol,blockquote,pre{margin:0 0 1rem}li{margin:.2rem 0}
+blockquote{padding-left:1rem;border-left:3px solid #c9ced6;color:#4a525d}
+pre{padding:.875rem 1rem;border-radius:.5rem;background:#eef0f3;overflow-x:auto;font:.875rem/1.5 ui-monospace,Menlo,monospace}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}hr{border:0;border-top:1px solid #d5d9e0;margin:2rem 0}a{color:#0b5cad}
+@media (prefers-color-scheme:dark){body{background:#0f1115;color:#e4e7ec}.nota{color:#8f98a5}blockquote{border-color:#333b47;color:#aab2be}pre{background:#181c23}hr{border-color:#2a313c}a{color:#7ab8ff}}
+@media print{body{background:#fff;color:#000;max-width:none}}
+</style></head><body>
+<h1>${t}</h1>
+${o.nota ? `<p class="nota">${escaparHtml(o.nota)}</p>` : ""}
+${out.join("\n")}
+</body></html>
+`;
+}
