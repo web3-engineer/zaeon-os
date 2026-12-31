@@ -4,6 +4,8 @@
  * (o plano, sem rodar nada). Os ajustes ficam guardados neste aparelho.
  */
 import { useEffect, useState } from "react";
+import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/exportarMd";
+import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
 import { NOME_ESFORCO, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, type Esforco, type Preferencias } from "@/lib/agent/preferenciasDoTurno";
 
 const CHAVE = "zaeon:chat:ajustes";
@@ -14,7 +16,7 @@ export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => vo
 }
 
 type Plano = { passos: string[]; revisoes: number };
-export function AjustesDoTurno({ valor, aoMudar, pedido, sala }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string }) {
+export function AjustesDoTurno({ valor, aoMudar, pedido, sala, children }: { valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; children?: React.ReactNode }) {
   const [plano, setPlano] = useState<Plano | null>(null);
   const [estado, setEstado] = useState<"" | "vendo" | string>("");
   const ver = async () => {
@@ -38,6 +40,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala }: { valor: Prefer
         </label>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={valor.semPerguntas} onChange={(e) => aoMudar({ ...valor, semPerguntas: e.target.checked })} />Não me faça perguntas de volta</label>
         <button type="button" disabled={pedido.trim().length < 3 || estado === "vendo"} onClick={() => void ver()} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>{estado === "vendo" ? "Montando o plano…" : "O que você faria?"}</button>
+        {children}
       </div>
       {estado && estado !== "vendo" ? <p role="alert" className="mt-2">{estado}</p> : null}
       {plano ? (
@@ -49,4 +52,20 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala }: { valor: Prefer
       ) : null}
     </details>
   );
+}
+
+/** Baixar a conversa: em Markdown, ou em LaTeX (um .tex pronto para compilar fora daqui). */
+export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagens: readonly MsgExport[] }) {
+  const tem = mensagens.some((m) => m.text.trim());
+  const baixar = (ext: "md" | "tex") => {
+    const md = conversaEmMarkdown(titulo, mensagens, { feitoEm: Date.now() });
+    const url = URL.createObjectURL(new Blob([ext === "md" ? md : markdownParaLatex(md)], { type: ext === "md" ? "text/markdown" : "application/x-tex" }));
+    const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivo(titulo, ext); a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const cls = "rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
+  return (<>
+    <button type="button" disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
+    <button type="button" disabled={!tem} onClick={() => baixar("tex")} className={cls}>Baixar em LaTeX</button>
+  </>);
 }

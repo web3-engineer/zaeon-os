@@ -30,6 +30,7 @@ import { arquivosDasEntradas, entradasDoDrop } from "@/lib/chat/arquivosSoltos";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { motivoDoErro, resumoDoEnvio, type ErroEnvio } from "@/lib/rag/minhaBase";
 import { ehArquivoTexto, semExtensao } from "@/lib/rag/textoArquivo";
+import { MOTIVO_FORMATO, ehFormatoNovo, normalizarArquivo } from "@/lib/docs/normalizar";
 import { ehArquivoDocx, ehDocAntigo, EXTENSOES_DOCX, MIMES_DOCX } from "@/lib/rag/docx";
 import { calcularHashDataUrl } from "@/lib/chat/anexoCliente";
 import type { ItemLote } from "@/lib/chat/loteAnexos";
@@ -215,7 +216,15 @@ export function useAnexoChat(
     return "ok";
   }, []);
 
-  const anexarArquivos = useCallback(async (files: File[]) => {
+  const anexarArquivos = useCallback(async (brutos: File[]) => {
+    // FORMATOS NOVOS (lib/docs/normalizar): planilha CSV/TSV, página HTML e livro EPUB viram um .md aqui no aparelho
+    // e seguem pelo caminho do texto. O que não deu para ler é dito, não some.
+    const files: File[] = [];
+    for (const f of brutos) {
+      if (!ehFormatoNovo(f)) { files.push(f); continue; }
+      try { files.push(await normalizarArquivo(f)); }
+      catch (e) { oRef.current.aoGuardar?.(`Não consigo abrir **${f.name}**: ${MOTIVO_FORMATO[(e as Error)?.message] ?? "o arquivo não pôde ser lido"}.`); }
+    }
     const docs = files.filter(ehSuportado);
     // O .doc ANTIGO: diz, em vez de sumir. Era o que acontecia com TODO Word antes desta mudança, e
     // é o mesmo defeito que o .txt tinha (ver o cabeçalho deste arquivo) — o arquivo não era PDF,

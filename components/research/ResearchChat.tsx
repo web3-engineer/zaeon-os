@@ -31,7 +31,7 @@ import { parseStructuredStream, STRUCTURED_SENTINEL } from "@/lib/agent/structur
 import { separarProgresso, faseCorrente } from "@/lib/agent/progresso";
 import { listaDePassos, type Passo } from "@/lib/agent/tarefas";
 import { PassosDoTurno, UsoDaConversa } from "@/components/chat/PassosDoTurno";
-import { AjustesDoTurno, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
+import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { TCC_CROSS_ON, avisarTccMudou, tccApi } from "@/lib/tcc/client";
 import { empurrarPontos, pontosDaResposta } from "@/lib/lounge3d/pontos";
 import { DIRETRIZ_PESQUISA } from "@/lib/ai/salaPersona";
@@ -98,6 +98,7 @@ const RESEARCH_SENTINEL = "@@RESEARCH_ACTION@@";
 // L0 (docs/MEMORY_AND_PERSISTENCE.md): a conversa da Sala de Pesquisa persiste por TEMA
 // (conversas/abas — lib/chat/threads, escopo da Pesquisa; a conversa única antiga vira a aba #1).
 const DRAFT_KEY_R = "zaeon.research.draft.v1";
+const seedTituloDaConversa = (ms: readonly { role: string; text: string }[]): string => (ms.find((m) => m.role === "user" && m.text.trim())?.text ?? "Conversa").replace(/\s+/g, " ").trim().slice(0, 80);
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const isQuick = (t: string) => t.trim().split(/\s+/).filter(Boolean).length <= 8;
 
@@ -747,7 +748,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
-          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" />
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa"><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
