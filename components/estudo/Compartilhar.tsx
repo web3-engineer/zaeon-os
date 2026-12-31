@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { C, LETRA } from "./estilo";
+import LinkDeConvite from "./LinkDeConvite";
 
 type Pessoa = { id: string; name: string | null; image?: string | null; course?: string | null };
 type Membro = { userId: string; nome: string; papel: string };
@@ -142,6 +143,10 @@ export default function Compartilhar({ estudoId, onFechar }: { estudoId: string;
           <h2 className="text-[16px] font-semibold">Compartilhar</h2>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="z-foco rounded-[3px] p-1" style={{ color: C.apagado }}><X className="h-4 w-4" /></button>
         </div>
+        <h3 className="mt-3 text-[13px] font-semibold">Chamar por link</h3>
+        <div className="mt-1.5"><LinkDeConvite estudoId={estudoId} podeTrocar /></div>
+
+        <h3 className="mt-5 text-[13px] font-semibold">Chamar pelo nome</h3>
         <p className="mt-1 text-[12.5px] leading-snug" style={{ color: C.suave }}>Editor mexe na árvore e conversa no estudo. Leitor só vê. A pessoa recebe o convite e aceita.</p>
 
         <input

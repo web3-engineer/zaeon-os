@@ -15,6 +15,7 @@ function servidor() {
     if (metodo === "GET" && url.endsWith("?membros=1")) return ok({ membros });
     if (metodo === "GET") return ok({ pessoas: [{ id: "p1", name: "Ana Lima", course: "Medicina" }] });
     if (metodo === "DELETE") { membros = []; return ok({ ok: true }); }
+    if (url === "/api/estudo/e1/chamada") return ok({ url: `/chamada/e1?convite=${init?.body && JSON.parse(init.body).trocar ? "novo" : "t1"}` });
     return ok({ ok: true });
   });
   return chamadas;
@@ -114,5 +115,18 @@ describe("#930: a busca não pisca", () => {
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining("?q="), expect.anything()));
     soltar(ok({ pessoas: [] }));
     expect(await screen.findByText("Ninguém com esse nome ainda.")).toBeTruthy();
+  });
+  it("chamar por link: só pede o link no clique; mostra, e 'Trocar o link' pede um novo avisando que os antigos pararam", async () => {
+    const chamadas = servidor();
+    render(<Compartilhar estudoId="e1" onFechar={() => {}} />);
+    await screen.findByText("Bia Souza");
+    expect(chamadas.some((c) => c.url.endsWith("/chamada"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Criar link de convite" }));
+    const campo = (await screen.findByLabelText("Link de convite")) as HTMLInputElement;
+    expect(campo.value).toBe(`${window.location.origin}/chamada/e1?convite=t1`);
+    fireEvent.click(screen.getByRole("button", { name: "Trocar o link" }));
+    await waitFor(() => expect(campo.value).toBe(`${window.location.origin}/chamada/e1?convite=novo`));
+    expect(screen.getByText("Link novo criado. Os links antigos pararam de valer.")).toBeTruthy();
+    expect(chamadas.filter((c) => c.url.endsWith("/chamada")).map((c) => c.corpo)).toEqual([{}, { trocar: true }]);
   });
 });

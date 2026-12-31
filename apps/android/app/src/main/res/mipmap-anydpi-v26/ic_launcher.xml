@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Ícone que o Android recorta (círculo, quadrado arredondado, gota). A tela do ícone tem 108dp e
+    só os 66dp do meio são garantidos: a marca entra com 56dp (26dp de folga de cada lado), para a
+    cauda do beija-flor não ser cortada em nenhum formato.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/fundo" />
+    <foreground>
+        <inset
+            android:drawable="@drawable/marca"
+            android:inset="26dp" />
+    </foreground>
+</adaptive-icon>

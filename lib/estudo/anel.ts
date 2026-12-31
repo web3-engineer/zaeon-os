@@ -37,3 +37,25 @@ export function letraQueCabe(linhas: readonly string[], comprimento: number, alt
   const maior = Math.max(1, ...linhas.map((l) => l.length));
   return Math.max(2.5, Math.min(base, comprimento / (maior * 0.6), altura / (linhas.length * 1.15)));
 }
+
+const n2 = (x: number) => String(Math.round(x * 100) / 100);
+/**
+ * a PEÇA do anel novo: um setor de coroa com os cantos arredondados e um vão de largura CONSTANTE dos dois lados (o
+ * ângulo recua mais no raio de dentro que no de fora, então os canais entre as peças ficam retos, não em cunha).
+ * `a`→`b` em radianos, no sentido do relógio; `canto` e `vao` (metade do canal) em unidades do desenho.
+ */
+export function arcoRedondo(r1: number, r2: number, a: number, b: number, canto = 5, vao = 1.2, cx = 200, cy = 200): string {
+  const a1 = a + vao / r1, b1 = b - vao / r1, a2 = a + vao / r2, b2 = b - vao / r2;
+  if (b1 <= a1 || b2 <= a2) return "";
+  // o canto não pode passar de metade da espessura nem de metade do lado de dentro (peça estreita)
+  const c = Math.max(0, Math.min(canto, (r2 - r1) / 2, ((b1 - a1) * r1) / 2));
+  const p = (r: number, an: number) => `${n2(cx + Math.cos(an) * r)} ${n2(cy + Math.sin(an) * r)}`;
+  const d2 = c / r2, d1 = c / r1, g2 = b2 - a2 - 2 * d2 > Math.PI ? 1 : 0, g1 = b1 - a1 - 2 * d1 > Math.PI ? 1 : 0;
+  return `M${p(r2 - c, a2)} Q${p(r2, a2)} ${p(r2, a2 + d2)} A${n2(r2)} ${n2(r2)} 0 ${g2} 1 ${p(r2, b2 - d2)} Q${p(r2, b2)} ${p(r2 - c, b2)} `
+    + `L${p(r1 + c, b1)} Q${p(r1, b1)} ${p(r1, b1 - d1)} A${n2(r1)} ${n2(r1)} 0 ${g1} 0 ${p(r1, a1 + d1)} Q${p(r1, a1)} ${p(r1 + c, a1)}Z`;
+}
+/** um arco simples (linha) no raio `r`, de `a` a `b`; `horario` falso = desenhado ao contrário (o texto de baixo fica de pé) */
+export function linhaDeArco(r: number, a: number, b: number, horario = true, cx = 200, cy = 200): string {
+  const p = (an: number) => `${n2(cx + Math.cos(an) * r)} ${n2(cy + Math.sin(an) * r)}`, g = b - a > Math.PI ? 1 : 0;
+  return horario ? `M${p(a)} A${n2(r)} ${n2(r)} 0 ${g} 1 ${p(b)}` : `M${p(b)} A${n2(r)} ${n2(r)} 0 ${g} 0 ${p(a)}`;
+}

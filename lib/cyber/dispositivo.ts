@@ -93,10 +93,13 @@ export type Qualidade = {
   /** a NITIDEZ escolhida pela pessoa (pixels por pixel da tela, sem o teto da tela) — a qualidade adaptativa não mexe nela */
   nitidezFixa?: number;
 };
-export function qualidadeDe(p: PerfilDispositivo, calibra: { nitidez?: PreferenciaNitidez; suavizar?: PreferenciaSuavizar } = {}): Qualidade {
+export function qualidadeDe(p: PerfilDispositivo, calibra: { nitidez?: PreferenciaNitidez; suavizar?: PreferenciaSuavizar; /** só a nave submersa, sem a cidade montada */ soNave?: boolean } = {}): Qualidade {
   // (out/2026: com os níveis separados só UMA plataforma carrega por vez — sobra placa pra resolução: o completo vai até a
   //  densidade da tela retina e o leve de desktop sobe pra 1,25×)
   const base: Qualidade = !p.leve ? { leve: false, pixelRatioMax: 2, antialias: true, fpsMax: 60 }   // tela de 120/144 Hz não desenha o dobro
+    // CELULAR na nave submersa (dez/2026): sem a cidade e com as peças juntas, sobra aparelho pra nitidez da Travessia (1,25×),
+    // bordas suaves e 60 quadros; não aguentou, a qualidade adaptativa desce sozinha (0,8 × 1,25 = o 1× de antes)
+    : p.movel && calibra.soNave ? { leve: true, pixelRatioMax: 1.25, antialias: !p.fraco, fpsMax: p.fraco ? 30 : 60 }
     : p.movel ? { leve: true, pixelRatioMax: 1, antialias: false, fpsMax: p.fraco ? 30 : 45 }
     // DESKTOP leve (placa integrada, aparelho fraco, ou escolhido): COM antialias — o dono não quer o serrilhado no talo —
     // e 30 fps cravados (mais liso que oscilar entre 20 e 50)

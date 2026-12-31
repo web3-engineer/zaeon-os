@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { licoesEmOrdem } from "@/lib/estudo/progressoAluno";
+import { escalaDe, naSala } from "@/lib/estudo/telaGrande";
 import type { NoEstudo } from "@/lib/estudo/tipos";
 import type { EventoLicao, ResultadoLicao } from "@/lib/estudo/resultado";
 import type { ArquivoSala } from "../useEstudo";
@@ -19,6 +20,8 @@ import AnelMapa from "./AnelMapa";
 import FeedDaLicao from "./FeedDaLicao";
 import { corDaFase, CSS_MODO, menosMovimento, TEMPO } from "./estilo";
 import { useSomDeEstudo } from "./useSomDeEstudo";
+import { QUERY_CELULAR, useIsMobile } from "@/lib/ui/useIsMobile";
+import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
 
 /** os cards com o palco ao lado pedem isto; e abaixo de LUGAR_MIN não adianta chegar para o lado */
 const LADO_MIN = 720, LUGAR_MIN = 520;
@@ -38,9 +41,10 @@ function guardarAbertos(estudoId: string, licao: string, n: number | null): void
   } catch { /* sem armazenamento */ }
 }
 
-export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, resultados, onAnotar, comecar, direita = 0 }: {
-  /** px que a janela da Aura cobre à direita: o anel e o feed chegam para o lado, se couber */
-  direita?: number;
+export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, onLicao, arquivosDa, conteudoDoArquivo, vazioDa, onConcluir, onDuvida, resultados, onAnotar, comecar, aura }: {
+  /** o canto de baixo, à ESQUERDA, que a janela da Aura cobre (px): o anel chega para a direita, se couber, e os cards
+   *  da lição param antes dela. O visualizador da direita fica sempre livre. */
+  aura?: { largura: number; altura: number };
   estudoId: string; titulo: string; arvore: NoEstudo[]; feitas: ReadonlySet<string>;
   /** a lição escolhida na sala (a árvore também muda) */
   licao: string | null; onLicao: (id: string) => void;
@@ -95,7 +99,8 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     if (!el || !r || menosMovimento() || typeof el.animate !== "function") return;
     const c = el.getBoundingClientRect();
     if (!c.width || !c.height) return;
-    const longe = { transform: `translate(${r.left + r.width / 2 - c.left - c.width / 2}px, ${r.top + r.height / 2 - c.top - c.height / 2}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
+    const k = escalaDe(el);   // tela enorme: a sala está ampliada e a distância medida vem em px da tela
+    const longe = { transform: `translate(${naSala(r.left + r.width / 2 - c.left - c.width / 2, k)}px, ${naSala(r.top + r.height / 2 - c.top - c.height / 2, k)}px) scale(${r.width / c.width}, ${r.height / c.height})`, opacity: 0.85 };
     const perto = { transform: "none", opacity: 1 };
     el.animate(volta ? [perto, longe] : [longe, perto], { duration: volta ? TEMPO.volta : TEMPO.card, easing: volta ? "cubic-bezier(.6,0,.4,1)" : "cubic-bezier(.25,.9,.3,1)", fill: volta ? "forwards" : "none" });
   };
@@ -148,6 +153,9 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     await espera(TEMPO.respira);
     if (eu === vez.current) void estudar(proxima.no.id);
   };
+  // celular: o ◀ do aparelho (e o gesto de voltar) com a lição aberta volta para o anel, em vez de sair da sala
+  const celular = useIsMobile(QUERY_CELULAR);
+  useFecharNoVoltar(celular && aberta !== null, () => { if (aberta && !ocupado.current) void recolher(aberta); });
   // com o feed aberto, escolher outra lição na árvore troca o feed
   useEffect(() => { if (aberta && atual && atual !== aberta && !ocupado.current) { setFica(atual); setAberta(atual); } }, [aberta, atual]);
 
@@ -160,8 +168,11 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  const recuo = direita && larg - direita >= LUGAR_MIN ? direita : 0;
-  const lado = larg - recuo >= LADO_MIN;
+  // a janela da Aura fica embaixo, à esquerda (pedido do dono, 30/12: à direita ela tampava o visualizador e, com
+  // coluna própria, poluía o estudo). O anel chega para a direita; na lição, os cards param antes dela
+  const naTela = aura && larg >= LADO_MIN ? aura : undefined;
+  const recuo = naTela && larg - naTela.largura >= LUGAR_MIN ? naTela.largura : 0;
+  const lado = larg >= LADO_MIN;
 
   const daLicao = aberta ? ordem.find((l) => l.no.id === aberta) : undefined;
   const modulosDoAnel = arvore.filter((m) => m.tipo === "modulo" && m.filhos.some((l) => l.tipo === "licao"));
@@ -171,16 +182,16 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
   return (
     <div ref={raiz} className="z-papel relative h-full min-h-0 overflow-hidden" style={{ fontFamily: LETRA, color: C.tinta }} onPointerDown={() => { if (!aberta && !ocupado.current) vez.current++; }}>
       <style dangerouslySetInnerHTML={{ __html: `${CSS_MODO}\n[data-feed][data-saindo] { pointer-events: none; } [data-feed][data-saindo] ol { opacity: 0; transition: opacity .25s; }` }} />
-      <div className="z-lugar absolute inset-y-0 left-0 px-1 pb-[104px] pt-10 md:px-6 md:pb-6" style={{ right: recuo }}>
+      <div className="z-lugar absolute inset-y-0 right-0 px-1 pb-[104px] pt-10 md:px-6 md:pb-6" style={{ left: recuo }}>
         <AnelEstudo titulo={titulo} arvore={arvore} feitas={feitas} atual={atual} fica={fica} cena={cena} convite={convite} acabou={acabou}
           onPlay={() => void estudar(atual)} onLicao={(id) => void estudar(id)} />
       </div>
       <p role="status" className="pointer-events-none absolute inset-x-4 top-2.5 text-center text-[14px] font-semibold md:inset-x-14 md:text-[15px]" style={{ color: C.tinta }}>{!aberta && recado ? <span className="z-recado inline-block">{recado}</span> : null}</p>
       {/* no celular o anel é pequeno: a frase do Play sai de dentro dele */}
-      {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute inset-x-[108px] bottom-[62px] text-center text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
+      {!aberta && cena === "dentro" && <p aria-hidden className="pointer-events-none absolute bottom-[62px] left-[164px] right-3 text-[13px] leading-tight md:hidden" style={{ color: C.suave }}>{convite}</p>}
       {daLicao && (
-        <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-y-0 left-0" style={{ right: recuo }}>
-          <FeedDaLicao ref={aoNascer} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
+        <div data-feed="" key={daLicao.no.id} className="z-lugar absolute inset-0">
+          <FeedDaLicao ref={aoNascer} rodape={naTela?.altura} titulo={daLicao.no.titulo} cor={cor} arquivos={arquivosDa(daLicao.no.id)} feita={feitas.has(daLicao.no.id)}
             inicio={Number(lerAbertos(estudoId)[daLicao.no.id]) || resultados?.[daLicao.no.id]?.vistos || 1}
             onAbertos={(n, total) => { if (!feitas.has(daLicao.no.id)) guardarAbertos(estudoId, daLicao.no.id, n); onAnotar?.(daLicao.no.id, { vistos: n, total }); }}
             segundos={resultados?.[daLicao.no.id]?.seg} onTempo={(seg) => onAnotar?.(daLicao.no.id, { seg })}
@@ -189,13 +200,14 @@ export default function ModoEstudo({ estudoId, titulo, arvore, feitas, licao, on
             onVoltar={() => { if (!ocupado.current) void recolher(daLicao.no.id); }} onFim={() => void terminar(daLicao.no.id)} />
         </div>
       )}
-      <div className="absolute bottom-14 left-[60px] z-20 md:hidden"><EscolhaDeSkin className="z-foco grid h-10 w-10 place-items-center rounded-full border" abre="bottom-full left-0 mb-2" /></div>
+      {/* celular, lição aberta: cores e música somem (cobriam o texto) e voltam no anel; o som fica à mão */}
+      {!aberta && <div className="absolute bottom-14 left-[60px] z-20 md:hidden"><EscolhaDeSkin className="z-foco grid h-11 w-11 place-items-center rounded-full border" abre="bottom-full left-0 mb-2" /></div>}
       <button type="button" onClick={som.alternar} aria-pressed={som.tocando} aria-label={som.tocando ? "Desligar o som" : "Ligar o som"} title={som.tocando ? "Desligar o som" : "Ligar o som"}
-        className="z-foco absolute bottom-14 left-3 z-20 md:bottom-3 grid h-10 w-10 place-items-center rounded-full border" style={{ borderColor: C.fio, background: C.folha, color: som.tocando ? C.ambarTexto : C.suave }}>
+        className="z-foco absolute bottom-14 left-3 z-20 md:bottom-3 grid h-11 w-11 place-items-center rounded-full border md:h-10 md:w-10" style={{ borderColor: C.fio, background: C.folha, color: som.tocando ? C.ambarTexto : C.suave }}>
         {som.tocando ? <Volume2 className="h-4 w-4" aria-hidden /> : <VolumeX className="h-4 w-4" aria-hidden />}
       </button>
-      <div className="absolute bottom-14 left-[108px] z-20 md:bottom-3 md:left-[60px]">
-        <EscolhaDeMusica faixa={som.faixa} tocando={som.comMusica} onEscolher={som.escolher} onSemMusica={som.semMusica} className="z-foco grid h-10 w-10 place-items-center rounded-full border" />
+      <div className={`absolute bottom-14 left-[108px] z-20 md:bottom-3 md:left-[60px] ${aberta ? "max-md:hidden" : ""}`}>
+        <EscolhaDeMusica faixa={som.faixa} tocando={som.comMusica} onEscolher={som.escolher} onSemMusica={som.semMusica} className="z-foco grid h-11 w-11 place-items-center rounded-full border md:h-10 md:w-10" />
       </div>
     </div>
   );

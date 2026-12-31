@@ -50,6 +50,11 @@ describe("qualidade por perfil", () => {
     expect(qualidadeDe({ movel: false, leve: false, fraco: false })).toEqual({ leve: false, pixelRatioMax: 2, antialias: true, fpsMax: 60 });   // tela de 120/144 Hz não desenha o dobro
     expect(qualidadeDe({ movel: true, leve: true, fraco: false })).toEqual({ leve: true, pixelRatioMax: 1, antialias: false, fpsMax: 45 });
     expect(qualidadeDe({ movel: true, leve: true, fraco: true }).fpsMax).toBe(30);
+    // a nave submersa no celular: a nitidez da Travessia; o fraco segue nos 30 e sem suavizar; o computador não muda
+    expect(qualidadeDe({ movel: true, leve: true, fraco: false }, { soNave: true })).toEqual({ leve: true, pixelRatioMax: 1.25, antialias: true, fpsMax: 60 });
+    expect(qualidadeDe({ movel: true, leve: true, fraco: true }, { soNave: true })).toEqual({ leve: true, pixelRatioMax: 1.25, antialias: false, fpsMax: 30 });
+    expect(qualidadeDe({ movel: true, leve: true, fraco: false }, { soNave: true, suavizar: "nao" }).antialias).toBe(false);
+    expect(qualidadeDe({ movel: false, leve: true, fraco: false }, { soNave: true })).toEqual(qualidadeDe({ movel: false, leve: true, fraco: false }));
     // a CALIBRAGEM do serrilhado: a nitidez escolhida vale sem o teto da tela (superamostragem); suavizar liga/desliga o MSAA
     const leve = { movel: false, leve: true, fraco: false } as const;
     expect(pixelRatioDe(qualidadeDe(leve), 2)).toBe(1.25); expect(pixelRatioDe(qualidadeDe(leve), 1)).toBe(1);

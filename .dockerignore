@@ -24,3 +24,5 @@ coverage
 # realtime (Colyseus) tem imagem própria; o web só importa server/colyseus/src/token.ts
 server/colyseus/node_modules
 server/colyseus/dist
+# as cascas de app (Windows, Android): têm build próprio, fora da imagem do site
+apps/

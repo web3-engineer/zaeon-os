@@ -29,6 +29,8 @@ const LIMITS = {
   "cyber-voz": { tokens: 40, window: "60 s" as const },
   // as CORRIDAS de moto do cyberespaço: gravar o tempo / ler o ranking
   "cyber-corrida": { tokens: 30, window: "60 s" as const },
+  // a ponte de login do app de computador (lib/auth/appLogin.ts): pedir o código e trocar o código
+  "login-app": { tokens: 5, window: "60 s" as const },
   // o SITE sem login (onboarding da landing): cada pedido custa uma chamada de modelo paga e não há conta por trás —
   // por IP, folgado para uma conversa de cadastro (5–8 mensagens) e curto para quem quiser gastar a chave dos outros
   "site-publico": { tokens: 12, window: "60 s" as const },

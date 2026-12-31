@@ -8,6 +8,7 @@ import { isSuperAdmin, isSuperAdminEmail } from "@/lib/auth/roles";
 import { atualizarFotoDoGoogle, fotoDoPerfil } from "@/lib/user/fotoNoLogin";
 import { loginAssurance } from "@/lib/octa/android/access";
 import { colecaoCodigos, conferirCodigo } from "@/lib/auth/codigoLogin";
+import { appLoginLigado, colecaoApp, trocarCodigo } from "@/lib/auth/appLogin";
 
 /**
  * A LISTA VIP MORREU AQUI: ela era uma TERCEIRA cópia da allowlist de admin (as outras em
@@ -58,6 +59,33 @@ async function provisionarWallet(email: string, userId?: string | null): Promise
     } catch (e) {
         console.warn("[auth] falha ao provisionar wallet custodial:", e);
     }
+}
+
+/**
+ * A ENTRADA DO APP DE COMPUTADOR (lib/auth/appLogin.ts): troca o código de uso único + o segredo do app pela conta.
+ * A pessoa já provou quem é no navegador do sistema (Google ou código por e-mail); aqui a janela do app só recebe a sessão
+ * dela — por isso vale para qualquer papel, inclusive fundador/admin, que entram pelo Google lá. O que NÃO vem junto é a
+ * marca `google_verified` (jwt callback): ela só nasce de um login direto no Google.
+ * No máximo 5 trocas por minuto por IP (o código tem 256 bits; o limite é só contra martelada).
+ */
+export async function entrarPeloApp(
+    credentials: Record<string, unknown> | undefined,
+    req?: { headers?: Record<string, unknown> },
+): Promise<{ id: string; name?: string | null; email: string; role?: string } | null> {
+    if (!appLoginLigado()) return null;
+    try {
+        const { guard } = await import("@/src/lib/ratelimit");
+        const ip = String(req?.headers?.["x-forwarded-for"] ?? req?.headers?.["x-real-ip"] ?? "");
+        const rl = await guard(new Request("http://app.login", { headers: ip ? { "x-forwarded-for": ip } : {} }), "app-trocar", "login-app");
+        if (!rl.ok) return null;
+    } catch { /* o limitador nunca derruba o login */ }
+
+    const userId = await trocarCodigo(await colecaoApp(), credentials?.codigo, credentials?.segredo);
+    if (!userId || !ObjectId.isValid(userId)) return null;
+    const client = (await clientPromise) as MongoClient;
+    const u = await client.db().collection("users").findOne({ _id: new ObjectId(userId) });
+    if (!u?.email) return null;
+    return { id: u._id.toString(), name: u.name, email: u.email, role: u.role };
 }
 
 export const authOptions: NextAuthOptions = {
@@ -136,7 +164,16 @@ export const authOptions: NextAuthOptions = {
 
                 return { id, name: doc.name, email, role: doc.role } as any;
             }
-        })
+        }),
+
+        // ── ENTRADA DO APP DE COMPUTADOR (só com APP_LOGIN=1) ─────────────────
+        // A janela do app chama signIn("app", { codigo, segredo }). Sem a chave, o provedor nem existe.
+        ...(appLoginLigado() ? [CredentialsProvider({
+            id: "app",
+            name: "App",
+            credentials: { codigo: { label: "Código", type: "text" }, segredo: { label: "Segredo", type: "text" } },
+            authorize: (credentials, req) => entrarPeloApp(credentials, req) as any,
+        })] : []),
     ],
     session: { strategy: "jwt" },
     // Porta da frente própria: erro do OAuth volta pra /login?error=... em português,

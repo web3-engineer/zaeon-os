@@ -10,7 +10,8 @@ import { forwardRef, useEffect, useMemo, useRef, useState, type CSSProperties, t
 import { ArrowDown, ArrowUp, Check, HelpCircle, RotateCcw, X } from "lucide-react";
 import ChatMarkdown from "@/components/study/ChatMarkdown";
 import { passosDaLicao, separarPalco, type Passo, type Pergunta } from "@/lib/estudo/passos";
-import { eh3D } from "@/lib/estudo/tipos";
+import { eh3D, ehPalcoCheio } from "@/lib/estudo/tipos";
+import { CardDoPalcoCtx } from "../Ilustracao";
 import type { ArquivoSala } from "../useEstudo";
 import { C, tom } from "../estilo";
 import { arco } from "../mapa/estilos/Aneis";
@@ -38,6 +39,8 @@ type Props = {
   mapa?: (quanto: number) => ReactNode;
   /** cabe o palco ao lado dos cards; senão ele fica em cima */
   lado?: boolean;
+  /** px que a janela da Aura cobre embaixo, à esquerda: os cards param antes dela */
+  rodape?: number;
 };
 
 const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, cardTitulo) {
@@ -105,16 +108,19 @@ const FeedDaLicao = forwardRef<HTMLDivElement, Props>(function FeedDaLicao(p, ca
   const [escolha, setEscolha] = useState<{ no: number; i: number } | null>(null);
   const iPalco = escolha?.no === doCard ? escolha.i : doCard;
   const temPalco = visuais.length > 0, noCanto = !!p.lado && !temPalco;
+  // o desenho vivo acompanha o card que a pessoa lê: fechado, em corte, na peça de que o card fala, sem nomes na pergunta
+  const lendo = passos[atual];
+  const cardDoPalco = useMemo(() => ({ indice: Math.max(0, atual), total: passos.length, ...(lendo ? { card: { tipo: lendo.tipo, texto: lendo.tipo === "texto" ? lendo.md : lendo.tipo === "pergunta" ? lendo.q.pergunta : "" } } : {}) }), [atual, lendo, passos.length]);
   return (
     <div className="absolute inset-0">
       <Fundo total={passos.length} acesas={vencidos} cor={p.cor} />
       {/* sem palco os cards ficam no meio: o anelzinho vai para o canto; com palco, o card do título já está no canto */}
       {noCanto && <div className="absolute left-4 top-4 z-10">{mapa}</div>}
       <div className={`absolute inset-0 flex ${p.lado ? "flex-row-reverse" : "flex-col"}`}>
-      {temPalco && <Palco arquivos={visuais.map((id) => porId.get(id)!)} mostra={alcancados} i={iPalco} onTrocar={(i) => setEscolha({ no: doCard, i })} lado={!!p.lado} cor={p.cor} conteudoDoArquivo={p.conteudoDoArquivo} onVideo={p.onVideo} />}
+      {temPalco && <CardDoPalcoCtx.Provider value={cardDoPalco}><Palco arquivos={visuais.map((id) => porId.get(id)!)} mostra={alcancados} i={iPalco} onTrocar={(i) => setEscolha({ no: doCard, i })} lado={!!p.lado} cor={p.cor} conteudoDoArquivo={p.conteudoDoArquivo} onVideo={p.onVideo} /></CardDoPalcoCtx.Provider>}
       {/* ao lado do palco os cards encostam na esquerda: param antes dos botões de som */}
-      <div ref={rolo} onScroll={rolou} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto ${temPalco && p.lado ? "mb-[60px]" : ""}`} data-rolo="">
-        <div className="relative mx-auto max-w-[680px] px-4 pb-[46vh] pt-4 md:px-6">
+      <div ref={rolo} onScroll={rolou} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto ${!p.rodape && temPalco && p.lado ? "mb-[60px]" : ""}`} style={p.rodape ? { marginBottom: p.rodape } : undefined} data-rolo="">
+        <div className="relative mx-auto max-w-[680px] px-4 pb-[calc(46*var(--z-vh,1vh))] pt-4 md:px-6">
           <div ref={cardTitulo} className="sticky top-3 z-10 mb-5 overflow-hidden rounded-[14px] border shadow-[0_14px_34px_-20px_rgba(0,0,0,.65)]"
             style={{ borderColor: p.cor, background: `color-mix(in srgb, ${p.cor} 20%, ${C.folha})` }}>
             <button type="button" onClick={p.onVoltar} title="Voltar ao anel" className="flex w-full items-center gap-3 px-5 py-3 text-left">
@@ -160,7 +166,7 @@ function Palco({ arquivos, mostra, i, onTrocar, lado, cor, conteudoDoArquivo, on
 }) {
   const a = arquivos[i]!;
   // o 3D da anatomia ocupa o palco de ponta a ponta
-  const cheio = eh3D(a) && a.ref?.kind === "anatomia", so1 = arquivos.filter(eh3D).length === 1;
+  const cheio = eh3D(a) && ehPalcoCheio(a), so1 = arquivos.filter(eh3D).length === 1;
   return (
     <section aria-label="O que a lição mostra" data-palco={a.id} className={lado ? "w-[48%] max-w-[820px] shrink-0 py-4 pr-4" : "h-[38%] shrink-0 px-3 pt-3"}>
       <div className="z-passo flex h-full flex-col overflow-hidden rounded-[14px] border" style={{ "--cor": cor, borderColor: C.linha, background: C.folha } as CSSProperties}
@@ -169,7 +175,7 @@ function Palco({ arquivos, mostra, i, onTrocar, lado, cor, conteudoDoArquivo, on
           <div role="group" aria-label="Trocar o que aparece" className="flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5" style={{ borderColor: C.linha }}>
             {arquivos.map((x, j) => mostra[j] && (
               <button key={x.id} type="button" aria-pressed={j === i} onClick={() => onTrocar(j)} className="z-foco z-alvo max-w-[180px] shrink-0 truncate rounded-full px-3 py-1 text-[13px]"
-                style={{ background: j === i ? `color-mix(in srgb, ${cor} 22%, transparent)` : undefined, color: j === i ? C.tinta : C.suave }}>{eh3D(x) && so1 ? "3D" : rotulo(x.nome)}</button>
+                style={{ background: j === i ? `color-mix(in srgb, ${cor} 22%, transparent)` : undefined, color: j === i ? C.tinta : C.suave }}>{eh3D(x) && so1 ? (x.ref?.kind === "ilustracao" ? "Desenho" : x.ref?.kind === "montagem" ? "Montagem" : "3D") : rotulo(x.nome)}</button>
             ))}
           </div>
         )}
@@ -191,7 +197,7 @@ function Card({ passo, agora, cor, arquivo, conteudoDoArquivo, onContinuar, onVi
   const [tentativas, setTentativas] = useState<number[]>([]);
   const esperando = passo.tipo === "pergunta" && !tentativas.includes(passo.q.certa);
   // o 3D da anatomia ocupa o card de ponta a ponta
-  const cheio = !!arquivo && eh3D(arquivo) && arquivo.ref?.kind === "anatomia";
+  const cheio = !!arquivo && eh3D(arquivo) && ehPalcoCheio(arquivo);
   const assunto = passo.tipo === "texto" ? passo.titulo ?? tituloDaLicao : null;
   return (
     <article data-card="" data-agora={agora ? "" : undefined} tabIndex={-1} className="z-passo relative rounded-[14px] border px-5 py-5 text-[15.5px] leading-[1.68] md:px-7 md:py-6"

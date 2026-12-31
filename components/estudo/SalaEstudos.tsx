@@ -30,9 +30,9 @@ import { PainelGrupoAberto } from "./grupo/PainelGrupo";
 import { GalhoConselhoAberto, PainelConselhoAberto } from "./conselho/PainelConselho";
 import CartaoMissao from "./CartaoMissao";
 import { useEstudoGeradorFlag } from "./useEstudoFlag";
-import { useColetivoFlag, useNovoColetivo } from "@/components/coletivo/ListaColetivos";
 import { ListaEmGrupo, useLinhasEmGrupo } from "./EmGrupo";
 import { C, CSS, LETRA, MONO, tom } from "./estilo";
+import BotaoNovoEstudo from "./BotaoNovoEstudo";
 import { escolherComecar, escolherContinuar, linhaDoPasso, rotuloProgresso, type ResumoProgresso } from "@/lib/estudo/progressoAluno";
 
 type ResumoCliente = { id: string; titulo: string; ownerId: string; donoNome?: string; papel: string; updatedAt: string;
@@ -72,6 +72,20 @@ async function criarEstudo(): Promise<string | null | false> {
   const r = await fetch("/api/estudo", { method: "POST", headers: JSON_H, body: JSON.stringify({ titulo }) }).catch(() => null);
   const d = r?.ok ? await r.json().catch(() => null) : null;
   return typeof d?.id === "string" ? d.id : false;
+}
+
+/**
+ * `?estudo=<id>` no endereço (quem entrou por um link de convite, /chamada): abre esse estudo e tira o parâmetro, para um
+ * F5 ou um "voltar" não reabrir sozinho. Quem não é do estudo vê o aviso de sempre da sala.
+ */
+function estudoDoEndereco(): string | null {
+  try {
+    const u = new URL(window.location.href), id = u.searchParams.get("estudo");
+    if (!id) return null;
+    u.searchParams.delete("estudo");
+    window.history.replaceState(window.history.state, "", `${u.pathname}${u.search}${u.hash}`);
+    return /^[a-f0-9]{24}$/i.test(id) ? id : null;
+  } catch { return null; }
 }
 
 /** aceitar ou recusar um convite; true = deu certo */
@@ -130,7 +144,7 @@ export default function SalaEstudos() {
   // ao montar: a lista e, se o cartão do chat pediu um estudo antes da aba abrir, ele
   useEffect(() => {
     void carregar();
-    const pedido = consumirEstudoPedido();
+    const pedido = consumirEstudoPedido() ?? estudoDoEndereco();
     if (pedido) abrir(pedido);
   }, [carregar, abrir]);
 
@@ -306,21 +320,6 @@ function BlueprintDaConversa({ scopeId, onVoltar }: { scopeId: string | null; on
   );
 }
 
-/** #930: "Estudo em grupo" ao lado do "Novo estudo" (só com o estudo coletivo ligado): cria a sala do grupo */
-function EstudoEmGrupo() {
-  const on = useColetivoFlag();
-  const { nova, ocupado, aviso } = useNovoColetivo();
-  if (!on) return null;
-  return (
-    <>
-      <button type="button" onClick={() => void nova()} disabled={ocupado} className="z-foco z-alvo flex items-center gap-1.5 rounded-[3px] px-1 py-1 text-[13px] disabled:opacity-40" style={{ color: C.traco }}>
-        <Users className="h-3.5 w-3.5" aria-hidden /> Estudo em grupo
-      </button>
-      {aviso && <p role="status" className="w-full text-[12.5px]" style={{ color: ocupado ? C.suave : C.coral }}>{aviso}</p>}
-    </>
-  );
-}
-
 /** #947: as abas da lista grande */
 type AbaDaLista = "meus" | "grupo";
 
@@ -422,13 +421,17 @@ function ListaEstudos({ naSidebar, estudos, erro, convites, abertoId, ocupado, a
         </section>
       )}
 
-      {/* #926: na lista grande, "Novo estudo" é o botão principal (âmbar); na sidebar fica discreto.
-          #930: "Estudo em grupo" na mesma linha, discreto. #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo") */}
+      {/* #926: na lista grande, "Novo estudo" é o botão principal (dez/2026: vidro com o traço da sala, não mais âmbar); na sidebar fica discreto.
+          #934: "Estudos antigos" saiu (o board e o fórum: "Em grupo"). "Estudo em grupo" saiu (dez/2026): criar é sempre
+          "Novo estudo" e as pessoas entram por dentro dele (Compartilhar) — duas portas de criar davam versões em conflito */}
       <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${naSidebar ? "mb-2" : "mb-5 [@media(max-height:500px)_and_(pointer:coarse)]:mb-2"}`}>
-        <button type="button" onClick={onNovo} disabled={ocupado} className={`z-foco flex items-center gap-1.5 rounded-[3px] text-[13px] font-semibold disabled:opacity-40 ${naSidebar ? "px-2 py-1.5" : "z-alvo px-3.5 py-2"}`} style={naSidebar ? { color: tinta } : { background: C.ambar, color: C.sobre }}>
-          <Plus className="h-3.5 w-3.5" aria-hidden /> Novo estudo
-        </button>
-        {!naSidebar && <EstudoEmGrupo />}
+        {naSidebar ? (
+          <button type="button" onClick={onNovo} disabled={ocupado} className="z-foco flex items-center gap-2 rounded-[8px] px-2 py-1.5 text-[13px] font-semibold disabled:opacity-40" style={{ color: tinta }}>
+            <span className="grid h-5 w-5 place-items-center rounded-[6px]" style={{ background: tom(C.traco, 20), color: C.traco }}><Plus className="h-3.5 w-3.5" aria-hidden /></span> Novo estudo
+          </button>
+        ) : (
+          <BotaoNovoEstudo onClick={onNovo} disabled={ocupado} />
+        )}
       </div>
       {aviso && <p role="alert" className="mb-2 px-2 text-[12.5px]" style={{ color: C.coral }}>{aviso}</p>}
 

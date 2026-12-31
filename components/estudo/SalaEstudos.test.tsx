@@ -131,6 +131,26 @@ describe("SalaEstudos — a lista", () => {
   });
 });
 
+describe("SalaEstudos — abrir pelo endereço (quem entrou por um link de convite)", () => {
+  afterEach(() => { window.history.replaceState(null, "", "/"); });
+  const ID = "a".repeat(24);
+  it("?estudo=<id> abre esse estudo e o parâmetro sai do endereço (o resto fica)", async () => {
+    servidor();
+    window.history.replaceState(null, "", `/research-lab?tab=sala-de-estudos&estudo=${ID}`);
+    render(<SalaEstudos />);
+    expect((await screen.findByTestId("sala")).getAttribute("data-estudo")).toBe(ID);
+    expect(window.location.search).toBe("?tab=sala-de-estudos");
+  });
+  it("um ?estudo= que não é um id não abre nada, e sai do endereço do mesmo jeito", async () => {
+    servidor();
+    window.history.replaceState(null, "", "/research-lab?estudo=../../x");
+    render(<SalaEstudos />);
+    expect(await screen.findByRole("button", { name: "Novo estudo" })).toBeTruthy();
+    expect(screen.queryByTestId("sala")).toBeNull();
+    expect(window.location.search).toBe("");
+  });
+});
+
 describe("SalaEstudos — abrir pelo cartão do chat", () => {
   it("o evento do cartão abre o estudo", async () => {
     servidor();
@@ -495,20 +515,21 @@ describe("SalaEstudos — #930: a lista igual ao desenho", () => {
     expect(within(lista).queryByText("Hoje")).toBeNull();
   });
 
-  it("Estudo em grupo fica na linha do Novo estudo; Estudos antigos não existe mais (#934)", async () => {
+  it("não há botão de criar estudo em grupo: só Novo estudo; as salas que já existem moram em Em grupo", async () => {
     servidor();
     const f = vi.mocked(globalThis.fetch).getMockImplementation()!;
     vi.mocked(globalThis.fetch).mockImplementation(async (u: any, i?: any) => (String(u) === "/api/coletivo/flag" ? ok({ ligado: true }) : String(u) === "/api/coletivo" ? ok({ salas: [{ id: "s1", titulo: "Cálculo 1", topico: "x", souDono: true, pessoas: 3 }] }) : f(u, i)));
     render(<SalaEstudos />);
     const novo = await screen.findByRole("button", { name: "Novo estudo" });
     const linha = novo.parentElement!;
-    expect(await within(linha).findByRole("button", { name: "Estudo em grupo" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Estudos antigos" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Novo estudo coletivo" })).toBeNull();
     // a sala coletiva mora em Em grupo, com a etiqueta
     const grupo = await abrirAbaEmGrupo();
     const sala = await within(grupo).findByRole("link", { name: /Cálculo 1/ });
     expect(sala.getAttribute("href")).toBe("/coletivo/s1");
+    expect(within(linha).getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Estudo em grupo" })).toBeNull();
     expect(within(sala).getByText("coletivo")).toBeTruthy();
     expect(within(sala).getByText("3 pessoas")).toBeTruthy();
   });
