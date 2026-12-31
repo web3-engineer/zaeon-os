@@ -55,3 +55,19 @@ export async function avisarMicrofone(ligado: boolean, teto = TETO_ESPERA_AVATAR
   if (!ligado || !detail.esperar.length) return;
   await Promise.race([Promise.allSettled(detail.esperar), new Promise((r) => setTimeout(r, teto))]);
 }
+
+/** Atividades visuais do painel. Cada conversa libera apenas o próprio sinal. */
+export type AtividadeDiretora = "pensando" | "pesquisando" | "escrevendo" | "perguntando";
+export const EVT_ZAEON_ATIVIDADE = "zaeon:atividade";
+const atividades = new Map<string, AtividadeDiretora>();
+export function atividadeAtual(): AtividadeDiretora | null {
+  return Array.from(atividades.values()).at(-1) ?? null;
+}
+export function avisarAtividade(origem: string, atividade: AtividadeDiretora | null) {
+  if (atividade) {
+    if (atividades.get(origem) === atividade) return;
+    atividades.delete(origem);
+    atividades.set(origem, atividade);
+  } else if (!atividades.delete(origem)) return;
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVT_ZAEON_ATIVIDADE, { detail: atividadeAtual() }));
+}

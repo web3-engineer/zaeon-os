@@ -12,13 +12,13 @@ import "@/src/i18n";
 
 // --- IMPORTS ---
 import { Navbar } from "@/components/main/navbar";
-import { Mic, MicOff, Code2, Building2, Loader2, Library, MessageCircle } from "lucide-react";
+import { ChevronDown, Mic, MicOff, Code2, Building2, Loader2, Library, MessageCircle } from "lucide-react";
 import { ConversasSlotContext } from "@/components/chat/ConversasSlot";
 import { BlueprintsSlotContext } from "@/components/blueprint/BlueprintsSlot";
 import ConversasDaSala from "@/components/chat/ConversasDaSala";
 import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { useSidebarHover, focoDeTeclado } from "@/components/lab/useSidebarHover";
-import { ramosAbertos, type GrupoDaBarra } from "@/lib/lab/ramosDaBarra";
+import { podeTerEstudos, ramosAbertos, type GrupoDaBarra } from "@/lib/lab/ramosDaBarra";
 import { useAlturaDoRamo, useGrupoEmFoco } from "@/lib/lab/useRamosDaBarra";
 import { useIsMobile, QUERY_CELULAR, QUERY_CELULAR_DEITADO } from "@/lib/ui/useIsMobile";
 import { useFecharNoVoltar } from "@/lib/ui/useFecharNoVoltar";
@@ -931,6 +931,9 @@ export default function HomeworkPage({
   const [gaveta, setGaveta] = useState(false);
   // #832: o ◀ do Android fecha a gaveta (antes voltava para a página anterior com ela aberta)
   useFecharNoVoltar(celular && gaveta, () => setGaveta(false));
+  // #1026 (item 6): a escolha na setinha dos Estudos vale enquanto o Menu está aberto
+  const [estudosNaSetinha, setEstudosNaSetinha] = useState<boolean | null>(null);
+  useEffect(() => { if (!gaveta) setEstudosNaSetinha(null); }, [gaveta]);
   // #713: celular — escolher um destino na gaveta fecha a gaveta (menus/campos dentro dela, não). Ouvinte do DOM porque a
   // lista de conversas é um portal: o clique de dentro dele não chegava a um onClickCapture do React.
   useEffect(() => {
@@ -2876,8 +2879,51 @@ export default function HomeworkPage({
   const salaComChat = activeTab === "sala-de-estudos" || activeTab === "pesquisa";
   // no celular a gaveta mostra sempre os rótulos (é a sidebar aberta, só que escondida até o ☰)
   const sidebarAberta = celular ? true : isSidebarOpen;
+  // EXTRAS — layout, foco e voltar: colados no pé da sidebar (pedido do dono — mais espaço pras salas e conversas)
+  const extras = (
+    <div className={`flex flex-col gap-1.5 shrink-0 ${deitado ? "" : "px-[7px] pt-2 pb-3"}`}>
+      <div className="h-[1px] bg-slate-300 dark:bg-white/10" />
+      <button
+        data-tour="layout-toggle"
+        onClick={() => setIsChatLeft(!isChatLeft)}
+        className={`flex items-center gap-3 p-2 rounded-xl border border-transparent hover:bg-slate-100 dark:hover:bg-white/10 text-black dark:text-white group ${pill(sidebarAberta)}`}
+      >
+        <ArrowsRightLeftIcon className="w-5 h-5 shrink-0 group-hover:text-cyan-500" />
+        <Rotulo v={sidebarAberta}>{t("labSidebar.layout")}</Rotulo>
+      </button>
+      <button
+        data-tour="focus-mode"
+        onClick={toggleFocusMode}
+        className={`flex items-center gap-3 p-2 rounded-xl border ${isFocusMode ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/30" : "border-transparent text-black dark:text-white hover:bg-slate-100 dark:hover:bg-white/5"} ${pill(sidebarAberta)}`}
+      >
+        {isFocusMode ? (
+          <EyeIcon className="w-5 h-5 shrink-0" />
+        ) : (
+          <PowerIcon className="w-5 h-5 shrink-0" />
+        )}
+        <Rotulo v={sidebarAberta}>{t("labSidebar.focus")}</Rotulo>
+      </button>
+      {/* Voltar: de volta ao cyberespaço (o lounge só é carregado enquanto se está nele). */}
+      <button
+        data-tour="voltar-cyberespaco"
+        onClick={() => {
+          // no TABLET (o lab aberto por cima do cyberespaço): só guarda o tablet — o cyberespaço já está ali atrás
+          if (noTablet.current || (window.parent !== window && pedeTablet(window.location.search))) { window.parent.postMessage({ type: MSG_FECHAR_TABLET }, window.location.origin); return; }
+          musica().destravar(); router.push(LOUNGE_ROTA);
+        }}
+        aria-label={t("labSidebar.return")}
+        className={`flex items-center gap-3 p-2 rounded-xl border border-transparent text-black dark:text-white hover:bg-slate-100 dark:hover:bg-white/5 group ${pill(sidebarAberta)}`}
+      >
+        <ArrowUturnLeftIcon className="w-5 h-5 shrink-0 group-hover:text-cyan-500" />
+        {/* #837: no celular, "Voltar" sozinho confundia com o ◀ do aparelho — lá ele diz pra onde vai */}
+        <Rotulo v={sidebarAberta}>{celular ? t("labSidebar.cyberspace") : t("labSidebar.back")}</Rotulo>
+      </button>
+    </div>
+  );
   // #938: quais listas da barra ficam abertas — uma por vez (celular: pela aba; computador: pelo mouse)
-  const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco });
+  const ramos = ramosAbertos({ celular, sidebarAberta, activeTab, abaEstudos, telaChat: agente.tela === "chat", estudoArtefato, emFoco, estudosNaSetinha });
+  // #1026 (item 6): celular — a setinha que abre e fecha a lista dos estudos em qualquer tela
+  const setinhaEstudos = celular && podeTerEstudos({ sidebarAberta, activeTab, abaEstudos, estudoArtefato });
   // Aberta, a sidebar passa POR CIMA do conteúdo — a página nunca se reorganiza por causa dela.
   const recuoSidebar: React.CSSProperties = isEmbedded || celular ? {} : { [isChatLeft ? "paddingRight" : "paddingLeft"]: SIDEBAR_FECHADA + 26 };
   const barraCelular = casca.barra;
@@ -2947,7 +2993,7 @@ export default function HomeworkPage({
           initial={false}
           animate={{ width: sidebarAberta ? SIDEBAR_ABERTA : SIDEBAR_FECHADA, x: celular && !gaveta ? -(SIDEBAR_ABERTA + 24) : 0 }}
           transition={{ type: "tween", duration: 0.22, ease: [0.22, 0.61, 0.36, 1] }}
-          className={`fixed ${celular ? "left-2" : isChatLeft ? "right-4" : "left-4"} z-[590] [font-family:var(--font-tech),sans-serif] py-6 rounded-[24px] border backdrop-blur-2xl overflow-hidden transition-colors
+          className={`fixed ${celular ? "left-2" : isChatLeft ? "right-4" : "left-4"} z-[590] [font-family:var(--font-tech),sans-serif] ${deitado ? "py-2.5" : "py-6"} rounded-[24px] border backdrop-blur-2xl overflow-hidden transition-colors
             bg-gradient-to-b from-sky-100/90 to-blue-200/80 border-blue-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]
             dark:from-transparent dark:to-transparent dark:border-white/10 dark:shadow-[0_12px_40px_-12px_rgba(0,0,0,0.6)]
             ${celular ? "dark:bg-skgaveta/[0.96] bg-sky-50" : "dark:bg-skvidro/55"}
@@ -3030,6 +3076,7 @@ export default function HomeworkPage({
                 com "Em grupo" (coletivos e boards) embaixo. Sem a flag, a Sala de antes desenha os blueprints aqui por
                 portal (components/blueprint/BlueprintsSlot), só com ela na tela. */}
             <div ref={salaEstudosRef} {...handlersChat(salaEstudosRef, "sala")} className="flex shrink-0 flex-col gap-3">
+            <div className="relative flex flex-col">
             <button
               data-tour="tab-feed"
               onClick={() => irEstudos("feed")}
@@ -3039,6 +3086,13 @@ export default function HomeworkPage({
               {/* #845: no celular, o mesmo nome da barra de baixo ("Estudos") */}
               <Rotulo v={sidebarAberta}>{celular ? t("labSidebar.studies") : t("labSidebar.study")}</Rotulo>
             </button>
+            {setinhaEstudos && (
+              <button type="button" data-setinha-estudos="" data-gaveta-fica="" onClick={() => setEstudosNaSetinha(!ramos.sala)} aria-expanded={ramos.sala} aria-label={t("labSidebar.studiesList")}
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-600 hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60 dark:text-white/70 dark:hover:bg-white/10">
+                <ChevronDown className={`h-5 w-5 transition-transform duration-200 motion-reduce:transition-none ${ramos.sala ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+            )}
+            </div>
             <Ramo aberto={ramos.sala}>
               {estudoArtefato
                 ? <div className={`${RAMO_ATIVO} overflow-y-auto custom-scrollbar`}><EstudosNaSidebar ativo={ramos.sala} onEntrar={() => setActiveTab("sala-de-estudos")} /></div>
@@ -3138,47 +3192,10 @@ export default function HomeworkPage({
               <Rotulo v={sidebarAberta}>{t("labSidebar.profile")}</Rotulo>
             </button>
             </SeloNotificacoes>
+            {/* #998 PR 2 (item 19): com o celular deitado o pé fixo (153px) tomava o Menu e a lista sumia — lá ele rola junto */}
+            {deitado && extras}
           </div>
-
-          {/* EXTRAS — layout, foco e voltar: colados no pé da sidebar (pedido do dono — mais espaço pras salas e conversas) */}
-          <div className="px-[7px] pt-2 pb-3 flex flex-col gap-1.5">
-            <div className="h-[1px] bg-slate-300 dark:bg-white/10" />
-            <button
-              data-tour="layout-toggle"
-              onClick={() => setIsChatLeft(!isChatLeft)}
-              className={`flex items-center gap-3 p-2 rounded-xl border border-transparent hover:bg-slate-100 dark:hover:bg-white/10 text-black dark:text-white group ${pill(sidebarAberta)}`}
-            >
-              <ArrowsRightLeftIcon className="w-5 h-5 shrink-0 group-hover:text-cyan-500" />
-              <Rotulo v={sidebarAberta}>{t("labSidebar.layout")}</Rotulo>
-            </button>
-            <button
-              data-tour="focus-mode"
-              onClick={toggleFocusMode}
-              className={`flex items-center gap-3 p-2 rounded-xl border ${isFocusMode ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/30" : "border-transparent text-black dark:text-white hover:bg-slate-100 dark:hover:bg-white/5"} ${pill(sidebarAberta)}`}
-            >
-              {isFocusMode ? (
-                <EyeIcon className="w-5 h-5 shrink-0" />
-              ) : (
-                <PowerIcon className="w-5 h-5 shrink-0" />
-              )}
-              <Rotulo v={sidebarAberta}>{t("labSidebar.focus")}</Rotulo>
-            </button>
-            {/* Voltar: de volta ao cyberespaço (o lounge só é carregado enquanto se está nele). */}
-            <button
-              data-tour="voltar-cyberespaco"
-              onClick={() => {
-                // no TABLET (o lab aberto por cima do cyberespaço): só guarda o tablet — o cyberespaço já está ali atrás
-                if (noTablet.current || (window.parent !== window && pedeTablet(window.location.search))) { window.parent.postMessage({ type: MSG_FECHAR_TABLET }, window.location.origin); return; }
-                musica().destravar(); router.push(LOUNGE_ROTA);
-              }}
-              aria-label={t("labSidebar.return")}
-              className={`flex items-center gap-3 p-2 rounded-xl border border-transparent text-black dark:text-white hover:bg-slate-100 dark:hover:bg-white/5 group ${pill(sidebarAberta)}`}
-            >
-              <ArrowUturnLeftIcon className="w-5 h-5 shrink-0 group-hover:text-cyan-500" />
-              {/* #837: no celular, "Voltar" sozinho confundia com o ◀ do aparelho — lá ele diz pra onde vai */}
-              <Rotulo v={sidebarAberta}>{celular ? t("labSidebar.cyberspace") : t("labSidebar.back")}</Rotulo>
-            </button>
-          </div>
+          {!deitado && extras}
           </div>
         </motion.nav>
         {/* celular: a BARRA DE BAIXO — ☰ abre a gaveta (conversas, Marketplace, layout…); o resto leva direto às salas */}

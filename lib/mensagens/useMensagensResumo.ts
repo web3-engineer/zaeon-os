@@ -6,6 +6,7 @@
  * minuto e quando a janela volta ao foco.
  */
 import { useEffect, useRef, useState } from "react";
+import { acompanharPresenca, comFundo } from "./estouAqui";
 import { assinar } from "./pusherCompartilhado";
 import { canalDaPessoa, EV_CHEGOU, EV_CHEGOU_JANELA } from "@/lib/mensagens/aoVivo";
 
@@ -55,9 +56,8 @@ export function useMensagensResumo(): ResumoMensagens {
     let vivo = true;
     const perguntar = async () => {
       if (desligada.current) return;
-      // #963 PR 2: aba escondida também pergunta o selo, mas não conta como "online"
-      const fundo = typeof document !== "undefined" && document.visibilityState === "hidden" ? "&fundo=1" : "";
-      const r = await fetch(`/api/mensagens?resumo=2${fundo}`).catch(() => null);
+      // #963 PR 2: aba escondida também pergunta o selo, mas não conta como "online" (#1026: nem a aba parada há 5 min)
+      const r = await fetch(comFundo("/api/mensagens?resumo=2")).catch(() => null);
       if (!vivo || !r) return;
       if (r.status === 404) { desligada.current = true; setEstado({ ligado: false, naoLidas: 0, pronto: true }); return; }
       if (!r.ok) return;   // 401/500: mantém o que tinha
@@ -71,6 +71,8 @@ export function useMensagensResumo(): ResumoMensagens {
     void perguntar();
     const t = setInterval(() => { void perguntar(); }, INTERVALO_RESUMO_MS);
     const foco = () => { void perguntar(); };
+    // #1026 (item 9): saiu → avisa o servidor; voltou → pergunta já, e fica online de novo
+    const pararPresenca = acompanharPresenca(foco);
     const leu = (e: Event) => {
       const lidas = (e as CustomEvent<{ lidas?: number } | null>).detail?.lidas;
       if (typeof lidas !== "number") { void perguntar(); return; }
@@ -78,7 +80,7 @@ export function useMensagensResumo(): ResumoMensagens {
     };
     window.addEventListener("focus", foco);
     window.addEventListener(EV_MENSAGENS_LIDAS, leu);
-    return () => { vivo = false; clearInterval(t); window.removeEventListener("focus", foco); window.removeEventListener(EV_MENSAGENS_LIDAS, leu); };
+    return () => { vivo = false; clearInterval(t); pararPresenca(); window.removeEventListener("focus", foco); window.removeEventListener(EV_MENSAGENS_LIDAS, leu); };
   }, []);
 
   // #978 PR 2 (item 13): chegou mensagem numa conversa minha → o selo pergunta na hora e a lista (se aberta) recarrega.

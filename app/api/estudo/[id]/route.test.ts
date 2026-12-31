@@ -34,6 +34,15 @@ describe("/api/estudo/[id]", () => {
     // "eu" = o id da sessão: a sala mostra o nome do autor só nos arquivos dos OUTROS
     expect(await (await GET(req("GET"), ctx)).json()).toEqual({ estudo: { id: "e1" }, arquivos: [], papel: "leitor", eu: "u1", feitas: [], resultados: {} });
   });
+  it("GET: o sal do link de convite nunca sai na resposta (com ou sem ESTUDO_CURSO)", async () => {
+    m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [], conviteSalt: "segredo-do-link" }, arquivos: [], papel: "leitor" }));
+    expect(JSON.stringify(await (await GET(req("GET"), ctx)).json())).not.toContain("segredo-do-link");
+    process.env.ESTUDO_CURSO = "1";
+    m.s.estadoDoEstudo = vi.fn(async () => ({ academico: false, curso: null, estados: new Map() }));
+    const d = await (await GET(req("GET"), ctx)).json();
+    expect(d.estudo.id).toBe("e1");
+    expect(JSON.stringify(d)).not.toContain("segredo-do-link");
+  });
   it("GET: estudo gerado leva coletivo/dominio/geracao/mapa; estudo antigo sem as chaves (nem null)", async () => {
     const geracao = { estado: "gerando", total: 1, feitas: 0, falhas: 0, ordem: [], objetivos: {} };
     m.s.lerEstudo = vi.fn(async () => ({ estudo: { id: "e1", arvore: [], coletivo: true, dominio: "saude", geracao, mapa: { partes: [], tarefas: [] } }, arquivos: [], papel: "leitor" }));

@@ -32,6 +32,7 @@ model User {
   tourDone            Boolean   @default(false)   // tour guiado da Zaeon (onboarding) — visível no dashboard
   toursVistos         Json?     // #629: os tutoriais/dicas do laboratório que a pessoa já viu ["sala","escritorio","dica:perfil",…] (lib/onboarding/vistosConta) — vale em qualquer navegador
   vistoEm             DateTime? // #963: a última vez que a pessoa apareceu no Laboratório (lib/mensagens/presenca) — "online" e "visto por último" nas Mensagens. Opcional, sem índice: não precisa de db push
+  saiuEm              DateTime? // #1026: a pessoa fechou, escondeu ou largou a Zaeon (apagado na próxima batida). Opcional, sem índice: não precisa de db push
   progressoEstudos    Json?     // #926: o progresso da pessoa em cada estudo { [estudoId]: { feitas: [licaoId…], em } } (lib/estudo/progressoAluno) — campo opcional, sem índice: não precisa de db push
   cyberNasceuEm       DateTime? // 1ª entrada no CYBERESPAÇO: vazio = nunca entrou → nasce num tubo de ensaio (lib/cyber/onboarding)
   cyberPerfil         Json?     // o que a pessoa contou pra Zaeon na capela (nome, situação, área, foco, o que quer estudar, objetivo — lib/cyber/conversaZaeon): memória dos agentes e base da gamificação
@@ -1317,6 +1318,8 @@ model Canal {
   dmCom       String?  @db.ObjectId        // conversa privada 1 a 1 (#396): o outro lado; só os dois leem
   dmAgente    String?                      // Mensagens (P1): conversa 1 a 1 do dono com ESTE agentKey (só ele responde)
   salaColetivaId String? @db.ObjectId   // estudo coletivo: canal da turma de uma SalaColetiva (fica fora da lista do Escritório)
+  fixadaId    String?  @db.ObjectId        // #998 PR 2: a mensagem fixada no topo da conversa (uma por conversa, para todos)
+  fixadaPor   String?  @db.ObjectId        // #998 PR 2: quem fixou
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -1391,6 +1394,8 @@ model CanalLeitura {
   fixada    Boolean? // #968: a pessoa fixou esta conversa no topo da lista (no máximo 5). Opcional: sem db push
   arquivada Boolean? // #978 PR 2: a pessoa arquivou (sai da lista; volta se chegar mensagem nova). Opcional: sem db push
   apagadaAte DateTime? // #978 PR 2: "apagar conversa" só para ela — não vê nada até aqui. Opcional: sem db push
+  removidoEm  DateTime? // #1026 PR 2: tiraram a pessoa do grupo — o aviso fica até ela fechar. Opcional: sem db push
+  removidoPor String?   @db.ObjectId // #1026 PR 2: quem tirou
   updatedAt DateTime @updatedAt
 
   @@unique([canalId, userId])
@@ -2198,6 +2203,8 @@ model Estudo {
   mapa      Json? // { partes, tarefas } do esqueleto (lib/estudo/gerador/criar: MapaGerado)
   geracao   Json? // { estado, total, feitas, falhas, ordem, objetivos, prontas, falharam, tocadaEm } (lib/estudo/gerador/criar: Geracao)
   concluidoEm DateTime? // fatia 3: a "Entrega final" foi provada (o projeto do grupo está pronto)
+  // o sal do LINK de convite ("Chamar seus amigos pra estudar", lib/estudo/chamada): trocar o sal mata os links já mandados
+  conviteSalt String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -10,6 +10,7 @@
  *   - abrir: POST /api/mensagens/pessoa { userId, estudoId } (acha ou cria a conversa, sem convite)
  * As janelas ficam no sessionStorage (sobrevivem a recarregar). Sem Pusher: sem bolinha verde; o selo anda pela releitura.
  */
+import { comFundo } from "@/lib/mensagens/estouAqui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GenteEstudo } from "@/lib/estudo/gente";
 import { canalDoEstudo } from "@/lib/estudo/gente";
@@ -112,7 +113,7 @@ export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void
     // falhou (rede, servidor reiniciando): tenta de novo. Antes era uma tentativa só, e as fotos ficavam sem abrir a
     // conversa até recarregar a página
     const ver = () => {
-      fetch("/api/mensagens?resumo=2", { cache: "no-store" })
+      fetch(comFundo("/api/mensagens?resumo=2"), { cache: "no-store" })
         .then(async (r) => {
           if (!r.ok && r.status !== 401 && r.status !== 404) throw new Error(String(r.status));
           const d = r.ok ? await r.json() : null;
@@ -131,7 +132,7 @@ export function useChatDaSala(estudoId: string | null, o: { aoGerar?: () => void
     const ler = () => {
       if (!visivel()) return;
       const saiu = Date.now();
-      fetch("/api/mensagens", { cache: "no-store" })
+      fetch(comFundo("/api/mensagens"), { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (!vivo || !Array.isArray(d?.conversas)) return;

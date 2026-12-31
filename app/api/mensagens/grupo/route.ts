@@ -11,8 +11,8 @@ import { prisma, sessaoUsuario, isObjectId } from "@/lib/canal/server";
 import { exigirMensagens } from "@/lib/mensagens/flags";
 import { mesmaOrigem } from "@/lib/estudo/rota";
 import type { ItemLista } from "@/lib/mensagens/lista";
+import { MAX_MEMBROS_GRUPO, meusContatos } from "@/lib/mensagens/grupoServidor";
 
-export const MAX_MEMBROS_GRUPO = 30;
 const json = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(req: Request) {
@@ -27,12 +27,7 @@ export async function POST(req: Request) {
   if (!pedidos.length) return json({ error: "Escolha pelo menos uma pessoa." }, 400);
   if (pedidos.length > MAX_MEMBROS_GRUPO) return json({ error: `No máximo ${MAX_MEMBROS_GRUPO} pessoas.` }, 400);
 
-  // contatos = o outro lado de uma conversa privada comigo
-  const dms = await prisma.canal.findMany({
-    where: { OR: [{ ownerId: u.id, dmCom: { in: pedidos } }, { ownerId: { in: pedidos }, dmCom: u.id }] },
-    select: { ownerId: true, dmCom: true },
-  });
-  const contatos = new Set(dms.map((c) => (c.ownerId === u.id ? c.dmCom : c.ownerId)).filter((x): x is string => !!x));
+  const contatos = await meusContatos(u.id, pedidos);
   const membros = pedidos.filter((id) => contatos.has(id));
   if (membros.length !== pedidos.length) return json({ error: "Só dá para pôr no grupo quem já é seu contato." }, 400);
 

@@ -2,7 +2,7 @@
  * #938 · As listas da barra lateral do Laboratório: uma por vez, e com altura de verdade.
  */
 import { describe, expect, it } from "vitest";
-import { RAMO_MINIMO, RAMO_TETO, alturaDoRamo, ramosAbertos, type EstadoDosRamos } from "./ramosDaBarra";
+import { RAMO_MINIMO, RAMO_TETO, alturaDoRamo, podeTerEstudos, ramosAbertos, type EstadoDosRamos } from "./ramosDaBarra";
 
 const base: EstadoDosRamos = {
   celular: false, sidebarAberta: true, activeTab: "sala-de-estudos", abaEstudos: "meus-estudos",
@@ -36,10 +36,21 @@ describe("#938 · celular: a aba escolhe a lista — nunca as duas", () => {
   it("aba Estudos: só os estudos (a Aura fechada)", () => {
     expect(ramosAbertos({ ...cel, abaEstudos: "feed" })).toEqual({ aura: false, sala: true, pesquisa: false });
   });
-  it("Marketplace, Escritório, Perfil: os estudos (a Aura fechada)", () => {
-    expect(ramosAbertos({ ...cel, abaEstudos: "community" })).toMatchObject({ aura: false, sala: true });
-    expect(ramosAbertos({ ...cel, activeTab: "escritorio" })).toMatchObject({ aura: false, sala: true });
-    expect(ramosAbertos({ ...cel, activeTab: "profile" })).toMatchObject({ aura: false, sala: true });
+  it("#1026: Marketplace, Escritório, Perfil, Mensagens: nenhuma abre sozinha; a setinha abre os estudos", () => {
+    for (const tela of [{ abaEstudos: "community" }, { activeTab: "escritorio" }, { activeTab: "profile" }, { activeTab: "mensagens" }]) {
+      expect(ramosAbertos({ ...cel, ...tela })).toEqual({ aura: false, sala: false, pesquisa: false });
+      expect(ramosAbertos({ ...cel, ...tela, estudosNaSetinha: true })).toEqual({ aura: false, sala: true, pesquisa: false });
+      expect(podeTerEstudos({ ...cel, ...tela })).toBe(true);
+    }
+  });
+  it("#1026: nos Estudos a setinha fecha; na Aura ela troca as conversas pelos estudos; sem a lista, não faz nada", () => {
+    expect(ramosAbertos({ ...cel, abaEstudos: "feed", estudosNaSetinha: false }).sala).toBe(false);
+    expect(ramosAbertos({ ...cel, abaEstudos: "meus-estudos", estudosNaSetinha: true })).toEqual({ aura: false, sala: true, pesquisa: false });
+    expect(ramosAbertos({ ...cel, activeTab: "profile", estudoArtefato: false, estudosNaSetinha: true }).sala).toBe(false);
+    expect(podeTerEstudos({ ...cel, activeTab: "profile", estudoArtefato: false })).toBe(false);
+  });
+  it("#1026: no computador a setinha não muda nada", () => {
+    expect(ramosAbertos({ ...base, estudosNaSetinha: true }).sala).toBe(false);
   });
   it("aba Pesquisa: só a lista da Pesquisa, mesmo com a flag dos estudos ligada", () => {
     expect(ramosAbertos({ ...cel, activeTab: "pesquisa", estudoArtefato: true })).toEqual({ aura: false, sala: false, pesquisa: true });
@@ -47,8 +58,8 @@ describe("#938 · celular: a aba escolhe a lista — nunca as duas", () => {
   it("em nenhuma combinação duas abrem juntas", () => {
     for (const activeTab of ["sala-de-estudos", "escritorio", "profile", "pesquisa"])
       for (const abaEstudos of ["meus-estudos", "feed", "community", "outra"])
-        for (const telaChat of [true, false]) {
-          const r = ramosAbertos({ ...cel, activeTab, abaEstudos, telaChat });
+        for (const telaChat of [true, false]) for (const estudosNaSetinha of [null, true, false]) {
+          const r = ramosAbertos({ ...cel, activeTab, abaEstudos, telaChat, estudosNaSetinha });
           expect([r.aura, r.sala, r.pesquisa].filter(Boolean).length).toBeLessThanOrEqual(1);
         }
   });

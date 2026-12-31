@@ -9,12 +9,12 @@
  * Nada sai do banco de verdade: apagar só MARCA (apagadaEm / apagadaPara). Reverter o código não perde dado.
  */
 import { EMOJIS_AGENTES, ehEmojiAgente } from "./emojisAgentes";
-import { legendaDe, lerAnexos } from "./extras";
+import { legendaDe, lerAnexos, primeiraFoto, textoComFoto } from "./extras";
 
 export const REACOES = ["👍", "❤️", "😂", "✅", "❓"] as const;
 /** #981: além dos 5 de sempre, as figurinhas dos agentes (código sem os dois-pontos, ex.: "aura-adorei") */
 export type Reacao = (typeof REACOES)[number] | (string & {});
-const TODAS_REACOES: readonly string[] = [...REACOES, ...EMOJIS_AGENTES.map((e) => e.codigo)];
+export const TODAS_REACOES: readonly string[] = [...REACOES, ...EMOJIS_AGENTES.map((e) => e.codigo)];
 export const ehReacao = (v: unknown): v is Reacao => typeof v === "string" && ((REACOES as readonly string[]).includes(v) || ehEmojiAgente(v));
 
 export const PRAZO_EDITAR_MS = 15 * 60_000;
@@ -66,6 +66,12 @@ export const podeApagarParaTodos = (m: MsgAcao, eu: string, agora = Date.now()):
 
 /** o trecho da mensagem respondida (uma linha só) */
 export const previaDaResposta = (texto: string): string => texto.replace(/\s+/g, " ").trim().slice(0, RESPOSTA_PREVIA_MAX);
+/** #1026 (item 3): o trecho com a foto, se a mensagem tem (`anexos` como vêm do banco ou da tela) */
+export function trechoDaMensagem(m: { texto: string; anexos?: unknown }): { texto: string; foto?: string } {
+  const c = { texto: m.texto, anexos: lerAnexos(m.anexos) };
+  const foto = primeiraFoto(c);
+  return { texto: previaDaResposta(textoComFoto(c)), ...(foto ? { foto } : {}) };
+}
 
 /**
  * A lista das Mensagens (#978 PR 2, item 10): conversa arquivada some da lista — volta sozinha se chegar mensagem nova
@@ -77,7 +83,7 @@ export function escondidaNaLista(e: { arquivada?: boolean; naoLidas: number; apa
 }
 
 // ── na tela (Conversa)
-type MsgTela = { id: string; autorAvatar?: string | null; salva?: boolean; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean } | null };
+type MsgTela = { id: string; autorAvatar?: string | null; salva?: boolean; reacoes?: { emoji: string; quem: string[] }[]; apagada?: boolean; texto: string; respondeA?: { id: string; autorId?: string; autorNome: string; texto: string; apagada?: boolean; foto?: string } | null };
 
 /** a mensagem mudou (editada, apagada para todos, reação): troca pela nova. A foto que veio vazia no aviso fica a de antes;
  * quem respondia a uma mensagem que foi apagada passa a mostrar "Mensagem apagada" no trecho. */
@@ -85,9 +91,18 @@ export function trocarMensagem<M extends MsgTela>(lista: readonly M[], nova: M):
   return lista.map((m) => {
     // #991 PR 2 (item 7): o aviso ao vivo não diz se EU salvei — fica o que a tela já sabia
     if (m.id === nova.id) return { ...nova, autorAvatar: nova.autorAvatar ?? m.autorAvatar ?? null, ...(nova.salva === undefined && m.salva ? { salva: true } : {}) };
-    if (nova.apagada && m.respondeA?.id === nova.id && !m.respondeA.apagada) return { ...m, respondeA: { ...m.respondeA, texto: TEXTO_APAGADA, apagada: true } };
+    if (nova.apagada && m.respondeA?.id === nova.id && !m.respondeA.apagada) return { ...m, respondeA: { ...m.respondeA, texto: TEXTO_APAGADA, apagada: true, foto: undefined } };
     return m;
   });
+}
+
+/** a minha reação nesta mensagem (null = nenhuma) */
+export const minhaReacao = (m: { reacoes?: { emoji: string; quem: string[] }[] }, eu: string): string | null => m.reacoes?.find((r) => r.quem.includes(eu))?.emoji ?? null;
+/** #998 PR 2 (item 15): a minha reação passa a ser esta (null = nenhuma) — repetir não muda nada (não é um liga/desliga) */
+export function porMinhaReacao<M extends MsgTela>(m: M, emoji: string | null, eu: string): M {
+  const atual = minhaReacao(m, eu);
+  if (atual === emoji) return m;
+  return reagirNaTela(m, emoji ?? atual!, eu);
 }
 
 /** eu reajo na tela, antes de o servidor responder (otimista) */

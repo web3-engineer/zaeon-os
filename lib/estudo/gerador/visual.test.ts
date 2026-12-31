@@ -171,3 +171,78 @@ describe("areaDaLicao", () => {
     expect([comeca("corpo"), comeca("fisica"), comeca("matematica"), comeca("codigo")]).toEqual(["anatomia", "simulacao", "grafico", "codigo"]);
   });
 });
+
+describe("a montagem de eletrônica (ESTUDO_MONTAGEM)", () => {
+  const LED_TXT = "## O circuito\n\nNo Arduino, o pino 13 passa por um resistor de 220 ohms e chega ao anodo do LED. O catodo do LED volta para o GND com um jumper.\n\n## O programa\n\nO programa liga e desliga o pino 13 a cada segundo.";
+  const LED_QUIZ = [{ pergunta: "Para que serve o resistor?", opcoes: ["Limitar a corrente", "Aumentar a tensão"], certa: 0 }];
+  const BANCADA = { tipo: "montagem", titulo: "A bancada", trecho: "o pino 13 passa por um resistor de 220 ohms", perguntas: [1], explica: "Siga o fio amarelo.",
+    pecas: [{ id: "uno", tipo: "arduino-uno" }, { id: "r1", tipo: "resistor", valor: 220 }, { id: "led1", tipo: "led", cor: "vermelho" }],
+    ligacoes: [{ de: "uno:13", para: "r1:1" }, { de: "r1:2", para: "led1:A" }, { de: "led1:C", para: "uno:GND" }],
+    passos: [{ trecho: "passa por um resistor de 220 ohms", pecas: ["r1", "led1", "fantasma"] }, { trecho: "isto não está na lição de jeito nenhum", pecas: ["r1"] }] };
+  const noLed = (respostas: unknown[], fontes: FontesDeVisual, texto = LED_TXT, titulo = "Piscar um LED com Arduino") => pedir(respostas, { titulo, estudo: "Arduino na prática", texto, quiz: LED_QUIZ, area: "codigo", fontes });
+
+  it("a lição monta um circuito: o tipo é oferecido na frente, com o catálogo, e a bancada é gravada conferida", async () => {
+    const { gen, r } = noLed([{ visuais: [BANCADA] }], { montagem: true });
+    const [v] = await r;
+    expect(String(gen.mock.calls[0]?.[0])).toMatch(/comece por eles\):\n- montagem \(/);
+    expect(String(gen.mock.calls[0]?.[1])).toContain("O CATÁLOGO DE PEÇAS");
+    expect(v).toMatchObject({ nome: "A bancada", tipo: "imagem", ref: { kind: "montagem", perguntas: [LED_QUIZ[0].pergunta] } });
+    const d = JSON.parse(v.conteudo!);
+    expect(d.pecas.map((p: { id: string }) => p.id)).toEqual(["uno", "r1", "led1"]);
+    expect(d.ligacoes[2]).toEqual({ de: "led1:C", para: "uno:GND.1", cor: "#3a3f47" });
+    expect(d.passos).toEqual([{ trecho: "passa por um resistor de 220 ohms", pecas: ["r1", "led1"] }]);
+  });
+  it("montagem com pino que não existe volta com o motivo e a lista de pinos", async () => {
+    const { gen, r } = noLed([{ visuais: [{ ...BANCADA, ligacoes: [{ de: "uno:D99", para: "r1:1" }] }] }, { visuais: [BANCADA] }], { montagem: true });
+    expect((await r)[0].ref.kind).toBe("montagem");
+    expect(String(gen.mock.calls[2]?.[1] ?? gen.mock.calls[1]?.[1])).toContain('não tem o pino "D99"');
+  });
+  it("com a chave desligada, ou em lição que não monta circuito, o tipo nem aparece e é recusado", async () => {
+    const desligada = noLed([{ visuais: [BANCADA] }, { visuais: [] }], {});
+    await desligada.r;
+    expect(String(desligada.gen.mock.calls[0]?.[0])).not.toContain("montagem (");
+    expect(String(desligada.gen.mock.calls[0]?.[1])).not.toContain("O CATÁLOGO DE PEÇAS");
+    const historia = noLed([{ visuais: [BANCADA] }, { visuais: [] }], { montagem: true }, "## A origem\n\nO Arduino nasceu em 2005 na Itália, numa escola de design, para estudantes que não eram engenheiros.", "A história do Arduino");
+    expect((await historia.r).some((x) => x.ref.kind === "montagem")).toBe(false);
+    expect(String(historia.gen.mock.calls[0]?.[0])).not.toContain("- montagem (");
+  });
+});
+
+describe("a ilustração do acervo (ESTUDO_ILUSTRAR)", () => {
+  const RIM_TXT = "## O rim\n\nO rim filtra o sangue no córtex, a camada de fora do órgão.\n\n## A saída\n\nA urina pinga gota a gota na pelve renal e segue pelo ureter.";
+  const RIM_QUIZ = [{ pergunta: "Onde o sangue é filtrado?", opcoes: ["No córtex", "Na pelve renal"], certa: 0 }];
+  const PECAS = [{ id: "rind", nome: "Córtex" }, { id: "way-out", nome: "Pelve renal" }];
+  const comAcervo = (cita = true): FontesDeVisual => ({
+    noAcervo: () => (cita ? [{ termo: "kidney", nome: "rim", pecas: PECAS }] : []),
+    ilustracao: vi.fn(async (termo: string) => (termo === "kidney" || termo === "heart" ? { ok: true as const, dados: { chave: termo === "kidney" ? "rim" : "coracao", nome: "x", camadas: 4, pecas: PECAS } } : { ok: false as const, motivo: "não tem" })),
+  });
+  const DESENHO = { tipo: "ilustracao", titulo: "O rim por dentro", termo: "kidney", nome: "rim", explica: "Veja as camadas.", perguntas: [1],
+    momentos: [{ trecho: "filtra o sangue no córtex, a camada", peca: "rind" }, { trecho: "pinga gota a gota na pelve renal", peca: "nao-existe" }, { trecho: "isto não está na lição de jeito nenhum", peca: "rind" }] };
+  const noRim = (respostas: unknown[], f: FontesDeVisual, area: Parameters<typeof escolherVisuais>[0]["area"] = "corpo") => pedir(respostas, { titulo: "O rim", estudo: "Sistema urinário", texto: RIM_TXT, quiz: RIM_QUIZ, area, fontes: f });
+
+  it("o modelo escolhe o desenho: os momentos ficam presos ao texto e só com peça que existe", async () => {
+    const [v] = await noRim([{ visuais: [DESENHO] }], comAcervo()).r;
+    expect(v).toMatchObject({ nome: "O rim por dentro", tipo: "imagem", ref: { kind: "ilustracao", perguntas: [RIM_QUIZ[0].pergunta] } });
+    expect(JSON.parse(v.conteudo!)).toEqual({ chave: "rim", nome: "O rim por dentro", camadas: 4, pecas: PECAS, explica: "Veja as camadas.",
+      momentos: [{ trecho: DESENHO.momentos[0].trecho, estado: { corte: 1, foco: "rind" } }, { trecho: DESENHO.momentos[1].trecho, estado: { corte: 1 } }] });
+  });
+  it("a lição fala da coisa e o modelo não escolheu o desenho: ele entra na frente assim mesmo", async () => {
+    const fluxo = { ...FLUXO, trecho: "A urina pinga gota a gota na pelve renal", perguntas: [1], nos: [{ id: "a", texto: "Sangue" }, { id: "b", texto: "Filtro" }, { id: "c", texto: "Urina" }], ligacoes: [{ de: "a", para: "b" }, { de: "b", para: "c" }] };
+    const r = await noRim([{ visuais: [fluxo] }], comAcervo()).r;
+    expect(r.map((x) => x.ref.kind ?? x.tipo)).toEqual(["ilustracao", "diagrama"]);
+    expect(r[0].nome).toBe("Rim por dentro");
+  });
+  it("desenho do acervo de que a lição não fala é recusado, com o motivo", async () => {
+    const { gen, r } = noRim([{ visuais: [{ ...DESENHO, termo: "heart" }] }, { visuais: [] }], comAcervo());
+    expect((await r)[0].ref.kind).toBe("ilustracao"); // entra o da lição
+    expect(String(gen.mock.calls[1]?.[1])).toContain('a lição não fala de "heart"');
+  });
+  it("sem nada do acervo na lição o tipo nem é oferecido; na engenharia reversa, nunca", async () => {
+    expect(promptDosVisuais("corpo", comAcervo(), false)).not.toContain('"tipo":"ilustracao"');
+    expect(promptDosVisuais("corpo", comAcervo(), true).split("(comece por eles):\n- ")[1].split(" ")[0]).toBe("ilustracao");
+    expect(promptDosVisuais("corpo", comAcervo(), true)).toContain("Como escolher");
+    expect(promptDosVisuais("corpo", fontes)).not.toContain("Como escolher");
+    const r = await noRim([{ visuais: [DESENHO] }], comAcervo(), "reversa").r;
+    expect(r.some((x) => x.ref.kind === "ilustracao")).toBe(false);
+  });
+});

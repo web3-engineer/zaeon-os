@@ -247,6 +247,6 @@ describe("#978 · 6. emoji na caixa de mensagem", () => {
     render(<Conversa item={{ ...lista().conversas[0], id: CANAL_GI } as any} semCabecalho onLida={() => {}} onMudou={() => {}} />);
     await waitFor(() => expect(campo()).toBeTruthy());
     expect(screen.queryByRole("button", { name: "Emojis" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Anexar PDF" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Anexar" })).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FATIAS_COWORKING } from "./flags";
-import { ZAEON_NO_CENTRO, pontoPerto, pontosDaNave } from "./pontosDaNave";
+import { CONSELHO_NA_NAVE, ZAEON_NO_CENTRO, pontoPerto, pontosDaNave } from "./pontosDaNave";
 import { SKINS_MINI, noCascoMini } from "@/lib/cyber/naveMini";
 import { resolverNaMini } from "@/lib/cyber/minhaNave";
 
@@ -13,6 +13,10 @@ describe("pontos de interação da nave", () => {
       expect(pontosDaNave(skin, [p.fatia]).map((q) => q.id)).toContain(p.id);
       expect(pontosDaNave(skin, FATIAS_COWORKING.filter((f) => f !== p.fatia)).map((q) => q.id)).not.toContain(p.id);
     }
+  });
+  it("o Conselho não aparece dentro da nave, nem com a fatia dele ligada (o que ele faz por trás segue)", () => {
+    expect(CONSELHO_NA_NAVE).toBe(false);
+    for (const skin of SKINS_MINI) expect(pontosDaNave(skin, FATIAS_COWORKING).map((p) => p.id)).not.toContain("conselho");
   });
   it("todo ponto fica dentro do casco, em lugar onde dá pra ficar de pé (fora dos móveis)", () => {
     for (const skin of SKINS_MINI) for (const p of pontosDaNave(skin, FATIAS_COWORKING)) {

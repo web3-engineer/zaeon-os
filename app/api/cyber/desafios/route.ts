@@ -9,6 +9,7 @@ import { SURFACE_ESTUDOS } from "@/lib/estudos/board";
 import { SURFACE_BLUEPRINT } from "@/lib/blueprint/tipos";
 import { temRotina } from "@/lib/whatsapp/zaeon/rotina";
 import { fatiaLigada, fatiasDe } from "@/lib/cyber/coworking/flags";
+import { CONSELHO_NA_NAVE } from "@/lib/cyber/coworking/pontosDaNave";
 import { acoesDaZaeon, estudosParaOPrompt, instrucaoDeGuia, type EstudoDaPessoa, type LugarDaNave } from "@/lib/cyber/coworking/zaeonGuia";
 import { estudoArtefatoOn } from "@/lib/estudo/flag";
 import { listarEstudos, prismaDb } from "@/lib/estudo/server";
@@ -34,7 +35,7 @@ async function estudosDaPessoa(userId: string): Promise<EstudoDaPessoa[]> {
 function lugaresDaNave(): LugarDaNave[] {
   const f = fatiasDe(process.env.NEXT_PUBLIC_COWORKING), out: LugarDaNave[] = [];
   if (f.includes("telas")) out.push("estudos");
-  if (f.includes("conselho")) out.push("conselho");
+  if (CONSELHO_NA_NAVE && f.includes("conselho")) out.push("conselho");
   return out;
 }
 

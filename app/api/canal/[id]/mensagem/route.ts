@@ -19,7 +19,7 @@ import { resolverAlvos, estaForaDaConversa, agentesPorRecencia } from "@/lib/can
 import { humanosNoCanal } from "@/lib/canal/convite";
 import { EV_DIGITANDO, EV_MENSAGEM, publicarPusher, type MensagemWire } from "@/lib/canal/realtime";
 import { avisarQueChegou } from "@/lib/mensagens/aoVivo.server";
-import { MAX_TEXTO_MENSAGEM, previaDaResposta, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
+import { MAX_TEXTO_MENSAGEM, trechoDaMensagem, TEXTO_APAGADA } from "@/lib/mensagens/acoes";
 import { dispararTurnos, depsReais } from "@/lib/canal/queue";
 import { pedidoDeChore } from "@/lib/chore/triagem";
 import { saidasDaMensagem, textoDespedida, textoSaiu, textoVoltou, agentesDepois } from "@/lib/canal/dispensa";
@@ -32,15 +32,15 @@ import { genReal } from "@/lib/publicacao/exame";
 import { aoAprovarExame } from "@/lib/publicacao/aprovar";
 import { choresLigadas, criarDoPedido } from "@/lib/chore/criar";
 import { coletivoOn } from "@/lib/coletivo/flag";
-import { ANEXOS_POR_MENSAGEM, lerAnexos, pessoasMencionadas, textoDosAnexos } from "@/lib/mensagens/extras";
+import { ANEXOS_POR_MENSAGEM, lerAnexos, pessoasMencionadas, textoSemLegenda } from "@/lib/mensagens/extras";
 import { liberarAnexos, meusAnexos } from "@/lib/mensagens/anexosServidor";
 
 export const MAX_TEXTO = MAX_TEXTO_MENSAGEM;
 
 /** #978 PR 2: o trecho da mensagem respondida que vai junto com a resposta */
-function trechoRespondido(m: { id: string; autorTipo: string; autorId: string; texto: string; apagadaEm?: Date | null }, agentes: { agentKey: string; nome: string }[], gente: { id: string; nome: string }[]) {
+function trechoRespondido(m: { id: string; autorTipo: string; autorId: string; texto: string; anexos?: unknown; apagadaEm?: Date | null }, agentes: { agentKey: string; nome: string }[], gente: { id: string; nome: string }[]) {
   const nome = m.autorTipo === "agente" ? agentes.find((a) => a.agentKey === m.autorId)?.nome ?? m.autorId : gente.find((p) => p.id === m.autorId)?.nome ?? "Alguém";
-  return m.apagadaEm ? { id: m.id, autorId: m.autorId, autorNome: nome, texto: TEXTO_APAGADA, apagada: true } : { id: m.id, autorId: m.autorId, autorNome: nome, texto: previaDaResposta(m.texto) };
+  return m.apagadaEm ? { id: m.id, autorId: m.autorId, autorNome: nome, texto: TEXTO_APAGADA, apagada: true } : { id: m.id, autorId: m.autorId, autorNome: nome, ...trechoDaMensagem(m) };
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -59,12 +59,12 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const pedidosAnexo = Array.isArray(body?.anexos) ? [...new Set((body.anexos as unknown[]).filter(isObjectId))].slice(0, ANEXOS_POR_MENSAGEM) : [];
   // #998 (item 3): encaminhar uma mensagem com PDF leva o ARQUIVO junto (antes ia só o texto "📎 nome")
   const encaminhada = body?.encaminhar ? await anexosDaEncaminhada(body.encaminhar, canal.id, u.id) : null;
-  if (encaminhada && !encaminhada.length) return NextResponse.json({ error: "O PDF dessa mensagem não está mais disponível." }, { status: 404 });
+  if (encaminhada && !encaminhada.length) return NextResponse.json({ error: "O arquivo dessa mensagem não está mais disponível." }, { status: 404 });
   const anexos = encaminhada ?? (pedidosAnexo.length ? await meusAnexos(pedidosAnexo, canal.id, u.id) : []);
-  if (!encaminhada && pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O PDF não foi encontrado. Anexe de novo." }, { status: 400 });
+  if (!encaminhada && pedidosAnexo.length && !anexos.length) return NextResponse.json({ error: "O arquivo não foi encontrado. Anexe de novo." }, { status: 400 });
   const legenda = String(body?.texto ?? "").trim();
   const soAnexo = !legenda && anexos.length > 0;
-  const texto = legenda || (anexos.length ? textoDosAnexos(anexos.map((a) => a.nome)) : "");
+  const texto = legenda || (anexos.length ? textoSemLegenda(anexos) : "");
   if (!texto) return NextResponse.json({ error: "Mensagem vazia." }, { status: 400 });
   if (texto.length > MAX_TEXTO) return NextResponse.json({ error: `Máximo de ${MAX_TEXTO} caracteres.` }, { status: 413 });
 

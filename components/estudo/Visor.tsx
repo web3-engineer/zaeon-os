@@ -24,6 +24,10 @@ import AulaView from "@/components/aula-interativa/AulaView";
 import { abrirDocumento, KINDS_EM_ABA, ORIGEM_SALA_ESTUDO } from "@/lib/chat/documentos";
 import { blocoEmMarkdown } from "./blocoLegivel";
 import Peca3D from "./Peca3D";
+import Ilustracao from "./Ilustracao";
+import Montagem from "./Montagem";
+import { ehDadosDaIlustracao } from "@/lib/ilustracao/tipos";
+import { ehDadosDaMontagem } from "@/lib/montagem/tipos";
 import { MenuArquivo, type Destino } from "./MenuNo";
 import { caminhoDo, eh3D, type NoEstudo, type TipoArquivo } from "@/lib/estudo/tipos";
 import type { ArquivoSala } from "./useEstudo";
@@ -131,7 +135,7 @@ function Editor({ a, onSalvar, onFechar }: { a: ArquivoSala; onSalvar: (conteudo
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void salvar(); }
           else if (e.key === "Escape" && !mudou) { e.preventDefault(); onFechar(); }
         }}
-        className="mt-2 block min-h-[50vh] w-full resize-y rounded-[3px] border bg-transparent p-3 text-[14px] leading-relaxed outline-none"
+        className="mt-2 block min-h-[calc(50*var(--z-vh,1vh))] w-full resize-y rounded-[3px] border bg-transparent p-3 text-[14px] leading-relaxed outline-none"
         style={{ borderColor: C.fio, color: C.tinta, fontFamily: a.tipo === "texto" ? undefined : MONO }}
       />
       <div className="mt-3 flex items-center gap-2">
@@ -176,6 +180,8 @@ function Corpo({ a, onAbrirTcc, onDuvida, palco }: Pick<Comum, "onAbrirTcc" | "o
 /** o 3D: anatomia do atlas, molécula ou peça construída (os dados são o `meta` do artefato do Studio) */
 function Ver3D({ kind, dados, onDuvida, palco }: Pick<Comum, "onDuvida" | "palco"> & { kind: string; dados: any }) {
   if (kind === "anatomia") return <Peca3D dados={dados} onDuvida={onDuvida} palco={palco} />;
+  if (kind === "montagem") return ehDadosDaMontagem(dados) ? <Montagem dados={dados} palco={palco} /> : <Aviso texto="Não consegui abrir esta montagem." />;
+  if (kind === "ilustracao") return ehDadosDaIlustracao(dados) ? <Ilustracao dados={dados} palco={palco} /> : <Aviso texto="Não consegui abrir este desenho." />;
   const altura = palco ? "h-[max(150px,calc(100cqh-120px))]" : undefined;
   return kind === "molecule" ? <MoleculeView data={dados} altura={altura} /> : <CadView data={dados} altura={altura} />;
 }
@@ -245,7 +251,7 @@ function PeloEstudo({ a, estudoId, fonte, eu, edita, onAbrirTcc, onDuvida, palco
       : <img alt={a.nome} src={`${base}?arquivo=1`} onError={() => setImagemFalhou(true)} className="w-full max-w-[560px] rounded-[3px]" />;
   }
   if (studio && kind === "diagram") {
-    return <div className={palco ? "h-[calc(100cqh-2rem)]" : "h-[70vh] min-h-[360px]"}><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
+    return <div className={palco ? "h-[calc(100cqh-2rem)]" : "h-[calc(70*var(--z-vh,1vh))] min-h-[360px]"}><DiagramView artifactId={studio} titulo={a.nome} url={`${base}?arquivo=1`} cheio /></div>;
   }
   if (lido === null) return <Aviso texto="Abrindo o arquivo…" status />;
   if (lido === "erro") return <Aviso texto="Não consegui abrir este arquivo." />;

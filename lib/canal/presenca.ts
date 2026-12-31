@@ -17,14 +17,17 @@ export function tipoDoAutor(t: unknown): MensagemWire["autorTipo"] {
   return t === "agente" ? "agente" : t === "sistema" ? "sistema" : "humano";
 }
 
-export function textoEntrou(nome: string | null | undefined, opts: { conversa?: boolean } = {}): string {
+export function textoEntrou(nome: string | null | undefined, opts: { conversa?: boolean; grupo?: boolean } = {}): string {
   const n = (nome || "").trim() || "Alguém";
+  if (opts.grupo) return `${n} entrou no grupo`; // #998 PR 2 (item 12)
   return opts.conversa ? `${n} aceitou o convite e entrou na conversa` : `${n} entrou no escritório`;
 }
 
 /** #560: o dono tirou a pessoa do escritório — antes não ficava nenhum aviso no chat. */
-export function textoRemovido(nome: string | null | undefined): string {
-  return `${(nome || "").trim() || "Alguém"} não está mais no escritório`;
+export function textoRemovido(nome: string | null | undefined, opts: { grupo?: boolean; por?: string | null } = {}): string {
+  // #1026 PR 2 (item 18): alguém tirou a pessoa — é diferente de ela ter saído
+  if (opts.grupo && opts.por) return `${opts.por} removeu ${(nome || "").trim() || "Alguém"}`;
+  return `${(nome || "").trim() || "Alguém"} ${opts.grupo ? "saiu do grupo" : "não está mais no escritório"}`;
 }
 
 /** Quem é NOVO em `depois` (não estava em `antes` e não é o dono) — só esses ganham o aviso. */
@@ -45,10 +48,10 @@ export type DepsAnuncio = {
  */
 export async function anunciarEntrada(
   deps: DepsAnuncio, canalId: string, pessoa: { id: string; nome: string | null; avatar?: string | null },
-  opts: { conversa?: boolean; removido?: boolean } = {},
+  opts: { conversa?: boolean; removido?: boolean; grupo?: boolean; por?: string | null } = {},
 ): Promise<MensagemWire | null> {
   try {
-    const texto = opts.removido ? textoRemovido(pessoa.nome) : textoEntrou(pessoa.nome, opts);
+    const texto = opts.removido ? textoRemovido(pessoa.nome, opts) : textoEntrou(pessoa.nome, opts);
     const row = await deps.criar({ canalId, autorTipo: "sistema", autorId: pessoa.id, texto, mencoes: [] });
     const wire: MensagemWire = {
       id: row.id, canalId, autorTipo: "sistema", autorId: pessoa.id, texto, mencoes: [],

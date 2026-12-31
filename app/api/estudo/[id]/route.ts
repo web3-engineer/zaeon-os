@@ -15,6 +15,12 @@ export const dynamic = "force-dynamic";
 const SCOPE = /^[\w:.-]{1,200}$/;
 const NO = /^[\w-]{1,64}$/;
 
+/** o sal do link de convite (Estudo.conviteSalt) é assunto do servidor: nunca vai na resposta */
+function semSal<T extends object>(estudo: T): T {
+  const { conviteSalt: _sal, ...resto } = estudo as T & { conviteSalt?: unknown };
+  return resto as T;
+}
+
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const a = await entrarNoEstudo(req, "ler"); if ("response" in a) return a.response;
   const db = await prismaDb();
@@ -44,11 +50,11 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
         const filhos = marcar(n.filhos);
         return n.tipo === "licao" ? { ...resto, filhos, ...(rv.estados.get(n.id) ?? { revisao: "pendente" as const }) } : { ...resto, filhos };
       });
-      return NextResponse.json({ estudo: { ...r.estudo, arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, resultados, academico: rv.academico, curso: rv.curso, ...recursos });
+      return NextResponse.json({ estudo: { ...semSal(r.estudo), arvore: marcar(arvore) }, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, resultados, academico: rv.academico, curso: rv.curso, ...recursos });
     }
   }
   // eu = quem pede (da sessão): a sala mostra o nome do autor só nos arquivos dos outros
-  return NextResponse.json({ estudo: r.estudo, arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, resultados, ...recursos });
+  return NextResponse.json({ estudo: semSal(r.estudo), arquivos: r.arquivos, papel: r.papel, eu: a.userId, feitas, resultados, ...recursos });
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {

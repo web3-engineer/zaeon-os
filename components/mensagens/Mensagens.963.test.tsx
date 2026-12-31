@@ -85,7 +85,7 @@ describe("#963 · a conversa", () => {
     fireEvent.click(await screen.findByText("Giulia"));
     const topo = await waitFor(() => document.querySelector("header")!);
     expect(topo.querySelector(`img[src="${FOTO}"]`)).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Anexar PDF" }).querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Anexar" }).querySelector("svg")).not.toBeNull();
   });
 
   // #968: o agente sem conversa fica só na fileira de fotos (o 'Conversar' das linhas virou o papel do agente)

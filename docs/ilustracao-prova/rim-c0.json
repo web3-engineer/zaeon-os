@@ -1,0 +1,777 @@
+{
+ "format": "illustrate/1",
+ "space": "xyz",
+ "seen": "front",
+ "floats": true,
+ "meta": {
+  "language": "pt",
+  "english": "kidney",
+  "title": "O rim",
+  "intro": "O rim é o filtro do sangue. Todo o sangue do corpo passa por ele muitas vezes por dia: o que serve volta, o que sobra vira urina.",
+  "drawingLabel": "Um rim esquerdo visto de frente e cortado ao meio, com o córtex por fora, as pirâmides em leque, a pelve renal e o ureter descendo.",
+  "opening": "Aperte play para ver o caminho do sangue, um passo de cada vez."
+ },
+ "cut": {
+  "boxes": {
+   "front": {
+    "front": 0
+   }
+  }
+ },
+ "parts": [
+  {
+   "id": "rind",
+   "name": "Córtex",
+   "shapes": [
+    {
+     "type": "body",
+     "name": "rind-body",
+     "cut": "front",
+     "material": "tissue-dark",
+     "skin": {
+      "thickness": 0.12,
+      "material": "tissue-white"
+     },
+     "limbs": [
+      {
+       "path": [
+        [
+         0,
+         4.4,
+         0
+        ],
+        [
+         0.9,
+         0,
+         0
+        ],
+        [
+         0,
+         -4.4,
+         0
+        ]
+       ],
+       "radius": [
+        [
+         2.8,
+         2.3
+        ],
+        [
+         3.0,
+         2.7
+        ],
+        [
+         2.8,
+         2.3
+        ]
+       ]
+      }
+     ],
+     "hollows": [
+      {
+       "name": "basin",
+       "part": "way-out",
+       "material": "membrane",
+       "limbs": [
+        {
+         "path": [
+          [
+           -3.0,
+           -0.9,
+           0
+          ],
+          [
+           -1.0,
+           -0.3,
+           0
+          ],
+          [
+           0.2,
+           0,
+           0
+          ]
+         ],
+         "radius": [
+          0.55,
+          0.8,
+          0.9
+         ]
+        },
+        {
+         "path": [
+          [
+           0.2,
+           0,
+           0
+          ],
+          [
+           0.3,
+           2.2,
+           0
+          ],
+          [
+           0.4,
+           3.7,
+           0
+          ]
+         ],
+         "radius": [
+          0.7,
+          0.45,
+          0.36
+         ]
+        },
+        {
+         "path": [
+          [
+           0.2,
+           0,
+           0
+          ],
+          [
+           0.3,
+           -2.2,
+           0
+          ],
+          [
+           0.4,
+           -3.7,
+           0
+          ]
+         ],
+         "radius": [
+          0.7,
+          0.45,
+          0.36
+         ]
+        },
+        {
+         "path": [
+          [
+           0.2,
+           0,
+           0
+          ],
+          [
+           1.1,
+           0,
+           0
+          ]
+         ],
+         "radius": [
+          0.5,
+          0.32
+         ]
+        },
+        {
+         "path": [
+          [
+           0.3,
+           1.3,
+           0
+          ],
+          [
+           1.1,
+           1.3,
+           0
+          ]
+         ],
+         "radius": [
+          0.4,
+          0.3
+         ]
+        },
+        {
+         "path": [
+          [
+           0.3,
+           -1.3,
+           0
+          ],
+          [
+           1.1,
+           -1.3,
+           0
+          ]
+         ],
+         "radius": [
+          0.4,
+          0.3
+         ]
+        },
+        {
+         "path": [
+          [
+           0.3,
+           2.9,
+           0
+          ],
+          [
+           0.85,
+           3.3,
+           0
+          ]
+         ],
+         "radius": [
+          0.38,
+          0.3
+         ]
+        },
+        {
+         "path": [
+          [
+           0.3,
+           -2.9,
+           0
+          ],
+          [
+           0.85,
+           -3.3,
+           0
+          ]
+         ],
+         "radius": [
+          0.38,
+          0.3
+         ]
+        },
+        {
+         "path": [
+          [
+           0.3,
+           3.0,
+           0
+          ],
+          [
+           -0.3,
+           3.4,
+           0
+          ]
+         ],
+         "radius": [
+          0.36,
+          0.3
+         ]
+        },
+        {
+         "path": [
+          [
+           0.3,
+           -3.0,
+           0
+          ],
+          [
+           -0.3,
+           -3.4,
+           0
+          ]
+         ],
+         "radius": [
+          0.36,
+          0.3
+         ]
+        }
+       ]
+      }
+     ],
+     "inlays": [
+      {
+       "name": "cones",
+       "part": "core",
+       "material": "muscle",
+       "pattern": "lines",
+       "limbs": [
+        {
+         "path": [
+          [
+           0.4,
+           5.5,
+           0
+          ],
+          [
+           0.4,
+           4.3,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           1.51,
+           4.33,
+           0
+          ],
+          [
+           0.95,
+           3.39,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           2.11,
+           1.7,
+           0
+          ],
+          [
+           1.26,
+           1.33,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           2.2,
+           0.0,
+           0
+          ],
+          [
+           1.3,
+           0.0,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           2.11,
+           -1.7,
+           0
+          ],
+          [
+           1.26,
+           -1.33,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           1.51,
+           -4.33,
+           0
+          ],
+          [
+           0.95,
+           -3.39,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           0.4,
+           -5.5,
+           0
+          ],
+          [
+           0.4,
+           -4.3,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           -1.1,
+           4.6,
+           0
+          ],
+          [
+           -0.4,
+           3.5,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        },
+        {
+         "path": [
+          [
+           -1.1,
+           -4.6,
+           0
+          ],
+          [
+           -0.4,
+           -3.5,
+           0
+          ]
+         ],
+         "radius": [
+          0.72,
+          0.28
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "core",
+   "name": "Pirâmides",
+   "shapes": []
+  },
+  {
+   "id": "way-out",
+   "name": "Pelve renal",
+   "shapes": [
+    {
+     "type": "body",
+     "name": "duct",
+     "cut": "front",
+     "material": "membrane",
+     "limbs": [
+      {
+       "path": [
+        [
+         -1.2,
+         -0.4,
+         0
+        ],
+        [
+         -2.6,
+         -1.0,
+         0
+        ],
+        [
+         -3.3,
+         -3.2,
+         0
+        ],
+        [
+         -3.1,
+         -8.0,
+         0
+        ]
+       ],
+       "radius": [
+        0.75,
+        0.62,
+        0.44,
+        0.4
+       ],
+       "ends": [
+        "round",
+        "cut"
+       ]
+      }
+     ],
+     "hollows": [
+      {
+       "name": "duct-inside",
+       "limbs": [
+        {
+         "path": [
+          [
+           -1.2,
+           -0.4,
+           0
+          ],
+          [
+           -2.6,
+           -1.0,
+           0
+          ],
+          [
+           -3.3,
+           -3.2,
+           0
+          ],
+          [
+           -3.1,
+           -8.6,
+           0
+          ]
+         ],
+         "radius": [
+          0.55,
+          0.44,
+          0.3,
+          0.27
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "artery",
+   "name": "Artéria renal",
+   "shapes": [
+    {
+     "type": "tube",
+     "name": "way-in",
+     "path": [
+      [
+       -6.6,
+       1.9,
+       0.9
+      ],
+      [
+       -4.4,
+       1.3,
+       0.85
+      ],
+      [
+       -2.6,
+       0.75,
+       0.5
+      ],
+      [
+       -1.3,
+       0.5,
+       0.25
+      ]
+     ],
+     "radius": [
+      0.4,
+      0.4,
+      0.36,
+      0.3
+     ],
+     "material": "artery"
+    }
+   ]
+  }
+ ],
+ "flows": [
+  {
+   "id": "in",
+   "kind": "blood-red",
+   "rate": "always",
+   "count": 30,
+   "spread": 0.2,
+   "path": [
+    [
+     -7.6,
+     2.2,
+     0.9
+    ],
+    [
+     -6.6,
+     1.9,
+     0.9
+    ],
+    [
+     -4.4,
+     1.3,
+     0.85
+    ],
+    [
+     -2.6,
+     0.75,
+     0.5
+    ],
+    [
+     -1.3,
+     0.5,
+     0.25
+    ]
+   ]
+  },
+  {
+   "id": "out",
+   "kind": "oil",
+   "rate": "always",
+   "count": 26,
+   "spread": 0.15,
+   "path": [
+    [
+     0.2,
+     0,
+     0.1
+    ],
+    [
+     -1.2,
+     -0.4,
+     0.1
+    ],
+    [
+     -2.6,
+     -1.0,
+     0.1
+    ],
+    [
+     -3.3,
+     -3.2,
+     0.1
+    ],
+    [
+     -3.1,
+     -8.0,
+     0.1
+    ],
+    [
+     -3.1,
+     -9.2,
+     0.1
+    ]
+   ]
+  }
+ ],
+ "likeness": {
+  "size": [
+   54,
+   106,
+   43
+  ],
+  "of": "rind-body",
+  "structure": "kidney",
+  "knownBy": [
+   "rind-body",
+   "cones",
+   "duct",
+   "way-in"
+  ],
+  "proportions": [
+   {
+    "what": "largura do rim pelo seu comprimento",
+    "measure": [
+     "width",
+     "length"
+    ],
+    "of": [
+     "rind-body",
+     "wide"
+    ],
+    "to": [
+     "rind-body",
+     "high"
+    ]
+   }
+  ]
+ },
+ "labels": [
+  {
+   "part": "artery",
+   "text": "traz o sangue a limpar, cerca de um litro por minuto."
+  },
+  {
+   "part": "rind",
+   "text": "guarda os filtros que tiram água e resíduos do sangue."
+  },
+  {
+   "part": "core",
+   "text": "recuperam a água e deixam a urina concentrada."
+  },
+  {
+   "part": "way-out",
+   "text": "recolhe a urina pronta, como um funil."
+  }
+ ],
+ "names": [
+  {
+   "part": "way-out",
+   "shape": "duct",
+   "name": "Ureter"
+  },
+  {
+   "part": "rind",
+   "shape": "rind-body",
+   "name": "Cápsula"
+  }
+ ],
+ "steps": [
+  {
+   "name": "Chega",
+   "caption": "O sangue entra pela artéria renal, que sai direto da aorta.",
+   "zone": [
+    "artery"
+   ],
+   "flows": [
+    {
+     "flow": "in"
+    }
+   ],
+   "mark": "in",
+   "lens": {
+    "caption": "Artéria renal entrando no hilo"
+   }
+  },
+  {
+   "name": "Filtra",
+   "caption": "No córtex, filtros minúsculos tiram do sangue água, sais e resíduos.",
+   "zone": [
+    "rind"
+   ],
+   "lens": {
+    "caption": "Córtex, a camada de fora"
+   }
+  },
+  {
+   "name": "Recupera",
+   "caption": "Nas pirâmides, quase toda essa água volta para o sangue.",
+   "zone": [
+    "core"
+   ],
+   "lens": {
+    "caption": "Pirâmides em leque"
+   }
+  },
+  {
+   "name": "Sai",
+   "caption": "O que sobra é urina: pinga na pelve renal e desce pelo ureter.",
+   "zone": [
+    "way-out"
+   ],
+   "flows": [
+    {
+     "flow": "out"
+    }
+   ],
+   "mark": "out",
+   "lens": {
+    "caption": "Pelve renal, o funil"
+   }
+  }
+ ],
+ "facts": "offline",
+ "simplified": [
+  "Simplificado: nove pirâmides; um rim de verdade tem de oito a dezoito."
+ ]
+}
