@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { fraseDasProvas, provasDe, type Proposta } from "@/lib/obras/destilar";
 import { saudeDaMemoria } from "@/lib/obras/saude";
+import { memoriaEmMarkdown, nomeDoArquivoDaMemoria, TIPO_MD } from "@/lib/obras/memoriaEmArquivo";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
 import { NOME_ORIGEM, recortarPorOrigem, ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type OrigemDaMemoria, type Sustento } from "@/lib/obras/grafo";
@@ -166,6 +167,12 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
               );
             })}
           </div>
+        ) : null}
+        {detalhes ? (
+          <p style={{ margin: 0, flexBasis: "100%", fontSize: 13, color: T.fraca }}>
+            <button type="button" data-baixar-memoria onClick={() => { const url = URL.createObjectURL(new Blob([memoriaEmMarkdown(inteiro)], { type: TIPO_MD })); const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivoDaMemoria(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} style={ACAO_DISCRETA}>Baixar tudo em um arquivo (Markdown)</button>
+            {" "}Uma cópia para ler e guardar; sai com todas as memórias, de conversas e de estudos.
+          </p>
         ) : null}
         {detalhes ? (
           <p style={{ margin: 0, flexBasis: "100%", maxWidth: 720, color: T.suave, fontSize: 15, lineHeight: 1.5 }}>
