@@ -31,6 +31,7 @@ import MemoriaDoProjeto from "@/components/agente/MemoriaDoProjeto";
 import MedirMemoria from "@/components/agente/MedirMemoria";
 import EditorDeHabilidade from "@/components/agente/EditorDeHabilidade";
 import RevisaoDeSeguranca from "@/components/codigo/RevisaoDeSeguranca";
+import DiffParaRevisao from "@/components/codigo/DiffParaRevisao";
 import OficinaDeHipotese from "@/components/ciencia/OficinaDeHipotese";
 import PlanoDeProjeto from "@/components/estudo/PlanoDeProjeto";
 import MapaDoCodigo from "@/components/agente/MapaDoCodigo";
@@ -55,7 +56,7 @@ export default function PaginaDaBancada() {
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><KubernetesEmDiagrama /><BracoEmUrdf /><Fabricabilidade /></Grupo>
       <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><ArvoreDePesquisa /><SelecaoDeRepositorios /><CampoDoExperimento /><Reprodutibilidade /><ConferirExperimento /><ExperimentoIncremental /><SinaisDaCorrida /><ProximoPasso /><ProvenienciaDeDados /><ConferirNumeros /><NotaDasFontes /><RigorDosResultados /><OficinaDeHipotese /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /><CompararVersoes /><CartaAosRevisores /><EstudarVideoPelaTranscricao /><PlanoDeProjeto /></Grupo>
-      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><ConfigEmCamadas /><ConferirConfiguracao /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><CadeiaDePassos /><EditorDeHabilidade /><RevisaoDeSeguranca /></Grupo>
+      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><ConfigEmCamadas /><ConferirConfiguracao /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><CadeiaDePassos /><EditorDeHabilidade /><RevisaoDeSeguranca /><DiffParaRevisao /></Grupo>
     </main>
   );
 }
