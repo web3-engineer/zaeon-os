@@ -31,4 +31,13 @@ describe("caderno da pesquisa, na tela", () => {
     await waitFor(() => expect(container.querySelector("[data-recado-pacote]")!.textContent).toBe("Pacote baixado."));
     expect(nome).toMatch(/pacote-da-pesquisa.*\.zip$/); expect(blob!.size).toBeGreaterThan(500);
   });
+  it("perguntar ao caderno: o que fazer agora, por que uma nota e o que cai com ela", () => {
+    const { container } = render(<CadernoDaPesquisa />);
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "Pergunta: A dose menor mantém o efeito?\nLeitura: Silva 2021.\nExperimento: 30 amostras, por L1, para P1.\nAchado: Manteve em E1; responde P1.\nAchado: O custo caiu." } });
+    const p = container.querySelector("[data-perguntar]") as HTMLDetailsElement; expect(p.open).toBe(false); expect(container.querySelector("[data-por-que]")).toBeNull();
+    expect(container.querySelector("[data-e-agora]")!.textContent).toBe("O que fazer agoraLigar A2 ao experimento ou à leitura que o sustenta, ou fazer o experimento que falta.");
+    fireEvent.change(screen.getByLabelText("Escolha uma nota"), { target: { value: "A1" } });
+    expect(container.querySelector("[data-por-que]")!.textContent).toContain("A1 se apoia direto em E1, P1 e, por meio delas, em mais 1. Na cadeia há 2 notas de experimento ou leitura."); expect(container.querySelector("[data-por-que]")!.textContent).toContain("L1 (leitura), a 2 passos: Silva 2021.");
+    fireEvent.change(screen.getByLabelText("Escolha uma nota"), { target: { value: "L1" } }); expect(container.querySelector("[data-e-se-cair]")!.textContent).toBe("E se L1 cair?2 notas dependem de L1: E1, A1. A1 ficaria sem nenhuma evidência de pé.");
+  });
 });
