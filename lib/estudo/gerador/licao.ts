@@ -140,6 +140,7 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   /** `chave` = lição-chave: vídeo curado */ video?: (licao: string, estudo: string, chave: boolean) => Promise<VideoAchado | null>;
   /** o que a lição mostra (padrão: a IA escolhe e as fontes conferem, ./visual) */ visuais?: (l: { titulo: string; estudo: string; texto: string; quiz: Quiz; area: Area; diagrama?: string }) => Promise<VisualPronto[]>;
   /** quem confere os fatos do texto e do quiz (padrão: o modelo pensando mais + provas da Wikipédia/web; null = não confere) */ conferencia?: { gen: GenConferencia; provas: (busca: string) => Promise<Prova[]> } | null;
+  /** a última lição de um módulo ficou pronta (padrão: o 3D do módulo, ./visual3d, só com ESTUDO_VISUAL3D=1) */ aoFecharModulo?: (m: { estudoId: string; noId: string; estudo: string; modulo: string; licoes: { titulo: string; objetivo?: string }[] }) => Promise<unknown>;
   /** a lição ficou pronta: o Conselho a verifica em segundo plano (padrão: lib/queue/estudoVerificar, só com ESTUDO_VERIFICAR=1) */ aoGerar?: (estudoId: string, noId: string, texto: string) => Promise<unknown>;
   /** as fontes reais da lição (padrão: a busca acadêmica de lib/scholar); [] = sem citação */ fontes?: (licao: string, tema: string, dominio?: string) => Promise<Fonte[]> }, estudoId: string, noId: string): Promise<"feita" | "ja_tinha"> {
   const { db } = deps;
@@ -265,5 +266,16 @@ export async function gerarLicao(deps: { db: LicaoDb; gen?: GenJson; escrever?: 
   if (g) await avisar("geracao", placar(g));
   // o estudo nasce rápido e vai ficando mais confiável: a mesa do Conselho confere cada afirmação depois, sem segurar a lição
   await (deps.aoGerar ?? (async (e, n, t) => (await import("@/lib/queue/estudoVerificar")).aoGerarLicao(e, n, t)))(estudoId, noId, c.texto).catch(() => undefined);
+  // a última lição do módulo ficou pronta: o 3D do fim do módulo (ESTUDO_VISUAL3D=1). Nunca derruba a lição
+  if (g && fase.filhos.every((x) => x.tipo !== "licao" || g.prontas?.includes(x.id) || g.falharam?.includes(x.id))) {
+    await (deps.aoFecharModulo ?? (async (m) => {
+      const { visual3dLigado, criarVisualDoModulo } = await import("./visual3d");
+      if (!visual3dLigado()) return;
+      const gen: GenJson = deps.gen ?? (<T,>(sy: string, us: string, o?: { temperature?: number; timeoutMs?: number }) => gerarForte<T>(sy, us, { timeoutMs: o?.timeoutMs ?? 240_000, ...quem, fase: "visual3d", temperature: o?.temperature, maxOutputTokens: 16_000 }));
+      const v = await criarVisualDoModulo({ db: db as unknown as import("./visual3d").Visual3DDb, gen }, m);
+      if (v) await avisar("visual3d-pronto", { noId: m.noId });
+    }))({ estudoId, noId: fase.id, estudo: estudo.titulo, modulo: fase.titulo, licoes: fase.filhos.filter((x) => x.tipo === "licao").map((x) => ({ titulo: x.titulo, objetivo: objetivos[x.id] })) })
+      .catch((e) => console.warn("[estudo-visual3d] módulo sem 3D:", estudoId, fase.id, (e as Error)?.message));
+  }
   return "feita";
 }

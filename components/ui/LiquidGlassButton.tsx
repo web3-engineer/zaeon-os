@@ -97,7 +97,9 @@ export default function LiquidGlassButton({
 
     return (
         <>
-            <style>{`
+            {/* dangerouslySetInnerHTML: como texto, o servidor escapava as aspas e o "<" do @property e a
+                hidratação acusava diferença (a página inteira caía para renderização só no cliente). */}
+            <style dangerouslySetInnerHTML={{ __html: `
                 @keyframes zaeon-lustro {
                     0%   { transform: translateX(-130%) skewX(-18deg); opacity: 0; }
                     12%  { opacity: .55; }
@@ -119,7 +121,7 @@ export default function LiquidGlassButton({
                 .zaeon-onda { opacity: 0; }
                 .group:hover .zaeon-onda { animation: zaeon-onda 1.6s ease-out infinite; }
                 @media (prefers-reduced-motion: reduce) { .group:hover .zaeon-onda { animation: none; } }
-            `}</style>
+            ` }} />
 
             <button
                 ref={ref}

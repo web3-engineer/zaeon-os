@@ -140,6 +140,11 @@ const nextConfig = {
             // dez/2026: as peças do atlas do corpo (a lição abre o crânio a cada visita) e o índice delas
             { source: "/models/body/:caminho*", headers: CACHE_3D },
             { source: "/models/atlas.json", headers: CACHE_3D },
+            // os visuais 3D (/visual/<slug>): o motor tem hash no nome da pasta (guarda pra sempre); a cena e o palco
+            // mudam quando o visual é refeito, então o navegador confere a cada visita
+            { source: "/visual3d/motor/:versao/:arquivo*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+            { source: "/visual3d/cenas/:caminho*", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+            { source: "/visual3d/palco.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
             // a TRAVESSIA (Unity — lib/cyber/travessia): os arquivos já vão em Brotli e têm hash no nome (guarda pra sempre)
             { source: "/travessia/jogo/:arquivo*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
             { source: "/travessia/jogo/:arquivo(.*\\.br)", headers: [{ key: "Content-Encoding", value: "br" }] },
