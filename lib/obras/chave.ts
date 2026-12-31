@@ -133,9 +133,16 @@ export function obraDoLivro(l: LivroAchado & { isbn?: string; paginas?: number; 
 }
 
 /** Fonte que o chat pôs numa evidência (só o que o modelo disse: fica "declarada" até um catálogo confirmar). */
+/** O DOI que mora num endereço do doi.org ("https://doi.org/10.1000/abc"): assim a mesma obra, citada pelo chat com o
+ *  endereço e achada pela pesquisa com o DOI, vira um registro só. Outros endereços não contam (podem só conter "10."). */
+export function doiDoEndereco(url: unknown): string | undefined {
+  try { const u = new URL(String(url)); return /^(dx\.)?doi\.org$/i.test(u.hostname) ? doiLimpo(decodeURIComponent(u.pathname)) || undefined : undefined; }
+  catch { return undefined; }
+}
+
 export function obraDaFonteDoChat(s: Source | null | undefined): Obra | null {
   if (!s?.title) return null;
-  return montarObra({ titulo: s.title, autores: autoresLimpos(s.authors), ano: s.year, url: s.url });
+  return montarObra({ titulo: s.title, autores: autoresLimpos(s.authors), ano: s.year, doi: doiDoEndereco(s.url), url: s.url });
 }
 
 /** Referência numerada de uma lição (veio da busca acadêmica). */
@@ -146,7 +153,7 @@ export function obraDaFonteDaLicao(f: Fonte): Obra | null {
 /** Fonte de uma afirmação do Conselho: { titulo, url?, citacao? }. */
 export function obraDaFonteDoConselho(f: { titulo?: unknown; url?: unknown } | null | undefined): Obra | null {
   const titulo = limpo(f?.titulo, MAX_TITULO);
-  return titulo ? montarObra({ titulo, url: typeof f?.url === "string" ? f.url : undefined }) : null;
+  return titulo ? montarObra({ titulo, doi: doiDoEndereco(f?.url), url: typeof f?.url === "string" ? f.url : undefined }) : null;
 }
 
 const ORDEM_ESTADO: Record<EstadoObra, number> = { declarada: 0, identificada: 1, retratada: 2 };

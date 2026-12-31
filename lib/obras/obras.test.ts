@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaveDaObra, corDaCapa, doiLimpo, fundir, isbnLimpo, montarObra, obraDaFonteDoChat, obraDoArtigo, obraDoLivro, urlSegura } from "./chave";
+import { chaveDaObra, corDaCapa, doiDoEndereco, doiLimpo, fundir, isbnLimpo, montarObra, obraDaFonteDoChat, obraDoArtigo, obraDoLivro, urlSegura } from "./chave";
 import { apoiosDaLicao, apoiosDaPesquisa, apoiosDoChat, apoiosDoConselho, chaveDaMemoria, numerosCitados, textoDaCitacao } from "./apanhar";
 import { colecaoNaMemoria, criarStore } from "./store";
 import { dispor, montarGrafo, sustentoDe, vizinhanca, type Memoria } from "./grafo";
@@ -14,6 +14,12 @@ const artigo = (mais: Partial<Paper> = {}): Paper => ({
 const novoStore = () => criarStore({ obras: colecaoNaMemoria(), ligacoes: colecaoNaMemoria(), estante: colecaoNaMemoria(), agora: () => new Date("2026-12-31T12:00:00Z") });
 
 describe("identidade da obra", () => {
+  it("o DOI de um endereço do doi.org vira a identidade; outro endereço com '10.' no caminho não", () => {
+    expect(doiDoEndereco("https://doi.org/10.1000/ABC")).toBe("10.1000/abc");
+    expect(doiDoEndereco("https://exemplo.org/10.1000/abc")).toBeUndefined();
+    expect(doiDoEndereco("nada")).toBeUndefined();
+    expect(obraDaFonteDoChat({ title: "Sono", url: "https://doi.org/10.1000/abc" } as never)?.chave).toBe(chaveDaObra({ titulo: "Outro título", doi: "10.1000/abc" } as never));
+  });
   it("limpa DOI, ISBN e endereço", () => {
     expect(doiLimpo("https://doi.org/10.1000/ABC.")).toBe("10.1000/abc");
     expect(doiLimpo("sem doi")).toBe("");

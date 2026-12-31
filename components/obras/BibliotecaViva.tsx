@@ -32,7 +32,17 @@ export default function BibliotecaViva() {
     void ler();
   }, [ler]);
 
-  if (e.fase === "pronto") return <Biblioteca grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} />;
+  // esquecer e desligar: pede ao servidor e lê de novo (o grafo é montado lá)
+  const esquecer = useCallback(async (memoriaId: string) => {
+    await fetch(`/api/obras/memoria?id=${encodeURIComponent(memoriaId)}`, { method: "DELETE" }).catch(() => null);
+    void ler();
+  }, [ler]);
+  const desligar = useCallback(async (memoriaId: string, obraId: string) => {
+    await fetch(`/api/obras/memoria?id=${encodeURIComponent(memoriaId)}&obraId=${obraId}`, { method: "DELETE" }).catch(() => null);
+    void ler();
+  }, [ler]);
+
+  if (e.fase === "pronto") return <Biblioteca grafo={e.grafo} livros={e.livros} aoMover={mover} aoTirar={tirar} aoEsquecer={esquecer} aoDesligar={desligar} />;
   return (
     <div role="status" style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: T.suave, fontSize: 15, padding: 24, textAlign: "center" }}>
       {e.fase === "carregando" ? "Abrindo a sua biblioteca…" : (

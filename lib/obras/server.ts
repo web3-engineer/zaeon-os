@@ -119,7 +119,7 @@ export async function grafoDaPessoa(userId: string, opcoes: { nomes?: Map<string
   const { store, gavetas } = await obrasDb(env);
   const filtro = { userId: ID.test(userId) && gavetas.ObjectId ? new gavetas.ObjectId(userId) : userId, invalidatedAt: null };
   const [docs, ligacoes]: [Doc[], Awaited<ReturnType<StoreDeObras["ligacoesDaPessoa"]>>] = await Promise.all([
-    gavetas.col ? gavetas.col.find(filtro, { projection: { embedding: 0, embeddingLocal: 0 } }).sort({ at: -1 }).limit(MAX_GAVETAS_NO_GRAFO).toArray() : Promise.resolve(gavetas.docs ?? []),
+    gavetas.col ? gavetas.col.find(filtro, { projection: { embedding: 0, embeddingLocal: 0 } }).sort({ at: -1 }).limit(MAX_GAVETAS_NO_GRAFO).toArray() : Promise.resolve(((gavetas.docs ?? []) as Doc[]).filter((d) => !d.invalidatedAt && (d.userId === undefined || String(d.userId) === userId))),
     store.ligacoesDaPessoa(userId),
   ]);
   const nomes = opcoes.nomes ?? new Map<string, string>();
@@ -133,4 +133,25 @@ export async function grafoDaPessoa(userId: string, opcoes: { nomes?: Map<string
   }
   const obras = await store.lerObras([...new Set(ligacoes.map((l) => l.obraId))]);
   return montarGrafo(memorias, ligacoes, obras);
+}
+
+/**
+ * ESQUECER uma memória da pessoa. A gaveta do L3 não é apagada: é aposentada (`invalidatedAt`), o mesmo campo que o
+ * próprio L3 usa, e assim ela sai do recall do agente e do grafo. As ligações dela com obras saem junto.
+ * O id é a chave do TEXTO (chaveDaMemoria): as gavetas com aquele texto, só as desta pessoa, são as aposentadas.
+ */
+export async function esquecerMemoria(userId: string, memoriaId: string, env: Env = process.env): Promise<{ gavetas: number; ligacoes: number }> {
+  const { store, gavetas } = await obrasDb(env);
+  let n = 0;
+  if (gavetas.col) {
+    const dono = ID.test(userId) && gavetas.ObjectId ? new gavetas.ObjectId(userId) : userId;
+    const docs: Doc[] = await gavetas.col.find({ userId: dono, invalidatedAt: null }, { projection: { text: 1 } }).sort({ at: -1 }).limit(MAX_GAVETAS_NO_GRAFO).toArray();
+    const ids = docs.filter((d) => typeof d.text === "string" && chaveDaMemoria(d.text.trim()) === memoriaId).map((d) => d._id);
+    if (ids.length) n = (await gavetas.col.updateMany({ _id: { $in: ids }, userId: dono }, { $set: { invalidatedAt: new Date() } })).modifiedCount ?? ids.length;
+  } else {
+    for (const d of (gavetas.docs ?? []) as Doc[]) {
+      if (String(d.userId) === userId && !d.invalidatedAt && typeof d.text === "string" && chaveDaMemoria(d.text.trim()) === memoriaId) { d.invalidatedAt = new Date(); n += 1; }
+    }
+  }
+  return { gavetas: n, ligacoes: await store.desligar(userId, memoriaId) };
 }

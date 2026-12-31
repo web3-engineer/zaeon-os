@@ -125,11 +125,17 @@ export function criarStore(c: Colecoes) {
   }
 
   /** Apagar a memória da pessoa leva junto as ligações dela (direito de esquecer). As obras, que são de todos, ficam. */
+  /** Tira as ligações de UMA memória da pessoa: todas, ou só a que aponta para uma obra ("não é desta obra"). */
+  async function desligar(userId: string, alvoId: string, obraId?: string): Promise<number> {
+    if (!userId || !alvoId) return 0;
+    return c.ligacoes.deleteMany({ userId, "alvo.id": alvoId, ...(obraId ? { obraId } : {}) });
+  }
+
   async function esquecerTudo(userId: string): Promise<{ ligacoes: number; estante: number }> {
     return { ligacoes: await c.ligacoes.deleteMany({ userId }), estante: await c.estante.deleteMany({ userId }) };
   }
 
-  return { guardarObra, lerObra, lerObras, ligar, ligacoesDaPessoa, porNaEstante, tirarDaEstante, estanteDaPessoa, esquecerTudo };
+  return { guardarObra, lerObra, lerObras, ligar, ligacoesDaPessoa, desligar, porNaEstante, tirarDaEstante, estanteDaPessoa, esquecerTudo };
 }
 export type StoreDeObras = ReturnType<typeof criarStore>;
 
@@ -156,7 +162,7 @@ export function colecaoNaMemoria(inicio: Doc[] = []): Colecao & { docs: Doc[] } 
       if (ordem) r = [...r].sort((a, b) => (String(a[ordem[0]] ?? "") < String(b[ordem[0]] ?? "") ? 1 : -1) * (ordem[1] === -1 ? 1 : -1));
       return r.slice(0, o?.limite ?? r.length);
     },
-    async insertOne(doc) { const id = `m${String(++n).padStart(4, "0")}`; docs.push({ ...doc, _id: id }); return { id }; },
+    async insertOne(doc) { const id = (++n).toString(16).padStart(24, "0"); /* no formato do id do banco de verdade */ docs.push({ ...doc, _id: id }); return { id }; },
     async updateOne(f, m, o) {
       const d = docs.find((x) => casa(x, f));
       if (d) Object.assign(d, m.$set ?? {});

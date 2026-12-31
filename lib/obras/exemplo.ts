@@ -77,7 +77,7 @@ const ASSUNTOS: { id: string; nome: string; linhas: Linha[] }[] = [
   ] },
 ];
 
-export function exemploDeBiblioteca(): { grafo: GrafoDaMemoria; livros: LivroNaEstante[] } {
+export function exemploDeBiblioteca(): { grafo: GrafoDaMemoria; livros: LivroNaEstante[]; obras: Obra[]; ligacoes: Ligacao[] } {
   const obras: Obra[] = OBRAS.map((s) => ({ ...montarObra(s.r)!, id: s.id }));
   const memorias: Memoria[] = [];
   const ligacoes: Ligacao[] = [];
@@ -93,5 +93,5 @@ export function exemploDeBiblioteca(): { grafo: GrafoDaMemoria; livros: LivroNaE
   const livros: LivroNaEstante[] = obras.map((o, i) => ({
     ...o, prateleira: OBRAS[i].prateleira, progresso: OBRAS[i].progresso ?? 0, aMao: !!OBRAS[i].aMao, apoios: apoios.get(o.id!) ?? { conferida: 0, citada: 0, contestada: 0 },
   }));
-  return { grafo, livros };
+  return { grafo, livros, obras, ligacoes };
 }

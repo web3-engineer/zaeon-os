@@ -6,7 +6,7 @@
  * Substitui a lista em markdown do texto (que fica pros clientes sem cartão: escritório, mobile).
  */
 import { useState } from "react";
-import { BookOpen, Download, ExternalLink, Check } from "lucide-react";
+import { BookOpen, Download, ExternalLink, Check, LibraryBig } from "lucide-react";
 import { abrirDocumento } from "@/lib/chat/documentos";
 import { useLibraryFiles, type LibraryFile } from "@/lib/useLibraryFiles";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
@@ -40,7 +40,15 @@ const BTN = "inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-lg text-
 export default function LivrosCartao({ livros, sala }: { livros: Livro[]; sala: "estudos" | "pesquisa" }) {
   const { save } = useLibraryFiles();
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  // "Guardar na estante": o livro vai para a Biblioteca da pessoa (/biblioteca), na prateleira "Para ler"
+  const [naEstante, setNaEstante] = useState<Record<string, "guardando" | "guardado" | "falhou">>({});
   if (!livros.length) return null;
+  const guardar = async (l: Livro) => {
+    const id = idDoLivro(l);
+    setNaEstante((s) => ({ ...s, [id]: "guardando" }));
+    const ok = await fetch("/api/obras/estante", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ livro: l }) }).then((r) => r.ok).catch(() => false);
+    setNaEstante((s) => ({ ...s, [id]: ok ? "guardado" : "falhou" }));
+  };
 
   const abrir = async (l: Livro) => {
     const f = livroParaArquivo(l);
@@ -73,6 +81,13 @@ export default function LivrosCartao({ livros, sala }: { livros: Livro[]; sala: 
                 <a href={l.lerUrl} target="_blank" rel="noopener noreferrer" className={`${BTN} text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10`}>
                   <ExternalLink size={13} /> {l.acesso === "emprestimo" ? "Pegar emprestado" : l.acesso === "previa" ? "Ver prévia" : "Ler online"}
                 </a>
+              )}
+              {naEstante[id] === "guardado" ? (
+                <a href="/biblioteca" className={`${BTN} text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10`}><Check size={13} /> Na estante</a>
+              ) : (
+                <button type="button" onClick={() => void guardar(l)} disabled={naEstante[id] === "guardando"} className={`${BTN} text-slate-700 dark:text-white/80 hover:bg-slate-900/5 dark:hover:bg-white/10 disabled:opacity-50`}>
+                  <LibraryBig size={13} /> {naEstante[id] === "guardando" ? "Guardando…" : naEstante[id] === "falhou" ? "Tentar guardar de novo" : "Guardar na estante"}
+                </button>
               )}
               <a href={l.paginaUrl} target="_blank" rel="noopener noreferrer" className={`${BTN} text-slate-500 dark:text-white/55 hover:bg-slate-900/5 dark:hover:bg-white/10`}>Página</a>
             </div>

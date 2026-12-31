@@ -18,6 +18,9 @@ type Props = {
   livros: LivroNaEstante[];
   aoMover?: (obraId: string, prateleira: Prateleira) => void;
   aoTirar?: (obraId: string) => void;
+  /** a pessoa manda na própria memória: esquecer de vez, ou desfazer a ligação com uma obra */
+  aoEsquecer?: (memoriaId: string) => void;
+  aoDesligar?: (memoriaId: string, obraId: string) => void;
 };
 
 const onde = (l?: Localizador): string =>
@@ -28,11 +31,15 @@ const autoria = (o: { autores: string[]; ano?: number }): string =>
 const enderecoDe = (o: LivroNaEstante): string | undefined => o.lerUrl ?? o.pdfUrl ?? (o.doi ? `https://doi.org/${o.doi}` : o.url);
 const ESTADO_OBRA = { identificada: "Achada em catálogo", declarada: "Citada pela IA, ainda sem registro em catálogo", retratada: "Retratada pela revista" } as const;
 
+const ACAO_DISCRETA = { background: "none", border: 0, padding: 0, color: T.fraca, fontSize: 12, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 } as const;
+
 function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
   return <span aria-hidden style={{ display: "inline-block", width: 9, height: 9, borderRadius: 9, background: oco ? "transparent" : cor, border: `1.5px solid ${cor}`, flex: "none" }} />;
 }
 
-export default function Biblioteca({ grafo, livros, aoMover, aoTirar }: Props) {
+export default function Biblioteca({ grafo, livros, aoMover, aoTirar, aoEsquecer, aoDesligar }: Props) {
+  // "Esquecer" pede um segundo toque (não dá para desfazer pela tela)
+  const [confirma, setConfirma] = useState<string | null>(null);
   const [escolha, setEscolha] = useState<Escolha>(null);
   const [filtro, setFiltro] = useState<Sustento | null>(null);
   const livroPorId = useMemo(() => new Map(livros.map((l) => [l.id!, l])), [livros]);
@@ -107,11 +114,25 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar }: Props) {
                             {o?.titulo ?? g?.titulo}
                           </button>
                           <p style={{ margin: "3px 0 0", fontSize: 12, color: T.fraca }}>{[o ? autoria(o) : g?.autoria, onde(a.localizador), ROTULO_SUSTENTO[a.estado]].filter(Boolean).join(" · ")}</p>
+                          {aoDesligar ? (
+                            <button type="button" onClick={() => aoDesligar(neuronio.id, a.para)} style={{ ...ACAO_DISCRETA, marginTop: 4 }}>Não é desta obra</button>
+                          ) : null}
                         </li>
                       );
                     })}
                   </ul>
                 )}
+                {aoEsquecer ? (
+                  <p style={{ margin: "18px 0 0", paddingTop: 12, borderTop: `1px solid ${T.linha}`, fontSize: 12.5, color: T.fraca, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                    {confirma === neuronio.id ? (
+                      <>
+                        <span>A IA deixa de usar esta memória. Não dá para desfazer por aqui.</span>
+                        <button type="button" onClick={() => { aoEsquecer(neuronio.id); setConfirma(null); setEscolha(null); }} style={{ ...ACAO_DISCRETA, color: COR_SUSTENTO.contestada }}>Esquecer de vez</button>
+                        <button type="button" onClick={() => setConfirma(null)} style={ACAO_DISCRETA}>Manter</button>
+                      </>
+                    ) : <button type="button" onClick={() => setConfirma(neuronio.id)} style={ACAO_DISCRETA}>Esquecer esta memória</button>}
+                  </p>
+                ) : null}
               </>
             ) : idDoLivro && (livro || lombadinha) ? (
               <>
@@ -121,9 +142,15 @@ export default function Biblioteca({ grafo, livros, aoMover, aoTirar }: Props) {
                   {ESTADO_OBRA[livro?.estado ?? lombadinha!.estado]}{livro?.catalogos.length ? ` (${livro.catalogos.join(", ")})` : ""}
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "14px 0 0", alignItems: "center" }}>
+                  {/* com a estante viva, a leitura abre DENTRO da Zaeon (app/biblioteca/ler), já nos trechos da pessoa */}
+                  {livro && aoMover ? (
+                    <a href={`/biblioteca/ler/${livro.id}`} style={{ textDecoration: "none" }}>
+                      <LiquidGlassButton tom="destaque" superficie="escura">Ler aqui</LiquidGlassButton>
+                    </a>
+                  ) : null}
                   {livro && enderecoDe(livro) ? (
-                    <a href={enderecoDe(livro)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
-                      <LiquidGlassButton tom="destaque" superficie="escura">{livro.lerUrl || livro.pdfUrl ? "Ler a obra" : "Abrir a obra"}</LiquidGlassButton>
+                    <a href={enderecoDe(livro)} target="_blank" rel="noopener noreferrer" style={aoMover ? { ...ACAO_DISCRETA, fontSize: 12.5 } : { textDecoration: "none" }}>
+                      {aoMover ? "Abrir na fonte" : <LiquidGlassButton tom="destaque" superficie="escura">{livro.lerUrl || livro.pdfUrl ? "Ler a obra" : "Abrir a obra"}</LiquidGlassButton>}
                     </a>
                   ) : null}
                   {livro && aoMover ? (
