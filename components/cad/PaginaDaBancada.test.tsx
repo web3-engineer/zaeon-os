@@ -10,9 +10,9 @@ describe("página da bancada", () => {
     const grupos = [...container.querySelectorAll("[data-grupo]")];
     expect(grupos.map((g) => g.getAttribute("data-grupo"))).toEqual(["Engenharia", "Ciência", "Documentos", "Agentes e código"]);
     expect(grupos.map((g) => g.querySelector("h2")!.textContent)).toEqual(["Engenharia", "Ciência", "Documentos", "Agentes e código"]);
-    expect(grupos.map((g) => g.children.length - 1)).toEqual([5, 8, 1, 8]);
+    expect(grupos.map((g) => g.children.length - 1)).toEqual([5, 8, 1, 9]);
     expect(grupos[1].querySelector("[data-analise-de-resultados]")).not.toBeNull(); expect([...grupos[1].querySelectorAll(":scope > details > summary")].map((s) => s.textContent)).toEqual(["Validação de método analítico", "Caderno da pesquisa", "Seleção de repositórios e conjuntos de dados", "Conferência de código de experimento", "Experimento incremental", "Próximo passo do experimento", "Proveniência de dados"]);
-    expect([...grupos[3].querySelectorAll(":scope > details > summary")].map((s) => s.textContent)).toEqual(["Varredura de segurança da configuração de um agente", "Memória do projeto a partir do git", "Medição da busca na memória", "Mapa do código", "Triagem de issues", "Agentes em paralelo sem colisão", "Editor de habilidade"]);
+    expect([...grupos[3].querySelectorAll(":scope > details > summary")].map((s) => s.textContent)).toEqual(["Varredura de segurança da configuração de um agente", "Limpar um registro antes de compartilhar", "Memória do projeto a partir do git", "Medição da busca na memória", "Mapa do código", "Triagem de issues", "Agentes em paralelo sem colisão", "Editor de habilidade"]);
     expect([...container.querySelectorAll("[data-grupo] > details")].every((d) => !(d as HTMLDetailsElement).open)).toBe(true);
     expect(container.querySelector("h1")!.textContent).toBe("Bancada de engenharia");
   });
