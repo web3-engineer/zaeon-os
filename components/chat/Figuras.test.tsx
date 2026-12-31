@@ -85,6 +85,18 @@ describe("DiagramaMermaid", () => {
     const { container } = render(<DiagramaMermaid codigo={"sequenceDiagram\n  A->>B: oi"} />);
     await waitFor(() => expect(container.querySelector("[data-diagrama-svg]")).not.toBeNull());
     expect(container.querySelector("[data-diagrama]")!.getAttribute("data-diagrama")).toBe("sequence");
+    expect(container.querySelector("[data-diagrama-drawio]")).toBeNull();   // só fluxograma vai para o draw.io
+  });
+
+  it("fluxograma tem o botão que baixa o arquivo do draw.io, com o nome tirado do título", async () => {
+    const blobs: Blob[] = [], nomes: string[] = [];
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (b: Blob) => { blobs.push(b); return "blob:x"; }, revokeObjectURL: () => {} }));
+    const clique = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { nomes.push(this.download); });
+    const { container } = render(<DiagramaMermaid json={JSON.stringify({ titulo: "Fluxo de Aprovação!", tipo: "flowchart", mermaid: "flowchart TD\n  A[Pedido] --> B{Ok?}", leitura: "" })} />);
+    const bt = container.querySelector("[data-diagrama-drawio]") as HTMLButtonElement; expect(bt.textContent).toBe("Baixar para editar no draw.io");
+    fireEvent.click(bt);
+    expect(nomes).toEqual(["fluxo-de-aprovacao.drawio"]); const xml = await new Promise<string>((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsText(blobs[0]!); }); expect(xml).toContain('<mxfile host="Zaeon">'); expect(xml).toContain('value="Pedido"'); expect(xml).toContain('source="n1" target="n2"');
+    clique.mockRestore(); vi.unstubAllGlobals();
   });
 });
 
