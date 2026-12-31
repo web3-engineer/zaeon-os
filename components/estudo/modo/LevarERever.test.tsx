@@ -44,4 +44,14 @@ describe("levar e rever, no Resumo", () => {
     expect(criar.mock.calls[0]![0].type).toBe("application/zip"); expect(screen.getByRole("button", { name: "Baixar tudo (ZIP)" })).toBeTruthy();
     clique.mockRestore();
   });
+  it("Baixar os slides monta o PPTX e baixa com o nome do estudo", async () => {
+    const criar = vi.fn((_: Blob) => "blob:s"); Object.assign(URL, { createObjectURL: criar, revokeObjectURL: vi.fn() });
+    const baixados: string[] = [], clique = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { baixados.push(this.download); });
+    render(<LevarERever titulo="Exatas" arvore={arvore} resumo={resumoDoEstudo(arvore, new Set(), {}, arqs)} resultados={{}} arquivosDa={arqs} />);
+    fireEvent.click(screen.getByRole("button", { name: "Baixar os slides (PPTX)" }));
+    await waitFor(() => expect(baixados).toEqual(["exatas-slides.pptx"]));
+    expect(criar.mock.calls[0]![0].type).toBe("application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    expect(screen.queryByRole("alert")).toBeNull();
+    clique.mockRestore();
+  });
 });

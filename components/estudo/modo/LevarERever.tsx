@@ -46,6 +46,16 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
       setTimeout(() => URL.revokeObjectURL(url), 1000); setPacote("");
     } catch { setPacote("falhou"); }
   };
+  const [slides, setSlides] = useState<"" | "montando" | "falhou">("");
+  const baixarSlides = async () => {
+    setSlides("montando");
+    try {
+      const agora = Date.now(), { slidesDoEstudo, pptxBlob, nomeDosSlides } = await import("@/lib/estudo/slides");
+      const blob = await pptxBlob(slidesDoEstudo(titulo, resumo, { data: new Date(agora).toLocaleDateString("pt-BR") }), agora, { titulo });
+      const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = nomeDosSlides(titulo); a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); setSlides("");
+    } catch { setSlides("falhou"); }
+  };
   if (!banco.length && !licoes.length) return null;
   return (
     <div className="mt-12 space-y-3">
@@ -71,8 +81,10 @@ export default function LevarERever({ titulo, arvore, resumo, resultados, arquiv
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(titulo, "md"), estudoEmMarkdown(titulo, arvore, arquivosDa), "text/markdown")}>Baixar o estudo</button>
           <button type="button" className={BT} style={borda} title="Um arquivo só, que abre em qualquer navegador e imprime bem" onClick={() => baixar(nomeDoArquivo(titulo, "html"), markdownEmPagina(titulo, estudoEmMarkdown(titulo, arvore, arquivosDa).replace(/^#\s+.*\n+/, ""), { nota: "Estudo feito na Zaeon. Esta página é uma cópia: não muda mais e não precisa de conta para abrir." }), "text/html")}>Baixar como página</button>
           <button type="button" className={BT} style={borda} title="Uma folha com o que o estudo cobre e como você foi" onClick={() => baixar(nomeDoArquivo(`${titulo} infografico`, "svg"), infograficoDoEstudo(titulo, resumo, { data: new Date().toLocaleDateString("pt-BR") }), "image/svg+xml")}>Baixar o infográfico</button>
+          <button type="button" className={BT} style={borda} disabled={slides === "montando"} title="Uma apresentação com um slide por lição, para abrir no PowerPoint, no Keynote ou no Google Slides" onClick={() => void baixarSlides()}>{slides === "montando" ? "Montando os slides" : "Baixar os slides (PPTX)"}</button>
           <button type="button" className={BT} style={borda} onClick={() => baixar(nomeDoArquivo(`${titulo} poster`, "tex"), posterLatex(estudoEmMarkdown(titulo, arvore, arquivosDa), { titulo }), "application/x-tex")}>Baixar o pôster (LaTeX)</button>
         </div>
+        {slides === "falhou" && <p role="alert" className="mt-2 text-[13px]" style={{ color: C.suave }}>Não consegui montar os slides. O estudo em texto e a página seguem nos botões acima.</p>}
         {pacote === "falhou" && <p role="alert" className="mt-2 text-[13px]" style={{ color: C.suave }}>Não consegui montar o pacote. Os arquivos podem ser baixados um a um nos botões acima.</p>}
         <BancoDePerguntas titulo={titulo} banco={banco} />
         <HorarioDeEstudo titulo={titulo} />
