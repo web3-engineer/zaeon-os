@@ -28,6 +28,7 @@
  * um na URL do card, outro no prompt.
  */
 import { validateSkill, type SkillManifest } from "@/lib/agent/skills";
+import { bloqueioDaSkill } from "@/lib/agent/skillRegras";
 
 export const DIR_SKILLS_CASA = ".claude/skills";
 export const ARQUIVO_SKILL = "SKILL.md";
@@ -79,6 +80,12 @@ export function carregarSkillsDaCasa(fs: FsDeSkills, dir = DIR_SKILLS_CASA): Cat
     const v = validateSkill(md, { mode: "strict", dir: pasta });
     if (!v.ok || !v.skill) {
       recusadas.push({ nome: pasta, motivo: [...v.errors, ...v.warnings].join("; ") || "inválida" });
+      continue;
+    }
+    // vistoria de segurança (lib/agent/skillRegras): skill com instrução que bloqueia não entra no cardápio do agente
+    const bloqueio = bloqueioDaSkill({ [ARQUIVO_SKILL]: md });
+    if (bloqueio) {
+      recusadas.push({ nome: pasta, motivo: bloqueio });
       continue;
     }
     const corpo = corpoDe(md);
