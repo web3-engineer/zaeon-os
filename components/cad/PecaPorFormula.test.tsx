@@ -17,11 +17,11 @@ describe("peça por fórmula, na bancada", () => {
   it("trocar de forma troca os controles e guarda o que foi mexido em cada uma; medida ruim é avisada", () => {
     render(<PecaPorFormula />);
     fireEvent.change(screen.getByRole("slider", { name: "Largura" }), { target: { value: "100" } });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "anel" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /^Forma/ }), { target: { value: "anel" } });
     expect(screen.getAllByRole("slider").length).toBe(3); expect(medidas()).toMatch(/62 × 62 × 12 mm/);
     fireEvent.change(screen.getByRole("slider", { name: "Raio do anel" }), { target: { value: "8" } }); fireEvent.change(screen.getByRole("slider", { name: "Raio do tubo" }), { target: { value: "10" } });
     expect(screen.getByRole("alert").textContent).toMatch(/furo do meio some/);
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "bloco" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /^Forma/ }), { target: { value: "bloco" } });
     expect(medidas()).toMatch(/100 × 40 × 20 mm/);
   });
   it("baixar entrega um STL binário com o nome da forma", () => {

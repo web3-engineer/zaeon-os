@@ -7,6 +7,7 @@ import { chapaComFuros, conferirPerfil, folhaDeDesenho, perfilEmDxf } from "@/li
 import { MATERIAIS, calcularViga } from "@/lib/cad/viga";
 import { terraformEmMermaid } from "@/lib/docs/infraDiagrama";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
+import { DaParaCortar } from "./ConferirFabricacao";
 
 const baixar = (nome: string, texto: string, tipo: string) => { const u = URL.createObjectURL(new Blob([texto], { type: tipo })); const a = document.createElement("a"); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
 const campo = "w-24 rounded border border-slate-300 bg-transparent px-2 py-1 text-slate-900 dark:border-white/15 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
@@ -34,6 +35,7 @@ export function ChapaDeCorte() {
         <button type="button" className={bt} disabled={invalido} onClick={() => baixar(nomeDoArquivo("chapa", "dxf"), perfilEmDxf(perfil), "application/dxf")}>Baixar o corte (DXF)</button>
         <button type="button" className={bt} disabled={invalido} onClick={() => baixar(nomeDoArquivo("chapa-desenho", "svg"), svg, "image/svg+xml")}>Baixar a folha de desenho</button>
       </div>
+      {invalido ? null : <DaParaCortar perfil={perfil} />}
     </section>
   );
 }

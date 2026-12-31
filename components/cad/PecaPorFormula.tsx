@@ -4,6 +4,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_DETALHE, MIN_DETALHE, MODELOS, TIPO_STL, malhar, medir, modeloPorId, stlBinario, valoresValidos, vistaIsometrica, type Valores } from "@/lib/cad/implicito";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
+import { DaParaImprimir } from "./ConferirFabricacao";
 
 const bt = "rounded-full border border-slate-300 px-4 py-1.5 text-sm font-semibold text-slate-900 disabled:opacity-50 dark:border-white/15 dark:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
 const numero = (n: number, casas = 1) => n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
@@ -81,6 +82,7 @@ export default function PecaPorFormula() {
         <button type="button" className={bt} disabled={!pronto || refazendo} onClick={baixar}>Baixar para impressão 3D (STL)</button>
         <span className="text-[13px] text-slate-500 dark:text-white/50">Abra o arquivo no fatiador da sua impressora e confira antes de imprimir.</span>
       </div>
+      {pronto && !refazendo ? <DaParaImprimir volumeMm3={medidas.volumeMm3} tamanho={tamanho as [number, number, number]} /> : null}
     </section>
   );
 }
