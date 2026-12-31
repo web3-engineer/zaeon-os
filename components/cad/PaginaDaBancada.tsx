@@ -15,6 +15,7 @@ import ProvenienciaDeDados from "@/components/ciencia/ProvenienciaDeDados";
 import ExperimentoIncremental from "@/components/ciencia/ExperimentoIncremental";
 import ConferirLatex from "@/components/docs/ConferirLatex";
 import VarreduraDeConfig from "@/components/agente/VarreduraDeConfig";
+import ContextoComoArquivos from "@/components/agente/ContextoComoArquivos";
 import MemoriaDoProjeto from "@/components/agente/MemoriaDoProjeto";
 import MedirMemoria from "@/components/agente/MedirMemoria";
 import EditorDeHabilidade from "@/components/agente/EditorDeHabilidade";
@@ -37,7 +38,7 @@ export default function PaginaDaBancada() {
       <Grupo nome="Engenharia"><ChapaDeCorte /><PecaPorFormula /><ContaDaViga /><InfraEmDiagrama /><BracoEmUrdf /></Grupo>
       <Grupo nome="Ciência"><AnaliseDeResultados /><ValidacaoDeMetodo /><CadernoDaPesquisa /><ArvoreDePesquisa /><SelecaoDeRepositorios /><ConferirExperimento /><ExperimentoIncremental /><ProximoPasso /><ProvenienciaDeDados /></Grupo>
       <Grupo nome="Documentos"><ConferirLatex /></Grupo>
-      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><LimparRegistro /><MemoriaDoProjeto /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><EditorDeHabilidade /></Grupo>
+      <Grupo nome="Agentes e código"><LeituraDeTeste /><VarreduraDeConfig /><LimparRegistro /><MemoriaDoProjeto /><ContextoComoArquivos /><MedirMemoria /><MapaDoCodigo /><TriagemDeIssues /><WorktreesParalelos /><FluxoComAprovacao /><EditorDeHabilidade /></Grupo>
     </main>
   );
 }
