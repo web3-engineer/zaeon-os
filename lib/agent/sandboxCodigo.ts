@@ -74,7 +74,7 @@ export function relatorioDaRodada(r: Rodada): string {
   linhas.push(r.saida.trim() ? `SAÍDA:\n${fim(r.saida.trimEnd(), MAX_SAIDA_NO_RELATORIO)}` : "SAÍDA: (nada foi impresso)");
   if (r.erro.trim()) linhas.push(`ERRO:\n${fim(r.erro.trimEnd(), 2_500)}`);
   if (r.cortado) linhas.push("A saída era maior que o limite e foi cortada.");
-  if (r.figuras.length) linhas.push(`Figuras geradas: ${r.figuras.map((f) => f.nome).join(", ")}.`);
+  if (r.figuras.length) linhas.push(`Figuras geradas: ${r.figuras.map((f) => f.nome).join(", ")}. Só as PNG entram, sozinhas, no fim da resposta.`);
   if (r.arquivos.length) linhas.push(`Outros arquivos gravados (apagados no fim da rodada): ${r.arquivos.map((a) => `${a.nome} (${a.bytes} bytes)`).join(", ")}.`);
   return linhas.join("\n\n");
 }

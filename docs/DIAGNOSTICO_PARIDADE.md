@@ -1,6 +1,6 @@
 # Diagnóstico de paridade (gerado)
 
-Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-01, no commit `5386b40`. Não edite à mão: rode o script de novo.
+Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-01, no commit `f6fa19d`. Não edite à mão: rode o script de novo.
 
 ## Como repetir
 
@@ -19,8 +19,8 @@ npx vitest run lib/paridade lib/inventario          # a mesma conferência, como
 ## Resumo
 
 - Pilares de pé (arquivos existem e há teste): **16 de 16**.
-- Caminhos citados no plano: 264. Ausentes: 0. Código sem teste de mesmo nome ao lado: 34 (pode estar coberto por outro teste). Código que nenhum arquivo fora de teste usa: 2.
-- Arquivos no repositório: 6234, dos quais 1453 são de teste.
+- Caminhos citados no plano: 266. Ausentes: 0. Código sem teste de mesmo nome ao lado: 36 (pode estar coberto por outro teste). Código que nenhum arquivo fora de teste usa: 2.
+- Arquivos no repositório: 6238, dos quais 1454 são de teste.
 - O agente pode chamar: 57 ferramentas e 55 skills registradas; 90 no ar neste ambiente, 22 dependem de configuração do servidor, 0 desligadas, 0 presas (existem e não podem ser chamadas). Cardápio de ferramentas: 11568 letras.
 
 ## Pilares
@@ -47,7 +47,7 @@ npx vitest run lib/paridade lib/inventario          # a mesma conferência, como
 ## Provas citadas no plano
 
 - Ausentes (0): nenhum.
-- Código sem teste de mesmo nome ao lado (34; pode estar coberto por outro teste): `components/docs/PainelDeDados`, `lib/chat/lixeira`, `lib/llm/custo`, `lib/chore/agendaNatural`, `lib/agent/avisosDeFora`, `lib/chat/atalhos`, `lib/docs/exportarHtml`, `lib/agent/acaoQuePedeSim`, `lib/agent/toolsCiencia`, `lib/agent/skillVistoria`, `lib/cad/perfil2d`, `lib/cad/robo`, `lib/cad/viga`, `lib/docs/infraDiagrama`, `lib/octa/tdd`, `components/cad/BancadaDeEngenharia`, `lib/estudo/favoritas`, `lib/agent/toolSaida`, `lib/agent/skillPasta`, `lib/agent/skillRegras`, `lib/cad/robo.ts`, `lib/agent/preferenciasDoTurno`, `components/obras/Memoria`, `components/chat/DiagramaMermaid`, `lib/agent/memory-segredos`, `components/study/PraticaDaLicao`, `components/obras/Leitura`, `lib/orquestra/trilha`, `components/chat/SugestoesDeComando`, `lib/orquestra/react`, `lib/orquestra/enxame`, `lib/orquestra/criticos`, `lib/agent/toolsComposto`, `lib/arquivo/zipDeTeste`.
+- Código sem teste de mesmo nome ao lado (36; pode estar coberto por outro teste): `components/docs/PainelDeDados`, `lib/chat/lixeira`, `lib/llm/custo`, `lib/chore/agendaNatural`, `lib/agent/avisosDeFora`, `lib/chat/atalhos`, `lib/docs/exportarHtml`, `lib/agent/acaoQuePedeSim`, `lib/agent/toolsCiencia`, `lib/agent/skillVistoria`, `lib/cad/perfil2d`, `lib/cad/robo`, `lib/cad/viga`, `lib/docs/infraDiagrama`, `lib/octa/tdd`, `components/cad/BancadaDeEngenharia`, `lib/estudo/favoritas`, `lib/agent/toolSaida`, `lib/agent/skillPasta`, `lib/agent/skillRegras`, `lib/cad/robo.ts`, `lib/agent/preferenciasDoTurno`, `components/obras/Memoria`, `components/chat/DiagramaMermaid`, `lib/agent/memory-segredos`, `components/study/PraticaDaLicao`, `components/obras/Leitura`, `lib/orquestra/trilha`, `components/chat/SugestoesDeComando`, `lib/orquestra/react`, `lib/orquestra/enxame`, `lib/orquestra/criticos`, `lib/agent/toolsComposto`, `lib/arquivo/zipDeTeste`, `lib/agent/figurasDoCodigo-server`, `lib/chat/figuraDoCodigo`.
 - Código que nenhum arquivo fora de teste usa (2): `lib/privacidade/semTelemetria`, `lib/arquivo/zipDeTeste`.
 
 “Uso” é medido pelos imports estáticos (`from`, `import()`, `require`) com caminho relativo ou `@/`: um arquivo carregado por nome montado em tempo de execução aparece aqui como sem uso.

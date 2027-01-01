@@ -50,6 +50,8 @@ export type ToolResult = {
   livros?: import("@/lib/livros/busca").LivroAchado[];
   /** pedir_estudo (P2): o cartão do pedido (vai pro fim da resposta pelo código — lib/pedidos/tool anexarPedido). */
   pedido?: import("@/lib/pedidos/pedidos").CartaoPedido;
+  /** executar_codigo: as figuras que o código gravou (o harness guarda e põe na resposta — lib/agent/figurasDoCodigo-server). */
+  figuras?: { nome: string; base64: string }[];
   findings?: Finding[];
   artifact?: StudioRef;
   error?: string;

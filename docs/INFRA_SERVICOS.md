@@ -144,8 +144,14 @@ Deve falhar com erro de rede. Se responder, a rede `sandbox_interna` perdeu o `i
 só instala pacote pronto (`--only-binary`), então uma versão sem pacote para Python 3.13 quebra a construção
 no deploy, antes de trocar qualquer contêiner: o site segue na versão anterior.
 
-**O que ele não faz ainda.** Não guarda estado entre rodadas (não é um caderno com células); não instala pacote
-a pedido; as figuras que o código grava ainda não aparecem na conversa.
+**Figuras.** O PNG que o código grava volta para o `web`, que o guarda no volume `studio_data` (pasta `.studio`,
+montada no `web` e no `worker`) e o mostra no fim da resposta. Só o dono abre (`/api/ai/figura/<id>`): o
+identificador carrega uma marca feita com `NEXTAUTH_SECRET`. Consequências para a troca de servidor: levar o
+volume `studio_data` e **manter o mesmo `NEXTAUTH_SECRET`**, senão as figuras antigas deixam de abrir. Não há
+limpeza automática: até 4 figuras de 1,5 MB por turno ficam no volume.
+
+**O que ele não faz ainda.** Não guarda estado entre rodadas (não é um caderno com células) e não instala
+pacote a pedido.
 
 ## 4. Registro de instalações
 

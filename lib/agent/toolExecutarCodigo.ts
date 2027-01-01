@@ -21,14 +21,14 @@ export async function executarCodigo(args: Record<string, unknown>, o: Opcoes = 
   const r = await rodarNoSandbox({ codigo, entrada }, o);
   if (!r.ok) return err(RECADO_DA_FALHA[r.motivo], `sandbox_${r.motivo}`);
   const at = new Date().toISOString();
-  return { ok: true, findings: [{ claim: relatorioDaRodada(r.rodada), confidence: r.rodada.ok ? "alta" : "média" }], provenance: { toolsUsed: ["executar_codigo"], at } };
+  return { ok: true, findings: [{ claim: relatorioDaRodada(r.rodada), confidence: r.rodada.ok ? "alta" : "média" }], ...(r.rodada.figuras.length ? { figuras: r.rodada.figuras } : {}), provenance: { toolsUsed: ["executar_codigo"], at } };
 }
 
 export const executarCodigoDef: ToolDef = {
   runtime: "ts", risk: "read", minPlan: "free", timeoutMs: 60_000, name: "executar_codigo",
   schema: {
     name: "executar_codigo",
-    description: "Roda um script Python 3 num ambiente isolado e devolve o que ele imprimiu. Use para conta pesada, estatística, simulação, análise de tabela colada e para conferir um código antes de entregar. Tem numpy, pandas, matplotlib, sympy e scipy. NÃO tem internet nem os arquivos da pessoa: dado entra colado no próprio código ou em `entrada` (lido por sys.stdin). Limite de 20 segundos. Só vale o que o script imprimir com print().",
+    description: "Roda um script Python 3 num ambiente isolado e devolve o que ele imprimiu. Use para conta pesada, estatística, simulação, análise de tabela colada e para conferir um código antes de entregar. Tem numpy, pandas, matplotlib, sympy e scipy. NÃO tem internet nem os arquivos da pessoa: dado entra colado no próprio código ou em `entrada` (lido por sys.stdin). Limite de 20 segundos. Só vale o que o script imprimir com print(). Para gráfico, grave em PNG com plt.savefig('nome.png'): a figura entra sozinha no fim da resposta, não escreva link nem bloco para ela.",
     parameters: { type: "OBJECT" as any, properties: { codigo: { type: "STRING" as any, description: "o script Python completo, que imprime o resultado com print()" }, entrada: { type: "STRING" as any, description: "opcional: texto entregue ao script pela entrada padrão (sys.stdin), como uma tabela CSV colada pela pessoa" } }, required: ["codigo"] },
   },
   async run(args) { return executarCodigo((args ?? {}) as Record<string, unknown>); },

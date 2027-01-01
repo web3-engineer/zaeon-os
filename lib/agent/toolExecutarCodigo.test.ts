@@ -46,7 +46,7 @@ describe("sandbox de código — o cliente", () => {
     expect(relatorioDaRodada(RODADA)).toBe("O código rodou até o fim em 31 ms.\n\nSAÍDA:\n42");
     expect(relatorioDaRodada({ ...RODADA, saida: "" })).toContain("SAÍDA: (nada foi impresso)");
     const ruim = relatorioDaRodada({ ...RODADA, ok: false, codigoDeSaida: 1, saida: "", erro: "ValueError: ops\n", cortado: true, figuras: [{ nome: "g.png", base64: "QQ==" }], arquivos: [{ nome: "t.csv", bytes: 9 }] });
-    expect(ruim).toContain("terminou com erro (saída 1"); expect(ruim).toContain("ERRO:\nValueError: ops"); expect(ruim).toContain("foi cortada"); expect(ruim).toContain("Figuras geradas: g.png."); expect(ruim).toContain("t.csv (9 bytes)");
+    expect(ruim).toContain("terminou com erro (saída 1"); expect(ruim).toContain("ERRO:\nValueError: ops"); expect(ruim).toContain("foi cortada"); expect(ruim).toContain("Figuras geradas: g.png. Só as PNG entram"); expect(ruim).toContain("t.csv (9 bytes)");
     expect(relatorioDaRodada({ ...RODADA, ok: false, codigoDeSaida: -9, estourou: "tempo" })).toContain("passou do tempo permitido");
     const longa = relatorioDaRodada({ ...RODADA, saida: "a".repeat(9000) + "FIM" }); expect(longa).toContain("[…começo cortado…]"); expect(longa.endsWith("FIM")).toBe(true);
   });
@@ -55,7 +55,8 @@ describe("sandbox de código — o cliente", () => {
 describe("executar_codigo — a ferramenta", () => {
   it("roda e devolve o relatório como achado; tira a cerca de markdown", async () => {
     const buscar = resposta(RODADA), r = await executarCodigo({ codigo: "```python\nprint(42)\n```" }, { env: ENV, buscar });
-    expect(r.ok).toBe(true); expect(r.findings![0].claim).toContain("SAÍDA:\n42"); expect(r.provenance.toolsUsed).toEqual(["executar_codigo"]);
+    expect(r.ok).toBe(true); expect(r.findings![0].claim).toContain("SAÍDA:\n42"); expect(r.figuras).toBeUndefined();
+    const comFigura = await executarCodigo({ codigo: "x" }, { env: ENV, buscar: resposta({ ...RODADA, figuras: [{ nome: "g.png", base64: "QUJD" }] }) }); expect(comFigura.figuras).toEqual([{ nome: "g.png", base64: "QUJD" }]); expect(r.provenance.toolsUsed).toEqual(["executar_codigo"]);
     expect(JSON.parse(String(buscar.mock.calls[0][1]?.body)).codigo).toBe("print(42)"); expect(semCerca("print(1)")).toBe("print(1)");
   });
   it("recusa sem código, código grande demais e sandbox desligado, cada um com o seu código de erro", async () => {

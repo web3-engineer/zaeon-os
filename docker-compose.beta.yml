@@ -455,7 +455,8 @@ services:
       LEITOR_ALLOW: "${LEITOR_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
     depends_on:
       redis: { condition: service_started }
-    volumes: ["anexos_cache:/app/.anexos-cache"]
+    # studio_data também aqui: a figura que o código da agente grava num turno da fila é servida pelo web
+    volumes: ["anexos_cache:/app/.anexos-cache", "studio_data:/app/.studio"]
     networks: [default, sandbox_interna]
     # mesma imagem do web: turno do Octa na fila também pode capturar (Chromium) → init colhe órfãos
     init: true

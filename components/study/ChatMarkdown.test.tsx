@@ -110,3 +110,14 @@ describe("ChatMarkdown — deck de slides", () => {
     expect(render(<ChatMarkdown text={"[nota] um parágrafo comum"} />).container.textContent).toContain("um parágrafo comum");
   });
 });
+
+describe("ChatMarkdown — figura do código", () => {
+  const ID = "fg" + "a".repeat(20) + "_" + "b".repeat(24);
+  it("o bloco figura-codigo vira a imagem servida pela rota da casa; identificador torto fica como código", () => {
+    const { container } = render(<ChatMarkdown text={"Pronto.\n\n```figura-codigo\n" + JSON.stringify({ id: ID, nome: "g.png" }) + "\n```"} />);
+    const img = container.querySelector("[data-figura-do-codigo] img")!;
+    expect(img.getAttribute("src")).toBe(`/api/ai/figura/${ID}`); expect(img.getAttribute("alt")).toContain("g.png"); cleanup();
+    const ruim = render(<ChatMarkdown text={"```figura-codigo\n" + JSON.stringify({ id: "https://fora.exemplo.org/x.png" }) + "\n```"} />).container;
+    expect(ruim.querySelector("img")).toBeNull();
+  });
+});
