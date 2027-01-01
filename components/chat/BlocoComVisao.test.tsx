@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { visaoDoBloco } from "./BlocoComVisao";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+afterEach(cleanup);
+import BlocoComVisao, { visaoDoBloco } from "./BlocoComVisao";
 import { SugestoesDeComando } from "./SugestoesDeComando";
 import type { Armazem } from "@/lib/chat/threads";
 
@@ -21,6 +23,14 @@ describe("bloco de código com leitura visual", () => {
     expect(visaoDoBloco("csv", "grupo,nota\nA,7")).toBeNull();
     expect(visaoDoBloco("csv", "nome,cidade\nAna,Recife\nBia,Natal")).toBeNull();
     expect(visaoDoBloco(undefined, "a,b\n1,2\n3,4")).toBeNull();
+  });
+  it("deck em JSON vira a lista dos slides com o botão de baixar; JSON comum segue como código", () => {
+    const deck = JSON.stringify([{ titulo: "As vendas caíram", conteudo: "trimestre" }, { titulo: "Três causas", conteudo: "- preço\n- estoque" }]);
+    const v = visaoDoBloco("json", deck); expect(v?.tipo).toBe("deck");
+    expect(visaoDoBloco("json", '{"a":1}')).toBeNull(); expect(visaoDoBloco("json", deck.slice(0, 30))).toBeNull(); expect(visaoDoBloco("python", deck)).toBeNull();
+    render(<BlocoComVisao lang="json" codigo={deck} visao={v!} />);
+    expect(document.querySelectorAll("[data-deck] li")).toHaveLength(2); expect(screen.getByText("Três causas")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Baixar os slides (PPTX)" })).toBeTruthy(); expect(document.querySelector("details")?.hasAttribute("open")).toBe(false);
   });
 });
 
