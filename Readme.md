@@ -30,6 +30,23 @@ alongside with many other technologies that we don't want to share.
 3. **gamified economy (BETA)** — The best projects and ideas are set to lo generate wealth inside or outside zaeon's platform. 
 ---
 
+## ✅ Verifiable capabilities
+
+Every capability Zaeon claims points to the files that implement it, and a test fails if one of them disappears.
+
+- What it does, by area, with file links: [`/capacidades`](https://zaeon.com.br/capacidades) on the site, and the same content for agents at [`/llms.txt`](https://zaeon.com.br/llms.txt).
+- Generated check of the repository: [`docs/DIAGNOSTICO_PARIDADE.md`](docs/DIAGNOSTICO_PARIDADE.md).
+- Line-by-line comparison with 36 open-source research and learning projects (what is complete, half done and missing): [`docs/PLANO_PARIDADE.md`](docs/PLANO_PARIDADE.md).
+
+Repeat it yourself:
+
+```bash
+npx tsx scripts/paridade-diagnostico.ts --conferir   # exits non-zero if a pillar falls or a cited path is gone
+npx vitest run lib/paridade lib/inventario           # the same check as tests, plus what the agent can really call
+```
+
+The check proves the code exists, is tested and is wired in. It does not measure quality or depth; the comparison document says where Zaeon is still behind.
+
 ## 📁 Repository Structure
 
 

@@ -391,6 +391,39 @@ Ao ler "metade" nesta tabela, vale saber do que as metades do lote 13 são feita
 4. **Conferir com conta real.** Um ambiente de desenvolvimento com banco próprio permitiria abrir o chat logado e conferir de verdade o que hoje só tem teste.
 5. **Publicar.** Enquanto o lote 13 não for ao ar, a comparação vale para o ramo, não para o site.
 
+## Comparação depois da leva 129 (01/01/2027) e diagnóstico repetível
+
+Pedida pelo dono: conferir de novo se o produto já se compara bem com os projetos abertos de pesquisa e estudo, dar o veredito, e deixar um diagnóstico que qualquer agente consiga repetir.
+
+**Veredito: em largura, sim; em profundidade, ainda não; e o que está no ar é menos do que o que está no ramo.**
+
+- **Largura: a Zaeon já cobre mais áreas do que qualquer um dos 36 sozinho.** Nenhum deles junta busca acadêmica com verificação, escrita com ABNT, estudo gerado com lição visual, biblioteca com leitor, memória por pessoa, bancada de engenharia e credencial verificável. Os 16 pilares de `lib/paridade/diagnostico` estão todos de pé: os arquivos existem e têm teste.
+- **Profundidade: a contagem linha a linha quase não mudou desde a comparação anterior.** Seguem cerca de 119 inteiras, 248 pela metade e 54 ausentes em 421 (28% inteiro, 87% com alguma coisa). As levas 92 a 129 tocaram umas 25 metades e não fecharam nenhuma ausente: as 54 que faltam pedem instalação, serviço novo no servidor, chave ou conta.
+- **O que mudou de verdade nessas levas foi a ligação, não a contagem.** (a) As 55 skills eram anunciadas à agente e negadas pelo portão em toda chamada; isso foi achado e consertado na leva 117, então a área de skills estava pior na prática do que a tabela dizia. (b) Onze conferências que só existiam como tela na Bancada agora são chamadas pela agente no chat. (c) Há painel do que pode ser chamado, chave para tirar do ar e teto do cardápio.
+- **No ar está o que entrou pelo PR #1041 (lotes 1 a 11).** O lote 13 inteiro, 133 commits, está só no ramo `claude/paridade-recontagem`. Quem comparar o site hoje vê menos do que este documento descreve.
+- **Quase nada do lote 13 foi conferido num chat com conta.** Os testes usam o portão e o registro de verdade, mas nenhuma leva viu a agente escolher essas ferramentas sozinha numa conversa real.
+
+### O diagnóstico que qualquer agente repete
+
+- `npx tsx scripts/paridade-diagnostico.ts` escreve `docs/DIAGNOSTICO_PARIDADE.md`; com `--conferir` só confere e sai com erro se um pilar cair ou um caminho citado neste plano sumir. O mesmo roda como teste em `lib/paridade`.
+- Resultado em 01/01/2027: 16 de 16 pilares de pé; 248 caminhos citados neste plano, nenhum ausente; 34 arquivos de código sem teste de mesmo nome ao lado; 2 que nenhum arquivo fora de teste usa (`lib/privacidade/semTelemetria` e `lib/arquivo/zipDeTeste`, ambos apoio de teste de propósito).
+- O que ele prova: que o código existe, tem teste e está ligado. O que não prova: qualidade, profundidade, nem que está ligado em produção. A classificação inteiro, metade e falta continua sendo leitura humana.
+
+### A página para buscadores e agentes
+
+- Não havia `robots.txt`, mapa do site, dados estruturados nem arquivo para agentes. Agora há `app/robots.ts`, `app/sitemap.ts`, `/llms.txt`, dados estruturados (schema.org) na página inicial e a página pública `/capacidades`.
+- Tudo sai do código: as capacidades vêm dos pilares conferidos por teste e as ferramentas vêm do inventário do servidor que responde. Não há frase de propaganda que o código não sustente.
+- O título e a descrição da página inicial não foram trocados (são texto de marca, decisão do dono); entraram palavras-chave e a permissão de indexar.
+- Conferido no servidor local: `/capacidades` com 16 pilares em 7 áreas e 34 ferramentas, `/llms.txt`, `/robots.txt` e `/sitemap.xml` respondendo. Nada disso está no ar.
+
+### O que falta para o veredito virar "sim"
+
+1. Publicar o lote 13 (decisão do dono).
+2. Um ambiente de desenvolvimento com banco próprio, para conferir no chat com conta.
+3. As 54 ausentes: ambiente isolado para rodar código, navegador que clica, Word, Excel e PowerPoint, compilador de LaTeX, voz, canais e OAuth.
+4. Passar para a conta o que hoje fica só no navegador da pessoa (pede gravação no banco de produção).
+5. O README público ainda traz o selo do Gemini, que não vale mais desde a diretriz de IA só local e Anthropic.
+
 ## Andamento
 
 | Data | O que fechou |
