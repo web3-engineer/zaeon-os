@@ -31,3 +31,11 @@ describe("parar a resposta no chat principal", () => {
     expect(textoInterrompido("A cafeína bloqueia").texto).toBe(`A cafeína bloqueia\n\n${MARCA_INTERROMPIDA}`); expect(textoInterrompido("").texto).toBe("Resposta interrompida.");
   });
 });
+
+describe("comandos de barra no chat principal", () => {
+  it("o envio troca “/nome texto” pelo pedido guardado antes de qualquer trava, e o campo sugere e deixa editar os comandos", () => {
+    const expande = envio.indexOf("const prompt = expandir(cru, lerComandos(armazem))?.texto ?? cru;");
+    expect(expande).toBeGreaterThan(-1); expect(envio.indexOf("if (!prompt || sending) return;")).toBeGreaterThan(expande);
+    expect(corpo).toContain("<SugestoesDeComando texto={input} armazem={armazem} aoEscolher={setInput} />"); expect(corpo).toContain("<ComandosDaPessoa armazem={armazem} />");
+  });
+});
