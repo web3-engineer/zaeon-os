@@ -39,7 +39,7 @@ A troca da VPS não mexe no banco nem nos modelos: os três são independentes.
 | `agente-navegador` | `zaeon_agente_navegador` | Navegador sem cabeça do agente | Sob chave `AGENTIC_MODE` | 1,5 GB | Não |
 | `voice-engine` | `zaeon_voice` | Voz (Kokoro) | Só no deploy completo (`WITH_VOICE=true`); no enxuto fica como estava | 3 GB | `hf_cache` (pesos do modelo) |
 | `abnt-service` | `zaeon_abnt` | Formatação ABNT (LibreOffice) | Só no deploy completo | 1,2 GB | Não |
-| **`pdf-loader`** | `zaeon_pdf` | **Leitura estruturada de PDF e OCR de PDF escaneado** (seção 5) | **Sempre** | 1,5 GB | Não |
+| **`pdf-loader`** | `zaeon_pdf` | **Leitura estruturada de PDF e OCR de PDF escaneado** (seção 5) | **Sempre** | 2 GB | Não |
 | `quality-engine` | `zaeon_quality` | Conferência de qualidade | Só no deploy completo | 512 MB | Não |
 | `litellm` + `litellm-db` | `zaeon_litellm`, `zaeon_litellm_db` | Gateway dos modelos (chaves e orçamento) | **Só se já existir**: o deploy recria, não cria | 2 GB + 256 MB | `litellm_pg` |
 | `wa-adapter` + `wa-db` | `zaeon_wa_adapter`, `zaeon_wa_db` | Chips de WhatsApp | Sob chave `WHATSAPP_CHIPS` | 512 MB + 256 MB | `wa_db` |
@@ -299,7 +299,7 @@ deve mostrar `ok: true` e `escrita: true`.
 1. O leitor de texto (opendataloader-pdf, modo FAST) roda primeiro. Se toda página tem texto, o OCR nem é chamado.
 2. Para cada página sem texto, o PDFium confere se ela é uma imagem grande (35% da página ou mais). Página em branco não gasta OCR.
 3. A página vira imagem cinza a 200 pontos por polegada e o Tesseract lê, em português e inglês, até quatro páginas ao mesmo tempo.
-4. O texto entra na ordem das páginas. Bloco de OCR não tem posição na página (sem destaque no leitor).
+4. O texto entra na ordem das páginas, inclusive no markdown. O OCR lê a página inteira, então o pouco texto que o leitor tinha achado nela sai para não repetir. Bloco de OCR não tem posição na página (sem destaque no leitor).
 
 **Limites, todos por variável do serviço.**
 
@@ -307,12 +307,12 @@ deve mostrar `ok: true` e `escrita: true`.
 |---|---|---|
 | `PDF_LOADER_OCR` | `1` | `0` desliga o OCR (o serviço volta a devolver só o texto que já está no PDF) |
 | `PDF_LOADER_OCR_MAX_PAGINAS` | `40` | Páginas lidas por OCR num documento; o resto é contado em `faltaram` |
-| `PDF_LOADER_OCR_TIMEOUT` | `90` | Segundos para o OCR do documento; o que ficou pronto até ali é aproveitado |
+| `PDF_LOADER_OCR_TIMEOUT` | `45` | Segundos para o OCR do documento; o que ficou pronto até ali é aproveitado |
 | `PDF_LOADER_OCR_PROCESSOS` | `4` | Páginas lidas ao mesmo tempo |
 | `PDF_LOADER_OCR_DPI` | `200` | Resolução da imagem da página |
 | `PDF_LOADER_OCR_IDIOMAS` | `por+eng` | Idiomas do Tesseract; outro idioma pede o pacote `tesseract-ocr-<código>` no Dockerfile |
 
-No máximo dois documentos fazem OCR juntos; o terceiro espera 20 segundos e, se a vez não chegar, segue sem OCR e avisa quantas páginas ficaram de fora. O site espera até 150 segundos pela resposta (`TEMPO_DO_LOADER_MS` em `lib/scholar/pdf.ts`). A resposta traz `ocr: { paginas, faltaram }` só quando houve OCR.
+Memória contada: no máximo duas leituras de texto ao mesmo tempo (cada uma sobe uma JVM) e um documento em OCR de cada vez; o seguinte espera 10 segundos e, se a vez não chegar, segue sem OCR e avisa até quantas páginas ficaram de fora. O pior caso é 30 s de leitura + 10 s de espera + 45 s de OCR, e o site espera até 90 segundos (`TEMPO_DO_LOADER_MS` em `lib/scholar/pdf.ts`). A resposta traz `ocr: { paginas, faltaram }` só quando houve OCR; `faltaram` conta cada página que era para o OCR e não foi lida (teto, tempo, falha ao desenhar ou do Tesseract). Se o leitor de texto falhar ou estourar o tempo, o OCR ainda tenta, e as páginas que não são imagem entram em `faltaram`. A base de turma devolve `paginasSemLer` quando o documento entra incompleto (fica no registro do servidor; ainda não aparece na tela).
 
 **O que está instalado na imagem (`pdf-loader/Dockerfile`, `requirements.txt`).**
 
@@ -324,17 +324,16 @@ No máximo dois documentos fazem OCR juntos; o terceiro espera 20 segundos e, se
 | Dados de idioma | 4.1.0 | Debian 12 (`tesseract-ocr-por`, `tesseract-ocr-eng`) | Apache 2.0 |
 | Java | 17 | Debian 12 (`openjdk-17-jre-headless`) | GPL com exceção de classpath (só roda, não é embutido) |
 
-Nada é baixado em tempo de execução: modelos e dados de idioma vão dentro da imagem (713 MB).
+Nada é baixado em tempo de execução: modelos e dados de idioma vão dentro da imagem (713 MB). O contêiner tem 2 GB e 4 processadores.
 
-**Medido na VPS (01/01/2027, contêiner descartável com 4 processadores e 1,5 GB, sem rede).**
+**Medido na VPS (01/01/2027, contêiner descartável com 4 processadores e 2 GB, sem rede).**
 
-- 12 páginas escaneadas: 3,6 s, todas lidas, com a palavra partida por hífen colada. Um acento foi perdido em 12 páginas ("página" saiu "pagina").
-- 60 páginas escaneadas: 9,6 s, 40 lidas e 20 contadas em `faltaram` (o teto).
-- Documento misto (texto, imagem, texto, página em branco): 1,9 s, só a página de imagem foi ao OCR e o texto ficou na ordem das páginas.
-- PDF só de texto: 1,0 s, OCR não chamado.
-- Durante um OCR longo o `/health` respondeu em 0,03 s e outro PDF foi lido em 2,8 s.
-- Com o tempo do OCR baixado para 3 s: a resposta veio em 4,9 s com as páginas que ficaram prontas, e as outras contadas em `faltaram`.
-- Quatro escaneados ao mesmo tempo: os quatro responderam; nenhum processo do Tesseract sobrou rodando.
+- 12 páginas escaneadas: 4,0 s, todas lidas, com a palavra partida por hífen colada. Numa das rodadas um acento foi perdido ("página" saiu "pagina").
+- 60 páginas escaneadas: 40 lidas e 20 contadas em `faltaram` (o teto), em cerca de 10 s sozinho.
+- Documento misto (texto, imagem, texto, em branco, imagem com uma legenda de texto): 4,5 s; só as páginas de imagem foram ao OCR, o markdown saiu na ordem das páginas e a legenda não se repetiu.
+- PDF só de texto: 1,8 s, OCR não chamado. Arquivo quebrado: erro 422 em 0,7 s.
+- Com o tempo do OCR baixado para 3 s: a resposta veio com as 8 páginas que ficaram prontas e as outras 52 contadas em `faltaram`.
+- Oito pedidos ao mesmo tempo (dois de 60 páginas, um de 12, um misto e quatro de texto): todos responderam em 24 s no total, os de texto em 2 a 4 s; pico de 530 MB no contêiner, nenhuma morte por memória.
 - Nada do conteúdo do PDF aparece no log; nenhum processo morto ficou pendurado.
 
 As páginas do teste eram limpas (texto transformado em imagem). Escaneado de verdade, torto ou com ruído, é mais lento e erra mais; por isso o tempo e o teto de páginas.
@@ -363,4 +362,4 @@ Uma linha por coisa instalada em servidor, com a data, para a troca não depende
 | 2027-01-01 | VPS | Serviço `sandbox-porta` (só biblioteca padrão do Python) e rede `sandbox_porta` | Automático: está no compose e na lista do deploy |
 | 2027-01-01 | VPS | `sandbox-codigo` passa a rodar como root com cinco capacidades (um usuário do sistema por caderno) | Automático: `user` e `cap_add` no compose. Nada a criar no servidor: os usuários são só números |
 | 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |
-| 2027-01-01 | VPS | `pdf-loader`: Tesseract 5.3.0 com português e inglês (apt) e pypdfium2 5.16.1 (pip) para o OCR; opendataloader-pdf fixado em 2.7.0; memória 896 MB → 1,5 GB; entra no deploy de sempre | Automático: `pdf-loader/Dockerfile`, `requirements.txt`, compose e lista do deploy |
+| 2027-01-01 | VPS | `pdf-loader`: Tesseract 5.3.0 com português e inglês (apt) e pypdfium2 5.16.1 (pip) para o OCR; opendataloader-pdf fixado em 2.7.0; memória 896 MB → 2 GB; entra no deploy de sempre | Automático: `pdf-loader/Dockerfile`, `requirements.txt`, compose e lista do deploy |

@@ -8,8 +8,8 @@ export interface StructuredText {
   ocr?: { paginas: number[]; faltaram: number };
 }
 
-/** O OCR de um escaneado leva mais que a leitura comum: leitura (30 s) + espera da vez (20 s) + OCR (90 s). */
-export const TEMPO_DO_LOADER_MS = 150_000;
+/** O OCR de um escaneado leva mais que a leitura comum: leitura (30 s) + espera da vez (10 s) + OCR (45 s). */
+export const TEMPO_DO_LOADER_MS = 90_000;
 
 const VALID_BLOCK = new Set(["heading", "paragraph", "table", "figure"]);
 

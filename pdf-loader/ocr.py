@@ -81,14 +81,16 @@ def _ler_imagem(caminho: str, destino: str) -> None:
             ["tesseract", caminho, "stdout", "-l", IDIOMAS, "--psm", "3", "--dpi", str(DPI)],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=TEMPO_POR_PAGINA, env=env,
         )
-        texto = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
+        texto = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
     except Exception:  # noqa: BLE001
-        texto = ""
+        texto = None
     finally:
         try:
             os.remove(caminho)
         except OSError:
             pass
+    if texto is None:
+        return          # sem arquivo: o main.py conta esta página como não lida (vazio seria "lida, sem nada escrito")
     with open(destino + ".parcial", "w", encoding="utf-8") as f:
         f.write(texto)
     os.replace(destino + ".parcial", destino)
@@ -109,12 +111,13 @@ def main() -> int:
     candidatas = [n for n in range(1, total + 1) if n not in com_texto]
     alvo: list[int] = []
     cortadas = 0
+    falhas = 0          # páginas que não deu para desenhar
     examinadas = 0
 
-    def anotar(terminou: bool) -> None:
+    def anotar(terminou: bool) -> None:  # noqa: B023
         # regravado a cada página: se o tempo acabar no meio, o main.py sabe até onde chegou
         with open(os.path.join(out_dir, "meta.parcial"), "w", encoding="utf-8") as f:
-            json.dump({"paginas": total, "alvo": alvo, "cortadas": cortadas, "candidatas": len(candidatas),
+            json.dump({"paginas": total, "alvo": alvo, "cortadas": cortadas, "falhas": falhas, "candidatas": len(candidatas),
                        "examinadas": examinadas, "terminou": terminou}, f)
         os.replace(os.path.join(out_dir, "meta.parcial"), os.path.join(out_dir, "meta.json"))
 
@@ -136,7 +139,8 @@ def main() -> int:
                 bitmap.close()
                 alvo.append(n)
                 fila.submit(_ler_imagem, imagem, os.path.join(out_dir, f"p{n}.txt"))
-            except Exception:  # noqa: BLE001 - uma página ruim não derruba as outras
+            except Exception:  # noqa: BLE001 - uma página ruim não derruba as outras, mas entra na conta
+                falhas += 1
                 continue
             finally:
                 page.close()

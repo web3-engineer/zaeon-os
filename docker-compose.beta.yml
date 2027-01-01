@@ -533,14 +533,17 @@ services:
       # OCR de PDF escaneado (pdf-loader/ocr.py): LIGADO. PDF_LOADER_OCR=0 no .env da VPS desliga.
       PDF_LOADER_OCR: ${PDF_LOADER_OCR:-1}
       PDF_LOADER_OCR_MAX_PAGINAS: ${PDF_LOADER_OCR_MAX_PAGINAS:-40}
-      PDF_LOADER_OCR_TIMEOUT: ${PDF_LOADER_OCR_TIMEOUT:-90}
+      PDF_LOADER_OCR_TIMEOUT: ${PDF_LOADER_OCR_TIMEOUT:-45}
+      PDF_LOADER_OCR_PROCESSOS: ${PDF_LOADER_OCR_PROCESSOS:-4}
+      PDF_LOADER_OCR_DPI: ${PDF_LOADER_OCR_DPI:-200}
+      PDF_LOADER_OCR_IDIOMAS: ${PDF_LOADER_OCR_IDIOMAS:-por+eng}
     expose: ["8005"]
     restart: unless-stopped
     # init: o OCR morre por tempo com o grupo inteiro; sem init os filhos mortos ficariam pendurados.
     init: true
     deploy:
       resources:
-        limits: { memory: 1536m, cpus: "4" }
+        limits: { memory: 2g, cpus: "4" }
 
   # ── Mentor no WhatsApp (docs/WHATSAPP_MENTOR.md) — perfil opcional `whatsapp` ──
   #   Subir:  COMPOSE_PROFILES=whatsapp docker compose -f docker-compose.beta.yml up -d --build

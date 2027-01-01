@@ -103,7 +103,8 @@ export async function lerPdf(bytes: Uint8Array, d: DepsLeitura = {}): Promise<Le
   // 1 · pdf-loader
   const loader = d.loader ?? (async (b: Uint8Array) => (await import("@/lib/scholar/pdf")).extractPdfStructured(b));
   const doLoader = await loader(bytes).catch(() => null);
-  if (doLoader && chars(doLoader.paragraphs) >= MIN_CHARS_TEXTO) {
+  // o piso de "texto de verdade" existe para separar PDF de imagem; quando o texto JÁ veio do OCR ele não se aplica
+  if (doLoader && (chars(doLoader.paragraphs) >= MIN_CHARS_TEXTO || (doLoader.ocr?.paginas.length && chars(doLoader.paragraphs) > 0))) {
     const blocks = doLoader.blocks?.length ? doLoader.blocks : blocosDosParagrafos(doLoader.paragraphs);
     const paginas = Math.max(0, ...blocks.map((b) => b.page ?? 0), ...doLoader.paragraphs.map((p) => p.page ?? 0));
     const ocr = doLoader.ocr;

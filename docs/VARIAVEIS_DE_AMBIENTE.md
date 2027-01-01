@@ -64,7 +64,7 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `PDF_LOADER_URL` | vazia no modelo | Endereço do serviço; vazio = o site lê PDF só pelo pdf.js (sem OCR). No compose já vem apontado. |
 | `PDF_LOADER_OCR` | padrão `1` | OCR de PDF escaneado, dentro do pdf-loader. Ligado por padrão; "0" desliga. |
 | `PDF_LOADER_OCR_MAX_PAGINAS` | padrão `40` | Teto de páginas lidas por OCR num documento e segundos para o OCR terminar. |
-| `PDF_LOADER_OCR_TIMEOUT` | padrão `90` | Mesmo grupo de `PDF_LOADER_OCR_MAX_PAGINAS`. |
+| `PDF_LOADER_OCR_TIMEOUT` | padrão `45` | Mesmo grupo de `PDF_LOADER_OCR_MAX_PAGINAS`. |
 
 ## Microserviços de pesquisa (Omega Scholar)
 

@@ -19,7 +19,7 @@ Ligado por padrão; `PDF_LOADER_OCR=0` desliga. Limites, medidas e versões: `do
 
 ## Modo FAST (padrão nesta VPS)
 - `PDF_LOADER_HYBRID=0` (fixo aqui): sem o modo híbrido do opendataloader (SmolVLM / fórmulas), que pede
-  2–4 GB e um serviço à parte. O OCR daqui é o Tesseract (acima). Container limitado a `1536m`.
+  2–4 GB e um serviço à parte. O OCR daqui é o Tesseract (acima). Container limitado a `2g`.
 - `sanitize=on` remove texto oculto / prompt-injection; cabeçalho/rodapé filtrados.
 - `JAVA_TOOL_OPTIONS=-Xmx512m`, timeout `PDF_LOADER_TIMEOUT=30`s, upload `PDF_LOADER_MAX_MB=25`.
 

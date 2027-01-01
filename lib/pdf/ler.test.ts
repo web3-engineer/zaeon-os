@@ -51,6 +51,15 @@ describe("skill de leitura de PDF — com o pdf.js DE VERDADE (sem pdf-loader)",
     expect(r.tentativas).toEqual(["pdf-loader:ok:ocr=1,faltaram=2"]);
   });
 
+  it("OCR com pouco texto (um bilhete escaneado) vale: o piso de 80 letras é só para separar PDF de imagem", async () => {
+    const loader = async () => ({ paragraphs: [{ idx: 0, page: 1, text: "Aula cancelada hoje." }], ocr: { paginas: [1], faltaram: 0 } });
+    const r = await lerPdf(fixture("escaneado.pdf"), { loader });
+    expect(r.ok && r.leitor).toBe("pdf-loader");
+    // sem OCR o mesmo texto curto continua indo para a reserva (que aqui não acha nada: é imagem)
+    const semOcr = await lerPdf(fixture("escaneado.pdf"), { loader: async () => ({ paragraphs: [{ idx: 0, page: 1, text: "Aula cancelada hoje." }] }) });
+    expect(semOcr.ok).toBe(false);
+  });
+
   it("pdf-loader respondeu SEM texto (falha dele): a reserva lê", async () => {
     const r = await lerPdf(fixture("texto-3-paginas.pdf"), { loader: async () => ({ paragraphs: [] }) });
     expect(r).toMatchObject({ ok: true, leitor: "pdfjs" });

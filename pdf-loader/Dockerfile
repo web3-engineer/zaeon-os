@@ -10,7 +10,7 @@ ENV PYTHONUNBUFFERED=1 \
     PDF_LOADER_HYBRID=0 \
     PDF_LOADER_TIMEOUT=30 \
     PDF_LOADER_MAX_MB=25 \
-    # Teto de heap da JVM: o resto do limite do container (1536m) fica para o Python, o PDFium e o Tesseract.
+    # Teto de heap da JVM: o resto do limite do container (2g) fica para o Python, o PDFium e o Tesseract.
     JAVA_TOOL_OPTIONS=-Xmx512m
 
 # JRE (Java 17 ≥ requisito 11+) p/ o núcleo do opendataloader. Tesseract 5.3 (Apache 2.0) com os dados de
