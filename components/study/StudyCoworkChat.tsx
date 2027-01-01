@@ -101,6 +101,7 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
 import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
+import { textoInterrompido } from "@/lib/chat/interrompida";
 import { AvisarQuandoPronta } from "@/components/chat/AvisarQuandoPronta";
 import { PassosDoTurno } from "@/components/chat/PassosDoTurno";
 import { comPassoNovo, ficaComAResposta, passosTerminados, type Passo } from "@/lib/agent/tarefas";
@@ -1280,6 +1281,9 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   }, [abaAtiva, aplicarFinal]);
 
   const envioEmCurso = useRef(false);
+  // PARAR A RESPOSTA: o botão do campo aborta o pedido em curso; o que já estava na tela fica, com a marca de interrompida
+  const pararRef = useRef<AbortController | null>(null);
+  const pararResposta = useCallback(() => { pararRef.current?.abort(); }, []);
   const ultimoEnvio = useRef<UltimoEnvio>(null);
   const send = useCallback(async (override?: string) => {
     const prompt = (typeof override === "string" ? override : input).trim();
@@ -1344,6 +1348,15 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     const crono = cronometrarResposta();
     let turnoVivo: string | null = null;
     let pararDatilografia = () => {}; // o `finally` garante que o laço de rAF nunca fica girando
+    const ctl = new AbortController(); pararRef.current = ctl;
+    let jaNaTela = () => "";   // o texto que a pessoa já via quando apertou Parar
+    // a pessoa parou: fica o que já tinha aparecido, marcado; o turno não é reaplicado nem retomado ao reabrir
+    const ficarInterrompida = () => {
+      const parada = textoInterrompido(jaNaTela());
+      pararDatilografia();
+      if (turnoVivo) aplicados.current.add(turnoVivo);
+      setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, text: parada.texto, pendente: false, streaming: false } : m)));
+    };
 
     const focusTitles = focusIds.map(spaceTitle);
     // MODO ACADÊMICO = FLEXÍVEL na Sala de Estudos; o MODO PESQUISA (chat único) liga o rigor pleno — o que a
@@ -1378,6 +1391,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       let shown = 0;         // quantas letras já reveladas
       let ended = false;
       pararDatilografia = () => { ended = true; };
+      jaNaTela = () => target.slice(0, shown);
       // Datilografia (B2): revela em ordem, POR TEMPO (lib/ui/typewriter revelarPorTempo): o atraso entre o recebido
       // e o visível se fecha em ~0,5 s em qualquer fps — antes era um teto POR QUADRO (6 letras), que deixava o texto
       // segundos atrás do que já tinha chegado. A tela é refeita no máximo ~30×/s (cada patch re-renderiza a conversa).
@@ -1430,6 +1444,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         modelo: modeloRef.current,           // o servidor só aceita ids do catálogo (lib/chat/modelos)
         ...(lendo ? { anexo: lendo } : loteLido?.length ? { anexo: loteLido } : {}),
       }, {
+        signal: ctl.signal,
         onModelo: (nome) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, modelo: nome } : m))); },
         // CHAT_BG: o turno roda no worker; o id fica na mensagem pra reengatar se o aluno sair.
         // Este send() É o dono do turno enquanto estiver vivo: o reengate não pega o mesmo
@@ -1451,7 +1466,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       });
 
       crono.recebido(res.ok ? res.limpo.length : 0);
-      if (!res.ok) {
+      if (ctl.signal.aborted) ficarInterrompida();
+      else if (!res.ok) {
         target = ""; ended = true;
         if (res.motivo === "rede") devolverPergunta(); else patchAsst("Não consegui responder agora. Tente de novo.");
       } else {
@@ -1463,8 +1479,9 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         aplicarFinal(asstId, limpo, prompt, abaDoTurno);
       }
     } catch {
-      devolverPergunta();
+      if (ctl.signal.aborted) ficarInterrompida(); else devolverPergunta();
     } finally {
+      if (pararRef.current === ctl) pararRef.current = null;
       pararDatilografia();
       crono.fechar();
       if (turnoVivo) retomando.current.delete(turnoVivo);
@@ -2138,6 +2155,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               onChange={setInput}
               onSubmit={() => void send()}
               onFila={porNaFila}
+              onStop={pararResposta}
               onToggleStudio={() => setStudioOpen((v) => !v)}
               studioOpen={studioOpen}
               busy={sending}
