@@ -13,6 +13,8 @@
  * Antes de a biblioteca carregar, e se o desenho falhar (sintaxe que o Mermaid recusa), o código do
  * diagrama fica na tela: o aluno nunca recebe um espaço em branco.
  */
+import { conferirDesenho, pedidoDeConserto } from "@/lib/chat/conferirDesenho";
+import { EVT_PREENCHER_CHAT } from "@/lib/onboarding/tourSala";
 import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { diferencaDeDiagramas, ouvirVersoes, registrarVersao, versoesDe } from "@/lib/chat/diagramaVersoes";
 import { parseDiagrama, validarMermaid, type Diagrama } from "@/lib/chat/diagrama";
@@ -73,6 +75,8 @@ export default function DiagramaMermaid({ json, codigo }: { json?: string; codig
   useEffect(() => { if (titulo && codigoAtual) registrarVersao(titulo, codigoAtual); }, [titulo, codigoAtual]);
   const versoes = useSyncExternalStore(ouvirVersoes, () => versoesDe(titulo), () => versoesDe(""));
   const [verAnterior, setVerAnterior] = useState(false);
+  // conferência do desenho (lib/chat/conferirDesenho): regras fixas sobre o código, só para fluxograma
+  const pontos = useMemo(() => (codigoAtual ? conferirDesenho(codigoAtual) : []), [codigoAtual]);
 
   if (!r.ok) {
     return (
@@ -100,6 +104,13 @@ export default function DiagramaMermaid({ json, codigo }: { json?: string; codig
       {falhou && <p className="mt-1 text-[12px] text-amber-800 dark:text-amber-200">Não foi possível desenhar; o código do diagrama está acima.</p>}
       {d.tipo === "flowchart" && <button type="button" data-diagrama-drawio onClick={() => baixarDrawio(d)} title="Baixa o fluxograma num arquivo que o draw.io (diagrams.net) abre, para mover e editar as formas" className="mt-1.5 rounded border border-slate-300 px-2 py-0.5 text-[12px] text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15 dark:text-white/60">Baixar para editar no draw.io</button>}
       {d.leitura && <p className="mt-1.5 text-[12px] leading-[1.5] text-slate-600 dark:text-white/60">{d.leitura}</p>}
+      {pontos.length > 0 && (
+        <details data-diagrama-conferencia className="mt-1.5 text-[12px] leading-[1.5] text-slate-600 dark:text-white/60">
+          <summary className="w-fit cursor-pointer select-none rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">Conferência do desenho: {pontos.length === 1 ? "1 ponto a olhar" : `${pontos.length} pontos a olhar`}</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">{pontos.map((p, k) => <li key={k} data-ponto={p.tipo}>{p.texto}</li>)}</ul>
+          <button type="button" data-diagrama-consertar onClick={() => window.dispatchEvent(new CustomEvent(EVT_PREENCHER_CHAT, { detail: { texto: pedidoDeConserto(d.titulo, pontos) } }))} title="Escreve o pedido de correção na caixa de mensagem; você lê, ajusta e manda" className="mt-1.5 rounded border border-slate-300 px-2 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15">Pedir a correção</button>
+        </details>
+      )}
       {(() => {
         const i = versoes.indexOf(codigoAtual); if (i < 1) return null;
         const anterior = versoes[i - 1]!, dif = diferencaDeDiagramas(anterior, codigoAtual);
