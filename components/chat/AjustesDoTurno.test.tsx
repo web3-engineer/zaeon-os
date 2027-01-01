@@ -114,3 +114,18 @@ describe("ajustes do turno, na tela", () => {
     fireEvent.click(container.querySelector("[data-desfazer-plano]")!); expect(campo().value).toBe("1. Procurar artigos\n2. Ler o arquivo anexado");
   });
 });
+
+describe("ajuste “Só consultar”", () => {
+  it("a caixa liga e desliga o modo, e o resumo dos ajustes mostra", () => {
+    const aoMudar = vi.fn();
+    const { container, rerender } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    const caixa = container.querySelector("input[data-so-consulta]") as HTMLInputElement;
+    expect(caixa.checked).toBe(false);
+    fireEvent.click(caixa);
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false, soConsulta: true });
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false, soConsulta: true }} aoMudar={aoMudar} pedido="" sala="pesquisa" />);
+    expect(container.querySelector("summary")?.textContent).toContain("só consulta");
+    fireEvent.click(container.querySelector("input[data-so-consulta]")!);
+    expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
+  });
+});

@@ -9,9 +9,9 @@ export const CHAVE_AJUSTES = "zaeon:chat:ajustes", CHAVE_HISTORICO = "zaeon:chat
 export const MAX_VERSOES = 30, JANELA_MS = 60_000;
 export type Versao = { quando: string; antes: Preferencias; depois: Preferencias };
 
-const CAMPOS = ["esforco", "semPerguntas", "semInternet", "registro", "aula", "alcance", "regras", "instrucoes", "meta"] as const;
+const CAMPOS = ["esforco", "semPerguntas", "semInternet", "soConsulta", "registro", "aula", "alcance", "regras", "instrucoes", "meta"] as const;
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-export const camposMudados = (a: Preferencias, b: Preferencias): string[] => CAMPOS.filter((c) => !igual(c === "semPerguntas" || c === "semInternet" ? !!a[c] : a[c], c === "semPerguntas" || c === "semInternet" ? !!b[c] : b[c]));
+export const camposMudados = (a: Preferencias, b: Preferencias): string[] => CAMPOS.filter((c) => !igual(c === "semPerguntas" || c === "semInternet" || c === "soConsulta" ? !!a[c] : a[c], c === "semPerguntas" || c === "semInternet" || c === "soConsulta" ? !!b[c] : b[c]));
 const texto = (nome: string, a: string | undefined, b: string | undefined) => { const x = (a ?? "").trim().length, y = (b ?? "").trim().length; return !x ? `${nome}: escritas (${y} letras).` : !y ? `${nome}: apagadas.` : `${nome}: alteradas (de ${x} para ${y} letras).`; };
 
 /** a mudança em frases que a pessoa entende */
@@ -20,6 +20,7 @@ export function diferencas(a: Preferencias, b: Preferencias): string[] {
   if (a.esforco !== b.esforco) s.push(`Esforço: de ${NOME_ESFORCO[a.esforco]} para ${NOME_ESFORCO[b.esforco]}.`);
   if (!!a.semPerguntas !== !!b.semPerguntas) s.push(`"Não me faça perguntas de volta": ${b.semPerguntas ? "ligado" : "desligado"}.`);
   if (!!a.semInternet !== !!b.semInternet) s.push(`"Não buscar na internet": ${b.semInternet ? "ligado" : "desligado"}.`);
+  if (!!a.soConsulta !== !!b.soConsulta) s.push(`"Só consultar": ${b.soConsulta ? "ligado" : "desligado"}.`);
   if ((a.registro ?? "livre") !== (b.registro ?? "livre")) s.push(`O que a resposta faz: de ${NOME_REGISTRO[a.registro ?? "livre"]} para ${NOME_REGISTRO[b.registro ?? "livre"]}.`);
   if ((a.aula ?? "livre") !== (b.aula ?? "livre")) s.push(`Estilo da aula: de ${NOME_AULA[a.aula ?? "livre"]} para ${NOME_AULA[b.aula ?? "livre"]}.`);
   if ((a.alcance ?? "livre") !== (b.alcance ?? "livre")) s.push(`Tamanho da pesquisa: de ${NOME_ALCANCE[a.alcance ?? "livre"]} para ${NOME_ALCANCE[b.alcance ?? "livre"]}.`);

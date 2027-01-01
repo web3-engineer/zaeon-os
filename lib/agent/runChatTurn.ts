@@ -20,7 +20,8 @@
  * esse modelo; Zaeon (local) → o caminho enxuto, e se o local não começar a responder, o Claude
  * responde. No fim sai um evento "quem respondeu" (serializarModelo) com o que o SERVIDOR usou.
  */
-import { PREFERENCIAS_PADRAO, blocoDasPreferencias, ehPadrao, reflexoesComEsforco, semAsDeInternet } from "./preferenciasDoTurno";
+import { getTool } from "./runtime";
+import { PREFERENCIAS_PADRAO, blocoDasPreferencias, ehPadrao, reflexoesComEsforco, semAsDeInternet, soAsDeConsulta } from "./preferenciasDoTurno";
 import { blocoDasLicoes } from "./licoesDeFalha";
 import { buildHarnessDeps, resolveHarnessOutput, type HarnessOutput } from "@/lib/agent/aura-harness";
 import { surfaceLedger } from "@/lib/llm/ledger";
@@ -238,7 +239,7 @@ export async function runChatTurn(
       // O PORTÃO DE HABILIDADE (lib/agent/runtime ToolContext.toolsDoAgente): a base inteira pra
       // todas + as tools das habilidades desta. É o que faz `enabledSkills` deixar de ser rótulo.
       // "Não buscar na internet": as ferramentas de rede saem do portão, e com ele do cardápio do modelo
-      toolsDoAgente: params.preferencias?.semInternet ? semAsDeInternet(toolsPermitidas(habilidades)) : toolsPermitidas(habilidades),
+      toolsDoAgente: ((t) => (params.preferencias?.soConsulta ? soAsDeConsulta(t, (n) => getTool(n)?.risk) : t))(params.preferencias?.semInternet ? semAsDeInternet(toolsPermitidas(habilidades)) : toolsPermitidas(habilidades)),
     };
     let escolhido = modeloDoId(params.modelo);
     // #499 Parte 3: `ler_anexo` consulta `ctx.modelo` para ajustar o teto de leitura à janela real do modelo.
