@@ -12,6 +12,13 @@ describe("memory-boot", () => {
     expect(memoriaL3Ligada({ MEMORY_L3: "1", DATABASE_URL: "mongodb://x" })).toBe(true);
   });
 
+  it("MEMORY_L3=processo liga a memória em processo, sem banco", async () => {
+    const { isMemoryConfigured } = await import("./memory-provider");
+    expect(isMemoryConfigured()).toBe(false);
+    expect(await ligarMemoriaL3({ MEMORY_L3: "processo" })).toBe(true);
+    expect(isMemoryConfigured()).toBe(true); expect(memoriaL3Ligada({ MEMORY_L3: "processo" })).toBe(false);
+  });
+
   it("sem a flag não liga nem conecta", async () => {
     expect(await ligarMemoriaL3({ DATABASE_URL: "mongodb://nao-conecta" })).toBe(false);
   });
