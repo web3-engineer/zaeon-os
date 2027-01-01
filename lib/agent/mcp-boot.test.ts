@@ -137,7 +137,7 @@ describe("ligarMcp · os caminhos de saída", () => {
 
   it("conector no ar: as tools de leitura entram no registry", async () => {
     const e = await ligarMcp({ [ENV_CONECTORES]: "scholar" }, { connect: conectaCom([{ name: "buscar", annotations: { readOnlyHint: true } }]) });
-    expect(e.conectores).toEqual([{ name: "scholar", status: "conectado", tools: 1, recusadas: 0 }]);
+    expect(e.conectores).toEqual([{ name: "scholar", status: "conectado", tools: 1, recusadas: 0, impressao: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
     expect(getTool("mcp:scholar:buscar")?.runtime).toBe("mcp");
     expect(resumoMcp(e)).toBe("on (1 tools)");
   });

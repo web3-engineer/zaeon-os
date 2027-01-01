@@ -31,6 +31,8 @@ export type EstadoConector = {
   tools: number;
   /** quantas foram recusadas por risco — o dono precisa VER isto, não adivinhar */
   recusadas: number;
+  /** impressão digital do que entrou, e quantas ficaram de fora pelo pino do catálogo (mudaram ou não estavam nele) */
+  impressao?: string; foraPeloPino?: number;
   /** o motivo CRU (ECONNREFUSED…), não a frase amigável do chat: este log é de ops */
   erro?: string;
 };
@@ -196,13 +198,19 @@ async function conectarTodos(env: Env, opts: { connect?: ConnectFn; importar?: (
         ...(opts.connect ? { connect: opts.connect } : {}),
         ...(cfg.riscoMaximo ? { riscoMaximo: cfg.riscoMaximo } : {}),
         ...(cfg.reclassificar ? { reclassificar: reclassificadorDeMapa(cfg.reclassificar) } : {}),
+        ...(cfg.pino ? { pino: cfg.pino } : {}),
       });
+      const foraPeloPino = (h.mudadas?.length ?? 0) + (h.foraDoPino?.length ?? 0);
       conectores.push({
         name: cfg.name, status: h.status, tools: h.admitidas ?? 0, recusadas: h.recusadas?.length ?? 0,
         ...(h.motivo || h.error ? { erro: h.motivo ?? h.error } : {}),
+        ...(h.impressao ? { impressao: h.impressao } : {}), ...(foraPeloPino ? { foraPeloPino } : {}),
       });
+      if (h.mudadas?.length) console.warn(`[mcp] ${cfg.name}: ${h.mudadas.length} ferramenta(s) MUDARAM desde o pino e ficaram de fora: ${h.mudadas.join(", ")}. Confira com \`npx tsx scripts/mcp-pino.ts ${cfg.name}\` antes de atualizar o pino.`);
+      if (h.foraDoPino?.length) console.warn(`[mcp] ${cfg.name}: ${h.foraDoPino.length} ferramenta(s) fora do pino ficaram de fora: ${h.foraDoPino.join(", ")}.`);
+      if (h.sumidas?.length) console.warn(`[mcp] ${cfg.name}: ferramenta(s) do pino que o servidor não oferece mais: ${h.sumidas.join(", ")}.`);
       if (h.status === "conectado") {
-        console.log(`[mcp] ${cfg.name}: ${h.admitidas ?? 0} tool(s) de leitura registrada(s)${h.recusadas?.length ? `, ${h.recusadas.length} recusada(s) por risco: ${h.recusadas.join(", ")}` : ""}`);
+        console.log(`[mcp] ${cfg.name}: ${h.admitidas ?? 0} tool(s) de leitura registrada(s)${h.impressao ? `, impressão ${h.impressao}` : ""}${h.recusadas?.length ? `, ${h.recusadas.length} recusada(s) por risco: ${h.recusadas.join(", ")}` : ""}`);
       } else {
         console.warn(`[mcp] ${cfg.name}: ${h.status}${h.motivo ?? h.error ? ` — ${h.motivo ?? h.error}` : ""}`);
       }

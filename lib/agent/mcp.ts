@@ -21,6 +21,7 @@ import type { DeclaracaoFerramenta as FunctionDeclaration } from "@/lib/llm/ferr
 import type { Plan } from "@/lib/plans";
 import { registerTool, type ToolDef, type ToolResult, type ToolRisk } from "@/lib/agent/runtime";
 import { messageForError, classifyError } from "@/lib/agent/errors";
+import { compararComPino, impressaoDoConector, type Pino } from "@/lib/agent/mcpImpressao";
 // Só o VALOR da entrada vem daqui; lib/cad/mcp importa só TIPOS de volta (erasados no runtime), então
 // não há ciclo de módulo. A política do SolidCraft (teto, reclassificação, allow-path) vive lá.
 import { SOLIDCRAFT_ENTRY } from "@/lib/cad/mcp";
@@ -47,6 +48,8 @@ export type ConnectorHealth = {
   status: ConnectorStatus; tools?: McpToolInfo[]; error?: string; checkedAt: string;
   /** F5: quantas tools entraram no registry e quais foram recusadas pela política de risco. */
   admitidas?: number; recusadas?: string[];
+  /** impressão digital do que entrou (lib/agent/mcpImpressao) e, havendo pino no catálogo, o que ficou de fora por ele */
+  impressao?: string; mudadas?: string[]; foraDoPino?: string[]; sumidas?: string[];
   /**
    * F5 · o motivo CRU, pro log de ops e pro smoke-test. O `error` acima passa por `messageForError`
    * e vira frase de aluno ("Tô sem conexão com o núcleo…") — ótimo numa tela, inútil num boot log,
@@ -286,7 +289,7 @@ export async function testConnection(config: ConnectorConfig, opts?: { connect?:
  */
 export async function registerMcpConnector(
   config: ConnectorConfig,
-  opts?: { connect?: ConnectFn; riscoMaximo?: ToolRisk; reclassificar?: Reclassificador },
+  opts?: { connect?: ConnectFn; riscoMaximo?: ToolRisk; reclassificar?: Reclassificador; pino?: Pino },
 ): Promise<ConnectorHealth> {
   const connect = opts?.connect ?? connectMcp;
   const health = await testConnection(config, { connect });
@@ -303,9 +306,13 @@ export async function registerMcpConnector(
   };
   // A POLÍTICA DE RISCO É APLICADA AQUI, no registro: tool recusada não existe pro permit, não
   // existe pro cardápio da F0 e não existe pro menu da F2 — não é "negada depois", é ausente.
-  const { admitidas, recusadas } = toolsAdmitidas(health.tools, opts?.riscoMaximo, opts?.reclassificar);
+  // O PINO vem antes do risco: ferramenta cuja descrição ou parâmetros mudaram desde que o dono a conferiu, ou que
+  // não estava na lista conferida, fica AUSENTE (mesmo nome com outro texto é o jeito de um servidor virar a mesa).
+  const pino = opts?.pino ? compararComPino(health.tools, opts.pino) : null;
+  const barradas = new Set([...(pino?.mudadas ?? []), ...(pino?.novas ?? [])]);
+  const { admitidas, recusadas } = toolsAdmitidas(health.tools.filter((t) => !barradas.has(t.name)), opts?.riscoMaximo, opts?.reclassificar);
   for (const tool of admitidas) registerTool(mcpToolToToolDef(tool, config, perCall, riscoEfetivo(tool)));
-  return { ...health, admitidas: admitidas.length, recusadas };
+  return { ...health, admitidas: admitidas.length, recusadas, impressao: impressaoDoConector(admitidas), ...(pino ? { mudadas: pino.mudadas, foraDoPino: pino.novas, sumidas: pino.sumidas } : {}) };
 }
 
 /** Compara as tools atuais com o cache → `degradado` se alguma sumiu. */
@@ -331,6 +338,11 @@ export type CatalogEntry = ConnectorConfig & {
    * Declarativo de propósito: a não-contaminação é óbvia na leitura — só a entrada com o mapa muda.
    */
   reclassificar?: Readonly<Record<string, ToolRisk>>;
+  /**
+   * Pino das ferramentas DESTE conector: nome → impressão conferida pelo dono (`npx tsx scripts/mcp-pino.ts <nome>`
+   * imprime o valor). Com pino, ferramenta que mudou ou que não está nele não entra. Ausente = sem conferência.
+   */
+  pino?: Pino;
 };
 
 /**
