@@ -384,7 +384,17 @@ async function buscarNaWeb(query: string): Promise<ToolResult> {
   if (ja) return ja.valor;
   const { webSearch } = await import("@/lib/search/web");
   const w = await webSearch(query);
-  if (!w.ok) return { ok: false, error: w.error, code: w.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
+  if (!w.ok) {
+    // a busca geral caiu (ou não está configurada): a reserva sem chave (lib/search/reserva) procura na Wikipédia e avisa
+    // de onde veio. Não fica guardada: quando a busca geral voltar, a mesma consulta vai a ela.
+    const { buscaCaiu, buscarNaReserva, reservaLigada } = await import("@/lib/search/reserva");
+    if (reservaLigada() && buscaCaiu(w.code)) {
+      const { buscarEnciclopedia } = await import("@/lib/search/enciclopedia");
+      const reserva = await buscarNaReserva(query, (c, o) => buscarEnciclopedia(c, o));
+      if (reserva.length) return { ok: true, findings: reserva.map((r) => ({ ...r, confidence: "baixa" as const })), provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: reserva.map((r) => r.source) } };
+    }
+    return { ok: false, error: w.error, code: w.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
+  }
   const findings: Finding[] = w.results.map((r) => ({ claim: `${r.title}${r.snippet ? ` — ${r.snippet}` : ""}`, source: { title: r.title, url: r.url }, confidence: "baixa" as const }));
   const saida: ToolResult = { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
   if (findings.length) buscasGuardadas.por(chave, saida, findings.reduce((n, f) => n + f.claim.length, 0));

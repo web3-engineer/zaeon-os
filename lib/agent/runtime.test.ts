@@ -180,6 +180,21 @@ describe("runtime · web_search + fallback do literature_search", () => {
     expect((await runToolByName("literature_search", { query: "tema raro" }, ctx())).code).toBe("no_results");
     s1.mockRestore(); s2.mockRestore();
   });
+  it("busca geral fora do ar: a reserva procura na Wikipédia, avisa de onde veio e não fica guardada; busca sem resultado não aciona a reserva", async () => {
+    const { buscasGuardadas } = await import("@/lib/agent/buscasGuardadas"); buscasGuardadas.limpar();
+    const web = await import("@/lib/search/web");
+    const s = vi.spyOn(web, "webSearch").mockResolvedValue({ ok: false, code: "web_error", error: "caiu" });
+    const enc = vi.spyOn(await import("@/lib/search/enciclopedia"), "buscarEnciclopedia").mockResolvedValue([{ titulo: "Cafeína", url: "https://pt.wikipedia.org/wiki/Cafe%C3%ADna", texto: "A cafeína é um estimulante." }]);
+    process.env.WEB_RESERVA = "1";   // dentro dos testes a reserva fica quieta; este a liga, com a enciclopédia simulada
+    const r = await runToolByName("web_search", { query: "o que é cafeína" }, ctx());
+    expect(r.ok).toBe(true); expect(r.findings![0]!.claim).toContain("busca geral na web estava fora do ar"); expect(r.findings![0]!.source).toEqual({ title: "Cafeína (Wikipédia)", url: "https://pt.wikipedia.org/wiki/Cafe%C3%ADna" });
+    expect(r.findings![0]!.confidence).toBe("baixa"); expect(buscasGuardadas.entradas).toBe(0);
+    s.mockResolvedValue({ ok: false, code: "no_results", error: "nada" }); enc.mockClear();
+    expect((await runToolByName("web_search", { query: "outra consulta" }, ctx())).code).toBe("no_results"); expect(enc).not.toHaveBeenCalled();
+    s.mockResolvedValue({ ok: false, code: "web_error", error: "caiu" }); process.env.WEB_RESERVA = "0";
+    expect((await runToolByName("web_search", { query: "com a chave desligada" }, ctx())).code).toBe("web_error"); expect(enc).not.toHaveBeenCalled();
+    delete process.env.WEB_RESERVA; s.mockRestore(); enc.mockRestore();
+  });
   it("a mesma busca, repetida há pouco, não vai à rede de novo; busca vazia ou com falha não fica guardada", async () => {
     const { buscasGuardadas } = await import("@/lib/agent/buscasGuardadas"); buscasGuardadas.limpar();
     const web = await import("@/lib/search/web");
