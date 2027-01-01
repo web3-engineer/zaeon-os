@@ -120,4 +120,25 @@ export const notaDasFontesDef: ToolDef = { ...base, name: "nota_das_fontes", sch
 export const revisarSegurancaDef: ToolDef = { ...base, name: "revisar_seguranca", schema: { name: "revisar_seguranca", description: "Faz a TRIAGEM DE SEGURANÇA do código que a pessoa colou (JavaScript, TypeScript, Python, PHP): injeção, segredo no código, criptografia fraca, desserialização, validação ausente, cada achado com a linha, a categoria do OWASP Top 10, a gravidade e o conserto. Use quando a pessoa pedir para rever o próprio código antes de entregar; diga que é triagem por padrão e não substitui revisão.", parameters: { type: "OBJECT" as any, properties: { codigo: S("o trecho de código a rever") }, required: ["codigo"] } }, async run(args) { return rodarRevisarSeguranca(args ?? {}); } };
 export const cartaAosRevisoresDef: ToolDef = { ...base, name: "carta_aos_revisores", schema: { name: "carta_aos_revisores", description: "Monta a ESTRUTURA da carta de resposta aos revisores a partir do parecer colado: separa por revisor, numera cada ponto (1.1, 1.2, 2.1), marca o peso (maior ou menor) e deixa, para cada um, o espaço da resposta e o da mudança no manuscrito. Use quando a pessoa receber o parecer de um artigo; as respostas são dela, não invente o que foi mudado.", parameters: { type: "OBJECT" as any, properties: { parecer: S("o texto dos revisores, como veio"), titulo: S("opcional: o título do manuscrito") }, required: ["parecer"] } }, async run(args) { return rodarCartaAosRevisores(args ?? {}); } };
 
-export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef, analisarResultadosDef, compararVersoesDef, reprodutibilidadeDef, notaDasFontesDef, revisarSegurancaDef, cartaAosRevisoresDef];
+/**
+ * O CARDÁPIO vai inteiro no prompt de ação, até duas vezes por turno: onze descrições longas quase dobravam o peso dele
+ * (de 6,1 mil para 11,7 mil letras). No cardápio vai a frase CURTA daqui, com o "quando usar"; os detalhes e os limites
+ * de cada conferência voltam na própria resposta da ferramenta (campo `source`). O teto é conferido em teste.
+ */
+export const MAX_DESCRICAO_NO_CARDAPIO = 170;
+const CURTAS: Record<string, string> = {
+  rigor_do_texto: "Aponta, num texto científico, frase que afirma mais do que o estudo sustenta (causa sem experimento, certeza, generalização). Use ao revisar resultados ou conclusão.",
+  conferir_numeros: "Confere se cada número de um texto consta na fonte colada (igual, arredondado ou ausente). Use antes de citar dados de um artigo ou tabela.",
+  conferir_latex: "Acha num .tex (e .bib) o que quebra a compilação ou a citação, sem compilar. Use quando a pessoa colar LaTeX que não compila ou pedir revisão.",
+  validar_metodo: "Valida método analítico pelos dados: linearidade da curva, precisão das repetições e exatidão. Use com pontos de calibração ou medidas repetidas.",
+  constante_fisica: "Valor de uma constante física com unidade e origem (CODATA, SI, IAU). Use SEMPRE em vez de escrever o valor de memória.",
+  analisar_resultados: "Estatística de um experimento pela tabela colada: descreve os grupos e compara com teste e tamanho de efeito. Use com medidas de dois ou mais grupos.",
+  comparar_versoes: "Diz o que mudou, entrou e saiu entre duas versões de um texto. Use quando a pessoa colar a versão antiga e a nova.",
+  conferir_reprodutibilidade: "Confere se o método traz o que outra pessoa precisa para repetir o experimento (dados, código, versões, semente). Use antes de entregar o método.",
+  nota_das_fontes: "Dá nota de 0 a 10 a cada referência colada e aponta a fonte fraca que sustenta muito. Use quando perguntarem se as fontes estão boas.",
+  revisar_seguranca: "Triagem de segurança do código colado (OWASP Top 10), com linha e conserto. Use quando pedirem para rever o código; não substitui revisão.",
+  carta_aos_revisores: "Monta a estrutura da carta de resposta aos revisores pelo parecer colado, com as respostas em branco. Use quando a pessoa receber o parecer de um artigo.",
+};
+const enxuta = (d: ToolDef): ToolDef => ({ ...d, schema: { ...d.schema, description: CURTAS[d.name] ?? d.schema.description } });
+
+export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef, analisarResultadosDef, compararVersoesDef, reprodutibilidadeDef, notaDasFontesDef, revisarSegurancaDef, cartaAosRevisoresDef].map(enxuta);

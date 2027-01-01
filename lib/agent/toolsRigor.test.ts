@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TEXTO, TOOLS_RIGOR, rodarConferirLatex, rodarAnalisarResultados, rodarCartaAosRevisores, rodarCompararVersoes, rodarNotaDasFontes, rodarRevisarSeguranca, rodarConferirNumeros, rodarReprodutibilidade, rodarRigorDoTexto, rodarValidarMetodo } from "./toolsRigor";
+import { menuDeTools, toolVisivel } from "./acao";
+import { MAX_DESCRICAO_NO_CARDAPIO, MAX_TEXTO, TOOLS_RIGOR, rodarConferirLatex, rodarAnalisarResultados, rodarCartaAosRevisores, rodarCompararVersoes, rodarNotaDasFontes, rodarRevisarSeguranca, rodarConferirNumeros, rodarReprodutibilidade, rodarRigorDoTexto, rodarValidarMetodo } from "./toolsRigor";
 import { getTool, permit, type ToolContext } from "./runtime";
 import { CAPACIDADES, toolsPermitidas } from "@/lib/agents/capacidades";
 import { soAsDeConsulta, semAsDeInternet } from "./preferenciasDoTurno";
@@ -55,6 +56,13 @@ describe("as conferências de rigor como ferramentas do agente", () => {
     const c = claim(rodarCartaAosRevisores({ parecer: "Revisor 1\n1. A amostra é pequena e o método precisa ser refeito.\n2. Corrigir o erro de digitação na página 3.\n\nRevisor 2\n1. Falta discutir as limitações do estudo.", titulo: "Café e sono" }));
     expect(c).toMatch(/^3 pontos de 2 revisores/); expect(c).toContain("1.1"); expect(c).toContain("2.1"); expect(c).toContain("[escreva a resposta]"); expect(c).toContain("Café e sono");
     expect(rodarCartaAosRevisores({ parecer: "curto" }).ok).toBe(false);
+  });
+
+  it("o cardápio não engorda: descrição curta por ferramenta e teto no peso que estas somam ao prompt de ação", () => {
+    for (const t of TOOLS_RIGOR) { expect(t.schema.description!.length, t.name).toBeLessThanOrEqual(MAX_DESCRICAO_NO_CARDAPIO); expect(t.schema.description, t.name).toMatch(/Use /); }
+    const peso = menuDeTools(TOOLS_RIGOR.map(toolVisivel)).length;
+    expect(peso).toBeLessThan(3600); // eram 5,6 mil letras com as descrições longas
+    expect(peso / TOOLS_RIGOR.length).toBeLessThan(330);
   });
 
   it("estão registradas, toda agente pode chamar, e ficam no turno sem internet e no modo só consulta", () => {
