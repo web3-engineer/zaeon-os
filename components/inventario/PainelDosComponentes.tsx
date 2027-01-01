@@ -8,13 +8,13 @@ import { useMemo, useState } from "react";
 import { GLASS_STYLES } from "@/components/ui/GlassPanel";
 import { NOME_DO_ESTADO, type EstadoDaPeca, type Ficha, type ResumoDoInventario } from "@/lib/inventario/componentes";
 
-const COR: Record<EstadoDaPeca, string> = { chamavel: "#22d3ee", depende_do_servidor: "#fbbf24", sem_permissao: "#fb7185", recusada: "#fb7185" };
-const ESTADOS: EstadoDaPeca[] = ["chamavel", "depende_do_servidor", "sem_permissao", "recusada"];
+const COR: Record<EstadoDaPeca, string> = { chamavel: "#22d3ee", depende_do_servidor: "#fbbf24", desligada: "#a78bfa", sem_permissao: "#fb7185", recusada: "#fb7185" };
+const ESTADOS: EstadoDaPeca[] = ["chamavel", "depende_do_servidor", "desligada", "sem_permissao", "recusada"];
 const RISCO: Record<string, string> = { read: "Só lê", write: "Cria ou altera", destructive: "Apaga", desconhecido: "Risco não declarado" };
 
 /** as três portas de uma peça e quais ela já passou */
 export function portasDe(f: Ficha): { nome: string; passou: boolean }[] {
-  if (f.tipo === "skill") { const lida = f.estado !== "recusada"; return [{ nome: "Lida do disco", passou: lida }, { nome: "No cardápio", passou: lida }, { nome: "Abre no turno", passou: f.estado === "chamavel" }]; }
+  if (f.tipo === "skill") { const lida = f.estado !== "recusada"; return [{ nome: "Lida do disco", passou: lida }, { nome: "No cardápio", passou: lida && f.estado !== "desligada" }, { nome: "Abre no turno", passou: f.estado === "chamavel" }]; }
   return [{ nome: "Registrada", passou: f.registrada }, { nome: "Com permissão", passou: f.agentes.length > 0 }, { nome: "No turno", passou: f.estado === "chamavel" }];
 }
 

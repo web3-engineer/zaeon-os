@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 174 variáveis em 33 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 176 variáveis em 33 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -344,3 +344,5 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `AVISOS_DE_FORA_URL` | opcional (vem comentada) | Avisos para fora (webhooks): com os dois primeiros, o fim de cada turno do chat manda um POST assinado (X-Zaeon-Assinatura) para o endereço. Só forma (agente, duração), nunca o texto da conversa. Vazio = nada sai. |
 | `AVISOS_DE_FORA_SEGREDO` | opcional (vem comentada) | Mesmo grupo de `AVISOS_DE_FORA_URL`. |
 | `AVISOS_DE_FORA_TIPOS` | opcional (vem comentada) | Mesmo grupo de `AVISOS_DE_FORA_URL`. |
+| `FERRAMENTAS_DESLIGADAS` | opcional (vem comentada) | Chave de emergência do agente: tudo entra ligado; estas listas TIRAM uma peça do ar sem mexer no código. Ferramentas: nomes separados por vírgula (mcp:conector:* desliga o conector inteiro); vale no turno seguinte. Skills: nomes das skills da casa; vale quando o servidor reinicia. O painel Componentes do admin mostra o estado. |
+| `SKILLS_DESLIGADAS` | opcional (vem comentada) | Mesmo grupo de `FERRAMENTAS_DESLIGADAS`. |

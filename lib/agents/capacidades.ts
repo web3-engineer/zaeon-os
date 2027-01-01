@@ -37,6 +37,7 @@
  * do Studio, não no registro de tools — e por isso o mapa abaixo a declara sem tool. Declarar uma
  * tool que não existe é justamente a mentira que `RUNTIME_SKILLS` foi criada pra impedir.
  */
+import { ferramentasDesligadas, semAsDesligadas } from "@/lib/agent/desligadas";
 import type { AgenteChatId } from "@/lib/agents/chatAgentes";
 import type { MentorSkill } from "@/lib/agent/mentors";
 
@@ -370,7 +371,9 @@ export const capacidadeDe = (id: AgenteChatId): CapacidadeDoAgente => (CAPACIDAD
 export function toolsPermitidas(habilidades: readonly MentorSkill[]): ReadonlySet<string> {
   const fora = new Set<string>(TOOLS_BASE);
   for (const h of habilidades) for (const t of TOOLS_POR_HABILIDADE[h] ?? []) fora.add(t);
-  return fora;
+  // CHAVE DE EMERGÊNCIA (lib/agent/desligadas): o que o operador desligou em FERRAMENTAS_DESLIGADAS sai do portão
+  const desligadas = ferramentasDesligadas();
+  return desligadas.length ? semAsDesligadas(fora, desligadas) : fora;
 }
 
 /**
