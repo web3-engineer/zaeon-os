@@ -1,7 +1,7 @@
 /**
  * lib/agent/toolBancada.ts — UMA ferramenta (`bancada`) que dá ao agente as conferências da Bancada que ainda só
- * existiam como tela. São oito peças atrás de uma linha só do cardápio: cada ferramenta nova custa letras no prompt de
- * ação (teto de 10 mil em teste), e oito linhas não cabiam. A peça é escolhida pelo campo `peca`; pedir uma peça que
+ * existiam como tela. São treze peças atrás de uma linha só do cardápio: cada ferramenta nova custa letras no prompt de
+ * ação (teto de 10 mil em teste), e treze linhas não cabiam. A peça é escolhida pelo campo `peca`; pedir uma peça que
  * não existe devolve a lista. Puras: sem rede, sem modelo, o texto vem do pedido e não é guardado.
  */
 import type { Finding, ToolDef, ToolResult } from "@/lib/agent/runtime";
@@ -13,6 +13,11 @@ import { leituraEmTexto, lerCorrida } from "@/lib/scholar/sinaisDaCorrida";
 import { lerTentativas, passoEmTexto, proximoPasso } from "@/lib/scholar/proximoPasso";
 import { limparRegistro, resumoDaLimpeza } from "@/lib/agent/limparRegistro";
 import { cadernoEmMarkdown, lerCaderno } from "@/lib/docs/cadernoDaPesquisa";
+import { analisarTrilha, lerTrilha, resumoDaTrilha } from "@/lib/agent/lerTrilha";
+import { terraformEmMermaid } from "@/lib/docs/infraDiagrama";
+import { lerTranscricao, relogio, trechos } from "@/lib/estudo/transcricaoDeVideo";
+import { lerSaidaDeTeste } from "@/lib/octa/tdd";
+import { relatorioDaVarredura, varrerConfig } from "@/lib/agent/varreduraDeConfig";
 
 export const MAX_ENTRADA_DA_BANCADA = 200_000, MAX_RELATORIO_DA_BANCADA = 6000;
 type Peca = { faz: string; limite: string; rodar: (texto: string) => string | null };
@@ -28,6 +33,11 @@ export const PECAS: Record<string, Peca> = {
   proximo_passo: { faz: "pela lista de tentativas com nota (uma por linha), diz se continua, muda de rumo ou para", limite: "decide só pelas notas coladas", rodar: (t) => { const { tentativas } = lerTentativas(t), p = tentativas.length ? proximoPasso(tentativas) : null; return p ? passoEmTexto(p) : null; } },
   limpar_registro: { faz: "tira de um registro colado chaves, senhas, e-mails, telefones, CPF e IP antes de compartilhar", limite: "troca o que reconhece por padrão: releia antes de publicar", rodar: (t) => { const l = limparRegistro(t); return linhas([resumoDaLimpeza(l), "", l.texto]); } },
   caderno_da_pesquisa: { faz: "organiza notas de pesquisa coladas (pergunta, leitura, decisão, experimento, achado, revisão) e aponta a que ficou sem apoio", limite: "lê as marcas das notas como a pessoa escreveu", rodar: (t) => { const c = lerCaderno(t); return c.notas.length ? cadernoEmMarkdown(c) : null; } },
+  ler_trilha: { faz: "lê a trilha de execução exportada de um agente: onde o tempo foi gasto, passos lentos e onde parou", limite: "lê a trilha colada como foi exportada", rodar: (t) => { const r = lerTrilha(t); return !("passos" in r) ? null : linhas([resumoDaTrilha(analisarTrilha(r)), ...analisarTrilha(r).avisos.map((a) => `- ${a}`)]); } },
+  terraform_em_diagrama: { faz: "transforma Terraform colado num diagrama Mermaid dos recursos e das ligações", limite: "lê recursos e referências do texto, não consulta a nuvem", rodar: (t) => { const r = terraformEmMermaid(t); return "erro" in r ? null : `${r.recursos} recursos, ${r.ligacoes} ligações.\n\n\`\`\`mermaid\n${r.mermaid}\n\`\`\``; } },
+  ler_transcricao: { faz: "organiza a legenda ou transcrição colada de um vídeo em trechos de um minuto com o tempo", limite: "só organiza o texto colado, não assiste ao vídeo", rodar: (t) => { const f = lerTranscricao(t); return f.length ? trechos(f).map((x) => `[${relogio(x.de)}] ${x.texto}`).join("\n") : null; } },
+  saida_de_teste: { faz: "lê a saída colada de uma rodada de testes e diz quantos passaram, quantos falharam e a cobertura", limite: "lê o resumo impresso pelo executor de testes", rodar: (t) => { const r = lerSaidaDeTeste(t); return r ? `${r.passaram} passaram, ${r.falharam} falharam${r.cobertura != null ? `, cobertura de ${r.cobertura}%` : ""}. ${r.falharam ? "A rodada está vermelha." : "A rodada está verde."}` : null; } },
+  varrer_instrucoes: { faz: "varre um arquivo de instruções de agente colado (CLAUDE.md, AGENTS.md) atrás de permissão larga demais e segredo", limite: "regras fixas sobre o texto: nota A a F, não prova que a configuração é segura", rodar: (t) => relatorioDaVarredura(varrerConfig({ instrucoes: t })) },
 };
 export const NOMES_DAS_PECAS = Object.keys(PECAS);
 export const listaDasPecas = (): string => NOMES_DAS_PECAS.map((n) => `- ${n}: ${PECAS[n].faz}`).join("\n");
@@ -49,7 +59,7 @@ export function rodarBancada(args: Record<string, unknown>): ToolResult {
 export const bancadaDef: ToolDef = {
   runtime: "ts", risk: "read", minPlan: "free", timeoutMs: 5_000, name: "bancada",
   schema: {
-    name: "bancada", description: "Conferências de código e pesquisa sobre material colado. Use quando a pessoa colar lista de arquivos, issues, diff, código de experimento, registro de treino, tentativas com nota, log a limpar ou notas.",
+    name: "bancada", description: "Conferências de código e pesquisa sobre material colado. Use quando a pessoa colar lista de arquivos, issues, diff, código de experimento, registro de treino, tentativas, log a limpar, notas, trilha, Terraform, legenda de vídeo ou saída de teste.",
     parameters: { type: "OBJECT" as any, properties: { peca: { type: "STRING" as any, description: `uma de: ${NOMES_DAS_PECAS.join(", ")}` }, texto: { type: "STRING" as any, description: "o material colado" } }, required: ["peca", "texto"] },
   },
   async run(args) { return rodarBancada(args ?? {}); },
