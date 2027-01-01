@@ -25,14 +25,26 @@ describe("docker-compose — sandbox-codigo", () => {
     expect(sandbox).not.toBe(""); expect(sandbox).toMatch(/expose:\s*\["8790"\]/);
     for (const proibido of [/^\s*ports:/m, /env_file/, /^\s*volumes:/m, /profiles:/, /privileged/, /network_mode/, /docker\.sock/]) expect(sandbox).not.toMatch(proibido);
   });
-  it("as duas redes dele são `internal` (sem rota para fora): a do web/worker e a do proxy do PyPI", () => {
+  it("o site chama o sandbox por uma porta de mão única: web e worker não dividem rede com ele", () => {
+    const porta = servico("sandbox-porta"), portaPy = ler("services/sandbox-porta/server.py"), portaDocker = ler("services/sandbox-porta/Dockerfile");
+    expect(porta).toMatch(/networks:\s*\[sandbox_porta, sandbox_interna\]/); expect(compose).toMatch(/\n {2}sandbox_porta:\n {4}internal: true\n/);
+    for (const quem of ["web", "worker"]) { expect(servico(quem), quem).toMatch(/networks:\s*\[default, sandbox_porta\]/); expect(servico(quem), quem).not.toMatch(/networks:.*sandbox_(interna|pacotes)/); }
+    // em cada rede do sandbox ele só tem UM vizinho: a porta numa, o proxy do PyPI na outra
+    expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_interna/.test(l))).toHaveLength(2);
+    expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_porta/.test(l))).toHaveLength(3);
+    expect(porta).not.toMatch(/\bdefault\b/);   // a porta não tem rota para fora nem para o resto da casa
+    for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /pids_limit:\s*32/, /mem_limit:\s*64m/]) expect(porta).toMatch(exigido);
+    for (const proibido of [/^\s*ports:/m, /env_file/, /^\s*volumes:/m, /privileged/, /network_mode/, /cap_add/]) expect(porta).not.toMatch(proibido);
+    expect([...porta.matchAll(/^\s{6}([A-Z_]+):/gm)].map((m) => m[1])).toEqual(["PORTA_DESTINO"]); expect(porta).toMatch(/PORTA_DESTINO: sandbox-codigo:8790/);
+    // o destino é fixo (configuração), nunca lido da conexão; e nada do que passa vai para o log
+    expect(portaPy).toContain("asyncio.open_connection(*destino())"); expect(portaPy.match(/print\(/g)).toHaveLength(1); expect(portaPy).not.toMatch(/import .*\b(http|urllib|subprocess)\b/);
+    expect(portaDocker).toMatch(/^USER 10003$/m); expect(wf).toMatch(/SERVICES="[^"]*\bsandbox-porta\b[^"]*"/);
+  });
+  it("as duas redes dele são `internal` (sem rota para fora): a da porta e a do proxy do PyPI", () => {
     expect(sandbox).toMatch(/networks:\s*\[sandbox_interna, sandbox_pacotes\]/);
-    expect(compose).toMatch(/\nnetworks:\n {2}sandbox_interna:\n {4}internal: true\n/); expect(compose).toMatch(/\n {2}sandbox_pacotes:\n {4}internal: true\n/);
+    expect(compose).toMatch(/\n {2}sandbox_interna:\n {4}internal: true\n/); expect(compose).toMatch(/\n {2}sandbox_pacotes:\n {4}internal: true\n/);
     // na rede dos pacotes só estão o sandbox e o proxy
     expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_pacotes/.test(l))).toHaveLength(2);
-    for (const quem of ["web", "worker"]) expect(servico(quem), quem).toMatch(/networks:\s*\[default, sandbox_interna\]/);
-    // ninguém além do web, do worker e do próprio sandbox entra nessa rede
-    expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_interna/.test(l))).toHaveLength(3);
   });
   it("endurecido: raiz só de leitura, sem capacidades, sem ganhar privilégio, /tmp em memória, tetos de processo, CPU e memória", () => {
     for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /tmpfs:\s*\["\/tmp:size=512m,mode=1777"\]/, /pids_limit:\s*256/, /cpus:\s*1\.5/, /mem_limit:\s*3g/]) expect(sandbox).toMatch(exigido);
@@ -45,7 +57,7 @@ describe("docker-compose — sandbox-codigo", () => {
     expect(nomes).toEqual(["SANDBOX_PYPI_URL", "SANDBOX_SEM_TOKEN", "SANDBOX_SESSAO_TTL_S", "SANDBOX_SESSOES", "SANDBOX_TEMPO_S", "SANDBOX_TOKEN"]);
   });
   it("o web e o worker apontam para ele por padrão, e o deploy o sobe junto", () => {
-    for (const quem of ["web", "worker"]) expect(servico(quem), quem).toMatch(/SANDBOX_URL:\s*\$\{SANDBOX_URL-http:\/\/sandbox-codigo:8790\}/);
+    for (const quem of ["web", "worker"]) expect(servico(quem), quem).toMatch(/SANDBOX_URL:\s*\$\{SANDBOX_URL-http:\/\/sandbox-porta:8790\}/);
     expect(wf).toMatch(/SERVICES="[^"]*\bsandbox-codigo\b[^"]*"/);
   });
 });
@@ -63,8 +75,9 @@ describe("docker-compose — pypi-proxy (a única porta do sandbox para fora)", 
     expect(proxyPy).toContain('INDICE, ARQUIVOS = "https://pypi.org", "https://files.pythonhosted.org"');
     expect((proxyPy.match(/https?:\/\/[a-z0-9.-]+/g) ?? []).filter((u) => !/pypi\.org|files\.pythonhosted\.org/.test(u))).toEqual([]);
     expect(proxyPy).not.toMatch(/def do_(POST|PUT|DELETE|PATCH|CONNECT)/); expect(proxyPy).toContain('\\.whl(?:\\.metadata)?$');
-    expect(proxyPy).toMatch(/def redirect_request\(self, \*_\):\n {8}return None/); expect(proxyPy).toMatch(/def log_message\(self, \*_\):\n {8}pass/); expect(readFileSync(path.resolve(__dirname, "../../services/pypi-proxy/Dockerfile"), "utf8")).toMatch(/^USER 10002$/m);
-    for (const d of ["pypi-proxy", "sandbox-codigo"]) expect(readFileSync(path.resolve(__dirname, `../../services/${d}/Dockerfile`), "utf8")).not.toMatch(/useradd|adduser/);   // nome de usuário pode já existir na imagem base
+    expect(proxyPy).toMatch(/def redirect_request\(self, \*_\):\n {8}return None/); expect(proxyPy).toMatch(/def log_message\(self, \*_\):\n {8}pass/); const ultimoUser = (d: string) => [...ler(`services/${d}/Dockerfile`).matchAll(/^USER\s+(\S+)\s*$/gm)].map((m) => m[1]).pop();
+    expect(ultimoUser("pypi-proxy")).toMatch(/^10002(:\d+)?$/); expect(ultimoUser("sandbox-porta")).toMatch(/^10003(:\d+)?$/); expect(ultimoUser("sandbox-codigo")).toBe("0");   // o USER que vale é o último do arquivo
+    for (const d of ["pypi-proxy", "sandbox-codigo", "sandbox-porta"]) expect(readFileSync(path.resolve(__dirname, `../../services/${d}/Dockerfile`), "utf8")).not.toMatch(/useradd|adduser/);   // nome de usuário pode já existir na imagem base
     expect(proxyPy).toContain('"sha256"');
     // o log de falha é só um contador: nunca o nome do pacote nem o caminho pedido
     expect(proxyPy).toContain('print(json.dumps({"servico": "pypi-proxy", "falha": tipo, "vezes": n})'); expect(proxyPy.match(/print\(/g)).toHaveLength(1);

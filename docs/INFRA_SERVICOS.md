@@ -34,6 +34,7 @@ A troca da VPS não mexe no banco nem nos modelos: os três são independentes.
 | `searxng` | `zaeon_searxng` | Busca na web | Sempre | 512 MB | Configuração |
 | `leitor-proxy` | `zaeon_leitor_proxy` | Única saída para a web a serviço do agente (lista de domínios) | Sempre | 128 MB | Não |
 | **`sandbox-codigo`** | `zaeon_sandbox_codigo` | **Onde a agente roda Python** (seção 3) | **Sempre** | 3 GB | Não (os cadernos vivem na memória) |
+| **`sandbox-porta`** | `zaeon_sandbox_porta` | **Porta de mão única: o site chama o sandbox, o sandbox não alcança o site** (seção 3) | **Sempre** | 64 MB | Não |
 | **`pypi-proxy`** | `zaeon_pypi_proxy` | **Única porta do sandbox para fora: pacote pronto do PyPI** (seção 3) | **Sempre** | 128 MB | Não |
 | `agente-navegador` | `zaeon_agente_navegador` | Navegador sem cabeça do agente | Sob chave `AGENTIC_MODE` | 1,5 GB | Não |
 | `voice-engine` | `zaeon_voice` | Voz (Kokoro) | Só no deploy completo (`WITH_VOICE=true`); no enxuto fica como estava | 3 GB | `hf_cache` (pesos do modelo) |
@@ -153,8 +154,11 @@ o total passar de 2 GB, apaga os mais antigos primeiro.
 
 **O que segura o código que roda ali.**
 
-- **Sem internet.** As duas redes do contêiner são `internal: true`: `sandbox_interna` (com o `web` e o
-  `worker`) e `sandbox_pacotes` (com o `pypi-proxy`).
+- **Sem internet e sem alcançar o site.** As duas redes do contêiner são `internal: true` e em cada uma ele
+  tem um único vizinho: a `sandbox-porta` na `sandbox_interna` e o `pypi-proxy` na `sandbox_pacotes`. O `web`
+  e o `worker` ficam em outra rede (`sandbox_porta`) e chamam o sandbox pela porta, que só repassa a conexão
+  para o sandbox. Rede do Docker não tem mão única; enquanto o site e o sandbox dividiam uma rede, o código
+  alcançava o site pela porta 3000 (achado na prova em produção de 01/01/2027, corrigido com a porta).
 - **Sem credencial.** Não há `env_file`, segredo nem volume da aplicação. As únicas variáveis são as dele.
 - **Disco.** Raiz só de leitura; `/tmp` em memória (512 MB). O código roda como usuário comum (20000 em diante).
 - **Limites.** 20 s por rodada, 3 GB de memória no contêiner, 1,5 CPU, 48 processos por caderno, arquivo de até
@@ -176,7 +180,7 @@ Os testes `lib/agent/sandboxCompose.test.ts` (lê o compose e os dois serviços)
 
 | Variável | Onde | Padrão | Para quê |
 |---|---|---|---|
-| `SANDBOX_URL` | `web`, `worker` | `http://sandbox-codigo:8790` | Endereço do serviço. Vazia = a agente não roda código e não anuncia que roda |
+| `SANDBOX_URL` | `web`, `worker` | `http://sandbox-porta:8790` | Endereço do serviço. Vazia = a agente não roda código e não anuncia que roda |
 | `SANDBOX_TOKEN` | os três | vazio | Obrigatório só se o sandbox for para outro servidor |
 | `SANDBOX_TEMPO_S` | `sandbox-codigo` | 20 | Teto de tempo da rodada |
 | `SANDBOX_SEM_TOKEN` | `sandbox-codigo` | `1` (no compose) | Aceitar pedido sem token. Só é seguro porque a rede é interna |
@@ -239,6 +243,13 @@ identificador carrega uma marca feita com `NEXTAUTH_SECRET`. Consequências para
 volume `studio_data` e **manter o mesmo `NEXTAUTH_SECRET`**, senão as figuras antigas deixam de abrir. Não há
 limpeza automática: até 4 figuras de 1,5 MB por turno ficam no volume.
 
+**Prova em produção (01/01/2027, depois do deploy).** Rodada de dentro do `zaeon_web`: o caderno guardou a
+variável entre duas rodadas; o outro caderno recebeu `PermissionError` ao listar a pasta do primeiro e não viu
+a variável; `tabulate` foi instalado a pedido, ficou no caderno e não apareceu no outro; pacote inexistente
+devolveu o recado do pip sem derrubar a rodada; planilha `.xlsx` e gráfico voltaram como arquivo e figura;
+`https://example.com` ficou bloqueado; a bomba de processos parou em 47 três vezes seguidas e o contêiner
+terminou com 52 tarefas de 256.
+
 **O que ele não faz ainda.** O caderno é um por pessoa, não um por conversa. Pacote que precisa compilar não
 instala. Não lê os arquivos que a pessoa anexou na conversa (o dado entra colado).
 
@@ -286,5 +297,6 @@ Uma linha por coisa instalada em servidor, com a data, para a troca não depende
 | 2027-01-01 | VPS | Serviço `sandbox-codigo` (imagem construída no deploy) | Automático: está no compose e na lista do deploy |
 | 2027-01-01 | VPS | `sandbox-codigo`: mais 6 pacotes na imagem (scikit-learn, statsmodels, networkx, seaborn, openpyxl, python-docx) e caderno | Automático: `requirements.txt` e `server.py` |
 | 2027-01-01 | VPS | Serviço `pypi-proxy` (só biblioteca padrão do Python) | Automático: está no compose e na lista do deploy |
+| 2027-01-01 | VPS | Serviço `sandbox-porta` (só biblioteca padrão do Python) e rede `sandbox_porta` | Automático: está no compose e na lista do deploy |
 | 2027-01-01 | VPS | `sandbox-codigo` passa a rodar como root com cinco capacidades (um usuário do sistema por caderno) | Automático: `user` e `cap_add` no compose. Nada a criar no servidor: os usuários são só números |
 | 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |

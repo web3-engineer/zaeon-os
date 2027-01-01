@@ -351,7 +351,7 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 
 | Variável | No modelo | Para que serve |
 |---|---|---|
-| `SANDBOX_URL` | vazia no modelo | Endereço do serviço. No compose o padrão já é http://sandbox-codigo:8790; vazio = a agente não roda código. |
+| `SANDBOX_URL` | vazia no modelo | Endereço do serviço. No compose o padrão já é http://sandbox-porta:8790 (a porta de mão única até o sandbox); vazio = a agente não roda código. |
 | `SANDBOX_TOKEN` | **obrigatória** | Só é obrigatório quando o sandbox roda em OUTRO servidor (fora da rede interna do compose). |
 | `SANDBOX_TEMPO_S` | vazia no modelo | Teto de tempo de uma rodada, em segundos (padrão 20). |
 | `SANDBOX_SESSOES` | vazia no modelo | Caderno: quantas pessoas guardam variáveis entre rodadas ao mesmo tempo (padrão 3; 0 desliga o caderno). |
