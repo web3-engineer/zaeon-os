@@ -550,3 +550,45 @@ describe("provedores · tudo local", () => {
     expect(MODELOS["claude-opus"].rotas[0].modelo({ ORQ_MODELO_OPUS: "claude-opus-especial" })).toBe("claude-opus-especial");
   });
 });
+
+describe("críticos em paralelo e revisão só por remendos", () => {
+  const ev: Evidencia[] = [1, 2].map((i) => ({ chave: `E${i}`, claim: `c${i}`, ferramenta: "t", agente: "a", source: { title: `T${i}` } }));
+  const TEXTO = "A fotossíntese ocorre nos cloroplastos [E1]. O ciclo de Calvin foi descrito em 1850 pela equipe de Calvin. A conclusão segue das evidências [E2].";
+
+  it("puro: junta os problemas das lentes sem repetir, e só aplica troca cujo trecho aparece uma única vez", async () => {
+    const { LENTES, aplicarRemendos, juntarProblemas, lentesPara, lerRemendos } = await import("@/lib/orquestra/criticos");
+    expect(lentesPara(0)).toHaveLength(1); expect(lentesPara(99)).toHaveLength(3);
+    const j = juntarProblemas([{ lente: LENTES[0], problemas: ["Data sem fonte.", "outro de lastro", "mais um"] }, { lente: LENTES[1], problemas: ["data sem fonte", "contradição no 2º"] }], 3);
+    expect(j).toEqual(["[lastro] Data sem fonte.", "[lastro] outro de lastro", "[coerência] contradição no 2º"]);
+    expect(lerRemendos({ trocas: [{ de: "curto", para: "x" }, { de: "trecho igual ao novo", para: "trecho igual ao novo" }, { de: "foi descrito em 1850", para: "foi descrito nos anos 1950" }] })).toHaveLength(1);
+    expect(lerRemendos("texto solto")).toEqual([]);
+    const r = aplicarRemendos("aa bb cc dd ee ff gg aa bb cc dd hh", [{ de: "aa bb cc dd", para: "X" }, { de: "ee ff gg", para: "E F G" }, { de: "não existe aqui", para: "Y" }]);
+    expect(r).toEqual({ texto: "aa bb cc dd E F G aa bb cc dd hh", aplicados: 1, recusados: 2 });
+    expect(aplicarRemendos("um texto razoavelmente longo para o teste", [{ de: "um texto razoavelmente longo para o", para: "" }]).aplicados).toBe(0);
+  });
+
+  it("três críticos rodam em paralelo; todos aprovam = aprovado sem revisão; um que cai não derruba", async () => {
+    const sistemas: string[] = [];
+    const x = execucao(async (p) => { const s = String(p.mensagens[0].content); sistemas.push(s); if (/coerência interna/.test(s)) throw new Error("503"); return resp('{"aprovado": true, "problemas": []}'); });
+    const g = await revisarGlobal(TEXTO, ev, x, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 3, remendos: true });
+    expect(sistemas).toHaveLength(3); expect(new Set(sistemas).size).toBe(3);
+    expect(g).toMatchObject({ aprovado: true, revisou: false, problemas: [] }); expect(g.uso.chamadas).toBe(2);
+    const fora = execucao(async () => { throw new Error("503"); });
+    const g2 = await revisarGlobal(TEXTO, ev, fora, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 3 });
+    expect(g2.aprovado).toBe(true); expect(g2.problemas[0]).toMatch(/indisponível/);
+  });
+
+  it("reprovado: o editor devolve só trocas e o resto do texto fica idêntico; troca que não casa não revisa", async () => {
+    const critico = (p: { mensagens: { content: unknown }[] }) => /críticos de qualidade/.test(String(p.mensagens[0].content));
+    const x = execucao(async (p) => critico(p)
+      ? resp(/lastro/.test(String(p.mensagens[0].content)) ? '{"aprovado": false, "problemas": ["“descrito em 1850” não tem fonte e a data está errada"]}' : '{"aprovado": true, "problemas": []}')
+      : resp('{"trocas": [{"de": "foi descrito em 1850 pela equipe de Calvin", "para": "foi descrito pela equipe de Calvin [E2]"}]}'));
+    const g = await revisarGlobal(TEXTO, ev, x, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 3, remendos: true });
+    expect(g.revisou).toBe(true); expect(g.aprovado).toBe(false); expect(g.problemas[0]).toMatch(/^\[lastro\]/);
+    expect(g.veredito.texto).toBe(TEXTO.replace("foi descrito em 1850 pela equipe de Calvin", "foi descrito pela equipe de Calvin [E2]"));
+
+    const ruim = execucao(async (p) => critico(p) ? resp('{"aprovado": false, "problemas": ["algo errado no texto"]}') : resp('{"trocas": [{"de": "um trecho que não está no texto", "para": "x"}]}'));
+    const g2 = await revisarGlobal(TEXTO, ev, ruim, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 2, remendos: true });
+    expect(g2.revisou).toBe(false); expect(g2.veredito.texto).toBe(TEXTO);
+  });
+});
