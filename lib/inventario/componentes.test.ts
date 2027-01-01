@@ -15,6 +15,20 @@ it("o peso do cardápio soma só as ferramentas no ar e lista as mais pesadas", 
   expect(resumoDoInventario(f).cardapio).toEqual({ letras: 420, maisPesadas: [{ nome: "a", letras: 300 }, { nome: "b", letras: 120 }] });
 });
 
+/**
+ * TETO DO CARDÁPIO. O texto das ferramentas vai inteiro no prompt de ação, até duas vezes por turno, para TODA agente.
+ * Ferramenta nova na base precisa caber aqui; se não couber, encurte a descrição (o "quando usar" em uma frase) ou
+ * ponha a ferramenta numa habilidade em vez da base. Subir o teto é decisão, não conserto de teste.
+ */
+const TETO_DO_CARDAPIO_BASE = 10_000, TETO_POR_FERRAMENTA = 850;
+it("NO SERVIDOR DE VERDADE: o cardápio da base cabe no teto, e nenhuma ferramenta passa do teto individual", () => {
+  const base = toolsPermitidas([]), fichas = inventarioDoServidor().fichas.filter((f) => f.tipo === "ferramenta" && base.has(f.nome));
+  const pesos = fichas.map((f) => [f.nome, f.tipo === "ferramenta" ? f.pesoNoCardapio : 0] as const), total = pesos.reduce((n, [, p]) => n + p, 0);
+  expect(total).toBeGreaterThan(3000); // se vier zero, a medida quebrou e o teto não está conferindo nada
+  expect(total, `cardápio da base com ${total} letras`).toBeLessThanOrEqual(TETO_DO_CARDAPIO_BASE);
+  expect(pesos.filter(([, p]) => p > TETO_POR_FERRAMENTA).map(([n, p]) => `${n} (${p})`)).toEqual([]);
+});
+
 describe("inventário do que o agente pode chamar", () => {
   it("separa o que está no ar, o que depende do servidor e o que ficou sem permissão", () => {
     const f = Object.fromEntries(fichasDasFerramentas(entrada).map((x) => [x.nome, x]));
