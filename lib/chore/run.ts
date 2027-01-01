@@ -139,7 +139,12 @@ function presencaNoCanal(row: ChoreRow, deps: RunDeps) {
 
 export async function runChore(row: ChoreRow, deps: RunDeps, opts: { tentativa?: number } = {}): Promise<RunResultado> {
   const presenca = presencaNoCanal(row, deps);
-  try { return await executarChore(row, deps, opts, presenca); }
+  try {
+    const r = await executarChore(row, deps, opts, presenca);
+    // aviso para fora: o tipo da tarefa, como terminou e quanto levou; nada do conteúdo
+    void import("@/lib/agent/avisosDeFora-boot").then((m) => m.avisar("tarefa.rodou", { codigo: row.tipo, status: r.status, ms: r.ms })).catch(() => null);
+    return r;
+  }
   finally { presenca.parar(); }
 }
 

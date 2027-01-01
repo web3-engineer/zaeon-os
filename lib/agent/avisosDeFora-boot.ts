@@ -2,7 +2,9 @@
  * lib/agent/avisosDeFora-boot.ts — LIGA OS AVISOS PARA FORA (lib/agent/avisosDeFora) ao servidor.
  *
  * Até 01/01/2027 o módulo de avisos existia, testado, e NINGUÉM o chamava. Aqui ele ganha o destino (lido do
- * ambiente do servidor, que é de quem opera) e o ponto de emissão (o fim de cada turno do chat).
+ * ambiente do servidor, que é de quem opera) e os pontos de emissão: o fim de cada turno do chat (runChatTurn), a
+ * gravação de lembranças (lib/agent/memory), o fim da geração de um estudo (lib/estudo/gerador/licao) e o fim de uma
+ * tarefa agendada (lib/chore/run). Use `avisar` nesses pontos: ele não espera a entrega nem lança.
  *   AVISOS_DE_FORA_URL      endereço público http(s) que recebe o POST assinado
  *   AVISOS_DE_FORA_SEGREDO  segredo da assinatura (16 letras ou mais); nunca sai em log nem em resumo
  *   AVISOS_DE_FORA_TIPOS    opcional: tipos separados por vírgula (vazio = todos)
@@ -14,7 +16,7 @@
  */
 import { TIPOS, entregar, montarAviso, type Destino, type Entrega, type TipoDeAviso } from "./avisosDeFora";
 
-const CHAVES = ["agente", "superficie", "ms", "ferramentas", "comResposta", "modo", "codigo"] as const;
+const CHAVES = ["agente", "superficie", "ms", "ferramentas", "comResposta", "modo", "codigo", "quantas", "total", "falhas", "status"] as const;
 export function dadosSeguros(dados: Record<string, unknown>): Record<string, string | number | boolean> {
   const saida: Record<string, string | number | boolean> = {};
   for (const k of CHAVES) {
@@ -48,6 +50,9 @@ export async function avisarDeFora(tipo: TipoDeAviso, dados: Record<string, unkn
     return r;
   } catch { estado().falhas++; return null; }
 }
+
+/** Para os pontos de emissão: dispara e segue. Sem destino no ambiente, não faz nada. */
+export function avisar(tipo: TipoDeAviso, dados: Record<string, unknown>): void { void avisarDeFora(tipo, dados).catch(() => null); }
 
 /** o que o painel do admin mostra: ligado ou não, para onde (só o servidor de destino, sem caminho) e a contagem */
 export function resumoDosAvisos(env: Record<string, string | undefined> = process.env): { ligado: boolean; destino: string | null; tipos: string[]; enviados: number; falhas: number; ultimo: Estado["ultimo"] } {

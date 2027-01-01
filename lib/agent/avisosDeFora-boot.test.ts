@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { _zerarAvisos, avisarDeFora, dadosSeguros, destinoDoAmbiente, resumoDosAvisos } from "./avisosDeFora-boot";
+import { readFileSync } from "node:fs";
+import { TIPOS } from "./avisosDeFora";
+import { _zerarAvisos, avisar, avisarDeFora, dadosSeguros, destinoDoAmbiente, resumoDosAvisos } from "./avisosDeFora-boot";
 import type { Aviso, Destino } from "./avisosDeFora";
 
 beforeEach(() => _zerarAvisos());
@@ -37,5 +39,12 @@ describe("avisos para fora ligados ao servidor", () => {
     expect(r?.motivo).toBe("nao_quer"); expect(resumoDosAvisos(soFalha)).toMatchObject({ enviados: 0, falhas: 0, tipos: ["turno.falhou"] });
     expect(await avisarDeFora("turno.terminou", {}, { env, entregar: (async () => { throw new Error("rede"); }) as never })).toBeNull();
     expect(resumoDosAvisos(env).falhas).toBe(1);
+  });
+
+  it("TODO tipo de aviso tem um ponto de emissão no código, e as contagens passam pelo filtro", () => {
+    const fontes = ["lib/agent/runChatTurn.ts", "lib/agent/memory.ts", "lib/estudo/gerador/licao.ts", "lib/chore/run.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+    for (const t of TIPOS) expect(fontes, t).toMatch(new RegExp(`avisar(DeFora)?\\("${t.replace(".", "\\.")}"`));
+    expect(dadosSeguros({ quantas: 3, total: 12, falhas: 1, status: "done", codigo: "digest", texto: "o que a pessoa disse", userId: "u1" })).toEqual({ quantas: 3, total: 12, falhas: 1, status: "done", codigo: "digest" });
+    expect(() => avisar("memoria.guardada", { quantas: 1 })).not.toThrow(); // sem destino: não faz nada
   });
 });
