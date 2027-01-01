@@ -87,6 +87,8 @@ export type ChatTurnParams = {
    * continua sendo da Aura; a orquestra confere plano e chave e, se puder, entrega o trabalho a esse motor.
    */
   motorPedido?: string;
+  /** documentos da base da pessoa que ela pôs em pausa (lib/rag/fontesEmPausa); a rota já validou. Ausente = nenhum. */
+  fontesEmPausa?: string[];
   /** os ajustes que a pessoa escolheu para o turno (lib/agent/preferenciasDoTurno); a rota já validou. Ausente = padrão. */
   preferencias?: import("@/lib/agent/preferenciasDoTurno").Preferencias;
   /**
@@ -170,7 +172,7 @@ export async function runChatTurn(
       ? Promise.race([
           Promise.all([import("@/lib/rag/pg"), import("@/lib/rag/store")])
             .then(([pg, st]) => st.listarDocumentos(pg.ragPg(), { donoId: userId }))
-            .then((ds) => ds.filter((d) => d.status !== "erro").map((d) => d.titulo || d.nomeArquivo || "")),
+            .then((ds) => ds.filter((d) => d.status !== "erro" && !(params.fontesEmPausa ?? []).includes(String(d.id))).map((d) => d.titulo || d.nomeArquivo || "")),
           new Promise<string[]>((r) => setTimeout(() => r([]), 1500)),
         ]).catch(() => [])
       : Promise.resolve([]);
@@ -180,6 +182,7 @@ export async function runChatTurn(
       // documento. O bloco de citação do prompt continua recebendo só o top-k — ver `baseCurta`.
       .then(async (m) => m.baseParaTurno({
         userId, pergunta: objetivo,
+        ...(params.fontesEmPausa?.length ? { semDocumentos: params.fontesEmPausa } : {}),
         // A ÁREA DA AGENTE vem antes da do mentor: a Zenita é a da medicina por ser quem é, não por
         // haver um mentor de medicina ativo (é lá que moram os datasets de saúde do HF).
         areas: busca.areasPublicas ? (await import("@/lib/rag/areas")).areasDoTurno(cap.area ?? mentor?.slug) : [],

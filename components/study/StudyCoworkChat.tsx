@@ -114,6 +114,7 @@ import { VersoesCortadas } from "@/components/chat/VersoesCortadas";
 import { esquecerVersoes, guardarVersao, versoesDaConversa, type VersaoCortada } from "@/lib/chat/versoesCortadas";
 import { MOTIVO_EM_PALAVRAS, entrarNaFila, filaEmTexto, podeEscoar, tirarDaFila, type ItemDaFila } from "@/lib/chat/filaDeEnvio";
 import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
+import { pausadasNoArmazem } from "@/lib/rag/fontesEmPausa";
 import { comAsDaConversa, gravarInstrucoesDaConversa, instrucoesDaConversa } from "@/lib/chat/instrucoesDaConversa";
 import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import { AvisoDeSegredo } from "@/components/chat/AvisoDeSegredo";
@@ -1433,6 +1434,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         // modo pesquisa = a superfície da antiga Sala de Pesquisa (academicMode enforced no harness)
         ...(pesquisa ? { surface: "pesquisa" } : {}),
         ...((pp) => (ehPadrao(pp) ? {} : { preferencias: pp }))(comAsDaConversa(prefsRef.current, daConversaRef.current)),
+        // documentos da base que a pessoa pôs em pausa (botão na lista “Minha base”): o servidor não consulta esses
+        ...((fp) => (fp.length ? { fontesEmPausa: fp } : {}))(pausadasNoArmazem(armazem)),
         agentContext: {
           activeTab: pesquisa ? "pesquisa" : "sala-de-estudos",
           // chat único: a conversa tem VÁRIOS trabalhos; o aberto no editor é o que "continue a metodologia" edita
@@ -1697,13 +1700,13 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     <div className="flex flex-col gap-3">
       {linhaPainel(tr("chatCelular.rowWho"), <MentorPill emLista value={activeMentor} onChange={(slug, m) => { setActiveMentor(slug); setNomeMentor(m?.name ?? null); }} />)}
       {linhaPainel(tr("chatCelular.rowModel"), <SeletorModelo emLista valor={modeloEscolhido} onChange={escolherModelo} desabilitado={sending} />)}
-      {linhaPainel(tr("chatCelular.rowBase"), <BarraBase envios={envios} versao={versaoBase} />)}
+      {linhaPainel(tr("chatCelular.rowBase"), <BarraBase envios={envios} versao={versaoBase} armazem={armazem} />)}
       {botaoPesquisa && linhaPainel(tr("chatCelular.rowResearch"), botaoPesquisa)}
       {linhaPainel(tr("chatCelular.rowTree"), botaoArvore)}
       {linhaPainel(tr("chatCelular.rowWork"), <BotaoModoExec />)}
     </div>
   ) : (<>
-              <BarraBase envios={envios} versao={versaoBase} />
+              <BarraBase envios={envios} versao={versaoBase} armazem={armazem} />
               {/* ⟁ Aura ▾ — seletor: Aura base ou um mentor plugado (quebra linha no celular em vez de vazar pra fora) */}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <MentorPill value={activeMentor} onChange={(slug, m) => { setActiveMentor(slug); setNomeMentor(m?.name ?? null); }} />
