@@ -183,7 +183,9 @@ export async function POST(req: Request) {
         const { lerPreferencias, ehPadrao, ancoraDoPedido } = await import("@/lib/agent/preferenciasDoTurno");
         const preferencias = lerPreferencias(preferenciasCruas);
         const conversaInteira = Array.isArray(history) ? history.map((m: any) => ({ role: m?.role, text: typeof m?.parts?.[0]?.text === "string" ? m.parts[0].text : typeof m?.text === "string" ? m.text : "" })).filter((m: { text: string }) => m.text.trim()) : [];
-        const ancora = ancoraDoPedido(conversaInteira, chatHistory.length);
+        // o primeiro pedido, palavra por palavra, mais o roteiro do resto que saiu da janela (lib/chat/roteiroDoQueSaiu)
+        const { roteiroDoQueSaiu } = await import("@/lib/chat/roteiroDoQueSaiu");
+        const ancora = [ancoraDoPedido(conversaInteira, chatHistory.length), roteiroDoQueSaiu(conversaInteira, chatHistory.length)].filter(Boolean).join("\n\n");
         // Persona = preâmbulo (modelo mental "Zaeon = coletivo" + regra de nomes) + prompt do agente.
         const persona = buildPersona(agentKey);
 
