@@ -1,4 +1,6 @@
 "use client";
+import ApontamentosDeRigor from "@/components/tcc/ApontamentosDeRigor";
+import type { ApontamentoDoTexto } from "@/lib/tcc/rigor";
 import { limparSeMudou } from "@/lib/chat/diagramaVersoes";
 import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
@@ -74,7 +76,7 @@ import {
 
 // `answer` presente = resposta estruturada do harness (render rico); `text` = nucleo (histórico).
 // `blocos` = artefatos inline da resposta (diagrama, aula, molécula…); `desenhando` = aviso enquanto um demorado sai.
-type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; passos?: Passo[]; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string };
+type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; passos?: Passo[]; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string; /** correção do trabalho: frases do texto que pedem cuidado e artigos retratados deixados de fora */ rigor?: { apontamentos: ApontamentoDoTexto[]; retratadasFora: number } };
 
 /** Kinds que o servidor gera SEM um estudo de origem (o resto do Studio precisa de um). */
 const SEM_ESTUDO = new Set(["diagram", "mindmap", "molecule", "aula"]);
@@ -513,6 +515,7 @@ function ChatDaConta({
       try {
         const d = await tccApi.revisar(tccWorkId, prompt);
         patch(d.texto);
+        if (d.apontamentos?.length || d.retratadasFora) setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, rigor: { apontamentos: d.apontamentos ?? [], retratadasFora: d.retratadasFora ?? 0 } } : m)));
         if (d.sugestoes.length) avisarTccMudou(tccWorkId);
         gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, d.texto);
       } catch (e: any) {
@@ -772,6 +775,7 @@ function ChatDaConta({
                   ) : (
                     <><AuraThinking active fase={m.fase} phases={quick ? ["Pensando"] : ["Pensando", "Elaborando"]} /><PassosDoTurno passos={m.passos} /></>
                   )}
+                  {m.rigor ? <ApontamentosDeRigor apontamentos={m.rigor.apontamentos} retratadasFora={m.rigor.retratadasFora} /> : null}
                   {m.answer?.livros?.length ? <LivrosCartao livros={m.answer.livros} sala="pesquisa" /> : null}
                 </div>
               </div>
