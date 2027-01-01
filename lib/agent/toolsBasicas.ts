@@ -178,9 +178,40 @@ const FATORES: Record<string, { dim: string; fator: number }> = {
   kb: { dim: "dados", fator: 1e3 }, mb: { dim: "dados", fator: 1e6 }, gb: { dim: "dados", fator: 1e9 }, tb: { dim: "dados", fator: 1e12 },
   // área (base: metro quadrado)
   m2: { dim: "area", fator: 1 }, km2: { dim: "area", fator: 1e6 }, ha: { dim: "area", fator: 1e4 }, hectare: { dim: "area", fator: 1e4 },
+  cm2: { dim: "area", fator: 1e-4 }, mm2: { dim: "area", fator: 1e-6 },
+  // ── unidades de CIÊNCIA e ENGENHARIA. A unidade é lida sem diferença de caixa, então os prefixos que só a caixa
+  //    separa (mW × MW, mJ × MJ, meV × MeV, mbar × Mbar) ficam DE FORA de propósito: melhor recusar que errar mil vezes.
+  // comprimento pequeno e volume em cubo
+  nm: { dim: "comprimento", fator: 1e-9 }, um: { dim: "comprimento", fator: 1e-6 }, "µm": { dim: "comprimento", fator: 1e-6 }, angstrom: { dim: "comprimento", fator: 1e-10 }, "å": { dim: "comprimento", fator: 1e-10 },
+  m3: { dim: "volume", fator: 1000 }, cm3: { dim: "volume", fator: 0.001 }, dm3: { dim: "volume", fator: 1 },
+  // energia (base: joule)
+  j: { dim: "energia", fator: 1 }, joule: { dim: "energia", fator: 1 }, joules: { dim: "energia", fator: 1 }, kj: { dim: "energia", fator: 1e3 },
+  cal: { dim: "energia", fator: 4.184 }, kcal: { dim: "energia", fator: 4184 }, wh: { dim: "energia", fator: 3600 }, kwh: { dim: "energia", fator: 3.6e6 },
+  ev: { dim: "energia", fator: 1.602176634e-19 }, kev: { dim: "energia", fator: 1.602176634e-16 }, gev: { dim: "energia", fator: 1.602176634e-10 }, btu: { dim: "energia", fator: 1055.05585262 },
+  // pressão (base: pascal)
+  pa: { dim: "pressao", fator: 1 }, pascal: { dim: "pressao", fator: 1 }, hpa: { dim: "pressao", fator: 100 }, kpa: { dim: "pressao", fator: 1e3 }, gpa: { dim: "pressao", fator: 1e9 },
+  bar: { dim: "pressao", fator: 1e5 }, atm: { dim: "pressao", fator: 101325 }, mmhg: { dim: "pressao", fator: 133.322387415 }, torr: { dim: "pressao", fator: 101325 / 760 }, psi: { dim: "pressao", fator: 6894.757293168 },
+  // força (base: newton)
+  n: { dim: "forca", fator: 1 }, newton: { dim: "forca", fator: 1 }, newtons: { dim: "forca", fator: 1 }, kn: { dim: "forca", fator: 1e3 },
+  kgf: { dim: "forca", fator: 9.80665 }, lbf: { dim: "forca", fator: 4.4482216152605 }, dyn: { dim: "forca", fator: 1e-5 }, dina: { dim: "forca", fator: 1e-5 },
+  // potência (base: watt)
+  w: { dim: "potencia", fator: 1 }, watt: { dim: "potencia", fator: 1 }, watts: { dim: "potencia", fator: 1 }, kw: { dim: "potencia", fator: 1e3 }, gw: { dim: "potencia", fator: 1e9 },
+  hp: { dim: "potencia", fator: 745.6998715822702 }, cv: { dim: "potencia", fator: 735.49875 },
+  // velocidade (base: metro por segundo)
+  "m/s": { dim: "velocidade", fator: 1 }, "km/h": { dim: "velocidade", fator: 1 / 3.6 }, kmh: { dim: "velocidade", fator: 1 / 3.6 }, mph: { dim: "velocidade", fator: 0.44704 },
+  "nó": { dim: "velocidade", fator: 1852 / 3600 }, no: { dim: "velocidade", fator: 1852 / 3600 }, knot: { dim: "velocidade", fator: 1852 / 3600 },
+  // ângulo (base: radiano)
+  rad: { dim: "angulo", fator: 1 }, radiano: { dim: "angulo", fator: 1 }, radianos: { dim: "angulo", fator: 1 },
+  grau: { dim: "angulo", fator: Math.PI / 180 }, graus: { dim: "angulo", fator: Math.PI / 180 }, deg: { dim: "angulo", fator: Math.PI / 180 }, volta: { dim: "angulo", fator: 2 * Math.PI },
 };
+/** as unidades que a conversão conhece, por grandeza (para a resposta de "unidade desconhecida") */
+export function unidadesConhecidas(): Record<string, string[]> {
+  const por: Record<string, string[]> = { temperatura: ["C", "F", "K"] };
+  for (const [u, f] of Object.entries(FATORES)) (por[f.dim] ??= []).push(u);
+  return por;
+}
 const TEMP = new Set(["c", "celsius", "f", "fahrenheit", "k", "kelvin"]);
-const normUnidade = (u: string) => String(u ?? "").trim().toLowerCase().replace(/²/g, "2").replace(/°/g, "");
+const normUnidade = (u: string) => String(u ?? "").trim().toLowerCase().replace(/²/g, "2").replace(/³/g, "3").replace(/°/g, "").replace(/\s+/g, "");
 
 function paraCelsius(v: number, u: string): number | null {
   if (u === "c" || u === "celsius") return v;
@@ -260,7 +291,7 @@ export const converterDef: ToolDef = {
   minPlan: "free",
   schema: esquema(
     "converter",
-    "Converte um valor entre unidades (comprimento, massa, volume, tempo, dados, área e temperatura). Ex.: 10 km → milhas, 100 F → C, 2 GB → MB.",
+    "Converte um valor entre unidades por tabela de fatores (comprimento, massa, volume, tempo, dados, área, temperatura, energia, pressão, força, potência, velocidade e ângulo). Ex.: 10 km → mi, 100 F → C, 2 GB → MB, 1 atm → kPa, 500 kcal → kJ, 72 km/h → m/s, 100 cv → kW. Use em vez de converter de cabeça.",
     {
       valor: { type: "NUMBER" as any, description: "o número a converter" },
       de: { type: "STRING" as any, description: "unidade de origem, ex.: 'km', 'F', 'GB'" },
@@ -273,7 +304,7 @@ export const converterDef: ToolDef = {
     const de = String(args?.de ?? "").trim(), para = String(args?.para ?? "").trim();
     if (!Number.isFinite(valor) || !de || !para) return falha("argumentos inválidos", "bad_args");
     const r = converter(valor, de, para);
-    return r.ok ? ok(`${valor} ${de} = ${r.valor} ${para}`) : falha(`não consegui converter: ${r.erro}`, "convert_error");
+    return r.ok ? ok(`${valor} ${de} = ${r.valor} ${para}`) : falha(r.erro === "unidade_desconhecida" ? `não conheço uma das unidades (${de}, ${para}). As que conheço: ${Object.entries(unidadesConhecidas()).map(([g, us]) => `${g}: ${us.join(", ")}`).join("; ")}.` : `não consegui converter: ${r.erro}`, "convert_error");
   },
 };
 
