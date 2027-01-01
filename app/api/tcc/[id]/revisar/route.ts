@@ -1,5 +1,5 @@
 /**
- * POST /api/tcc/:id/revisar { pedido, secaoId? } → { texto, sugestoes, descartadas }
+ * POST /api/tcc/:id/revisar { pedido, secaoId? } → { texto, sugestoes, descartadas, apontamentos, retratadasFora }
  * O chat da Sala de Pesquisa lapidando o MESMO TCC com rigor: busca fonte verificada (Scholar),
  * propõe edições por seção, o crítico derruba o que não tem fonte, e tudo nasce como SUGESTÃO.
  */
@@ -39,7 +39,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     );
     const s = r.sugestoes.length ? await sugerirNoTcc(tcc.id, a.userId, r.sugestoes) : { ok: true as const, revisoes: [] };
     if (!s.ok) return respostaDeRecusa(s.reason);
-    return NextResponse.json({ texto: r.texto, sugestoes: s.revisoes, descartadas: r.descartadas });
+    return NextResponse.json({ texto: r.texto, sugestoes: s.revisoes, descartadas: r.descartadas, apontamentos: r.apontamentos, retratadasFora: r.retratadasFora });
   } catch (e: any) {
     console.warn("[tcc] revisar falhou:", e?.message ?? e);
     return NextResponse.json({ error: "Não consegui revisar agora.", texto: "Não consegui revisar agora — tente de novo em instantes." }, { status: 502 });

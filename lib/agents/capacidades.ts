@@ -69,6 +69,11 @@ export const TOOLS_BASE: readonly string[] = [
   "consultar_composto",
   "viga",
   "buscar_no_guardado",
+  // AS DUAS QUE FICARAM DE FORA DO PORTÃO (achado de 31/12/2026): estavam registradas e anunciadas no cardápio, mas
+  // sem estar aqui o portão de habilidade negava toda chamada. `activate_skill` é como o corpo de QUALQUER skill da
+  // casa chega ao turno; `descrever_video` é o passo que o harness planeja quando a pessoa cola um link do YouTube.
+  "activate_skill",
+  "descrever_video",
 ];
 
 /**

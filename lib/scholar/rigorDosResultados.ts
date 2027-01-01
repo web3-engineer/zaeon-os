@@ -38,8 +38,9 @@ export function frasesDe(texto: string): string[] {
   return String(texto ?? "").slice(0, 200_000).replace(/\r\n?/g, "\n").replace(/(\d)\.(\d)/g, "$1\u0001$2").split(/(?<=[.!?])\s+|\n{2,}/).map((f) => f.replace(/\u0001/g, ".").replace(/\s+/g, " ").trim()).filter((f) => f.length > 8);
 }
 const achar = (re: RegExp, s: string): string | null => { const m = s.match(re); if (!m || m.index === undefined) return null; return NEGADO.test(s.slice(0, m.index)) ? null : m[0]; };
-export function rigorDosResultados(texto: string): RigorDosResultados {
-  const frases = frasesDe(texto), tudo = sem(frases.join(" ")), exp = EXPERIMENTAL.test(tudo), obs = OBSERVACIONAL.test(tudo), achados: Achado[] = [];
+/** `desenho` informa o desenho do estudo quando ele está declarado FORA do trecho (ex.: no Método, lendo só os Resultados) */
+export function rigorDosResultados(texto: string, opc: { desenho?: "experimental" | "observacional" } = {}): RigorDosResultados {
+  const frases = frasesDe(texto), tudo = sem(frases.join(" ")), exp = opc.desenho ? opc.desenho === "experimental" : EXPERIMENTAL.test(tudo), obs = opc.desenho ? opc.desenho === "observacional" : OBSERVACIONAL.test(tudo), achados: Achado[] = [];
   const por = (tipo: TipoDeAchado, frase: string, gatilho: string) => achados.push({ tipo, frase: frase.length > 320 ? `${frase.slice(0, 320)}…` : frase, gatilho });
   for (const f of frases) {
     const s = sem(f);

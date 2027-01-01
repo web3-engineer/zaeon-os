@@ -127,7 +127,7 @@ export const INSTRUCAO_SEM_PERGUNTAS = "A pessoa pediu para não receber pergunt
  * ferramentas, lib/agent/runtime `toolsDoAgente`); a instrução só explica ao modelo por que elas não estão lá.
  * Não cobre os trabalhos gerados (documento de pesquisa, imagem), que têm o próprio caminho.
  */
-export const TOOLS_DE_INTERNET: readonly string[] = ["web_search", "abrir_url", "baixar_para_base", "literature_search", "book_search", "consultar_composto"];
+export const TOOLS_DE_INTERNET: readonly string[] = ["web_search", "abrir_url", "baixar_para_base", "literature_search", "book_search", "consultar_composto", "descrever_video"];
 export const semAsDeInternet = (permitidas: ReadonlySet<string>): ReadonlySet<string> => { const fora = new Set(TOOLS_DE_INTERNET); return new Set([...permitidas].filter((t) => !fora.has(t))); };
 export const INSTRUCAO_SEM_INTERNET = "A pessoa pediu para não buscar nada na internet nesta resposta. Você não tem busca na web, leitura de links nem busca de artigos ou livros neste turno: responda com a conversa, os anexos, a base e a memória. Se a resposta depender de algo que só a internet teria (dado recente, um link que a pessoa mandou), diga isso em uma linha em vez de supor, e não invente fonte.";
 /**

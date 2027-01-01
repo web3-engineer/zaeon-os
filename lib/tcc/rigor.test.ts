@@ -1,7 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import {
-  chamadaAutorData, citaNoTexto, criticar, fonteDe, lapidarComRigor, MAX_SUGESTOES, papersCitaveis, promptRigor, SPEC_RIGOR,
-} from "@/lib/tcc/rigor";
+import { chamadaAutorData, citaNoTexto, criticar, fonteDe, lapidarComRigor, MAX_SUGESTOES, papersCitaveis, promptRigor, SPEC_RIGOR, apontamentosDoTexto, MAX_APONTAMENTOS } from "@/lib/tcc/rigor";
 import type { Paper } from "@/lib/scholar/types";
 
 const paper = (x: Partial<Paper> = {}): Paper => ({
@@ -126,5 +124,41 @@ describe("lapidarComRigor", () => {
     const nada = await lapidarComRigor({ titulo: "T", secoes, pedido: "p", secaoId: "nao-existe" }, { retrieve, gen: async () => ({ resumo: "Não deu.", edicoes: [] }) });
     expect(retrieve).toHaveBeenCalledWith(["p", "T"]);
     expect(nada.texto).toMatch(/^Não deu\.\n\nNenhuma edição passou no crivo/);
+  });
+});
+
+describe("as conferências de rigor DENTRO da correção do trabalho", () => {
+  const comProblema = [
+    { id: "m", titulo: "Método", corpo: "Estudo transversal, observacional, com 240 adultos." },
+    { id: "r", titulo: "Resultados", corpo: "O consumo de café causa insônia nos participantes. A diferença foi significativa (p < 0,05). O tratamento sempre funciona." },
+    { id: "v", titulo: "Vazia", corpo: "" },
+  ] as unknown as Parameters<typeof lapidarComRigor>[0]["secoes"];
+
+  it("aponta as frases do aluno que pedem cuidado, com a seção; respeita o foco e o teto", () => {
+    const todos = apontamentosDoTexto(comProblema);
+    expect(todos.map((a) => [a.secaoId, a.tipo])).toEqual([["r", "causa"], ["r", "significancia"], ["r", "absoluto"]]); // a causa só é pega porque o Método diz “observacional”
+    expect(todos[0]).toMatchObject({ secao: "Resultados" }); expect(todos[0].conselho.length).toBeGreaterThan(20);
+    expect(apontamentosDoTexto(comProblema, "m")).toEqual([]);
+    const muitas = [{ id: "x", titulo: "X", corpo: Array.from({ length: 20 }, () => "Isso sempre funciona.").join(" ") }] as unknown as typeof comProblema;
+    expect(apontamentosDoTexto(muitas)).toHaveLength(MAX_APONTAMENTOS);
+  });
+
+  it("artigo retratado nunca vira fonte, e a resposta diz que ele ficou de fora", async () => {
+    const retratado = paper({ id: "ret", title: "RETRACTED: Coffee and sleep", authors: ["Falso, F."], year: 2019 });
+    expect(papersCitaveis([retratado, paper()])).toHaveLength(1);
+    let prompt = "";
+    const r = await lapidarComRigor({ titulo: "Café e sono", secoes: comProblema, pedido: "melhore os resultados" }, { retrieve: async () => [retratado, paper()], gen: async (_s, u) => { prompt = u; return { resumo: "ok", edicoes: [] }; } });
+    expect(r.retratadasFora).toBe(1); expect(r.fontes).toHaveLength(1); expect(prompt).not.toContain("RETRACTED"); expect(r.texto).toContain("um artigo retratado");
+  });
+
+  it("os apontamentos vão para o revisor no pedido e voltam na resposta; preprint é marcado", async () => {
+    let prompt = "", sistema = "";
+    const pre = paper({ id: "pp", title: "Sleep preprint", venue: "bioRxiv", doi: "10.1101/2020.01.01" });
+    const r = await lapidarComRigor({ titulo: "Café e sono", secoes: comProblema, pedido: "melhore os resultados" }, { retrieve: async () => [pre], gen: async (s, u) => { sistema = s; prompt = u; return { resumo: "ok", edicoes: [] }; } });
+    expect(prompt).toContain("APONTAMENTOS DE RIGOR NO TEXTO DO ALUNO"); expect(prompt).toContain("[r]"); expect(prompt).toContain("[preprint]"); expect(sistema).toContain("APONTAMENTOS DE RIGOR");
+    expect(r.apontamentos).toHaveLength(3); expect(r.texto).toContain("3 frases pedem cuidado");
+    // texto sem problema: nada de seção extra no pedido nem aviso
+    const limpo = await lapidarComRigor({ titulo: "T", secoes: [{ id: "a", titulo: "A", corpo: "Texto neutro sobre o tema." }] as unknown as typeof comProblema, pedido: "x" }, { retrieve: async () => [paper()], gen: async (_s, u) => { prompt = u; return { resumo: "ok", edicoes: [] }; } });
+    expect(prompt).not.toContain("APONTAMENTOS"); expect(limpo.apontamentos).toEqual([]); expect(limpo.texto).not.toContain("pedem cuidado");
   });
 });
