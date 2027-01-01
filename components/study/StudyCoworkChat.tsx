@@ -103,6 +103,7 @@ import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
 import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
 import { textoInterrompido } from "@/lib/chat/interrompida";
 import { AvisarQuandoPronta } from "@/components/chat/AvisarQuandoPronta";
+import { ReverConversa } from "@/components/chat/ReverConversa";
 import { PassosDoTurno } from "@/components/chat/PassosDoTurno";
 import { comPassoNovo, ficaComAResposta, passosTerminados, type Passo } from "@/lib/agent/tarefas";
 import { VersoesCortadas } from "@/components/chat/VersoesCortadas";
@@ -2142,6 +2143,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
             <AjustesDoTurno valor={prefs} aoMudar={setPrefs} daConversa={daConversa} aoMudarDaConversa={abaAtiva ? mudarDaConversa : undefined} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} aoTrocarPedido={setInput} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
               <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
               <AvisarQuandoPronta />
+              <ReverConversa conversa={messages} aoIr={(id) => listRef.current?.querySelector<HTMLElement>(`[data-msg="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })} />
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
           </div>
