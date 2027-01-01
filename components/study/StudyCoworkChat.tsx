@@ -99,6 +99,8 @@ import {
 import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
 import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
+import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
+import { MOTIVO_EM_PALAVRAS, entrarNaFila, filaEmTexto, podeEscoar, tirarDaFila, type ItemDaFila } from "@/lib/chat/filaDeEnvio";
 import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
 import { comAsDaConversa, gravarInstrucoesDaConversa, instrucoesDaConversa } from "@/lib/chat/instrucoesDaConversa";
 import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
@@ -1466,6 +1468,31 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       conferirCerebro.current();
     }
   }, [input, sending, focusIds, spaceTitle, runStudioAction, activeMentor, skillNode, tree, avisarEscritorio, batizarSePreciso, aplicarFinal, anexoRef, lerLote]);
+  // FILA DE ENVIO (lib/chat/filaDeEnvio): o que a pessoa escreve durante uma resposta espera e sai sozinho, um por vez.
+  // A fila é da conversa em que nasceu: trocar de conversa devolve o texto para a caixa em vez de mandá-lo a outro lugar.
+  const [fila, setFila] = useState<ItemDaFila[]>([]), [avisoDaFila, setAvisoDaFila] = useState("");
+  const filaRef = useRef(fila); filaRef.current = fila;
+  const abaDaFila = useRef<string | null>(null);
+  const porNaFila = () => {
+    if (!sending) return;
+    const r = entrarNaFila(filaRef.current, input, crypto.randomUUID());
+    if (!r.entrou) { setAvisoDaFila(r.motivo ? MOTIVO_EM_PALAVRAS[r.motivo] : ""); return; }
+    abaDaFila.current = abaAtivaRef.current; filaRef.current = r.fila; setFila(r.fila); setAvisoDaFila(""); setInput("");
+  };
+  const enviarPrimeiraDaFila = () => {
+    const [p, ...resto] = filaRef.current; if (!p || sending || envioEmCurso.current) return;
+    filaRef.current = resto; setFila(resto); setAvisoDaFila(""); void send(p.texto);
+  };
+  useEffect(() => {
+    if (!filaRef.current.length || abaDaFila.current === abaAtiva) return;
+    const texto = filaEmTexto(filaRef.current); filaRef.current = []; setFila([]); setAvisoDaFila("");
+    setInput((v) => (v.trim() ? `${v}\n\n${texto}` : texto));
+  }, [abaAtiva]);
+  useEffect(() => {
+    if (envioEmCurso.current || abaDaFila.current !== abaAtivaRef.current) return;
+    if (!podeEscoar({ enviando: sending, caixa: input, ultima: messages[messages.length - 1], fila })) return;
+    const [p, ...resto] = fila; filaRef.current = resto; setFila(resto); void send(p!.texto);
+  }, [sending, fila, messages, input, send]);
   sendRefA.current = (t: string) => { void send(t); };
 
   /** Refaz a conversa a partir da pergunta `idx` (editar/regenerar): corta dali pra baixo e reenvia. */
@@ -2086,6 +2113,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
           </div>
+          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><AvisoDeSegredo texto={input} aoTrocar={setInput} /></div>
           {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
@@ -2094,6 +2122,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               value={input}
               onChange={setInput}
               onSubmit={() => void send()}
+              onFila={porNaFila}
               onToggleStudio={() => setStudioOpen((v) => !v)}
               studioOpen={studioOpen}
               busy={sending}
