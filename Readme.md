@@ -10,7 +10,7 @@
 [![Three.js](https://img.shields.io/badge/Three.js-r160-black?logo=three.js)](https://threejs.org)
 [![MongoDB](https://img.shields.io/badge/MongoDB-6.x-47a248?logo=mongodb)](https://mongodb.com)
 [![Prisma](https://img.shields.io/badge/Prisma-6.x-2d3748?logo=prisma)](https://prisma.io)
-[![Google AI](https://img.shields.io/badge/Gemini-2.0-4285F4?logo=google)](https://ai.google.dev)
+[![Claude](https://img.shields.io/badge/Claude-Anthropic_API-d97757)](https://docs.anthropic.com)
 
 </div>
 
@@ -64,7 +64,7 @@ The add options are modular and can be tied to an admin account.
 ### Prerequisites
 - Node.js 20+, npm (o projeto usa `package-lock.json`; não há yarn.lock)
 - MongoDB Atlas connection string
-- Google Cloud project with Vertex AI enabled
+- An Anthropic API key, and optionally your own model server (the app also talks to locally hosted models)
 - Google OAuth credentials (for NextAuth)
 - **Python 3.10+ and LibreOffice** — required only for the `abnt-service` backend (ABNT document export). Install LibreOffice with `brew install libreoffice` (macOS) or `sudo apt install libreoffice` (Linux).
 
@@ -80,10 +80,8 @@ NEXTAUTH_URL="http://localhost:3000"
 GOOGLE_CLIENT_ID="..."
 GOOGLE_CLIENT_SECRET="..."
 
-# Google AI / Vertex AI
-GOOGLE_CREDENTIALS='{"project_id":"...","client_email":"...","private_key":"..."}'
-GOOGLE_PROJECT_ID="your-gcp-project"
-GOOGLE_LOCATION="us-central1"
+# AI: Anthropic API (the other model variables are documented in docs/VARIAVEIS_DE_AMBIENTE.md)
+ANTHROPIC_API_KEY="..."
 
 # Real-time (Pusher)
 NEXT_PUBLIC_PUSHER_KEY="..."
