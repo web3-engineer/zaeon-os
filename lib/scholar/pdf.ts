@@ -4,7 +4,12 @@ export interface StructuredText {
   paragraphs: Paragraph[];
   markdown?: string;
   blocks?: Block[];
+  /** páginas que eram só imagem e foram lidas por OCR no pdf-loader; `faltaram` = ficaram sem ler (teto ou tempo) */
+  ocr?: { paginas: number[]; faltaram: number };
 }
+
+/** O OCR de um escaneado leva mais que a leitura comum: leitura (30 s) + espera da vez (10 s) + OCR (45 s). */
+export const TEMPO_DO_LOADER_MS = 90_000;
 
 const VALID_BLOCK = new Set(["heading", "paragraph", "table", "figure"]);
 
@@ -44,7 +49,13 @@ export function parseLoaderResponse(json: any): StructuredText | null {
       }))
     : undefined;
 
-  return { paragraphs, markdown, blocks };
+  const paginasOcr: number[] = Array.isArray(json.ocr?.paginas)
+    ? json.ocr.paginas.filter((n: any) => Number.isInteger(n) && n >= 1)
+    : [];
+  const faltaram = Number.isInteger(json.ocr?.faltaram) && json.ocr.faltaram > 0 ? (json.ocr.faltaram as number) : 0;
+  const ocr = paginasOcr.length || faltaram ? { paginas: paginasOcr, faltaram } : undefined;
+
+  return { paragraphs, markdown, blocks, ...(ocr ? { ocr } : {}) };
 }
 
 /**
@@ -61,7 +72,7 @@ export async function extractPdfStructured(data: Uint8Array): Promise<Structured
     const res = await fetch(`${base.replace(/\/$/, "")}/extract`, {
       method: "POST",
       body: form,
-      signal: AbortSignal.timeout(35000),
+      signal: AbortSignal.timeout(TEMPO_DO_LOADER_MS),
     });
     if (!res.ok) return null;
     return parseLoaderResponse(await res.json());

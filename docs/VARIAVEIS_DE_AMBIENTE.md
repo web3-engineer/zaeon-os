@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 185 variáveis em 34 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 189 variáveis em 35 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -56,6 +56,15 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | Variável | No modelo | Para que serve |
 |---|---|---|
 | `VOICE_ENGINE_URL` | tem exemplo no modelo | É a ÚNICA voz da Zaeon (lib/voice/sintetizar): Kokoro em português, com o Piper dentro dele de reserva. Vozes: aura-f (feminina, padrão) e aura-m (masculina). Não há voz por serviço de fora. |
+
+## Leitor de PDF (pdf-loader/; docs/INFRA_SERVICOS.md, seção 5)
+
+| Variável | No modelo | Para que serve |
+|---|---|---|
+| `PDF_LOADER_URL` | vazia no modelo | Endereço do serviço; vazio = o site lê PDF só pelo pdf.js (sem OCR). No compose já vem apontado. |
+| `PDF_LOADER_OCR` | padrão `1` | OCR de PDF escaneado, dentro do pdf-loader. Ligado por padrão; "0" desliga. |
+| `PDF_LOADER_OCR_MAX_PAGINAS` | padrão `40` | Teto de páginas lidas por OCR num documento e segundos para o OCR terminar. |
+| `PDF_LOADER_OCR_TIMEOUT` | padrão `45` | Mesmo grupo de `PDF_LOADER_OCR_MAX_PAGINAS`. |
 
 ## Microserviços de pesquisa (Omega Scholar)
 

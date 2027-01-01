@@ -17,7 +17,11 @@ import type { Block, Paragraph } from "@/lib/scholar/types";
 import type { StructuredText } from "@/lib/scholar/pdf";
 
 export type Leitor = "pdf-loader" | "pdfjs";
-export type LeituraPdf = { ok: true; leitor: Leitor; markdown: string; paragraphs: Paragraph[]; blocks: Block[]; paginas: number; tentativas: string[] };
+export type LeituraPdf = {
+  ok: true; leitor: Leitor; markdown: string; paragraphs: Paragraph[]; blocks: Block[]; paginas: number; tentativas: string[];
+  /** páginas lidas por OCR (eram só imagem) e quantas ficaram sem ler; ausente quando o PDF já tinha texto */
+  ocr?: { paginas: number[]; faltaram: number };
+};
 export type FalhaPdf = { ok: false; motivo: "escaneado" | "protegido" | "leitura_falhou"; tentativas: string[] };
 
 /** Abaixo disto (no documento inteiro) não há texto de verdade — é imagem (escaneado). */
@@ -99,10 +103,13 @@ export async function lerPdf(bytes: Uint8Array, d: DepsLeitura = {}): Promise<Le
   // 1 · pdf-loader
   const loader = d.loader ?? (async (b: Uint8Array) => (await import("@/lib/scholar/pdf")).extractPdfStructured(b));
   const doLoader = await loader(bytes).catch(() => null);
-  if (doLoader && chars(doLoader.paragraphs) >= MIN_CHARS_TEXTO) {
+  // o piso de "texto de verdade" existe para separar PDF de imagem; quando o texto JÁ veio do OCR ele não se aplica
+  if (doLoader && (chars(doLoader.paragraphs) >= MIN_CHARS_TEXTO || (doLoader.ocr?.paginas.length && chars(doLoader.paragraphs) > 0))) {
     const blocks = doLoader.blocks?.length ? doLoader.blocks : blocosDosParagrafos(doLoader.paragraphs);
     const paginas = Math.max(0, ...blocks.map((b) => b.page ?? 0), ...doLoader.paragraphs.map((p) => p.page ?? 0));
-    return { ok: true, leitor: "pdf-loader", markdown: doLoader.markdown ?? blocks.map((b) => b.text).join("\n\n"), paragraphs: doLoader.paragraphs, blocks, paginas, tentativas: ["pdf-loader:ok"] };
+    const ocr = doLoader.ocr;
+    const como = ocr ? `pdf-loader:ok:ocr=${ocr.paginas.length}${ocr.faltaram ? `,faltaram=${ocr.faltaram}` : ""}` : "pdf-loader:ok";
+    return { ok: true, leitor: "pdf-loader", markdown: doLoader.markdown ?? blocks.map((b) => b.text).join("\n\n"), paragraphs: doLoader.paragraphs, blocks, paginas, tentativas: [como], ...(ocr ? { ocr } : {}) };
   }
   tentativas.push(doLoader ? "pdf-loader:sem_texto" : "pdf-loader:indisponivel");
 
@@ -135,6 +142,6 @@ export async function lerPdf(bytes: Uint8Array, d: DepsLeitura = {}): Promise<Le
 export async function estruturaDoPdf(bytes: Uint8Array, d: DepsLeitura = {}): Promise<StructuredText | null> {
   const r = await lerPdf(bytes, d);
   console.info("[pdf] leitura:", JSON.stringify(r.ok ? { leitor: r.leitor, paginas: r.paginas, paragrafos: r.paragraphs.length, tentativas: r.tentativas } : { motivo: r.motivo, tentativas: r.tentativas }));
-  if (r.ok) return { paragraphs: r.paragraphs, markdown: r.markdown, blocks: r.blocks };
+  if (r.ok) return { paragraphs: r.paragraphs, markdown: r.markdown, blocks: r.blocks, ...(r.ocr ? { ocr: r.ocr } : {}) };
   return r.motivo === "escaneado" ? { paragraphs: [], blocks: [], markdown: "" } : null;
 }

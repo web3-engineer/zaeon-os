@@ -39,6 +39,8 @@ export type IngerirResultado = {
   erro?: "grande_demais" | "sem_texto" | "leitura_falhou" | "indexacao_falhou" | "banco_indisponivel";
   trechos: number;
   paginas: number;
+  /** o documento entrou INCOMPLETO: páginas escaneadas que o OCR não leu (teto de páginas ou de tempo) */
+  paginasSemLer?: number;
 };
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -105,8 +107,10 @@ async function ingerir(deps: IngerirDeps, e: IngerirEntrada): Promise<IngerirRes
   let markdown = "";
   let erro: "sem_texto" | "leitura_falhou" | null = null;
   let trechosCortados: ReturnType<typeof cortarEmTrechos> = [];
+  let paginasSemLer = 0;
   try {
     const r = await deps.extrair(e.bytes);
+    paginasSemLer = r?.ocr?.faltaram ?? 0;
     if (r == null) {
       // extractPdfStructured nunca lança: devolve null com PDF_LOADER_URL ausente, HTTP != 2xx ou timeout.
       // É falha do leitor (queda/config), não PDF escaneado — não induzir o admin a culpar o arquivo.
@@ -162,7 +166,8 @@ async function ingerir(deps: IngerirDeps, e: IngerirEntrada): Promise<IngerirRes
   try {
     const total = await gravarTrechos(db, doc.id, trechosCortados, { turmaIds: doc.turmaIds, donoIds: doc.donoIds });
     await deps.enfileirar(doc.id);
-    return { documentoId: doc.id, status: "novo", trechos: total, paginas };
+    if (paginasSemLer) console.info("[rag] documento entrou incompleto:", JSON.stringify({ documentoId: doc.id, paginas, paginasSemLer }));
+    return { documentoId: doc.id, status: "novo", trechos: total, paginas, ...(paginasSemLer ? { paginasSemLer } : {}) };
   } catch (err) {
     if (ehBancoIndisponivel(err)) return propagarQuedaDoBanco(db, doc.id, err);
     // Sem isto o documento ficaria "indexando" para sempre e um re-upload viraria "reaproveitado".
