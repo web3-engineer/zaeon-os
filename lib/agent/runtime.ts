@@ -25,6 +25,7 @@ import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
 import { contarFerramenta } from "@/lib/metrics/processo";
 import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
 import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
+import { TOOLS_RIGOR } from "@/lib/agent/toolsRigor";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
@@ -572,6 +573,8 @@ TOOLS_BASICAS.forEach(registerTool);
 TOOLS_CIENCIA.forEach(registerTool);
 // ficha de composto no PubChem: sem chave e sem configuração, então sempre registrada
 registerTool(consultarCompostoDef);
+// as conferências de rigor (antes só tela na Bancada): puras, sempre registradas
+TOOLS_RIGOR.forEach(registerTool);
 registerTool(buscarNoGuardadoDef);
 
 /**

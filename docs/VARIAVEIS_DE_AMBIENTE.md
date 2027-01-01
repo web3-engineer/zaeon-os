@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 171 variáveis em 33 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 174 variáveis em 33 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -341,3 +341,6 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `ORQ_MOTORES_HTTP` | opcional (vem comentada) | Enxame misto: ORQ_ORQUESTRADOR_MISTO=claude-opus,claude-sonnet · ORQ_TRABALHADORES_MISTOS=claude-sonnet,claude-haiku Motores Python (research-engine, contrato /motor/v1): RESEARCH_ENGINE_URL=http://research-engine:8002 |
 | `ORQUESTRA_CONSOLE_TOKEN` | opcional (vem comentada) | Lembrete: um enxame segura um slot do CHAT_WORKER_CONCURRENCY (padrão 4) por minutos — suba junto se ligar pra muitos. Console interno Zaeon Hermes (app macOS · docs/HERMES_ZAEON.md): Bearer das rotas /api/admin/orquestra/*. ≥ 32 caracteres (ex.: openssl rand -hex 32). Vazio = só super-admin logado acessa. ORQ_TRILHA=0 desliga a gravação das tarefas. |
 | `APP_LOGIN` | vazia no modelo | Ponte de login do app de computador (apps/desktop, lib/auth/appLogin.ts): com 1, existem a página /entrar-no-app, a rota /api/auth/app/codigo e o provedor "app" do NextAuth. Vazio ou 0 = desligada (nada disso existe). |
+| `AVISOS_DE_FORA_URL` | opcional (vem comentada) | Avisos para fora (webhooks): com os dois primeiros, o fim de cada turno do chat manda um POST assinado (X-Zaeon-Assinatura) para o endereço. Só forma (agente, duração), nunca o texto da conversa. Vazio = nada sai. |
+| `AVISOS_DE_FORA_SEGREDO` | opcional (vem comentada) | Mesmo grupo de `AVISOS_DE_FORA_URL`. |
+| `AVISOS_DE_FORA_TIPOS` | opcional (vem comentada) | Mesmo grupo de `AVISOS_DE_FORA_URL`. |

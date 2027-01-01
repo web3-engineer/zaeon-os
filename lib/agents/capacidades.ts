@@ -74,6 +74,9 @@ export const TOOLS_BASE: readonly string[] = [
   // casa chega ao turno; `descrever_video` é o passo que o harness planeja quando a pessoa cola um link do YouTube.
   "activate_skill",
   "descrever_video",
+  // conferências de rigor (lib/agent/toolsRigor): antes só existiam como tela na Bancada
+  "rigor_do_texto",
+  "conferir_numeros",
 ];
 
 /**

@@ -47,6 +47,8 @@ export const CAPACIDADES: readonly Capacidade[] = [
   { tool: "research_generate", faz: "escrever o trabalho acadêmico no documento da conversa" },
   { tool: "abrir_url", faz: "abrir um endereço da web e ler o conteúdo da página" },
   { tool: "consultar_composto", faz: "consultar a ficha de um composto químico no PubChem (fórmula, massa molar, nome IUPAC, SMILES) com link para citar" },
+  { tool: "rigor_do_texto", faz: "conferir o rigor de um trecho de resultados (causa em estudo observacional, significância sem efeito, absolutos, amostra pequena)" },
+  { tool: "conferir_numeros", faz: "conferir se os números de um texto constam na fonte colada (o que consta, o que foi arredondado, o que não está lá)" },
   { tool: "descrever_video", faz: "consultar um vídeo do YouTube pelo link e trazer título, canal e descrição (sem assistir nem ler a legenda)" },
   { tool: "baixar_para_base", faz: "baixar um arquivo e guardar na base de conhecimento da pessoa" },
   { tool: "ler_anexo", faz: "ler um arquivo que a pessoa anexou à conversa" },
