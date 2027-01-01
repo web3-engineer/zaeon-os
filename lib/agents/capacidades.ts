@@ -81,6 +81,9 @@ export const TOOLS_BASE: readonly string[] = [
   "conferir_latex",
   "validar_metodo",
   "constante_fisica",
+  "analisar_resultados",
+  "comparar_versoes",
+  "conferir_reprodutibilidade",
 ];
 
 /**

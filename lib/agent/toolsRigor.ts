@@ -13,6 +13,9 @@ import { conferenciaEmTexto, conferirNumeros } from "@/lib/scholar/conferirNumer
 import { conferirLatex } from "@/lib/docs/conferirLatex";
 import { relatorioDaValidacao, validarMetodo } from "@/lib/docs/validacaoDeMetodo";
 import { CONSTANTES, acharConstantes, constanteEmFrase } from "./constantes";
+import { analisarResultados, relatorioEmMarkdown } from "@/lib/docs/analiseDeResultados";
+import { comparacaoEmMarkdown, compararVersoes } from "@/lib/docs/compararVersoes";
+import { lerPlano, listaEmMarkdown } from "@/lib/scholar/reprodutibilidade";
 
 export const MAX_TEXTO = 20_000;
 const ok = (claim: string, titulo: string): ToolResult => ({ ok: true, findings: [{ claim, source: { title: titulo }, confidence: "alta" } as Finding], provenance: { at: new Date().toISOString() } });
@@ -65,4 +68,29 @@ export function rodarConstante(args: Record<string, unknown>): ToolResult {
 }
 export const constanteFisicaDef: ToolDef = { ...base, name: "constante_fisica", schema: { name: "constante_fisica", description: "Dá o valor de uma CONSTANTE FÍSICA com unidade e origem (CODATA 2018, SI, IAU): velocidade da luz, Planck, Boltzmann, Avogadro, gases, Faraday, gravitacional, cargas e massas do elétron, próton e nêutron, permissividade, estrutura fina, Rydberg, raio de Bohr, gravidade padrão, atmosfera, unidade astronômica, ano-luz, parsec. Use SEMPRE em vez de escrever o valor de memória numa conta ou explicação.", parameters: { type: "OBJECT" as any, properties: { nome: S("o nome ou o símbolo da constante, ex.: 'constante de Planck', 'G', 'massa do elétron'") }, required: ["nome"] } }, async run(args) { return rodarConstante(args ?? {}); } };
 
-export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef];
+const MAX_RELATORIO = 6000, cortado = (s: string) => (s.length > MAX_RELATORIO ? `${s.slice(0, MAX_RELATORIO)}\n(relatório cortado: peça por partes)` : s);
+export function rodarAnalisarResultados(args: Record<string, unknown>): ToolResult {
+  const dados = typeof args?.dados === "string" ? args.dados.slice(0, 200_000) : "";
+  if (!dados.trim()) return falha("passe em `dados` a tabela da pessoa (uma coluna por grupo, ou uma coluna de grupo e outra de medida)");
+  const a = analisarResultados(dados);
+  if ("erro" in a) return falha(`não consegui analisar: ${a.erro}`);
+  return ok(cortado(relatorioEmMarkdown(a).trim()), "análise dos resultados (contas fixas, sem modelo)");
+}
+export function rodarCompararVersoes(args: Record<string, unknown>): ToolResult {
+  const bruto = (v: unknown) => (typeof v === "string" ? v.slice(0, 200_000) : ""), antes = bruto(args?.antes), depois = bruto(args?.depois);
+  if (!antes.trim() || !depois.trim()) return falha("passe as duas versões do texto, em `antes` e `depois`");
+  const c = compararVersoes(antes, depois);
+  const cab = `${c.mudaram} ${c.mudaram === 1 ? "parágrafo mudou" : "parágrafos mudaram"}, ${c.novos} ${c.novos === 1 ? "novo" : "novos"}, ${c.sairam} ${c.sairam === 1 ? "saiu" : "saíram"}, ${c.iguais} ${c.iguais === 1 ? "igual" : "iguais"}; ${c.palavrasAntes} palavras antes, ${c.palavrasDepois} depois.${c.cortado ? " Texto longo demais: a comparação foi cortada." : ""}`;
+  return ok(c.mudaram + c.novos + c.sairam === 0 ? `As duas versões são iguais. ${cab}` : cortado(`${cab}\n\n${comparacaoEmMarkdown(c).trim()}`), "comparação das duas versões (parágrafo a parágrafo, sem modelo)");
+}
+export function rodarReprodutibilidade(args: Record<string, unknown>): ToolResult {
+  const t = typeof args?.texto === "string" ? args.texto.slice(0, 200_000) : "";
+  if (t.trim().length < 40) return falha("passe em `texto` o plano ou a seção de método do experimento");
+  const l = lerPlano(t);
+  return ok(cortado(`${l.atendidos} de ${l.itens.length} itens aparecem no texto.\n\n${listaEmMarkdown(l).trim()}`), "lista de reprodutibilidade (busca de palavras, frase a frase: dizer que fala do assunto não é dizer que está bem feito)");
+}
+export const analisarResultadosDef: ToolDef = { ...base, name: "analisar_resultados", schema: { name: "analisar_resultados", description: "Analisa os RESULTADOS de um experimento a partir da tabela da pessoa: descreve cada grupo (média, desvio, mediana), compara os grupos dois a dois com teste e tamanho de efeito, corrige para várias comparações e devolve o relatório. Use em vez de fazer a estatística de cabeça quando vierem medidas de dois ou mais grupos.", parameters: { type: "OBJECT" as any, properties: { dados: S("a tabela colada: uma coluna por grupo com cabeçalho, ou uma coluna com o nome do grupo e outra com a medida") }, required: ["dados"] } }, async run(args) { return rodarAnalisarResultados(args ?? {}); } };
+export const compararVersoesDef: ToolDef = { ...base, name: "comparar_versoes", schema: { name: "comparar_versoes", description: "Compara DUAS VERSÕES de um texto parágrafo a parágrafo e palavra a palavra: o que mudou, o que entrou, o que saiu e quantas palavras cada uma tem. Use quando a pessoa colar a versão antiga e a nova e perguntar o que mudou, em vez de comparar de olho.", parameters: { type: "OBJECT" as any, properties: { antes: S("a versão antiga"), depois: S("a versão nova") }, required: ["antes", "depois"] } }, async run(args) { return rodarCompararVersoes(args ?? {}); } };
+export const reprodutibilidadeDef: ToolDef = { ...base, name: "conferir_reprodutibilidade", schema: { name: "conferir_reprodutibilidade", description: "Confere a REPRODUTIBILIDADE de um experimento: lê o plano ou a seção de método e, para dez itens que outra pessoa precisa para repetir o estudo (dados, código, versões, semente, ambiente, entre outros), diz quais o texto já cobre (com a frase) e o que falta escrever. Use antes de a pessoa entregar o método ou submeter o trabalho.", parameters: { type: "OBJECT" as any, properties: { texto: S("o plano do experimento ou a seção de método") }, required: ["texto"] } }, async run(args) { return rodarReprodutibilidade(args ?? {}); } };
+
+export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef, analisarResultadosDef, compararVersoesDef, reprodutibilidadeDef];

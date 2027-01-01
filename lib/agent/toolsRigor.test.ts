@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TEXTO, TOOLS_RIGOR, rodarConferirLatex, rodarConferirNumeros, rodarRigorDoTexto, rodarValidarMetodo } from "./toolsRigor";
+import { MAX_TEXTO, TOOLS_RIGOR, rodarConferirLatex, rodarAnalisarResultados, rodarCompararVersoes, rodarConferirNumeros, rodarReprodutibilidade, rodarRigorDoTexto, rodarValidarMetodo } from "./toolsRigor";
 import { getTool, permit, type ToolContext } from "./runtime";
 import { CAPACIDADES, toolsPermitidas } from "@/lib/agents/capacidades";
 import { soAsDeConsulta, semAsDeInternet } from "./preferenciasDoTurno";
@@ -36,8 +36,19 @@ describe("as conferências de rigor como ferramentas do agente", () => {
     expect(rodarValidarMetodo({}).ok).toBe(false); expect(claim(rodarValidarMetodo({ curva: "1; 2" }))).toContain("pelo menos 3 pontos"); // dado insuficiente vira aviso no relatório, não conta inventada
   });
 
+  it("analisar_resultados, comparar_versoes e conferir_reprodutibilidade respondem com o relatório e recusam entrada vazia", () => {
+    const a = claim(rodarAnalisarResultados({ dados: "controle;tratado\n10,1;12,4\n9,8;12,9\n10,4;13,1\n10,0;12,2\n9,9;12,8" }));
+    expect(a).toContain("controle"); expect(a).toContain("tratado"); expect(a).toMatch(/p /i);
+    expect(rodarAnalisarResultados({}).ok).toBe(false); expect(rodarAnalisarResultados({ dados: "só texto sem número" }).ok).toBe(false);
+    const c = claim(rodarCompararVersoes({ antes: "O café faz mal à saúde de quem dorme pouco.\n\nSegundo parágrafo igual.", depois: "O café faz muito mal à saúde de quem dorme pouco.\n\nSegundo parágrafo igual.\n\nParágrafo novo." }));
+    expect(c).toMatch(/^1 parágrafo mudou, 1 novo, 0 saíram, 1 igual/); expect(c).toContain("muito"); // parágrafo parecido conta como mudança; um reescrito por inteiro sai como saída + entrada
+    expect(claim(rodarCompararVersoes({ antes: "Igual.", depois: "Igual." }))).toMatch(/^As duas versões são iguais/); expect(rodarCompararVersoes({ antes: "x" }).ok).toBe(false);
+    const r = claim(rodarReprodutibilidade({ texto: "Usamos a semente 42 em todas as execuções. O código está disponível no repositório público do grupo." }));
+    expect(r).toMatch(/^\d+ de 10 itens aparecem no texto/); expect(r).toContain("semente 42"); expect(rodarReprodutibilidade({ texto: "curto" }).ok).toBe(false);
+  });
+
   it("estão registradas, toda agente pode chamar, e ficam no turno sem internet e no modo só consulta", () => {
-    expect(TOOLS_RIGOR.map((t) => t.name)).toEqual(["rigor_do_texto", "conferir_numeros", "conferir_latex", "validar_metodo", "constante_fisica"]);
+    expect(TOOLS_RIGOR.map((t) => t.name)).toEqual(["rigor_do_texto", "conferir_numeros", "conferir_latex", "validar_metodo", "constante_fisica", "analisar_resultados", "comparar_versoes", "conferir_reprodutibilidade"]);
     for (const nome of TOOLS_RIGOR.map((t) => t.name)) {
       const def = getTool(nome)!; expect(def, nome).toBeTruthy(); expect(def.risk).toBe("read");
       for (const [id, c] of Object.entries(CAPACIDADES)) {
