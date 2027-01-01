@@ -353,6 +353,7 @@ export const literatureSearchDef: ToolDef = {
         domain: { type: "STRING" as any, description: "área (cs, med, bio, phys, eng…) — escolhe as bases prioritárias" },
         doi: { type: "STRING" as any, description: "opcional: DOI de UM artigo já achado, para caminhar pelas citações dele (use junto de `relacao`)" },
         relacao: { type: "STRING" as any, description: "com `doi`: \"citado_por\" = artigos que citam aquele; \"cita\" = artigos que ele cita (as referências dele)" },
+        tipo: { type: "STRING" as any, description: "opcional: \"ensaios\" busca ENSAIOS CLÍNICOS REGISTRADOS (ClinicalTrials.gov) em vez de artigos: fase, situação, patrocinador e se há resultados. É registro de protocolo, não artigo revisado. Consulta em inglês." },
       },
       required: ["query"],
     },
@@ -361,6 +362,15 @@ export const literatureSearchDef: ToolDef = {
     const query = String(args?.query ?? "").trim();
     if (!query) return { ok: false, error: "consulta vazia", code: "bad_args", provenance: {} };
     const domain = typeof args?.domain === "string" ? args.domain : undefined;
+    // ENSAIOS CLÍNICOS REGISTRADOS (lib/scholar/ensaios): fonte citável que não é artigo; cada achado diz que é registro
+    if (/^ensaios?$|^trials?$/i.test(String(args?.tipo ?? "").trim())) {
+      const { buscarEnsaios, ensaioEmFrase } = await import("@/lib/scholar/ensaios");
+      const r = await buscarEnsaios(query);
+      if (r.status !== "ok") return { ok: false, error: r.motivo, code: r.status === "vazio" ? "no_results" : "web_error", provenance: { toolsUsed: ["literature_search"], at: nowIso() } };
+      const achados: Finding[] = r.ensaios.map((e) => ({ claim: ensaioEmFrase(e), source: { title: `${e.titulo} (ClinicalTrials.gov ${e.nct})`, url: e.url }, confidence: "média" as const }));
+      const cabeca: Finding = { claim: `Registro de ensaios clínicos (ClinicalTrials.gov): ${r.total ?? achados.length} ensaios para a busca; abaixo os ${achados.length} primeiros. São registros de protocolo, não artigos revisados: ao citar, diga que é registro e dê o número NCT.`, confidence: "alta" };
+      return { ok: true, findings: [cabeca, ...achados], provenance: { toolsUsed: ["literature_search"], at: nowIso(), sources: achados.map((f) => f.source!) } };
+    }
     // CAMINHAR PELAS CITAÇÕES (lib/scholar/citacoes): com `doi`, a resposta é a vizinhança daquele artigo, não a busca por assunto
     if (args?.doi != null && String(args.doi).trim()) {
       const { lerRelacao, limparDoi, vizinhosDeCitacao } = await import("@/lib/scholar/citacoes");
