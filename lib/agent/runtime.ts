@@ -294,11 +294,15 @@ export const memorySearchDef: ToolDef = {
       const { getMemory, isMemoryConfigured } = await import("@/lib/agent/memory-provider");
       if (!isMemoryConfigured()) return memUnavailable; // L3 não ligado → degrada limpo
       const hits = await getMemory().search(query, { userId }, 8); // recall SEM LLM, filtrado por userId
-      const findings: Finding[] = hits.map((h) => ({
+      // teto de letras: as mais relevantes primeiro, e o que não coube é dito (o agente pode refinar a consulta)
+      const { caberNoOrcamento, ORCAMENTO_DA_BUSCA } = await import("@/lib/agent/memoriaOrcamento");
+      const { dentro, deFora } = caberNoOrcamento(hits, ORCAMENTO_DA_BUSCA);
+      const findings: Finding[] = dentro.map((h) => ({
         claim: h.text,
         source: (h.meta as any)?.source,
         confidence: "média",
       }));
+      if (deFora) findings.push({ claim: `(${deFora} lembrança(s) a mais ficaram de fora por tamanho; refine a consulta para vê-las)`, confidence: "baixa" });
       return { ok: true, findings, provenance: { toolsUsed: ["memory_search"], at: nowIso() } };
     } catch {
       return memUnavailable;
