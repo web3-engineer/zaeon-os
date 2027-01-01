@@ -83,4 +83,16 @@ describe("ajustes do turno, na tela", () => {
     expect(container.querySelector("summary")!.textContent).toBe("Ajustes: sem internet"); expect(caixa().checked).toBe(true);
     fireEvent.click(caixa()); expect(aoMudar).toHaveBeenLastCalledWith({ esforco: "normal", semPerguntas: false });
   });
+  it("instruções só desta conversa: o campo aparece quando há conversa aberta, avisa a mudança e marca o resumo", () => {
+    const aoMudarDaConversa = vi.fn();
+    const { container, rerender } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={() => {}} pedido="" sala="pesquisa" />);
+    expect(container.querySelector("[data-instrucoes-da-conversa]")).toBeNull();
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={() => {}} daConversa="" aoMudarDaConversa={aoMudarDaConversa} pedido="" sala="pesquisa" />);
+    const caixa = container.querySelector("[data-instrucoes-da-conversa]") as HTMLDetailsElement;
+    expect(caixa.open).toBe(false); expect(container.querySelector("[data-marca-da-conversa]")).toBeNull();
+    fireEvent.change(container.querySelector("[data-campo-da-conversa]")!, { target: { value: "Em inglês." } });
+    expect(aoMudarDaConversa).toHaveBeenCalledWith("Em inglês.");
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={() => {}} daConversa="Em inglês." aoMudarDaConversa={aoMudarDaConversa} pedido="" sala="pesquisa" />);
+    expect(container.querySelector("[data-marca-da-conversa]")!.textContent).toContain("com instruções desta conversa"); expect(caixa.textContent).toContain("10 de 300 letras");
+  });
 });

@@ -100,6 +100,7 @@ import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
 import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
+import { comAsDaConversa, gravarInstrucoesDaConversa, instrucoesDaConversa } from "@/lib/chat/instrucoesDaConversa";
 import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import { AvisoDeSegredo } from "@/components/chat/AvisoDeSegredo";
 import type { StructuredAnswer } from "@/lib/agent/contracts";
@@ -389,6 +390,12 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const [prefs, setPrefs] = usePreferenciasDoTurno();
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  // instruções que valem só para a conversa aberta (lib/chat/instrucoesDaConversa): guardadas no aparelho, por conversa
+  const [daConversa, setDaConversa] = useState("");
+  const daConversaRef = useRef(daConversa);
+  daConversaRef.current = daConversa;
+  useEffect(() => { try { setDaConversa(instrucoesDaConversa(localStorage, abaAtiva)); } catch { setDaConversa(""); } }, [abaAtiva]);
+  const mudarDaConversa = (texto: string) => { setDaConversa(texto); const id = abaAtivaRef.current; if (id) try { gravarInstrucoesDaConversa(localStorage, id, texto); } catch { /* sem armazenamento: vale só nesta visita */ } };
   const tetoLiberadoRef = useRef(false);
   useEffect(() => { tetoLiberadoRef.current = false; setPedeSimDoTeto(null); }, [abaAtiva]);
   const [input, setInput] = useState("");
@@ -1391,7 +1398,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         agente: agenteDoChatSalvo(),
         // modo pesquisa = a superfície da antiga Sala de Pesquisa (academicMode enforced no harness)
         ...(pesquisa ? { surface: "pesquisa" } : {}),
-        ...(ehPadrao(prefsRef.current) ? {} : { preferencias: prefsRef.current }),
+        ...((pp) => (ehPadrao(pp) ? {} : { preferencias: pp }))(comAsDaConversa(prefsRef.current, daConversaRef.current)),
         agentContext: {
           activeTab: pesquisa ? "pesquisa" : "sala-de-estudos",
           // chat único: a conversa tem VÁRIOS trabalhos; o aberto no editor é o que "continue a metodologia" edita
@@ -2074,7 +2081,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
           )}
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mb-1 text-[12.5px] text-slate-600 dark:text-white/60 empty:hidden"><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_COWORK} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></div>
           <div data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0">
-            <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} aoTrocarPedido={setInput} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
+            <AjustesDoTurno valor={prefs} aoMudar={setPrefs} daConversa={daConversa} aoMudarDaConversa={abaAtiva ? mudarDaConversa : undefined} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} aoTrocarPedido={setInput} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
               <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>

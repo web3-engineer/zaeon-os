@@ -11,6 +11,7 @@ import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
 import { CHAVE_AJUSTES, gravarAjustes } from "@/lib/aparelho/historicoDeAjustes";
 import { TrazerDeOutroAgente } from "./TrazerDeOutroAgente";
+import { MAX_DA_CONVERSA } from "@/lib/chat/instrucoesDaConversa";
 import { AfiarPedido } from "@/components/chat/AfiarPedido";
 import { MAX_INSTRUCOES, MAX_META, NOME_ALCANCE, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, orcamentoEmFrase, type Alcance, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
 
@@ -22,7 +23,7 @@ export function usePreferenciasDoTurno(): [Preferencias, (p: Preferencias) => vo
 }
 
 type Plano = { passos: string[]; revisoes: number };
-export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoTrocarPedido, children }: { /** troca o texto da caixa de mensagem (para "Afiar o pedido"); sem ele a ferramenta não aparece */ aoTrocarPedido?: (novo: string) => void; valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
+export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoTrocarPedido, daConversa, aoMudarDaConversa, children }: { /** as instruções que valem só para a conversa aberta; sem `aoMudarDaConversa` o campo não aparece */ daConversa?: string; aoMudarDaConversa?: (texto: string) => void; /** troca o texto da caixa de mensagem (para "Afiar o pedido"); sem ele a ferramenta não aparece */ aoTrocarPedido?: (novo: string) => void; valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
   const [plano, setPlano] = useState<Plano | null>(null);
   const [estado, setEstado] = useState<"" | "vendo" | string>("");
   const ver = async () => {
@@ -37,7 +38,7 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoT
   const anel = "focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
   return (
     <details className="mb-1.5 px-1 text-xs text-slate-500 dark:text-white/50">
-      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : "", valor.semInternet ? "sem internet" : "", valor.registro && valor.registro !== "livre" ? NOME_REGISTRO[valor.registro].toLowerCase() + (valor.registro === "ensina" && valor.aula && valor.aula !== "livre" ? ` (${NOME_AULA[valor.aula].toLowerCase()})` : "") : "", valor.alcance && valor.alcance !== "livre" ? NOME_ALCANCE[valor.alcance].toLowerCase() : "", valor.regras?.length ? (valor.regras.length === 1 ? "1 regra ligada" : `${valor.regras.length} regras ligadas`) : "", valor.instrucoes?.trim() ? "com instruções suas" : ""].filter(Boolean).join(", ")}`}</summary>
+      <summary className={`cursor-pointer select-none w-fit rounded ${anel}`}>Ajustes{ehPadrao(valor) ? "" : `: ${[valor.esforco !== "normal" ? NOME_ESFORCO[valor.esforco].toLowerCase() : "", valor.semPerguntas ? "sem perguntas" : "", valor.semInternet ? "sem internet" : "", valor.registro && valor.registro !== "livre" ? NOME_REGISTRO[valor.registro].toLowerCase() + (valor.registro === "ensina" && valor.aula && valor.aula !== "livre" ? ` (${NOME_AULA[valor.aula].toLowerCase()})` : "") : "", valor.alcance && valor.alcance !== "livre" ? NOME_ALCANCE[valor.alcance].toLowerCase() : "", valor.regras?.length ? (valor.regras.length === 1 ? "1 regra ligada" : `${valor.regras.length} regras ligadas`) : "", valor.instrucoes?.trim() ? "com instruções suas" : ""].filter(Boolean).join(", ")}`}{daConversa?.trim() ? <span data-marca-da-conversa>{" · com instruções desta conversa"}</span> : null}</summary>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-1.5">Esforço
           <select value={valor.esforco} onChange={(e) => aoMudar({ ...valor, esforco: e.target.value as Esforco })} className={`rounded border border-slate-300 bg-transparent px-1.5 py-0.5 dark:border-white/15 ${anel}`}>
@@ -85,6 +86,15 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoT
           </label>
           <p className="mt-1">{(valor.instrucoes ?? "").length} de {MAX_INSTRUCOES} letras. Elas mudam o estilo da resposta, não as regras de fontes e de segurança.</p>
         </details>
+        {aoMudarDaConversa ? (
+          <details className="basis-full" data-instrucoes-da-conversa>
+            <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>Instruções só desta conversa</summary>
+            <label className="mt-1.5 block">Valem só para a conversa aberta e vão na frente das suas instruções gerais:
+              <textarea data-campo-da-conversa value={daConversa ?? ""} maxLength={MAX_DA_CONVERSA} rows={2} onChange={(e) => aoMudarDaConversa(e.target.value)} placeholder="Por exemplo: nesta conversa, responda em inglês." className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
+            </label>
+            <p className="mt-1">{(daConversa ?? "").length} de {MAX_DA_CONVERSA} letras. Ficam guardadas neste aparelho, junto da conversa.</p>
+          </details>
+        ) : null}
         <TrazerDeOutroAgente valor={valor} aoMudar={aoMudar} />
         <details className="basis-full">
           <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>O que a resposta precisa ter</summary>
