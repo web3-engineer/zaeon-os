@@ -52,6 +52,8 @@ export type ToolResult = {
   pedido?: import("@/lib/pedidos/pedidos").CartaoPedido;
   /** executar_codigo: as figuras que o código gravou (o harness guarda e põe na resposta — lib/agent/figurasDoCodigo-server). */
   figuras?: { nome: string; base64: string }[];
+  /** executar_codigo: os arquivos que o código gravou para a pessoa baixar (lib/agent/arquivosDoCodigo-server). */
+  arquivos?: { nome: string; base64: string }[];
   findings?: Finding[];
   artifact?: StudioRef;
   error?: string;

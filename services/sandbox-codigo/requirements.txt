@@ -1,18 +1,37 @@
+# O que o código da pessoa encontra instalado. Toda linha tem versão exata (as dependências indiretas também):
+# a imagem reconstruída em outro servidor, daqui a meses, sai igual. Resolução conferida para Python 3.13,
+# Linux x86_64, em 01/01/2027. Mudou uma versão? Mude também a tabela em docs/INFRA_SERVICOS.md.
 numpy==2.3.5
 pandas==2.3.3
 matplotlib==3.10.8
 sympy==1.14.0
 scipy==1.16.3
-# Dependências dos pacotes acima, fixadas também (resolução conferida para Python 3.13, Linux x86_64, em 01/01/2027):
-# a imagem reconstruída em outro servidor, daqui a meses, sai igual a esta.
-mpmath==1.3.0
+scikit-learn==1.10.0
+statsmodels==0.15.0
+networkx==3.7
+seaborn==0.13.2
+openpyxl==3.1.5
+python-docx==1.2.0
+# dependências indiretas
+cloudpickle==3.1.3
 contourpy==1.4.0
 cycler==0.12.1
+et-xmlfile==2.0.0
 fonttools==4.69.1
+formulaic==1.2.2
+interface-meta==2.0.1
+joblib==1.6.0
 kiwisolver==1.5.1
+lxml==6.2.1
+mpmath==1.3.0
+narwhals==2.31.0
 packaging==26.4
+patsy==1.0.3
 pillow==13.0.0
 pyparsing==3.3.4
 python-dateutil==4.0.0
 pytz==2026.6
+threadpoolctl==3.8.0
+typing-extensions==4.16.0
 tzdata==2026.6
+wrapt==2.5.2

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { executarCodigo, executarCodigoDef, podeRodarCodigo, semCerca } from "./toolExecutarCodigo";
+import { executarCodigo, executarCodigoDef, lerPacotes, podeRodarCodigo, semCerca } from "./toolExecutarCodigo";
+import { sessaoDoSandbox } from "./arquivosDoCodigo-server";
 import { lerRodada, relatorioDaRodada, rodarNoSandbox, sandboxEhExterno, sandboxLigado, sandboxVivo, type Rodada } from "./sandboxCodigo";
 import { getTool, registrarExecutarCodigo, unregisterTool } from "./runtime";
 
-const RODADA: Rodada = { ok: true, codigoDeSaida: 0, saida: "42\n", erro: "", cortado: false, estourou: null, ms: 31, figuras: [], arquivos: [] };
+const RODADA: Rodada = { ok: true, codigoDeSaida: 0, saida: "42\n", erro: "", cortado: false, estourou: null, ms: 31, figuras: [], arquivos: [], baixaveis: [], instalados: [], falhaDePacote: null, sessao: { guarda: false, nova: true, perdida: false } };
+const SEGREDO = { NEXTAUTH_SECRET: "segredo-de-teste-do-servidor" };
 const ENV = { SANDBOX_URL: "http://sandbox-codigo:8790/" };
 const resposta = (corpo: unknown, status = 200) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } }));
 
@@ -64,6 +66,33 @@ describe("executar_codigo — a ferramenta", () => {
     expect((await executarCodigo({}, { env: ENV, buscar: nunca })).code).toBe("sem_codigo"); expect((await executarCodigo({ codigo: "x".repeat(100_001) }, { env: ENV, buscar: nunca })).code).toBe("codigo_grande");
     expect((await executarCodigo({ codigo: "x", entrada: "y".repeat(400_001) }, { env: ENV, buscar: nunca })).code).toBe("entrada_grande"); expect(nunca).not.toHaveBeenCalled();
     const fora = await executarCodigo({ codigo: "x" }, { env: {}, buscar: nunca }); expect(fora).toMatchObject({ ok: false, code: "sandbox_desligado" }); expect(fora.error).toContain("não está ligado");
+  });
+  it("o caderno é da pessoa: a sessão é uma marca que não revela quem é, e sem dono cada rodada nasce e morre", async () => {
+    const env = { ...ENV, ...SEGREDO }, buscar = resposta({ ...RODADA, sessao: { guarda: true, nova: false, perdida: false } });
+    const r = await executarCodigo({ codigo: "x + 1", reiniciar: true }, { env, buscar, userId: "ana" });
+    const corpo = JSON.parse(String(buscar.mock.calls[0][1]?.body));
+    expect(corpo.sessao).toMatch(/^[a-f0-9]{32}$/); expect(corpo.sessao).toBe(sessaoDoSandbox("ana", env)); expect(corpo.sessao).not.toContain("ana"); expect(corpo.reiniciar).toBe(true);
+    expect(sessaoDoSandbox("bia", env)).not.toBe(corpo.sessao); expect(sessaoDoSandbox("ana", {})).toBeNull(); expect(sessaoDoSandbox(undefined, env)).toBeNull();
+    expect(r.findings![0].claim).toContain("CADERNO: continuação");
+    const semDono = resposta(RODADA); await executarCodigo({ codigo: "x", reiniciar: true }, { env, buscar: semDono });
+    expect(JSON.parse(String(semDono.mock.calls[0][1]?.body))).toEqual({ codigo: "x", entrada: "", arquivos: [] });
+    for (const [s, frase] of [[{ guarda: true, nova: true, perdida: false }, "começou do zero"], [{ guarda: true, nova: false, perdida: true }, "encerrou o caderno"]] as const) expect(relatorioDaRodada({ ...RODADA, sessao: s })).toContain(frase);
+  });
+  it("pacote a pedido: só nome de pacote passa, no máximo três, e a falha de instalação chega ao relatório", async () => {
+    expect(lerPacotes(undefined)).toEqual([]); expect(lerPacotes("xgboost, rich==13.7.1 rich==13.7.1")).toEqual(["xgboost", "rich==13.7.1"]); expect(lerPacotes(["a", 3, " b "])).toEqual(["a", "b"]);
+    for (const ruim of [["--index-url"], ["git+https://fora.exemplo.org/x"], ["a b"], ["../x"], ["pkg>=1"], ["https://fora.exemplo.org/x.whl"], "-r req.txt"]) expect(lerPacotes(ruim), String(ruim)).toBeNull();
+    const nunca = vi.fn<typeof fetch>();
+    expect((await executarCodigo({ codigo: "x", pacotes: ["-e", "."] }, { env: ENV, buscar: nunca })).code).toBe("pacote_invalido"); expect((await executarCodigo({ codigo: "x", pacotes: ["a", "b", "c", "d"] }, { env: ENV, buscar: nunca })).code).toBe("pacotes_demais"); expect(nunca).not.toHaveBeenCalled();
+    const buscar = resposta({ ...RODADA, instalados: ["xgboost", "--mau"], falhaDePacote: null }), r = await executarCodigo({ codigo: "import xgboost", pacotes: "xgboost" }, { env: ENV, buscar });
+    expect(JSON.parse(String(buscar.mock.calls[0][1]?.body)).pacotes).toEqual(["xgboost"]); expect(r.findings![0].claim).toContain("Pacotes instalados neste caderno: xgboost."); expect(r.findings![0].claim).not.toContain("--mau");
+    expect(relatorioDaRodada({ ...RODADA, falhaDePacote: "pacotes_desligado" })).toContain("PACOTE NÃO INSTALADO: esta instalação não instala pacote a pedido");
+    expect(relatorioDaRodada({ ...RODADA, falhaDePacote: "instalacao_falhou: ERROR: No matching distribution found for zz" })).toContain("PACOTE NÃO INSTALADO: ERROR: No matching distribution found for zz. O código rodou sem ele.");
+    expect(relatorioDaRodada({ ...RODADA, ok: false, estourou: "disco" })).toContain("espaço em disco"); expect(lerRodada({ ...RODADA, estourou: "encerrou" })!.estourou).toBe("encerrou");
+  });
+  it("arquivo para baixar: volta inteiro no resultado e o relatório avisa que o botão entra sozinho", async () => {
+    const r = await executarCodigo({ codigo: "x" }, { env: ENV, buscar: resposta({ ...RODADA, baixaveis: [{ nome: "notas.xlsx", base64: "UEsDBA==" }, { nome: "x.csv", base64: "<nao>" }] }) });
+    expect(r.arquivos).toEqual([{ nome: "notas.xlsx", base64: "UEsDBA==" }]); expect(r.findings![0].claim).toContain("Arquivos para a pessoa baixar: notas.xlsx."); expect(r.findings![0].claim).toContain("não escreva link");
+    expect((await executarCodigo({ codigo: "x" }, { env: ENV, buscar: resposta(RODADA) })).arquivos).toBeUndefined();
   });
   it("só entra no registro com o sandbox configurado", () => {
     unregisterTool("executar_codigo");

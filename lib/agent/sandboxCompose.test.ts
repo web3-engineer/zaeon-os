@@ -10,6 +10,7 @@ import path from "node:path";
 const raiz = path.resolve(__dirname, "../..");
 const ler = (p: string) => readFileSync(path.join(raiz, p), "utf8");
 const compose = ler("docker-compose.beta.yml"), wf = ler(".github/workflows/deploy.yml"), dockerfile = ler("services/sandbox-codigo/Dockerfile"), servidor = ler("services/sandbox-codigo/server.py"), pacotes = ler("services/sandbox-codigo/requirements.txt");
+const proxyPy = ler("services/pypi-proxy/server.py"), proxyDocker = ler("services/pypi-proxy/Dockerfile");
 function servico(nome: string): string {
   const linhas = compose.split("\n"), i = linhas.findIndex((l) => l === `  ${nome}:`);
   if (i < 0) return "";
@@ -17,26 +18,28 @@ function servico(nome: string): string {
   for (const l of linhas.slice(i + 1)) { if (/^ {2}\S/.test(l) || /^\S/.test(l)) break; out.push(l); }
   return out.filter((l) => !/^\s*#/.test(l)).join("\n");
 }
-const sandbox = servico("sandbox-codigo");
+const sandbox = servico("sandbox-codigo"), proxy = servico("pypi-proxy");
 
 describe("docker-compose — sandbox-codigo", () => {
   it("existe, sem porta pública, sem env_file, sem volume e sem perfil (sobe junto com o site)", () => {
     expect(sandbox).not.toBe(""); expect(sandbox).toMatch(/expose:\s*\["8790"\]/);
     for (const proibido of [/^\s*ports:/m, /env_file/, /^\s*volumes:/m, /profiles:/, /privileged/, /network_mode/, /docker\.sock/]) expect(sandbox).not.toMatch(proibido);
   });
-  it("a única rede é a interna, e ela é `internal` (sem rota para fora)", () => {
-    expect(sandbox).toMatch(/networks:\s*\[sandbox_interna\]/);
-    expect(compose).toMatch(/\nnetworks:\n {2}sandbox_interna:\n {4}internal: true\n/);
+  it("as duas redes dele são `internal` (sem rota para fora): a do web/worker e a do proxy do PyPI", () => {
+    expect(sandbox).toMatch(/networks:\s*\[sandbox_interna, sandbox_pacotes\]/);
+    expect(compose).toMatch(/\nnetworks:\n {2}sandbox_interna:\n {4}internal: true\n/); expect(compose).toMatch(/\n {2}sandbox_pacotes:\n {4}internal: true\n/);
+    // na rede dos pacotes só estão o sandbox e o proxy
+    expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_pacotes/.test(l))).toHaveLength(2);
     for (const quem of ["web", "worker"]) expect(servico(quem), quem).toMatch(/networks:\s*\[default, sandbox_interna\]/);
     // ninguém além do web, do worker e do próprio sandbox entra nessa rede
     expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_interna/.test(l))).toHaveLength(3);
   });
   it("endurecido: raiz só de leitura, sem capacidades, sem ganhar privilégio, /tmp em memória, tetos de processo, CPU e memória", () => {
-    for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /tmpfs:\s*\["\/tmp:size=256m,mode=1777"\]/, /pids_limit:\s*128/, /cpus:\s*1\.5/, /mem_limit:\s*1g/]) expect(sandbox).toMatch(exigido);
+    for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /tmpfs:\s*\["\/tmp:size=512m,mode=1777"\]/, /pids_limit:\s*128/, /cpus:\s*1\.5/, /mem_limit:\s*2g/]) expect(sandbox).toMatch(exigido);
   });
   it("nenhuma credencial da casa chega nele: só as variáveis do próprio serviço", () => {
     const nomes = [...sandbox.matchAll(/^\s{6}([A-Z_]+):/gm)].map((m) => m[1]).sort();
-    expect(nomes).toEqual(["SANDBOX_SEM_TOKEN", "SANDBOX_TEMPO_S", "SANDBOX_TOKEN"]);
+    expect(nomes).toEqual(["SANDBOX_PYPI_URL", "SANDBOX_SEM_TOKEN", "SANDBOX_SESSAO_TTL_S", "SANDBOX_SESSOES", "SANDBOX_TEMPO_S", "SANDBOX_TOKEN"]);
   });
   it("o web e o worker apontam para ele por padrão, e o deploy o sobe junto", () => {
     for (const quem of ["web", "worker"]) expect(servico(quem), quem).toMatch(/SANDBOX_URL:\s*\$\{SANDBOX_URL-http:\/\/sandbox-codigo:8790\}/);
@@ -44,15 +47,38 @@ describe("docker-compose — sandbox-codigo", () => {
   });
 });
 
+describe("docker-compose — pypi-proxy (a única porta do sandbox para fora)", () => {
+  it("sem porta pública, sem env_file, sem volume, sem credencial; endurecido; sobe junto com o site", () => {
+    expect(proxy).not.toBe(""); expect(proxy).toMatch(/expose:\s*\["8791"\]/); expect(proxy).toMatch(/networks:\s*\[default, sandbox_pacotes\]/);
+    for (const proibido of [/^\s*ports:/m, /env_file/, /^\s*volumes:/m, /profiles:/, /privileged/, /network_mode/, /docker\.sock/]) expect(proxy).not.toMatch(proibido);
+    for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /mem_limit:\s*128m/]) expect(proxy).toMatch(exigido);
+    expect([...proxy.matchAll(/^\s{6}([A-Z_]+):/gm)].map((m) => m[1])).toEqual(["PYPI_MAX_MB"]);
+    expect(wf).toMatch(/SERVICES="[^"]*\bpypi-proxy\b[^"]*"/); expect(sandbox).toMatch(/SANDBOX_PYPI_URL:\s*\$\{SANDBOX_PYPI_URL-http:\/\/pypi-proxy:8791\}/);
+  });
+  it("o serviço só faz GET, só para os dois destinos fixos, só pacote pronto, sem seguir redirecionamento e sem registrar o pedido", () => {
+    expect(proxyDocker).toMatch(/^USER 10002$/m); expect(proxyDocker).not.toMatch(/pip install/);
+    expect(proxyPy).toContain('INDICE, ARQUIVOS = "https://pypi.org", "https://files.pythonhosted.org"');
+    expect((proxyPy.match(/https?:\/\/[a-z0-9.-]+/g) ?? []).filter((u) => !/pypi\.org|files\.pythonhosted\.org/.test(u))).toEqual([]);
+    expect(proxyPy).not.toMatch(/def do_(POST|PUT|DELETE|PATCH|CONNECT)/); expect(proxyPy).toContain('\\.whl(?:\\.metadata)?$');
+    expect(proxyPy).toMatch(/def redirect_request\(self, \*_\):\n {8}return None/); expect(proxyPy).toMatch(/def log_message\(self, \*_\):\n {8}pass/); expect(proxyPy).toContain('"sha256"');
+  });
+});
+
 describe("sandbox-codigo — a imagem e o serviço", () => {
   it("não roda como root, fixa as versões e só instala pacote pronto (sem compilar nada no servidor)", () => {
     expect(dockerfile).toMatch(/^USER 10001$/m); expect(dockerfile).toMatch(/--only-binary=:all:/); expect(dockerfile).toMatch(/^FROM python:3\.13-slim$/m);
-    const linhas = pacotes.trim().split("\n").filter((l) => !l.startsWith("#")); expect(linhas.length).toBeGreaterThanOrEqual(16); // comentário pode; pacote sem versão exata, não
+    const linhas = pacotes.trim().split("\n").filter((l) => !l.startsWith("#")); expect(linhas.length).toBeGreaterThanOrEqual(33); // comentário pode; pacote sem versão exata, não
     for (const l of linhas) expect(l, l).toMatch(/^[a-z0-9-]+==\d+\.\d+(\.\d+)?$/);
   });
   it("o serviço falha fechado sem token, mata o grupo de processos e apaga a pasta da rodada", () => {
     expect(servidor).toMatch(/return SEM_TOKEN/); expect(servidor).toMatch(/hmac\.compare_digest/);
-    expect(servidor).toMatch(/start_new_session=True/); expect(servidor).toMatch(/os\.killpg\(p\.pid, signal\.SIGKILL\)/); expect(servidor).toMatch(/shutil\.rmtree\(pasta, ignore_errors=True\)/);
+    expect(servidor).toMatch(/start_new_session=True/); expect(servidor).toMatch(/os\.killpg\(self\.p\.pid, signal\.SIGKILL\)/); expect(servidor).toMatch(/shutil\.rmtree\(self\.pasta, ignore_errors=True\)/);
     expect(servidor).toMatch(/"-I"/); expect(servidor).not.toMatch(/^import (requests|urllib)/m); expect(servidor).toMatch(/def log_message\(self, \*_\):/);
+  });
+  it("o caderno tem prazo e teto; o pip só instala pacote pronto, pelo proxy, com as versões da imagem travadas", () => {
+    expect(servidor).toContain("agora - n.usado > SESSAO_TTL_S"); expect(servidor).toContain("len(NUCLEOS) >= SESSOES"); expect(servidor).toContain("tamanho_da_pasta(nucleo.pasta) > PASTA_MB");
+    expect(servidor).toContain('if not PYPI:\n        return [], "pacotes_desligado"'); expect(servidor).toContain('"--only-binary=:all:"'); expect(servidor).toContain('"--index-url", PYPI + "/simple"'); expect(servidor).toContain('"--constraint", RESTRICOES');
+    // o nome do pacote não pode virar opção do pip nem endereço; a sessão é só hexadecimal
+    expect(servidor).toContain('PACOTE = re.compile(r"^[A-Za-z0-9]'); expect(servidor).toContain('SESSAO = re.compile(r"^[a-f0-9]{16,64}$")');
   });
 });

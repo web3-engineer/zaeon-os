@@ -514,7 +514,7 @@ jobs:
               SERVICES=""            # vazio = todos do compose
               NODEPS=""
             else
-              SERVICES="redis caddy web colyseus searxng sandbox-codigo"   # colyseus = realtime do cyberespaço (leve, 256m); searxng = busca web (512m)
+              SERVICES="redis caddy web colyseus searxng sandbox-codigo pypi-proxy"   # colyseus = realtime do cyberespaço (leve, 256m); searxng = busca web (512m)
               NODEPS="--no-deps"     # não puxa voice-engine/abnt (glutões)
             fi
             # Fatia 7: o Leitor (perfil "chores") — nomeado, o compose habilita o perfil.
