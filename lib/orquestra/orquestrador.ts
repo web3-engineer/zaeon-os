@@ -185,7 +185,8 @@ async function rodarMotor(
     let uso = res.uso;
     const verificador = decisao.verificadorGlobal ? modeloDoVerificador(env) : null;
     if (verificador) {
-      const g = await revisarGlobal(res.texto, res.evidencias, x, { modelo: verificador, taskId: tarefa.id, objetivo: e.objetivo });
+      // três críticos em paralelo e correção só por remendos (lib/orquestra/criticos); ORQ_CRITICOS=1 e ORQ_REMENDOS=0 voltam ao verificador único que reescreve
+      const g = await revisarGlobal(res.texto, res.evidencias, x, { modelo: verificador, taskId: tarefa.id, objetivo: e.objetivo, criticos: Number(env.ORQ_CRITICOS) >= 1 ? Number(env.ORQ_CRITICOS) : 3, remendos: env.ORQ_REMENDOS !== "0" });
       veredito = g.veredito;
       aprovado = g.aprovado;
       uso = { ...uso, promptTokens: uso.promptTokens + g.uso.promptTokens, completionTokens: uso.completionTokens + g.uso.completionTokens, chamadas: uso.chamadas + g.uso.chamadas, custoUsd: uso.custoUsd + g.uso.custoUsd };

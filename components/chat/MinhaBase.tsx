@@ -5,10 +5,11 @@
  *    "📚 Minha base (N)", que abre a lista dos documentos da pessoa com status e remover (pede confirmação).
  * Sem sessão (401) ou base fora do ar: o botão some — a bandeja só aparece enquanto há envio.
  */
-import { BookOpen } from "lucide-react";
+import { BookOpen, Eye, EyeOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { EnvioBase } from "@/components/chat/useAnexoChat";
 import { motivoDoErro, type ErroEnvio } from "@/lib/rag/minhaBase";
+import { alternarPausa, pausadasNoArmazem } from "@/lib/rag/fontesEmPausa";
 
 type DocBase = { id: string; titulo: string; nomeArquivo: string; paginas: number; status: "indexando" | "pronto" | "erro"; erro: string | null };
 
@@ -29,7 +30,10 @@ function ChipEnvio({ e }: { e: EnvioBase }) {
   );
 }
 
-export function BarraBase({ envios, versao }: { envios: EnvioBase[]; versao: number }) {
+/** `armazem` (o do chat, por conta) liga a pausa por documento; sem ele a lista fica como era. */
+export function BarraBase({ envios, versao, armazem }: { envios: EnvioBase[]; versao: number; armazem?: Pick<Storage, "getItem" | "setItem"> }) {
+  const [pausadas, setPausadas] = useState<string[]>([]);
+  useEffect(() => { setPausadas(armazem ? pausadasNoArmazem(armazem) : []); }, [armazem]);
   const [docs, setDocs] = useState<DocBase[] | null>(null); // null = sem sessão / fora do ar ⇒ sem botão
   const [aberta, setAberta] = useState(false);
   const [confirmar, setConfirmar] = useState<string | null>(null);
@@ -71,7 +75,7 @@ export function BarraBase({ envios, versao }: { envios: EnvioBase[]; versao: num
           <button type="button" onClick={() => setAberta((v) => !v)} aria-expanded={aberta}
             className={`${PILULA} ${aberta ? "bg-violet-500/15 border-violet-400/50 text-violet-700 dark:text-violet-200" : "bg-transparent border-slate-300 dark:border-white/15 text-slate-600 dark:text-white/70 hover:border-violet-400/50"}`}
             title="Os PDFs que você guardou: a Aura responde com base neles e cita a página">
-            <BookOpen size={13} aria-hidden /> Minha base{docs!.length ? ` (${docs!.length})` : ""}
+            <BookOpen size={13} aria-hidden /> Minha base{docs!.length ? ` (${docs!.length})` : ""}{docs!.some((d) => pausadas.includes(d.id)) ? <span data-em-pausa className="font-normal opacity-70"> · {docs!.filter((d) => pausadas.includes(d.id)).length} em pausa</span> : null}
           </button>
         )}
         {envios.map((e) => <ChipEnvio key={e.chave} e={e} />)}
@@ -83,12 +87,20 @@ export function BarraBase({ envios, versao }: { envios: EnvioBase[]; versao: num
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-white/5">
               {docs.map((d) => (
-                <li key={d.id} className="flex items-center gap-2 px-3 py-2 text-[12.5px]">
+                <li key={d.id} data-doc={d.id} className={`flex items-center gap-2 px-3 py-2 text-[12.5px] ${pausadas.includes(d.id) ? "opacity-55" : ""}`}>
                   <span aria-hidden title={d.status === "pronto" ? "Pronto" : d.status === "indexando" ? "Preparando a busca por significado (palavras já funcionam)" : motivoDoErro((d.erro ?? undefined) as ErroEnvio | undefined)}>
                     {d.status === "pronto" ? "✓" : d.status === "indexando" ? "⟳" : "⚠"}
                   </span>
                   <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-white/85" title={d.nomeArquivo}>{d.titulo}</span>
                   {d.paginas > 0 && <span className="shrink-0 text-slate-400 dark:text-white/40">{d.paginas} p.</span>}
+                  {armazem && (
+                    <button type="button" data-pausar onClick={() => setPausadas(alternarPausa(armazem, d.id))} aria-pressed={pausadas.includes(d.id)}
+                      aria-label={pausadas.includes(d.id) ? `Voltar a consultar ${d.titulo}` : `Não consultar ${d.titulo} por enquanto`}
+                      title={pausadas.includes(d.id) ? "Em pausa: a Aura não consulta este documento. Clique para voltar a consultar." : "A Aura consulta este documento. Clique para pôr em pausa, sem apagar."}
+                      className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-violet-600 hover:bg-violet-500/10">
+                      {pausadas.includes(d.id) ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
+                    </button>
+                  )}
                   {confirmar === d.id ? (
                     <span className="shrink-0 flex items-center gap-1">
                       <button type="button" onClick={() => void remover(d.id)} className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-200">Remover</button>

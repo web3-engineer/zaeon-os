@@ -49,7 +49,7 @@ export const tccApi = {
   historico: (id: string) => fetch(`/api/tcc/${id}/history`).then((r) => json<{ revisoes: Revisao[] }>(r)),
   desfazer: (id: string, revId: string) => post(`/api/tcc/${id}/history`, { revId }).then((r) => json<{ tcc: TccDoc }>(r)),
   revisar: (id: string, pedido: string, secaoId?: string) =>
-    post(`/api/tcc/${id}/revisar`, { pedido, secaoId }).then((r) => json<{ texto: string; sugestoes: Revisao[]; descartadas: number }>(r)),
+    post(`/api/tcc/${id}/revisar`, { pedido, secaoId }).then((r) => json<{ texto: string; sugestoes: Revisao[]; descartadas: number; apontamentos?: import("@/lib/tcc/rigor").ApontamentoDoTexto[]; retratadasFora?: number }>(r)),
   /**
    * Link de convite da CONVERSA a que este trabalho pertence (só o dono). O `escopo` volta do
    * servidor de propósito: a UI mostra o que o link concede em vez de supor — ver o cabeçalho de

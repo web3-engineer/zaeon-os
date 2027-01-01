@@ -28,11 +28,12 @@
  */
 import { makeActivateSkillTool, skillsSystemPrompt } from "@/lib/agent/skills";
 import {
-  DIR_SKILLS_CASA, carregarSkillsDaCasa, fsDeDisco, type CatalogoDaCasa,
+  DIR_SKILLS_CASA, carregarSkillsDaCasa, fsDeDisco, type CatalogoDaCasa, type SkillDaCasa,
 } from "@/lib/agent/skills-dir";
 import { registerTool, type ToolDef } from "@/lib/agent/runtime";
+import { skillsDesligadas } from "@/lib/agent/desligadas";
 
-type Cache = { __zaeonSkillsCasa?: CatalogoDaCasa };
+type Cache = { __zaeonSkillsCasa?: CatalogoDaCasa; __zaeonSkillsForaDoAr?: SkillDaCasa[] };
 
 /** O catálogo da casa, lido uma vez. Nunca lança. */
 export function catalogoDaCasa(): CatalogoDaCasa {
@@ -43,6 +44,10 @@ export function catalogoDaCasa(): CatalogoDaCasa {
     } catch {
       g.__zaeonSkillsCasa = { skills: [], recusadas: [] };
     }
+    // CHAVE DE EMERGÊNCIA (lib/agent/desligadas): skill em SKILLS_DESLIGADAS sai do cardápio; fica guardada para o painel
+    const fora = skillsDesligadas(), todas = g.__zaeonSkillsCasa;
+    g.__zaeonSkillsForaDoAr = todas.skills.filter((s) => fora.includes(s.manifest.name));
+    if (g.__zaeonSkillsForaDoAr.length) g.__zaeonSkillsCasa = { ...todas, skills: todas.skills.filter((s) => !fora.includes(s.manifest.name)) };
     const c = g.__zaeonSkillsCasa;
     if (c.recusadas.length) {
       // Visível no log do servidor, e NUNCA no turno do aluno.
@@ -52,9 +57,16 @@ export function catalogoDaCasa(): CatalogoDaCasa {
   return g.__zaeonSkillsCasa;
 }
 
+/** As skills que o operador tirou do ar (SKILLS_DESLIGADAS), para o painel Componentes. */
+export function skillsForaDoAr(): SkillDaCasa[] {
+  catalogoDaCasa();
+  return (globalThis as unknown as Cache).__zaeonSkillsForaDoAr ?? [];
+}
+
 /** Só para teste: esquece o cache. */
 export function __resetSkillsParaTeste(): void {
   delete (globalThis as unknown as Cache).__zaeonSkillsCasa;
+  delete (globalThis as unknown as Cache).__zaeonSkillsForaDoAr;
 }
 
 /**

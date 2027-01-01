@@ -28,9 +28,9 @@ describe("teto de gasto no chat principal", () => {
     const linha = corpo.indexOf("data-mais-da-conversa"), campo = corpo.indexOf('data-tour="composer-estudos"');
     expect(linha).toBeGreaterThan(-1); expect(campo).toBeGreaterThan(linha);
     const trecho = corpo.slice(linha, campo);
-    expect(trecho).toContain("<AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input}"); expect(trecho).toContain("<BaixarConversa titulo="); expect(trecho).toContain("<TetoDaConversa armazem={armazem}");
+    expect(trecho).toContain("<AjustesDoTurno valor={prefs} aoMudar={setPrefs} daConversa={daConversa} aoMudarDaConversa={abaAtiva ? mudarDaConversa : undefined} pedido={input}"); expect(trecho).toContain("<BaixarConversa titulo="); expect(trecho).toContain("<TetoDaConversa armazem={armazem}");
     const pedido = corpo.slice(corpo.indexOf("await pedirAura({"), corpo.indexOf("agentContext: {", corpo.indexOf("await pedirAura({")));
-    expect(pedido).toContain("...(ehPadrao(prefsRef.current) ? {} : { preferencias: prefsRef.current })");
+    expect(pedido).toContain("...((pp) => (ehPadrao(pp) ? {} : { preferencias: pp }))(comAsDaConversa(prefsRef.current, daConversaRef.current))");
   });
   it("as peças: sem teto nada barra; com teto de 10 mil tokens, 40 mil letras barram; o sim e o desistir chamam o que devem", () => {
     const a = armazem();

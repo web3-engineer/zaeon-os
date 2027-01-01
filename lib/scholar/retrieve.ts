@@ -1,4 +1,5 @@
 import type { Paper } from "./types";
+import { basesDaPrimeiraLeva, inferirDominio, registrarDesempenho } from "./selecaoDeBases";
 import { basesForDomain, searchAll, type SourceName, type SourceResult } from "./sources";
 import { dedupePapers } from "./dedup";
 
@@ -26,7 +27,9 @@ export async function retrievePapers(queries: string | string[], opts: RetrieveO
   const qs = [...new Set((Array.isArray(queries) ? queries : [queries]).map((q) => q.trim()).filter(Boolean))].slice(0, 3);
   if (!qs.length) return { papers: [], perSource: [], reachedMin: false };
 
-  const primary = basesForDomain(opts.domain);
+  // ESCOLHA ADAPTATIVA (lib/scholar/selecaoDeBases): sem área declarada, a área sai da própria consulta; e a base que
+  // só vem falhando fica para o reforço em vez de gastar o prazo da primeira leva.
+  const { primeira: primary } = basesDaPrimeiraLeva(basesForDomain(opts.domain?.trim() ? opts.domain : inferirDominio(qs.join(" "))));
   const perSource: RetrieveResult["perSource"] = [];
   const pool: Paper[] = [];
 
@@ -35,6 +38,7 @@ export async function retrievePapers(queries: string | string[], opts: RetrieveO
     for (const r of results) {
       opts.onSource?.(r);
       perSource.push({ source: r.source, count: r.papers.length, status: r.status });
+      registrarDesempenho(r.source, r.papers.length > 0);
       pool.push(...r.papers); // push in-place (seguro com queries em paralelo)
     }
   };

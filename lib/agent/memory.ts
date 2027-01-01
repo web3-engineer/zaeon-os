@@ -341,6 +341,8 @@ export function createMongoMemory(deps: MemoryDeps): MemoryAPI {
           supersededBy: null,
         })),
       );
+      // aviso para fora: só QUANTAS lembranças entraram, nada do texto nem de quem é
+      void import("@/lib/agent/avisosDeFora-boot").then((m) => m.avisar("memoria.guardada", { quantas: toInsert.length })).catch(() => null);
     },
   };
 }

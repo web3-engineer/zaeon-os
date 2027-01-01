@@ -16,7 +16,8 @@ import {
     BookOpenIcon,
     Squares2X2Icon,
     GlobeAltIcon,
-    BuildingStorefrontIcon
+    BuildingStorefrontIcon,
+    WrenchScrewdriverIcon
 } from "@heroicons/react/24/outline";
 
 
@@ -32,6 +33,7 @@ import BaseConhecimentoModule from "./modules/BaseConhecimentoModule";
 import BlueprintsModule from "./modules/BlueprintsModule";
 import CanaisModule from "./modules/CanaisModule";
 import VitrineModule from "./modules/VitrineModule";
+import ComponentesModule from "./modules/ComponentesModule";
 import { agentsAdmin } from "@/lib/canal/flags";
 import { adminLabelPlugins } from "@/lib/mentores/rota";
 
@@ -72,7 +74,7 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, isOpen }: any) => (
 
 export default function AdminControlRoom() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<"profiles" | "voice" | "invites" | "reports" | "plugins" | "payments" | "agents" | "canais" | "frota" | "rag" | "blueprints" | "vitrine">("profiles");
+    const [activeTab, setActiveTab] = useState<"profiles" | "voice" | "invites" | "reports" | "plugins" | "payments" | "agents" | "canais" | "frota" | "rag" | "blueprints" | "vitrine" | "componentes">("profiles");
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
 
@@ -184,6 +186,14 @@ export default function AdminControlRoom() {
                         onClick={() => setActiveTab('vitrine')}
                         isOpen={isSidebarOpen}
                     />
+                    {/* o que a agente pode chamar neste servidor: ferramentas e skills, com o estado de cada uma */}
+                    <SidebarItem
+                        icon={WrenchScrewdriverIcon}
+                        label="Componentes"
+                        active={activeTab === 'componentes'}
+                        onClick={() => setActiveTab('componentes')}
+                        isOpen={isSidebarOpen}
+                    />
                     <SidebarItem
                         icon={DocumentChartBarIcon}
                         label="Reports"
@@ -232,6 +242,7 @@ export default function AdminControlRoom() {
                         {activeTab === 'rag' && <BaseConhecimentoModule glassPanel={glassPanel} />}
                         {activeTab === 'blueprints' && <BlueprintsModule glassPanel={glassPanel} />}
                         {activeTab === 'vitrine' && <VitrineModule glassPanel={glassPanel} />}
+                        {activeTab === 'componentes' && <ComponentesModule glassPanel={glassPanel} />}
 
                         {activeTab === 'payments' && (
                             <div className="flex-1 flex items-center justify-center opacity-30">

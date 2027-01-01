@@ -34,7 +34,7 @@ export function motivoDoErro(erro: ErroEnvio | undefined): string {
     case "grande_demais": return "passa de 25 MB";
     case "sem_texto": return "não tem texto que dê pra ler (PDF escaneado, ou um .docx só de imagem?)";
     case "nao_pdf": return "não é PDF";
-    case "nao_suportado": return "formato que eu não leio — manda PDF, Word (.docx), .txt ou .md";
+    case "nao_suportado": return "formato que eu não leio — manda PDF, Word (.docx), .txt, .md, .csv ou página salva (.html)";
     case "doc_antigo": return "é .doc, o Word antigo, que eu não abro — no Word use Arquivo › Salvar como › .docx e manda de novo";
     case "limite_base": return `sua base chegou a ${LIMITE_PESSOAL} documentos — remova algum em Minha base`;
     case "banco_indisponivel": return "a base está fora do ar agora — tente de novo em instantes";

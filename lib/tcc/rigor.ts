@@ -19,6 +19,8 @@ import { formatAbntReference } from "@/lib/scholar/abnt";
 import type { Paper } from "@/lib/scholar/types";
 import { isOpTipo, MAX_CORPO, type OpSecao, type Secao } from "@/lib/tcc/secoes";
 import type { FonteVerificada } from "@/lib/tcc/store";
+import { retratada, sinaisDoVeiculo } from "@/lib/scholar/rigor";
+import { CONSELHO, NOME, rigorDosResultados, type TipoDeAchado } from "@/lib/scholar/rigorDosResultados";
 
 export const SPEC_RIGOR = INTENTS.revisar; // critic: "full"
 export const MAX_SUGESTOES = 4;
@@ -26,7 +28,30 @@ const MAX_FONTES = 8;
 
 export type Proposta = { secaoId?: string; op?: string; titulo?: string; corpo?: string; fontes?: unknown; nota?: string };
 export type SugestaoRigor = OpSecao & { fontes: FonteVerificada[]; nota: string };
-export type ResultadoRigor = { texto: string; sugestoes: SugestaoRigor[]; descartadas: number; fontes: FonteVerificada[] };
+/** frase do PRÓPRIO texto do aluno que pede cuidado (lib/scholar/rigorDosResultados), com a seção onde está */
+export type ApontamentoDoTexto = { secaoId: string; secao: string; tipo: TipoDeAchado; nome: string; frase: string; conselho: string };
+export const MAX_APONTAMENTOS = 6;
+export type ResultadoRigor = { texto: string; sugestoes: SugestaoRigor[]; descartadas: number; fontes: FonteVerificada[]; apontamentos: ApontamentoDoTexto[]; retratadasFora: number };
+
+/**
+ * AS CONFERÊNCIAS DE RIGOR DENTRO DA CORREÇÃO DO TRABALHO. Antes elas só existiam na bancada e na aba Rigor: a
+ * correção podia reescrever um parágrafo sem olhar se ele afirmava causa em estudo observacional, significância sem
+ * tamanho do efeito, etc. Aqui o texto de cada seção (ou só da seção em foco) passa pela mesma régua.
+ */
+export function apontamentosDoTexto(secoes: Secao[], foco?: string): ApontamentoDoTexto[] {
+  const saida: ApontamentoDoTexto[] = [];
+  // o desenho do estudo vale para o TRABALHO INTEIRO: costuma estar no Método e a frase causal, nos Resultados
+  const geral = rigorDosResultados(secoes.map((s) => s.corpo ?? "").join("\n")).desenho, desenho = geral === "indefinido" ? undefined : geral;
+  for (const s of secoes) {
+    if (foco && s.id !== foco) continue;
+    if (!s.corpo?.trim()) continue;
+    for (const a of rigorDosResultados(s.corpo, { desenho }).achados) {
+      if (saida.length >= MAX_APONTAMENTOS) return saida;
+      saida.push({ secaoId: s.id, secao: s.titulo, tipo: a.tipo, nome: NOME[a.tipo], frase: a.frase, conselho: CONSELHO[a.tipo] });
+    }
+  }
+  return saida;
+}
 
 export type RigorDeps = {
   retrieve: (queries: string[]) => Promise<Paper[]>;
@@ -96,7 +121,7 @@ export function criticar(propostas: unknown, secoes: Secao[], papers: Paper[]): 
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
-export function promptRigor(secoes: Secao[], titulo: string, pedido: string, papers: Paper[], foco?: string): { sys: string; user: string } {
+export function promptRigor(secoes: Secao[], titulo: string, pedido: string, papers: Paper[], foco?: string, apontamentos: ApontamentoDoTexto[] = []): { sys: string; user: string } {
   const sys = [
     "Você é o REVISOR CIENTÍFICO da Sala de Pesquisa da Zaeon. Rigor acadêmico é a única possibilidade.",
     "Proponha EDIÇÕES no TCC do aluno que atendam ao pedido, em PT-BR formal.",
@@ -106,18 +131,21 @@ export function promptRigor(secoes: Secao[], titulo: string, pedido: string, pap
     "- Cite no texto em autor-data ABNT: (SOBRENOME, ano).",
     "- Não apague seções. Prefira `anexar` (acrescentar ao fim) a `substituir`; use `substituir` só para reescrever trecho fraco, preservando o que estava certo.",
     "- `nota`: 1 frase dizendo POR QUE a mudança melhora o rigor.",
+    "- Se houver APONTAMENTOS DE RIGOR, dê prioridade a reescrever essas frases do aluno corrigindo o problema apontado (com `substituir`), sempre com fonte; não invente número que o texto não traz.",
+    "- Fonte marcada como preprint ainda não passou por revisão por pares: ao citá-la, diga isso no texto.",
     `- No máximo ${MAX_SUGESTOES} edições. Se as fontes não sustentam nada, devolva "edicoes": [] e explique no resumo.`,
     'Responda SOMENTE JSON: {"resumo":"1-2 frases pro aluno","edicoes":[{"secaoId":"<id existente>","op":"anexar|substituir|inserir","titulo":"<só p/ inserir>","corpo":"...","fontes":[1],"nota":"..."}]}',
   ].join("\n");
   const docs = secoes.map((s) => `[${s.id}] # ${s.titulo}\n${clip(s.corpo.trim() || "(vazia)", 1500)}`).join("\n\n");
-  const fontes = papers.map((p, i) => `${i + 1}. ${formatAbntReference(p)}${p.abstract ? `\n   Resumo: ${clip(p.abstract, 500)}` : ""}`).join("\n");
-  const user = `TCC "${titulo}"${foco ? ` — foco na seção [${foco}]` : ""}\n\n${docs}\n\nPEDIDO DO ALUNO: ${pedido}\n\nFONTES VERIFICADAS:\n${fontes}`;
+  const fontes = papers.map((p, i) => `${i + 1}. ${formatAbntReference(p)}${sinaisDoVeiculo(p).includes("preprint") ? " [preprint]" : ""}${p.abstract ? `\n   Resumo: ${clip(p.abstract, 500)}` : ""}`).join("\n");
+  const rigor = apontamentos.length ? `\n\nAPONTAMENTOS DE RIGOR NO TEXTO DO ALUNO:\n${apontamentos.map((a) => `- [${a.secaoId}] ${a.nome}: "${clip(a.frase, 240)}" → ${a.conselho}`).join("\n")}` : "";
+  const user = `TCC "${titulo}"${foco ? ` — foco na seção [${foco}]` : ""}\n\n${docs}\n\nPEDIDO DO ALUNO: ${pedido}${rigor}\n\nFONTES VERIFICADAS:\n${fontes}`;
   return { sys, user };
 }
 
-/** Papers com metadado mínimo pra virar referência (título + autor ou ano), sem repetir. */
+/** Papers com metadado mínimo pra virar referência (título + autor ou ano), sem repetir. Artigo RETRATADO nunca vira fonte. */
 export function papersCitaveis(papers: Paper[]): Paper[] {
-  return papers.filter((p) => p?.title?.trim() && (p.authors?.length || p.year)).slice(0, MAX_FONTES);
+  return papers.filter((p) => p?.title?.trim() && (p.authors?.length || p.year) && !retratada(p)).slice(0, MAX_FONTES);
 }
 
 export async function lapidarComRigor(
@@ -127,14 +155,17 @@ export async function lapidarComRigor(
   const foco = input.secaoId && input.secoes.some((s) => s.id === input.secaoId) ? input.secaoId : undefined;
   const tituloFoco = foco ? input.secoes.find((s) => s.id === foco)!.titulo : "";
   const queries = [input.pedido, `${input.titulo} ${tituloFoco}`.trim()].map((q) => q.slice(0, 200)).filter(Boolean);
-  const papers = papersCitaveis(await deps.retrieve(queries).catch(() => []));
+  const achados = await deps.retrieve(queries).catch(() => [] as Paper[]);
+  const papers = papersCitaveis(achados), retratadasFora = achados.filter((p) => p?.title && retratada(p)).length;
+  const apontamentos = apontamentosDoTexto(input.secoes, foco);
+  const aviso = apontamentos.length ? `\n\nNo seu texto, ${apontamentos.length === 1 ? "uma frase pede" : `${apontamentos.length} frases pedem`} cuidado: ${[...new Set(apontamentos.map((a) => a.nome.toLowerCase()))].join("; ")}.` : "";
   if (!papers.length) {
     return {
-      texto: "Não encontrei fonte acadêmica verificada para sustentar essa mudança — e aqui, sem fonte, eu não proponho edição. Tente reformular o pedido com o tema mais específico.",
-      sugestoes: [], descartadas: 0, fontes: [],
+      texto: "Não encontrei fonte acadêmica verificada para sustentar essa mudança — e aqui, sem fonte, eu não proponho edição. Tente reformular o pedido com o tema mais específico." + aviso,
+      sugestoes: [], descartadas: 0, fontes: [], apontamentos, retratadasFora,
     };
   }
-  const { sys, user } = promptRigor(input.secoes, input.titulo, input.pedido, papers, foco);
+  const { sys, user } = promptRigor(input.secoes, input.titulo, input.pedido, papers, foco, apontamentos);
   const out = await deps.gen(sys, user);
   const { sugestoes, descartadas } = criticar(out?.edicoes, input.secoes, papers);
   const usadas = new Set(sugestoes.flatMap((s) => s.fontes.map((f) => f.abnt)));
@@ -142,5 +173,5 @@ export async function lapidarComRigor(
   const texto = sugestoes.length
     ? `${base ? base + "\n\n" : ""}Deixei ${sugestoes.length} sugest${sugestoes.length > 1 ? "ões" : "ão"} no TCC, com ${usadas.size} fonte${usadas.size > 1 ? "s" : ""} verificada${usadas.size > 1 ? "s" : ""}. Nada muda até você aceitar.`
     : `${base ? base + "\n\n" : ""}Nenhuma edição passou no crivo de rigor (toda mudança precisa de fonte verificada), então não sugeri nada.`;
-  return { texto, sugestoes, descartadas, fontes: papers.map(fonteDe) };
+  return { texto: texto + aviso + (retratadasFora ? `\n\nDeixei de fora ${retratadasFora === 1 ? "um artigo retratado" : `${retratadasFora} artigos retratados`} que a busca trouxe.` : ""), sugestoes, descartadas, fontes: papers.map(fonteDe), apontamentos, retratadasFora };
 }

@@ -130,7 +130,7 @@ export async function POST(req: Request) {
         const rl = await guard(req, "ai-chat", "ai-heavy");
         if (!rl.ok) return rl.response;
         // 🔥 NOVO: Recebendo userData + history + agentContext do frontend
-        const { prompt, agent, systemContext: rawSystemContext, fileData, anexoId, anexoNome, anexos: rawAnexos, userData, voiceMode, history, agentContext, cacheName, stream, surface, mentor, mentorId, modelo: modeloPedido, preferencias: preferenciasCruas } = await req.json();
+        const { prompt, agent, systemContext: rawSystemContext, fileData, anexoId, anexoNome, anexos: rawAnexos, fontesEmPausa: fontesCruas, userData, voiceMode, history, agentContext, cacheName, stream, surface, mentor, mentorId, modelo: modeloPedido, preferencias: preferenciasCruas } = await req.json();
         // Modelo escolhido no composer: só ids do catálogo (lib/chat/modelos) — nome solto do cliente é ignorado.
         const { modeloDoId } = await import("@/lib/chat/modelos");
         const modelo = modeloDoId(modeloPedido)?.id;
@@ -182,8 +182,11 @@ export async function POST(req: Request) {
         // Ajustes do turno (validados) e a âncora do pedido original, quando ele já saiu das mensagens relidas.
         const { lerPreferencias, ehPadrao, ancoraDoPedido } = await import("@/lib/agent/preferenciasDoTurno");
         const preferencias = lerPreferencias(preferenciasCruas);
+        const fontesEmPausa = (await import("@/lib/rag/fontesEmPausa")).lerFontesEmPausa(fontesCruas);
         const conversaInteira = Array.isArray(history) ? history.map((m: any) => ({ role: m?.role, text: typeof m?.parts?.[0]?.text === "string" ? m.parts[0].text : typeof m?.text === "string" ? m.text : "" })).filter((m: { text: string }) => m.text.trim()) : [];
-        const ancora = ancoraDoPedido(conversaInteira, chatHistory.length);
+        // o primeiro pedido, palavra por palavra, mais o roteiro do resto que saiu da janela (lib/chat/roteiroDoQueSaiu)
+        const { roteiroDoQueSaiu } = await import("@/lib/chat/roteiroDoQueSaiu");
+        const ancora = [ancoraDoPedido(conversaInteira, chatHistory.length), roteiroDoQueSaiu(conversaInteira, chatHistory.length)].filter(Boolean).join("\n\n");
         // Persona = preâmbulo (modelo mental "Zaeon = coletivo" + regra de nomes) + prompt do agente.
         const persona = buildPersona(agentKey);
 
@@ -390,6 +393,7 @@ export async function POST(req: Request) {
                  */
                 systemContext: [agentKey === DEFAULT_AGENT_ID ? systemContext : [persona, systemContext].filter(Boolean).join("\n\n"), ancora].filter(Boolean).join("\n\n") || undefined,
                 ...(ehPadrao(preferencias) ? {} : { preferencias }),
+                ...(fontesEmPausa.length ? { fontesEmPausa } : {}),
                 agente: agentKey as import("@/lib/agents/chatAgentes").AgenteChatId,
                 ...(motorPedido ? { motorPedido } : {}),
                 history: (chatHistory as any[]).map((h) => ({ role: h.role, text: h?.parts?.[0]?.text ?? "" })),

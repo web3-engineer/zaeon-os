@@ -37,6 +37,7 @@
  * do Studio, não no registro de tools — e por isso o mapa abaixo a declara sem tool. Declarar uma
  * tool que não existe é justamente a mentira que `RUNTIME_SKILLS` foi criada pra impedir.
  */
+import { ferramentasDesligadas, semAsDesligadas } from "@/lib/agent/desligadas";
 import type { AgenteChatId } from "@/lib/agents/chatAgentes";
 import type { MentorSkill } from "@/lib/agent/mentors";
 
@@ -66,8 +67,28 @@ export const TOOLS_BASE: readonly string[] = [
   "estatistica",
   "sequencia",
   "massa_molar",
+  "consultar_composto",
   "viga",
   "buscar_no_guardado",
+  // AS DUAS QUE FICARAM DE FORA DO PORTÃO (achado de 31/12/2026): estavam registradas e anunciadas no cardápio, mas
+  // sem estar aqui o portão de habilidade negava toda chamada. `activate_skill` é como o corpo de QUALQUER skill da
+  // casa chega ao turno; `descrever_video` é o passo que o harness planeja quando a pessoa cola um link do YouTube.
+  "activate_skill",
+  "descrever_video",
+  // conferências de rigor (lib/agent/toolsRigor): antes só existiam como tela na Bancada
+  "rigor_do_texto",
+  "conferir_numeros",
+  "conferir_latex",
+  "validar_metodo",
+  "constante_fisica",
+  "analisar_resultados",
+  "comparar_versoes",
+  "conferir_reprodutibilidade",
+  "nota_das_fontes",
+  "revisar_seguranca",
+  "carta_aos_revisores",
+  "bancada",
+  "executar_codigo",
 ];
 
 /**
@@ -359,7 +380,9 @@ export const capacidadeDe = (id: AgenteChatId): CapacidadeDoAgente => (CAPACIDAD
 export function toolsPermitidas(habilidades: readonly MentorSkill[]): ReadonlySet<string> {
   const fora = new Set<string>(TOOLS_BASE);
   for (const h of habilidades) for (const t of TOOLS_POR_HABILIDADE[h] ?? []) fora.add(t);
-  return fora;
+  // CHAVE DE EMERGÊNCIA (lib/agent/desligadas): o que o operador desligou em FERRAMENTAS_DESLIGADAS sai do portão
+  const desligadas = ferramentasDesligadas();
+  return desligadas.length ? semAsDesligadas(fora, desligadas) : fora;
 }
 
 /**

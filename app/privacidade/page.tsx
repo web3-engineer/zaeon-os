@@ -1,11 +1,13 @@
 import Link from "next/link";
+import DadosDoAparelho from "@/components/aparelho/DadosDoAparelho";
+import HistoricoDeAjustes from "@/components/aparelho/HistoricoDeAjustes";
 
 export const metadata = {
   title: "Política de Privacidade — Zaeon",
   description: "Como a Zaeon trata seus dados.",
 };
 
-const ATUALIZADO = "27 de setembro de 2026";
+const ATUALIZADO = "31 de dezembro de 2026";
 
 export default function PrivacidadePage() {
   return (
@@ -76,6 +78,28 @@ export default function PrivacidadePage() {
               </a>
               .
             </p>
+          </section>
+
+          <section id="sem-rastreadores">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">7. Sem rastreadores de audiência e de anúncio</h2>
+            <p>
+              O site não usa ferramenta de análise de audiência, gravação de sessão nem
+              pixel de anúncio. Nenhum pacote desse tipo é instalado e nenhuma página carrega
+              o script de um deles; uma conferência automática do código verifica isso a cada
+              mudança.
+            </p>
+            <p className="mt-2">
+              Algumas páginas carregam recursos de terceiros que não servem para medir
+              audiência: fontes, vídeos incorporados e bibliotecas servidas por redes de
+              distribuição. Ao carregá-los, o seu navegador informa o endereço IP a esses
+              serviços, como em qualquer site que os usa.
+            </p>
+          </section>
+
+          <section id="aparelho">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Seus dados neste aparelho</h2>
+            <DadosDoAparelho />
+            <HistoricoDeAjustes />
           </section>
 
           <p className="text-[13px] text-slate-400 dark:text-white/40 border-t border-slate-200 dark:border-white/10 pt-6">

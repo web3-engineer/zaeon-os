@@ -18,6 +18,7 @@
  * TUDO QUE ENTRA É SÓ LEITURA (`RISCO_MAXIMO_CHAT` em lib/agent/mcp.ts) — ver lá o motivo, que é de
  * segurança e não de zelo.
  */
+import { getTool, listTools, unregisterTool } from "@/lib/agent/runtime";
 import { MCP_CATALOG, registerMcpConnector, reclassificadorDeMapa, type CatalogEntry, type ConnectFn, type ConnectorStatus } from "@/lib/agent/mcp";
 
 type Env = Record<string, string | undefined>;
@@ -31,6 +32,8 @@ export type EstadoConector = {
   tools: number;
   /** quantas foram recusadas por risco — o dono precisa VER isto, não adivinhar */
   recusadas: number;
+  /** impressão digital do que entrou, e quantas ficaram de fora pelo pino do catálogo (mudaram ou não estavam nele) */
+  impressao?: string; foraPeloPino?: number;
   /** o motivo CRU (ECONNREFUSED…), não a frase amigável do chat: este log é de ops */
   erro?: string;
 };
@@ -196,13 +199,19 @@ async function conectarTodos(env: Env, opts: { connect?: ConnectFn; importar?: (
         ...(opts.connect ? { connect: opts.connect } : {}),
         ...(cfg.riscoMaximo ? { riscoMaximo: cfg.riscoMaximo } : {}),
         ...(cfg.reclassificar ? { reclassificar: reclassificadorDeMapa(cfg.reclassificar) } : {}),
+        ...(cfg.pino ? { pino: cfg.pino } : {}),
       });
+      const foraPeloPino = (h.mudadas?.length ?? 0) + (h.foraDoPino?.length ?? 0);
       conectores.push({
         name: cfg.name, status: h.status, tools: h.admitidas ?? 0, recusadas: h.recusadas?.length ?? 0,
         ...(h.motivo || h.error ? { erro: h.motivo ?? h.error } : {}),
+        ...(h.impressao ? { impressao: h.impressao } : {}), ...(foraPeloPino ? { foraPeloPino } : {}),
       });
+      if (h.mudadas?.length) console.warn(`[mcp] ${cfg.name}: ${h.mudadas.length} ferramenta(s) MUDARAM desde o pino e ficaram de fora: ${h.mudadas.join(", ")}. Confira com \`npx tsx scripts/mcp-pino.ts ${cfg.name}\` antes de atualizar o pino.`);
+      if (h.foraDoPino?.length) console.warn(`[mcp] ${cfg.name}: ${h.foraDoPino.length} ferramenta(s) fora do pino ficaram de fora: ${h.foraDoPino.join(", ")}.`);
+      if (h.sumidas?.length) console.warn(`[mcp] ${cfg.name}: ferramenta(s) do pino que o servidor não oferece mais: ${h.sumidas.join(", ")}.`);
       if (h.status === "conectado") {
-        console.log(`[mcp] ${cfg.name}: ${h.admitidas ?? 0} tool(s) de leitura registrada(s)${h.recusadas?.length ? `, ${h.recusadas.length} recusada(s) por risco: ${h.recusadas.join(", ")}` : ""}`);
+        console.log(`[mcp] ${cfg.name}: ${h.admitidas ?? 0} tool(s) de leitura registrada(s)${h.impressao ? `, impressão ${h.impressao}` : ""}${h.recusadas?.length ? `, ${h.recusadas.length} recusada(s) por risco: ${h.recusadas.join(", ")}` : ""}`);
       } else {
         console.warn(`[mcp] ${cfg.name}: ${h.status}${h.motivo ?? h.error ? ` — ${h.motivo ?? h.error}` : ""}`);
       }
@@ -214,6 +223,28 @@ async function conectarTodos(env: Env, opts: { connect?: ConnectFn; importar?: (
     }
   }
   return { ligado: true, sdk: true, conectores };
+}
+
+export type RecargaMcp = { ok: true; estado: EstadoMcp; resumo: string; entraram: string[]; sairam: string[] } | { ok: false; motivo: "ocupado" };
+
+/**
+ * RECARGA SEM REINICIAR. Refaz o aperto de mão com os conectores pedidos e acerta o registro de ferramentas com o que
+ * cada servidor oferece AGORA: a ferramenta nova entra, a que mudou é trocada e a que o servidor deixou de oferecer
+ * (ou cujo conector caiu, saiu da lista ou foi barrado pelo pino) SAI, em vez de ficar anunciada e falhar em toda
+ * chamada. As antigas só saem depois que as novas entraram, então o chat não fica sem ferramenta durante o aperto de
+ * mão. Uma recarga por vez: com o boot ou outra recarga em curso, devolve "ocupado" e não mexe em nada. Nunca lança.
+ * A lista de conectores continua vindo do ambiente do processo; trocar a lista ainda pede reinício.
+ */
+export async function recarregarMcp(env: Env = process.env, opts: { connect?: ConnectFn; importar?: (m: string) => Promise<unknown> } = {}): Promise<RecargaMcp> {
+  if (g.__zaeonMcpLigando) return { ok: false, motivo: "ocupado" };
+  const antes = new Map(listTools().filter((t) => t.runtime === "mcp").map((t) => [t.name, t] as const));
+  const estado = await ligarMcp(env, opts);
+  // quem não foi registrada de novo nesta rodada ainda é o MESMO objeto de antes: é essa que sai
+  const sairam = [...antes].filter(([nome, def]) => getTool(nome) === def).map(([nome]) => nome).sort();
+  for (const nome of sairam) unregisterTool(nome);
+  const entraram = listTools().filter((t) => t.runtime === "mcp" && !antes.has(t.name)).map((t) => t.name).sort();
+  console.log(`[mcp] recarga: ${resumoMcp(estado)}; entraram ${entraram.length}, saíram ${sairam.length}`);
+  return { ok: true, estado, resumo: resumoMcp(estado), entraram, sairam };
 }
 
 /** O resumo pro `/api/health`: "off" · "ligando" · "sem_sdk" · "on (N tools)" · "degraded". */

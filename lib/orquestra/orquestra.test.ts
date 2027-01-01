@@ -6,7 +6,7 @@ vi.mock("@/lib/agent/trajectory", () => ({ runTrajectoryTraced: (...a: unknown[]
 import { criarPrazo } from "@/lib/orquestra/prazo";
 import { criarCaixa } from "@/lib/orquestra/ferramentas";
 import { compactar, rodarAgente } from "@/lib/orquestra/react";
-import { rodarEnxame, emParalelo, lerPartes } from "@/lib/orquestra/enxame";
+import { rodarEnxame, emParalelo, lerPartes, ferramentasDaParte } from "@/lib/orquestra/enxame";
 import { normalizarCitacoes, revisarGlobal, verificarCitacoes } from "@/lib/orquestra/verificador";
 import { paraStructuredAnswer, renumerar, separarSecoes } from "@/lib/orquestra/formatar";
 import { decidir, escolherMotor, modoOrquestra } from "@/lib/orquestra/roteador";
@@ -489,5 +489,106 @@ describe("datasets · as bases da casa pros motores de fora", () => {
     expect(cat.some((d) => d.id.startsWith("hf:"))).toBe(false);
     expect(await contarPorArea({ query: async () => { throw new Error("pg fora"); } } as any)).toBeNull();
     expect(catalogoDeDatasets(null, {}).find((d) => d.id === "rag:area:geral")).toMatchObject({ documentos: null, conectado: false });
+  });
+});
+
+describe("enxame · ferramentas por subagente", () => {
+  const toolLer: ToolDef = { ...toolBusca, name: "ler_pagina", schema: { ...toolBusca.schema, name: "ler_pagina", description: "lê uma página" } };
+  const caixaDupla = () => criarCaixa({ plan: "free", execMode: "auto" } as any, { ferramentasDoTurno: () => [toolBusca, toolLer], executarTool: async () => ({ ok: true, provenance: {}, findings: [] }) });
+
+  it("a parte fica com o que foi pedido, cortado pelo teto e pela caixa; pedido vazio ou inválido não tranca", () => {
+    const caixa = ["literature_search", "ler_pagina", "calcular"];
+    expect(ferramentasDaParte(["ler_pagina"], undefined, caixa)).toEqual(["ler_pagina"]);
+    expect(ferramentasDaParte(["calcular", "ler_pagina"], ["literature_search", "ler_pagina"], caixa)).toEqual(["ler_pagina"]);
+    expect(ferramentasDaParte(undefined, ["calcular"], caixa)).toEqual(["calcular"]);
+    expect(ferramentasDaParte(["nao_existe"], undefined, caixa)).toEqual(caixa); expect(ferramentasDaParte([], ["fora_da_caixa"], caixa)).toEqual([]);
+  });
+
+  it("lerPartes guarda a lista de ferramentas de cada parte, só quando veio", () => {
+    expect(lerPartes({ tarefas: [{ titulo: "a", instrucao: "i", ferramentas: ["ler_pagina", 3, " "] }, { titulo: "b", instrucao: "j" }] }, 5))
+      .toEqual([{ titulo: "a", instrucao: "i", ferramentas: ["ler_pagina"] }, { titulo: "b", instrucao: "j" }]);
+  });
+
+  it("um agente restrito não vê as outras ferramentas e, se pedir uma pelo nome, a chamada é recusada sem rodar", async () => {
+    const pedidos: PedidoModelo[] = []; let n = 0;
+    const executarTool = vi.fn(async () => ({ ok: true, provenance: {}, findings: [] }));
+    const caixa = criarCaixa({ plan: "free", execMode: "auto" } as any, { ferramentasDoTurno: () => [toolBusca, toolLer], executarTool });
+    const chamar = (async (p: PedidoModelo) => { pedidos.push(p); return n++ === 0 ? resp("", [chamada("literature_search", { query: "x" })]) : resp("fim"); }) as ChamarModelo;
+    const r = await rodarAgente({ nome: "a", modelo: "claude-haiku", sistema: "s", pedido: "p", maxPassos: 3, fase: "subagente", taskId: "t", soFerramentas: ["ler_pagina"] }, execucao(chamar, { caixa }));
+    expect(pedidos[0].ferramentas!.map((f) => f.name)).toEqual(["ler_pagina"]);
+    expect(executarTool).not.toHaveBeenCalled(); expect(r.texto).toBe("fim");
+    expect((pedidos[1].mensagens.at(-1) as any).content).toContain("não está liberada para você");
+  });
+
+  it("no enxame, a parte que o orquestrador limitou roda só com aquelas ferramentas; a outra, com todas; o teto vale para as duas", async () => {
+    const roteiro = (partes: unknown[]) => {
+      const pedidos: PedidoModelo[] = [];
+      const f = (async (p: PedidoModelo) => {
+        pedidos.push(p);
+        if (p.ledger.phase === "subagente") return resp("relatório", [], p.modelo);
+        return p.mensagens.some((m) => m.role === "tool") ? resp("síntese") : resp("", [chamada("delegar", { tarefas: partes })]);
+      }) as ChamarModelo & { pedidos: PedidoModelo[] };
+      f.pedidos = pedidos; return f;
+    };
+    const partes = [{ titulo: "Ler", instrucao: "leia a fonte", ferramentas: ["ler_pagina"] }, { titulo: "Buscar", instrucao: "busque artigos" }];
+    const nomes = (c: { pedidos: PedidoModelo[] }, trecho: string) => c.pedidos.find((p) => p.ledger.phase === "subagente" && String((p.mensagens[1] as any).content).includes(trecho))!.ferramentas!.map((f) => f.name);
+    const livre = roteiro(partes);
+    await rodarEnxame(tarefa(), execucao(livre, { caixa: caixaDupla() }), { nome: "E", orquestrador: "claude-opus", trabalhadores: ["claude-haiku"] });
+    expect(nomes(livre, "leia a fonte")).toEqual(["ler_pagina"]); expect(nomes(livre, "busque artigos")).toEqual(["literature_search", "ler_pagina"]);
+    expect(JSON.stringify(livre.pedidos[0].ferramentas!.find((f) => f.name === "delegar"))).toContain("Disponíveis: literature_search, ler_pagina");
+    const comTeto = roteiro(partes);
+    await rodarEnxame(tarefa(), execucao(comTeto, { caixa: caixaDupla() }), { nome: "E", orquestrador: "claude-opus", trabalhadores: ["claude-haiku"], ferramentasDoSubagente: ["literature_search"] });
+    expect(nomes(comTeto, "leia a fonte")).toEqual(["literature_search"]); expect(nomes(comTeto, "busque artigos")).toEqual(["literature_search"]);
+  });
+});
+
+describe("provedores · tudo local", () => {
+  it("com LLM_SO_LOCAL=1 os três modelos da pesquisa apontam para o modelo local, mesmo com ORQ_MODELO_* definido", async () => {
+    const { MODELOS } = await import("@/lib/orquestra/provedores");
+    const env = { LLM_SO_LOCAL: "1", ORQ_MODELO_OPUS: "claude-opus-especial" };
+    expect(Object.values(MODELOS).map((m) => m.rotas[0].modelo(env))).toEqual(["zaeon-local-lfm2", "zaeon-local-lfm2", "zaeon-local-lfm2"]);
+    expect(MODELOS["claude-opus"].rotas[0].modelo({ ORQ_MODELO_OPUS: "claude-opus-especial" })).toBe("claude-opus-especial");
+  });
+});
+
+describe("críticos em paralelo e revisão só por remendos", () => {
+  const ev: Evidencia[] = [1, 2].map((i) => ({ chave: `E${i}`, claim: `c${i}`, ferramenta: "t", agente: "a", source: { title: `T${i}` } }));
+  const TEXTO = "A fotossíntese ocorre nos cloroplastos [E1]. O ciclo de Calvin foi descrito em 1850 pela equipe de Calvin. A conclusão segue das evidências [E2].";
+
+  it("puro: junta os problemas das lentes sem repetir, e só aplica troca cujo trecho aparece uma única vez", async () => {
+    const { LENTES, aplicarRemendos, juntarProblemas, lentesPara, lerRemendos } = await import("@/lib/orquestra/criticos");
+    expect(lentesPara(0)).toHaveLength(1); expect(lentesPara(99)).toHaveLength(3);
+    const j = juntarProblemas([{ lente: LENTES[0], problemas: ["Data sem fonte.", "outro de lastro", "mais um"] }, { lente: LENTES[1], problemas: ["data sem fonte", "contradição no 2º"] }], 3);
+    expect(j).toEqual(["[lastro] Data sem fonte.", "[lastro] outro de lastro", "[coerência] contradição no 2º"]);
+    expect(lerRemendos({ trocas: [{ de: "curto", para: "x" }, { de: "trecho igual ao novo", para: "trecho igual ao novo" }, { de: "foi descrito em 1850", para: "foi descrito nos anos 1950" }] })).toHaveLength(1);
+    expect(lerRemendos("texto solto")).toEqual([]);
+    const r = aplicarRemendos("aa bb cc dd ee ff gg aa bb cc dd hh", [{ de: "aa bb cc dd", para: "X" }, { de: "ee ff gg", para: "E F G" }, { de: "não existe aqui", para: "Y" }]);
+    expect(r).toEqual({ texto: "aa bb cc dd E F G aa bb cc dd hh", aplicados: 1, recusados: 2 });
+    expect(aplicarRemendos("um texto razoavelmente longo para o teste", [{ de: "um texto razoavelmente longo para o", para: "" }]).aplicados).toBe(0);
+  });
+
+  it("três críticos rodam em paralelo; todos aprovam = aprovado sem revisão; um que cai não derruba", async () => {
+    const sistemas: string[] = [];
+    const x = execucao(async (p) => { const s = String(p.mensagens[0].content); sistemas.push(s); if (/coerência interna/.test(s)) throw new Error("503"); return resp('{"aprovado": true, "problemas": []}'); });
+    const g = await revisarGlobal(TEXTO, ev, x, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 3, remendos: true });
+    expect(sistemas).toHaveLength(3); expect(new Set(sistemas).size).toBe(3);
+    expect(g).toMatchObject({ aprovado: true, revisou: false, problemas: [] }); expect(g.uso.chamadas).toBe(2);
+    const fora = execucao(async () => { throw new Error("503"); });
+    const g2 = await revisarGlobal(TEXTO, ev, fora, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 3 });
+    expect(g2.aprovado).toBe(true); expect(g2.problemas[0]).toMatch(/indisponível/);
+  });
+
+  it("reprovado: o editor devolve só trocas e o resto do texto fica idêntico; troca que não casa não revisa", async () => {
+    const critico = (p: { mensagens: { content: unknown }[] }) => /críticos de qualidade/.test(String(p.mensagens[0].content));
+    const x = execucao(async (p) => critico(p)
+      ? resp(/lastro/.test(String(p.mensagens[0].content)) ? '{"aprovado": false, "problemas": ["“descrito em 1850” não tem fonte e a data está errada"]}' : '{"aprovado": true, "problemas": []}')
+      : resp('{"trocas": [{"de": "foi descrito em 1850 pela equipe de Calvin", "para": "foi descrito pela equipe de Calvin [E2]"}]}'));
+    const g = await revisarGlobal(TEXTO, ev, x, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 3, remendos: true });
+    expect(g.revisou).toBe(true); expect(g.aprovado).toBe(false); expect(g.problemas[0]).toMatch(/^\[lastro\]/);
+    expect(g.veredito.texto).toBe(TEXTO.replace("foi descrito em 1850 pela equipe de Calvin", "foi descrito pela equipe de Calvin [E2]"));
+
+    const ruim = execucao(async (p) => critico(p) ? resp('{"aprovado": false, "problemas": ["algo errado no texto"]}') : resp('{"trocas": [{"de": "um trecho que não está no texto", "para": "x"}]}'));
+    const g2 = await revisarGlobal(TEXTO, ev, ruim, { modelo: "claude-haiku", taskId: "t", objetivo: "o", criticos: 2, remendos: true });
+    expect(g2.revisou).toBe(false); expect(g2.veredito.texto).toBe(TEXTO);
   });
 });

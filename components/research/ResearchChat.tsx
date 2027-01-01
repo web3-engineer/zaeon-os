@@ -1,4 +1,6 @@
 "use client";
+import ApontamentosDeRigor from "@/components/tcc/ApontamentosDeRigor";
+import type { ApontamentoDoTexto } from "@/lib/tcc/rigor";
 import { limparSeMudou } from "@/lib/chat/diagramaVersoes";
 import { useAtividadeDiretora } from "@/components/research/useAtividadeDiretora";
 
@@ -32,6 +34,7 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AtalhosDoChat } from "@/components/chat/AtalhosDoChat";
 import { ComandosDaPessoa } from "@/components/chat/ComandosDaPessoa";
 import { SugestoesDeComando } from "@/components/chat/SugestoesDeComando";
+import { AvisoDeSegredo } from "@/components/chat/AvisoDeSegredo";
 import { SimDoTeto, TetoDaConversa, passouDoTeto } from "@/components/chat/TetoDaConversa";
 import { expandir, lerComandos } from "@/lib/chat/comandos";
 import StructuredAnswerView from "@/components/study/StructuredAnswerView";
@@ -73,7 +76,7 @@ import {
 
 // `answer` presente = resposta estruturada do harness (render rico); `text` = nucleo (histórico).
 // `blocos` = artefatos inline da resposta (diagrama, aula, molécula…); `desenhando` = aviso enquanto um demorado sai.
-type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; passos?: Passo[]; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string };
+type Msg = { id: string; role: "user" | "assistant"; text: string; at?: number; answer?: StructuredAnswer; fase?: string; passos?: Passo[]; anexo?: string; blocos?: StudioBlockData[]; desenhando?: string; /** correção do trabalho: frases do texto que pedem cuidado e artigos retratados deixados de fora */ rigor?: { apontamentos: ApontamentoDoTexto[]; retratadasFora: number } };
 
 /** Kinds que o servidor gera SEM um estudo de origem (o resto do Studio precisa de um). */
 const SEM_ESTUDO = new Set(["diagram", "mindmap", "molecule", "aula"]);
@@ -512,6 +515,7 @@ function ChatDaConta({
       try {
         const d = await tccApi.revisar(tccWorkId, prompt);
         patch(d.texto);
+        if (d.apontamentos?.length || d.retratadasFora) setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, rigor: { apontamentos: d.apontamentos ?? [], retratadasFora: d.retratadasFora ?? 0 } } : m)));
         if (d.sugestoes.length) avisarTccMudou(tccWorkId);
         gravarTurno("pesquisa", threadsRef.current.find((t) => t.id === abaAtivaRef.current), prompt, d.texto);
       } catch (e: any) {
@@ -615,6 +619,8 @@ function ChatDaConta({
   // As conversas moram na SIDEBAR PRINCIPAL do app (slot por portal); sem ela, na coluna `lateral`
   // da sala; sem nenhuma das duas, ao lado do chat.
   const slotSidebar = useConversasSlot("pesquisa");
+  // a busca da barra olha também o texto guardado de cada conversa (lib/chat/buscaNasMensagens)
+  const mensagensDe = useCallback((id: string) => carregarMensagens<Msg>(armazem, id, ESCOPO_PESQUISA), [armazem]);
   const destinoConversas = slotSidebar ?? lateral ?? null;
   const barraConversas = comAbas && slotSidebar !== null ? (
     <ConversasSidebar
@@ -627,6 +633,7 @@ function ChatDaConta({
       aoFechar={fecharAba}
       aoRenomear={renomearAba}
       aoCriarSub={(id) => novaSub(id)}
+      mensagensDe={mensagensDe}
       className={!slotSidebar && lateral ? "h-full" : ""}
       embutida={!!slotSidebar}
     />
@@ -768,6 +775,7 @@ function ChatDaConta({
                   ) : (
                     <><AuraThinking active fase={m.fase} phases={quick ? ["Pensando"] : ["Pensando", "Elaborando"]} /><PassosDoTurno passos={m.passos} /></>
                   )}
+                  {m.rigor ? <ApontamentosDeRigor apontamentos={m.rigor.apontamentos} retratadasFora={m.rigor.retratadasFora} /> : null}
                   {m.answer?.livros?.length ? <LivrosCartao livros={m.answer.livros} sala="pesquisa" /> : null}
                 </div>
               </div>
@@ -792,7 +800,7 @@ function ChatDaConta({
             </div>
           )}
           <UsoDaConversa textos={messages.map((m) => m.text)} />
-          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + m.text.length, 0)} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), parar: () => abortRef.current?.abort(), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
+          <AjustesDoTurno valor={prefs} aoMudar={setPrefs} pedido={input} sala="pesquisa" aoTrocarPedido={setInput} contexto={messages.reduce((n, m) => n + m.text.length, 0)}><BaixarConversa titulo={seedTituloDaConversa(messages)} mensagens={messages.map((m) => ({ role: m.role, text: m.text, at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} /><ComandosDaPessoa armazem={armazem} /><TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + m.text.length, 0)} /><AtalhosDoChat acoes={{ focar: () => rootRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus(), nova: () => window.dispatchEvent(new Event(EVT_NOVA_CONVERSA)), parar: () => abortRef.current?.abort(), baixar: () => rootRef.current?.querySelector<HTMLButtonElement>("[data-baixar-conversa]:not(:disabled)")?.click() }} /><LixeiraDeConversas<Msg> armazem={armazem} escopo={ESCOPO_PESQUISA} versao={versaoDaLixeira} aoRestaurar={restaurarDaLixeira} /></AjustesDoTurno>
           <CoworkComposer
             value={input}
             onChange={setInput}
@@ -808,6 +816,7 @@ function ChatDaConta({
             {sending ? <div className="px-1 pb-2"><button type="button" onClick={() => abortRef.current?.abort()} className="rounded-full border border-slate-300 px-3 py-0.5 text-[12px] font-semibold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 dark:border-white/15 dark:text-white/80">Parar a resposta</button></div> : null}
             {pedeSimDoTeto !== null ? <SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /> : null}
             <SugestoesDeComando texto={input} armazem={armazem} aoEscolher={setInput} />
+            <AvisoDeSegredo texto={input} aoTrocar={setInput} />
             <BarraBase envios={envios} versao={versaoBase} />
             {anexo && <ChipAnexo anexo={anexo} onTirar={tirarAnexo} />}
             <ChipsLote lote={lote} onTirar={tirarDoLote} />

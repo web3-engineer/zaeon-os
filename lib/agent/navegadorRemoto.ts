@@ -67,6 +67,8 @@ export type OpcoesNavegadorRemoto = {
   token?: string | null;
   /** injetável só pra teste. */
   buscar?: typeof fetch;
+  /** sessão que AGE (clica e digita). Sem isto o driver recusa escrita, como sempre recusou. */
+  escrita?: boolean;
 };
 
 export async function abrirNavegadorRemoto(opts: OpcoesNavegadorRemoto = {}): Promise<BrowserDriver> {
@@ -105,7 +107,8 @@ export async function abrirNavegadorRemoto(opts: OpcoesNavegadorRemoto = {}): Pr
     return corpoResp;
   }
 
-  const { id } = await chamar("/sessao", "POST");
+  const escrita = opts.escrita === true;
+  const { id } = escrita ? await chamar("/sessao", "POST", { escrita: true }) : await chamar("/sessao", "POST");
   if (!id) throw new RecusaDeRede("sessao_sem_id");
 
   const recusarEscrita = (o: string): never => {
@@ -119,8 +122,15 @@ export async function abrirNavegadorRemoto(opts: OpcoesNavegadorRemoto = {}): Pr
       if (!v.ok) throw new RecusaDeRede(v.erro, url);
       await chamar(`/sessao/${id}/ir`, "POST", { url: v.url.toString() });
     },
-    click: async () => recusarEscrita("click"),
-    type: async () => recusarEscrita("type"),
+    click: async (sel: string) => {
+      if (!escrita) recusarEscrita("click");
+      await chamar(`/sessao/${id}/clicar`, "POST", { selector: String(sel ?? "") });
+    },
+    // texto terminado em quebra de linha = digitar e apertar Enter (é como o plano pede "enviar")
+    type: async (sel: string, text: string) => {
+      if (!escrita) recusarEscrita("type");
+      await chamar(`/sessao/${id}/digitar`, "POST", { selector: String(sel ?? ""), texto: String(text ?? "").slice(0, AGENTE_MAX_DIGITADO + 1) });
+    },
     readText: async (sel?: string) => {
       const r = await chamar(`/sessao/${id}/ler`, "POST", sel ? { selector: sel } : {});
       return String(r.texto ?? "").slice(0, AGENTE_MAX_TEXTO);
@@ -142,6 +152,9 @@ export async function abrirNavegadorRemoto(opts: OpcoesNavegadorRemoto = {}): Pr
   };
 }
 
+/** teto do que o agente digita num campo (o servidor corta no mesmo ponto) */
+export const AGENTE_MAX_DIGITADO = 500;
+
 export type DriverDoAgente = { driver: BrowserDriver; remoto: boolean };
 
 /**
@@ -151,11 +164,11 @@ export type DriverDoAgente = { driver: BrowserDriver; remoto: boolean };
  * têm tetos diferentes e confundi-los seria recibo que mente.
  */
 export async function abrirDriverDoAgente(
-  opts: { env?: Record<string, string | undefined>; allow?: readonly string[] } = {},
+  opts: { env?: Record<string, string | undefined>; allow?: readonly string[]; escrita?: boolean } = {},
 ): Promise<DriverDoAgente> {
   const env = opts.env ?? process.env;
   if (agenteUrl(env)) {
-    return { driver: await abrirNavegadorRemoto({ env, allow: opts.allow }), remoto: true };
+    return { driver: await abrirNavegadorRemoto({ env, allow: opts.allow, escrita: opts.escrita }), remoto: true };
   }
   return { driver: await abrirNavegadorDoAgente({ env, allow: opts.allow }), remoto: false };
 }

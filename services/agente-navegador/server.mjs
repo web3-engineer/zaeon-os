@@ -66,6 +66,14 @@ const TOKEN = (process.env.AGENTE_TOKEN ?? "").trim();
 const SEM_TOKEN_OK = /^(1|true|on|sim)$/i.test((process.env.AGENTE_SEM_TOKEN ?? "").trim());
 /** `*` na allowlist = QUALQUER DOMÍNIO (pedido do dono). IP privado/loopback segue barrado. */
 const ABERTO = ALLOW.includes("*");
+/**
+ * AGIR (clicar e digitar). Entra LIGADO; `AGENTE_ESCRITA=0` desliga o serviço inteiro para escrita.
+ * Mesmo ligado, só age a sessão que foi ABERTA pedindo isso — a de leitura continua sem as rotas e só com GET.
+ */
+const ESCRITA_OK = !/^(0|false|off|nao|não)$/i.test((process.env.AGENTE_ESCRITA ?? "").trim());
+const MAX_SELETOR = 300;
+const MAX_DIGITADO = 500;
+const ASSENTAR_MS = 1_500;
 
 /** `extrairTexto` já tira script/style e TEXTO OCULTO (vetor de injeção indireta) — ver guarda.mjs. */
 const limitar = (s) => String(s ?? "").slice(0, MAX_TEXTO);
@@ -121,8 +129,11 @@ export function regrasDeResolucao(allow) {
 }
 
 /** Só GET. Um agente somente-leitura não emite POST, e um formulário auto-disparado seria escrita. */
-export function decidirPedido(p, allow) {
-  if (String(p.metodo ?? "").toUpperCase() !== "GET") return { ok: false, erro: "metodo_proibido" };
+export function decidirPedido(p, allow, escrita = false) {
+  // Sessão de LEITURA: só GET. Sessão que AGE (aberta com `escrita`, a pedido de quem mandou a tarefa):
+  // GET e POST — o POST é o formulário que o clique envia. PUT/PATCH/DELETE seguem fora nas duas.
+  const metodo = String(p.metodo ?? "").toUpperCase();
+  if (metodo !== "GET" && !(escrita && metodo === "POST")) return { ok: false, erro: "metodo_proibido" };
   const v = urlDoAgente(p.url);
   return v.ok ? { ok: true } : { ok: false, erro: v.erro };
 }
@@ -188,7 +199,23 @@ async function obterNavegador() {
 
 const registro = criarRegistro();
 
-async function abrirSessao() {
+/**
+ * Cada pedido do Chromium: a política de URL/método e, quando é NAVEGAÇÃO (página ou quadro), o IP do destino
+ * conferido antes de sair. O `ir` já conferia o IP do endereço pedido; um clique ou um redirecionamento chega
+ * aqui sem passar pelo `ir`, então a mesma conferência vale neste ponto.
+ */
+async function tratarPedido(req, escrita) {
+  const v = decidirPedido({ url: req.url(), metodo: req.method(), tipo: req.resourceType() }, ALLOW, escrita);
+  if (!v.ok) return req.abort("blockedbyclient");
+  if (req.isNavigationRequest()) {
+    let ips;
+    try { ips = await lookup(new URL(req.url()).hostname); } catch { return req.abort("namenotresolved"); }
+    if (!ipsAceitos(ips.map((x) => x.address)).ok) return req.abort("blockedbyclient");
+  }
+  return req.continue();
+}
+
+async function abrirSessao(escrita = false) {
   const b = await obterNavegador();
   const ctx = await b.createBrowserContext();
   let page;
@@ -198,15 +225,15 @@ async function abrirSessao() {
     page.setDefaultTimeout(TIMEOUT_MS);
     await page.setRequestInterception(true);
     page.on("request", (req) => {
-      const v = decidirPedido({ url: req.url(), metodo: req.method(), tipo: req.resourceType() }, ALLOW);
-      if (v.ok) req.continue().catch(() => {});
-      else req.abort("blockedbyclient").catch(() => {});
+      tratarPedido(req, escrita).catch(() => { req.abort("failed").catch(() => {}); });
     });
+    // Sessão que age: caixa de diálogo da página (alert/confirm/beforeunload) é dispensada, nunca aceita.
+    page.on("dialog", (d) => { d.dismiss().catch(() => {}); });
   } catch (e) {
     await ctx.close().catch(() => {});
     throw e;
   }
-  const r = registro.abrir({ ctx, page });
+  const r = registro.abrir({ ctx, page, escrita });
   if (!r.ok) { await ctx.close().catch(() => {}); throw new Recusa(429, "lotado"); }
   return r.id;
 }
@@ -260,17 +287,20 @@ async function rotear(req, res) {
   if (p === "/health") {
     return responder(res, 200, {
       ok: true, allow: ALLOW.length, aberto: ABERTO, autenticado: !!TOKEN, semTokenPermitido: SEM_TOKEN_OK, sessoes: registro.tamanho,
-      max: MAX_SESSOES, ttlMs: TTL_MS, vidaMaxMs: VIDA_MAX_MS,
+      max: MAX_SESSOES, ttlMs: TTL_MS, vidaMaxMs: VIDA_MAX_MS, escrita: ESCRITA_OK,
       navegador: !!navegador?.connected,
     });
   }
 
   if (p === "/sessao" && req.method === "POST") {
     if (!ALLOW.length) throw new Recusa(503, "allowlist_vazia");
-    return responder(res, 201, { id: await abrirSessao() });
+    const pedido = await corpo(req);
+    const escrita = pedido?.escrita === true;
+    if (escrita && !ESCRITA_OK) throw new Recusa(403, "escrita_desligada");
+    return responder(res, 201, { id: await abrirSessao(escrita), escrita });
   }
 
-  const m = /^\/sessao\/([0-9a-f]{32})(\/(ir|ler|foto))?$/.exec(p);
+  const m = /^\/sessao\/([0-9a-f]{32})(\/(ir|ler|foto|clicar|digitar))?$/.exec(p);
   if (!m) throw new Recusa(404, "rota_desconhecida");
   const [, id, , verbo] = m;
 
@@ -282,7 +312,7 @@ async function rotear(req, res) {
 
   const s = registro.usar(id);
   if (!s) throw new Recusa(404, "sessao_desconhecida");
-  const { page } = s.recurso;
+  const { page, escrita } = s.recurso;
 
   if (verbo === "ir" && req.method === "POST") {
     const { url: alvo } = await corpo(req);
@@ -316,7 +346,74 @@ async function rotear(req, res) {
     return responder(res, 200, { base64: String(b64 ?? "") });
   }
 
+  // ── AGIR ── só na sessão aberta com `escrita`. Na de leitura estas rotas respondem como se não fizessem nada.
+  if ((verbo === "clicar" || verbo === "digitar") && req.method === "POST") {
+    if (!escrita) throw new Recusa(403, "somente_leitura");
+    const pedido = await corpo(req);
+    const el = await acharElemento(page, pedido?.selector);
+    const tipo = await el.evaluate(descreverCampo);
+    if (verbo === "clicar") {
+      if (tipo.arquivo) throw new Recusa(403, "campo_de_arquivo");
+      await el.click();
+      await assentar(page);
+      return responder(res, 200, { ok: true, url: page.url() });
+    }
+    // digitar: nunca em campo de senha, código ou cartão (quem faz login é a pessoa, não o agente)
+    if (!tipo.editavel) throw new Recusa(400, "campo_nao_editavel");
+    if (tipo.sensivel) throw new Recusa(403, "campo_sensivel");
+    const bruto = typeof pedido?.texto === "string" ? pedido.texto : "";
+    const enviar = /\n$/.test(bruto);
+    const texto = bruto.replace(/[\r\n]+/g, " ").trim().slice(0, MAX_DIGITADO);
+    if (!texto) throw new Recusa(400, "texto_vazio");
+    await el.evaluate((e) => { if ("value" in e) e.value = ""; else e.textContent = ""; });
+    await el.type(texto);
+    if (enviar) { await el.press("Enter"); await assentar(page); }
+    return responder(res, 200, { ok: true, url: page.url() });
+  }
+
   throw new Recusa(405, "metodo_nao_permitido");
+}
+
+async function acharElemento(page, selector) {
+  const sel = typeof selector === "string" ? selector.trim() : "";
+  if (!sel || sel.length > MAX_SELETOR) throw new Recusa(400, "seletor_invalido");
+  let el;
+  try { el = await page.$(sel); } catch { throw new Recusa(400, "seletor_invalido"); }
+  if (!el) throw new Recusa(404, "seletor_nao_encontrado");
+  return el;
+}
+
+/** roda DENTRO da página: o que é o elemento, sem devolver nada do conteúdo dele */
+function descreverCampo(e) {
+  const tag = String(e.tagName || "").toLowerCase();
+  const tipo = String(e.getAttribute?.("type") || "").toLowerCase();
+  const auto = String(e.getAttribute?.("autocomplete") || "").toLowerCase();
+  const nome = `${e.getAttribute?.("name") || ""} ${e.id || ""}`.toLowerCase();
+  const editavel = tag === "textarea" || e.isContentEditable === true
+    || (tag === "input" && !["button", "submit", "checkbox", "radio", "file", "hidden", "image", "reset"].includes(tipo));
+  // formulário que tem campo de senha é formulário de entrar ou de criar conta: nenhum campo dele é do agente
+  const form = e.form || e.closest?.("form");
+  const sensivel = tipo === "password" || /password|one-time-code|cc-|new-password|username/.test(auto)
+    || /pass(word)?|senha|otp|2fa|mfa|token|cvv|cart[aã]o|secret|cred/.test(nome)
+    || !!form?.querySelector?.('input[type="password"]');
+  return { editavel, sensivel, arquivo: tag === "input" && tipo === "file" };
+}
+
+/**
+ * Depois de um clique ou Enter: se ele começou uma navegação, espera a página nova carregar (até o prazo); se não
+ * começou nenhuma em ASSENTAR_MS, segue. Responder no meio do carregamento faria o "ler" seguinte voltar vazio.
+ */
+async function assentar(page) {
+  let comecou = false;
+  const ver = (req) => { if (req.isNavigationRequest() && req.frame() === page.mainFrame()) comecou = true; };
+  page.on("request", ver);
+  const chegou = page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: TIMEOUT_MS }).then(() => true, () => false);
+  try {
+    const cedo = await Promise.race([chegou, new Promise((ok) => setTimeout(() => ok(false), ASSENTAR_MS))]);
+    if (!cedo && comecou) await chegou;
+  } finally {
+    page.off("request", ver);
+  }
 }
 
 export const servidor = http.createServer((req, res) => {

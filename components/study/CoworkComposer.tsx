@@ -55,6 +55,8 @@ export type CoworkComposerProps = {
   value: string;
   onChange: (v: string) => void;
   onSubmit: () => void;
+  /** Enter com uma resposta ainda saindo: a mensagem vai para a fila (lib/chat/filaDeEnvio) em vez de ficar parada. */
+  onFila?: () => void;
   /** Parar a resposta/geração em andamento (gap N). Quando presente + busy, o enviar vira ⏹. */
   onStop?: () => void;
   onToggleStudio: () => void;
@@ -90,6 +92,7 @@ export default function CoworkComposer({
   value,
   onChange,
   onSubmit,
+  onFila,
   onStop,
   onToggleStudio,
   studioOpen = false,
@@ -217,7 +220,7 @@ export default function CoworkComposer({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (value.trim() && !busy) onSubmit();
+      if (value.trim()) { if (!busy) onSubmit(); else onFila?.(); }
     }
   };
 
@@ -480,7 +483,9 @@ export default function CoworkComposer({
             <button
               type="button"
               onClick={onStop}
-              title="Parar"
+              data-parar
+              aria-label="Parar a resposta"
+              title="Parar a resposta"
               className="shrink-0 self-end mb-0.5 w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white transition-transform hover:scale-105 active:scale-95"
               style={{ background: "linear-gradient(135deg,#e11d48,#f43f5e)" }}
             >

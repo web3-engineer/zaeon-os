@@ -4,6 +4,8 @@ import {
   calcularDef, converterDef, dataHoraDef, TOOLS_BASICAS,
 } from "@/lib/agent/toolsBasicas";
 
+import { unidadesConhecidas } from "./toolsBasicas";
+
 describe("avaliar · aritmética correta", () => {
   it("precedência, parênteses, módulo", () => {
     expect(avaliar("2 + 3 * 4")).toEqual({ ok: true, valor: 14 });
@@ -75,6 +77,18 @@ describe("converter", () => {
   });
   it("dimensões incompatíveis e unidade desconhecida", () => {
     expect(converter(1, "km", "kg")).toMatchObject({ ok: false, erro: "dimensoes_incompativeis" });
+    // ciência e engenharia: valores de referência conhecidos
+    const v = (n: number, a: string, b: string) => (converter(n, a, b) as { valor: number }).valor;
+    expect(v(1, "atm", "kPa")).toBeCloseTo(101.325, 6); expect(v(760, "mmHg", "atm")).toBeCloseTo(1, 6); /* mmHg e torr diferem na 7ª casa, de verdade */ expect(v(1, "bar", "psi")).toBeCloseTo(14.5038, 3); expect(v(1, "atm", "torr")).toBeCloseTo(760, 9);
+    expect(v(1, "kcal", "kJ")).toBeCloseTo(4.184, 9); expect(v(1, "kWh", "J")).toBe(3.6e6); expect(v(1, "eV", "J")).toBeCloseTo(1.602176634e-19, 28); expect(v(1, "BTU", "J")).toBeCloseTo(1055.056, 2);
+    expect(v(1, "kgf", "N")).toBeCloseTo(9.80665, 9); expect(v(1, "lbf", "N")).toBeCloseTo(4.44822, 4); expect(v(100, "cv", "kW")).toBeCloseTo(73.549875, 6); expect(v(1, "hp", "W")).toBeCloseTo(745.7, 1);
+    expect(v(72, "km/h", "m/s")).toBeCloseTo(20, 9); expect(v(60, "mph", "km/h")).toBeCloseTo(96.56064, 5); expect(v(1, "nó", "km/h")).toBeCloseTo(1.852, 9);
+    expect(v(180, "graus", "rad")).toBeCloseTo(Math.PI, 12); expect(v(1, "volta", "graus")).toBeCloseTo(360, 9);
+    expect(v(1, "m³", "l")).toBe(1000); expect(v(5000, "angstrom", "nm")).toBeCloseTo(500, 9); expect(v(1, "cm2", "mm2")).toBeCloseTo(100, 9);
+    // prefixo que só a caixa separa fica de fora: recusa em vez de errar por um fator de um bilhão
+    for (const u of ["mW", "MW", "mJ", "MJ", "meV", "MeV", "mbar"]) expect(converter(1, u, u === "mbar" ? "Pa" : "W")).toMatchObject({ ok: false });
+    expect(converter(1, "J", "W")).toMatchObject({ ok: false, erro: "dimensoes_incompativeis" });
+    expect(Object.keys(unidadesConhecidas())).toEqual(expect.arrayContaining(["temperatura", "energia", "pressao", "forca", "potencia", "velocidade", "angulo"]));
     expect(converter(1, "C", "kg")).toMatchObject({ ok: false, erro: "dimensoes_incompativeis" });
     expect(converter(1, "xpto", "m")).toMatchObject({ ok: false, erro: "unidade_desconhecida" });
   });

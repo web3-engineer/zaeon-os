@@ -20,7 +20,8 @@
  * esse modelo; Zaeon (local) → o caminho enxuto, e se o local não começar a responder, o Claude
  * responde. No fim sai um evento "quem respondeu" (serializarModelo) com o que o SERVIDOR usou.
  */
-import { PREFERENCIAS_PADRAO, blocoDasPreferencias, ehPadrao, reflexoesComEsforco } from "./preferenciasDoTurno";
+import { getTool } from "./runtime";
+import { PREFERENCIAS_PADRAO, blocoDasPreferencias, ehPadrao, reflexoesComEsforco, semAsDeInternet, soAsDeConsulta } from "./preferenciasDoTurno";
 import { blocoDasLicoes } from "./licoesDeFalha";
 import { buildHarnessDeps, resolveHarnessOutput, type HarnessOutput } from "@/lib/agent/aura-harness";
 import { surfaceLedger } from "@/lib/llm/ledger";
@@ -87,6 +88,8 @@ export type ChatTurnParams = {
    * continua sendo da Aura; a orquestra confere plano e chave e, se puder, entrega o trabalho a esse motor.
    */
   motorPedido?: string;
+  /** documentos da base da pessoa que ela pôs em pausa (lib/rag/fontesEmPausa); a rota já validou. Ausente = nenhum. */
+  fontesEmPausa?: string[];
   /** os ajustes que a pessoa escolheu para o turno (lib/agent/preferenciasDoTurno); a rota já validou. Ausente = padrão. */
   preferencias?: import("@/lib/agent/preferenciasDoTurno").Preferencias;
   /**
@@ -106,6 +109,7 @@ export async function runChatTurn(
   // A AGENTE DESTE TURNO. O mentor ativo ACRESCENTA habilidade (ele é a Aura parametrizada), nunca
   // tira — ver habilidadesDoTurno.
   const agente: AgenteChatId = params.agente ?? "aura";
+  const comecoDoTurno = Date.now();
   const cap = capacidadeDe(agente);
   const nomeDaAgente = agenteChat(agente).nome;
   const habilidades = habilidadesDoTurno({
@@ -170,7 +174,7 @@ export async function runChatTurn(
       ? Promise.race([
           Promise.all([import("@/lib/rag/pg"), import("@/lib/rag/store")])
             .then(([pg, st]) => st.listarDocumentos(pg.ragPg(), { donoId: userId }))
-            .then((ds) => ds.filter((d) => d.status !== "erro").map((d) => d.titulo || d.nomeArquivo || "")),
+            .then((ds) => ds.filter((d) => d.status !== "erro" && !(params.fontesEmPausa ?? []).includes(String(d.id))).map((d) => d.titulo || d.nomeArquivo || "")),
           new Promise<string[]>((r) => setTimeout(() => r([]), 1500)),
         ]).catch(() => [])
       : Promise.resolve([]);
@@ -180,6 +184,7 @@ export async function runChatTurn(
       // documento. O bloco de citação do prompt continua recebendo só o top-k — ver `baseCurta`.
       .then(async (m) => m.baseParaTurno({
         userId, pergunta: objetivo,
+        ...(params.fontesEmPausa?.length ? { semDocumentos: params.fontesEmPausa } : {}),
         // A ÁREA DA AGENTE vem antes da do mentor: a Zenita é a da medicina por ser quem é, não por
         // haver um mentor de medicina ativo (é lá que moram os datasets de saúde do HF).
         areas: busca.areasPublicas ? (await import("@/lib/rag/areas")).areasDoTurno(cap.area ?? mentor?.slug) : [],
@@ -234,7 +239,8 @@ export async function runChatTurn(
       ...(params.imagens?.length ? { imagens: params.imagens } : {}),
       // O PORTÃO DE HABILIDADE (lib/agent/runtime ToolContext.toolsDoAgente): a base inteira pra
       // todas + as tools das habilidades desta. É o que faz `enabledSkills` deixar de ser rótulo.
-      toolsDoAgente: toolsPermitidas(habilidades),
+      // "Não buscar na internet": as ferramentas de rede saem do portão, e com ele do cardápio do modelo
+      toolsDoAgente: ((t) => (params.preferencias?.soConsulta ? soAsDeConsulta(t, (n) => getTool(n)?.risk) : t))(params.preferencias?.semInternet ? semAsDeInternet(toolsPermitidas(habilidades)) : toolsPermitidas(habilidades)),
     };
     let escolhido = modeloDoId(params.modelo);
     // #499 Parte 3: `ler_anexo` consulta `ctx.modelo` para ajustar o teto de leitura à janela real do modelo.
@@ -612,8 +618,11 @@ export async function runChatTurn(
     else if (quem) narrar(serializarModelo(nomeDoModeloServido(quem.modelo, quem.alvo)));
     const rota = doCache ? { intent: doCache.intent, mode: "quick" as const, via: "cache" as const } : deps.rotaDoTurno?.() ?? null;
     if (turnId) await saveDone(turnId, out, narrado, rota as any);
+    // AVISO PARA FORA (lib/agent/avisosDeFora-boot): só com destino no ambiente do servidor; só forma, nada da conversa.
+    void import("./avisosDeFora-boot").then((m) => m.avisarDeFora("turno.terminou", { agente, superficie: surface, ms: Date.now() - comecoDoTurno, comResposta: !!answer })).catch(() => null);
     return out;
   } catch (e: any) {
+    void import("./avisosDeFora-boot").then((m) => m.avisarDeFora("turno.falhou", { agente, superficie: surface, ms: Date.now() - comecoDoTurno })).catch(() => null);
     // O erro CRU vai pro banco (diagnóstico); quem mostra ao aluno passa por messageForError.
     if (turnId) await saveError(turnId, String(e?.message ?? e)).catch(() => {});
     throw e;

@@ -15,6 +15,7 @@ import { custoEstimadoUsd } from "@/lib/ai/preco";
 import { somarUso, usoZero, type Evidencia, type Execucao, type UsoMotor } from "@/lib/orquestra/contrato";
 import type { ModeloId } from "@/lib/orquestra/provedores";
 import { REGRAS_DE_CITACAO } from "@/lib/orquestra/prompts";
+import { aplicarRemendos, juntarProblemas, lentesPara, lerRemendos } from "@/lib/orquestra/criticos";
 
 export type Veredito = {
   texto: string;
@@ -72,7 +73,13 @@ export async function revisarGlobal(
   texto: string,
   evidencias: readonly Evidencia[],
   x: Execucao,
-  o: { modelo: ModeloId; taskId: string; objetivo: string; revisor?: ModeloId },
+  o: {
+    modelo: ModeloId; taskId: string; objetivo: string; revisor?: ModeloId;
+    /** quantos críticos leem em paralelo, cada um com uma lente (lib/orquestra/criticos). 1 ou ausente = o verificador único de sempre. */
+    criticos?: number;
+    /** a correção vem como trocas pontuais ("de" → "para") em vez do texto inteiro reescrito. */
+    remendos?: boolean;
+  },
 ): Promise<RevisaoGlobal> {
   let uso = usoZero();
   const somar = (r: { modelo: string; uso: import("@/lib/llm/usage").Usage }) => {
@@ -82,7 +89,29 @@ export async function revisarGlobal(
   if (x.prazo.restante() < 45_000) return { veredito: v1, aprovado: true, problemas: ["sem tempo para a verificação global"], revisou: false, uso };
 
   let problemas: string[] = [];
-  try {
+  const lentes = lentesPara(o.criticos ?? 1);
+  if (lentes.length > 1) {
+    // CRÍTICOS EM PARALELO: cada um com uma lente; um que cai não derruba os outros
+    const usuario = `PEDIDO:\n${o.objetivo.slice(0, 1500)}\n\nEVIDÊNCIAS:\n${listaDeEvidencias(evidencias)}\n\nTEXTO:\n${v1.texto.slice(0, 24_000)}`;
+    const lidos = await Promise.all(lentes.map(async (lente) => {
+      try {
+        const r = await x.chamar({
+          modelo: o.modelo, json: true, temperatura: 0, maxTokens: 900, prazo: x.prazo,
+          ledger: { ...x.ledger, taskId: o.taskId, phase: "verificador" },
+          mensagens: [
+            { role: "system", content: `Você é um dos críticos de qualidade da Zaeon. ${lente.instrucao} Responda SÓ um JSON: {"aprovado": boolean, "problemas": [string]}. Cite o trecho do texto em cada problema. Máximo 4 problemas; nenhum problema na sua lente = aprovado.` },
+            { role: "user", content: usuario },
+          ],
+        });
+        somar(r);
+        const j = lerJson(r.conteudo);
+        return { lente, ok: true, problemas: j?.aprovado === true ? [] : (Array.isArray(j?.problemas) ? j.problemas.map((p: unknown) => String(p).slice(0, 300)).slice(0, 4) : []) };
+      } catch { return { lente, ok: false, problemas: [] as string[] }; }
+    }));
+    if (!lidos.some((l) => l.ok)) return { veredito: v1, aprovado: true, problemas: ["verificador indisponível: nenhum crítico respondeu"], revisou: false, uso };
+    problemas = juntarProblemas(lidos);
+    if (!problemas.length) return { veredito: v1, aprovado: true, problemas, revisou: false, uso };
+  } else try {
     const r = await x.chamar({
       modelo: o.modelo, json: true, temperatura: 0, maxTokens: 1_500, prazo: x.prazo,
       ledger: { ...x.ledger, taskId: o.taskId, phase: "verificador" },
@@ -102,6 +131,26 @@ export async function revisarGlobal(
   }
 
   if (x.prazo.restante() < 60_000) return { veredito: v1, aprovado: false, problemas, revisou: false, uso };
+  if (o.remendos) {
+    // REVISÃO SÓ POR REMENDOS: o editor devolve trocas pontuais; o que não foi apontado não muda
+    try {
+      x.emitir({ fase: "verificador", rotulo: `Corrigindo ${problemas.length} ponto(s), só onde foi apontado` });
+      const r = await x.chamar({
+        modelo: o.revisor ?? o.modelo, json: true, temperatura: 0.2, maxTokens: 3_000, prazo: x.prazo,
+        ledger: { ...x.ledger, taskId: o.taskId, phase: "revisao" },
+        mensagens: [
+          { role: "system", content: `Você corrige um texto acadêmico da Zaeon SEM reescrevê-lo. Para cada problema, devolva uma troca pontual. Responda SÓ um JSON: {"trocas": [{"de": "trecho copiado EXATAMENTE do texto, longo o bastante para aparecer uma única vez", "para": "o trecho corrigido"}]}. Não toque no que não foi apontado. Problema que você não sabe corrigir com as evidências: não invente, deixe sem troca.\n\n${REGRAS_DE_CITACAO}` },
+          { role: "user", content: `PROBLEMAS:\n- ${problemas.join("\n- ")}\n\nEVIDÊNCIAS:\n${listaDeEvidencias(evidencias)}\n\nTEXTO:\n${v1.texto}` },
+        ],
+      });
+      somar(r);
+      const feito = aplicarRemendos(v1.texto, lerRemendos(lerJson(r.conteudo)));
+      if (!feito.aplicados) return { veredito: v1, aprovado: false, problemas, revisou: false, uso };
+      return { veredito: verificarCitacoes(feito.texto, evidencias), aprovado: false, problemas, revisou: true, uso };
+    } catch {
+      return { veredito: v1, aprovado: false, problemas, revisou: false, uso };
+    }
+  }
   try {
     x.emitir({ fase: "verificador", rotulo: `Revisando ${problemas.length} ponto(s) apontado(s) pelo verificador` });
     const r = await x.chamar({

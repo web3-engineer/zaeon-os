@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { marcas } from "@/lib/chat/grafico";
 import { parseSimulacao, tracar, valoresIniciais, type SimulacaoSpec } from "@/lib/chat/simulacao";
+import { NOME_DO_PALPITE, PALPITES, montarPrevisao, type Palpite, type Previsao } from "@/lib/chat/simulacaoPrever";
 import { CORES, fmtNum } from "./GraficoFuncao";
 
 const W = 560, H = 320, M = { l: 52, r: 16, t: 16, b: 44 }, VOLTA_MS = 5000;
@@ -56,6 +57,10 @@ function Painel({ spec }: { spec: SimulacaoSpec }) {
   const mudou = spec.parametros.some((p) => v[p.nome] !== p.valor);
   const x = x0 + (x1 - x0) * onde, lidos = spec.curvas.map((c) => c.f(x, v));
   const reta = (a: number, b: number) => a <= 0 && b >= 0;
+  // prever antes de mexer (lib/chat/simulacaoPrever): a pergunta sai da própria simulação; respondido, o controle vai para o valor novo
+  const [vez, setVez] = useState(0), [feito, setFeito] = useState<{ p: Previsao; palpite: Palpite } | null>(null);
+  const aberta = useMemo(() => montarPrevisao(spec, v, x, vez), [spec, v, x, vez]), pv = feito?.p ?? aberta;
+  const responder = (palpite: Palpite) => { if (!aberta) return; setAnda(false); setFeito({ p: aberta, palpite }); setV((a) => ({ ...a, [aberta.parametro.nome]: aberta.para })); };
 
   return (
     <figure data-simulacao className="my-3 w-full max-w-[640px]">
@@ -92,6 +97,20 @@ function Painel({ spec }: { spec: SimulacaoSpec }) {
           </label>
         ))}
       </div>
+      {pv && (
+        <details data-prever className="mt-3 text-[13px]">
+          <summary className="w-fit cursor-pointer select-none rounded font-semibold outline-offset-2 focus-visible:outline focus-visible:outline-2">Prever antes de mexer</summary>
+          <p className="mt-1.5">Sem mexer no controle: se {pv.parametro.rotulo} for de <b>{com(pv.de, pv.parametro.unidade)}</b> para <b>{com(pv.para, pv.parametro.unidade)}</b>, o valor de {spec.curvas[pv.curva].rotulo} em {spec.x.rotulo} = {com(pv.x, spec.x.unidade)} sobe, desce ou fica igual?</p>
+          {feito ? (
+            <>
+              <p role="status" className="mt-1.5"><b>{feito.palpite === feito.p.resposta ? "Isso." : "Não foi."}</b> {feito.p.resposta === "igual" ? `Fica igual, em ${com(feito.p.antes, spec.y.unidade)}.` : `${NOME_DO_PALPITE[feito.p.resposta]}, de ${com(feito.p.antes, spec.y.unidade)} para ${com(feito.p.depois, spec.y.unidade)}.`} O controle já está no valor novo e a curva de antes ficou tracejada.</p>
+              <button type="button" onClick={() => { setFeito(null); setVez((k) => k + 1); }} className="mt-1.5 rounded-full border border-[color-mix(in_srgb,currentColor_35%,transparent)] px-3 py-1 outline-offset-2 focus-visible:outline focus-visible:outline-2">Outra previsão</button>
+            </>
+          ) : (
+            <div className="mt-1.5 flex flex-wrap gap-2">{PALPITES.map((q) => <button key={q} type="button" onClick={() => responder(q)} className="rounded-full border border-[color-mix(in_srgb,currentColor_35%,transparent)] px-3 py-1 outline-offset-2 hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] focus-visible:outline focus-visible:outline-2">{NOME_DO_PALPITE[q]}</button>)}</div>
+          )}
+        </details>
+      )}
       {mudou && <button type="button" onClick={() => setV(iniciais)} className="mt-2 inline-flex items-center gap-1.5 rounded-full px-1 py-1 text-[13px] outline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2"><RotateCcw className="h-3.5 w-3.5" aria-hidden /> Voltar ao começo</button>}
     </figure>
   );

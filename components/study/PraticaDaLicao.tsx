@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCodeRunner } from "@/app/agentic-modules/codelab/useCodeRunner";
 import EditorDoCard from "./EditorDoCard";
+import DicaDoErro from "./DicaDoErro";
 import type { SandboxCurado } from "@/lib/forja/licaoCurada";
 
 export default function PraticaDaLicao({ sandbox, titulo }: { sandbox: SandboxCurado; titulo: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [codigo, setCodigo] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const { run, output, isRunning, isPyodideReady, pyodideError } = useCodeRunner();
@@ -35,6 +36,7 @@ export default function PraticaDaLicao({ sandbox, titulo }: { sandbox: SandboxCu
         {!suporta && <p className="mt-2 text-sm">{t("forja.card.runtimeIndisponivel")}</p>}
         {linguagem === "python" && pyodideError && <p role="alert">{t("forja.card.pythonErro")} {pyodideError}</p>}
         <pre aria-live="polite" className="mt-3 whitespace-pre-wrap break-words text-sm">{output.map((linha) => linha.text).join("\n")}</pre>
+        {!isRunning && (i18n?.language ?? "pt").startsWith("pt") && <DicaDoErro saida={output.filter((l) => l.type === "stderr").map((l) => l.text).join("\n")} codigo={codigo} linguagem={linguagem} />}
         {preview !== null && <iframe title={titulo} sandbox="allow-scripts" srcDoc={preview} className="mt-3 h-60 w-full bg-white" />}
       </div>
     </section>

@@ -3,9 +3,10 @@ import { useState } from "react";
 import { useSavedCitations } from "@/lib/useSavedCitations";
 import { BookMarked, Copy, Check, Download, Trash2 } from "lucide-react";
 import SpeakButton from "@/components/voice/SpeakButton";
+import ImportarReferencias from "@/components/research/ImportarReferencias";
 
 export default function SavedCitationsSection() {
-  const { citations, remove } = useSavedCitations();
+  const { citations, remove, save } = useSavedCitations();
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const copy = (id: string, text: string) => {
@@ -35,6 +36,8 @@ export default function SavedCitationsSection() {
           </button>
         )}
       </div>
+
+      <ImportarReferencias jaSalvas={citations.map((c) => c.id)} salvar={save} citacoes={citations} />
 
       {citations.length === 0 ? (
         <div className="bg-slate-100 dark:bg-white/5 rounded-2xl p-6 border border-slate-300 dark:border-white/10 text-center">

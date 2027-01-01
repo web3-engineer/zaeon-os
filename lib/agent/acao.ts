@@ -76,8 +76,19 @@ export const MAX_CHAMADAS = 3;
 
 /** A identidade de uma chamada: tool + argumentos. É por ela que o laço não repete trabalho. */
 export function chaveDaChamada(c: Chamada): string {
-  const args = Object.keys(c.args ?? {}).sort().map((k) => `${k}=${String((c.args as any)[k])}`).join("&");
+  const args = Object.keys(c.args ?? {}).sort().map((k) => `${k}=${valorNaChave(k, (c.args as any)[k])}`).join("&");
   return `${c.tool}(${args})`;
+}
+/** argumentos que são texto de busca: caixa e espaço sobrando não mudam o que se pede */
+const TEXTO_DE_BUSCA = new Set(["query", "consulta", "q", "termo", "pergunta"]);
+/**
+ * O valor de um argumento dentro da chave. Sem isto o modelo repetia a mesma busca mudando uma maiúscula ou um espaço
+ * e ela passava por chamada nova; e todo argumento que era objeto virava "[object Object]", igual a qualquer outro.
+ */
+function valorNaChave(nome: string, v: unknown): string {
+  if (typeof v === "string") { const t = v.normalize("NFC").replace(/\s+/g, " ").trim(); return TEXTO_DE_BUSCA.has(nome) ? t.toLowerCase() : t; }
+  if (v && typeof v === "object") { try { return JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x)).slice(0, 2000); } catch { return "[objeto]"; } }
+  return String(v);
 }
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);

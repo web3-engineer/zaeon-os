@@ -135,6 +135,53 @@ describe("abrirUrlDef.run · as barreiras antes do Leitor", () => {
     expect(r.findings![0].source!.url).toBe("https://exemplo.com/a");
   });
 
+  it("o mesmo link, aberto de novo pela mesma pessoa, não vai ao site outra vez e diz que é reaproveitado", async () => {
+    const { leiturasGuardadas } = await import("./toolsWeb"); leiturasGuardadas.limpar();
+    vi.mocked(lerUrl).mockResolvedValue(leitura());
+    const a = await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, { userId: "p1" } as any);
+    const b = await abrirUrlDef.run({ url: "https://exemplo.com/guardado#secao" }, { userId: "p1" } as any);
+    expect(lerUrl).toHaveBeenCalledTimes(1);
+    expect(a.findings![0].claim).not.toContain("reaproveitada"); expect(b.findings![0].claim).toContain("[página lida há menos de 1 minuto, reaproveitada sem ir ao site de novo]");
+    expect(b.findings![0].claim.replace(/ \[página lida[^\]]*\]/, "")).toBe(a.findings![0].claim);
+    // outra pessoa, e quem não tem conta, vão à rede: nada cruza de uma pessoa para outra
+    await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, { userId: "p2" } as any); expect(lerUrl).toHaveBeenCalledTimes(2);
+    await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, {} as any); await abrirUrlDef.run({ url: "https://exemplo.com/guardado" }, {} as any); expect(lerUrl).toHaveBeenCalledTimes(4);
+    leiturasGuardadas.limpar();
+  }, 15_000);
+  it("leitura que falhou, ou página que respondeu erro ou veio sem texto, não fica guardada", async () => {
+    const { leiturasGuardadas } = await import("./toolsWeb"); leiturasGuardadas.limpar();
+    const ruins = [{ ok: false, code: "leitor_offline", erro: "x" }, { ...leitura(), ok: false, status: 404 }, { ...leitura(), texto: "   " }];
+    const url = (i: number) => `https://ruim${i}.exemplo.com/p`;
+    vi.mocked(lerUrl).mockImplementation((async (u: string) => ruins[Number(/ruim(\d)/.exec(String(u))?.[1] ?? 0)]) as any);
+    await Promise.all(ruins.map(async (_r, i) => { await abrirUrlDef.run({ url: url(i) }, { userId: "p1" } as any); await abrirUrlDef.run({ url: url(i) }, { userId: "p1" } as any); }));
+    // 6 leituras das páginas + 2 tentativas da cópia arquivada da que respondeu 404 (que aqui também não existe)
+    expect(lerUrl).toHaveBeenCalledTimes(8); expect(leiturasGuardadas.entradas).toBe(0);
+  }, 20_000);
+  it("página que saiu do ar: lê a cópia do arquivo pelo mesmo leitor e avisa que é cópia e de quando", async () => {
+    const { leiturasGuardadas } = await import("./toolsWeb"); leiturasGuardadas.limpar();
+    vi.mocked(lerUrl).mockImplementation((async (u: string) => String(u).startsWith("https://web.archive.org/")
+      ? leitura({ finalUrl: "https://web.archive.org/web/20230514101500id_/https://sumiu.exemplo.com/artigo", texto: "Artigo antigo\nO conteúdo que estava lá." })
+      : leitura({ ok: false, status: 404, finalUrl: "https://sumiu.exemplo.com/artigo", texto: "Not found" })) as any);
+    const r = await abrirUrlDef.run({ url: "https://sumiu.exemplo.com/artigo#topo" }, { userId: "p1" } as any);
+    expect(lerUrl).toHaveBeenNthCalledWith(2, "https://web.archive.org/web/2id_/https://sumiu.exemplo.com/artigo");
+    expect(r.ok).toBe(true); if (!r.ok) return;
+    const f = r.findings![0]!;
+    expect(f.claim).toMatch(/^\[o endereço original <https:\/\/sumiu\.exemplo\.com\/artigo#topo> respondeu 404/); expect(f.claim).toContain("Internet Archive em 2023-05-14"); expect(f.claim).toContain("O conteúdo que estava lá.");
+    expect(f.source!.url).toBe("https://web.archive.org/web/20230514101500/https://sumiu.exemplo.com/artigo"); expect(leiturasGuardadas.entradas).toBe(0);
+  }, 15_000);
+  it("sem cópia, com endereço que leva parâmetros, ou com erro que não é sumiço, fica a resposta original", async () => {
+    const { leiturasGuardadas } = await import("./toolsWeb"); leiturasGuardadas.limpar();
+    vi.mocked(lerUrl).mockImplementation((async (u: string) => String(u).startsWith("https://web.archive.org/")
+      ? leitura({ ok: false, status: 404, finalUrl: String(u) })
+      : leitura({ ok: false, status: /proibido/.test(String(u)) ? 403 : 404 })) as any);
+    const semCopia = await abrirUrlDef.run({ url: "https://semcopia.exemplo.com/a" }, { userId: "p1" } as any);
+    expect(semCopia).toMatchObject({ ok: false, code: "url_sem_conteudo", error: "a página respondeu 404" }); expect(lerUrl).toHaveBeenCalledTimes(2);
+    const comParametro = await abrirUrlDef.run({ url: "https://parametro.exemplo.com/a?sessao=1" }, { userId: "p1" } as any);
+    expect(comParametro).toMatchObject({ ok: false, error: "a página respondeu 404" }); expect(lerUrl).toHaveBeenCalledTimes(3);
+    const proibido = await abrirUrlDef.run({ url: "https://proibido.exemplo.com/a" }, { userId: "p1" } as any);
+    expect(proibido).toMatchObject({ ok: false, error: "a página respondeu 403" }); expect(lerUrl).toHaveBeenCalledTimes(4);
+  }, 20_000);
+
   it("é tool de LEITURA (risco read): nunca cai em aprovação no modo guiado", () => {
     expect(abrirUrlDef.risk).toBe("read");
     expect(abrirUrlDef.minPlan).toBe("free");

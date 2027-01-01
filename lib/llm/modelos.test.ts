@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { GRUPOS_CLAUDE, MODELO_PADRAO, MODELO_PROFUNDO, MODELO_RAPIDO, chaveLocal, degrauDoModelo, ehModeloLocal, ehModeloPool, ehNomeClaude, grupoDoDegrau, grupoDoModelo, nomeClaude } from "./modelos";
+import { GRUPOS_CLAUDE, MODELO_PADRAO, MODELO_PROFUNDO, MODELO_RAPIDO, chaveLocal, degrauDoModelo, ehModeloLocal, ehModeloPool, ehNomeClaude, grupoDoDegrau, grupoDoModelo, modeloSoLocal, nomeClaude, soLocalLigado } from "./modelos";
 
 describe("lib/llm/modelos — só local e Claude", () => {
   it("três degraus do Claude, com os nomes de grupo do gateway", () => {
@@ -51,5 +51,25 @@ describe("lib/llm/modelos — só local e Claude", () => {
     expect(nomeClaude("anthropic/claude-opus-5-5")).toBe("Claude Opus");
     expect(nomeClaude("gemini-2.5-pro")).toBeNull();
     expect(nomeClaude("opus-de-outro")).toBeNull();
+  });
+});
+
+describe("lib/llm/modelos — tudo local (LLM_SO_LOCAL)", () => {
+  const on = { LLM_SO_LOCAL: "1" };
+  it("desligada por padrão; liga com 1/on/true/sim", () => {
+    expect(soLocalLigado({})).toBe(false); expect(soLocalLigado({ LLM_SO_LOCAL: "0" })).toBe(false);
+    for (const v of ["1", "on", "TRUE", "sim"]) expect(soLocalLigado({ LLM_SO_LOCAL: v })).toBe(true);
+  });
+  it("ligada, todo degrau, todo nome do Claude e todo nome antigo viram o modelo local; nem o override do degrau escapa", () => {
+    for (const d of ["rapido", "padrao", "profundo"] as const) expect(grupoDoDegrau(d, { ...on, CLAUDE_MODELO_PROFUNDO: "claude-opus-x" })).toBe("zaeon-local-lfm2");
+    for (const m of ["claude-sonnet", "claude-opus-5-5", "zaeon-claude", "anthropic/claude-haiku", "gemini-2.5-flash", "zaeon-hf-pro", ""]) expect(ehModeloLocal(grupoDoModelo(m, on))).toBe(true);
+    expect(grupoDoModelo("zaeon-local-coder", on)).toBe("zaeon-local-coder");
+  });
+  it("o modelo da chave troca por env, mas só para outro modelo local", () => {
+    expect(modeloSoLocal({ ...on, LLM_SO_LOCAL_MODELO: "zaeon-local-coder" })).toBe("zaeon-local-coder");
+    expect(modeloSoLocal({ ...on, LLM_SO_LOCAL_MODELO: "claude-opus" })).toBe("zaeon-local-lfm2");
+  });
+  it("desligada, nada muda", () => {
+    expect(grupoDoDegrau("padrao", {})).toBe(MODELO_PADRAO); expect(grupoDoModelo("claude-opus-5-5", {})).toBe("claude-opus-5-5");
   });
 });

@@ -105,3 +105,29 @@ describe("#756 · microfone com a avatar: prepara (ela congela pensativa) e só 
     expect(mic.avisar).toHaveBeenLastCalledWith(false);
   });
 });
+
+describe("CoworkComposer · Enter durante a resposta", () => {
+  it("com resposta saindo, Enter põe na fila em vez de enviar; parado, envia; caixa vazia não faz nada", () => {
+    const onSubmit = vi.fn(), onFila = vi.fn();
+    const r = render(<CoworkComposer {...base} value="e depois?" onSubmit={onSubmit} onFila={onFila} busy />);
+    const caixa = () => r.container.querySelector("textarea")!;
+    fireEvent.keyDown(caixa(), { key: "Enter" }); expect(onFila).toHaveBeenCalledTimes(1); expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.keyDown(caixa(), { key: "Enter", shiftKey: true }); expect(onFila).toHaveBeenCalledTimes(1);
+    r.rerender(<CoworkComposer {...base} value="   " onSubmit={onSubmit} onFila={onFila} busy />);
+    fireEvent.keyDown(caixa(), { key: "Enter" }); expect(onFila).toHaveBeenCalledTimes(1);
+    r.rerender(<CoworkComposer {...base} value="e depois?" onSubmit={onSubmit} onFila={onFila} />);
+    fireEvent.keyDown(caixa(), { key: "Enter" }); expect(onSubmit).toHaveBeenCalledTimes(1); expect(onFila).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CoworkComposer · parar a resposta", () => {
+  it("com resposta saindo e quem saiba parar, o enviar vira parar; parado, ou sem quem pare, não aparece", () => {
+    const onStop = vi.fn(), onSubmit = vi.fn();
+    const r = render(<CoworkComposer {...base} value="" onSubmit={onSubmit} onStop={onStop} busy />);
+    const parar = () => r.container.querySelector("[data-parar]") as HTMLButtonElement | null;
+    expect(parar()!.getAttribute("aria-label")).toBe("Parar a resposta");
+    fireEvent.click(parar()!); expect(onStop).toHaveBeenCalledTimes(1); expect(onSubmit).not.toHaveBeenCalled();
+    r.rerender(<CoworkComposer {...base} value="" onSubmit={onSubmit} onStop={onStop} />); expect(parar()).toBeNull();
+    r.rerender(<CoworkComposer {...base} value="" onSubmit={onSubmit} busy />); expect(parar()).toBeNull();
+  });
+});

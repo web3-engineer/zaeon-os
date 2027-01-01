@@ -305,6 +305,8 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
   const [comecou, setComecou] = useState(false);
   const [perguntando, setPerguntando] = useState(false);
   const [legenda, setLegenda] = useState(true);
+  // velocidade da aula: vale para a narração (playbackRate) e para o relógio estimado
+  const [vel, setVel] = useState(1);
   const [respostas, setRespostas] = useState<Record<string, Placar>>({});
   // beat cujo áudio falhou (404, rede): toca no relógio estimado, com legenda
   const [semAudio, setSemAudio] = useState<Record<string, boolean>>({});
@@ -325,6 +327,7 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
   useEffect(() => {
     const a = audioRef.current;
     if (src && a) {
+      a.playbackRate = vel;
       if (tocando) a.play().catch(() => setTocando(false)); else a.pause();
       return;
     }
@@ -335,12 +338,12 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
     const passo = (agora: number) => {
       const dt = ultimo === null ? 0 : Math.min(0.25, Math.max(0, (agora - ultimo) / 1000));
       ultimo = agora;
-      if (dt) setT((x) => Math.min(tempo.duracao, x + dt));
+      if (dt) setT((x) => Math.min(tempo.duracao, x + dt * vel));
       raf = requestAnimationFrame(passo);
     };
     raf = requestAnimationFrame(passo);
     return () => cancelAnimationFrame(raf);
-  }, [tocando, src, tempo.duracao, indice]);
+  }, [tocando, src, tempo.duracao, indice, vel]);
 
   // fim da fala: pergunta → para e pergunta; senão → próximo beat (o fim fica no placar)
   useEffect(() => {
@@ -352,6 +355,7 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
     return () => clearTimeout(id);
   }, [fimDaFala, beat, indice, beats.length, tocando, comecou, perguntando, irPara]);
 
+  const proximaVel = () => setVel((v) => VELOCIDADES[(VELOCIDADES.indexOf(v) + 1) % VELOCIDADES.length]);
   const alternar = () => {
     if (!comecou) { setComecou(true); setTocando(true); return; }
     if (perguntando) return;
@@ -364,6 +368,7 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
     else if (e.key === "ArrowRight") { e.preventDefault(); if (!perguntando) irPara(indice + 1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); irPara(indice - 1); }
     else if (e.key === "c" || e.key === "C") setLegenda((v) => !v);
+    else if (e.key === "v" || e.key === "V") proximaVel();
     else if (/^[1-5]$/.test(e.key) && perguntando) (raizRef.current?.querySelectorAll<HTMLButtonElement>("[role=group] button:not([disabled])")[+e.key - 1])?.click();
   };
 
@@ -430,6 +435,7 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
           ))}
         </div>
         <span className="text-[11px] tabular-nums text-white/55 min-w-[4.5rem] text-right">{beat.titulo}</span>
+        <button type="button" onClick={proximaVel} aria-label={`Velocidade: ${rotuloVel(vel)}`} title="Velocidade (V)" className={`${BTN} w-auto min-w-[2.6rem] px-1.5 text-[11px] font-semibold tabular-nums ${vel !== 1 ? "text-amber-300" : ""}`}>{rotuloVel(vel)}</button>
         <button type="button" onClick={() => setLegenda((v) => !v)} aria-pressed={legenda} aria-label="Legenda" title="Legenda (C)" className={`${BTN} ${legenda ? "text-amber-300" : ""}`}><Captions size={15} /></button>
         {onTelaCheia && !grande && <button type="button" onClick={onTelaCheia} aria-label="Tela cheia" title="Tela cheia" className={BTN}><Maximize2 size={14} /></button>}
       </div>
@@ -437,4 +443,6 @@ export default function AulaPlayer({ aula, tempos, audioDe, onTelaCheia, grande 
   );
 }
 
+export const VELOCIDADES = [1, 1.25, 1.5, 2, 0.75];
+const rotuloVel = (v: number) => `${String(v).replace(".", ",")}×`;
 const BTN = "w-8 h-8 rounded-lg flex items-center justify-center bg-white/5 hover:bg-white/10 disabled:opacity-30 transition-colors";

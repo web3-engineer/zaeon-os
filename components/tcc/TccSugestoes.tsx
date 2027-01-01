@@ -8,6 +8,7 @@
 import { useState } from "react";
 import { Check, X, BookOpen, Loader2 } from "lucide-react";
 import { avisarTccMudou, tccApi, type Revisao, type TccDoc } from "@/lib/tcc/client";
+import { OQueMuda } from "@/components/tcc/OQueMuda";
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
@@ -71,6 +72,7 @@ export default function TccSugestoes({
             <p className="mt-2 text-[14px] leading-relaxed text-slate-800 dark:text-white/90 whitespace-pre-wrap border-l-2 border-emerald-500/60 pl-2">
               {clip(novo, compacto ? 280 : 1200)}
             </p>
+            {s.op === "substituir" && s.antes?.trim() ? <OQueMuda antes={s.antes} depois={s.depois} /> : null}
             {s.fontes.length > 0 && (
               <ul className="mt-2 flex flex-col gap-1 text-[12px] text-slate-600 dark:text-white/60">
                 {s.fontes.map((f, i) => (

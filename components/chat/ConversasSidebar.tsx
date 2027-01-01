@@ -24,6 +24,7 @@ import { arvoreDeThreads, CHAVE_DO_GRUPO, GRUPOS_RECOLHIDOS, gruposDoDia, type G
 import { useEstudoFlag } from "@/components/estudo/useEstudoFlag";
 import { abrirEstudo } from "@/lib/chat/conversasNav";
 import { avisar } from "@/lib/ui/avisos";
+import { acharNasConversas, casaTitulo, rotuloDoAchado, type Achado } from "@/lib/chat/buscaNasMensagens";
 
 const chaveRecolhida = (sala: string) => `zaeon.chat.sidebar.${sala}.recolhida`;
 
@@ -31,8 +32,10 @@ const chaveRecolhida = (sala: string) => `zaeon.chat.sidebar.${sala}.recolhida`;
 // Hoje/Ontem/Últimos 7 dias ficam sempre à vista — só o que é antigo some pra não poluir.
 
 export default function ConversasSidebar({
-  sala, threads, ativa, ocupada, aoTrocar, aoCriar, aoFechar, aoRenomear, aoCriarSub, className = "", embutida = false, rotuloNova,
+  sala, threads, ativa, ocupada, aoTrocar, aoCriar, aoFechar, aoRenomear, aoCriarSub, className = "", embutida = false, rotuloNova, mensagensDe,
 }: {
+  /** As mensagens que o aparelho guarda de uma conversa. Com isto, a busca olha também o texto delas (lib/chat/buscaNasMensagens). */
+  mensagensDe?: (id: string) => readonly { role?: unknown; text?: unknown }[];
   /** "estudos" | "pesquisa" — cada sala lembra se a barra está recolhida. */
   sala: string;
   threads: readonly Thread[];
@@ -113,13 +116,15 @@ export default function ConversasSidebar({
     setGruposAbertos((s) => ({ ...s, [g]: !(s[g] ?? !GRUPOS_RECOLHIDOS.has(g)) }));
 
   const termo = busca.trim().toLowerCase();
+  // o texto das mensagens só é lido com 3 letras ou mais, e de novo só quando o termo ou a lista muda
+  const achados = useMemo(() => (mensagensDe && termo ? acharNasConversas(threads.map((t) => t.id), termo, mensagensDe) : new Map<string, Achado>()), [threads, termo, mensagensDe]);
   const nos = useMemo(() => {
     if (!termo) return arvore;
-    const casa = (t: Thread) => t.titulo.toLowerCase().includes(termo);
+    const casa = (t: Thread) => casaTitulo(t.titulo, termo) || achados.has(t.id);
     return arvore
       .map((n) => ({ thread: n.thread, filhas: casa(n.thread) ? n.filhas : n.filhas.filter(casa) }))
       .filter((n) => casa(n.thread) || n.filhas.length);
-  }, [arvore, termo]);
+  }, [arvore, termo, achados]);
 
   if (recolhida && !embutida) {
     return (
@@ -201,6 +206,10 @@ export default function ConversasSidebar({
             <span title={`Estudo: ${t.estudoTitulo}`} className="shrink-0 max-w-[45%] truncate rounded px-1.5 py-px text-[10.5px] font-semibold bg-amber-400/15 text-amber-700 dark:text-amber-200">{t.estudoTitulo}</span>
           )}
         </button>
+        {/* a busca achou o termo DENTRO da conversa: o trecho, embaixo do nome (basis-full = linha própria) */}
+        {termo && achados.has(t.id) && (
+          <button type="button" tabIndex={-1} data-achado onClick={() => aoTrocar(t.id)} title={rotuloDoAchado(achados.get(t.id)!)} className="basis-full min-w-0 pl-5 pr-1 pb-1.5 -mt-1 text-left text-[11.5px] leading-snug text-slate-500 dark:text-white/50"><span className="line-clamp-2 break-words">{rotuloDoAchado(achados.get(t.id)!)}</span></button>
+        )}
         {/* Ações no hover (e com foco de teclado); na ativa ficam sempre à mão.
             #733: escondidas, NÃO ocupam espaço (antes ficavam invisíveis, mas tomavam uns 70 px do nome) */}
         {/* #837: no toque, o "⋯" mostra as ações numa linha embaixo do nome */}

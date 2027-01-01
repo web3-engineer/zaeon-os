@@ -8,6 +8,8 @@
 import { useMemo, useState } from "react";
 import { fraseDasProvas, provasDe, type Proposta } from "@/lib/obras/destilar";
 import { saudeDaMemoria } from "@/lib/obras/saude";
+import { memoriaEmMarkdown, nomeDoArquivoDaMemoria, TIPO_MD } from "@/lib/obras/memoriaEmArquivo";
+import { memoriaEmWiki, nomeDaWiki } from "@/lib/obras/memoriaEmWiki";
 import { GlassPanel } from "@/components/ui/GlassPanel";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
 import { NOME_ORIGEM, recortarPorOrigem, ROTULO_SUSTENTO, SUSTENTOS, type GrafoDaMemoria, type OrigemDaMemoria, type Sustento } from "@/lib/obras/grafo";
@@ -115,6 +117,14 @@ function Ponto({ cor, oco }: { cor: string; oco?: boolean }) {
 
 const ORIGENS: readonly OrigemDaMemoria[] = ["conversa", "estudo"];
 
+/** junta as páginas da wiki num zip (o jszip só é carregado quando a pessoa pede) e entrega para baixar */
+async function baixarWiki(grafo: GrafoDaMemoria): Promise<void> {
+  const JSZip = (await import("jszip")).default, zip = new JSZip();
+  for (const p of memoriaEmWiki(grafo)) zip.file(p.caminho, p.texto);
+  const url = URL.createObjectURL(await zip.generateAsync({ type: "blob" })), a = document.createElement("a");
+  a.href = url; a.download = nomeDaWiki(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/biblioteca", hrefLer = (id) => `/biblioteca/ler/${id}`, aoMover, aoTirar, aoEsquecer, aoDesligar, aoCorrigir, aoDestilar, aoAprovar }: Props) {
   const [corrige, setCorrige] = useState<{ id: string; texto: string; recado?: string; enviando?: boolean } | null>(null);
   const [origem, setOrigem] = useState<OrigemDaMemoria | null>(null);
@@ -166,6 +176,14 @@ export default function Memoria({ grafo: inteiro, livros, hrefBiblioteca = "/bib
               );
             })}
           </div>
+        ) : null}
+        {detalhes ? (
+          <p style={{ margin: 0, flexBasis: "100%", fontSize: 13, color: T.fraca }}>
+            <button type="button" data-baixar-memoria onClick={() => { const url = URL.createObjectURL(new Blob([memoriaEmMarkdown(inteiro)], { type: TIPO_MD })); const a = document.createElement("a"); a.href = url; a.download = nomeDoArquivoDaMemoria(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }} style={ACAO_DISCRETA}>Baixar tudo em um arquivo (Markdown)</button>
+            {" "}
+            <button type="button" data-baixar-wiki onClick={() => { void baixarWiki(inteiro); }} style={ACAO_DISCRETA}>Baixar como wiki (zip)</button>
+            {" "}Uma cópia para ler e guardar; sai com todas as memórias, de conversas e de estudos. A wiki traz uma página por assunto e uma por obra, ligadas entre si.
+          </p>
         ) : null}
         {detalhes ? (
           <p style={{ margin: 0, flexBasis: "100%", maxWidth: 720, color: T.suave, fontSize: 15, lineHeight: 1.5 }}>

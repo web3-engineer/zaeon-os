@@ -125,3 +125,17 @@ describe("memory-provider · #562 wakeUpContext com wingLabel null", () => {
     expect(escopos).toEqual([{ userId: "u1" }, { userId: "u1", wingLabel: "escritorio" }, { userId: "u1", wingLabel: "farmacia/u1" }]);
   });
 });
+
+describe("memory-provider · orçamento das lembranças no despertar", () => {
+  it("lembranças compridas não entram todas: as primeiras cabem no teto e o resto fica de fora", async () => {
+    const { __setMemoryForTest, wakeUpContext } = await import("./memory-provider");
+    const { ORCAMENTO_DO_DESPERTAR } = await import("./memoriaOrcamento");
+    const longa = (n: number) => ({ id: `m${n}`, room: "estudo", text: `lembrança ${n} ${"x".repeat(1100)}`, score: 1 });
+    __setMemoryForTest({ ...(await import("./memory")).nullMemory, search: async () => [], wakeUp: async () => [1, 2, 3, 4, 5, 6].map(longa) as any });
+    try {
+      const bloco = await wakeUpContext({ userId: "u1", surface: "estudos", hint: "x" });
+      expect(bloco).toContain("lembrança 1 "); expect(bloco).toContain("lembrança 2 "); expect(bloco).not.toContain("lembrança 3 ");
+      expect((bloco.match(/x{1100}/g) ?? []).length * 1100).toBeLessThanOrEqual(ORCAMENTO_DO_DESPERTAR);
+    } finally { __setMemoryForTest(null); }
+  });
+});

@@ -25,7 +25,7 @@
  */
 import type { Usage } from "@/lib/llm/usage";
 import { chaveDoAgente, gatewayLigado } from "@/lib/llm/usage";
-import { grupoDoDegrau, type Degrau } from "@/lib/llm/modelos";
+import { grupoDoDegrau, type Degrau, soLocalLigado } from "@/lib/llm/modelos";
 import type { Origem, LedgerBase } from "@/lib/orquestra/contrato";
 import { esperar, ehPrazo, PrazoEsgotado, type Prazo } from "@/lib/orquestra/prazo";
 
@@ -60,7 +60,8 @@ type Rota = { provedor: ProvedorId; modelo: (env: Env) => string };
 type ModeloSpec = { nome: string; familia: Origem; degrau: Degrau; rotas: Rota[] };
 
 /** o grupo do gateway de cada modelo: ORQ_MODELO_<OPUS|SONNET|HAIKU> → o grupo do degrau (lib/llm/modelos) */
-const grupo = (degrau: Degrau, envOrq: string) => (e: Env) => e[envOrq]?.trim() || grupoDoDegrau(degrau, e);
+// com LLM_SO_LOCAL=1 o modelo local vence até o ORQ_MODELO_*: nada da pesquisa sai para fora
+const grupo = (degrau: Degrau, envOrq: string) => (e: Env) => (soLocalLigado(e) ? grupoDoDegrau(degrau, e) : e[envOrq]?.trim() || grupoDoDegrau(degrau, e));
 
 export const MODELOS: Record<ModeloId, ModeloSpec> = {
   "claude-opus": { nome: "Claude Opus", familia: "anthropic", degrau: "profundo", rotas: [{ provedor: "gateway", modelo: grupo("profundo", "ORQ_MODELO_OPUS") }] },

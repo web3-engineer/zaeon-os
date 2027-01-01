@@ -100,7 +100,8 @@ const comRota = async (intent: string, mode: string, fn: () => Promise<void>) =>
 describe("F6 · o teto por tarefa VALE no turno real (não é número que o ledger desfaz)", () => {
   /** um turno onde o modelo sempre pede mais: mede quantas voltas a tarefa realmente consegue. */
   const gastaTudo = async (intent: string, mode: string) => {
-    let n = 0;
+    // cada chamada traz um achado NOVO: com o mesmo achado toda vez a coleta pararia por estagnação (lib/agent/estagnacao)
+    let n = 0, achados = 0;
     const genJson = vi.fn(async (system: string, _u?: string): Promise<any> => {
       if (/Você decide se FALTA/.test(system)) return { chamadas: [{ tool: "literature_search", args: { query: `q${n++}` } }] };
       if (/subquestions/i.test(system)) return { subquestions: ["q"] };
@@ -109,7 +110,7 @@ describe("F6 · o teto por tarefa VALE no turno real (não é número que o ledg
     });
     let st: any;
     await comRota(intent, mode, async () => {
-      const r = await runTrajectoryTraced("escreva um artigo sobre X", ctx, buildHarnessDeps(ctx, { genJson, runToolImpl: vi.fn(async () => achado("P")), retryDelayMs: 0 }));
+      const r = await runTrajectoryTraced("escreva um artigo sobre X", ctx, buildHarnessDeps(ctx, { genJson, runToolImpl: vi.fn(async () => achado(`P${achados++}`)), retryDelayMs: 0 }));
       st = r.state;
     });
     return st;
@@ -123,6 +124,19 @@ describe("F6 · o teto por tarefa VALE no turno real (não é número que o ledg
     expect(st.voltas).toBe(voltasDeAcao({}, { intent: "criar_trabalho" }));
     expect(st.voltas).toBe(5);
     expect(st.spent.tokens).toBeLessThan(st.budget.tokens);
+  });
+
+  it("modelo que pede sempre mais e ferramenta que devolve sempre o MESMO achado: a coleta para em 2 voltas, não nas 5", async () => {
+    const genJson = vi.fn(async (system: string): Promise<any> => {
+      if (/Você decide se FALTA/.test(system)) return { chamadas: [{ tool: "literature_search", args: { query: `repete ${Math.random()}` } }] };
+      if (/subquestions/i.test(system)) return { subquestions: ["q"] };
+      if (/reasoning/i.test(system)) return { reasoning: "R" };
+      return { nucleo: "N".repeat(400), work: { titulo: "T" }, proximos_passos: ["p"], evidencia: [{ claim: "c" }] };
+    });
+    const runToolImpl = vi.fn(async () => achado("P"));
+    let st: any;
+    await comRota("criar_trabalho", "research", async () => { st = (await runTrajectoryTraced("escreva um artigo sobre X", ctx, buildHarnessDeps(ctx, { genJson, runToolImpl, retryDelayMs: 0 }))).state; });
+    expect(st.voltas).toBe(2); expect(st.evidence.length).toBeGreaterThan(0);
   });
 
   it("e a tarefa simples continua curta: `buscar_livro` gasta 1, não 5", async () => {

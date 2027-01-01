@@ -80,6 +80,8 @@ async function marcar(db: LicaoDb, estudoId: string, noId: string, lista: "pront
     { q: { _id }, u: { $max: { "geracao.feitas": feitas, "geracao.falhas": falhas } } },
     ...(estado === "pronto" && bruto.estado === "gerando" ? [{ q: { _id, "geracao.estado": "gerando" }, u: { $set: { "geracao.estado": "pronto" } } }] : []),
   ] });
+  // aviso para fora na virada para pronto: só as contagens (duas lições terminando juntas podem avisar duas vezes)
+  if (estado === "pronto" && bruto.estado === "gerando") void import("@/lib/agent/avisosDeFora-boot").then((m) => m.avisar("estudo.pronto", { total, falhas })).catch(() => null);
   return { estado, total, feitas, falhas, prontas, falharam, ordem: listaMongo(bruto.ordem), objetivos: {} };
 }
 

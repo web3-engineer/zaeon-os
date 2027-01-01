@@ -36,6 +36,7 @@ const SO_NO_WEB: Record<string, string> = {
   AGENTE_URL: "agente de navegador: só o web o aciona",
   AGENTE_ALLOW: "agente de navegador: só o web o aciona",
   AGENTE_TOKEN: "agente de navegador: só o web o aciona",
+  AGENTE_ESCRITA: "agente de navegador: só o web o aciona",
   QUALITY_ENGINE_URL: "termômetro acadêmico: rota HTTP do web (/api/quality); o worker não pontua",
   APP_LOGIN: "ponte de login do app de computador: página, rota e provedor do NextAuth são HTTP do web; o worker não atende login",
 };

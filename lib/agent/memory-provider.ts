@@ -12,6 +12,7 @@
  * (dims=EMBED_DIM, cosine, filter userId) [+ índice de texto p/ o ramo RRF]. `mongoDrawerCollection`
  * e o `embed` NÃO foram testados contra um cluster vivo aqui — exigem smoke-test no VPS/CI.
  */
+import { caberNoOrcamento, ORCAMENTO_DO_DESPERTAR } from "@/lib/agent/memoriaOrcamento";
 import {
   createMongoMemory,
   nullMemory,
@@ -103,7 +104,8 @@ export async function wakeUpContext(args: { userId: string; surface: string; hin
     const lines: string[] = [];
     if (profile[0]?.text) lines.push(`Perfil do usuário: ${profile[0].text}`);
     // a lembrança entra como DADO (lib/agent/memory-segredos): uma linha por memória, entre marcas, com o aviso
-    const mems = blocoDeMemorias(recalled.filter((r) => r.room !== "perfil").slice(0, 6).map((r) => r.text));
+    // teto de letras (lib/agent/memoriaOrcamento): seis lembranças compridas não podem inchar todo começo de turno
+    const mems = blocoDeMemorias(caberNoOrcamento(recalled.filter((r) => r.room !== "perfil").slice(0, 6), ORCAMENTO_DO_DESPERTAR).dentro.map((r) => r.text));
     if (mems) lines.push(mems);
     return lines.length ? lines.join("\n\n") : "";
   } catch {

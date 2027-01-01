@@ -10,7 +10,7 @@
 [![Three.js](https://img.shields.io/badge/Three.js-r160-black?logo=three.js)](https://threejs.org)
 [![MongoDB](https://img.shields.io/badge/MongoDB-6.x-47a248?logo=mongodb)](https://mongodb.com)
 [![Prisma](https://img.shields.io/badge/Prisma-6.x-2d3748?logo=prisma)](https://prisma.io)
-[![Google AI](https://img.shields.io/badge/Gemini-2.0-4285F4?logo=google)](https://ai.google.dev)
+[![Claude](https://img.shields.io/badge/Claude-Anthropic_API-d97757)](https://docs.anthropic.com)
 
 </div>
 
@@ -30,6 +30,23 @@ alongside with many other technologies that we don't want to share.
 3. **gamified economy (BETA)** — The best projects and ideas are set to lo generate wealth inside or outside zaeon's platform. 
 ---
 
+## ✅ Verifiable capabilities
+
+Every capability Zaeon claims points to the files that implement it, and a test fails if one of them disappears.
+
+- What it does, by area, with file links: [`/capacidades`](https://zaeon.com.br/capacidades) on the site, and the same content for agents at [`/llms.txt`](https://zaeon.com.br/llms.txt).
+- Generated check of the repository: [`docs/DIAGNOSTICO_PARIDADE.md`](docs/DIAGNOSTICO_PARIDADE.md).
+- Line-by-line comparison with 36 open-source research and learning projects (what is complete, half done and missing): [`docs/PLANO_PARIDADE.md`](docs/PLANO_PARIDADE.md).
+
+Repeat it yourself:
+
+```bash
+npx tsx scripts/paridade-diagnostico.ts --conferir   # exits non-zero if a pillar falls or a cited path is gone
+npx vitest run lib/paridade lib/inventario           # the same check as tests, plus what the agent can really call
+```
+
+The check proves the code exists, is tested and is wired in. It does not measure quality or depth; the comparison document says where Zaeon is still behind.
+
 ## 📁 Repository Structure
 
 
@@ -47,7 +64,7 @@ The add options are modular and can be tied to an admin account.
 ### Prerequisites
 - Node.js 20+, npm (o projeto usa `package-lock.json`; não há yarn.lock)
 - MongoDB Atlas connection string
-- Google Cloud project with Vertex AI enabled
+- An Anthropic API key, and optionally your own model server (the app also talks to locally hosted models)
 - Google OAuth credentials (for NextAuth)
 - **Python 3.10+ and LibreOffice** — required only for the `abnt-service` backend (ABNT document export). Install LibreOffice with `brew install libreoffice` (macOS) or `sudo apt install libreoffice` (Linux).
 
@@ -63,10 +80,8 @@ NEXTAUTH_URL="http://localhost:3000"
 GOOGLE_CLIENT_ID="..."
 GOOGLE_CLIENT_SECRET="..."
 
-# Google AI / Vertex AI
-GOOGLE_CREDENTIALS='{"project_id":"...","client_email":"...","private_key":"..."}'
-GOOGLE_PROJECT_ID="your-gcp-project"
-GOOGLE_LOCATION="us-central1"
+# AI: Anthropic API (the other model variables are documented in docs/VARIAVEIS_DE_AMBIENTE.md)
+ANTHROPIC_API_KEY="..."
 
 # Real-time (Pusher)
 NEXT_PUBLIC_PUSHER_KEY="..."

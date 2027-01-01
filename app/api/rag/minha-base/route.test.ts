@@ -91,6 +91,18 @@ describe("POST", () => {
     expect(m.ingerirTexto).not.toHaveBeenCalled();
   });
 
+  it("ACEITA .csv e página salva (.html): a tabela entra linha a linha com o nome da coluna, a página sem script", async () => {
+    const csv = new File(["aluno;nota\nAna;9,5\n"], "Notas.csv", { type: "" });
+    const html = new File(["<html><head><title>Aula</title><script>x()</script></head><body><h2>Parte 1</h2><p>Corpo.</p></body></html>"], "aula.html", { type: "text/html" });
+    const vazio = new File(["<script>só código</script>"], "vazio.htm", { type: "" });
+    const r = await (await POST(multipart([csv, html, vazio]))).json();
+    expect(r.resultados.map((x: any) => x.erro ?? x.status)).toEqual(["novo", "novo", "sem_texto"]);
+    expect(m.ingerir).not.toHaveBeenCalled(); expect(m.ingerirTexto).toHaveBeenCalledTimes(2);
+    const [a, b] = m.ingerirTexto.mock.calls.map((c: any) => c[1]);
+    expect(a.titulo).toBe("Notas"); expect(a.texto).toContain("Linha 1. aluno: Ana; nota: 9,5"); expect(a.permissao).toEqual({ donoId: "u1" });
+    expect(b.titulo).toBe("Aula"); expect(b.texto).toBe("# Aula\n\n## Parte 1\n\nCorpo.\n"); expect(b.blocos.filter((x: any) => x.type === "heading").map((x: any) => x.text)).toEqual(["Aula", "Parte 1"]);
+  });
+
   it("ACEITA .txt e .md, pelo caminho de texto, com os blocos da estrutura do arquivo", async () => {
     const md = new File(["# Membranas\n\n## Estado da Arte\n\nCorpo do texto."], "notas.md", { type: "text/markdown" });
     const txt = new File(["linha um\n\nlinha dois"], "anotacoes.txt", { type: "" });

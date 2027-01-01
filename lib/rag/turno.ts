@@ -191,6 +191,8 @@ export async function baseParaTurno(
      * de citação do prompt continua recebendo só o top-k, porque `[B1]..[Bn]` é posicional.
      */
     k?: number;
+    /** documentos que a pessoa pôs em pausa (lib/rag/fontesEmPausa): os trechos deles não entram no turno. */
+    semDocumentos?: readonly string[];
   },
   deps: Partial<TurnoRagDeps> = {},
 ): Promise<BaseDoTurno> {
@@ -218,7 +220,12 @@ export async function baseParaTurno(
       if (timer) clearTimeout(timer);
     }
 
-    if ("ok" in fim) return fim.ok;
+    if ("ok" in fim) {
+      if (!entrada.semDocumentos?.length || fim.ok.status !== "ok") return fim.ok;
+      const fora = new Set(entrada.semDocumentos);
+      const trechos = fim.ok.trechos.filter((t) => !fora.has(t.documentoId));
+      return trechos.length ? { status: "ok", trechos } : { status: "sem_trecho", trechos: [] };
+    }
     if ("estouro" in fim) {
       disjuntorAte = agora() + DISJUNTOR_MS;
       console.error(`[rag/chat] prazo de ${prazoMs} ms estourado, turno segue sem base (RAG desligado por 60 s)`);

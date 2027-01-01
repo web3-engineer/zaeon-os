@@ -22,7 +22,12 @@ import {
 import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
+import { contarFerramenta } from "@/lib/metrics/processo";
 import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
+import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
+import { TOOLS_RIGOR } from "@/lib/agent/toolsRigor";
+import { bancadaDef } from "@/lib/agent/toolBancada";
+import { executarCodigoDef, podeRodarCodigo } from "@/lib/agent/toolExecutarCodigo";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
@@ -45,6 +50,8 @@ export type ToolResult = {
   livros?: import("@/lib/livros/busca").LivroAchado[];
   /** pedir_estudo (P2): o cartão do pedido (vai pro fim da resposta pelo código — lib/pedidos/tool anexarPedido). */
   pedido?: import("@/lib/pedidos/pedidos").CartaoPedido;
+  /** executar_codigo: as figuras que o código gravou (o harness guarda e põe na resposta — lib/agent/figurasDoCodigo-server). */
+  figuras?: { nome: string; base64: string }[];
   findings?: Finding[];
   artifact?: StudioRef;
   error?: string;
@@ -161,7 +168,7 @@ export async function runTool(
 ): Promise<ToolResult> {
   // gancho "depois da ferramenta" (lib/agent/ganchos): só as que chegaram a rodar; nunca muda o resultado
   const inicio = Date.now();
-  const avisar = (r: ToolResult): ToolResult => { avisarFerramenta({ ferramenta: def.name, ok: r.ok, codigo: r.code, ms: Date.now() - inicio, em: inicio, userId: ctx.userId }); return r; };
+  const avisar = (r: ToolResult): ToolResult => { contarFerramenta(def.name, r.ok, Date.now() - inicio); avisarFerramenta({ ferramenta: def.name, ok: r.ok, codigo: r.code, ms: Date.now() - inicio, em: inicio, userId: ctx.userId }); return r; };
   try {
     const gate = permit(def, ctx);
     if (gate === "DENY") return err("permissão negada", "tool_denied");
@@ -197,6 +204,8 @@ export async function runTool(
 const g = globalThis as unknown as { __zaeonToolRegistry?: Map<string, ToolDef> };
 const REGISTRY: Map<string, ToolDef> = (g.__zaeonToolRegistry ??= new Map<string, ToolDef>());
 export function registerTool(def: ToolDef): void { REGISTRY.set(def.name, def); }
+/** tira uma ferramenta do registro (recarga de conector: a que o servidor deixou de oferecer não pode ficar) */
+export function unregisterTool(name: string): boolean { return REGISTRY.delete(name); }
 export function getTool(name: string): ToolDef | undefined { return REGISTRY.get(name); }
 export function listTools(): ToolDef[] { return [...REGISTRY.values()]; }
 
@@ -294,11 +303,15 @@ export const memorySearchDef: ToolDef = {
       const { getMemory, isMemoryConfigured } = await import("@/lib/agent/memory-provider");
       if (!isMemoryConfigured()) return memUnavailable; // L3 não ligado → degrada limpo
       const hits = await getMemory().search(query, { userId }, 8); // recall SEM LLM, filtrado por userId
-      const findings: Finding[] = hits.map((h) => ({
+      // teto de letras: as mais relevantes primeiro, e o que não coube é dito (o agente pode refinar a consulta)
+      const { caberNoOrcamento, ORCAMENTO_DA_BUSCA } = await import("@/lib/agent/memoriaOrcamento");
+      const { dentro, deFora } = caberNoOrcamento(hits, ORCAMENTO_DA_BUSCA);
+      const findings: Finding[] = dentro.map((h) => ({
         claim: h.text,
         source: (h.meta as any)?.source,
         confidence: "média",
       }));
+      if (deFora) findings.push({ claim: `(${deFora} lembrança(s) a mais ficaram de fora por tamanho; refine a consulta para vê-las)`, confidence: "baixa" });
       return { ok: true, findings, provenance: { toolsUsed: ["memory_search"], at: nowIso() } };
     } catch {
       return memUnavailable;
@@ -345,6 +358,9 @@ export const literatureSearchDef: ToolDef = {
       properties: {
         query: { type: "STRING" as any, description: "tema/pergunta de pesquisa (de preferência em inglês, como aparece nos papers)" },
         domain: { type: "STRING" as any, description: "área (cs, med, bio, phys, eng…) — escolhe as bases prioritárias" },
+        doi: { type: "STRING" as any, description: "opcional: DOI de UM artigo já achado, para caminhar pelas citações dele (use junto de `relacao`)" },
+        relacao: { type: "STRING" as any, description: "com `doi`: \"citado_por\" = artigos que citam aquele; \"cita\" = artigos que ele cita (as referências dele)" },
+        tipo: { type: "STRING" as any, description: "opcional: \"ensaios\" busca ENSAIOS CLÍNICOS REGISTRADOS (ClinicalTrials.gov) em vez de artigos: fase, situação, patrocinador e se há resultados. É registro de protocolo, não artigo revisado. Consulta em inglês." },
       },
       required: ["query"],
     },
@@ -353,6 +369,30 @@ export const literatureSearchDef: ToolDef = {
     const query = String(args?.query ?? "").trim();
     if (!query) return { ok: false, error: "consulta vazia", code: "bad_args", provenance: {} };
     const domain = typeof args?.domain === "string" ? args.domain : undefined;
+    // ENSAIOS CLÍNICOS REGISTRADOS (lib/scholar/ensaios): fonte citável que não é artigo; cada achado diz que é registro
+    if (/^ensaios?$|^trials?$/i.test(String(args?.tipo ?? "").trim())) {
+      const { buscarEnsaios, ensaioEmFrase } = await import("@/lib/scholar/ensaios");
+      const r = await buscarEnsaios(query);
+      if (r.status !== "ok") return { ok: false, error: r.motivo, code: r.status === "vazio" ? "no_results" : "web_error", provenance: { toolsUsed: ["literature_search"], at: nowIso() } };
+      const achados: Finding[] = r.ensaios.map((e) => ({ claim: ensaioEmFrase(e), source: { title: `${e.titulo} (ClinicalTrials.gov ${e.nct})`, url: e.url }, confidence: "média" as const }));
+      const cabeca: Finding = { claim: `Registro de ensaios clínicos (ClinicalTrials.gov): ${r.total ?? achados.length} ensaios para a busca; abaixo os ${achados.length} primeiros. São registros de protocolo, não artigos revisados: ao citar, diga que é registro e dê o número NCT.`, confidence: "alta" };
+      return { ok: true, findings: [cabeca, ...achados], provenance: { toolsUsed: ["literature_search"], at: nowIso(), sources: achados.map((f) => f.source!) } };
+    }
+    // CAMINHAR PELAS CITAÇÕES (lib/scholar/citacoes): com `doi`, a resposta é a vizinhança daquele artigo, não a busca por assunto
+    if (args?.doi != null && String(args.doi).trim()) {
+      const { lerRelacao, limparDoi, vizinhosDeCitacao } = await import("@/lib/scholar/citacoes");
+      const doi = limparDoi(args.doi), relacao = lerRelacao(args?.relacao ?? "citado_por");
+      if (!doi) return { ok: false, error: "DOI inválido: passe algo como 10.1038/nature14539", code: "bad_args", provenance: {} };
+      if (!relacao) return { ok: false, error: "relacao deve ser \"citado_por\" ou \"cita\"", code: "bad_args", provenance: {} };
+      const v = await vizinhosDeCitacao(doi, relacao);
+      if (v.status !== "ok" || !v.papers.length) {
+        const motivo = v.status === "nao_achado" ? "esse DOI não está no OpenAlex" : v.status === "rate_limited" ? "a base de citações está sem cota agora" : v.status === "ok" ? (relacao === "cita" ? "a base não tem as referências desse artigo" : "ninguém indexado cita esse artigo ainda") : "a base de citações não respondeu";
+        return { ok: false, error: `não deu para caminhar pelas citações: ${motivo}`, code: "no_results", provenance: { toolsUsed: ["literature_search"], at: nowIso() } };
+      }
+      const achados = papersToFindings(v.papers);
+      const cabeca: Finding = { claim: `${relacao === "cita" ? "Artigos que" : "Artigos que citam"} “${v.titulo ?? doi}”${relacao === "cita" ? " cita" : ""}: ${v.total ?? achados.length} na base; abaixo os ${achados.length} mais citados.`, confidence: "alta" };
+      return { ok: true, findings: [cabeca, ...achados], provenance: { toolsUsed: ["literature_search"], at: nowIso(), sources: achados.map((f) => f.source!).filter(Boolean) } };
+    }
     try {
       const { retrievePapers } = await import("@/lib/scholar/retrieve");
       // prazo curto por fonte: no chat a resposta não espera fonte lenta (as boas respondem em < 1 s, medido em prod)
@@ -377,11 +417,28 @@ export const literatureSearchDef: ToolDef = {
 
 /** Busca web → ToolResult (Findings com fonte web). Usada pelo `web_search` e como fallback do `literature_search`. */
 async function buscarNaWeb(query: string): Promise<ToolResult> {
+  const { buscasGuardadas } = await import("@/lib/agent/buscasGuardadas");
+  const { chaveDaConsulta } = await import("@/lib/agent/cacheDeRede");
+  const chave = chaveDaConsulta(query), ja = buscasGuardadas.pegar(chave);
+  // a mesma busca feita há pouco: os mesmos resultados, com a hora em que foram trazidos (provenance.at)
+  if (ja) return ja.valor;
   const { webSearch } = await import("@/lib/search/web");
   const w = await webSearch(query);
-  if (!w.ok) return { ok: false, error: w.error, code: w.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
+  if (!w.ok) {
+    // a busca geral caiu (ou não está configurada): a reserva sem chave (lib/search/reserva) procura na Wikipédia e avisa
+    // de onde veio. Não fica guardada: quando a busca geral voltar, a mesma consulta vai a ela.
+    const { buscaCaiu, buscarNaReserva, reservaLigada } = await import("@/lib/search/reserva");
+    if (reservaLigada() && buscaCaiu(w.code)) {
+      const { buscarEnciclopedia } = await import("@/lib/search/enciclopedia");
+      const reserva = await buscarNaReserva(query, (c, o) => buscarEnciclopedia(c, o));
+      if (reserva.length) return { ok: true, findings: reserva.map((r) => ({ ...r, confidence: "baixa" as const })), provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: reserva.map((r) => r.source) } };
+    }
+    return { ok: false, error: w.error, code: w.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
+  }
   const findings: Finding[] = w.results.map((r) => ({ claim: `${r.title}${r.snippet ? ` — ${r.snippet}` : ""}`, source: { title: r.title, url: r.url }, confidence: "baixa" as const }));
-  return { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
+  const saida: ToolResult = { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
+  if (findings.length) buscasGuardadas.por(chave, saida, findings.reduce((n, f) => n + f.claim.length, 0));
+  return saida;
 }
 
 /**
@@ -395,10 +452,29 @@ export const webSearchDef: ToolDef = {
   risk: "read",
   minPlan: "free",
   timeoutMs: 20_000,
-  schema: stubSchema("web_search", "Busca na internet (resultados web com título, trecho e link) — para temas fora das bases acadêmicas ou assuntos atuais/gerais."),
+  schema: {
+    name: "web_search",
+    description: "Busca na internet (resultados web com título, trecho e link) — para temas fora das bases acadêmicas ou assuntos atuais/gerais. Com tipo=\"imagens\", busca IMAGENS de licença aberta (Wikimedia Commons) e devolve página, miniatura, licença e autor para mostrar e creditar.",
+    parameters: {
+      type: "OBJECT" as any,
+      properties: {
+        query: { type: "STRING" as any, description: "o que buscar/recuperar" },
+        tipo: { type: "STRING" as any, description: "opcional: \"imagens\" para buscar imagens de licença aberta (em inglês acha mais); ausente = páginas da web" },
+      },
+      required: ["query"],
+    },
+  },
   async run(args) {
     const query = String(args?.query ?? "").trim();
     if (!query) return { ok: false, error: "consulta vazia", code: "bad_args", provenance: {} };
+    if (/^imagens?$|^images?$/i.test(String(args?.tipo ?? "").trim())) {
+      // BUSCA DE IMAGENS (lib/search/imagens): só acervo de licença aberta; o crédito vai junto de cada achado
+      const { buscarImagens } = await import("@/lib/search/imagens");
+      const r = await buscarImagens(query);
+      if (!r.ok) return { ok: false, error: r.error, code: r.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
+      const findings: Finding[] = r.imagens.map((i) => ({ claim: `Imagem: ${i.titulo}. Miniatura: ${i.miniatura} . Crédito obrigatório ao mostrar: ${i.autor}, ${i.licenca}, via Wikimedia Commons.`, source: { title: `${i.titulo} (Wikimedia Commons, ${i.licenca})`, url: i.pagina }, confidence: "média" as const }));
+      return { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
+    }
     return buscarNaWeb(query);
   },
 };
@@ -499,6 +575,18 @@ registerTool(descreverVideoDef);
 TOOLS_BASICAS.forEach(registerTool);
 // Contas de ciência (estatística, sequências, massa molar): puras como as básicas, sempre registradas.
 TOOLS_CIENCIA.forEach(registerTool);
+// ficha de composto no PubChem: sem chave e sem configuração, então sempre registrada
+registerTool(consultarCompostoDef);
+// as conferências de rigor (antes só tela na Bancada): puras, sempre registradas
+TOOLS_RIGOR.forEach(registerTool);
+registerTool(bancadaDef);
+/** `executar_codigo` só com o sandbox de código configurado (SANDBOX_URL): sem ele, o cardápio segue dizendo que a casa não roda código. */
+export function registrarExecutarCodigo(env: Record<string, string | undefined> = process.env): boolean {
+  if (!podeRodarCodigo(env)) return false;
+  registerTool(executarCodigoDef);
+  return true;
+}
+registrarExecutarCodigo();
 registerTool(buscarNoGuardadoDef);
 
 /**

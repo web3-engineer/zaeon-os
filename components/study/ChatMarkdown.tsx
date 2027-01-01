@@ -9,6 +9,7 @@ import BlocoCodigo from "@/components/chat/BlocoCodigo";
 import BlocoComVisao, { visaoDoBloco } from "@/components/chat/BlocoComVisao";
 import CartaoPedido from "@/components/pedidos/CartaoPedido";
 import { cartaoDoBloco } from "@/lib/pedidos/bloco";
+import { enderecoDaFigura, figuraDoBlocoDeCodigo } from "@/lib/chat/figuraDoCodigo";
 import GeometriaDinamica from "@/components/chat/GeometriaDinamica";
 import PassosMatematica from "@/components/chat/PassosMatematica";
 import DiagramaMermaid from "@/components/chat/DiagramaMermaid";
@@ -88,6 +89,9 @@ export default function ChatMarkdown({ text }: { text: string }) {
   // blocos de display/gráfico primeiro (podem ocupar várias linhas); o resto é markdown de linha
   const inteira = figuraDoJson(text);
   if (inteira) return <>{desenhar(inteira, text.trim())}</>;
+  // a resposta INTEIRA é um deck em JSON (a skill de slides responde só o array, sem bloco de código)
+  const soJson = text.trim(), deckInteiro = soJson.startsWith("[") || soJson.startsWith("{") ? visaoDoBloco("slides", soJson) : null;
+  if (deckInteiro) return <BlocoComVisao lang="json" codigo={soJson} visao={deckInteiro} />;
   const pedacos = segmentarBlocos(text);
   if (pedacos.length === 1 && pedacos[0].tipo === "texto") return <MarkdownDeLinhas text={text} />;
   return (
@@ -96,12 +100,24 @@ export default function ChatMarkdown({ text }: { text: string }) {
         b.tipo === "formula" ? <Formula key={i} latex={b.conteudo} display />
         : b.tipo === "grafico" ? (ehGraficoDeDados(b.conteudo) ? <GraficoDados key={i} json={b.conteudo} /> : <GraficoFuncao key={i} json={b.conteudo} />)
         : b.tipo === "codigo" && cartaoDoBloco(b.lang ?? "", b.conteudo) ? <CartaoPedido key={i} c={cartaoDoBloco(b.lang ?? "", b.conteudo)!} />
+        : b.tipo === "codigo" && figuraDoBlocoDeCodigo(b.lang, b.conteudo) ? <FiguraDoCodigo key={i} id={figuraDoBlocoDeCodigo(b.lang, b.conteudo)!.id} nome={figuraDoBlocoDeCodigo(b.lang, b.conteudo)!.nome} />
         : b.tipo === "codigo" && figuraDoBloco(b.lang, b.conteudo) ? desenhar(figuraDoBloco(b.lang, b.conteudo)!, b.conteudo, i)
         : b.tipo === "codigo" && visaoDoBloco(b.lang, b.conteudo) ? <BlocoComVisao key={i} lang={b.lang} codigo={b.conteudo} visao={visaoDoBloco(b.lang, b.conteudo)!} />
         : b.tipo === "codigo" ? <BlocoCodigo key={i} codigo={b.conteudo} lang={b.lang} />
         : <MarkdownDeLinhas key={i} text={b.conteudo.replace(/^\n|\n$/g, "")} />,
       )}
     </div>
+  );
+}
+
+/** a figura que o código da agente gravou: imagem servida só ao dono (/api/ai/figura), com o nome do arquivo embaixo */
+function FiguraDoCodigo({ id, nome }: { id: string; nome: string }) {
+  return (
+    <figure data-figura-do-codigo className="my-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- imagem privada da pessoa, servida pela rota com sessão */}
+      <img src={enderecoDaFigura(id)} alt={`Figura gerada pelo código: ${nome}`} loading="lazy" className="max-h-[480px] max-w-full rounded-xl border border-slate-200 bg-white dark:border-white/10" />
+      <figcaption className="mt-1 text-[12px] text-slate-600 dark:text-white/60">{nome}</figcaption>
+    </figure>
   );
 }
 

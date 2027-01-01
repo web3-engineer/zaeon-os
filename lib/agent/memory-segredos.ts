@@ -28,11 +28,12 @@ const REGRAS: { tipo: TipoDeSegredo; re: RegExp; marca: string; vale?: (achado: 
   { tipo: "telefone", marca: "[telefone removido]", re: /(?:\+?55\s?)?\(?\b\d{2}\)?\s?9\d{4}[-\s]?\d{4}\b/g },
 ];
 
-/** O texto sem segredos nem dados pessoais, e os tipos do que saiu (sem repetir). */
-export function varrerSegredos(texto: string): { limpo: string; achados: TipoDeSegredo[] } {
+/** O texto sem segredos nem dados pessoais, e os tipos do que saiu (sem repetir). `so` limita aos tipos pedidos. */
+export function varrerSegredos(texto: string, so?: readonly TipoDeSegredo[]): { limpo: string; achados: TipoDeSegredo[] } {
   const achados = new Set<TipoDeSegredo>();
   let limpo = texto;
   for (const r of REGRAS) {
+    if (so && !so.includes(r.tipo)) continue;
     limpo = limpo.replace(r.re, (achado, ...grupos) => {
       if (r.vale && !r.vale(achado)) return achado;
       achados.add(r.tipo);

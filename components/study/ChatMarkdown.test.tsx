@@ -97,3 +97,27 @@ describe("ChatMarkdown — pedido de estudo (P2)", () => {
     expect(container.textContent).toContain("../x");
   });
 });
+
+describe("ChatMarkdown — deck de slides", () => {
+  const DECK = JSON.stringify([{ titulo: "As vendas caíram", conteudo: "trimestre" }, { titulo: "Três causas", conteudo: "- preço\n- estoque" }]);
+  it("a resposta que é só o JSON do deck (sem bloco de código) vira a lista dos slides com o botão de baixar", () => {
+    const { container, getByRole } = render(<ChatMarkdown text={`\n${DECK}\n`} />);
+    expect(container.querySelectorAll("[data-deck] li")).toHaveLength(2); expect(getByRole("button", { name: "Baixar os slides (PPTX)" })).toBeTruthy();
+  });
+  it("JSON que não é deck e texto com colchete seguem como estavam", () => {
+    expect(render(<ChatMarkdown text={'[1, 2, 3]'} />).container.querySelector("[data-deck]")).toBeNull(); cleanup();
+    expect(render(<ChatMarkdown text={`Veja o deck: ${DECK}`} />).container.querySelector("[data-deck]")).toBeNull(); cleanup();
+    expect(render(<ChatMarkdown text={"[nota] um parágrafo comum"} />).container.textContent).toContain("um parágrafo comum");
+  });
+});
+
+describe("ChatMarkdown — figura do código", () => {
+  const ID = "fg" + "a".repeat(20) + "_" + "b".repeat(24);
+  it("o bloco figura-codigo vira a imagem servida pela rota da casa; identificador torto fica como código", () => {
+    const { container } = render(<ChatMarkdown text={"Pronto.\n\n```figura-codigo\n" + JSON.stringify({ id: ID, nome: "g.png" }) + "\n```"} />);
+    const img = container.querySelector("[data-figura-do-codigo] img")!;
+    expect(img.getAttribute("src")).toBe(`/api/ai/figura/${ID}`); expect(img.getAttribute("alt")).toContain("g.png"); cleanup();
+    const ruim = render(<ChatMarkdown text={"```figura-codigo\n" + JSON.stringify({ id: "https://fora.exemplo.org/x.png" }) + "\n```"} />).container;
+    expect(ruim.querySelector("img")).toBeNull();
+  });
+});

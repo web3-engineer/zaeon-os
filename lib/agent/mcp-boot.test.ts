@@ -6,11 +6,12 @@ import {
   estadoMcp,
   ligarMcp,
   mcpLigado,
+  recarregarMcp,
   resumoMcp,
   sdkPresente,
 } from "@/lib/agent/mcp-boot";
 import { MCP_CATALOG, type ConnectFn, type McpClient, type McpToolInfo } from "@/lib/agent/mcp";
-import { getTool } from "@/lib/agent/runtime";
+import { getTool, listTools, unregisterTool } from "@/lib/agent/runtime";
 
 /** cliente de teste: a lista de tools é o que o "servidor" anuncia. */
 const clienteCom = (tools: McpToolInfo[]): McpClient => ({
@@ -137,7 +138,7 @@ describe("ligarMcp · os caminhos de saída", () => {
 
   it("conector no ar: as tools de leitura entram no registry", async () => {
     const e = await ligarMcp({ [ENV_CONECTORES]: "scholar" }, { connect: conectaCom([{ name: "buscar", annotations: { readOnlyHint: true } }]) });
-    expect(e.conectores).toEqual([{ name: "scholar", status: "conectado", tools: 1, recusadas: 0 }]);
+    expect(e.conectores).toEqual([{ name: "scholar", status: "conectado", tools: 1, recusadas: 0, impressao: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
     expect(getTool("mcp:scholar:buscar")?.runtime).toBe("mcp");
     expect(resumoMcp(e)).toBe("on (1 tools)");
   });
@@ -248,5 +249,49 @@ describe("o log de ops leva o motivo CRU, não a frase do aluno", () => {
     const e = await ligarMcp({ [ENV_CONECTORES]: "biomcp" }, { connect: async () => { throw new Error("connect ECONNREFUSED 127.0.0.1:8787"); } });
     expect(e.conectores[0].erro).toContain("ECONNREFUSED");
     expect(e.conectores[0].erro).not.toMatch(/núcleo|instantes/);
+  });
+});
+
+describe("recarga dos conectores sem reiniciar", () => {
+  const env = { [ENV_CONECTORES]: "biomcp" };
+  const ler = (n: string) => ({ name: n, annotations: { readOnlyHint: true } });
+  const doBiomcp = () => listTools().filter((t) => t.name.startsWith("mcp:biomcp:")).map((t) => t.name).sort();
+  beforeEach(() => { for (const t of listTools()) if (t.runtime === "mcp") unregisterTool(t.name); });
+
+  it("a ferramenta nova entra, a que o servidor deixou de oferecer sai e a que ficou é trocada", async () => {
+    await ligarMcp(env, { connect: conectaCom([ler("a"), ler("b")]) });
+    expect(doBiomcp()).toEqual(["mcp:biomcp:a", "mcp:biomcp:b"]);
+    const antiga = getTool("mcp:biomcp:b");
+    const r = await recarregarMcp(env, { connect: conectaCom([ler("b"), ler("c")]) });
+    expect(r).toMatchObject({ ok: true, entraram: ["mcp:biomcp:c"], sairam: ["mcp:biomcp:a"], resumo: "on (2 tools)" });
+    expect(doBiomcp()).toEqual(["mcp:biomcp:b", "mcp:biomcp:c"]);
+    expect(getTool("mcp:biomcp:b")).not.toBe(antiga);
+    expect(resumoMcp()).toBe("on (2 tools)");
+  });
+
+  it("conector que caiu na recarga perde as ferramentas (não fica anunciado para falhar em toda chamada)", async () => {
+    await ligarMcp(env, { connect: conectaCom([ler("a")]) });
+    const r = await recarregarMcp(env, { connect: async () => { throw new Error("connect ECONNREFUSED"); } });
+    expect(r).toMatchObject({ ok: true, sairam: ["mcp:biomcp:a"], entraram: [] });
+    expect(doBiomcp()).toEqual([]); expect(resumoMcp()).toBe("degraded");
+  });
+
+  it("com os conectores desligados no ambiente, a recarga tira tudo", async () => {
+    await ligarMcp(env, { connect: conectaCom([ler("a")]) });
+    const r = await recarregarMcp({ [ENV_CONECTORES]: "off" }, { connect: conectaCom([ler("a")]) });
+    expect(r).toMatchObject({ ok: true, resumo: "off", sairam: ["mcp:biomcp:a"] }); expect(doBiomcp()).toEqual([]);
+  });
+
+  it("uma recarga por vez: com outra em curso devolve ocupado e não mexe em nada", async () => {
+    await ligarMcp(env, { connect: conectaCom([ler("a")]) });
+    let soltar = () => {};
+    const lenta: ConnectFn = async () => { await new Promise<void>((ok) => { soltar = ok; }); return clienteCom([ler("z")]); };
+    const primeira = recarregarMcp(env, { connect: lenta });
+    await vi.waitFor(() => expect(resumoMcp(null)).toBe("ligando"));
+    expect(await recarregarMcp(env, { connect: conectaCom([]) })).toEqual({ ok: false, motivo: "ocupado" });
+    expect(doBiomcp()).toEqual(["mcp:biomcp:a"]); // a antiga segue de pé durante o aperto de mão
+    // o cliente de teste é aberto mais de uma vez (teste de conexão e listagem): solta todas
+    const fim = setInterval(() => soltar(), 5); const r = await primeira; clearInterval(fim);
+    expect(r).toMatchObject({ ok: true, entraram: ["mcp:biomcp:z"], sairam: ["mcp:biomcp:a"] });
   });
 });

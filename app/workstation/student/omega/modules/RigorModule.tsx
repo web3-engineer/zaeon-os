@@ -9,6 +9,7 @@ import { NOME_SINAL, rigorDaPesquisa } from "@/lib/scholar/rigor";
 import { buscarAfirmacoes, conflitos, fichasDasFontes, indiceDeAfirmacoes, manifestoDaPesquisa, somaDe, textoParaSoma } from "@/lib/scholar/rigor-indice";
 import { contar, lerCaminho, type No } from "@/lib/scholar/caminho";
 import type { EvidenceRecord, Paper } from "@/lib/scholar/types";
+import RegistroRecebido from "./RegistroRecebido";
 
 const curto = (p?: Paper) => (p ? `${p.authors[0]?.split(",")[0]?.split(" ").pop() ?? "Sem autor"}${p.authors.length > 1 ? " et al." : ""}${p.year ? `, ${p.year}` : ""}` : "fonte");
 const CARTAO = "rounded-2xl border border-black/[0.06] dark:border-white/10 bg-white/60 dark:bg-white/[0.04] p-4";
@@ -179,6 +180,7 @@ export default function RigorModule({ references, evidence, pergunta = "", camin
         <p className={`mt-1 ${ROTULO}`}>Um arquivo com as fontes, as afirmações e onde está cada prova, mais uma soma de conferência: quem refizer a pesquisa e chegar na mesma soma chegou no mesmo resultado.</p>
         <button type="button" onClick={baixar} className={`mt-3 ${BOTAO}`}>Baixar o registro</button>
         {soma ? <p className={`mt-2 break-all ${ROTULO}`} aria-live="polite">Soma: {soma}</p> : null}
+        <RegistroRecebido atual={() => manifestoDaPesquisa({ pergunta, references, evidence }, "")} />
       </section>
 
       {r.semUso.length ? <p className={ROTULO}>{r.semUso.length} {r.semUso.length === 1 ? "fonte entrou na lista mas não sustenta" : "fontes entraram na lista mas não sustentam"} nenhuma afirmação da resposta.</p> : null}

@@ -53,6 +53,25 @@ describe("AulaPlayer", () => {
     expect(screen.getByText(/Prática: 1 de 1 de primeira/)).toBeTruthy();
   });
 
+  it("velocidade: o botão e a tecla V alternam; em 2× a fala de 2 s passa em 1 s; com áudio muda o playbackRate", async () => {
+    const { container, unmount } = render(<AulaPlayer aula={aula} tempos={tempos} audioDe={() => null} />);
+    const bt = () => screen.getByRole("button", { name: /^Velocidade/ });
+    expect(bt().textContent).toBe("1×");
+    fireEvent.click(bt()); expect(bt().textContent).toBe("1,25×");
+    fireEvent.keyDown(container.firstElementChild as HTMLElement, { key: "v" }); fireEvent.click(bt()); expect(bt().textContent).toBe("2×"); expect(bt().getAttribute("aria-label")).toBe("Velocidade: 2×");
+    fireEvent.click(screen.getByRole("button", { name: "Começar a aula" }));
+    await avancar(900); expect(screen.queryByText("Entradas")).toBeNull();
+    await avancar(1100); expect(screen.getByText("Entradas")).toBeTruthy();   // 1 s de fala + 0,7 s de passagem; em 1× seriam 2,7 s
+    fireEvent.click(bt()); fireEvent.click(bt()); expect(bt().textContent).toBe("1×");
+    unmount();
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined); vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const r = render(<AulaPlayer aula={aula} tempos={tempos} audioDe={() => "/a.mp3"} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Velocidade/ })); fireEvent.click(screen.getByRole("button", { name: /^Velocidade/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Começar a aula" })); await avancar(100);
+    expect(r.container.querySelector("audio")!.playbackRate).toBe(1.5); expect(play).toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it("teclado: espaço começa, → avança, C liga/desliga a legenda", async () => {
     const { container } = render(<AulaPlayer aula={aula} tempos={tempos} audioDe={() => null} />);
     const raiz = container.firstElementChild as HTMLElement;

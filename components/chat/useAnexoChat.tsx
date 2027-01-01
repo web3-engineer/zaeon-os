@@ -30,6 +30,7 @@ import { arquivosDasEntradas, entradasDoDrop } from "@/lib/chat/arquivosSoltos";
 import { enviarLote, type EstadoEnvio } from "@/lib/chat/enviarBase";
 import { motivoDoErro, resumoDoEnvio, type ErroEnvio } from "@/lib/rag/minhaBase";
 import { ehArquivoTexto, semExtensao } from "@/lib/rag/textoArquivo";
+import { ehArquivoCsv, ehArquivoHtml, semExtensaoDeTabelaOuHtml } from "@/lib/rag/tabelaEHtml";
 import { MOTIVO_FORMATO, ehFormatoNovo, normalizarArquivo } from "@/lib/docs/normalizar";
 import { ehArquivoDocx, ehDocAntigo, EXTENSOES_DOCX, MIMES_DOCX } from "@/lib/rag/docx";
 import { calcularHashDataUrl } from "@/lib/chat/anexoCliente";
@@ -49,7 +50,7 @@ export const MAX_BYTES_NO_ENVIO = 30 * 1024 * 1024;
 
 const ehPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 /** .txt/.md — o MESMO critério do servidor (lib/rag/textoArquivo), pra cliente e rota não divergirem. */
-const ehTexto = (f: File) => ehArquivoTexto({ name: f.name, type: f.type });
+const ehTexto = (f: File) => { const a = { name: f.name, type: f.type }; return ehArquivoTexto(a) || ehArquivoCsv(a) || ehArquivoHtml(a); };   // planilha em texto e página salva vão pelo caminho de texto
 /** Word (.docx/.docm) — o MESMO critério do servidor (lib/rag/docx), pelo mesmo motivo do texto. */
 const ehDocx = (f: File) => ehArquivoDocx({ name: f.name, type: f.type });
 const ehSuportado = (f: File) => ehPdf(f) || ehTexto(f) || ehDocx(f);
@@ -64,7 +65,7 @@ const ehWordAntigo = (f: File) => ehDocAntigo({ name: f.name, type: f.type });
 const nomeLimpo = (f: File) => {
   if (ehPdf(f)) return f.name.replace(/\.pdf$/i, "");
   for (const e of EXTENSOES_DOCX) if (f.name.toLowerCase().endsWith(e)) return f.name.slice(0, -e.length);
-  return semExtensao(f.name);
+  return semExtensaoDeTabelaOuHtml(semExtensao(f.name));
 };
 
 /** Um arquivo do lote pronto pro envio. O tipo vai CERTO no data: URL: o Windows manda .docx sem tipo, e o nome aqui já perdeu a extensão. */

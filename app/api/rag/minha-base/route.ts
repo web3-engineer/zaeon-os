@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { resolveUserId } from "@/lib/agent/transcript";
 import { MAX_BYTES, ingerirPdf, ingerirTexto } from "@/lib/rag/ingerir";
 import { blocosDeTexto, ehArquivoTexto, textoDeBytes, tituloDeTexto } from "@/lib/rag/textoArquivo";
+import { ehArquivoCsv, ehArquivoHtml, textoParaABase } from "@/lib/rag/tabelaEHtml";
 import { docxParaMarkdown, ehArquivoDocx, ehDocAntigo } from "@/lib/rag/docx";
 import { ehBancoIndisponivel, ragPg } from "@/lib/rag/pg";
 import { buscarPorId, contarEnviadosPessoais, listarDocumentos, removerPermissao } from "@/lib/rag/store";
@@ -55,7 +56,7 @@ export async function GET() {
  * `#` como heading com nível), pro caminho do trecho ("título › capítulo › seção") sobreviver — é
  * ele que faz a citação ser rastreável até o pedaço certo.
  */
-function ingerirArquivoDeTexto(db: ReturnType<typeof ragPg>, bytes: Uint8Array, nomeArquivo: string, userId: string) {
+function ingerirArquivoDeTexto(db: ReturnType<typeof ragPg>, bytes: Uint8Array, nomeArquivo: string, userId: string, tipo = "") {
   // O TETO VEM ANTES DE DECODIFICAR. `ingerirPdf` checa `MAX_BYTES` como primeira coisa que faz; o
   // caminho de texto passava a decodificação e o corte em blocos ANTES de chegar nessa checagem —
   // um .txt de 24 MB com milhões de linhas curtas (um log exportado, não precisa de má-fé) alocaria
@@ -63,7 +64,11 @@ function ingerirArquivoDeTexto(db: ReturnType<typeof ragPg>, bytes: Uint8Array, 
   if (bytes.byteLength > MAX_BYTES) {
     return Promise.resolve({ documentoId: "", status: "erro" as const, erro: "grande_demais" as const, trechos: 0, paginas: 0 });
   }
-  return ingerirConteudo(db, textoDeBytes(bytes), nomeArquivo, userId);
+  // Planilha em texto (.csv/.tsv) e página salva (.html) viram Markdown antes (lib/rag/tabelaEHtml): linha com o nome da
+  // coluna, página só com texto e títulos. Convertido e vazio = arquivo sem nada que dê para ler, e isso é dito.
+  const conteudo = textoParaABase({ name: nomeArquivo, type: tipo }, textoDeBytes(bytes));
+  if (!conteudo.trim()) return Promise.resolve({ documentoId: "", status: "erro" as const, erro: "sem_texto" as const, trechos: 0, paginas: 0 });
+  return ingerirConteudo(db, conteudo, nomeArquivo, userId);
 }
 
 /** O trecho comum: texto já extraído → título, blocos e a mesma ingestão do PDF. */
@@ -112,7 +117,7 @@ export async function POST(req: Request) {
 
   const out: Array<Record<string, unknown>> = [];
   for (const f of arquivos) {
-    const texto = ehArquivoTexto(f);
+    const texto = ehArquivoTexto(f) || ehArquivoCsv(f) || ehArquivoHtml(f);
     const docx = ehArquivoDocx(f);
     if (!ehPdf(f) && !texto && !docx) {
       // O `.doc` BINÁRIO antigo (pré-2007) ganha código próprio: o mammoth não o abre, mas a recusa
@@ -130,7 +135,7 @@ export async function POST(req: Request) {
       }
       const bytes = new Uint8Array(await f.arrayBuffer());
       const r = texto
-        ? await ingerirArquivoDeTexto(db, bytes, f.name, userId)
+        ? await ingerirArquivoDeTexto(db, bytes, f.name, userId, f.type)
         : docx
         ? await ingerirArquivoDocx(db, bytes, f.name, userId)
         : await ingerirPdf(
