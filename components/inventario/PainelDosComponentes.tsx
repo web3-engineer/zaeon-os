@@ -73,7 +73,10 @@ function Cartao({ f }: { f: Ficha }) {
   );
 }
 
-export default function PainelDosComponentes({ fichas, resumo }: { fichas: readonly Ficha[]; resumo: ResumoDoInventario }) {
+/** os avisos para fora (webhooks) do servidor, como o admin os vê; vem de lib/agent/avisosDeFora-boot `resumoDosAvisos` */
+export type AvisosNoPainel = { ligado: boolean; destino: string | null; tipos: string[]; enviados: number; falhas: number };
+
+export default function PainelDosComponentes({ fichas, resumo, avisos }: { fichas: readonly Ficha[]; resumo: ResumoDoInventario; avisos?: AvisosNoPainel }) {
   const [tipo, setTipo] = useState<"tudo" | "ferramenta" | "skill">("tudo");
   const [estado, setEstado] = useState<EstadoDaPeca | null>(null);
   const [agente, setAgente] = useState("");
@@ -106,6 +109,13 @@ export default function PainelDosComponentes({ fichas, resumo }: { fichas: reado
           {problemas.length ? `${problemas.length === 1 ? "Uma peça existe e não pode ser chamada" : `${problemas.length} peças existem e não podem ser chamadas`}: ${problemas.join(", ")}.` : `${resumo.ferramentas} ferramentas e ${resumo.skills} skills. Nenhuma peça registrada está presa antes do turno.`}
         </p>
       </div>
+
+      {avisos && (
+        <p data-avisos={avisos.ligado ? "ligado" : "desligado"} style={{ margin: "12px 2px 0", fontSize: 13, color: "#9595b4" }}>
+          <strong style={{ color: avisos.ligado ? "#22d3ee" : "#d7d7ea" }}>Avisos para fora {avisos.ligado ? "ligados" : "sem destino"}.</strong>{" "}
+          {avisos.ligado ? `Cada turno do chat avisa ${avisos.destino ?? "o destino configurado"} (${avisos.tipos.join(", ")}). Desde que o servidor subiu: ${avisos.enviados} entregues, ${avisos.falhas} com falha.` : "Nenhum aviso sai enquanto o servidor não tiver AVISOS_DE_FORA_URL e AVISOS_DE_FORA_SEGREDO."}
+        </p>
+      )}
 
       <div className="inv-filtros" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, margin: "18px 0 14px" }}>
         {([["tudo", "Tudo"], ["ferramenta", "Ferramentas"], ["skill", "Skills"]] as const).map(([v, r]) => <button key={v} type="button" data-filtro-tipo={v} aria-pressed={tipo === v} onClick={() => setTipo(v)} style={botao(tipo === v)}>{r}</button>)}

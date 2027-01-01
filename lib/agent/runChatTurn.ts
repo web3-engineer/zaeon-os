@@ -109,6 +109,7 @@ export async function runChatTurn(
   // A AGENTE DESTE TURNO. O mentor ativo ACRESCENTA habilidade (ele é a Aura parametrizada), nunca
   // tira — ver habilidadesDoTurno.
   const agente: AgenteChatId = params.agente ?? "aura";
+  const comecoDoTurno = Date.now();
   const cap = capacidadeDe(agente);
   const nomeDaAgente = agenteChat(agente).nome;
   const habilidades = habilidadesDoTurno({
@@ -617,8 +618,11 @@ export async function runChatTurn(
     else if (quem) narrar(serializarModelo(nomeDoModeloServido(quem.modelo, quem.alvo)));
     const rota = doCache ? { intent: doCache.intent, mode: "quick" as const, via: "cache" as const } : deps.rotaDoTurno?.() ?? null;
     if (turnId) await saveDone(turnId, out, narrado, rota as any);
+    // AVISO PARA FORA (lib/agent/avisosDeFora-boot): só com destino no ambiente do servidor; só forma, nada da conversa.
+    void import("./avisosDeFora-boot").then((m) => m.avisarDeFora("turno.terminou", { agente, superficie: surface, ms: Date.now() - comecoDoTurno, comResposta: !!answer })).catch(() => null);
     return out;
   } catch (e: any) {
+    void import("./avisosDeFora-boot").then((m) => m.avisarDeFora("turno.falhou", { agente, superficie: surface, ms: Date.now() - comecoDoTurno })).catch(() => null);
     // O erro CRU vai pro banco (diagnóstico); quem mostra ao aluno passa por messageForError.
     if (turnId) await saveError(turnId, String(e?.message ?? e)).catch(() => {});
     throw e;

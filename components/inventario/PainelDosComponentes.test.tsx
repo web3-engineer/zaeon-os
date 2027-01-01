@@ -41,6 +41,16 @@ describe("painel dos componentes do agente", () => {
     expect(c.querySelectorAll('[data-ficha="orfa"] [data-passou="nao"]')).toHaveLength(2);
   });
 
+  it("mostra se os avisos para fora estão ligados, sem inventar quando não vêm", () => {
+    expect(montar().querySelector("[data-avisos]")).toBeNull();
+    const r = resumoDoInventario(fichas);
+    const lig = render(<PainelDosComponentes fichas={fichas} resumo={r} avisos={{ ligado: true, destino: "avisos.exemplo.test", tipos: ["turno.terminou"], enviados: 3, falhas: 1 }} />).container.querySelector("[data-avisos]")!;
+    expect(lig.getAttribute("data-avisos")).toBe("ligado"); expect(lig.textContent).toContain("avisos.exemplo.test"); expect(lig.textContent).toContain("3 entregues, 1 com falha");
+    cleanup();
+    const des = render(<PainelDosComponentes fichas={fichas} resumo={r} avisos={{ ligado: false, destino: null, tipos: [], enviados: 0, falhas: 0 }} />).container.querySelector("[data-avisos]")!;
+    expect(des.getAttribute("data-avisos")).toBe("desligado"); expect(des.textContent).toContain("AVISOS_DE_FORA_URL");
+  });
+
   it("sem peça presa o aviso fica calmo", () => {
     const boas = fichas.filter((f) => f.estado === "chamavel"), c = render(<PainelDosComponentes fichas={boas} resumo={resumoDoInventario(boas)} />).container;
     expect(c.querySelector("[data-aviso]")!.getAttribute("data-aviso")).toBe("limpo");

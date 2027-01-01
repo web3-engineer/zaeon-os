@@ -5,6 +5,7 @@
  */
 import { json, negado } from "../orquestra/_comum";
 import { inventarioDoServidor } from "@/lib/inventario/doServidor";
+import { resumoDosAvisos } from "@/lib/agent/avisosDeFora-boot";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,5 +13,5 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const n = await negado(req);
   if (n) return n;
-  return json(inventarioDoServidor());
+  return json({ ...inventarioDoServidor(), avisos: resumoDosAvisos() });
 }
