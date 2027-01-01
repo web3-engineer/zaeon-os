@@ -424,6 +424,24 @@ Pedida pelo dono: conferir de novo se o produto já se compara bem com os projet
 4. Passar para a conta o que hoje fica só no navegador da pessoa (pede gravação no banco de produção).
 5. ~~O README público ainda trazia o selo do Gemini.~~ Acertado na leva 133: o README cita a chave da Anthropic e os modelos próprios.
 
+## Recontagem item a item (01/01/2027, depois do sandbox completo)
+
+Pedida pelo dono. Os 421 recursos foram reconferidos um por um contra o código da main (commit do PR #1047); a tabela inteira, com evidência e o que falta em cada metade, está em `docs/lacunas-apoio/recontagem-2027-01-01.md`.
+
+| | Início (31/12) | Agora |
+|---|---|---|
+| Inteiros | 72 | 106 |
+| Pela metade | 210 | 264 |
+| Ausentes | 139 | 51 |
+| Cobertura (inteiro 1, metade 0,5) | 42% | 57% |
+
+- **Esta contagem é mais dura que as anteriores deste arquivo.** As estimativas de 111 e de cerca de 119 inteiros vinham das notas dos lotes; conferindo no código, 20 itens que elas davam como inteiros ficaram em metade (por exemplo 12, 18, 20, 110, 111, 113, 168, 169, 171, 172, 209, 223, 228, 229, 234, 254, 264, 292, 319, 333). Os motivos se repetem: fica só no aparelho, só avisa e não trava, só existe na Bancada, ou cobre uma fatia do recurso.
+- **O que saiu de ausente:** 88 itens (10 para inteiro, 78 para metade). Dos motores pesados: rodar código em ambiente isolado (**53**) ficou inteiro; caderno (**56**), ferramenta única de execução (**55**), navegador que clica (**51**), Word (**86**) e Excel (**87**) ficaram em metade. A numeração dos motores nas notas do lote 13 não bate com o catálogo; vale a desta recontagem.
+- **As 51 ausentes** estão listadas no arquivo de apoio. Em grupos: execução fora da casa e placa de vídeo (54, 57, 59, 60, 61, 62), mídia (64, 66, 69, 81, 83, 308, 309), edição de arquivos de escritório e PDF (89, 91, 92, 93), conectores e OAuth (71, 72, 73, 369, 400), oito domínios científicos que pedem download (173 a 187), quadro de desenho ao vivo (276, 277, 278, 304), produto para fora (159, 354, 392, 394, 395), equipe e frota (29, 42, 361, 362) e o resto (48, 49, 137, 142, 163, 239, 386, 404).
+- **O maior peso continua nas metades:** 264 de 421. Fechar metade em inteiro rende mais do que tirar ausente.
+
+Limites: leitura e busca no código, sem rodar nada; nos itens que não mudaram de estado, só se conferiu que a evidência antiga ainda existe.
+
 ## Andamento
 
 | Data | O que fechou |
@@ -433,3 +451,4 @@ Pedida pelo dono: conferir de novo se o produto já se compara bem com os projet
 | 31/12/2026 | Lote 1, primeira parte: corrigir memória (109), filtro de segredos e dados pessoais na gravação (126), saúde da memória na tela (133). Gravação real não conferida. |
 | 31/12/2026 | Lote 1, segunda parte: lembrança entra no prompt como dado (127), contagem de provas por memória (112), destilação com aprovação da pessoa (110). Na tela só o estado "nada para juntar" foi visto; as propostas estão cobertas por teste. |
 | 31/12/2026 | Lotes 1 a 11 (33 levas) fundidos na main pelo PR #1041 e no ar. Recontagem: 111 inteiros, 213 pela metade, 97 ausentes. |
+| 01/01/2027 | Sandbox completo e porta de mão única em produção (PRs #1044, #1046, #1047). Recontagem item a item: 106 inteiros, 264 pela metade, 51 ausentes (`docs/lacunas-apoio/recontagem-2027-01-01.md`). |
