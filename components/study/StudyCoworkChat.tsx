@@ -101,6 +101,8 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
 import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
+import { VersoesCortadas } from "@/components/chat/VersoesCortadas";
+import { esquecerVersoes, guardarVersao, versoesDaConversa, type VersaoCortada } from "@/lib/chat/versoesCortadas";
 import { MOTIVO_EM_PALAVRAS, entrarNaFila, filaEmTexto, podeEscoar, tirarDaFila, type ItemDaFila } from "@/lib/chat/filaDeEnvio";
 import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
 import { comAsDaConversa, gravarInstrucoesDaConversa, instrucoesDaConversa } from "@/lib/chat/instrucoesDaConversa";
@@ -399,6 +401,9 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   daConversaRef.current = daConversa;
   useEffect(() => { try { setDaConversa(instrucoesDaConversa(localStorage, abaAtiva)); } catch { setDaConversa(""); } }, [abaAtiva]);
   const mudarDaConversa = (texto: string) => { setDaConversa(texto); const id = abaAtivaRef.current; if (id) try { gravarInstrucoesDaConversa(localStorage, id, texto); } catch { /* sem armazenamento: vale só nesta visita */ } };
+  // o que a conversa tinha antes de uma pergunta ser editada (lib/chat/versoesCortadas): só neste aparelho, só leitura
+  const [versoes, setVersoes] = useState<VersaoCortada[]>([]);
+  useEffect(() => { try { setVersoes(versoesDaConversa(localStorage, abaAtiva)); } catch { setVersoes([]); } }, [abaAtiva]);
   const tetoLiberadoRef = useRef(false);
   useEffect(() => { tetoLiberadoRef.current = false; setPedeSimDoTeto(null); }, [abaAtiva]);
   const [input, setInput] = useState("");
@@ -905,6 +910,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
     setVersaoDaLixeira((v) => v + 1);
     const { threads: lista, proxima } = fecharThread(armazem, threadsRef.current, id);
     void apagarNoServidor("estudos", id, armazem, ESCOPO_COWORK);
+    try { esquecerVersoes(localStorage, id); } catch { /* sem armazenamento */ }
     salvarThreads(armazem, lista);
     threadsRef.current = lista;
     setThreads(lista);
@@ -1500,6 +1506,8 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
   const reenviar = (idx: number, texto: string) => {
     if (sending) return;
     const corte = msgsRef.current.slice(0, idx);
+    // o pedaço que vai sair fica guardado neste aparelho como versão anterior, para reler
+    if (abaAtivaRef.current) try { setVersoes(guardarVersao(localStorage, abaAtivaRef.current, msgsRef.current.slice(idx))); } catch { /* sem armazenamento: o corte segue como antes */ }
     if (abaAtivaRef.current) cortarNoServidor("estudos", abaAtivaRef.current, msgsRef.current[idx]?.at);
     msgsRef.current = corte;   // o send lê o histórico daqui, já cortado
     setMessages(corte);
@@ -2114,7 +2122,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
           </div>
-          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><AvisoDeJanela mensagens={messages} /><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
+          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><VersoesCortadas versoes={versoes} ocupado={sending} aoUsarPergunta={setInput} aoEsquecer={() => { const id = abaAtivaRef.current; if (id) try { esquecerVersoes(localStorage, id); } catch { /* sem armazenamento */ } setVersoes([]); }} /><AvisoDeJanela mensagens={messages} /><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><AvisoDeSegredo texto={input} aoTrocar={setInput} /></div>
           {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
