@@ -7,6 +7,10 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { MOTIVO_ERRO, duracaoTexto, useVideoDoc } from "./useVideoDoc";
+import { EVT_PREENCHER_CHAT } from "@/lib/onboarding/tourSala";
+
+/** leva o começo da pergunta para a caixa de mensagem do chat, que a pessoa completa e manda */
+const preencherChat = (texto: string) => window.dispatchEvent(new CustomEvent(EVT_PREENCHER_CHAT, { detail: { texto } }));
 
 const PlayerVideoDoc = dynamic(() => import("./PlayerVideoDoc"), { ssr: false });
 
@@ -29,7 +33,7 @@ export default function CardVideoChat({ videoId, titulo }: { videoId?: string; t
         </div>
       </div>
       {/* num portal no <body>: a bolha do chat tem transform/blur, que prende o `fixed` dentro dela */}
-      {aberto && typeof document !== "undefined" && createPortal(<PlayerVideoDoc videoId={videoId} tela onFechar={() => setAberto(false)} />, document.body)}
+      {aberto && typeof document !== "undefined" && createPortal(<PlayerVideoDoc videoId={videoId} tela titulo={titulo} aoPerguntar={preencherChat} onFechar={() => setAberto(false)} />, document.body)}
     </>
   );
 }

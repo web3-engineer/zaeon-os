@@ -21,3 +21,16 @@ export function pontoDoPonteiro(alvo: Caixa, palco: Caixa): { x: number; y: numb
 }
 /** quanto um tópico aparece: ainda não dito quase some; o da vez inteiro; o já dito recua só com o holofote ligado */
 export const opacidadeDoTopico = (e: { aceso: boolean; visto: boolean; holofote: boolean }): number => (!e.visto ? OPACIDADE_OCULTO : e.aceso || !e.holofote ? 1 : OPACIDADE_RECUADO);
+
+export const MAX_TRECHO_DA_PERGUNTA = 160;
+/** um trecho do slide para citar numa pergunta: uma linha só, sem aspas que fechem a citação, cortado no teto */
+const citar = (t: unknown): string => { const x = String(t ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/["“”«»]/g, "'").replace(/\s+/g, " ").trim(); return x.length > MAX_TRECHO_DA_PERGUNTA ? `${x.slice(0, MAX_TRECHO_DA_PERGUNTA - 1).trimEnd()}…` : x; };
+/**
+ * O começo de uma pergunta sobre o que está na tela do vídeo: o slide e, se houver, o tópico da vez. A pessoa completa
+ * e manda. Termina com espaço, pronto para ela continuar. Sem tópico (ou com um alvo que o slide não tem), fala do slide.
+ */
+export function perguntaSobreOPonto(o: { video?: string; slide: { titulo: string; topicos: readonly { id: string; texto: string }[] }; alvo: string | null | undefined }): string {
+  const video = citar(o.video), slide = citar(o.slide.titulo), topico = citar(o.slide.topicos.find((t) => t.id === o.alvo)?.texto);
+  const onde = [video ? `No vídeo “${video}”` : "No vídeo", slide ? `no slide “${slide}”` : ""].filter(Boolean).join(", ");
+  return `${onde}${topico ? `, sobre o ponto “${topico}”` : ""}: `;
+}

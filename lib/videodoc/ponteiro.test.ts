@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inicioDoAlvo, opacidadeDoTopico, pontoDoPonteiro } from "./ponteiro";
+import { inicioDoAlvo, opacidadeDoTopico, pontoDoPonteiro, MAX_TRECHO_DA_PERGUNTA, perguntaSobreOPonto } from "./ponteiro";
 import type { Roteiro } from "./roteiro";
 
 const f = (alvo: string) => ({ fala: "x", legenda: "x", alvo });
@@ -20,5 +20,23 @@ describe("ponteiro e holofote do vídeo do documento", () => {
   it("o holofote só recua o que já foi dito", () => {
     expect(opacidadeDoTopico({ aceso: false, visto: false, holofote: true })).toBe(0.18); expect(opacidadeDoTopico({ aceso: true, visto: true, holofote: true })).toBe(1);
     expect(opacidadeDoTopico({ aceso: false, visto: true, holofote: true })).toBe(0.5); expect(opacidadeDoTopico({ aceso: false, visto: true, holofote: false })).toBe(1);
+  });
+});
+
+describe("pergunta sobre o ponto que está na tela", () => {
+  const slide = { titulo: "A ideia central", topicos: [{ id: "t1", texto: "Primeiro ponto" }, { id: "t2", texto: "Segundo\n  ponto, com \"aspas\"" }] };
+  it("cita o vídeo, o slide e o tópico da vez, e termina pronta para a pessoa continuar", () => {
+    expect(perguntaSobreOPonto({ video: "Fotossíntese", slide, alvo: "t1" })).toBe("No vídeo “Fotossíntese”, no slide “A ideia central”, sobre o ponto “Primeiro ponto”: ");
+    expect(perguntaSobreOPonto({ video: "Fotossíntese", slide, alvo: "t2" })).toBe("No vídeo “Fotossíntese”, no slide “A ideia central”, sobre o ponto “Segundo ponto, com 'aspas'”: ");
+  });
+  it("no título, sem alvo ou com alvo que o slide não tem, fala só do slide; sem nome do vídeo, não inventa um", () => {
+    for (const alvo of ["titulo", null, undefined, "nao-existe"]) expect(perguntaSobreOPonto({ video: "V", slide, alvo })).toBe("No vídeo “V”, no slide “A ideia central”: ");
+    expect(perguntaSobreOPonto({ slide, alvo: "t1" })).toBe("No vídeo, no slide “A ideia central”, sobre o ponto “Primeiro ponto”: ");
+    expect(perguntaSobreOPonto({ video: "  ", slide: { titulo: "", topicos: [] }, alvo: "x" })).toBe("No vídeo: ");
+  });
+  it("trecho comprido é cortado no teto, em uma linha só", () => {
+    const r = perguntaSobreOPonto({ video: "V", slide: { titulo: "S", topicos: [{ id: "a", texto: "palavra ".repeat(80) }] }, alvo: "a" });
+    const trecho = /sobre o ponto “([^”]*)”/.exec(r)![1]!;
+    expect(trecho.length).toBeLessThanOrEqual(MAX_TRECHO_DA_PERGUNTA); expect(trecho.endsWith("…")).toBe(true); expect(r).not.toContain("\n");
   });
 });

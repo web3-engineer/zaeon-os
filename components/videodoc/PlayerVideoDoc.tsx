@@ -9,7 +9,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { posicaoNoVideo } from "@/lib/videodoc/roteiro";
-import { inicioDoAlvo } from "@/lib/videodoc/ponteiro";
+import { inicioDoAlvo, perguntaSobreOPonto } from "@/lib/videodoc/ponteiro";
 import PalcoDoSlide from "./PalcoDoSlide";
 import { deixas, legendasSrt, legendasVtt } from "@/lib/videodoc/legendas";
 import { nomeDoArquivo } from "@/lib/docs/exportarMd";
@@ -18,7 +18,7 @@ import { MOTIVO_ERRO, duracaoTexto, useVideoDoc } from "./useVideoDoc";
 const HoloZaeonCena = dynamic(() => import("./HoloZaeonCena"), { ssr: false });
 const CIANO = "#7fe0ff";
 
-export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: string; onFechar: () => void; /** por cima da tela inteira (no chat) em vez de por cima da prancha */ tela?: boolean }) {
+export default function PlayerVideoDoc({ videoId, onFechar, tela, titulo, aoPerguntar }: { videoId: string; onFechar: () => void; /** o nome do vídeo, para citar na pergunta */ titulo?: string; /** recebe o começo de uma pergunta sobre o ponto que está na tela; sem isto o botão “Perguntar” não aparece */ aoPerguntar?: (texto: string) => void; /** por cima da tela inteira (no chat) em vez de por cima da prancha */ tela?: boolean }) {
   const { video, falhou } = useVideoDoc(videoId);
   const audio = useRef<HTMLAudioElement>(null);
   const analisador = useRef<AnalyserNode | null>(null), dados = useRef<Uint8Array | null>(null), ctxAudio = useRef<AudioContext | null>(null);
@@ -115,6 +115,7 @@ export default function PlayerVideoDoc({ videoId, onFechar, tela }: { videoId: s
             {pos?.inicioSlide.map((s, i) => <span key={i} className="absolute top-0 h-full w-px bg-white/30" style={{ left: `${total ? (s / total) * 100 : 0}%` }} />)}
           </div>
           <span className="w-20 text-right text-sky-200/70">{duracaoTexto(t || 0.001)} / {duracaoTexto(total)}</span>
+          {aoPerguntar && slide && pos ? <Botao onClick={() => { audio.current?.pause(); aoPerguntar(perguntaSobreOPonto({ video: titulo, slide, alvo: pos.alvo })); onFechar(); }} desab={!pronto} titulo="Fecha o vídeo e começa, na caixa de mensagem, uma pergunta sobre o ponto que está na tela">Perguntar</Botao> : null}
           <Botao onClick={() => setPonteiro((v) => !v)} titulo="Ponteiro: um ponto de luz acompanha o que está sendo falado e o resto recua">{ponteiro ? "Ponteiro ✓" : "Ponteiro"}</Botao>
           <Botao onClick={() => setLegenda((v) => !v)} titulo="Legenda">{legenda ? "CC ✓" : "CC"}</Botao>
           <Botao onClick={() => baixarLegendas("srt")} desab={!pronto} titulo="Baixar a legenda (SRT), para usar em qualquer player">SRT</Botao>
