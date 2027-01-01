@@ -289,6 +289,108 @@ Limites desta recontagem:
 - O lote 0 (memória ligada a obras, Biblioteca, leitor, ouvir, podcast e vídeo) não foi reclassificado, porque as notas dele não citam os números do catálogo; a área de memória pode estar contada para menos.
 - Quase nada do que mudou no chat foi conferido com conta real.
 
+## Comparação depois do lote 13 (31/12/2026)
+
+Pedida pelo dono: comparar de novo o produto com os 36 repositórios da lista e dizer se a Zaeon já está à altura de oferecer, dentro da própria interface, o que eles oferecem.
+
+**Resposta curta: ainda não.** A Zaeon já tem alguma coisa de 87% das 421 capacidades do catálogo, mas só 28% estão inteiras. Nenhum dos 36 projetos está coberto por inteiro. Em largura a Zaeon já passa de qualquer um deles sozinho (nenhum cobre as doze áreas); em profundidade, quase tudo o que foi feito neste ciclo é a metade de um recurso.
+
+### Como foi feita
+
+- Base: a classificação de `docs/lacunas-apoio/cruzamento-a.md` e `cruzamento-b.md`, com o estado de cada linha atualizado pela recontagem anterior e pelas 91 levas do lote 13.
+- Critério estreito, o mesmo da recontagem: **inteiro** só quando o recurso do catálogo está entregue como descrito e ligado a uma tela ou ao motor. No lote 13 só oito linhas passaram nesse critério (169, 221, 250, 279, 284, 316, 325, 407); as outras 85 tocadas ficaram **metade**.
+- Conferência no código, feita agora: os 210 caminhos de arquivo citados neste plano existem; os 79 componentes de tela citados são importados por algum arquivo que não é teste; dos 125 arquivos de lógica citados, dois não têm quem os chame fora de teste: `lib/privacidade/semTelemetria` (é uma regra conferida por teste, de propósito) e `lib/agent/avisosDeFora` (o envio de avisos por webhook está escrito e testado, mas nada o dispara).
+- Não foi feita uma nova leitura dos 36 READMEs: se algum projeto ganhou recurso depois do catálogo, não está aqui.
+
+### Por área
+
+| Área | Recursos | Inteiro | Metade | Falta | Inteiro (%) | Com alguma coisa (%) | Cobertura (inteiro 1, metade 0,5) | Metades nunca tocadas |
+|---|---|---|---|---|---|---|---|---|
+| Núcleo do agente | 42 | 16 | 24 | 2 | 38% | 95% | 67% | 12 |
+| Ferramentas e execução | 35 | 4 | 16 | 15 | 11% | 57% | 34% | 11 |
+| Documentos e formatos | 29 | 5 | 17 | 7 | 17% | 76% | 47% | 12 |
+| Memória e conhecimento | 43 | 13 | 28 | 2 | 30% | 95% | 63% | 14 |
+| Skills, plugins e MCP | 46 | 10 | 25 | 11 | 22% | 76% | 49% | 18 |
+| Fluxo de pesquisa | 58 | 22 | 35 | 1 | 38% | 98% | 68% | 10 |
+| Aprendizado e ensino | 45 | 19 | 23 | 3 | 42% | 93% | 68% | 12 |
+| Visualização e mídia | 23 | 10 | 10 | 3 | 43% | 87% | 65% | 4 |
+| Engenharia | 25 | 4 | 21 | 0 | 16% | 100% | 58% | 8 |
+| Colaboração e canais | 19 | 5 | 11 | 3 | 26% | 84% | 55% | 8 |
+| Automação e operação | 23 | 4 | 17 | 2 | 17% | 91% | 54% | 7 |
+| Plataforma, segurança e implantação | 33 | 7 | 21 | 5 | 21% | 85% | 53% | 10 |
+| **Total** | 421 | 119 | 248 | 54 | 28% | 87% | 58% | 126 |
+
+"Com alguma coisa" soma inteiro e metade. "Metades nunca tocadas" são as que seguem como estavam no primeiro cruzamento.
+
+### Por projeto
+
+"Perto" quando 40% ou mais dos recursos do projeto estão inteiros na Zaeon; "a meio caminho" de 25% a 39%; "longe" abaixo de 25%. É uma régua de contagem, não de qualidade.
+
+| Projeto | Recursos | Inteiro | Metade | Falta | Inteiro (%) | Cobertura | Leitura | Linhas que ainda faltam |
+|---|---|---|---|---|---|---|---|---|
+| HKUDS/DeepTutor | 107 | 40 | 59 | 8 | 37% | 65% | a meio caminho | 55, 64, 73, 137, 163, 392, 394, 400 |
+| THU-MAIC/OpenMAIC | 72 | 23 | 41 | 8 | 32% | 60% | a meio caminho | 64, 66, 69, 81, 89, 277, 394, 395 |
+| aiming-lab/AutoResearchClaw | 68 | 23 | 39 | 6 | 34% | 62% | a meio caminho | 29, 60, 61, 159, 186, 361 |
+| zhayujie/CowAgent | 62 | 17 | 39 | 6 | 27% | 59% | a meio caminho | 57, 69, 72, 354, 386, 400 |
+| K-Dense-AI/scientific-agent-skills | 60 | 16 | 34 | 10 | 27% | 55% | a meio caminho | 60, 61, 173, 176, 177, 179, 180, 185, 186, 187 |
+| affaan-m/ECC | 59 | 15 | 38 | 6 | 25% | 58% | a meio caminho | 62, 69, 89, 159, 180, 361 |
+| jordan-gibbs/hyperresearch | 57 | 25 | 29 | 3 | 44% | 69% | perto | 48, 49, 159 |
+| bytedance/deer-flow | 47 | 12 | 30 | 5 | 26% | 57% | a meio caminho | 54, 64, 137, 163, 395 |
+| HKUDS/DeepCode | 45 | 13 | 28 | 4 | 29% | 60% | a meio caminho | 29, 57, 239, 392 |
+| LearningCircuit/local-deep-research | 45 | 17 | 23 | 5 | 38% | 63% | a meio caminho | 142, 159, 394, 395, 404 |
+| EvoScientist/EvoScientist | 38 | 9 | 26 | 3 | 24% | 58% | longe | 392, 394, 400 |
+| NousResearch/hermes-agent | 37 | 10 | 25 | 2 | 27% | 61% | a meio caminho | 54, 72 |
+| tinyhumansai/openhuman | 37 | 9 | 23 | 5 | 24% | 55% | longe | 42, 64, 71, 369, 395 |
+| yc-software/qm | 36 | 8 | 24 | 4 | 22% | 56% | longe | 54, 55, 71, 361 |
+| aipoch/open-science | 36 | 11 | 20 | 5 | 31% | 58% | a meio caminho | 60, 159, 392, 394, 400 |
+| hindsightai/hindsight | 35 | 10 | 21 | 4 | 29% | 59% | a meio caminho | 159, 394, 395, 400 |
+| MODSetter/SurfSense | 35 | 13 | 15 | 7 | 37% | 59% | a meio caminho | 69, 81, 87, 91, 92, 93, 309 |
+| volcengine/OpenViking | 26 | 6 | 16 | 4 | 23% | 54% | longe | 83, 159, 394, 400 |
+| amosblomqvist/learnharness | 24 | 6 | 17 | 1 | 25% | 60% | a meio caminho | 400 |
+| DayuanJiang/next-ai-draw-io | 23 | 3 | 17 | 3 | 13% | 50% | longe | 159, 163, 304 |
+| mims-harvard/ToolUniverse | 23 | 8 | 9 | 6 | 35% | 54% | a meio caminho | 159, 175, 180, 186, 187, 394 |
+| assafelovic/gpt-researcher | 21 | 8 | 12 | 1 | 38% | 67% | a meio caminho | 159 |
+| HKUDS/AI-Researcher | 21 | 8 | 12 | 1 | 38% | 67% | a meio caminho | 392 |
+| lfnovo/open-notebook | 21 | 8 | 11 | 2 | 38% | 64% | a meio caminho | 69, 81 |
+| delibae/claude-prism | 20 | 4 | 16 | 0 | 20% | 60% | longe | nenhuma |
+| Future-House/paper-qa | 20 | 6 | 14 | 0 | 30% | 65% | a meio caminho | nenhuma |
+| khoj-ai/khoj | 19 | 8 | 11 | 0 | 42% | 71% | perto | nenhuma |
+| poco-ai/Agentero | 18 | 4 | 12 | 2 | 22% | 56% | longe | 159, 386 |
+| OpenHands/OpenHands | 17 | 1 | 12 | 4 | 6% | 41% | longe | 54, 369, 394, 395 |
+| molly554/whiteboard-ai-tutor | 16 | 7 | 6 | 3 | 44% | 62% | perto | 276, 277, 278 |
+| earthtojake/text-to-cad | 16 | 5 | 11 | 0 | 31% | 66% | a meio caminho | nenhuma |
+| langchain-ai/deepagents | 15 | 3 | 10 | 2 | 20% | 53% | longe | 54, 59 |
+| ARA-Labs/Agent-Native-Research-Artifact | 15 | 4 | 10 | 1 | 27% | 60% | a meio caminho | 362 |
+| PKU-DAIR/AutoSci | 13 | 5 | 6 | 2 | 38% | 62% | a meio caminho | 60, 400 |
+| dwzhu-pku/PaperBanana | 7 | 0 | 5 | 2 | 0% | 36% | longe | 308, 309 |
+| showlab/Code2Video | 7 | 3 | 4 | 0 | 43% | 71% | perto | nenhuma |
+
+### Leitura
+
+- **Perto (4):** hyperresearch, khoj, whiteboard-ai-tutor e Code2Video. São os que a Zaeon mais se aproxima de oferecer dentro da própria interface, e mesmo neles mais da metade dos recursos está pela metade.
+- **A meio caminho (22):** entre eles os dois maiores da lista, DeepTutor (40 de 107 inteiros) e OpenMAIC (23 de 72), além de AutoResearchClaw, local-deep-research, open-notebook, paper-qa e gpt-researcher.
+- **Longe (10):** OpenHands, PaperBanana, next-ai-draw-io, claude-prism, deepagents, Agentero, qm, OpenViking, EvoScientist e openhuman. Quase todos pedem o que a Zaeon não tem no servidor: ambiente isolado para rodar código, navegador que clica, compilador de LaTeX, geração e refino de imagem.
+- **Onde a Zaeon está mais forte:** aprendizado e ensino (42% inteiro), visualização e mídia (43%), núcleo do agente e fluxo de pesquisa (38% cada). São as áreas do produto: estudo gerado, leitor, memória ligada a obras, verificação por fontes.
+- **Onde está mais fraca:** ferramentas e execução (11% inteiro, 15 ausentes), engenharia (16%, nenhuma ausente mas 21 pela metade), documentos e formatos (17%, sem Word, Excel e PowerPoint de verdade), automação (17%) e plataforma (21%).
+
+### Por que "metade" pesa tanto
+
+Ao ler "metade" nesta tabela, vale saber do que as metades do lote 13 são feitas:
+
+- **Muitas vivem só no aparelho.** Instruções por conversa, versões anteriores, fila de envio, lixeira, aviso de resposta pronta: ficam no navegador da pessoa e não acompanham a conta.
+- **Várias são orientação em texto, não trava.** O plano editado, os critérios da resposta e as regras sempre ligadas vão escritos no pedido e o modelo os lê; nada impede o modelo de ignorar.
+- **Boa parte das ferramentas está na Bancada, não no chat.** A pessoa as usa à mão numa página; o agente não as chama sozinho no meio de uma resposta.
+- **Quase nada foi conferido num chat com conta.** As conferências no navegador foram em páginas de teste; o ambiente de desenvolvimento aponta para o banco de produção e por isso não se abre o chat logado.
+- **Nada do lote 13 está no ar.** São mais de 90 commits locais no ramo `claude/paridade-recontagem`; em produção está o que entrou pelo PR #1041 (lotes 1 a 11).
+
+### O que falta para estar à altura
+
+1. **54 capacidades ausentes.** 29 esperam o dono (lote 12: ambiente isolado para código, navegador que clica, placa de vídeo, Word/Excel/PowerPoint, voz, canais, OAuth, SDKs, backup, domínios científicos que pedem download). As outras 25 pedem serviço novo no servidor ou modelo que a Zaeon não roda: 29, 42, 48, 49, 59, 69, 72, 73, 81, 83, 137, 142, 163, 239, 276, 277, 278, 304, 308, 309, 361, 362, 369, 395, 400.
+2. **126 metades nunca tocadas.** É o maior pedaço em número; as maiores filas estão em skills (18), memória (14), núcleo, documentos e aprendizado (12 cada).
+3. **Passar as metades do aparelho para a conta.** Gravar no banco o que hoje fica no navegador é o que mais converteria metade em inteiro sem instalar nada; depende do sim do dono para gravação no banco de produção.
+4. **Conferir com conta real.** Um ambiente de desenvolvimento com banco próprio permitiria abrir o chat logado e conferir de verdade o que hoje só tem teste.
+5. **Publicar.** Enquanto o lote 13 não for ao ar, a comparação vale para o ramo, não para o site.
+
 ## Andamento
 
 | Data | O que fechou |
