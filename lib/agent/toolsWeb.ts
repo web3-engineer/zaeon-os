@@ -26,6 +26,7 @@ import { isSafePublicHttpUrl } from "@/lib/scholar/ssrf";
 import type { Finding, ToolDef, ToolResult } from "@/lib/agent/runtime";
 import { guardarSaida } from "@/lib/agent/saidaGrande";
 import { VALIDADE_LEITURA_MS, chaveDoLink, criarDeposito, haQuanto } from "@/lib/agent/cacheDeRede";
+import { avisoDaCopia, copiaLida, enderecoDaCopia, saiuDoAr } from "@/lib/agent/copiaArquivada";
 
 /** as páginas que cada pessoa abriu há pouco (lib/agent/cacheDeRede): o mesmo link, na mesma conversa, não vai à rede de novo */
 export const leiturasGuardadas = criarDeposito<Leitura>({ validadeMs: VALIDADE_LEITURA_MS, maxEntradas: 200, maxLetras: 20_000_000 });
@@ -95,7 +96,8 @@ export const abrirUrlDef: ToolDef = {
   risk: "read",
   minPlan: "free",
   // o cliente do Leitor já tem prazo próprio (15 s + 2 s de folga); aqui fica a borda de fora
-  timeoutMs: 25_000,
+  // 40 s: quando a página saiu do ar há uma segunda leitura (a cópia arquivada)
+  timeoutMs: 40_000,
   schema: {
     name: "abrir_url",
     description: "Abre um endereço da web (http/https) e devolve o TEXTO da página, para responder sobre um link que a pessoa mandou.",
@@ -114,6 +116,16 @@ export const abrirUrlDef: ToolDef = {
     const ja = chave ? leiturasGuardadas.pegar(chave) : null;
     if (ja) return leituraParaResultado(ja.valor, url, ctx?.userId, ja.haMs);
     const r = await lerComCalma(url, {});
+    // SAIU DO AR (404/410): tenta a cópia guardada pelo Internet Archive, pelo mesmo leitor, e diz que é cópia e de quando
+    if (!ehErro(r) && saiuDoAr(r)) {
+      const alvo = enderecoDaCopia(url), rc = alvo ? await lerComCalma(alvo, {}) : null;
+      const copia = rc && !ehErro(rc) && rc.ok && String(rc.texto ?? "").trim() ? copiaLida(rc.finalUrl) : null;
+      if (copia && rc && !ehErro(rc)) {
+        const res = leituraParaResultado({ ...rc, finalUrl: copia.url }, copia.url, ctx?.userId);
+        if (res.ok && res.findings?.[0]) res.findings[0].claim = `${avisoDaCopia(url, r.status, copia)}\n${res.findings[0].claim}`;
+        return res;
+      }
+    }
     // só a leitura que deu certo e trouxe texto fica guardada; falha é tentada de novo na vez seguinte
     if (chave && !ehErro(r) && r.ok && String(r.texto ?? "").trim()) leiturasGuardadas.por(chave, r, r.texto.length);
     return leituraParaResultado(r, url, ctx?.userId);
