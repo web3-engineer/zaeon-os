@@ -20,6 +20,21 @@ export function listaDePassos(eventos: readonly Progresso[], terminou = false): 
   return ultimos.map((rotulo, i) => ({ rotulo, estado: !terminou && i === ultimos.length - 1 ? "fazendo" : "feito" }));
 }
 
+/**
+ * A mesma lista para quem recebe só o rótulo da fase, um de cada vez (o chat principal): o passo novo entra em curso e
+ * os anteriores ficam feitos; rótulo vazio ou igual ao passo em curso não muda nada. Não altera a lista recebida.
+ */
+export function comPassoNovo(passos: readonly Passo[] | undefined, rotulo: unknown): Passo[] {
+  const atual = passos ?? [], r = String(rotulo ?? "").replace(/\s+/g, " ").trim();
+  if (!r || atual[atual.length - 1]?.rotulo === r) return [...atual];
+  return [...atual.map((p) => ({ rotulo: p.rotulo, estado: "feito" as const })), { rotulo: r, estado: "fazendo" as const }].slice(-MAX_PASSOS);
+}
+/** o turno acabou: nenhum passo fica em curso */
+export const passosTerminados = (passos: readonly Passo[] | undefined): Passo[] | undefined => (passos?.length ? passos.map((p) => ({ rotulo: p.rotulo, estado: "feito" as const })) : undefined);
+/** depois de pronta, a lista só fica junto da resposta que passou por vários passos (uma resposta direta não ganha linha a mais) */
+export const MIN_PASSOS_PARA_FICAR = 3;
+export const ficaComAResposta = (passos: readonly Passo[] | undefined, andando: boolean): boolean => (passos?.length ?? 0) >= (andando ? 2 : MIN_PASSOS_PARA_FICAR);
+
 /** quantas mensagens da conversa a IA relê a cada turno (lib/ai/history: o teto de turnos) */
 export const JANELA_DE_MENSAGENS = 20;
 /** teto de letras que cabe com folga no menor modelo da casa (cerca de 24 mil tokens, a 4 letras por token) */

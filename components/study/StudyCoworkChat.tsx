@@ -101,6 +101,8 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
 import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
+import { PassosDoTurno } from "@/components/chat/PassosDoTurno";
+import { comPassoNovo, ficaComAResposta, passosTerminados, type Passo } from "@/lib/agent/tarefas";
 import { VersoesCortadas } from "@/components/chat/VersoesCortadas";
 import { esquecerVersoes, guardarVersao, versoesDaConversa, type VersaoCortada } from "@/lib/chat/versoesCortadas";
 import { MOTIVO_EM_PALAVRAS, entrarNaFila, filaEmTexto, podeEscoar, tirarDaFila, type ItemDaFila } from "@/lib/chat/filaDeEnvio";
@@ -169,6 +171,7 @@ type Msg = {
   refazer?: { kind: string; topic: string; contexto?: string; spaceId?: string };
   answer?: StructuredAnswer;
   fase?: string;             // fase que o harness está narrando agora (só enquanto chega)
+  passos?: Passo[];          // as fases narradas neste turno, em ordem (lib/agent/tarefas); ficam com a resposta de vários passos
   modelo?: string;           // quem respondeu DE VERDADE (nome vindo do servidor) — o selo debaixo da resposta
   streaming?: boolean;       // B2: resposta ainda chegando → cursor piscando
   fresh?: boolean;           // B2: resposta estruturada recém-chegada → datilografa o núcleo
@@ -1260,13 +1263,13 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
         cancelado: () => !vivo || abaAtivaRef.current !== aba,
         onParcial: (p) => {
           const f = faseCorrente(separarProgresso(p).eventos);
-          if (f) setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, fase: f.rotulo } : x)));
+          if (f) setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, fase: f.rotulo, passos: comPassoNovo(x.passos, f.rotulo) } : x)));
         },
       }).then((res) => {
         retomando.current.delete(turnId);
         if (res.tipo === "cancelado") return; // volta a ser retomado na próxima abertura
         aplicados.current.add(turnId);
-        const fim = (patch: Partial<Msg>) => setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, fase: undefined, streaming: false, ...patch } : x)));
+        const fim = (patch: Partial<Msg>) => setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, fase: undefined, streaming: false, passos: passosTerminados(x.passos), ...patch } : x)));
         if (res.tipo === "pronto") { aplicarFinal(m.id, separarProgresso(res.acumulado).limpo, prompt); fim({}); }
         else if (res.tipo === "erro") fim({ text: res.mensagem, pendente: false });
         else fim({ text: "Não consegui recuperar esta resposta. Tenta perguntar de novo.", pendente: false }); // sumiu / teto
@@ -1435,7 +1438,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
           turnoVivo = turnId;
           setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, turnId, pendente: true } : m)));
         },
-        onFase: (rotulo) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: rotulo } : m))); },
+        onFase: (rotulo) => { crono.sinal(); setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: rotulo, passos: comPassoNovo(m.passos, rotulo) } : m))); },
         onLimpo: (limpo) => {
           crono.sinal();
           const cut = [limpo.indexOf(STUDIO_SENTINEL), limpo.indexOf(STRUCTURED_SENTINEL)].filter((i) => i >= 0);
@@ -1465,7 +1468,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
       crono.fechar();
       if (turnoVivo) retomando.current.delete(turnoVivo);
       avisarEscritorio(activeMentor, "ocioso");
-      setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: undefined, ...(m.streaming ? { streaming: false } : null) } : m)));
+      setMessages((prev) => prev.map((m) => (m.id === asstId ? { ...m, fase: undefined, passos: passosTerminados(m.passos), ...(m.streaming ? { streaming: false } : null) } : m)));
       setSending(false);
       envioEmCurso.current = false;
       avisarTurnoFim();   // #626: o tour sabe que a resposta acabou (e se veio desenho junto)
@@ -1990,6 +1993,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
                               : <><ChatMarkdown text={m.answer?.livros?.length ? semListaDeLivros(m.text) : m.text} />{m.streaming && <span aria-hidden className="z-caret" />}</>)
                           : (!isUser && <AuraThinking active fase={m.fase} phases={quickThinking ? ["Pensando"] : ["Pensando", "Elaborando"]} />)}
                       </div>
+                      {!isUser && ficaComAResposta(m.passos, !!m.streaming || !!m.fase) ? <PassosDoTurno passos={m.passos} /> : null}
                       {isUser
                         ? (m.text ? <AcoesPergunta texto={m.text} ocupado={sending} onEditar={() => setEditando(m.id)} /> : null)
                         : acoesDa(m, i)}
