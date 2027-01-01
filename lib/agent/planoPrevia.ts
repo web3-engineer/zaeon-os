@@ -41,6 +41,7 @@ const NOME: Record<string, (a: any) => string> = {
   nota_das_fontes: () => "Dar nota às fontes",
   revisar_seguranca: () => "Rever a segurança do código",
   carta_aos_revisores: () => "Montar a carta aos revisores",
+  executar_codigo: () => "Rodar o código no ambiente isolado",
   bancada: (a) => `Conferir na bancada${corta(a?.peca, 30) ? ` (${corta(a?.peca, 30)})` : ""}`,
   consultar_composto: (a) => `Consultar o composto${corta(a?.nome, 40) ? ` ${corta(a?.nome, 40)}` : ""} no PubChem`,
   viga: () => "Calcular o esforço na viga",

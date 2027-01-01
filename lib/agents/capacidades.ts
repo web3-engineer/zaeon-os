@@ -88,6 +88,7 @@ export const TOOLS_BASE: readonly string[] = [
   "revisar_seguranca",
   "carta_aos_revisores",
   "bancada",
+  "executar_codigo",
 ];
 
 /**

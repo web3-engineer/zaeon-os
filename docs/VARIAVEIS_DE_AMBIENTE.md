@@ -2,9 +2,9 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 176 variáveis em 33 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 179 variáveis em 34 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
-Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`. As demais ligam uma parte do produto; o comentário diz qual.
+Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
 ## Banco (MongoDB Atlas)
 
@@ -346,3 +346,11 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `AVISOS_DE_FORA_TIPOS` | opcional (vem comentada) | Mesmo grupo de `AVISOS_DE_FORA_URL`. |
 | `FERRAMENTAS_DESLIGADAS` | opcional (vem comentada) | Chave de emergência do agente: tudo entra ligado; estas listas TIRAM uma peça do ar sem mexer no código. Ferramentas: nomes separados por vírgula (mcp:conector:* desliga o conector inteiro); vale no turno seguinte. Skills: nomes das skills da casa; vale quando o servidor reinicia. O painel Componentes do admin mostra o estado. |
 | `SKILLS_DESLIGADAS` | opcional (vem comentada) | Mesmo grupo de `FERRAMENTAS_DESLIGADAS`. |
+
+## Sandbox de código (services/sandbox-codigo): onde a agente roda Python (tool executar_codi
+
+| Variável | No modelo | Para que serve |
+|---|---|---|
+| `SANDBOX_URL` | vazia no modelo | Endereço do serviço. No compose o padrão já é http://sandbox-codigo:8790; vazio = a agente não roda código. |
+| `SANDBOX_TOKEN` | **obrigatória** | Só é obrigatório quando o sandbox roda em OUTRO servidor (fora da rede interna do compose). |
+| `SANDBOX_TEMPO_S` | vazia no modelo | Teto de tempo de uma rodada, em segundos (padrão 20). |

@@ -20,7 +20,7 @@ import {
 } from "@/lib/agents/capacidades";
 import { AGENTES_CHAT } from "@/lib/agents/chatAgentes";
 import { ALL_MENTOR_SKILLS } from "@/lib/agent/mentors";
-import { listTools, registrarAbrirUrl, registrarBaixarParaBase, registrarDescreverImagem } from "@/lib/agent/runtime";
+import { listTools, registrarAbrirUrl, registrarBaixarParaBase, registrarDescreverImagem, registrarExecutarCodigo } from "@/lib/agent/runtime";
 import { buscarAnatomiaDef, inspecionarAnatomiaDef } from "@/lib/anatomia/tools";
 import { registrarSkillsDaCasa } from "@/lib/agent/skills-boot";
 
@@ -32,6 +32,8 @@ function nomesQueExistem(): Set<string> {
   registrarBaixarParaBase(env);
   // `descrever_imagem` é condicional ao gateway (o Claude lê a imagem) + flag VISAO_HARNESS; forçadas aqui.
   registrarDescreverImagem({ GATEWAY_URL: "http://gw:4000", VISAO_HARNESS: "1" });
+  // `executar_codigo` é condicional ao sandbox de código (SANDBOX_URL); forçada aqui.
+  registrarExecutarCodigo({ SANDBOX_URL: "http://sandbox-codigo:8790" });
   // `activate_skill` quem registra é o harness do chat (lib/agent/aura-harness), pelo catálogo de skills da casa
   registrarSkillsDaCasa();
   const nomes = new Set(listTools().map((t) => t.name));

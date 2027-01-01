@@ -164,6 +164,10 @@ services:
       # agente ESTREITA em vez de abrir (fail-closed numa allowlist é a direção conservadora).
       AGENTE_ALLOW: "${AGENTE_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
       AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+      # Sandbox de código (services/sandbox-codigo, docs/INFRA_SERVICOS.md): onde a agente roda Python.
+      # Com a URL preenchida a tool `executar_codigo` entra no cardápio; vazia = a agente não roda código.
+      SANDBOX_URL: ${SANDBOX_URL-http://sandbox-codigo:8790}
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
       # CANAL_QUEUE é o interruptor de ENFILEIRAR (lib/canal/queue `filaLigada`), e por isso mora no
       # WEB: é ele que decide mandar o turno pra fila em vez de rodar inline. Os de CONSUMIR
       # (CANAL_WORKER/CHORES_WORKER) ficam só no serviço `worker` — aqui eles fariam o mesmo
@@ -250,6 +254,8 @@ services:
       # <DEPLOY_PATH>/hermes-dist. Só leitura: o servidor só ENTREGA (GET /api/admin/orquestra/app, com a chave
       # do console); quem escreve é o runner macOS. Pasta ausente = "sem build", nada quebra.
       - "./hermes-dist:/app/.hermes-dist:ro"
+    # `sandbox_interna` é a única rede do sandbox de código; o web entra nela só para chamá-lo.
+    networks: [default, sandbox_interna]
     # init (tini) como PID 1: recolhe processos órfãos — a captura do Octa (lib/octa/captura.ts) roda Chromium
     # aqui, e o `node server.js` como PID 1 nunca colhe filhos que sobram quando o navegador é morto.
     init: true
@@ -444,10 +450,13 @@ services:
       TCC_CROSS: ${TCC_CROSS:-0}
       NEXT_PUBLIC_TCC_CROSS: ${NEXT_PUBLIC_TCC_CROSS:-0}
       LEITOR_PROXY_URL: ${LEITOR_PROXY_URL:-http://leitor-proxy:8787}   # Fatia 7: chores leem a web SÓ por aqui
+      SANDBOX_URL: ${SANDBOX_URL-http://sandbox-codigo:8790}   # o turno na fila também roda código
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
       LEITOR_ALLOW: "${LEITOR_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
     depends_on:
       redis: { condition: service_started }
     volumes: ["anexos_cache:/app/.anexos-cache"]
+    networks: [default, sandbox_interna]
     # mesma imagem do web: turno do Octa na fila também pode capturar (Chromium) → init colhe órfãos
     init: true
     restart: unless-stopped
@@ -654,6 +663,31 @@ services:
     mem_limit: 128m
     restart: unless-stopped
 
+  # ── SANDBOX DE CÓDIGO — onde a agente roda Python (tool `executar_codigo`) ──
+  #    SEM env_file, SEM segredo, SEM volume do app e SEM REDE DE SAÍDA: a única rede dele é `sandbox_interna`,
+  #    declarada `internal` no fim do arquivo, então o código que roda aqui não alcança a internet nem o redis,
+  #    o gateway ou o banco. Uma rodada por vez, pasta nova em /tmp (memória), tudo morto e apagado no fim.
+  #    lib/agent/sandboxCompose.test.ts pina cada linha disto. Como refazer em outro servidor: docs/INFRA_SERVICOS.md.
+  sandbox-codigo:
+    build: { context: ./services/sandbox-codigo, dockerfile: Dockerfile }
+    container_name: zaeon_sandbox_codigo
+    environment:
+      SANDBOX_TEMPO_S: ${SANDBOX_TEMPO_S:-20}
+      # O único token é o do próprio serviço. Vazio = sem autenticação, correto AQUI porque a rede é interna
+      # e só o web e o worker estão nela; em outro servidor o serviço exige SANDBOX_TOKEN (falha fechado).
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
+      SANDBOX_SEM_TOKEN: "1"
+    expose: ["8790"]
+    networks: [sandbox_interna]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    pids_limit: 128
+    cpus: 1.5
+    mem_limit: 1g
+    restart: unless-stopped
+
   # ── AGENTE DE NAVEGADOR (F9) — perfil "agente": Chromium headless, SOMENTE LEITURA, SEM CREDENCIAL ──
   #    Irmão do leitor-proxy, pela MESMA razão e com as mesmas camadas; a diferença é que este
   #    EXECUTA JAVASCRIPT (o Leitor, de propósito, não), que é o único motivo de ele existir.
@@ -833,6 +867,11 @@ services:
     deploy:
       resources:
         limits: { memory: 256m }
+
+# A rede do sandbox de código: `internal` = sem rota para fora. Quem está nela fala só com quem está nela.
+networks:
+  sandbox_interna:
+    internal: true
 
 volumes:
   wa_db:

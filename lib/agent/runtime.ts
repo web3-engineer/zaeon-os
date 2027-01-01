@@ -27,6 +27,7 @@ import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
 import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
 import { TOOLS_RIGOR } from "@/lib/agent/toolsRigor";
 import { bancadaDef } from "@/lib/agent/toolBancada";
+import { executarCodigoDef, podeRodarCodigo } from "@/lib/agent/toolExecutarCodigo";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
@@ -577,6 +578,13 @@ registerTool(consultarCompostoDef);
 // as conferências de rigor (antes só tela na Bancada): puras, sempre registradas
 TOOLS_RIGOR.forEach(registerTool);
 registerTool(bancadaDef);
+/** `executar_codigo` só com o sandbox de código configurado (SANDBOX_URL): sem ele, o cardápio segue dizendo que a casa não roda código. */
+export function registrarExecutarCodigo(env: Record<string, string | undefined> = process.env): boolean {
+  if (!podeRodarCodigo(env)) return false;
+  registerTool(executarCodigoDef);
+  return true;
+}
+registrarExecutarCodigo();
 registerTool(buscarNoGuardadoDef);
 
 /**
