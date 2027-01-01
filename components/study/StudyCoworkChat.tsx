@@ -101,6 +101,7 @@ import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
 import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
+import { AvisarQuandoPronta } from "@/components/chat/AvisarQuandoPronta";
 import { PassosDoTurno } from "@/components/chat/PassosDoTurno";
 import { comPassoNovo, ficaComAResposta, passosTerminados, type Passo } from "@/lib/agent/tarefas";
 import { VersoesCortadas } from "@/components/chat/VersoesCortadas";
@@ -2123,6 +2124,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
           <div data-mais-da-conversa className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0">
             <AjustesDoTurno valor={prefs} aoMudar={setPrefs} daConversa={daConversa} aoMudarDaConversa={abaAtiva ? mudarDaConversa : undefined} pedido={input} sala={modoPesquisa ? "pesquisa" : "sala-de-estudos"} aoTrocarPedido={setInput} contexto={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)}>
               <BaixarConversa titulo={threads.find((t) => t.id === abaAtiva)?.titulo || "Conversa com a Aura"} mensagens={messages.filter((m) => m.text?.trim()).map((m) => ({ role: m.role, text: m.text ?? "", at: m.at, fontes: m.answer?.evidencia?.map((e) => ({ titulo: e.source.title, url: e.source.url })) }))} />
+              <AvisarQuandoPronta />
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
           </div>
