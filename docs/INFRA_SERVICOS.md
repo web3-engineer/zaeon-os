@@ -89,6 +89,9 @@ HTTP, roda num processo filho e devolve o que foi impresso.
 | scipy | 1.16.3 | idem |
 | Fontes | `fonts-dejavu-core` (pacote do Debian) | `Dockerfile` |
 
+As dependências desses pacotes (pillow, fonttools e outras nove) também estão fixadas no mesmo arquivo. A
+resolução foi conferida para Python 3.13 em Linux x86_64 (a arquitetura da VPS): todos têm pacote pronto.
+
 O servidor (`server.py`) usa só a biblioteca padrão do Python. Os pacotes acima existem para o código da pessoa.
 
 **O que segura o código que roda ali.**
