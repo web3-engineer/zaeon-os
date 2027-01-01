@@ -23,6 +23,7 @@ import { estadoLeitor } from "@/lib/leitor/saude";
 import { estadoContabo } from "@/lib/rag/saude";
 import { poolConfigurado } from "@/lib/llm/pool";
 import { resumoMcp } from "@/lib/agent/mcp-boot";
+import { resumoDaAuditoriaMcp } from "@/lib/agent/mcpAuditoria";
 import { acaoDoModeloLigada, capacidadeHonestaLigada, voltasDeAcao } from "@/lib/agent/aura-harness";
 import { INTENT_IDS } from "@/lib/agent/contracts";
 import { anexoNoHarnessLigado } from "@/lib/agent/anexos";
@@ -216,6 +217,8 @@ export async function GET() {
     busca: { web: provedoresConfigurados() },
     // F5: o estado dos conectores MCP (memoizado do boot; nunca conecta aqui)
     mcp: resumoMcp(),
+    // chamadas de ferramentas MCP desde que este processo subiu: só contagens (lib/agent/mcpAuditoria)
+    mcpAuditoria: resumoDaAuditoriaMcp(),
     capacidades: {
       cardapio: capacidadeHonestaLigada(),
       acao: acaoDoModeloLigada(),

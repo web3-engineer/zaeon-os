@@ -17,6 +17,7 @@
  * `connectMcp` de verdade, sem `connect` injetado, contra o servidor do `node_modules`. O que segue
  * sem prova é só a CHAMADA que depende de rede externa.
  */
+import { registrarChamadaMcp } from "@/lib/agent/mcpAuditoria";
 import type { DeclaracaoFerramenta as FunctionDeclaration } from "@/lib/llm/ferramentas";
 import type { Plan } from "@/lib/plans";
 import { registerTool, type ToolDef, type ToolResult, type ToolRisk } from "@/lib/agent/runtime";
@@ -208,13 +209,18 @@ export function mcpToolToToolDef(
     risk: risco,
     minPlan: connector.minPlan ?? "free",
     schema: { name: tool.name, description: tool.description ?? "", parameters: jsonSchemaToGemini(tool.inputSchema) } as FunctionDeclaration,
-    async run(args) {
+    async run(args, ctx) {
+      const ini = Date.now();
+      let res: ToolResult;
       try {
-        return mcpResultToToolResult(await callTool(tool.name, args ?? {}), tool.name, connector.name);
+        res = mcpResultToToolResult(await callTool(tool.name, args ?? {}), tool.name, connector.name);
       } catch (e: any) {
         const msg = String(e?.message ?? e);
-        return { ok: false, error: msg, code: classifyError(msg), provenance: { toolsUsed: [`mcp:${connector.name}:${tool.name}`] } };
+        res = { ok: false, error: msg, code: classifyError(msg), provenance: { toolsUsed: [`mcp:${connector.name}:${tool.name}`] } };
       }
+      // auditoria (lib/agent/mcpAuditoria): quem, qual ferramenta, risco, tempo e desfecho; dos argumentos, só a forma
+      registrarChamadaMcp({ conector: connector.name, tool: tool.name, risco, ok: res.ok, ms: Date.now() - ini, userId: ctx?.userId, canalId: ctx?.canalId, ...(res.ok ? {} : { codigo: String((res as { code?: unknown }).code ?? "erro") }), args });
+      return res;
     },
   };
 }
