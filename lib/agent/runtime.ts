@@ -349,6 +349,8 @@ export const literatureSearchDef: ToolDef = {
       properties: {
         query: { type: "STRING" as any, description: "tema/pergunta de pesquisa (de preferência em inglês, como aparece nos papers)" },
         domain: { type: "STRING" as any, description: "área (cs, med, bio, phys, eng…) — escolhe as bases prioritárias" },
+        doi: { type: "STRING" as any, description: "opcional: DOI de UM artigo já achado, para caminhar pelas citações dele (use junto de `relacao`)" },
+        relacao: { type: "STRING" as any, description: "com `doi`: \"citado_por\" = artigos que citam aquele; \"cita\" = artigos que ele cita (as referências dele)" },
       },
       required: ["query"],
     },
@@ -357,6 +359,21 @@ export const literatureSearchDef: ToolDef = {
     const query = String(args?.query ?? "").trim();
     if (!query) return { ok: false, error: "consulta vazia", code: "bad_args", provenance: {} };
     const domain = typeof args?.domain === "string" ? args.domain : undefined;
+    // CAMINHAR PELAS CITAÇÕES (lib/scholar/citacoes): com `doi`, a resposta é a vizinhança daquele artigo, não a busca por assunto
+    if (args?.doi != null && String(args.doi).trim()) {
+      const { lerRelacao, limparDoi, vizinhosDeCitacao } = await import("@/lib/scholar/citacoes");
+      const doi = limparDoi(args.doi), relacao = lerRelacao(args?.relacao ?? "citado_por");
+      if (!doi) return { ok: false, error: "DOI inválido: passe algo como 10.1038/nature14539", code: "bad_args", provenance: {} };
+      if (!relacao) return { ok: false, error: "relacao deve ser \"citado_por\" ou \"cita\"", code: "bad_args", provenance: {} };
+      const v = await vizinhosDeCitacao(doi, relacao);
+      if (v.status !== "ok" || !v.papers.length) {
+        const motivo = v.status === "nao_achado" ? "esse DOI não está no OpenAlex" : v.status === "rate_limited" ? "a base de citações está sem cota agora" : v.status === "ok" ? (relacao === "cita" ? "a base não tem as referências desse artigo" : "ninguém indexado cita esse artigo ainda") : "a base de citações não respondeu";
+        return { ok: false, error: `não deu para caminhar pelas citações: ${motivo}`, code: "no_results", provenance: { toolsUsed: ["literature_search"], at: nowIso() } };
+      }
+      const achados = papersToFindings(v.papers);
+      const cabeca: Finding = { claim: `${relacao === "cita" ? "Artigos que" : "Artigos que citam"} “${v.titulo ?? doi}”${relacao === "cita" ? " cita" : ""}: ${v.total ?? achados.length} na base; abaixo os ${achados.length} mais citados.`, confidence: "alta" };
+      return { ok: true, findings: [cabeca, ...achados], provenance: { toolsUsed: ["literature_search"], at: nowIso(), sources: achados.map((f) => f.source!).filter(Boolean) } };
+    }
     try {
       const { retrievePapers } = await import("@/lib/scholar/retrieve");
       // prazo curto por fonte: no chat a resposta não espera fonte lenta (as boas respondem em < 1 s, medido em prod)
