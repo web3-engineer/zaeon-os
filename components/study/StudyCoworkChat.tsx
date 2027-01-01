@@ -104,6 +104,7 @@ import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
 import { textoInterrompido } from "@/lib/chat/interrompida";
 import { AvisarQuandoPronta } from "@/components/chat/AvisarQuandoPronta";
 import { ReverConversa } from "@/components/chat/ReverConversa";
+import { SugestoesDeArquivo } from "@/components/chat/SugestoesDeArquivo";
 import { PassosDoTurno } from "@/components/chat/PassosDoTurno";
 import { comPassoNovo, ficaComAResposta, passosTerminados, type Passo } from "@/lib/agent/tarefas";
 import { VersoesCortadas } from "@/components/chat/VersoesCortadas";
@@ -2147,7 +2148,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
           </div>
-          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><VersoesCortadas versoes={versoes} ocupado={sending} aoUsarPergunta={setInput} aoEsquecer={() => { const id = abaAtivaRef.current; if (id) try { esquecerVersoes(localStorage, id); } catch { /* sem armazenamento */ } setVersoes([]); }} /><AvisoDeJanela mensagens={messages} /><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
+          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><SugestoesDeArquivo texto={input} arquivos={bibliotecaFilesRef.current} aoEscolher={(arq, semMencao) => { setInput(semMencao); void anexarDaBiblioteca(arq.id); }} /><VersoesCortadas versoes={versoes} ocupado={sending} aoUsarPergunta={setInput} aoEsquecer={() => { const id = abaAtivaRef.current; if (id) try { esquecerVersoes(localStorage, id); } catch { /* sem armazenamento */ } setVersoes([]); }} /><AvisoDeJanela mensagens={messages} /><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><AvisoDeSegredo texto={input} aoTrocar={setInput} /></div>
           {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">
