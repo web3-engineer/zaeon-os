@@ -26,6 +26,8 @@ export type OpcoesEnxame = {
   passosOrquestrador?: number;
   passosSubagente?: number;
   concorrencia?: number;
+  /** teto de ferramentas de TODO subagente deste enxame (nomes da caixa). Ausente = todas as da caixa. */
+  ferramentasDoSubagente?: readonly string[];
 };
 
 const MAX_RELATORIO = 2_800;
@@ -44,15 +46,26 @@ export async function emParalelo<T>(fns: Array<() => Promise<T>>, n: number): Pr
   return out;
 }
 
-type ParteDelegada = { titulo: string; instrucao: string };
+type ParteDelegada = { titulo: string; instrucao: string; ferramentas?: string[] };
+
+/**
+ * As ferramentas de UM subagente: o que o orquestrador pediu para a parte, cortado pelo teto do enxame e pelo que a
+ * caixa tem. Pedido vazio, ou só com nomes que não existem, não tranca o subagente: ele fica com o teto.
+ */
+export function ferramentasDaParte(pedidas: readonly string[] | undefined, teto: readonly string[] | undefined, daCaixa: readonly string[]): string[] {
+  const base = teto ? daCaixa.filter((n) => teto.includes(n)) : [...daCaixa];
+  const escolhidas = (pedidas ?? []).filter((n) => base.includes(n));
+  return escolhidas.length ? base.filter((n) => escolhidas.includes(n)) : base;
+}
 
 export function lerPartes(args: unknown, restantes: number): ParteDelegada[] {
   const a = (args && typeof args === "object" ? args : {}) as { tarefas?: unknown };
   const lista = Array.isArray(a.tarefas) ? a.tarefas : [];
   return lista
-    .map((t: any) => ({ titulo: String(t?.titulo ?? t?.title ?? "").trim().slice(0, 120), instrucao: String(t?.instrucao ?? t?.instruction ?? t?.descricao ?? "").trim().slice(0, 1500) }))
+    .map((t: any) => ({ titulo: String(t?.titulo ?? t?.title ?? "").trim().slice(0, 120), instrucao: String(t?.instrucao ?? t?.instruction ?? t?.descricao ?? "").trim().slice(0, 1500),
+      ferramentas: Array.isArray(t?.ferramentas) ? t.ferramentas.filter((n: unknown) => typeof n === "string" && n.trim()).map((n: string) => n.trim().slice(0, 80)).slice(0, 20) : [] }))
     .filter((t) => t.titulo || t.instrucao)
-    .map((t) => ({ titulo: t.titulo || t.instrucao.slice(0, 60), instrucao: t.instrucao || t.titulo }))
+    .map((t) => ({ titulo: t.titulo || t.instrucao.slice(0, 60), instrucao: t.instrucao || t.titulo, ...(t.ferramentas.length ? { ferramentas: t.ferramentas } : {}) }))
     .slice(0, Math.max(0, restantes));
 }
 
@@ -62,6 +75,8 @@ export async function rodarEnxame(t: Tarefa, x: Execucao, o: OpcoesEnxame): Prom
   let usoSub = { promptTokens: 0, completionTokens: 0, chamadas: 0, custoUsd: 0 };
   const modelosSub = new Set<string>();
   let falhas = 0;
+  const daCaixa = x.caixa.visiveis().map((f) => f.name);
+  const liberaveis = ferramentasDaParte(undefined, o.ferramentasDoSubagente, daCaixa);
 
   const delegar: FerramentaExtra = {
     def: {
@@ -79,6 +94,7 @@ export async function rodarEnxame(t: Tarefa, x: Execucao, o: OpcoesEnxame): Prom
               properties: {
                 titulo: { type: "string", description: "nome curto da parte" },
                 instrucao: { type: "string", description: "o que pesquisar, em que recorte, que pergunta responder" },
+                ferramentas: { type: "array", items: { type: "string" }, description: `opcional: limite este subagente a algumas ferramentas, pelo nome. Disponíveis: ${liberaveis.join(", ") || "(nenhuma)"}. Sem isto, ele pode usar todas.` },
               },
               required: ["titulo", "instrucao"],
             },
@@ -115,6 +131,8 @@ export async function rodarEnxame(t: Tarefa, x: Execucao, o: OpcoesEnxame): Prom
             maxTokensResposta: 1_500,
             temperatura: 0.3,
             prazo: prazoSub,
+            // sempre uma lista: mesmo sem pedido do orquestrador, o teto do enxame vale
+            soFerramentas: ferramentasDaParte(parte.ferramentas, o.ferramentasDoSubagente, daCaixa),
           }, x);
           usoSub = somarUso(usoSub, r.uso);
           r.modelos.forEach((m) => modelosSub.add(m));

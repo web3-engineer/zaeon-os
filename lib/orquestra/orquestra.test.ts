@@ -6,7 +6,7 @@ vi.mock("@/lib/agent/trajectory", () => ({ runTrajectoryTraced: (...a: unknown[]
 import { criarPrazo } from "@/lib/orquestra/prazo";
 import { criarCaixa } from "@/lib/orquestra/ferramentas";
 import { compactar, rodarAgente } from "@/lib/orquestra/react";
-import { rodarEnxame, emParalelo, lerPartes } from "@/lib/orquestra/enxame";
+import { rodarEnxame, emParalelo, lerPartes, ferramentasDaParte } from "@/lib/orquestra/enxame";
 import { normalizarCitacoes, revisarGlobal, verificarCitacoes } from "@/lib/orquestra/verificador";
 import { paraStructuredAnswer, renumerar, separarSecoes } from "@/lib/orquestra/formatar";
 import { decidir, escolherMotor, modoOrquestra } from "@/lib/orquestra/roteador";
@@ -489,5 +489,55 @@ describe("datasets · as bases da casa pros motores de fora", () => {
     expect(cat.some((d) => d.id.startsWith("hf:"))).toBe(false);
     expect(await contarPorArea({ query: async () => { throw new Error("pg fora"); } } as any)).toBeNull();
     expect(catalogoDeDatasets(null, {}).find((d) => d.id === "rag:area:geral")).toMatchObject({ documentos: null, conectado: false });
+  });
+});
+
+describe("enxame · ferramentas por subagente", () => {
+  const toolLer: ToolDef = { ...toolBusca, name: "ler_pagina", schema: { ...toolBusca.schema, name: "ler_pagina", description: "lê uma página" } };
+  const caixaDupla = () => criarCaixa({ plan: "free", execMode: "auto" } as any, { ferramentasDoTurno: () => [toolBusca, toolLer], executarTool: async () => ({ ok: true, provenance: {}, findings: [] }) });
+
+  it("a parte fica com o que foi pedido, cortado pelo teto e pela caixa; pedido vazio ou inválido não tranca", () => {
+    const caixa = ["literature_search", "ler_pagina", "calcular"];
+    expect(ferramentasDaParte(["ler_pagina"], undefined, caixa)).toEqual(["ler_pagina"]);
+    expect(ferramentasDaParte(["calcular", "ler_pagina"], ["literature_search", "ler_pagina"], caixa)).toEqual(["ler_pagina"]);
+    expect(ferramentasDaParte(undefined, ["calcular"], caixa)).toEqual(["calcular"]);
+    expect(ferramentasDaParte(["nao_existe"], undefined, caixa)).toEqual(caixa); expect(ferramentasDaParte([], ["fora_da_caixa"], caixa)).toEqual([]);
+  });
+
+  it("lerPartes guarda a lista de ferramentas de cada parte, só quando veio", () => {
+    expect(lerPartes({ tarefas: [{ titulo: "a", instrucao: "i", ferramentas: ["ler_pagina", 3, " "] }, { titulo: "b", instrucao: "j" }] }, 5))
+      .toEqual([{ titulo: "a", instrucao: "i", ferramentas: ["ler_pagina"] }, { titulo: "b", instrucao: "j" }]);
+  });
+
+  it("um agente restrito não vê as outras ferramentas e, se pedir uma pelo nome, a chamada é recusada sem rodar", async () => {
+    const pedidos: PedidoModelo[] = []; let n = 0;
+    const executarTool = vi.fn(async () => ({ ok: true, provenance: {}, findings: [] }));
+    const caixa = criarCaixa({ plan: "free", execMode: "auto" } as any, { ferramentasDoTurno: () => [toolBusca, toolLer], executarTool });
+    const chamar = (async (p: PedidoModelo) => { pedidos.push(p); return n++ === 0 ? resp("", [chamada("literature_search", { query: "x" })]) : resp("fim"); }) as ChamarModelo;
+    const r = await rodarAgente({ nome: "a", modelo: "claude-haiku", sistema: "s", pedido: "p", maxPassos: 3, fase: "subagente", taskId: "t", soFerramentas: ["ler_pagina"] }, execucao(chamar, { caixa }));
+    expect(pedidos[0].ferramentas!.map((f) => f.name)).toEqual(["ler_pagina"]);
+    expect(executarTool).not.toHaveBeenCalled(); expect(r.texto).toBe("fim");
+    expect((pedidos[1].mensagens.at(-1) as any).content).toContain("não está liberada para você");
+  });
+
+  it("no enxame, a parte que o orquestrador limitou roda só com aquelas ferramentas; a outra, com todas; o teto vale para as duas", async () => {
+    const roteiro = (partes: unknown[]) => {
+      const pedidos: PedidoModelo[] = [];
+      const f = (async (p: PedidoModelo) => {
+        pedidos.push(p);
+        if (p.ledger.phase === "subagente") return resp("relatório", [], p.modelo);
+        return p.mensagens.some((m) => m.role === "tool") ? resp("síntese") : resp("", [chamada("delegar", { tarefas: partes })]);
+      }) as ChamarModelo & { pedidos: PedidoModelo[] };
+      f.pedidos = pedidos; return f;
+    };
+    const partes = [{ titulo: "Ler", instrucao: "leia a fonte", ferramentas: ["ler_pagina"] }, { titulo: "Buscar", instrucao: "busque artigos" }];
+    const nomes = (c: { pedidos: PedidoModelo[] }, trecho: string) => c.pedidos.find((p) => p.ledger.phase === "subagente" && String((p.mensagens[1] as any).content).includes(trecho))!.ferramentas!.map((f) => f.name);
+    const livre = roteiro(partes);
+    await rodarEnxame(tarefa(), execucao(livre, { caixa: caixaDupla() }), { nome: "E", orquestrador: "claude-opus", trabalhadores: ["claude-haiku"] });
+    expect(nomes(livre, "leia a fonte")).toEqual(["ler_pagina"]); expect(nomes(livre, "busque artigos")).toEqual(["literature_search", "ler_pagina"]);
+    expect(JSON.stringify(livre.pedidos[0].ferramentas!.find((f) => f.name === "delegar"))).toContain("Disponíveis: literature_search, ler_pagina");
+    const comTeto = roteiro(partes);
+    await rodarEnxame(tarefa(), execucao(comTeto, { caixa: caixaDupla() }), { nome: "E", orquestrador: "claude-opus", trabalhadores: ["claude-haiku"], ferramentasDoSubagente: ["literature_search"] });
+    expect(nomes(comTeto, "leia a fonte")).toEqual(["literature_search"]); expect(nomes(comTeto, "busque artigos")).toEqual(["literature_search"]);
   });
 });

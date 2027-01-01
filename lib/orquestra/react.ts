@@ -43,6 +43,8 @@ export type OpcoesAgente = {
   extras?: FerramentaExtra[];
   /** sem as ferramentas de pesquisa da caixa (o orquestrador que só delega) */
   semCaixa?: boolean;
+  /** da caixa, SÓ estas (pelo nome): o agente nem vê as outras, e uma chamada fora da lista é recusada. Ausente = todas. */
+  soFerramentas?: readonly string[];
   /** prazo deste agente (default: o da tarefa) */
   prazo?: Prazo;
   /** tamanho (caracteres) a partir do qual a conversa interna é compactada */
@@ -93,7 +95,9 @@ export async function rodarAgente(o: OpcoesAgente, x: Execucao): Promise<Resulta
   const prazo = o.prazo ?? x.prazo;
   const limite = o.limiteContexto ?? 120_000;
   const extras = new Map((o.extras ?? []).map((e) => [e.def.name, e]));
-  const ferramentas = [...(o.semCaixa ? [] : x.caixa.visiveis()), ...(o.extras ?? []).map((e) => e.def)];
+  const permitidas = o.soFerramentas ? new Set(o.soFerramentas) : null;
+  const daCaixa = o.semCaixa ? [] : x.caixa.visiveis().filter((f) => !permitidas || permitidas.has(f.name));
+  const ferramentas = [...daCaixa, ...(o.extras ?? []).map((e) => e.def)];
   let msgs: Mensagem[] = [{ role: "system", content: o.sistema }, { role: "user", content: o.pedido }];
   let uso = usoZero();
   const modelos = new Set<string>();
@@ -150,7 +154,10 @@ export async function rodarAgente(o: OpcoesAgente, x: Execucao): Promise<Resulta
       chamadasDeFerramenta++;
       x.emitir({ fase: "ferramenta", rotulo: rotuloDaChamada(c.nome, c.args), agente: o.nome });
       const extra = extras.get(c.nome);
-      const conteudo = extra ? await extra.executar(c.args, prazo) : await x.caixa.executar(c.nome, c.args, o.nome, prazo);
+      // a restrição vale na execução também: o modelo pode pedir pelo nome uma ferramenta que não lhe foi mostrada
+      const conteudo = extra ? await extra.executar(c.args, prazo)
+        : daCaixa.some((f) => f.name === c.nome) ? await x.caixa.executar(c.nome, c.args, o.nome, prazo)
+        : `A ferramenta ${c.nome} não está liberada para você nesta tarefa. Use apenas: ${ferramentas.map((f) => f.name).join(", ") || "(nenhuma)"}.`;
       return { role: "tool" as const, tool_call_id: c.id, content: conteudo };
     }));
     msgs.push(...respostas);
