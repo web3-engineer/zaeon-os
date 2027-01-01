@@ -541,3 +541,12 @@ describe("enxame · ferramentas por subagente", () => {
     expect(nomes(comTeto, "leia a fonte")).toEqual(["literature_search"]); expect(nomes(comTeto, "busque artigos")).toEqual(["literature_search"]);
   });
 });
+
+describe("provedores · tudo local", () => {
+  it("com LLM_SO_LOCAL=1 os três modelos da pesquisa apontam para o modelo local, mesmo com ORQ_MODELO_* definido", async () => {
+    const { MODELOS } = await import("@/lib/orquestra/provedores");
+    const env = { LLM_SO_LOCAL: "1", ORQ_MODELO_OPUS: "claude-opus-especial" };
+    expect(Object.values(MODELOS).map((m) => m.rotas[0].modelo(env))).toEqual(["zaeon-local-lfm2", "zaeon-local-lfm2", "zaeon-local-lfm2"]);
+    expect(MODELOS["claude-opus"].rotas[0].modelo({ ORQ_MODELO_OPUS: "claude-opus-especial" })).toBe("claude-opus-especial");
+  });
+});

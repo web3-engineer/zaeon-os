@@ -30,8 +30,24 @@ export const MODELO_PROFUNDO = GRUPO_CLAUDE.profundo;
 /** Todos os grupos do Claude que o app pede (allowlist das virtual keys: scripts/gateway-keys.mjs). */
 export const GRUPOS_CLAUDE: readonly string[] = [GRUPO_CLAUDE.rapido, GRUPO_CLAUDE.padrao, GRUPO_CLAUDE.profundo];
 
+/**
+ * TUDO LOCAL: com LLM_SO_LOCAL=1 nenhum pedido de texto sai para o Claude. Todo degrau (e todo nome do Claude pedido
+ * direto) vira o modelo do nosso servidor: LLM_SO_LOCAL_MODELO, ou `zaeon-local-lfm2`. É para instalação própria e
+ * para quem não pode mandar dado para fora; o preço é o da CPU: respostas mais lentas e mais fracas, e anexo
+ * (imagem, PDF) não é lido, porque só o Claude lê anexo.
+ */
+export const MODELO_SO_LOCAL_PADRAO = "zaeon-local-lfm2";
+export function soLocalLigado(env: Env = process.env): boolean {
+  return /^(1|on|true|sim|yes)$/i.test(env.LLM_SO_LOCAL?.trim() ?? "");
+}
+export function modeloSoLocal(env: Env = process.env): string {
+  const m = env.LLM_SO_LOCAL_MODELO?.trim();
+  return m && ehModeloLocal(m) ? m : MODELO_SO_LOCAL_PADRAO;
+}
+
 /** Grupo do gateway de um degrau, com o override de env aplicado. */
 export function grupoDoDegrau(degrau: Degrau, env: Env = process.env): string {
+  if (soLocalLigado(env)) return modeloSoLocal(env);
   return env[ENV_DO_DEGRAU[degrau]]?.trim() || GRUPO_CLAUDE[degrau];
 }
 
@@ -64,7 +80,7 @@ export function grupoDoModelo(modelo: string | null | undefined, env: Env = proc
   const m = String(modelo ?? "").trim();
   if (ehModeloLocal(m) || ehModeloPool(m)) return m;
   if (m === GRUPO_CLAUDE.rapido || m === GRUPO_CLAUDE.padrao || m === GRUPO_CLAUDE.profundo) return grupoDoDegrau(degrauDoModelo(m, env), env);
-  if (ehNomeClaude(m)) return m;
+  if (ehNomeClaude(m)) return soLocalLigado(env) ? modeloSoLocal(env) : m;
   return grupoDoDegrau(degrauDoModelo(m, env), env);
 }
 

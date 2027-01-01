@@ -34,7 +34,7 @@ import { visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
 import { reciboDeFlags } from "@/lib/flags/recibo";
 import { visaoDisponivel } from "@/lib/ai/descreverImagem";
 import { cameraAoVivoLigada } from "@/lib/ai/camera";
-import { grupoDoDegrau } from "@/lib/llm/modelos";
+import { grupoDoDegrau, soLocalLigado } from "@/lib/llm/modelos";
 import { provedoresConfigurados } from "@/lib/search/web";
 import { proNasPesadasLigado } from "@/lib/ai/proNasPesadas";
 import { pusherFaltando } from "@/lib/collab/realtime";
@@ -103,7 +103,8 @@ export async function GET() {
     modelo: { rapido: grupoDoDegrau("rapido"), padrao: grupoDoDegrau("padrao"), profundo: grupoDoDegrau("profundo"), proPesadas: proNasPesadasLigado(), proSoPlusEPro: true },
     // QUEM RESPONDE o texto: o Claude, pelo gateway da casa; as tarefas curtas vão primeiro ao modelo local.
     // Não há mais provedor de reserva de fora (o Hugging Face saiu em dez/2026). Só o estado — nunca chave.
-    llm: { primario: "anthropic", curtas: "local", reservaHf: false },
+    // LLM_SO_LOCAL=1 (lib/llm/modelos): nenhum pedido de texto sai para o Claude; os três degraus acima viram o modelo local.
+    llm: { primario: soLocalLigado() ? "local" : "anthropic", curtas: "local", reservaHf: false, soLocal: soLocalLigado() },
     // O TEMPO REAL do documento colaborativo. "on" = as quatro envs do Pusher chegaram; senão, os
     // NOMES que faltam (nunca os valores). Sem elas a colaboração funciona no poll de 6 s — a
     // diferença é invisível de fora, e era por isso que eu não conseguia confirmá-la pro dono.
