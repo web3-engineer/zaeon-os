@@ -334,11 +334,12 @@ async function rotear(req, res) {
     const sel = typeof selector === "string" && selector.trim() ? selector.trim() : null;
     // innerText do DOM VIVO (é por isso que existe um navegador aqui, e não o Leitor). Se o
     // seletor não casar, devolve "" em vez de estourar — plano com seletor errado não é erro 500.
-    const bruto = await page.evaluate((q) => {
+    const bruto = await avaliarComCalma(page, (q) => {
       const el = q ? document.querySelector(q) : document.body;
       return el ? el.innerText ?? el.textContent ?? "" : "";
     }, sel);
-    return responder(res, 200, { texto: limitar(bruto) });
+    // `url` vai junto: quem chamou confere DE QUAL página veio o texto (uma página pode trocar sozinha depois do clique)
+    return responder(res, 200, { texto: limitar(bruto), url: page.url() });
   }
 
   if (verbo === "foto" && req.method === "POST") {
@@ -399,20 +400,72 @@ function descreverCampo(e) {
   return { editavel, sensivel, arquivo: tag === "input" && tipo === "file" };
 }
 
+const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** a promessa, ou `senao` se ela não resolver em `ms` (nenhuma espera desta parte fica sem prazo) */
+const comPrazo = (promessa, ms, senao) => {
+  let t;
+  return Promise.race([promessa, new Promise((ok) => { t = setTimeout(() => ok(senao), ms); })]).finally(() => clearTimeout(t));
+};
+
 /**
- * Depois de um clique ou Enter: se ele começou uma navegação, espera a página nova carregar (até o prazo); se não
- * começou nenhuma em ASSENTAR_MS, segue. Responder no meio do carregamento faria o "ler" seguinte voltar vazio.
+ * "pronta" = o documento responde E já passou de `loading`. Qualquer outra coisa (contexto derrubado pela troca
+ * de página, Chromium travado, documento ainda carregando) é "não pronta". Com prazo: nunca segura o pedido.
  */
-async function assentar(page) {
+export async function paginaPronta(page, prazoMs = 2_000) {
+  const estado = await comPrazo(page.evaluate(() => document.readyState).catch(() => null), prazoMs, null);
+  return estado === "interactive" || estado === "complete";
+}
+
+/** espera a página ficar pronta, conferindo de tempo em tempo, até `prazoMs` no total; devolve se ficou */
+export async function esperarPronta(page, prazoMs = TIMEOUT_MS, pausaMs = 300) {
+  const fim = Date.now() + prazoMs;
+  for (;;) {
+    const resta = fim - Date.now();
+    if (resta <= 0) return false;
+    if (await paginaPronta(page, Math.min(2_000, resta))) return true;
+    await dormir(Math.min(pausaMs, Math.max(0, fim - Date.now())));
+  }
+}
+
+/**
+ * Depois de um clique ou Enter. Se ele começou uma navegação, espera a página nova chegar (até o prazo). Se não
+ * começou nenhuma em `assentarMs`, ainda confere se o documento está pronto: página que navega por script DEPOIS
+ * do clique está, nesse instante, sem contexto ou em `loading`, e responder ali faria o "ler" seguinte voltar
+ * vazio. Toda espera tem prazo. Clique que não navega (abrir um trecho) é legítimo e segue sem esperar mais.
+ */
+export async function assentar(page, o = {}) {
+  const assentarMs = o.assentarMs ?? ASSENTAR_MS, prazoMs = o.prazoMs ?? TIMEOUT_MS;
   let comecou = false;
   const ver = (req) => { if (req.isNavigationRequest() && req.frame() === page.mainFrame()) comecou = true; };
   page.on("request", ver);
-  const chegou = page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: TIMEOUT_MS }).then(() => true, () => false);
+  const chegou = page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: prazoMs }).then(() => true, () => false);
   try {
-    const cedo = await Promise.race([chegou, new Promise((ok) => setTimeout(() => ok(false), ASSENTAR_MS))]);
-    if (!cedo && comecou) await chegou;
+    const cedo = await comPrazo(chegou, assentarMs, false);
+    if (!cedo && comecou) await comPrazo(chegou, prazoMs, false);
+    await esperarPronta(page, prazoMs, o.pausaMs);
   } finally {
     page.off("request", ver);
+  }
+}
+
+/**
+ * Roda a função na página tolerando a troca de página no meio. Durante uma navegação o Chromium derruba o
+ * contexto (a avaliação falha) ou o documento novo ainda está em `loading` (a leitura viria vazia ou pela
+ * metade). Espera a página ficar pronta e tenta de novo, até o mesmo prazo do pedido; só então desiste.
+ */
+export async function avaliarComCalma(page, fn, arg, o = {}) {
+  const prazoMs = o.prazoMs ?? TIMEOUT_MS, pausaMs = o.pausaMs ?? 300;
+  const fim = Date.now() + prazoMs;
+  let ultimo = new Error("pagina_nao_respondeu");
+  for (;;) {
+    const resta = fim - Date.now();
+    if (resta <= 0) throw ultimo;
+    if (await esperarPronta(page, resta, pausaMs)) {
+      const FALHOU = Symbol("falhou");
+      const r = await comPrazo(page.evaluate(fn, arg).catch((e) => { ultimo = e; return FALHOU; }), Math.max(1, fim - Date.now()), FALHOU);
+      if (r !== FALHOU) return r;
+    }
+    await dormir(Math.min(pausaMs, Math.max(0, fim - Date.now())));
   }
 }
 

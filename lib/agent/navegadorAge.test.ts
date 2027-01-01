@@ -103,10 +103,68 @@ describe("o serviço (services/agente-navegador/server.mjs) e o compose", () => 
     expect(srv).toContain("export const servidor = http.createServer("); expect(srv.trimEnd().endsWith("}")).toBe(true); expect(srv).toContain("servidor.listen(PORT");
     expect(srv.indexOf("async function assentar")).toBeLessThan(srv.indexOf("export const servidor"));
   });
+  it("ler logo depois de um clique passa pela espera (visto em produção em 01/01/2027)", () => {
+    expect(srv).toContain("await avaliarComCalma(page, (q) =>"); expect(srv).toContain("await esperarPronta(page, prazoMs, o.pausaMs);");
+  });
   it("o compose liga por padrão e deixa desligar", () => { expect(compose).toContain("AGENTE_ESCRITA: ${AGENTE_ESCRITA:-1}"); });
   it("a rota só libera a escrita pelo `agir` da requisição, com o container, e devolve o que fez", () => {
     const rota = readFileSync("app/api/agentic/run/route.ts", "utf8");
     for (const t of ["const agir = corpo.agir === true;", '"agir_exige_container"', "...(agir ? { approve: async () => true } : {}),", 'execMode: "guiado"', "assertAdmin()", "agiu: agir"]) expect(rota, t).toContain(t);
     expect(rota).not.toContain('execMode: "auto"');
+  });
+});
+
+/**
+ * COMPORTAMENTO da espera depois do clique, com uma página falsa que troca de documento: sem contexto por um
+ * tempo, depois `loading` (corpo vazio), depois pronta com o conteúdo do destino.
+ */
+describe("esperar a página depois do clique (funções do serviço, rodadas de verdade)", () => {
+  type Fn = (arg?: unknown) => unknown;
+  const carregar = async () => { process.env.AGENTE_NAO_ESCUTAR = "1"; return (await import("../../services/agente-navegador/server.mjs")) as unknown as {
+    paginaPronta(p: unknown, ms?: number): Promise<boolean>; esperarPronta(p: unknown, ms?: number, pausa?: number): Promise<boolean>;
+    assentar(p: unknown, o?: object): Promise<void>; avaliarComCalma(p: unknown, fn: Fn, arg?: unknown, o?: object): Promise<unknown>; }; };
+  /** fases: "sem" (contexto derrubado) | "loading" | "pronta" | "travada" (nunca responde); avança a cada `ms` */
+  function pagina(fases: [string, number][], texto = "DESTINO") {
+    const t0 = Date.now(); let ouvintes: ((r: unknown) => void)[] = [];
+    const fase = () => { let acc = 0; for (const [f, ms] of fases) { acc += ms; if (Date.now() - t0 < acc) return f; } return fases[fases.length - 1][0]; };
+    return {
+      mainFrame: () => "principal",
+      on: (_: string, f: (r: unknown) => void) => { ouvintes.push(f); }, off: (_: string, f: (r: unknown) => void) => { ouvintes = ouvintes.filter((x) => x !== f); },
+      pedir: () => ouvintes.forEach((f) => f({ isNavigationRequest: () => true, frame: () => "principal" })), ouvindo: () => ouvintes.length,
+      waitForNavigation: () => new Promise<void>((ok, erro) => { const v = setInterval(() => { if (fase() === "pronta") { clearInterval(v); ok(); } }, 10); setTimeout(() => { clearInterval(v); erro(new Error("prazo")); }, 3_000); }),
+      evaluate: async (fn: Fn) => {
+        const f = fase();
+        if (f === "travada") return new Promise(() => {});
+        if (f === "sem") throw new Error("Execution context was destroyed");
+        return String(fn).includes("readyState") ? (f === "loading" ? "loading" : "complete") : (f === "loading" ? "" : texto);
+      },
+    };
+  }
+  const ler: Fn = () => "corpo";
+
+  it("documento em `loading` ou sem contexto não conta como pronto; travado devolve no prazo em vez de pendurar", async () => {
+    const m = await carregar();
+    expect(await m.paginaPronta(pagina([["pronta", 1]]))).toBe(true); expect(await m.paginaPronta(pagina([["loading", 9_000]]))).toBe(false); expect(await m.paginaPronta(pagina([["sem", 9_000]]))).toBe(false);
+    const t = Date.now(); expect(await m.paginaPronta(pagina([["travada", 9_000]]), 150)).toBe(false); expect(Date.now() - t).toBeLessThan(1_000);
+    const t2 = Date.now(); expect(await m.esperarPronta(pagina([["travada", 9_000]]), 300, 20)).toBe(false); expect(Date.now() - t2).toBeLessThan(1_500);
+  });
+  it("a leitura espera a troca (sem contexto, depois carregando) e devolve o conteúdo do DESTINO, nunca vazio", async () => {
+    const m = await carregar();
+    expect(await m.avaliarComCalma(pagina([["sem", 250], ["loading", 250], ["pronta", 1]]), ler, null, { prazoMs: 3_000, pausaMs: 20 })).toBe("DESTINO");
+    expect(await m.avaliarComCalma(pagina([["loading", 300], ["pronta", 1]], "corpo novo"), ler, null, { prazoMs: 3_000, pausaMs: 20 })).toBe("corpo novo");
+  });
+  it("troca mais longa que o prazo: desiste com erro no prazo pedido (não em quatro tentativas, nem para sempre)", async () => {
+    const m = await carregar(); const t = Date.now();
+    await expect(m.avaliarComCalma(pagina([["sem", 9_000]]), ler, null, { prazoMs: 400, pausaMs: 20 })).rejects.toThrow(); expect(Date.now() - t).toBeGreaterThanOrEqual(380); expect(Date.now() - t).toBeLessThan(1_500);
+    const t2 = Date.now(); await expect(m.avaliarComCalma(pagina([["travada", 9_000]]), ler, null, { prazoMs: 400, pausaMs: 20 })).rejects.toThrow(); expect(Date.now() - t2).toBeLessThan(1_500);
+  });
+  it("depois do clique: navegação por script que começa tarde é esperada; clique que não navega volta logo; página travada não pendura", async () => {
+    const m = await carregar();
+    const tardia = pagina([["sem", 200], ["loading", 200], ["pronta", 1]]); await m.assentar(tardia, { assentarMs: 50, prazoMs: 3_000, pausaMs: 20 });
+    expect(await tardia.evaluate(ler)).toBe("DESTINO"); expect(tardia.ouvindo()).toBe(0);
+    const comPedido = pagina([["sem", 300], ["pronta", 1]]); setTimeout(() => comPedido.pedir(), 10); await m.assentar(comPedido, { assentarMs: 50, prazoMs: 3_000, pausaMs: 20 }); expect(await comPedido.evaluate(ler)).toBe("DESTINO");
+    const parada = pagina([["pronta", 1]]); parada.waitForNavigation = () => new Promise<void>((_, erro) => setTimeout(() => erro(new Error("prazo")), 3_000));
+    const t = Date.now(); await m.assentar(parada, { assentarMs: 50, prazoMs: 3_000, pausaMs: 20 }); expect(Date.now() - t).toBeLessThan(800);
+    const travada = pagina([["travada", 9_000]]); const t2 = Date.now(); await m.assentar(travada, { assentarMs: 50, prazoMs: 400, pausaMs: 20 }); expect(Date.now() - t2).toBeLessThan(2_500); expect(travada.ouvindo()).toBe(0);
   });
 });
