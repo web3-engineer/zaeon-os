@@ -12,6 +12,7 @@ import { estimar } from "@/lib/llm/custo";
 import { CHAVE_AJUSTES, gravarAjustes } from "@/lib/aparelho/historicoDeAjustes";
 import { TrazerDeOutroAgente } from "./TrazerDeOutroAgente";
 import { MAX_DA_CONVERSA } from "@/lib/chat/instrucoesDaConversa";
+import { MAX_PASSOS, lerPlanoEditado, pedidoComPlano, planoEmTexto, planoMudou } from "@/lib/chat/planoEditado";
 import { AfiarPedido } from "@/components/chat/AfiarPedido";
 import { MAX_INSTRUCOES, MAX_META, NOME_ALCANCE, NOME_AULA, NOME_ESFORCO, NOME_REGISTRO, PARA_QUE_AULA, PACOTES_DE_REGRAS, PARA_QUE_REGISTRO, TODOS_OS_PACOTES, PREFERENCIAS_PADRAO, ehPadrao, lerPreferencias, orcamentoEmFrase, type Alcance, type Aula, type Esforco, type Preferencias, type Registro } from "@/lib/agent/preferenciasDoTurno";
 
@@ -26,8 +27,10 @@ type Plano = { passos: string[]; revisoes: number };
 export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoTrocarPedido, daConversa, aoMudarDaConversa, children }: { /** as instruções que valem só para a conversa aberta; sem `aoMudarDaConversa` o campo não aparece */ daConversa?: string; aoMudarDaConversa?: (texto: string) => void; /** troca o texto da caixa de mensagem (para "Afiar o pedido"); sem ele a ferramenta não aparece */ aoTrocarPedido?: (novo: string) => void; valor: Preferencias; aoMudar: (p: Preferencias) => void; pedido: string; sala: string; /** letras que vão junto com o pedido (a conversa até aqui), para a estimativa de gasto */ contexto?: number; children?: React.ReactNode }) {
   const [plano, setPlano] = useState<Plano | null>(null);
   const [estado, setEstado] = useState<"" | "vendo" | string>("");
+  // o plano que a pessoa reescreve antes de mandar (lib/chat/planoEditado); null = ainda o que o agente propôs
+  const [editado, setEditado] = useState<string | null>(null), [posto, setPosto] = useState(false);
   const ver = async () => {
-    setEstado("vendo"); setPlano(null);
+    setEstado("vendo"); setPlano(null); setEditado(null); setPosto(false);
     try {
       const r = await fetch("/api/ai/chat/previa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: pedido, surface: sala }) });
       const j = await r.json().catch(() => null);
@@ -111,6 +114,19 @@ export function AjustesDoTurno({ valor, aoMudar, pedido, sala, contexto = 0, aoT
           <ol className="mt-1 list-decimal space-y-0.5 pl-5">{plano.passos.map((p, i) => <li key={i}>{p}</li>)}</ol>
           <p className="mt-1">{plano.revisoes ? `Depois, até ${plano.revisoes} ${plano.revisoes === 1 ? "revisão" : "revisões"} da resposta.` : "Sem revisão depois."}</p>
           <p className="mt-1" data-estimativa>{estimar(plano.passos.length > 3 ? "pesquisa" : "resposta", pedido.length + contexto).frase.replace(/\.$/, "")}, por alto.</p>
+          {aoTrocarPedido ? (() => { const texto = editado ?? planoEmTexto(plano.passos), passos = lerPlanoEditado(texto); return (
+            <details className="mt-1.5" data-mudar-plano>
+              <summary className={`w-fit cursor-pointer select-none rounded ${anel}`}>Mudar este plano antes de mandar</summary>
+              <label className="mt-1.5 block">Um passo por linha. Tire, troque a ordem ou escreva outro (até {MAX_PASSOS}):
+                <textarea data-plano-editado value={texto} rows={Math.min(8, Math.max(3, texto.split("\n").length))} onChange={(e) => { setEditado(e.target.value); setPosto(false); }} className={`mt-1 block w-full max-w-xl rounded border border-slate-300 bg-transparent p-1.5 text-slate-800 dark:border-white/15 dark:text-white/90 ${anel}`} />
+              </label>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <button type="button" data-por-plano disabled={!passos.length || !pedido.trim()} onClick={() => { aoTrocarPedido(pedidoComPlano(pedido, passos)); setPosto(true); }} className={`rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 ${anel}`}>Pôr este plano no pedido</button>
+                {editado !== null && planoMudou(plano.passos, editado) ? <button type="button" data-desfazer-plano onClick={() => { setEditado(null); setPosto(false); }} className={`rounded border border-slate-300 px-2 py-0.5 dark:border-white/15 ${anel}`}>Voltar ao plano proposto</button> : null}
+              </div>
+              <p className="mt-1" role="status">{posto ? "O plano está na caixa de mensagem, embaixo do pedido. Revise e envie." : "O plano vai escrito no pedido, como orientação: eu sigo a ordem e aviso no fim o passo que não pôde ser feito."}</p>
+            </details>
+          ); })() : null}
         </div>
       ) : null}
     </details>

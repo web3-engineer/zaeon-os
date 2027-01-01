@@ -95,4 +95,22 @@ describe("ajustes do turno, na tela", () => {
     rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={() => {}} daConversa="Em inglês." aoMudarDaConversa={aoMudarDaConversa} pedido="" sala="pesquisa" />);
     expect(container.querySelector("[data-marca-da-conversa]")!.textContent).toContain("com instruções desta conversa"); expect(caixa.textContent).toContain("10 de 300 letras");
   });
+  it("mudar o plano antes de mandar: a pessoa reescreve os passos e o plano dela vai para a caixa de mensagem, embaixo do pedido", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ passos: ["Procurar artigos", "Ler o arquivo anexado"], revisoes: 0 }) })));
+    const aoTrocarPedido = vi.fn();
+    const { container, rerender } = render(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={() => {}} pedido="por que o café tira o sono?" sala="pesquisa" />);
+    fireEvent.click(screen.getByRole("button", { name: "O que você faria?" }));
+    await waitFor(() => expect(screen.getByText("Ler o arquivo anexado")).toBeTruthy());
+    expect(container.querySelector("[data-mudar-plano]")).toBeNull();   // sem caixa de mensagem para receber, não oferece
+    rerender(<AjustesDoTurno valor={{ esforco: "normal", semPerguntas: false }} aoMudar={() => {}} aoTrocarPedido={aoTrocarPedido} pedido="por que o café tira o sono?" sala="pesquisa" />);
+    const caixa = container.querySelector("[data-mudar-plano]") as HTMLDetailsElement, campo = () => container.querySelector("[data-plano-editado]") as HTMLTextAreaElement;
+    expect(caixa.open).toBe(false); expect(campo().value).toBe("1. Procurar artigos\n2. Ler o arquivo anexado"); expect(container.querySelector("[data-desfazer-plano]")).toBeNull();
+    fireEvent.change(campo(), { target: { value: "Ler o arquivo anexado\nResponder em três linhas" } });
+    expect(container.querySelector("[data-desfazer-plano]")).toBeTruthy();
+    fireEvent.click(container.querySelector("[data-por-plano]")!);
+    expect(aoTrocarPedido).toHaveBeenCalledWith("por que o café tira o sono?\n\nSiga este plano, nesta ordem, e diga no fim se algum passo não pôde ser feito:\n1. Ler o arquivo anexado\n2. Responder em três linhas");
+    expect(caixa.querySelector("[role=status]")!.textContent).toMatch(/está na caixa de mensagem/);
+    fireEvent.change(campo(), { target: { value: "   " } }); expect((container.querySelector("[data-por-plano]") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(container.querySelector("[data-desfazer-plano]")!); expect(campo().value).toBe("1. Procurar artigos\n2. Ler o arquivo anexado");
+  });
 });
