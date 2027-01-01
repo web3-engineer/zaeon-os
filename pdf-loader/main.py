@@ -1,27 +1,39 @@
 """
 Zaeon pdf-loader — leitura ESTRUTURADA de PDF (opendataloader-pdf, modo FAST).
 
-POST /extract  → { markdown, paragraphs[], blocks[] }
+POST /extract  → { markdown, paragraphs[], blocks[], ocr? }
 GET  /health
 
-Modo FAST fixo (sem OCR/Hybrid) nesta VPS. Não loga o conteúdo do PDF.
+Modo FAST do opendataloader para o texto que já está no PDF. Página que é só imagem (PDF escaneado)
+passa pelo OCR (ocr.py: PDFium + Tesseract) e entra na mesma resposta. Não loga o conteúdo do PDF.
 """
 import glob
 import json
 import math
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.request
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+
+from ocr import paragrafos_do_texto
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 HYBRID = os.getenv("PDF_LOADER_HYBRID", "0") == "1"
 TIMEOUT = int(os.getenv("PDF_LOADER_TIMEOUT", "30"))
 MAX_BYTES = int(os.getenv("PDF_LOADER_MAX_MB", "25")) * 1024 * 1024
+# OCR: ligado por padrão quando o Tesseract está na imagem. PDF_LOADER_OCR=0 desliga.
+OCR = os.getenv("PDF_LOADER_OCR", "1") == "1" and shutil.which("tesseract") is not None
+OCR_TIMEOUT = int(os.getenv("PDF_LOADER_OCR_TIMEOUT", "90"))
+OCR_MIN_CHARS = 40          # página com menos letras que isto conta como "sem texto"
+OCR_ESPERA = 20             # segundos esperando a vez; passou disso, o documento segue sem OCR
+_VEZ_DO_OCR = threading.BoundedSemaphore(2)   # o OCR ocupa os processadores: no máximo dois documentos juntos
 
 app = FastAPI(title="zaeon-pdf-loader")
 
@@ -37,7 +49,7 @@ _TYPE_MAP = {
 
 @app.get("/health")
 def health():
-    return {"ok": True, "mode": "hybrid" if HYBRID else "fast"}
+    return {"ok": True, "mode": "hybrid" if HYBRID else "fast", "ocr": OCR}
 
 
 @app.post("/extract")
@@ -50,6 +62,11 @@ async def extract(request: Request):
     if pdf_bytes[:5] != b"%PDF-":
         raise HTTPException(status_code=415, detail="Arquivo não é um PDF.")
 
+    # A leitura bloqueia (JVM, Tesseract): fora do laço de eventos, para o /health e os outros pedidos não pararem.
+    return await run_in_threadpool(_extrair, pdf_bytes)
+
+
+def _extrair(pdf_bytes: bytes) -> dict:
     with tempfile.TemporaryDirectory() as d:
         pdf_path = os.path.join(d, "in.pdf")
         out_dir = os.path.join(d, "out")
@@ -57,13 +74,118 @@ async def extract(request: Request):
         with open(pdf_path, "wb") as f:
             f.write(pdf_bytes)
 
-        _run_convert(pdf_path, out_dir)
+        falha: HTTPException | None = None
+        try:
+            _run_convert(pdf_path, out_dir)
+        except HTTPException as e:
+            if not OCR or e.status_code == 504:
+                raise
+            falha = e   # o leitor de texto não entendeu o arquivo: o OCR ainda pode ler as páginas
 
         markdown = _read_first(out_dir, "*.md")
-        doc = _read_first_json(out_dir)
+        doc = {} if falha else _read_first_json(out_dir)
         paragraphs, blocks = _walk(doc)
 
-    return {"markdown": markdown, "paragraphs": paragraphs, "blocks": blocks}
+        ocr = None
+        if OCR:
+            com_texto, conferir = _paginas_com_texto(paragraphs, doc.get("number of pages"))
+            if conferir:
+                textos, faltaram = _run_ocr(pdf_path, os.path.join(d, "ocr"), com_texto)
+                if textos is None:          # fila cheia: não leu, e diz quantas páginas ficaram de fora
+                    total = doc.get("number of pages")
+                    textos, faltaram = {}, max(1, (total if isinstance(total, int) else 0) - len(com_texto))
+                if textos or faltaram:
+                    markdown, paragraphs, blocks = _juntar_ocr(markdown, paragraphs, blocks, textos)
+                    ocr = {"paginas": sorted(textos), "faltaram": faltaram}
+        if falha and not paragraphs:
+            raise falha
+
+    resposta = {"markdown": markdown, "paragraphs": paragraphs, "blocks": blocks}
+    if ocr:
+        resposta["ocr"] = ocr
+    return resposta
+
+
+# ── OCR das páginas sem texto ──────────────────────────────────
+
+def _paginas_com_texto(paragraphs: list[dict], total) -> tuple[list[int], bool]:
+    """Quais páginas já têm texto, e se vale chamar o OCR (alguma página conhecida ficou sem)."""
+    letras: dict[int, int] = {}
+    for p in paragraphs:
+        n = p.get("page")
+        if isinstance(n, int) and not isinstance(n, bool) and n >= 1:
+            letras[n] = letras.get(n, 0) + len(p.get("text") or "")
+    com_texto = sorted(n for n, c in letras.items() if c >= OCR_MIN_CHARS)
+    if isinstance(total, bool) or not isinstance(total, int) or total < 1:
+        total = max(letras) if letras else 0
+        if total == 0:
+            return com_texto, True          # nenhum texto em lugar nenhum: só o OCR sabe quantas páginas há
+    return com_texto, len(com_texto) < total
+
+
+def _run_ocr(pdf_path: str, out_dir: str, com_texto: list[int]) -> tuple[dict[int, list[str]] | None, int]:
+    """Roda o ocr.py com tempo duro. Devolve {página: parágrafos} e quantas páginas ficaram sem ler;
+    (None, 0) quando a vez não chegou em OCR_ESPERA segundos."""
+    if not _VEZ_DO_OCR.acquire(timeout=OCR_ESPERA):
+        return None, 0
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.join(BASE_DIR, "ocr.py"), pdf_path, out_dir,
+             ",".join(str(n) for n in com_texto) or "-"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        try:
+            proc.wait(timeout=OCR_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                pass
+            proc.wait()
+    finally:
+        _VEZ_DO_OCR.release()
+    return _colher_ocr(out_dir)
+
+
+def _colher_ocr(out_dir: str) -> tuple[dict[int, list[str]], int]:
+    """Lê o que o ocr.py deixou pronto (inclusive quando o tempo acabou no meio)."""
+    try:
+        with open(os.path.join(out_dir, "meta.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+    except Exception:
+        return {}, 0
+    alvo = [n for n in meta.get("alvo", []) if isinstance(n, int)]
+    faltaram = int(meta.get("cortadas") or 0)
+    if not meta.get("terminou", True):
+        # o tempo acabou antes de olhar todas: as que nem foram examinadas também ficaram sem ler
+        faltaram += max(0, int(meta.get("candidatas") or 0) - int(meta.get("examinadas") or 0))
+    textos: dict[int, list[str]] = {}
+    for n in alvo:
+        caminho = os.path.join(out_dir, f"p{n}.txt")
+        if not os.path.exists(caminho):
+            faltaram += 1
+            continue
+        with open(caminho, encoding="utf-8", errors="replace") as f:
+            ps = paragrafos_do_texto(f.read())
+        if ps:
+            textos[n] = ps
+    return textos, faltaram
+
+
+def _juntar_ocr(markdown: str, paragraphs: list[dict], blocks: list[dict], textos: dict[int, list[str]]):
+    """Encaixa o texto do OCR na ordem das páginas. Bloco de OCR não tem posição (bbox) nem nível."""
+    if not textos:
+        return markdown, paragraphs, blocks
+    novos_p = [{"page": n, "text": t} for n in sorted(textos) for t in textos[n]]
+    novos_b = [{"type": "paragraph", "page": n, "bbox": None, "text": t} for n in sorted(textos) for t in textos[n]]
+    pagina = lambda x: x.get("page") if isinstance(x.get("page"), int) else 0  # noqa: E731
+    paragraphs = sorted([*paragraphs, *novos_p], key=pagina)   # sorted é estável: a ordem dentro da página fica
+    blocks = sorted([*blocks, *novos_b], key=pagina)
+    for i, p in enumerate(paragraphs):
+        p["idx"] = i
+    lido = "\n\n".join(t for n in sorted(textos) for t in textos[n])
+    markdown = (markdown.rstrip() + "\n\n" + lido) if markdown.strip() else lido
+    return markdown, paragraphs, blocks
 
 
 # ── Entrada: multipart file OU JSON {url} ──────────────────────

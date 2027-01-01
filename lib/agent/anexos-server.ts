@@ -83,7 +83,7 @@ export async function anexosDoCachePorHash(
   return opts.id ? comNome.map((a) => ({ ...a, id: opts.id! })) : comNome;
 }
 
-/** Teto de arquivos num pedido, e quantos são extraídos ao mesmo tempo (o pdf-loader tem 896 MB). */
+/** Teto de arquivos num pedido, e quantos são extraídos ao mesmo tempo (o pdf-loader tem memória contada e faz OCR de no máximo dois documentos juntos). */
 export const MAX_ANEXOS_POR_PEDIDO = 10;
 const EXTRACOES_JUNTAS = 2;
 

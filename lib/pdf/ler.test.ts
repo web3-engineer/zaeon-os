@@ -40,6 +40,17 @@ describe("skill de leitura de PDF — com o pdf.js DE VERDADE (sem pdf-loader)",
     expect(pdfjs).not.toHaveBeenCalled();
   });
 
+  it("escaneado lido por OCR no pdf-loader: deixa de ser 'escaneado' e a leitura diz que foi OCR", async () => {
+    const texto = "Texto que o OCR tirou da imagem da página, com letras de sobra para passar do piso de texto de verdade.";
+    const loader = async () => ({ paragraphs: [{ idx: 0, page: 1, text: texto }], blocks: [{ type: "paragraph" as const, page: 1, text: texto }], ocr: { paginas: [1], faltaram: 2 } });
+    const r = await lerPdf(fixture("escaneado.pdf"), { loader });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.leitor).toBe("pdf-loader");
+    expect(r.ocr).toEqual({ paginas: [1], faltaram: 2 });
+    expect(r.tentativas).toEqual(["pdf-loader:ok:ocr=1,faltaram=2"]);
+  });
+
   it("pdf-loader respondeu SEM texto (falha dele): a reserva lê", async () => {
     const r = await lerPdf(fixture("texto-3-paginas.pdf"), { loader: async () => ({ paragraphs: [] }) });
     expect(r).toMatchObject({ ok: true, leitor: "pdfjs" });

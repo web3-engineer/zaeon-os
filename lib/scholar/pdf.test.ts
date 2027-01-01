@@ -70,4 +70,20 @@ describe("parseLoaderResponse (resposta do pdf-loader)", () => {
     const out = parseLoaderResponse({ markdown: "   ", paragraphs: [{ idx: 0, text: "t" }] })!;
     expect(out.markdown).toBeUndefined();
   });
+
+  it("OCR: guarda as páginas lidas e quantas faltaram; bloco de OCR vem sem posição", () => {
+    const out = parseLoaderResponse({
+      paragraphs: [{ idx: 0, page: 2, text: "lido da imagem" }],
+      blocks: [{ type: "paragraph", page: 2, bbox: null, text: "lido da imagem" }],
+      ocr: { paginas: [2, "x", 0, 5], faltaram: 3 },
+    })!;
+    expect(out.ocr).toEqual({ paginas: [2, 5], faltaram: 3 });
+    expect(out.blocks![0].bbox).toBeUndefined();
+  });
+
+  it("sem OCR na resposta (ou com lixo no campo) não inventa o campo", () => {
+    expect(parseLoaderResponse({ paragraphs: [{ idx: 0, text: "t" }] })!.ocr).toBeUndefined();
+    expect(parseLoaderResponse({ paragraphs: [{ idx: 0, text: "t" }], ocr: { paginas: "todas", faltaram: -1 } })!.ocr).toBeUndefined();
+    expect(parseLoaderResponse({ paragraphs: [{ idx: 0, text: "t" }], ocr: "sim" })!.ocr).toBeUndefined();
+  });
 });

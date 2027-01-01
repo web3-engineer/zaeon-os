@@ -39,7 +39,7 @@ A troca da VPS não mexe no banco nem nos modelos: os três são independentes.
 | `agente-navegador` | `zaeon_agente_navegador` | Navegador sem cabeça do agente | Sob chave `AGENTIC_MODE` | 1,5 GB | Não |
 | `voice-engine` | `zaeon_voice` | Voz (Kokoro) | Só no deploy completo (`WITH_VOICE=true`); no enxuto fica como estava | 3 GB | `hf_cache` (pesos do modelo) |
 | `abnt-service` | `zaeon_abnt` | Formatação ABNT (LibreOffice) | Só no deploy completo | 1,2 GB | Não |
-| `pdf-loader` | `zaeon_pdf` | Leitura estruturada de PDF | Só no deploy completo | 896 MB | Não |
+| **`pdf-loader`** | `zaeon_pdf` | **Leitura estruturada de PDF e OCR de PDF escaneado** (seção 5) | **Sempre** | 1,5 GB | Não |
 | `quality-engine` | `zaeon_quality` | Conferência de qualidade | Só no deploy completo | 512 MB | Não |
 | `litellm` + `litellm-db` | `zaeon_litellm`, `zaeon_litellm_db` | Gateway dos modelos (chaves e orçamento) | **Só se já existir**: o deploy recria, não cria | 2 GB + 256 MB | `litellm_pg` |
 | `wa-adapter` + `wa-db` | `zaeon_wa_adapter`, `zaeon_wa_db` | Chips de WhatsApp | Sob chave `WHATSAPP_CHIPS` | 512 MB + 256 MB | `wa_db` |
@@ -290,7 +290,68 @@ deve mostrar `ok: true` e `escrita: true`.
 **Como mover para outro servidor.** Subir a mesma imagem lá, definir `AGENTE_TOKEN` nos dois lados e apontar
 `AGENTE_URL`. Sem token o cliente recusa endereço de fora e o serviço recusa todo pedido.
 
-## 5. Registro de instalações
+## 5. Leitor de PDF e OCR (`pdf-loader`)
+
+**O que faz.** Recebe um PDF do site (`PDF_LOADER_URL`, rota `POST /extract`) e devolve o texto em ordem de leitura, com títulos, tabelas e a página de cada parágrafo. Página que é só imagem (PDF escaneado, foto de documento) passa pelo OCR e entra na mesma resposta. Todos os caminhos do produto que leem PDF usam este serviço (anexo do chat, base de turma, leitor da pesquisa, vídeo do documento), então todos ganham o OCR sem mudança.
+
+**Como o OCR funciona (`pdf-loader/ocr.py`).**
+
+1. O leitor de texto (opendataloader-pdf, modo FAST) roda primeiro. Se toda página tem texto, o OCR nem é chamado.
+2. Para cada página sem texto, o PDFium confere se ela é uma imagem grande (35% da página ou mais). Página em branco não gasta OCR.
+3. A página vira imagem cinza a 200 pontos por polegada e o Tesseract lê, em português e inglês, até quatro páginas ao mesmo tempo.
+4. O texto entra na ordem das páginas. Bloco de OCR não tem posição na página (sem destaque no leitor).
+
+**Limites, todos por variável do serviço.**
+
+| Variável | Padrão | O que é |
+|---|---|---|
+| `PDF_LOADER_OCR` | `1` | `0` desliga o OCR (o serviço volta a devolver só o texto que já está no PDF) |
+| `PDF_LOADER_OCR_MAX_PAGINAS` | `40` | Páginas lidas por OCR num documento; o resto é contado em `faltaram` |
+| `PDF_LOADER_OCR_TIMEOUT` | `90` | Segundos para o OCR do documento; o que ficou pronto até ali é aproveitado |
+| `PDF_LOADER_OCR_PROCESSOS` | `4` | Páginas lidas ao mesmo tempo |
+| `PDF_LOADER_OCR_DPI` | `200` | Resolução da imagem da página |
+| `PDF_LOADER_OCR_IDIOMAS` | `por+eng` | Idiomas do Tesseract; outro idioma pede o pacote `tesseract-ocr-<código>` no Dockerfile |
+
+No máximo dois documentos fazem OCR juntos; o terceiro espera 20 segundos e, se a vez não chegar, segue sem OCR e avisa quantas páginas ficaram de fora. O site espera até 150 segundos pela resposta (`TEMPO_DO_LOADER_MS` em `lib/scholar/pdf.ts`). A resposta traz `ocr: { paginas, faltaram }` só quando houve OCR.
+
+**O que está instalado na imagem (`pdf-loader/Dockerfile`, `requirements.txt`).**
+
+| Peça | Versão | De onde | Licença |
+|---|---|---|---|
+| opendataloader-pdf | 2.7.0 | PyPI | Apache 2.0 |
+| pypdfium2 (PDFium) | 5.16.1 | PyPI | Apache 2.0 / BSD |
+| Tesseract | 5.3.0 | Debian 12 (`tesseract-ocr`) | Apache 2.0 |
+| Dados de idioma | 4.1.0 | Debian 12 (`tesseract-ocr-por`, `tesseract-ocr-eng`) | Apache 2.0 |
+| Java | 17 | Debian 12 (`openjdk-17-jre-headless`) | GPL com exceção de classpath (só roda, não é embutido) |
+
+Nada é baixado em tempo de execução: modelos e dados de idioma vão dentro da imagem (713 MB).
+
+**Medido na VPS (01/01/2027, contêiner descartável com 4 processadores e 1,5 GB, sem rede).**
+
+- 12 páginas escaneadas: 3,6 s, todas lidas, com a palavra partida por hífen colada. Um acento foi perdido em 12 páginas ("página" saiu "pagina").
+- 60 páginas escaneadas: 9,6 s, 40 lidas e 20 contadas em `faltaram` (o teto).
+- Documento misto (texto, imagem, texto, página em branco): 1,9 s, só a página de imagem foi ao OCR e o texto ficou na ordem das páginas.
+- PDF só de texto: 1,0 s, OCR não chamado.
+- Durante um OCR longo o `/health` respondeu em 0,03 s e outro PDF foi lido em 2,8 s.
+- Com o tempo do OCR baixado para 3 s: a resposta veio em 4,9 s com as páginas que ficaram prontas, e as outras contadas em `faltaram`.
+- Quatro escaneados ao mesmo tempo: os quatro responderam; nenhum processo do Tesseract sobrou rodando.
+- Nada do conteúdo do PDF aparece no log; nenhum processo morto ficou pendurado.
+
+As páginas do teste eram limpas (texto transformado em imagem). Escaneado de verdade, torto ou com ruído, é mais lento e erra mais; por isso o tempo e o teto de páginas.
+
+**O que o OCR não faz.** Não lê manuscrito, não reconstrói tabela nem fórmula (sai como texto corrido) e não diz onde na página cada trecho está. O texto de OCR pode ter erro de leitura e hoje a resposta da agente não avisa a pessoa disso.
+
+**Como conferir.**
+
+```bash
+docker exec zaeon_pdf python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8005/health').read().decode())"
+```
+
+Deve mostrar `"ocr": true`. Se mostrar `false`, o Tesseract não está na imagem ou `PDF_LOADER_OCR=0`.
+
+**Na troca de servidor.** Nada a levar: a imagem é construída no deploy e o serviço não guarda dados.
+
+## 6. Registro de instalações
 
 Uma linha por coisa instalada em servidor, com a data, para a troca não depender de memória.
 
@@ -302,3 +363,4 @@ Uma linha por coisa instalada em servidor, com a data, para a troca não depende
 | 2027-01-01 | VPS | Serviço `sandbox-porta` (só biblioteca padrão do Python) e rede `sandbox_porta` | Automático: está no compose e na lista do deploy |
 | 2027-01-01 | VPS | `sandbox-codigo` passa a rodar como root com cinco capacidades (um usuário do sistema por caderno) | Automático: `user` e `cap_add` no compose. Nada a criar no servidor: os usuários são só números |
 | 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |
+| 2027-01-01 | VPS | `pdf-loader`: Tesseract 5.3.0 com português e inglês (apt) e pypdfium2 5.16.1 (pip) para o OCR; opendataloader-pdf fixado em 2.7.0; memória 896 MB → 1,5 GB; entra no deploy de sempre | Automático: `pdf-loader/Dockerfile`, `requirements.txt`, compose e lista do deploy |

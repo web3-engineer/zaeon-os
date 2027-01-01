@@ -153,7 +153,7 @@ Movimento desde o início: 10 de ausente para inteiro, 24 de metade para inteiro
 | 76 | Tool result caching | metade | metade | `lib/agent/cacheDeRede.ts` | cache de minutos na memória do processo; sem disco nem reuso offline |
 | 77 | Rate limiting and polite crawling | metade | inteiro | `lib/leitor/educado.ts` | robots.txt, um pedido por site com espera, ligado em toolsWeb e chores |
 | 78 | Office and text ingestion | metade | metade | `lib/rag/tabelaEHtml.ts` | PDF, Word, CSV, HTML, EPUB entram; Excel e PowerPoint não |
-| 79 | OCR for scans and images | metade | metade | `pdf-loader/README.md` | OCR existe no leitor mas segue desligado (PDF_LOADER_HYBRID=0) |
+| 79 | OCR for scans and images | metade | metade | `pdf-loader/ocr.py` | PDF escaneado é lido por OCR (depois desta recontagem); imagem solta segue só pela visão do modelo |
 | 80 | E-book formats | ausente | metade | `lib/docs/epub.ts` | EPUB entra; MOBI e AZW3 não |
 | 81 | Audio as a source | ausente | ausente |  |  |
 | 82 | Pluggable document parsers | metade | metade | `lib/pdf/ler.ts` | dois leitores fixos por caminho; sem escolha |
