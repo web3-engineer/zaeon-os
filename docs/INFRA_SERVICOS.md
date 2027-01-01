@@ -161,6 +161,9 @@ o total passar de 2 GB, apaga os mais antigos primeiro.
   8 MB, saída de até 20 mil letras. Uma rodada por vez; a segunda espera até 25 s e depois recebe "ocupado".
 - **Memória.** Se o contêiner ficar sem memória, o sistema mata a rodada em andamento, não o caderno parado de
   outra pessoa (o servidor marca a rodada como a primeira a sair).
+- **Processos órfãos.** O contêiner roda com um init mínimo (`init: true`) e o servidor recolhe os processos
+  mortos de cada caderno. Sem isso, uma bomba de processos deixava restos que esgotavam o limite do contêiner:
+  foi o que travou o sandbox em produção em 01/01/2027 (conserto na hora: `docker restart zaeon_sandbox_codigo`).
 - **Falhas do serviço** saem em `docker logs zaeon_sandbox_codigo` como tipo do erro e número da linha, sem nada
   do pedido.
 - **Limpeza.** Rodada sem caderno: pasta nova, grupo de processos morto e pasta apagada no fim. Caderno: o

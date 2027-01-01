@@ -72,6 +72,10 @@ describe.skipIf(!temPython)("sandbox-codigo — o serviço rodando", () => {
     await new Promise((r) => setTimeout(r, 700));
     const r = await rodar({ codigo: "print(n - a < 30)", sessao: B }); expect(r.j.saida).toBe("True\n");   // 0,7 s parado = quase nenhuma volta
   }, 30_000);
+  it("filho morto não fica ocupando vaga: o caderno recolhe no começo da célula seguinte e segue abrindo processo", async () => {
+    await rodar({ codigo: "import os, time\nfor i in range(8):\n    if os.fork() == 0:\n        os._exit(0)\ntime.sleep(0.3)\nz = os.getpid()", sessao: C, reiniciar: true });
+    const r = await rodar({ codigo: "import os\ntry:\n    os.waitpid(-1, os.WNOHANG); print('sobrou')\nexcept ChildProcessError:\n    print('limpo')", sessao: C }); expect(r.j.saida).toBe("limpo\n");
+  }, 30_000);
   it("duas células do mesmo caderno ao mesmo tempo: a segunda é recusada, não roda fora de ordem", async () => {
     const lenta = rodar({ codigo: "import time\ntime.sleep(1)\nprint('a')", sessao: C, reiniciar: true });
     await new Promise((r) => setTimeout(r, 200));

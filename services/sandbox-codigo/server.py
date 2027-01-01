@@ -92,6 +92,11 @@ sys.path.insert(0, os.getcwd())
 nomes = {"__name__": "__main__", "__builtins__": __builtins__}
 for linha in ent:
     p = json.loads(linha)
+    try:                              # filhos que a célula anterior deixou e o servidor matou: recolhe, para não
+        while os.waitpid(-1, os.WNOHANG)[0]:   # ficarem ocupando as vagas de processo deste caderno
+            pass
+    except OSError:
+        pass
     for c in p.get("caminhos", []):   # pacotes instalados neste caderno (cada instalação tem a sua pasta)
         if c not in sys.path:
             sys.path.insert(1, c)
@@ -204,6 +209,17 @@ def estado(pid):
         return ""
 
 
+def enterrar(uid, menos=0):
+    """recolhe os processos já mortos daquele usuário que ficaram órfãos e vieram parar neste servidor. Sem isto
+    cada um segura uma vaga de processo para sempre: uma bomba de fork encheria o contêiner e travaria o caderno."""
+    for pid in processos_de(uid):
+        if pid != menos and estado(pid) == "Z":
+            try:
+                os.waitpid(pid, os.WNOHANG)
+            except (ChildProcessError, OSError):
+                pass    # não é filho deste processo: quem recolhe é o init do contêiner (`init: true` no compose)
+
+
 def sinalizar(pids, sinal):
     for pid in pids:
         try:
@@ -268,6 +284,7 @@ class Nucleo:
     def __init__(self, vaga):
         self.vaga, self.uid = vaga, UID_BASE + vaga
         sinalizar(processos_de(self.uid), signal.SIGKILL)           # nada de um dono anterior desta vaga sobrevive
+        enterrar(self.uid)
         self.pasta = tempfile.mkdtemp(prefix="sessao-", dir=BASE)
         self.reg = tempfile.mkdtemp(prefix="registro-", dir=BASE)   # saída e erro ficam FORA da pasta do código
         self.usado, self.caminhos, self.instalacoes, self.resto = time.monotonic(), [], 0, b""
@@ -310,9 +327,10 @@ class Nucleo:
         for _ in range(40):     # até não sobrar nenhum vivo (os já mortos, à espera do pai, não contam)
             vivos = [pid for pid in processos_de(self.uid) if pid != self.p.pid and estado(pid) not in ("Z", "X", "")]
             if not vivos:
-                return
+                break
             sinalizar(vivos, signal.SIGKILL)
             time.sleep(0.01)
+        enterrar(self.uid, self.p.pid)
 
     def celula(self, codigo, entrada):
         """roda uma célula; devolve (rc, motivo). motivo != None quer dizer que o núcleo morreu (ou foi morto)."""
@@ -381,6 +399,11 @@ class Nucleo:
             self.p.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
+        for _ in range(20):     # os filhos do núcleo morto viram órfãos; espera morrerem e recolhe
+            enterrar(self.uid)
+            if not processos_de(self.uid):
+                break
+            time.sleep(0.01)
 
     def apagar(self):
         self.matar()
@@ -441,6 +464,7 @@ def instalar(nucleo, pacotes):
             pass
         p.wait()
     sinalizar([pid for pid in processos_de(nucleo.uid) if pid != nucleo.p.pid], signal.SIGKILL)
+    enterrar(nucleo.uid, nucleo.p.pid)
     if falha is None and p.returncode != 0:
         fim_do_erro = ler_com_teto(erro_em, 4000)[0].strip().splitlines()[-3:]
         falha = ("instalacao_falhou: " + " | ".join(fim_do_erro))[:400].replace(nucleo.pasta, ".")

@@ -37,7 +37,7 @@ describe("docker-compose — sandbox-codigo", () => {
   it("endurecido: raiz só de leitura, sem capacidades, sem ganhar privilégio, /tmp em memória, tetos de processo, CPU e memória", () => {
     for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /tmpfs:\s*\["\/tmp:size=512m,mode=1777"\]/, /pids_limit:\s*256/, /cpus:\s*1\.5/, /mem_limit:\s*3g/]) expect(sandbox).toMatch(exigido);
     // o servidor é root só com as cinco capacidades de separar os cadernos; nenhuma outra entra sem este teste mudar
-    expect(sandbox).toMatch(/user:\s*"0:0"/); expect(sandbox).toMatch(/cap_add:\s*\[SETUID, SETGID, CHOWN, DAC_OVERRIDE, KILL\]/);
+    expect(sandbox).toMatch(/user:\s*"0:0"/); expect(sandbox).toMatch(/^\s{4}init: true$/m); expect(servidor.match(/enterrar\((?:self|nucleo)\.uid/g)).toHaveLength(4); expect(servidor).toContain("while os.waitpid(-1, os.WNOHANG)[0]:"); expect(sandbox).toMatch(/cap_add:\s*\[SETUID, SETGID, CHOWN, DAC_OVERRIDE, KILL\]/);
     for (const perigosa of ["SYS_ADMIN", "NET_ADMIN", "NET_RAW", "SYS_PTRACE", "SYS_MODULE", "DAC_READ_SEARCH"]) expect(sandbox).not.toContain(perigosa);
   });
   it("nenhuma credencial da casa chega nele: só as variáveis do próprio serviço", () => {

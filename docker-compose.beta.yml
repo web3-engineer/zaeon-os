@@ -691,6 +691,9 @@ services:
     # O servidor é root SEM capacidades, fora as cinco de que precisa para dar um usuário a cada caderno, ser dono
     # das pastas deles e matar os processos deles. O código da pessoa roda sempre como usuário comum, sem nenhuma.
     user: "0:0"
+    # Um init mínimo como processo 1: recolhe os processos órfãos que o código deixa. Sem ele, cada órfão morto
+    # segura uma vaga do pids_limit para sempre (foi assim que o sandbox travou em produção em 01/01/2027).
+    init: true
     cap_drop: [ALL]
     cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, KILL]
     security_opt: ["no-new-privileges:true"]
