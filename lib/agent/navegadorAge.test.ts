@@ -103,6 +103,11 @@ describe("o serviço (services/agente-navegador/server.mjs) e o compose", () => 
     expect(srv).toContain("export const servidor = http.createServer("); expect(srv.trimEnd().endsWith("}")).toBe(true); expect(srv).toContain("servidor.listen(PORT");
     expect(srv.indexOf("async function assentar")).toBeLessThan(srv.indexOf("export const servidor"));
   });
+  it("ler logo depois de um clique não quebra se a página ainda está trocando (visto em produção em 01/01/2027)", () => {
+    expect(srv).toContain("await avaliarComCalma(page, (q) =>"); expect(srv).toContain("else if (!cedo && !(await paginaResponde(page))) await chegou;");
+    const f = srv.slice(srv.indexOf("async function avaliarComCalma"), srv.indexOf("export const servidor"));
+    expect(f).toContain("for (let i = 0; i < 4; i++)"); expect(f).toContain("throw ultimo;");
+  });
   it("o compose liga por padrão e deixa desligar", () => { expect(compose).toContain("AGENTE_ESCRITA: ${AGENTE_ESCRITA:-1}"); });
   it("a rota só libera a escrita pelo `agir` da requisição, com o container, e devolve o que fez", () => {
     const rota = readFileSync("app/api/agentic/run/route.ts", "utf8");

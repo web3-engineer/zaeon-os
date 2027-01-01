@@ -334,7 +334,7 @@ async function rotear(req, res) {
     const sel = typeof selector === "string" && selector.trim() ? selector.trim() : null;
     // innerText do DOM VIVO (é por isso que existe um navegador aqui, e não o Leitor). Se o
     // seletor não casar, devolve "" em vez de estourar — plano com seletor errado não é erro 500.
-    const bruto = await page.evaluate((q) => {
+    const bruto = await avaliarComCalma(page, (q) => {
       const el = q ? document.querySelector(q) : document.body;
       return el ? el.innerText ?? el.textContent ?? "" : "";
     }, sel);
@@ -411,9 +411,27 @@ async function assentar(page) {
   try {
     const cedo = await Promise.race([chegou, new Promise((ok) => setTimeout(() => ok(false), ASSENTAR_MS))]);
     if (!cedo && comecou) await chegou;
+    // Página que navega por script DEPOIS do clique (registra o clique e só então troca de endereço) não tinha
+    // começado nada em ASSENTAR_MS. Se ela está no meio da troca agora, o documento não responde: espera chegar.
+    else if (!cedo && !(await paginaResponde(page))) await chegou;
   } finally {
     page.off("request", ver);
   }
+}
+
+const paginaResponde = (page) => page.evaluate(() => document.readyState).then(() => true, () => false);
+
+/**
+ * Roda a função na página tolerando a troca de página no meio: durante uma navegação o Chromium derruba o
+ * contexto e a leitura falharia com erro 500. Tenta de novo, com pausa, até a página nova responder.
+ */
+async function avaliarComCalma(page, fn, arg) {
+  let ultimo;
+  for (let i = 0; i < 4; i++) {
+    try { return await page.evaluate(fn, arg); } catch (e) { ultimo = e; }
+    await new Promise((ok) => setTimeout(ok, 800));
+  }
+  throw ultimo;
 }
 
 export const servidor = http.createServer((req, res) => {
