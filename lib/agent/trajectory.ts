@@ -19,6 +19,7 @@ import type { Drawer } from "@/lib/agent/memory";
 import type { Finding, ToolResult } from "@/lib/agent/runtime";
 import type { RouterResult } from "@/lib/agent/router";
 import { chaveDaChamada } from "@/lib/agent/acao";
+import { criarVigiaDeEstagnacao } from "@/lib/agent/estagnacao";
 import {
   INTENTS,
   type IntentId,
@@ -393,13 +394,19 @@ export async function runTrajectoryTraced(
       if (steps.length) console.info(`[harness] crítica pediu evidência → ${steps.map((x) => x.tool).join(", ")}`);
     }
     let anunciadas = 0;   // quantas fontes já foram anunciadas (não repete o mesmo rótulo)
+    // o que já estava reunido antes desta coleta conta como visto: só o que chega agora é novidade
+    const vigia = criarVigiaDeEstagnacao(); vigia.semear(st.evidence);
     for (let volta = 0; steps.length; volta++) {
       emit(d, st, "gather");
       const results = await Promise.all(steps.map((s) => d.runTool(s.tool, s.args ?? {}, ctx)));
+      const antes = st.evidence.length;
       for (const res of results) {
         st.evidence.push(...toFindings(res));
         if (res.artifact) st.artifacts.push(res.artifact);
       }
+      // um artefato gerado também é resultado: volta que produz um não conta como parada
+      const novos = vigia.registrar(st.evidence.slice(antes)) + results.filter((r) => r.artifact).length;
+      if (!novos && vigia.estagnou) console.info(`[harness] coleta encerrada: ${vigia.seguidasSemNovidade} voltas seguidas sem nada novo`);
       for (const s of steps) st.feitas.add(chaveDoPasso(s));
       charge(st, "gather", steps.length, d);
       // AS FONTES ANTES DO TEXTO: o aluno vê o que foi achado (~2 s) enquanto a resposta é escrita
@@ -411,7 +418,7 @@ export async function runTrajectoryTraced(
       // TETO DURO DO MOTOR, além do teto de política do adaptador: se um dia o adaptador devolver
       // passos pra sempre, o turno ainda termina. São duas travas de propósito — a de política é
       // ajustável por env, esta não é.
-      if (d.proximosPassos && volta + 1 < MAX_VOLTAS_GATHER && !overBudget(st)) {
+      if (d.proximosPassos && volta + 1 < MAX_VOLTAS_GATHER && !overBudget(st) && !vigia.estagnou) {
         steps = safeSteps(await d.proximosPassos(st));
         // a decisão é uma chamada de modelo: cobra como `plan` (é a mesma classe de custo)
         charge(st, "plan", 1, d);
