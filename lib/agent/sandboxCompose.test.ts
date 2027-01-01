@@ -47,7 +47,7 @@ describe("docker-compose — sandbox-codigo", () => {
 describe("sandbox-codigo — a imagem e o serviço", () => {
   it("não roda como root, fixa as versões e só instala pacote pronto (sem compilar nada no servidor)", () => {
     expect(dockerfile).toMatch(/^USER 10001$/m); expect(dockerfile).toMatch(/--only-binary=:all:/); expect(dockerfile).toMatch(/^FROM python:3\.13-slim$/m);
-    const linhas = pacotes.trim().split("\n"); expect(linhas.length).toBeGreaterThanOrEqual(5);
+    const linhas = pacotes.trim().split("\n").filter((l) => !l.startsWith("#")); expect(linhas.length).toBeGreaterThanOrEqual(16); // comentário pode; pacote sem versão exata, não
     for (const l of linhas) expect(l, l).toMatch(/^[a-z0-9-]+==\d+\.\d+(\.\d+)?$/);
   });
   it("o serviço falha fechado sem token, mata o grupo de processos e apaga a pasta da rodada", () => {
