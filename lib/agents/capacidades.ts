@@ -80,6 +80,7 @@ export const TOOLS_BASE: readonly string[] = [
   "conferir_numeros",
   "conferir_latex",
   "validar_metodo",
+  "constante_fisica",
 ];
 
 /**

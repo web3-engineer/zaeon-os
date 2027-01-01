@@ -37,7 +37,7 @@ describe("as conferências de rigor como ferramentas do agente", () => {
   });
 
   it("estão registradas, toda agente pode chamar, e ficam no turno sem internet e no modo só consulta", () => {
-    expect(TOOLS_RIGOR.map((t) => t.name)).toEqual(["rigor_do_texto", "conferir_numeros", "conferir_latex", "validar_metodo"]);
+    expect(TOOLS_RIGOR.map((t) => t.name)).toEqual(["rigor_do_texto", "conferir_numeros", "conferir_latex", "validar_metodo", "constante_fisica"]);
     for (const nome of TOOLS_RIGOR.map((t) => t.name)) {
       const def = getTool(nome)!; expect(def, nome).toBeTruthy(); expect(def.risk).toBe("read");
       for (const [id, c] of Object.entries(CAPACIDADES)) {

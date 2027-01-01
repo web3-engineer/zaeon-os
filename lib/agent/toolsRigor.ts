@@ -12,6 +12,7 @@ import { rigorDosResultados, rigorEmTexto } from "@/lib/scholar/rigorDosResultad
 import { conferenciaEmTexto, conferirNumeros } from "@/lib/scholar/conferirNumeros";
 import { conferirLatex } from "@/lib/docs/conferirLatex";
 import { relatorioDaValidacao, validarMetodo } from "@/lib/docs/validacaoDeMetodo";
+import { CONSTANTES, acharConstantes, constanteEmFrase } from "./constantes";
 
 export const MAX_TEXTO = 20_000;
 const ok = (claim: string, titulo: string): ToolResult => ({ ok: true, findings: [{ claim, source: { title: titulo }, confidence: "alta" } as Finding], provenance: { at: new Date().toISOString() } });
@@ -55,4 +56,13 @@ export function rodarValidarMetodo(args: Record<string, unknown>): ToolResult {
 export const conferirLatexDef: ToolDef = { ...base, name: "conferir_latex", schema: { name: "conferir_latex", description: "Confere um documento LaTeX SEM compilar: ambiente aberto sem fechar, chave ou cifrão sem par, rótulo repetido, \\ref para rótulo que não existe, \\cite para chave que não está no .bib, entrada de bibliografia sem campo obrigatório ou nunca citada. Use quando a pessoa colar o .tex (e o .bib) dizendo que não compila ou pedindo revisão antes de entregar.", parameters: { type: "OBJECT" as any, properties: { tex: S("o conteúdo do arquivo .tex"), bib: S("opcional: o conteúdo do arquivo .bib") }, required: ["tex"] } }, async run(args) { return rodarConferirLatex(args ?? {}); } };
 export const validarMetodoDef: ToolDef = { ...base, name: "validar_metodo", schema: { name: "validar_metodo", description: "Valida um MÉTODO ANALÍTICO a partir dos dados da pessoa: linearidade da curva de calibração (R², resíduos, limites de detecção e quantificação), precisão das repetições (desvio padrão relativo) e exatidão (recuperação contra o valor esperado), dizendo o que passa e o que não passa nos critérios usuais. Use em vez de calcular de cabeça quando vierem pontos de curva ou medidas repetidas de laboratório.", parameters: { type: "OBJECT" as any, properties: { curva: S("pares concentração e resposta, um por linha (ex.: '1; 0,102')"), repeticoes: S("as medidas repetidas da mesma amostra, separadas por espaço ou ponto e vírgula"), esperado: { type: "NUMBER" as any, description: "valor verdadeiro ou nominal da amostra repetida, para a recuperação (opcional)" }, metodo: S("nome do método, para o cabeçalho do relatório (opcional)") }, required: [] } }, async run(args) { return rodarValidarMetodo(args ?? {}); } };
 
-export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef];
+export function rodarConstante(args: Record<string, unknown>): ToolResult {
+  const pedido = texto(args?.nome ?? args?.query).slice(0, 80);
+  if (!pedido) return falha("diga em `nome` qual constante (ex.: 'constante de Planck', 'G', 'massa do elétron')");
+  const achadas = acharConstantes(pedido);
+  if (!achadas.length) return falha(`não tenho essa constante na tabela. As que tenho: ${CONSTANTES.map((c) => c.nome).join("; ")}.`);
+  return ok(achadas.map(constanteEmFrase).join("\n"), "CODATA 2018 (NIST) e convenções do SI e da IAU");
+}
+export const constanteFisicaDef: ToolDef = { ...base, name: "constante_fisica", schema: { name: "constante_fisica", description: "Dá o valor de uma CONSTANTE FÍSICA com unidade e origem (CODATA 2018, SI, IAU): velocidade da luz, Planck, Boltzmann, Avogadro, gases, Faraday, gravitacional, cargas e massas do elétron, próton e nêutron, permissividade, estrutura fina, Rydberg, raio de Bohr, gravidade padrão, atmosfera, unidade astronômica, ano-luz, parsec. Use SEMPRE em vez de escrever o valor de memória numa conta ou explicação.", parameters: { type: "OBJECT" as any, properties: { nome: S("o nome ou o símbolo da constante, ex.: 'constante de Planck', 'G', 'massa do elétron'") }, required: ["nome"] } }, async run(args) { return rodarConstante(args ?? {}); } };
+
+export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef];
