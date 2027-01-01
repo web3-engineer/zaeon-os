@@ -29,6 +29,7 @@ const COLS: FooterCol[] = [
       { label: "privacidade_landing", href: "/#privacidade" },
       { label: "apoio", href: "/#modelos" },
       { label: "duvidas", href: "/#faq" },
+      { label: "capacidades", href: "/capacidades" },
       { label: "noticias", href: "/news" },
     ],
   },
