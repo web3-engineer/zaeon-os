@@ -58,6 +58,7 @@ export const CAPACIDADES: readonly Capacidade[] = [
   { tool: "nota_das_fontes", faz: "dar nota às referências de um trabalho e apontar a fonte fraca que sustenta muito" },
   { tool: "revisar_seguranca", faz: "fazer a triagem de segurança de um trecho de código (OWASP Top 10), com linha e conserto" },
   { tool: "carta_aos_revisores", faz: "montar a estrutura da carta de resposta aos revisores a partir do parecer" },
+  { tool: "bancada", faz: "conferir material colado: mapa de repositório, triagem de issues, leitura de diff, experimento, registro de treino, próximo passo, limpeza de log e caderno de notas" },
   { tool: "descrever_video", faz: "consultar um vídeo do YouTube pelo link e trazer título, canal e descrição (sem assistir nem ler a legenda)" },
   { tool: "baixar_para_base", faz: "baixar um arquivo e guardar na base de conhecimento da pessoa" },
   { tool: "ler_anexo", faz: "ler um arquivo que a pessoa anexou à conversa" },

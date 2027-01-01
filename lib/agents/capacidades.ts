@@ -87,6 +87,7 @@ export const TOOLS_BASE: readonly string[] = [
   "nota_das_fontes",
   "revisar_seguranca",
   "carta_aos_revisores",
+  "bancada",
 ];
 
 /**

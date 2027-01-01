@@ -26,6 +26,7 @@ import { contarFerramenta } from "@/lib/metrics/processo";
 import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
 import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
 import { TOOLS_RIGOR } from "@/lib/agent/toolsRigor";
+import { bancadaDef } from "@/lib/agent/toolBancada";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
@@ -575,6 +576,7 @@ TOOLS_CIENCIA.forEach(registerTool);
 registerTool(consultarCompostoDef);
 // as conferências de rigor (antes só tela na Bancada): puras, sempre registradas
 TOOLS_RIGOR.forEach(registerTool);
+registerTool(bancadaDef);
 registerTool(buscarNoGuardadoDef);
 
 /**
