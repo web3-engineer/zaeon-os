@@ -666,9 +666,10 @@ services:
     restart: unless-stopped
 
   # ── SANDBOX DE CÓDIGO — onde a agente roda Python (tool `executar_codigo`) ──
-  #    SEM env_file, SEM segredo, SEM volume do app e SEM REDE DE SAÍDA: a única rede dele é `sandbox_interna`,
-  #    declarada `internal` no fim do arquivo, então o código que roda aqui não alcança a internet nem o redis,
-  #    o gateway ou o banco. Uma rodada por vez, pasta nova em /tmp (memória), tudo morto e apagado no fim.
+  #    SEM env_file, SEM segredo, SEM volume do app e SEM REDE DE SAÍDA: as duas redes dele (`sandbox_interna`,
+  #    com o web e o worker; `sandbox_pacotes`, com o proxy do PyPI) são `internal` (fim do arquivo), então o
+  #    código que roda aqui não alcança a internet nem o redis, o gateway ou o banco. Uma rodada por vez; o
+  #    caderno de cada pessoa vive em /tmp (memória) e some depois de 10 minutos parado.
   #    lib/agent/sandboxCompose.test.ts pina cada linha disto. Como refazer em outro servidor: docs/INFRA_SERVICOS.md.
   sandbox-codigo:
     build: { context: ./services/sandbox-codigo, dockerfile: Dockerfile }
@@ -679,15 +680,52 @@ services:
       # e só o web e o worker estão nela; em outro servidor o serviço exige SANDBOX_TOKEN (falha fechado).
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
       SANDBOX_SEM_TOKEN: "1"
+      # Caderno: quantas pessoas guardam estado ao mesmo tempo (0 = sem caderno) e por quanto tempo parado.
+      SANDBOX_SESSOES: ${SANDBOX_SESSOES:-3}
+      SANDBOX_SESSAO_TTL_S: ${SANDBOX_SESSAO_TTL_S:-600}
+      # Pacote a pedido: o pip daqui só fala com o proxy abaixo. Vazio desliga a instalação (`SANDBOX_PYPI_URL=`).
+      SANDBOX_PYPI_URL: ${SANDBOX_PYPI_URL-http://pypi-proxy:8791}
     expose: ["8790"]
-    networks: [sandbox_interna]
+    networks: [sandbox_interna, sandbox_pacotes]
+    read_only: true
+    # O servidor é root SEM capacidades, fora as cinco de que precisa para dar um usuário a cada caderno, ser dono
+    # das pastas deles e matar os processos deles. O código da pessoa roda sempre como usuário comum, sem nenhuma.
+    user: "0:0"
+    # Um init mínimo como processo 1: recolhe os processos órfãos que o código deixa. Sem ele, cada órfão morto
+    # segura uma vaga do pids_limit para sempre (foi assim que o sandbox travou em produção em 01/01/2027).
+    init: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, KILL]
+    security_opt: ["no-new-privileges:true"]
+    # /tmp guarda os cadernos e os pacotes instalados neles, e conta na memória do contêiner (512 MB dos 3g).
+    # Só uma célula roda por vez e os cadernos parados ficam congelados; se a memória acabar, o sistema mata a
+    # célula em andamento (server.py marca `oom_score_adj`), não o caderno parado de outra pessoa.
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    pids_limit: 256
+    cpus: 1.5
+    mem_limit: 3g
+    restart: unless-stopped
+
+  # ── PROXY DO PyPI — a única porta do sandbox para fora: pacote pronto (.whl) de pypi.org ──
+  #    SEM env_file, SEM segredo, SEM volume. Só GET, só dois caminhos (/simple/<pacote>/ e /packages/…whl), só
+  #    dois destinos fixos no código. Fica na rede comum (para alcançar o PyPI) e na `sandbox_pacotes`, onde o
+  #    único vizinho é o sandbox. Sobe junto com o site; sem ele o sandbox roda, só não instala pacote novo.
+  pypi-proxy:
+    build: { context: ./services/pypi-proxy, dockerfile: Dockerfile }
+    container_name: zaeon_pypi_proxy
+    environment:
+      PYPI_MAX_MB: ${PYPI_MAX_MB:-120}
+      # Vazio = qualquer pacote do PyPI. Com nomes = só eles (fecha o pedido de nome arbitrário a pypi.org).
+      PYPI_PERMITIDOS: ${PYPI_PERMITIDOS:-}
+    expose: ["8791"]
+    networks: [default, sandbox_pacotes]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    tmpfs: ["/tmp:size=256m,mode=1777"]
-    pids_limit: 128
-    cpus: 1.5
-    mem_limit: 1g
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    pids_limit: 64
+    cpus: 0.5
+    mem_limit: 128m
     restart: unless-stopped
 
   # ── AGENTE DE NAVEGADOR (F9) — perfil "agente": Chromium headless, SOMENTE LEITURA, SEM CREDENCIAL ──
@@ -875,6 +913,9 @@ services:
 # A rede do sandbox de código: `internal` = sem rota para fora. Quem está nela fala só com quem está nela.
 networks:
   sandbox_interna:
+    internal: true
+  # só o sandbox e o proxy do PyPI: é por aqui (e só por aqui) que um pacote novo chega ao sandbox
+  sandbox_pacotes:
     internal: true
 
 volumes:

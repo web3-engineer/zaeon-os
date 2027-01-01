@@ -14,5 +14,5 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const bytes = await lerFigura(String(params?.id ?? ""), userId);
   if (!bytes) return NextResponse.json({ error: "Figura não encontrada." }, { status: 404 });
-  return new NextResponse(new Uint8Array(bytes), { status: 200, headers: { "Content-Type": "image/png", "Content-Length": String(bytes.length), "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline", "Cache-Control": "private, max-age=86400" } });
+  return new NextResponse(new Uint8Array(bytes), { status: 200, headers: { "Content-Type": "image/png", "Content-Length": String(bytes.length), "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline", "Cache-Control": "private, no-store", Vary: "Cookie" } });
 }

@@ -121,3 +121,14 @@ describe("ChatMarkdown — figura do código", () => {
     expect(ruim.querySelector("img")).toBeNull();
   });
 });
+
+describe("ChatMarkdown — arquivo do código", () => {
+  const ID = "aq" + "a".repeat(20) + "_" + "b".repeat(24) + "_xlsx";
+  it("o bloco arquivo-codigo vira um botão de baixar da rota da casa; identificador torto fica como código", () => {
+    const { container } = render(<ChatMarkdown text={"Pronto.\n\n```arquivo-codigo\n" + JSON.stringify({ id: ID, nome: "notas.xlsx" }) + "\n```"} />);
+    const a = container.querySelector("a[data-arquivo-do-codigo]")!;
+    expect(a.getAttribute("href")).toBe(`/api/ai/arquivo/${ID}`); expect(a.getAttribute("download")).toBe("notas.xlsx"); expect(a.textContent).toBe("Baixar notas.xlsx"); cleanup();
+    const ruim = render(<ChatMarkdown text={"```arquivo-codigo\n" + JSON.stringify({ id: "https://fora.exemplo.org/x.xlsx" }) + "\n```"} />).container;
+    expect(ruim.querySelector("a[data-arquivo-do-codigo]")).toBeNull();
+  });
+});
