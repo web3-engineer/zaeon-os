@@ -49,6 +49,8 @@ export const CAPACIDADES: readonly Capacidade[] = [
   { tool: "consultar_composto", faz: "consultar a ficha de um composto químico no PubChem (fórmula, massa molar, nome IUPAC, SMILES) com link para citar" },
   { tool: "rigor_do_texto", faz: "conferir o rigor de um trecho de resultados (causa em estudo observacional, significância sem efeito, absolutos, amostra pequena)" },
   { tool: "conferir_numeros", faz: "conferir se os números de um texto constam na fonte colada (o que consta, o que foi arredondado, o que não está lá)" },
+  { tool: "conferir_latex", faz: "conferir um documento LaTeX sem compilar (ambiente sem fechar, referência ou citação que não existe, bibliografia incompleta)" },
+  { tool: "validar_metodo", faz: "validar um método analítico com os dados da pessoa (linearidade, precisão, exatidão, limites de detecção e quantificação)" },
   { tool: "descrever_video", faz: "consultar um vídeo do YouTube pelo link e trazer título, canal e descrição (sem assistir nem ler a legenda)" },
   { tool: "baixar_para_base", faz: "baixar um arquivo e guardar na base de conhecimento da pessoa" },
   { tool: "ler_anexo", faz: "ler um arquivo que a pessoa anexou à conversa" },

@@ -77,6 +77,8 @@ export const TOOLS_BASE: readonly string[] = [
   // conferências de rigor (lib/agent/toolsRigor): antes só existiam como tela na Bancada
   "rigor_do_texto",
   "conferir_numeros",
+  "conferir_latex",
+  "validar_metodo",
 ];
 
 /**
