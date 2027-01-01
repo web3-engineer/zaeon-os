@@ -23,6 +23,7 @@ import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
 import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
+import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
@@ -568,6 +569,8 @@ registerTool(descreverVideoDef);
 TOOLS_BASICAS.forEach(registerTool);
 // Contas de ciência (estatística, sequências, massa molar): puras como as básicas, sempre registradas.
 TOOLS_CIENCIA.forEach(registerTool);
+// ficha de composto no PubChem: sem chave e sem configuração, então sempre registrada
+registerTool(consultarCompostoDef);
 registerTool(buscarNoGuardadoDef);
 
 /**

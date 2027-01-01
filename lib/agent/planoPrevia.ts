@@ -30,6 +30,7 @@ const NOME: Record<string, (a: any) => string> = {
   estatistica: () => "Fazer a conta de estatística",
   sequencia: () => "Analisar a sequência",
   massa_molar: () => "Calcular a massa molar",
+  consultar_composto: (a) => `Consultar o composto${corta(a?.nome, 40) ? ` ${corta(a?.nome, 40)}` : ""} no PubChem`,
   viga: () => "Calcular o esforço na viga",
   buscar_no_guardado: () => "Procurar no texto guardado",
 };

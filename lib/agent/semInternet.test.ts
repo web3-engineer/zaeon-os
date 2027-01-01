@@ -20,7 +20,7 @@ describe("ajuste “Não buscar na internet”", () => {
     const conhecidas = new Set<string>([...TOOLS_BASE, ...Object.values(TOOLS_POR_HABILIDADE).flat()]);
     for (const t of TOOLS_DE_INTERNET) expect(conhecidas.has(t)).toBe(true);
     // e nenhuma ferramenta do catálogo com cara de rede ficou de fora da lista
-    const comCaraDeRede = [...conhecidas].filter((t) => /web|url|baixar|literature|book_search|http|fetch/.test(t));
+    const comCaraDeRede = [...conhecidas].filter((t) => /web|url|baixar|literature|book_search|consultar_composto|http|fetch/.test(t));
     expect(comCaraDeRede.sort()).toEqual([...TOOLS_DE_INTERNET].sort());
   });
   it("a instrução entra no contexto só com o ajuste ligado, e o histórico de ajustes conta a mudança", () => {
