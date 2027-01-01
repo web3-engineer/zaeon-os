@@ -483,7 +483,9 @@ export default function CoworkComposer({
             <button
               type="button"
               onClick={onStop}
-              title="Parar"
+              data-parar
+              aria-label="Parar a resposta"
+              title="Parar a resposta"
               className="shrink-0 self-end mb-0.5 w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white transition-transform hover:scale-105 active:scale-95"
               style={{ background: "linear-gradient(135deg,#e11d48,#f43f5e)" }}
             >

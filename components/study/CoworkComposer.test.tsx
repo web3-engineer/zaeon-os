@@ -119,3 +119,15 @@ describe("CoworkComposer · Enter durante a resposta", () => {
     fireEvent.keyDown(caixa(), { key: "Enter" }); expect(onSubmit).toHaveBeenCalledTimes(1); expect(onFila).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("CoworkComposer · parar a resposta", () => {
+  it("com resposta saindo e quem saiba parar, o enviar vira parar; parado, ou sem quem pare, não aparece", () => {
+    const onStop = vi.fn(), onSubmit = vi.fn();
+    const r = render(<CoworkComposer {...base} value="" onSubmit={onSubmit} onStop={onStop} busy />);
+    const parar = () => r.container.querySelector("[data-parar]") as HTMLButtonElement | null;
+    expect(parar()!.getAttribute("aria-label")).toBe("Parar a resposta");
+    fireEvent.click(parar()!); expect(onStop).toHaveBeenCalledTimes(1); expect(onSubmit).not.toHaveBeenCalled();
+    r.rerender(<CoworkComposer {...base} value="" onSubmit={onSubmit} onStop={onStop} />); expect(parar()).toBeNull();
+    r.rerender(<CoworkComposer {...base} value="" onSubmit={onSubmit} busy />); expect(parar()).toBeNull();
+  });
+});
