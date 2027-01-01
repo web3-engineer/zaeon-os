@@ -22,6 +22,7 @@ import {
 import { abrirUrlDef, baixarParaBaseDef } from "@/lib/agent/toolsWeb";
 import { descreverVideoDef } from "@/lib/agent/toolsVideo";
 import { TOOLS_BASICAS } from "@/lib/agent/toolsBasicas";
+import { contarFerramenta } from "@/lib/metrics/processo";
 import { TOOLS_CIENCIA } from "@/lib/agent/toolsCiencia";
 import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
@@ -162,7 +163,7 @@ export async function runTool(
 ): Promise<ToolResult> {
   // gancho "depois da ferramenta" (lib/agent/ganchos): só as que chegaram a rodar; nunca muda o resultado
   const inicio = Date.now();
-  const avisar = (r: ToolResult): ToolResult => { avisarFerramenta({ ferramenta: def.name, ok: r.ok, codigo: r.code, ms: Date.now() - inicio, em: inicio, userId: ctx.userId }); return r; };
+  const avisar = (r: ToolResult): ToolResult => { contarFerramenta(def.name, r.ok, Date.now() - inicio); avisarFerramenta({ ferramenta: def.name, ok: r.ok, codigo: r.code, ms: Date.now() - inicio, em: inicio, userId: ctx.userId }); return r; };
   try {
     const gate = permit(def, ctx);
     if (gate === "DENY") return err("permissão negada", "tool_denied");
