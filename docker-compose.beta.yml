@@ -164,6 +164,7 @@ services:
       # agente ESTREITA em vez de abrir (fail-closed numa allowlist é a direção conservadora).
       AGENTE_ALLOW: "${AGENTE_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
       AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+      AGENTE_ESCRITA: ${AGENTE_ESCRITA:-1}
       # Sandbox de código (services/sandbox-codigo, docs/INFRA_SERVICOS.md): onde a agente roda Python.
       # Com a URL preenchida a tool `executar_codigo` entra no cardápio; vazia = a agente não roda código.
       SANDBOX_URL: ${SANDBOX_URL-http://sandbox-codigo:8790}
@@ -709,6 +710,8 @@ services:
       AGENTE_ALLOW: "${AGENTE_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
       AGENTE_MAX_TEXTO: ${AGENTE_MAX_TEXTO:-20000}
       AGENTE_TIMEOUT_MS: ${AGENTE_TIMEOUT_MS:-20000}
+      # Clicar e digitar entram LIGADOS (só age a sessão aberta para isso, a pedido da pessoa); 0 desliga.
+      AGENTE_ESCRITA: ${AGENTE_ESCRITA:-1}
       # F10 · A ÚNICA credencial deste container, e ela é exceção NOMEADA à regra "zero credencial",
       # não um afrouxamento dela: o token dá acesso AO PRÓPRIO NAVEGADOR, não ao gateway/Mongo/Pusher.
       # Quem já comprometeu este container não ganha nada novo com ele. Vazio = sem autenticação, que

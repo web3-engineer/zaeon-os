@@ -153,10 +153,46 @@ limpeza automática: até 4 figuras de 1,5 MB por turno ficam no volume.
 **O que ele não faz ainda.** Não guarda estado entre rodadas (não é um caderno com células) e não instala
 pacote a pedido.
 
-## 4. Registro de instalações
+## 4. Navegador do agente (`services/agente-navegador`)
+
+**O que é.** Um Chromium sem tela que o agente dirige: abre página (com JavaScript), lê, tira foto e, quando a
+pessoa marca "Deixar clicar e digitar nesta tarefa", clica e digita. Hoje quem usa é a tela `/agente`, só para
+administradores.
+
+**Do que é feito.** Imagem `services/agente-navegador/Dockerfile` (Node + Chromium do Debian + `puppeteer-core`,
+versões fixadas no `package.json` do serviço). Sobe só com `AGENTIC_MODE` ligado (perfil `agente` do compose).
+
+**O que segura.**
+
+- Sem credencial da aplicação, raiz só de leitura, usuário sem privilégio, no máximo 2 sessões ao mesmo tempo.
+- Cada sessão nasce vazia (sem cookie nem login) e morre em 2 minutos parada ou 10 no total.
+- Só abre domínio da lista (`AGENTE_ALLOW`; `*` = qualquer domínio público). Endereço interno nunca: o IP é
+  conferido em toda navegação, inclusive a que um clique provoca.
+- **Ler é o padrão.** Sessão de leitura só faz GET e não tem clique nem digitação.
+- **Agir é por tarefa.** A sessão aberta para agir também envia formulário (POST). Nunca digita em campo de
+  senha, código, cartão nem em formulário de entrar ou criar conta, e não mexe em envio de arquivo.
+
+**Variáveis.**
+
+| Variável | Onde | Padrão | Para quê |
+|---|---|---|---|
+| `AGENTIC_MODE` | `web` e deploy | desligado no compose, ligado pelo deploy | Liga a tela e sobe o contêiner |
+| `AGENTE_URL` | `web` | `http://agente-navegador:8788` | Endereço do serviço |
+| `AGENTE_ALLOW` | `web`, `agente-navegador` | lista acadêmica | Domínios que ele pode abrir |
+| `AGENTE_ESCRITA` | `agente-navegador`, `web` | `1` | `0` tira o clicar e digitar do ar |
+| `AGENTE_TOKEN` | os dois | vazio | Obrigatório se o serviço for para outro servidor |
+
+**Como conferir** (na VPS): `docker exec zaeon_web node -e "fetch(process.env.AGENTE_URL+'/health').then(r=>r.json()).then(console.log)"`
+deve mostrar `ok: true` e `escrita: true`.
+
+**Como mover para outro servidor.** Subir a mesma imagem lá, definir `AGENTE_TOKEN` nos dois lados e apontar
+`AGENTE_URL`. Sem token o cliente recusa endereço de fora e o serviço recusa todo pedido.
+
+## 5. Registro de instalações
 
 Uma linha por coisa instalada em servidor, com a data, para a troca não depender de memória.
 
 | Data | Servidor | O que | Como refazer |
 |---|---|---|---|
 | 2027-01-01 | VPS | Serviço `sandbox-codigo` (imagem construída no deploy) | Automático: está no compose e na lista do deploy |
+| 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |

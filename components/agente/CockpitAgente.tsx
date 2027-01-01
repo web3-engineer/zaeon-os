@@ -53,6 +53,7 @@ export default function CockpitAgente() {
   const [carregando, setCarregando] = useState(false);
   const [r, setR] = useState<Resposta | null>(null);
   const [verCru, setVerCru] = useState(false);
+  const [agir, setAgir] = useState(false);
 
   async function rodar(texto = instrucao) {
     if (!texto.trim() || carregando) return;
@@ -62,7 +63,7 @@ export default function CockpitAgente() {
       const res = await fetch("/api/agentic/run", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ instrucao: texto }),
+        body: JSON.stringify(agir ? { instrucao: texto, agir: true } : { instrucao: texto }),
       });
       setR((await res.json()) as Resposta);
     } catch (e) {
@@ -80,7 +81,7 @@ export default function CockpitAgente() {
       <p className="mt-2 text-sm text-zinc-400">
         O agente <strong className="text-zinc-300">busca</strong> na web, <strong className="text-zinc-300">abre</strong> as
         páginas (com JavaScript, ao contrário do Leitor) e <strong className="text-zinc-300">responde com as fontes</strong>.
-        Somente leitura: não clica, não preenche formulário, não faz login — e isso é desenho, não configuração.
+        Por padrão ele só lê. Marque a caixa abaixo para deixá-lo clicar e digitar numa tarefa; login, senha e compra ficam sempre com você.
       </p>
 
       <label htmlFor="instrucao" className="mt-6 block text-sm font-medium text-zinc-300">
@@ -95,6 +96,14 @@ export default function CockpitAgente() {
         placeholder="Pergunte, ou cole um endereço para ele abrir direto."
         className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm text-zinc-100 placeholder:text-zinc-500"
       />
+
+      <label className="mt-3 flex items-start gap-2 text-sm text-zinc-300">
+        <input type="checkbox" checked={agir} onChange={(e) => setAgir(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-500" />
+        <span>
+          Deixar clicar e digitar nesta tarefa
+          <span className="block text-xs text-zinc-500">Ele age como visitante, sem a sua conta, e mostra cada clique nos passos.</span>
+        </span>
+      </label>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button

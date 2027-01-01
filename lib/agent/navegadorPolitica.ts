@@ -88,6 +88,11 @@ export function allowDoAgente(env: Record<string, string | undefined> = process.
   return propria.length ? propria : parseAllow(env.LEITOR_ALLOW);
 }
 
+/** Clicar e digitar entram LIGADOS; `AGENTE_ESCRITA=0` desliga (a mesma leitura que o servidor faz). */
+export function escritaDoAgenteLigada(env: Record<string, string | undefined> = process.env): boolean {
+  return !/^(0|false|off|nao|não)$/i.test(String(env.AGENTE_ESCRITA ?? "").trim());
+}
+
 /**
  * `--host-resolver-rules` do Chromium: 2ª camada, igual à do Octa. Fora da allowlist NADA resolve,
  * então um `<img src="http://169.254.169.254/...">` numa página liberada morre no resolvedor, antes
@@ -166,8 +171,11 @@ export function urlDoAgente(
  * Só GET. Um agente SOMENTE LEITURA não tem por que emitir POST/PUT/DELETE, e um formulário que a
  * página dispare sozinha seria escrita num site de terceiro sem aprovação de ninguém.
  */
-export function decidirPedidoDoAgente(p: PedidoDoAgente, allow: readonly string[]): VereditoPedido {
-  if (String(p.metodo ?? "").toUpperCase() !== "GET") return { ok: false, erro: "metodo_proibido" };
+export function decidirPedidoDoAgente(p: PedidoDoAgente, allow: readonly string[], escrita = false): VereditoPedido {
+  // Sessão que AGE (aberta com `escrita`): GET e POST, porque o POST é o formulário que o clique envia.
+  // A de leitura segue só com GET; PUT/PATCH/DELETE ficam fora nas duas. Espelho do servidor (server.mjs).
+  const metodo = String(p.metodo ?? "").toUpperCase();
+  if (metodo !== "GET" && !(escrita && metodo === "POST")) return { ok: false, erro: "metodo_proibido" };
   const v = urlDoAgente(p.url, allow);
   return v.ok ? { ok: true } : { ok: false, erro: v.erro };
 }

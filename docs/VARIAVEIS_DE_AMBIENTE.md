@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 179 variáveis em 34 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 180 variáveis em 34 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -354,3 +354,4 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `SANDBOX_URL` | vazia no modelo | Endereço do serviço. No compose o padrão já é http://sandbox-codigo:8790; vazio = a agente não roda código. |
 | `SANDBOX_TOKEN` | **obrigatória** | Só é obrigatório quando o sandbox roda em OUTRO servidor (fora da rede interna do compose). |
 | `SANDBOX_TEMPO_S` | vazia no modelo | Teto de tempo de uma rodada, em segundos (padrão 20). |
+| `AGENTE_ESCRITA` | opcional (vem comentada) | Navegador do agente: clicar e digitar entram ligados (só age a sessão que a pessoa abriu para isso). 0 desliga. |

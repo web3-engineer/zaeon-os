@@ -6,18 +6,21 @@
  *
  *   admin (fundador/super_admin) · flag ON · allowlist do Leitor · Chromium headless · SOMENTE LEITURA
  *
- * ⟦AS TRAVAS, E POR QUE SÃO DUAS PARA A MESMA COISA⟧
+ * ⟦LER É O PADRÃO; AGIR É PEDIDO DA PESSOA, TAREFA A TAREFA⟧
  *
- * 1. NÃO passamos `approve`. No laço, `needsApproval` é true pra click/type em modo guiado, e sem
- *    `approve` o run morre em `stop: "denied"`. É a trava do CALLER.
- * 2. O driver servidor RECUSA click/type por conta própria. É a trava do DRIVER.
+ * Sem `agir` no corpo, nada mudou: não passamos `approve`, o plano só aceita leitura, o driver recusa
+ * click/type e a sessão do container só emite GET. São travas independentes e nenhuma depende do modelo.
  *
- * Duas porque elas protegem contra coisas diferentes: a primeira contra um plano que pede escrita,
- * a segunda contra um futuro caller que resolva passar um `approve` permissivo. Nenhuma delas
- * depende de o modelo "se comportar".
+ * Com `agir: true` (a caixa "Deixar clicar e digitar nesta tarefa" do cockpit), a pessoa autoriza AQUELA
+ * tarefa: o plano aceita click/type, a sessão do container é aberta para agir e o `approve` devolve sim.
+ * O que continua valendo mesmo assim, fora do alcance do modelo:
+ *   - campo de senha, código ou cartão: o laço troca por "sua vez" e o container recusa (`campo_sensivel`);
+ *   - a sessão nasce vazia (sem cookie, sem login) e morre no fim: o agente age como visitante anônimo;
+ *   - todo clique e todo texto digitado voltam em `passos`, para a pessoa ver o que foi feito;
+ *   - só com o container (`AGENTE_URL`): o Chromium de dentro do web segue somente leitura;
+ *   - `AGENTE_ESCRITA=0` desliga tudo isso sem mexer no código.
  *
- * `execMode` fica em "guiado" SEMPRE — não há parâmetro de requisição que o mude pra "auto". Um
- * campo no corpo que afrouxasse a aprovação seria a trava virando sugestão.
+ * `execMode` fica em "guiado" SEMPRE: quem libera a escrita é o `agir` da requisição, nunca o modelo.
  */
 import { NextResponse } from "next/server";
 import { assertAdmin } from "@/lib/admin/assertAdmin";
@@ -26,8 +29,7 @@ import {
   agenteFaltando,
   agenteUrl,
   allowDoAgente,
-  orcamentoDoAgente,
-} from "@/lib/agent/navegadorPolitica";
+  orcamentoDoAgente, escritaDoAgenteLigada } from "@/lib/agent/navegadorPolitica";
 import { lerPlanoDoAgente, sistemaDoPlano } from "@/lib/agent/navegadorPlano";
 import {
   MAX_RESULTADOS,
@@ -76,12 +78,15 @@ export async function POST(req: Request) {
 
   const allow = allowDoAgente();
 
-  let corpo: { instrucao?: unknown };
-  try { corpo = (await req.json()) as { instrucao?: unknown }; } catch { corpo = {}; }
+  let corpo: { instrucao?: unknown; agir?: unknown };
+  try { corpo = (await req.json()) as { instrucao?: unknown; agir?: unknown }; } catch { corpo = {}; }
   const instrucao = String(corpo.instrucao ?? "").trim().slice(0, MAX_INSTRUCAO);
   if (!instrucao) return NextResponse.json({ erro: "instrucao_vazia" }, { status: 400 });
 
   const remoto = !!agenteUrl();
+  const agir = corpo.agir === true;
+  if (agir && !remoto) return NextResponse.json({ erro: "agir_exige_container", faltando: ["AGENTE_URL"] }, { status: 400 });
+  if (agir && !escritaDoAgenteLigada()) return NextResponse.json({ erro: "escrita_desligada", faltando: ["AGENTE_ESCRITA"] }, { status: 400 });
   if (!remoto) {
     if (rodandoLocal) return NextResponse.json({ erro: "ocupado" }, { status: 429 });
     rodandoLocal = true;
@@ -109,7 +114,7 @@ export async function POST(req: Request) {
     const { llmJson } = await import("@/lib/scholar/llm");
     let bruto: unknown;
     try {
-      bruto = await llmJson<unknown>(sistemaDoPlano(maxPassos), promptDoPlanoComBusca(instrucao, resultados), {
+      bruto = await llmJson<unknown>(sistemaDoPlano(maxPassos, agir), promptDoPlanoComBusca(instrucao, resultados), {
         temperature: 0,
         timeoutMs: 30_000,
         ctx: { agentKey: "aura", surface: "admin" },
@@ -121,26 +126,27 @@ export async function POST(req: Request) {
       );
     }
 
-    const plano = lerPlanoDoAgente(bruto, maxPassos);
+    const plano = lerPlanoDoAgente(bruto, maxPassos, agir);
     if (!plano.acoes.length) {
       // Não é erro: é o caso em que a tarefa exige o que esta porta não faz. Dizer isso é melhor
       // que abrir um navegador pra nada e devolver "pronto".
       return NextResponse.json({
         ok: false, stop: "blocked", passos: [], leituras: [],
         recusadas: plano.recusadas, allow, onde: remoto ? "container" : "web", resultados,
-        motivo: "o plano não tinha nenhum passo de leitura executável nesta porta",
+        motivo: "o plano não tinha nenhum passo executável nesta porta", agiu: agir,
       });
     }
 
-    // ── navegar (somente leitura) ──────────────────────────────────────────────────
-    driver = (await abrirDriverDoAgente({ allow })).driver;
+    // ── navegar (lendo; e agindo, só quando a pessoa pediu nesta tarefa) ──────────────────
+    driver = (await abrirDriverDoAgente({ allow, escrita: agir })).driver;
 
     const r = await runAgentic(
       instrucao,
       {
         driver,
         plan: async () => plano.acoes,
-        // approve AUSENTE de propósito: ver o cabeçalho. Escrita morre em "denied".
+        // sem `agir` o approve fica AUSENTE (escrita morre em "denied"); com `agir`, é a pessoa quem liberou
+        ...(agir ? { approve: async () => true } : {}),
         emit: (ev) => { if (eventos.length < 200) eventos.push(ev); },
       },
       { execMode: "guiado", maxSteps: maxPassos, maxDurationMs: maxMs },
@@ -174,7 +180,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: r.ok, stop: r.stop, error: r.error,
       passos: eventos, leituras: r.readings, sintese, resultados,
-      recusadas: plano.recusadas, allow,
+      recusadas: plano.recusadas, allow, agiu: agir,
       onde: remoto ? "container" : "web", orcamento: { maxPassos, maxMs },
     });
   } catch (e) {
