@@ -4,7 +4,7 @@ import { menuDeTools, toolVisivel } from "./acao";
 import { getTool } from "./runtime";
 import { toolsPermitidas } from "@/lib/agents/capacidades";
 
-const claim = (peca: string, texto: string) => { const r = rodarBancada({ peca, texto }); if (!r.ok) throw new Error(r.error); return r.findings[0].claim; };
+const claim = (peca: string, texto: string) => { const r = rodarBancada({ peca, texto }); if (!r.ok) throw new Error(r.error); return r.findings![0].claim; };
 const CHAVE = "sk" + "-" + "a1b2c3d4e5f6g7h8i9j0"; // montada aqui: não é chave de verdade
 const EXEMPLOS: Record<string, string> = {
   mapa_do_codigo: "lib/a/x.ts\nlib/a/x.test.ts\napp/page.tsx\nREADME.md",
@@ -23,7 +23,7 @@ describe("ferramenta bancada: as peças da Bancada numa linha só do cardápio",
     for (const n of NOMES_DAS_PECAS) {
       const r = rodarBancada({ peca: n, texto: EXEMPLOS[n] });
       expect(r.ok, n).toBe(true); if (!r.ok) continue;
-      expect(r.findings[0].claim.length, n).toBeGreaterThan(20); expect(r.findings[0].source.title, n).toContain(PECAS[n].limite);
+      expect(r.findings![0].claim.length, n).toBeGreaterThan(20); expect(r.findings![0].source!.title, n).toContain(PECAS[n].limite);
     }
     expect(claim("conferir_experimento", EXEMPLOS.conferir_experimento)).toContain("accuracy");
     expect(claim("ler_corrida", EXEMPLOS.ler_corrida).toLowerCase()).toContain("nan");
