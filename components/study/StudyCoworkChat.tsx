@@ -100,6 +100,7 @@ import { jogarNaLixeira, type NaLixeira } from "@/lib/chat/lixeira";
 import { LixeiraDeConversas } from "@/components/chat/LixeiraDeConversas";
 import { AjustesDoTurno, BaixarConversa, usePreferenciasDoTurno } from "@/components/chat/AjustesDoTurno";
 import { FilaDeEnvio } from "@/components/chat/FilaDeEnvio";
+import { AvisoDeJanela } from "@/components/chat/AvisoDeJanela";
 import { MOTIVO_EM_PALAVRAS, entrarNaFila, filaEmTexto, podeEscoar, tirarDaFila, type ItemDaFila } from "@/lib/chat/filaDeEnvio";
 import { ehPadrao } from "@/lib/agent/preferenciasDoTurno";
 import { comAsDaConversa, gravarInstrucoesDaConversa, instrucoesDaConversa } from "@/lib/chat/instrucoesDaConversa";
@@ -2113,7 +2114,7 @@ function ChatDaConta({ active, armazem }: { active: boolean; armazem: Armazem })
               <TetoDaConversa armazem={armazem} letras={messages.reduce((n, m) => n + (m.text?.length ?? 0), 0)} />
             </AjustesDoTurno>
           </div>
-          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
+          <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><AvisoDeJanela mensagens={messages} /><FilaDeEnvio fila={fila} ocupado={sending} rascunho={input} aviso={avisoDaFila} aoPor={porNaFila} aoTirar={(id) => { const n = tirarDaFila(filaRef.current, id); filaRef.current = n; setFila(n); setAvisoDaFila(""); }} aoEnviarAgora={enviarPrimeiraDaFila} /></div>
           <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 empty:hidden"><AvisoDeSegredo texto={input} aoTrocar={setInput} /></div>
           {pedeSimDoTeto !== null ? <div className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0"><SimDoTeto aoEnviar={() => { const t = pedeSimDoTeto; tetoLiberadoRef.current = true; setPedeSimDoTeto(null); void send(t); }} aoDesistir={() => setPedeSimDoTeto(null)} /></div> : null}
           <div data-tour="composer-estudos" className="ml-0 md:ml-8 lg:ml-14 [@media(max-height:500px)_and_(pointer:coarse)]:ml-0 mr-0 sm:mr-2">

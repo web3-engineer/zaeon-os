@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeHistory } from "@/lib/ai/history";
-import { MAX_LINHA_PEDIDO, MAX_ROTEIRO, comeco, roteiroDoQueSaiu } from "./roteiroDoQueSaiu";
+import { MAX_LINHA_PEDIDO, MAX_ROTEIRO, comeco, foraDaJanela, roteiroDoQueSaiu } from "./roteiroDoQueSaiu";
 
 const conversa = (n: number, texto = (i: number, quem: string) => `${quem} ${i}`) => Array.from({ length: n }, (_, i) => (i % 2 ? { role: "model", text: texto(i, "resposta") } : { role: "user", text: texto(i, "pedido") }));
 describe("roteiro do que saiu da janela do chat", () => {
@@ -31,5 +31,11 @@ describe("roteiro do que saiu da janela do chat", () => {
   it("mensagem vazia ou sem texto não vira linha, e papel desconhecido conta como da pessoa", () => {
     const r = roteiroDoQueSaiu([{ role: "user", text: "primeiro" }, { role: "model", text: "  " }, { role: "model" }, { text: "sem papel" }, { role: "assistant", text: "ok" }, { role: "user", text: "última" }], 1);
     expect(r.split("\n").slice(2, -1)).toEqual(["A pessoa pediu: sem papel", "Você respondeu: ok"]);
+  });
+  it("conta, como o servidor, quantas mensagens antigas saíram da releitura", () => {
+    expect(foraDaJanela([])).toEqual({ fora: 0, relidas: 0 }); expect(foraDaJanela(conversa(20))).toEqual({ fora: 0, relidas: 20 });
+    expect(foraDaJanela(conversa(21))).toEqual({ fora: 10, relidas: 11 }); expect(foraDaJanela(conversa(34))).toEqual({ fora: 20, relidas: 14 });
+    // seguidas do mesmo lado contam como uma, e as vazias não contam: nada de aviso falso
+    expect(foraDaJanela([...Array.from({ length: 30 }, () => ({ role: "user", text: "oi" })), { role: "assistant", text: "" }])).toEqual({ fora: 0, relidas: 1 });
   });
 });
