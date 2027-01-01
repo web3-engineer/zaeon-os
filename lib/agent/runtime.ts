@@ -197,6 +197,8 @@ export async function runTool(
 const g = globalThis as unknown as { __zaeonToolRegistry?: Map<string, ToolDef> };
 const REGISTRY: Map<string, ToolDef> = (g.__zaeonToolRegistry ??= new Map<string, ToolDef>());
 export function registerTool(def: ToolDef): void { REGISTRY.set(def.name, def); }
+/** tira uma ferramenta do registro (recarga de conector: a que o servidor deixou de oferecer não pode ficar) */
+export function unregisterTool(name: string): boolean { return REGISTRY.delete(name); }
 export function getTool(name: string): ToolDef | undefined { return REGISTRY.get(name); }
 export function listTools(): ToolDef[] { return [...REGISTRY.values()]; }
 

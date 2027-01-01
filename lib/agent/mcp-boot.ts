@@ -18,6 +18,7 @@
  * TUDO QUE ENTRA É SÓ LEITURA (`RISCO_MAXIMO_CHAT` em lib/agent/mcp.ts) — ver lá o motivo, que é de
  * segurança e não de zelo.
  */
+import { getTool, listTools, unregisterTool } from "@/lib/agent/runtime";
 import { MCP_CATALOG, registerMcpConnector, reclassificadorDeMapa, type CatalogEntry, type ConnectFn, type ConnectorStatus } from "@/lib/agent/mcp";
 
 type Env = Record<string, string | undefined>;
@@ -222,6 +223,28 @@ async function conectarTodos(env: Env, opts: { connect?: ConnectFn; importar?: (
     }
   }
   return { ligado: true, sdk: true, conectores };
+}
+
+export type RecargaMcp = { ok: true; estado: EstadoMcp; resumo: string; entraram: string[]; sairam: string[] } | { ok: false; motivo: "ocupado" };
+
+/**
+ * RECARGA SEM REINICIAR. Refaz o aperto de mão com os conectores pedidos e acerta o registro de ferramentas com o que
+ * cada servidor oferece AGORA: a ferramenta nova entra, a que mudou é trocada e a que o servidor deixou de oferecer
+ * (ou cujo conector caiu, saiu da lista ou foi barrado pelo pino) SAI, em vez de ficar anunciada e falhar em toda
+ * chamada. As antigas só saem depois que as novas entraram, então o chat não fica sem ferramenta durante o aperto de
+ * mão. Uma recarga por vez: com o boot ou outra recarga em curso, devolve "ocupado" e não mexe em nada. Nunca lança.
+ * A lista de conectores continua vindo do ambiente do processo; trocar a lista ainda pede reinício.
+ */
+export async function recarregarMcp(env: Env = process.env, opts: { connect?: ConnectFn; importar?: (m: string) => Promise<unknown> } = {}): Promise<RecargaMcp> {
+  if (g.__zaeonMcpLigando) return { ok: false, motivo: "ocupado" };
+  const antes = new Map(listTools().filter((t) => t.runtime === "mcp").map((t) => [t.name, t] as const));
+  const estado = await ligarMcp(env, opts);
+  // quem não foi registrada de novo nesta rodada ainda é o MESMO objeto de antes: é essa que sai
+  const sairam = [...antes].filter(([nome, def]) => getTool(nome) === def).map(([nome]) => nome).sort();
+  for (const nome of sairam) unregisterTool(nome);
+  const entraram = listTools().filter((t) => t.runtime === "mcp" && !antes.has(t.name)).map((t) => t.name).sort();
+  console.log(`[mcp] recarga: ${resumoMcp(estado)}; entraram ${entraram.length}, saíram ${sairam.length}`);
+  return { ok: true, estado, resumo: resumoMcp(estado), entraram, sairam };
 }
 
 /** O resumo pro `/api/health`: "off" · "ligando" · "sem_sdk" · "on (N tools)" · "degraded". */
