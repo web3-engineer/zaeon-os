@@ -2,7 +2,8 @@
 FROM python:3.13-slim
 WORKDIR /app
 COPY server.py ./
-RUN useradd --uid 10002 --no-create-home --shell /usr/sbin/nologin proxy
+# Usuário só pelo número: não precisa existir no sistema, e o nome "proxy" já é de um usuário da imagem base
+# (criar outro com esse nome quebrou o deploy de 01/01/2027).
 USER 10002
 ENV PORT=8791 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 8791

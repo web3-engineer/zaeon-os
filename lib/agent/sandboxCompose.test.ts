@@ -63,7 +63,9 @@ describe("docker-compose — pypi-proxy (a única porta do sandbox para fora)", 
     expect(proxyPy).toContain('INDICE, ARQUIVOS = "https://pypi.org", "https://files.pythonhosted.org"');
     expect((proxyPy.match(/https?:\/\/[a-z0-9.-]+/g) ?? []).filter((u) => !/pypi\.org|files\.pythonhosted\.org/.test(u))).toEqual([]);
     expect(proxyPy).not.toMatch(/def do_(POST|PUT|DELETE|PATCH|CONNECT)/); expect(proxyPy).toContain('\\.whl(?:\\.metadata)?$');
-    expect(proxyPy).toMatch(/def redirect_request\(self, \*_\):\n {8}return None/); expect(proxyPy).toMatch(/def log_message\(self, \*_\):\n {8}pass/); expect(proxyPy).toContain('"sha256"');
+    expect(proxyPy).toMatch(/def redirect_request\(self, \*_\):\n {8}return None/); expect(proxyPy).toMatch(/def log_message\(self, \*_\):\n {8}pass/); expect(readFileSync(path.resolve(__dirname, "../../services/pypi-proxy/Dockerfile"), "utf8")).toMatch(/^USER 10002$/m);
+    for (const d of ["pypi-proxy", "sandbox-codigo"]) expect(readFileSync(path.resolve(__dirname, `../../services/${d}/Dockerfile`), "utf8")).not.toMatch(/useradd|adduser/);   // nome de usuário pode já existir na imagem base
+    expect(proxyPy).toContain('"sha256"');
     // o log de falha é só um contador: nunca o nome do pacote nem o caminho pedido
     expect(proxyPy).toContain('print(json.dumps({"servico": "pypi-proxy", "falha": tipo, "vezes": n})'); expect(proxyPy.match(/print\(/g)).toHaveLength(1);
     expect(proxyPy).toContain("if m and PERMITIDOS and normal(m.group(1)) not in PERMITIDOS:");
