@@ -433,10 +433,29 @@ export const webSearchDef: ToolDef = {
   risk: "read",
   minPlan: "free",
   timeoutMs: 20_000,
-  schema: stubSchema("web_search", "Busca na internet (resultados web com título, trecho e link) — para temas fora das bases acadêmicas ou assuntos atuais/gerais."),
+  schema: {
+    name: "web_search",
+    description: "Busca na internet (resultados web com título, trecho e link) — para temas fora das bases acadêmicas ou assuntos atuais/gerais. Com tipo=\"imagens\", busca IMAGENS de licença aberta (Wikimedia Commons) e devolve página, miniatura, licença e autor para mostrar e creditar.",
+    parameters: {
+      type: "OBJECT" as any,
+      properties: {
+        query: { type: "STRING" as any, description: "o que buscar/recuperar" },
+        tipo: { type: "STRING" as any, description: "opcional: \"imagens\" para buscar imagens de licença aberta (em inglês acha mais); ausente = páginas da web" },
+      },
+      required: ["query"],
+    },
+  },
   async run(args) {
     const query = String(args?.query ?? "").trim();
     if (!query) return { ok: false, error: "consulta vazia", code: "bad_args", provenance: {} };
+    if (/^imagens?$|^images?$/i.test(String(args?.tipo ?? "").trim())) {
+      // BUSCA DE IMAGENS (lib/search/imagens): só acervo de licença aberta; o crédito vai junto de cada achado
+      const { buscarImagens } = await import("@/lib/search/imagens");
+      const r = await buscarImagens(query);
+      if (!r.ok) return { ok: false, error: r.error, code: r.code, provenance: { toolsUsed: ["web_search"], at: nowIso() } };
+      const findings: Finding[] = r.imagens.map((i) => ({ claim: `Imagem: ${i.titulo}. Miniatura: ${i.miniatura} . Crédito obrigatório ao mostrar: ${i.autor}, ${i.licenca}, via Wikimedia Commons.`, source: { title: `${i.titulo} (Wikimedia Commons, ${i.licenca})`, url: i.pagina }, confidence: "média" as const }));
+      return { ok: true, findings, provenance: { toolsUsed: ["web_search"], at: nowIso(), sources: findings.map((f) => f.source!) } };
+    }
     return buscarNaWeb(query);
   },
 };
