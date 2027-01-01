@@ -37,7 +37,9 @@ describe("docker-compose — sandbox-codigo", () => {
     for (const proibido of [/^\s*ports:/m, /env_file/, /^\s*volumes:/m, /privileged/, /network_mode/, /cap_add/]) expect(porta).not.toMatch(proibido);
     expect([...porta.matchAll(/^\s{6}([A-Z_]+):/gm)].map((m) => m[1])).toEqual(["PORTA_DESTINO"]); expect(porta).toMatch(/PORTA_DESTINO: sandbox-codigo:8790/);
     // o destino é fixo (configuração), nunca lido da conexão; e nada do que passa vai para o log
-    expect(portaPy).toContain("asyncio.open_connection(*destino())"); expect(portaPy.match(/print\(/g)).toHaveLength(1); expect(portaPy).not.toMatch(/import .*\b(http|urllib|subprocess)\b/);
+    expect(portaPy).toContain("asyncio.open_connection(*destino())"); expect(portaPy.match(/print\(/g)).toHaveLength(1);
+    // quem chega pelo lado do sandbox é fechado ANTES de contar como conexão aberta; sem saber o lado, recusa
+    expect(portaPy).toMatch(/async def atender\(leitor, escritor\):\n {4}if veio_do_sandbox\(escritor\):\n {8}anotar\("veio_do_sandbox"\)\n {8}return await fechar\(escritor\)/); expect(portaPy).toContain("return lado is None or chegou == lado"); expect(portaPy).not.toMatch(/import .*\b(http|urllib|subprocess)\b/);
     expect(portaDocker).toMatch(/^USER 10003$/m); expect(wf).toMatch(/SERVICES="[^"]*\bsandbox-porta\b[^"]*"/);
   });
   it("as duas redes dele são `internal` (sem rota para fora): a da porta e a do proxy do PyPI", () => {

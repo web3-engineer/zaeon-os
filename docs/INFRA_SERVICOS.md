@@ -159,6 +159,8 @@ o total passar de 2 GB, apaga os mais antigos primeiro.
   e o `worker` ficam em outra rede (`sandbox_porta`) e chamam o sandbox pela porta, que só repassa a conexão
   para o sandbox. Rede do Docker não tem mão única; enquanto o site e o sandbox dividiam uma rede, o código
   alcançava o site pela porta 3000 (achado na prova em produção de 01/01/2027, corrigido com a porta).
+  A porta fecha na hora a conexão que chega pelo lado do sandbox: o código de lá não a usa para chamar o
+  sandbox nem para lotar as conexões do site. Lotada (32 conexões), responde "ocupado".
 - **Sem credencial.** Não há `env_file`, segredo nem volume da aplicação. As únicas variáveis são as dele.
 - **Disco.** Raiz só de leitura; `/tmp` em memória (512 MB). O código roda como usuário comum (20000 em diante).
 - **Limites.** 20 s por rodada, 3 GB de memória no contêiner, 1,5 CPU, 48 processos por caderno, arquivo de até
