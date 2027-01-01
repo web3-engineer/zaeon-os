@@ -37,7 +37,7 @@ export default function SavedCitationsSection() {
         )}
       </div>
 
-      <ImportarReferencias jaSalvas={citations.map((c) => c.id)} salvar={save} />
+      <ImportarReferencias jaSalvas={citations.map((c) => c.id)} salvar={save} citacoes={citations} />
 
       {citations.length === 0 ? (
         <div className="bg-slate-100 dark:bg-white/5 rounded-2xl p-6 border border-slate-300 dark:border-white/10 text-center">

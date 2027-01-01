@@ -21,7 +21,7 @@ const ACENTO: Record<string, Record<string, string>> = {
 /** tira a marcação do LaTeX de um campo do BibTeX: acentos escritos por comando, chaves e espaço sobrando */
 export function semLatex(v: string): string {
   return v.replace(/\{?\\(['`^~"])\s*\{?\\?([A-Za-z])\}?\}?/g, (m, a: string, l: string) => ACENTO[a]?.[l] ?? l)
-    .replace(/\{?\\c\s*\{?([cC])\}?\}?/g, (_m, l: string) => (l === "c" ? "ç" : "Ç")).replace(/\\&/g, "&").replace(/\\[a-zA-Z]+\s*/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+    .replace(/\{?\\c\s*\{?([cC])\}?\}?/g, (_m, l: string) => (l === "c" ? "ç" : "Ç")).replace(/\\([&%$#_])/g, "$1").replace(/\\[a-zA-Z]+\s*/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
 }
 const limpo = (v: string, max = 400) => v.replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 /** "Sobrenome, Nome" vira "Nome Sobrenome"; o resto fica como veio */

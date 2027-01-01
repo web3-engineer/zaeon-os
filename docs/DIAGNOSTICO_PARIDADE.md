@@ -1,6 +1,6 @@
 # Diagnóstico de paridade (gerado)
 
-Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-01, no commit `5e84fa1`. Não edite à mão: rode o script de novo.
+Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-01, no commit `7e676ef`. Não edite à mão: rode o script de novo.
 
 ## Como repetir
 
@@ -19,8 +19,8 @@ npx vitest run lib/paridade lib/inventario          # a mesma conferência, como
 ## Resumo
 
 - Pilares de pé (arquivos existem e há teste): **16 de 16**.
-- Caminhos citados no plano: 261. Ausentes: 0. Código sem teste de mesmo nome ao lado: 34 (pode estar coberto por outro teste). Código que nenhum arquivo fora de teste usa: 2.
-- Arquivos no repositório: 6224, dos quais 1450 são de teste.
+- Caminhos citados no plano: 262. Ausentes: 0. Código sem teste de mesmo nome ao lado: 34 (pode estar coberto por outro teste). Código que nenhum arquivo fora de teste usa: 2.
+- Arquivos no repositório: 6226, dos quais 1451 são de teste.
 - O agente pode chamar: 56 ferramentas e 55 skills registradas; 90 no ar neste ambiente, 21 dependem de configuração do servidor, 0 desligadas, 0 presas (existem e não podem ser chamadas). Cardápio de ferramentas: 11568 letras.
 
 ## Pilares
