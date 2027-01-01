@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 184 variáveis em 34 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 185 variáveis em 34 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -358,4 +358,5 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `SANDBOX_SESSAO_TTL_S` | vazia no modelo | Caderno: segundos parado até ser apagado (padrão 600). |
 | `SANDBOX_PYPI_URL` | opcional (vem comentada) | Pacote a pedido: endereço do proxy do PyPI (services/pypi-proxy). No compose o padrão já é http://pypi-proxy:8791; definir VAZIO no .env do servidor desliga a instalação de pacote. |
 | `PYPI_MAX_MB` | vazia no modelo | Proxy do PyPI: maior pacote que ele entrega, em MB (padrão 120). |
+| `PYPI_PERMITIDOS` | vazia no modelo | Proxy do PyPI: vazio = qualquer pacote. Com nomes separados por vírgula, só esses são atendidos (fecha o pedido de nome arbitrário a pypi.org; ver docs/INFRA_SERVICOS.md). |
 | `AGENTE_ESCRITA` | opcional (vem comentada) | Navegador do agente: clicar e digitar entram ligados (só age a sessão que a pessoa abriu para isso). 0 desliga. |

@@ -695,6 +695,7 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
    *  promessa mede — "vou baixar o PDF" é verdade se `baixar_para_base` rodou, e mentira se não. */
   const executadas = new Set<string>();
   let livrosAchados: LivroAchado[] = [];  // book_search (buscar_livro): vai inteiro pro fim do nucleo
+  let vagasDeFigura = MAX_FIGURAS_POR_TURNO, vagasDeArquivo = MAX_ARQUIVOS_POR_TURNO;
   const arquivosDoCodigo: RefDeArquivo[] = []; // executar_codigo: o que o código gravou para a pessoa baixar
   const figurasDoCodigo: RefDeFigura[] = []; // executar_codigo: as figuras guardadas neste turno (o bloco é do código)
   let pedidoFeito: CartaoPedido | null = null; // pedir_estudo (P2): o cartão vai pro fim do nucleo (do código)
@@ -853,8 +854,10 @@ export function buildHarnessDeps(ctx: ToolContext, opts: HarnessOpts = {}): Harn
       if (!res.ok) observations.push({ tool: name, code: res.code, error: res.error }); // A1
       if (res.ok) executadas.add(name);                                                // o recibo da ação
       if (res.ok && res.livros?.length) livrosAchados = res.livros;                   // a lista é do código, não do modelo
-      if (res.ok && res.figuras?.length && figurasDoCodigo.length < MAX_FIGURAS_POR_TURNO) figurasDoCodigo.push(...await guardarFiguras((c as ToolContext).userId, res.figuras.slice(0, MAX_FIGURAS_POR_TURNO - figurasDoCodigo.length)));
-      if (res.ok && res.arquivos?.length && arquivosDoCodigo.length < MAX_ARQUIVOS_POR_TURNO) arquivosDoCodigo.push(...await guardarArquivos((c as ToolContext).userId, res.arquivos.slice(0, MAX_ARQUIVOS_POR_TURNO - arquivosDoCodigo.length)));
+      // as tools do passo rodam juntas: a vaga é RESERVADA antes de esperar o disco, para duas chamadas não
+      // guardarem mais do que a resposta mostra (o que sobrasse ficaria no volume sem ninguém para abrir)
+      if (res.ok && res.figuras?.length && vagasDeFigura > 0) { const lote = res.figuras.slice(0, vagasDeFigura); vagasDeFigura -= lote.length; figurasDoCodigo.push(...await guardarFiguras((c as ToolContext).userId, lote)); }
+      if (res.ok && res.arquivos?.length && vagasDeArquivo > 0) { const lote = res.arquivos.slice(0, vagasDeArquivo); vagasDeArquivo -= lote.length; arquivosDoCodigo.push(...await guardarArquivos((c as ToolContext).userId, lote)); }
       if (res.ok && res.pedido) pedidoFeito = res.pedido;                              // P2: idem o cartão do pedido
       if (name === "pedir_estudo" && !res.ok) erroPedido = res.error ?? null;
       return res;

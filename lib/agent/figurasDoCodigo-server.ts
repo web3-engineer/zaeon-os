@@ -29,6 +29,7 @@ type Gravar = (id: string, ext: string, dados: Buffer) => Promise<unknown>;
 export async function guardarFiguras(userId: string | undefined, figuras: readonly { nome: string; base64: string }[], o: { env?: Env; gravar?: Gravar } = {}): Promise<RefDeFigura[]> {
   const marca = userId ? marcaDoDono(userId, o.env ?? process.env) : null;
   if (!marca) return [];
+  if (!o.gravar) void import("@/lib/agent/arquivosDoCodigo-server").then((m) => m.limparGerados()).catch(() => undefined); // figura velha sai junto (30 dias)
   const refs: RefDeFigura[] = [];
   for (const f of figuras.slice(0, MAX_FIGURAS_POR_TURNO)) {
     const bytes = Buffer.from(f.base64, "base64");

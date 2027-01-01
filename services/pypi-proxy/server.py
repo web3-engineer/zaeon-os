@@ -9,11 +9,15 @@ com ESTE serviço, que fica numa rede interna só dos dois, e este serviço busc
   · só pacote pronto (.whl): código-fonte que compila na instalação não é entregue;
   · o índice sai com o sha256 de cada arquivo, e o pip confere o que baixou;
   · não segue redirecionamento, tem teto de tamanho por arquivo e de pedidos por minuto;
-  · nenhuma credencial: nem token, nem env_file. Nada do pedido vai para o log.
+  · nenhuma credencial: nem token, nem env_file. Nada do pedido vai para o log: as falhas saem só como
+    contadores (quantas, de que tipo), para o operador separar "PyPI fora do ar" de uso normal.
+
+O QUE ISTO NÃO FECHA: o nome do pacote vem do sandbox. Código que rode lá consegue pedir um nome qualquer, e esse
+nome chega a pypi.org. Para fechar de vez, PYPI_PERMITIDOS lista os únicos pacotes que o proxy atende.
 
 Só biblioteca padrão.
 """
-import json, os, re, threading, time, urllib.error, urllib.request
+import json, os, re, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -26,7 +30,10 @@ def _int(nome, padrao, minimo, maximo):
 
 PORTA = _int("PORT", 8791, 1, 65535)
 MAX_MB = _int("PYPI_MAX_MB", 120, 1, 1024)          # teto de um pacote
-POR_MINUTO = _int("PYPI_POR_MINUTO", 240, 10, 5000)  # pedidos por minuto, somados
+POR_MINUTO = _int("PYPI_POR_MINUTO", 120, 10, 5000)  # pedidos por minuto, somados
+# vazio = qualquer pacote do PyPI; com nomes (separados por vírgula ou espaço) = só eles e nada mais
+PERMITIDOS = {re.sub(r"[-_.]+", "-", n).lower() for n in re.split(r"[\s,]+", os.environ.get("PYPI_PERMITIDOS", "")) if n}
+CONTAGEM = {}
 PRAZO_S = _int("PYPI_PRAZO_S", 20, 2, 120)
 INDICE, ARQUIVOS = "https://pypi.org", "https://files.pythonhosted.org"
 RE_INDICE = re.compile(r"^/simple/([A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?)/?$")
@@ -40,6 +47,14 @@ class SemRedirecionar(urllib.request.HTTPRedirectHandler):
 
 
 ABRIR = urllib.request.build_opener(SemRedirecionar).open
+
+
+def anotar(tipo):
+    """a falha vira um contador no log, sem nome de pacote nem caminho: uma linha na 1ª vez e depois a cada 20"""
+    with TRAVA:
+        CONTAGEM[tipo] = n = CONTAGEM.get(tipo, 0) + 1
+    if n == 1 or n % 20 == 0:
+        print(json.dumps({"servico": "pypi-proxy", "falha": tipo, "vezes": n}), file=sys.stderr, flush=True)
 
 
 def normal(nome):
@@ -98,8 +113,14 @@ class Pedido(BaseHTTPRequestHandler):
         m = RE_INDICE.match(caminho)
         if not m and not RE_ARQUIVO.match(caminho):
             return self.curto(404, "rota")
-        if ".." in caminho or not dentro_do_teto():
-            return self.curto(429 if ".." not in caminho else 404, "devagar")
+        if ".." in caminho:
+            return self.curto(404, "rota")
+        if m and PERMITIDOS and normal(m.group(1)) not in PERMITIDOS:
+            anotar("fora_da_lista")
+            return self.curto(404, "fora_da_lista")
+        if not dentro_do_teto():
+            anotar("teto_de_pedidos")
+            return self.curto(429, "devagar")
         try:
             if m:
                 pedido = urllib.request.Request(f"{INDICE}/simple/{normal(m.group(1))}/", headers={"Accept": "application/vnd.pypi.simple.v1+json", "User-Agent": "pypi-proxy"})
@@ -113,6 +134,7 @@ class Pedido(BaseHTTPRequestHandler):
             with ABRIR(urllib.request.Request(ARQUIVOS + caminho, headers={"User-Agent": "pypi-proxy"}), timeout=PRAZO_S) as r:
                 tamanho = int(r.headers.get("Content-Length") or "0")
                 if tamanho <= 0 or tamanho > MAX_MB * 1024 * 1024:
+                    anotar("pacote_grande")
                     return self.curto(413, "pacote_grande")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
@@ -126,8 +148,11 @@ class Pedido(BaseHTTPRequestHandler):
                     self.wfile.write(pedaco)
                     resta -= len(pedaco)
         except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308, 404):
+                anotar("pypi_respondeu_%d" % e.code)
             self.curto(404 if e.code in (301, 302, 303, 307, 308, 404) else 502, "nao_encontrado")
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            anotar("pypi_fora_do_ar" if isinstance(e, OSError) else "indice_ilegivel")
             try:
                 self.curto(502, "fora_do_ar")
             except OSError:

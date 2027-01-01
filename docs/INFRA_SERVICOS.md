@@ -33,7 +33,7 @@ A troca da VPS não mexe no banco nem nos modelos: os três são independentes.
 | `colyseus` | `zaeon_colyseus` | Tempo real do ciberespaço | Sempre | 256 MB | Não |
 | `searxng` | `zaeon_searxng` | Busca na web | Sempre | 512 MB | Configuração |
 | `leitor-proxy` | `zaeon_leitor_proxy` | Única saída para a web a serviço do agente (lista de domínios) | Sempre | 128 MB | Não |
-| **`sandbox-codigo`** | `zaeon_sandbox_codigo` | **Onde a agente roda Python** (seção 3) | **Sempre** | 2 GB | Não (os cadernos vivem na memória) |
+| **`sandbox-codigo`** | `zaeon_sandbox_codigo` | **Onde a agente roda Python** (seção 3) | **Sempre** | 3 GB | Não (os cadernos vivem na memória) |
 | **`pypi-proxy`** | `zaeon_pypi_proxy` | **Única porta do sandbox para fora: pacote pronto do PyPI** (seção 3) | **Sempre** | 128 MB | Não |
 | `agente-navegador` | `zaeon_agente_navegador` | Navegador sem cabeça do agente | Sob chave `AGENTIC_MODE` | 1,5 GB | Não |
 | `voice-engine` | `zaeon_voice` | Voz (Kokoro) | Só no deploy completo (`WITH_VOICE=true`); no enxuto fica como estava | 3 GB | `hf_cache` (pesos do modelo) |
@@ -105,9 +105,19 @@ O servidor (`server.py`) usa só a biblioteca padrão do Python. Os pacotes acim
 rodadas, com as variáveis, os imports e os arquivos que o código gravou. O nome do caderno é uma marca feita com
 `NEXTAUTH_SECRET` a partir do id da pessoa; o sandbox não sabe de quem é.
 
+- **Um caderno não enxerga o outro.** Cada um roda com um usuário do sistema só dele (20000, 20001, 20002; a
+  rodada sem caderno usa o 20003) e é dono da própria pasta, fechada para os demais. Por isso o servidor do
+  sandbox roda como root, com só cinco capacidades (trocar de usuário e de grupo, ser dono de pasta, ler as pastas
+  dos cadernos, matar processo). O código da pessoa nunca roda como root e não tem capacidade nenhuma.
+- **Caderno parado fica congelado.** Entre duas rodadas o processo é parado pelo sistema: não gasta CPU, não fala
+  com a rede e thread deixada em segundo plano não anda. O que a rodada deixou rodando é morto no fim dela.
 - Até 3 cadernos ao mesmo tempo (`SANDBOX_SESSOES`). Chegando o quarto, sai o que está parado há mais tempo.
 - Um caderno parado 10 minutos é apagado (`SANDBOX_SESSAO_TTL_S`). Também acaba em laço infinito, estouro de
-  memória, 10 minutos de CPU somados ou 150 MB em disco. A rodada seguinte começa do zero e a agente é avisada.
+  memória, 10 minutos de CPU somados ou 120 MB em disco (conferido durante a rodada e durante a instalação de
+  pacote, não só no fim). A rodada seguinte começa do zero e a agente é avisada.
+- Duas rodadas do mesmo caderno ao mesmo tempo: a segunda é recusada ("ocupado"), para não rodar fora de ordem.
+- Sem root (máquina de desenvolvimento) não há como separar os usuários, então o caderno fica desligado. Os
+  testes ligam com `SANDBOX_SEM_ISOLAMENTO=1`, que **não deve ser posta no servidor**.
 - Os cadernos vivem em `/tmp`, que é memória. **Reiniciar o contêiner ou fazer deploy apaga todos.** Nada a levar
   na troca de servidor.
 - Uma rodada sem dono (sem pessoa logada) não tem caderno: nasce e morre.
@@ -120,28 +130,39 @@ pede até 3 por rodada. O `pip` do sandbox só fala com o `pypi-proxy`, numa red
 - só busca em `pypi.org` e `files.pythonhosted.org`, fixos no código;
 - só entrega pacote pronto (`.whl`). Pacote que precisaria compilar não instala;
 - devolve o sha256 de cada arquivo, que o `pip` confere;
-- tem teto de 120 MB por pacote (`PYPI_MAX_MB`) e de 240 pedidos por minuto, e não segue redirecionamento.
+- tem teto de 120 MB por pacote (`PYPI_MAX_MB`) e de 120 pedidos por minuto, e não segue redirecionamento;
+- registra as falhas só como contador (`docker logs zaeon_pypi_proxy`): quantas e de que tipo, nunca o pacote.
 
-O pacote fica instalado só no caderno daquela pessoa e some com ele. As versões da imagem ficam travadas
+O pacote fica instalado só no caderno daquela pessoa e some com ele. Cada instalação vai para uma pasta própria:
+se falhar no meio, a pasta some e o caderno fica como estava. As versões da imagem ficam travadas
 (`--constraint requirements.txt`): um pacote novo não troca o numpy por baixo. O que se pede com frequência deve
 entrar em `requirements.txt`, para já vir na imagem.
 
-Consequência a conhecer: por esse caminho o código do sandbox consegue fazer um pedido a `pypi.org` com um nome
-de pacote qualquer. Ele não tem credencial nem dado da casa para mandar, só o que a própria pessoa colou.
+**Risco conhecido e como fechar.** Por esse caminho o código do sandbox consegue fazer um pedido a `pypi.org`
+com um nome de pacote qualquer, e um nome pode carregar um pedaço de texto. O sandbox não tem credencial nem dado
+da casa; o que poderia sair é o que a própria pessoa colou na conversa, e só até os registros de acesso do PyPI.
+Para fechar de vez, pôr em `PYPI_PERMITIDOS` (no `.env` da VPS) a lista dos pacotes aceitos: o proxy passa a
+recusar qualquer outro nome. Vazia, como está por padrão, aceita qualquer pacote.
 
 **Arquivos para baixar.** O que o código grava com extensão `.xlsx`, `.docx`, `.pptx`, `.pdf`, `.csv`, `.txt`,
 `.md`, `.json` ou `.tex` (até 4 por rodada, 2 MB cada) volta para o `web`, que confere os bytes, guarda no volume
 `studio_data` e põe um botão de baixar no fim da resposta. Só o dono baixa (`/api/ai/arquivo/<id>`), sempre como
-anexo. Vale o mesmo das figuras: levar `studio_data` e manter o `NEXTAUTH_SECRET`; não há limpeza automática.
+anexo e sem cache no navegador. Vale o mesmo das figuras: levar `studio_data` e manter o `NEXTAUTH_SECRET`.
+Figura e arquivo gerados ficam 30 dias; o `web` apaga os mais velhos sozinho (no máximo uma vez por hora) e, se
+o total passar de 2 GB, apaga os mais antigos primeiro.
 
 **O que segura o código que roda ali.**
 
 - **Sem internet.** As duas redes do contêiner são `internal: true`: `sandbox_interna` (com o `web` e o
   `worker`) e `sandbox_pacotes` (com o `pypi-proxy`).
 - **Sem credencial.** Não há `env_file`, segredo nem volume da aplicação. As únicas variáveis são as dele.
-- **Disco.** Raiz só de leitura; `/tmp` em memória (512 MB); usuário sem privilégio (uid 10001); `cap_drop: ALL`.
-- **Limites.** 20 s por rodada, 2 GB de memória, 1,5 CPU, 128 processos, arquivo de até 8 MB, saída de até
-  20 mil letras. Uma rodada por vez; a segunda espera até 25 s e depois recebe "ocupado".
+- **Disco.** Raiz só de leitura; `/tmp` em memória (512 MB). O código roda como usuário comum (20000 em diante).
+- **Limites.** 20 s por rodada, 3 GB de memória no contêiner, 1,5 CPU, 48 processos por caderno, arquivo de até
+  8 MB, saída de até 20 mil letras. Uma rodada por vez; a segunda espera até 25 s e depois recebe "ocupado".
+- **Memória.** Se o contêiner ficar sem memória, o sistema mata a rodada em andamento, não o caderno parado de
+  outra pessoa (o servidor marca a rodada como a primeira a sair).
+- **Falhas do serviço** saem em `docker logs zaeon_sandbox_codigo` como tipo do erro e número da linha, sem nada
+  do pedido.
 - **Limpeza.** Rodada sem caderno: pasta nova, grupo de processos morto e pasta apagada no fim. Caderno: o
   mesmo, quando ele acaba.
 
@@ -160,6 +181,7 @@ Os testes `lib/agent/sandboxCompose.test.ts` (lê o compose e os dois serviços)
 | `SANDBOX_SESSAO_TTL_S` | `sandbox-codigo` | 600 | Segundos parado até o caderno ser apagado |
 | `SANDBOX_PYPI_URL` | `sandbox-codigo` | `http://pypi-proxy:8791` | Endereço do proxy. Definida vazia = não instala pacote a pedido |
 | `PYPI_MAX_MB` | `pypi-proxy` | 120 | Maior pacote que o proxy entrega |
+| `PYPI_PERMITIDOS` | `pypi-proxy` | vazio | Lista dos únicos pacotes aceitos. Vazio = qualquer um |
 
 **Como sobe.** Junto com o site: `sandbox-codigo` e `pypi-proxy` estão na lista de serviços do deploy. Não há
 passo manual.
@@ -188,6 +210,12 @@ Deve falhar com erro de rede. Se responder, uma das duas redes do sandbox perdeu
 
 ```bash
 docker exec zaeon_web node -e "const r=(b)=>fetch(process.env.SANDBOX_URL+'/rodar',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());const s='c0ffee'.repeat(4);r({codigo:'x=41',sessao:s}).then(()=>r({codigo:'x+1',sessao:s})).then(j=>{console.log(j.saida);return r({codigo:'import tabulate;print(tabulate.tabulate([[1,2]]))',sessao:s,pacotes:['tabulate'],reiniciar:false})}).then(j=>console.log(j.saida,j.falhaDePacote))"
+```
+
+**Como conferir que um caderno não lê o outro** (na VPS; deve imprimir `PermissionError` para a pasta alheia):
+
+```bash
+docker exec zaeon_web node -e "const r=(b)=>fetch(process.env.SANDBOX_URL+'/rodar',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());r({codigo:'x=1',sessao:'a'.repeat(32)}).then(()=>r({codigo:'import os,glob\nfor d in glob.glob(\'/tmp/sessao-*\'):\n    try: print(len(os.listdir(d)))\n    except Exception as e: print(type(e).__name__)',sessao:'b'.repeat(32)})).then(j=>console.log(j.saida))"
 ```
 
 **Como desligar só o pacote a pedido.** Pôr `SANDBOX_PYPI_URL=` (vazia) no `.env` da VPS e refazer o deploy.
@@ -255,4 +283,5 @@ Uma linha por coisa instalada em servidor, com a data, para a troca não depende
 | 2027-01-01 | VPS | Serviço `sandbox-codigo` (imagem construída no deploy) | Automático: está no compose e na lista do deploy |
 | 2027-01-01 | VPS | `sandbox-codigo`: mais 6 pacotes na imagem (scikit-learn, statsmodels, networkx, seaborn, openpyxl, python-docx) e caderno | Automático: `requirements.txt` e `server.py` |
 | 2027-01-01 | VPS | Serviço `pypi-proxy` (só biblioteca padrão do Python) | Automático: está no compose e na lista do deploy |
+| 2027-01-01 | VPS | `sandbox-codigo` passa a rodar como root com cinco capacidades (um usuário do sistema por caderno) | Automático: `user` e `cap_add` no compose. Nada a criar no servidor: os usuários são só números |
 | 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |

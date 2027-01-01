@@ -75,7 +75,7 @@ export async function rodarNoSandbox(p: { codigo: string; entrada?: string; arqu
 }
 
 const MOTIVO: Record<NonNullable<Rodada["estourou"]>, string> = { tempo: "passou do tempo permitido e foi interrompido", memoria: "passou da memória permitida e foi interrompido", arquivo: "tentou gravar um arquivo maior que o permitido", sinal: "foi interrompido pelo sistema", disco: "rodou, mas o caderno passou do espaço em disco permitido e foi apagado", encerrou: "fechou o próprio processo (os._exit ou parecido)" };
-const FALHA_DE_PACOTE: Record<string, string> = { pacotes_desligado: "esta instalação não instala pacote a pedido", instalacao_demorou: "a instalação passou do tempo permitido" };
+const FALHA_DE_PACOTE: Record<string, string> = { pacotes_desligado: "esta instalação não instala pacote a pedido", instalacao_demorou: "a instalação passou do tempo permitido", instalacao_grande: "o pacote e as dependências dele passam do espaço do caderno" };
 export const RECADO_DA_FALHA: Record<Falha, string> = {
   desligado: "O ambiente de rodar código não está ligado nesta instalação.", sem_token: "O ambiente de rodar código está sem a credencial do serviço.",
   ocupado: "O ambiente de rodar código está ocupado com outra rodada. Tente de novo em instantes.", recusado: "O ambiente de rodar código recusou o pedido (código vazio ou grande demais).",

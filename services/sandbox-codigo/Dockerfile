@@ -12,9 +12,11 @@ RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
 
 COPY server.py ./
 
-# usuário sem privilégio e sem casa: a raiz é só de leitura (compose) e tudo que se escreve vai para /tmp (tmpfs)
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin rodada
-USER 10001
+# O SERVIDOR roda como root só para dar a cada caderno um usuário do sistema só dele (20000 em diante): é o que
+# impede o código de uma pessoa de ler a pasta de outra. O CÓDIGO nunca roda como root nem com capacidade
+# (server.py: `como(uid)`); o compose tira todas as capacidades e devolve só as cinco que esse serviço usa.
+# A raiz é só de leitura (compose) e tudo que se escreve vai para /tmp (tmpfs).
+USER 0
 ENV PORT=8790 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 8790
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

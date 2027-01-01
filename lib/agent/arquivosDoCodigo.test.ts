@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { arquivoEhDe, bytesConferem, guardarArquivos, lerArquivo, marcaDoDonoDoArquivo, MAX_BYTES_DO_ARQUIVO } from "./arquivosDoCodigo-server";
+import { arquivoEhDe, bytesConferem, guardarArquivos, lerArquivo, limparGerados, marcaDoDonoDoArquivo, MAX_BYTES_DO_ARQUIVO } from "./arquivosDoCodigo-server";
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { ID_DE_ARQUIVO, TIPO_DO_ARQUIVO, anexarArquivos, arquivoDoBlocoDeCodigo, blocoDoArquivo, enderecoDoArquivo, extensaoDoId, extensaoDoNome } from "@/lib/chat/arquivoDoCodigo";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -50,6 +52,24 @@ describe("arquivos do código — o bloco na resposta e a rota", () => {
   it("nenhum tipo entregue abre como página, e a rota confere a sessão, entrega como anexo e não deixa o navegador adivinhar o tipo", () => {
     for (const t of Object.values(TIPO_DO_ARQUIVO)) expect(t).not.toMatch(/html|svg|javascript|xml$/);
     const rota = readFileSync(path.resolve(__dirname, "../../app/api/ai/arquivo/[id]/route.ts"), "utf8");
+    expect(rota).toContain('"Cache-Control": "private, no-store"'); expect(readFileSync(path.resolve(__dirname, "../../app/api/ai/figura/[id]/route.ts"), "utf8")).toContain('"Cache-Control": "private, no-store"');
     expect(rota).toContain("resolveUserId()"); expect(rota).toContain('status: 401'); expect(rota).toContain('"Content-Disposition": "attachment"'); expect(rota).toContain('"X-Content-Type-Options": "nosniff"'); expect(rota).toContain("sandbox");
+  });
+});
+
+describe("arquivos do código — limpeza do que foi gerado", () => {
+  it("apaga o que passou do prazo e, acima do teto, o mais antigo; nunca toca o que não é figura nem arquivo do código", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "gerados-")), agora = Date.now(), dia = 86_400_000;
+    const nome = (p: string, n: number, fim: string) => `${p}${"a".repeat(20)}_${String(n).padStart(24, "0")}${fim}`;
+    const por = (n: string, idadeEmDias: number, bytes = 10) => { writeFileSync(path.join(dir, n), Buffer.alloc(bytes, 97)); const t = (agora - idadeEmDias * dia) / 1000; utimesSync(path.join(dir, n), t, t); };
+    por(nome("aq", 1, "_xlsx.xlsx"), 40); por(nome("fg", 2, ".png"), 31); por(nome("aq", 3, "_csv.csv"), 5, 600); por(nome("fg", 4, ".png"), 2, 600); por(nome("aq", 5, "_pdf.pdf"), 1, 600);
+    por("podcast-do-studio.mp3", 400); por("aq-parecido.txt", 400);
+    try {
+      expect(await limparGerados({ dir, agora })).toBe(2);
+      expect(readdirSync(dir).sort()).toEqual([nome("aq", 3, "_csv.csv"), nome("aq", 5, "_pdf.pdf"), "aq-parecido.txt", nome("fg", 4, ".png"), "podcast-do-studio.mp3"].sort());
+      expect(await limparGerados({ dir, agora, maxBytes: 1300 })).toBe(1);   // 1800 bytes guardados, teto de 1300: sai o mais antigo
+      expect(readdirSync(dir)).not.toContain(nome("aq", 3, "_csv.csv")); expect(readdirSync(dir)).toContain("podcast-do-studio.mp3");
+      expect(await limparGerados({ dir: path.join(dir, "nao-existe") })).toBe(0);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

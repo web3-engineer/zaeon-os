@@ -2,6 +2,8 @@
  * O SERVIDOR DO SANDBOX RODANDO DE VERDADE (services/sandbox-codigo/server.py), numa porta local.
  * Os outros testes leem o arquivo; este sobe o processo e conversa com ele: o caderno guarda estado, não vaza
  * entre pessoas, morre no laço infinito, e o pedido malformado é recusado. Sem python3 na máquina, fica de fora.
+ * O que este teste NÃO cobre: a separação por usuário do sistema (um caderno não lê a pasta do outro), que só
+ * existe com o servidor rodando como root, no contêiner. Essa prova é feita no servidor (docs/INFRA_SERVICOS.md).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -24,7 +26,7 @@ describe.skipIf(!temPython)("sandbox-codigo — o serviço rodando", () => {
   beforeAll(async () => {
     base = mkdtempSync(path.join(tmpdir(), "sandbox-teste-"));
     const porta = await portaLivre(); url = `http://127.0.0.1:${porta}`;
-    servidor = spawn("python3", [path.resolve(__dirname, "../../services/sandbox-codigo/server.py")], { stdio: "ignore", env: { PATH: process.env.PATH ?? "", PORT: String(porta), SANDBOX_SEM_TOKEN: "1", SANDBOX_TEMPO_S: "3", SANDBOX_SESSOES: "2", SANDBOX_BASE: base } as unknown as NodeJS.ProcessEnv });
+    servidor = spawn("python3", [path.resolve(__dirname, "../../services/sandbox-codigo/server.py")], { stdio: "ignore", env: { PATH: process.env.PATH ?? "", PORT: String(porta), SANDBOX_SEM_TOKEN: "1", SANDBOX_SEM_ISOLAMENTO: "1", SANDBOX_TEMPO_S: "3", SANDBOX_SESSOES: "2", SANDBOX_BASE: base } as unknown as NodeJS.ProcessEnv });
     for (let i = 0; i < 80; i++) { try { if ((await fetch(`${url}/health`)).ok) return; } catch { /* ainda subindo */ } await new Promise((r) => setTimeout(r, 150)); }
     throw new Error("o sandbox não subiu");
   }, 30_000);
@@ -64,5 +66,19 @@ describe.skipIf(!temPython)("sandbox-codigo — o serviço rodando", () => {
       expect((await rodar(ruim)).status, JSON.stringify(ruim)).toBe(400);
     expect((await rodar({ codigo: "print(1)", pacotes: ["rich"] })).j).toMatchObject({ ok: true, saida: "1\n", falhaDePacote: "pacotes_desligado" });
     expect((await fetch(`${url}/rodar`)).status).toBe(404);
+  }, 30_000);
+  it("o caderno parado fica congelado: uma thread deixada em segundo plano não anda entre as células", async () => {
+    await rodar({ codigo: "import threading, time\nn = 0\ndef conta():\n    global n\n    while True:\n        n += 1; time.sleep(0.01)\nthreading.Thread(target=conta, daemon=True).start()\ntime.sleep(0.2)\na = n", sessao: B, reiniciar: true });
+    await new Promise((r) => setTimeout(r, 700));
+    const r = await rodar({ codigo: "print(n - a < 30)", sessao: B }); expect(r.j.saida).toBe("True\n");   // 0,7 s parado = quase nenhuma volta
+  }, 30_000);
+  it("duas células do mesmo caderno ao mesmo tempo: a segunda é recusada, não roda fora de ordem", async () => {
+    const lenta = rodar({ codigo: "import time\ntime.sleep(1)\nprint('a')", sessao: C, reiniciar: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await rodar({ codigo: "print('b')", sessao: C })).status).toBe(429); expect((await lenta).j.saida).toBe("a\n");
+  }, 30_000);
+  it("o teto de disco vale durante a célula: encher a pasta encerra a rodada antes do fim", async () => {
+    const r = await rodar({ codigo: "import time\nfor i in range(40):\n    open(f'g{i}.bin','wb').write(b'0' * 6_000_000)\ntime.sleep(2.5)\nprint('fim')" });
+    expect(r.j).toMatchObject({ ok: false, estourou: "disco" }); expect(r.j.saida).not.toContain("fim");
   }, 30_000);
 });

@@ -688,13 +688,19 @@ services:
     expose: ["8790"]
     networks: [sandbox_interna, sandbox_pacotes]
     read_only: true
+    # O servidor é root SEM capacidades, fora as cinco de que precisa para dar um usuário a cada caderno, ser dono
+    # das pastas deles e matar os processos deles. O código da pessoa roda sempre como usuário comum, sem nenhuma.
+    user: "0:0"
     cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, KILL]
     security_opt: ["no-new-privileges:true"]
-    # /tmp guarda os cadernos e os pacotes instalados neles; conta na memória do contêiner (por isso os 2g)
+    # /tmp guarda os cadernos e os pacotes instalados neles, e conta na memória do contêiner (512 MB dos 3g).
+    # Só uma célula roda por vez e os cadernos parados ficam congelados; se a memória acabar, o sistema mata a
+    # célula em andamento (server.py marca `oom_score_adj`), não o caderno parado de outra pessoa.
     tmpfs: ["/tmp:size=512m,mode=1777"]
-    pids_limit: 128
+    pids_limit: 256
     cpus: 1.5
-    mem_limit: 2g
+    mem_limit: 3g
     restart: unless-stopped
 
   # ── PROXY DO PyPI — a única porta do sandbox para fora: pacote pronto (.whl) de pypi.org ──
@@ -706,6 +712,8 @@ services:
     container_name: zaeon_pypi_proxy
     environment:
       PYPI_MAX_MB: ${PYPI_MAX_MB:-120}
+      # Vazio = qualquer pacote do PyPI. Com nomes = só eles (fecha o pedido de nome arbitrário a pypi.org).
+      PYPI_PERMITIDOS: ${PYPI_PERMITIDOS:-}
     expose: ["8791"]
     networks: [default, sandbox_pacotes]
     read_only: true
