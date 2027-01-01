@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TEXTO, TOOLS_RIGOR, rodarConferirLatex, rodarAnalisarResultados, rodarCompararVersoes, rodarConferirNumeros, rodarReprodutibilidade, rodarRigorDoTexto, rodarValidarMetodo } from "./toolsRigor";
+import { MAX_TEXTO, TOOLS_RIGOR, rodarConferirLatex, rodarAnalisarResultados, rodarCartaAosRevisores, rodarCompararVersoes, rodarNotaDasFontes, rodarRevisarSeguranca, rodarConferirNumeros, rodarReprodutibilidade, rodarRigorDoTexto, rodarValidarMetodo } from "./toolsRigor";
 import { getTool, permit, type ToolContext } from "./runtime";
 import { CAPACIDADES, toolsPermitidas } from "@/lib/agents/capacidades";
 import { soAsDeConsulta, semAsDeInternet } from "./preferenciasDoTurno";
@@ -47,8 +47,18 @@ describe("as conferências de rigor como ferramentas do agente", () => {
     expect(r).toMatch(/^\d+ de 10 itens aparecem no texto/); expect(r).toContain("semente 42"); expect(rodarReprodutibilidade({ texto: "curto" }).ok).toBe(false);
   });
 
+  it("nota_das_fontes, revisar_seguranca e carta_aos_revisores respondem e recusam entrada vazia", () => {
+    const f = claim(rodarNotaDasFontes({ texto: "Como mostra [1], e também [2] [2] [2].", referencias: "[1] SILVA, J. Título. Revista Brasileira de Física, v. 10, n. 2, p. 1-10, 2020. doi:10.1000/xyz\n[2] Blog do Zé. Disponível em: https://blogdoze.blogspot.com. Acesso em: 2024." }));
+    expect(f).toContain("artigo de periódico"); expect(f).toMatch(/blog/i); expect(rodarNotaDasFontes({}).ok).toBe(false);
+    const s = claim(rodarRevisarSeguranca({ codigo: "const q = \"SELECT * FROM u WHERE id = \" + req.query.id;\ndb.query(q);\neval(req.body.x);" }));
+    expect(s).toMatch(/A03/); expect(s).toMatch(/linha/i); expect(rodarRevisarSeguranca({}).ok).toBe(false);
+    const c = claim(rodarCartaAosRevisores({ parecer: "Revisor 1\n1. A amostra é pequena e o método precisa ser refeito.\n2. Corrigir o erro de digitação na página 3.\n\nRevisor 2\n1. Falta discutir as limitações do estudo.", titulo: "Café e sono" }));
+    expect(c).toMatch(/^3 pontos de 2 revisores/); expect(c).toContain("1.1"); expect(c).toContain("2.1"); expect(c).toContain("[escreva a resposta]"); expect(c).toContain("Café e sono");
+    expect(rodarCartaAosRevisores({ parecer: "curto" }).ok).toBe(false);
+  });
+
   it("estão registradas, toda agente pode chamar, e ficam no turno sem internet e no modo só consulta", () => {
-    expect(TOOLS_RIGOR.map((t) => t.name)).toEqual(["rigor_do_texto", "conferir_numeros", "conferir_latex", "validar_metodo", "constante_fisica", "analisar_resultados", "comparar_versoes", "conferir_reprodutibilidade"]);
+    expect(TOOLS_RIGOR.map((t) => t.name)).toEqual(["rigor_do_texto", "conferir_numeros", "conferir_latex", "validar_metodo", "constante_fisica", "analisar_resultados", "comparar_versoes", "conferir_reprodutibilidade", "nota_das_fontes", "revisar_seguranca", "carta_aos_revisores"]);
     for (const nome of TOOLS_RIGOR.map((t) => t.name)) {
       const def = getTool(nome)!; expect(def, nome).toBeTruthy(); expect(def.risk).toBe("read");
       for (const [id, c] of Object.entries(CAPACIDADES)) {

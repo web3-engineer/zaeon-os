@@ -84,6 +84,9 @@ export const TOOLS_BASE: readonly string[] = [
   "analisar_resultados",
   "comparar_versoes",
   "conferir_reprodutibilidade",
+  "nota_das_fontes",
+  "revisar_seguranca",
+  "carta_aos_revisores",
 ];
 
 /**

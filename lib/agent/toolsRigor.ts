@@ -16,6 +16,9 @@ import { CONSTANTES, acharConstantes, constanteEmFrase } from "./constantes";
 import { analisarResultados, relatorioEmMarkdown } from "@/lib/docs/analiseDeResultados";
 import { comparacaoEmMarkdown, compararVersoes } from "@/lib/docs/compararVersoes";
 import { lerPlano, listaEmMarkdown } from "@/lib/scholar/reprodutibilidade";
+import { fontesEmMarkdown, notaDasFontes, resumoDasFontes } from "@/lib/scholar/notaDasFontes";
+import { revisaoEmTexto, revisarSeguranca } from "@/lib/codigo/revisaoDeSeguranca";
+import { cartaEmMarkdown, lerParecer } from "@/lib/docs/cartaAosRevisores";
 
 export const MAX_TEXTO = 20_000;
 const ok = (claim: string, titulo: string): ToolResult => ({ ok: true, findings: [{ claim, source: { title: titulo }, confidence: "alta" } as Finding], provenance: { at: new Date().toISOString() } });
@@ -93,4 +96,28 @@ export const analisarResultadosDef: ToolDef = { ...base, name: "analisar_resulta
 export const compararVersoesDef: ToolDef = { ...base, name: "comparar_versoes", schema: { name: "comparar_versoes", description: "Compara DUAS VERSÕES de um texto parágrafo a parágrafo e palavra a palavra: o que mudou, o que entrou, o que saiu e quantas palavras cada uma tem. Use quando a pessoa colar a versão antiga e a nova e perguntar o que mudou, em vez de comparar de olho.", parameters: { type: "OBJECT" as any, properties: { antes: S("a versão antiga"), depois: S("a versão nova") }, required: ["antes", "depois"] } }, async run(args) { return rodarCompararVersoes(args ?? {}); } };
 export const reprodutibilidadeDef: ToolDef = { ...base, name: "conferir_reprodutibilidade", schema: { name: "conferir_reprodutibilidade", description: "Confere a REPRODUTIBILIDADE de um experimento: lê o plano ou a seção de método e, para dez itens que outra pessoa precisa para repetir o estudo (dados, código, versões, semente, ambiente, entre outros), diz quais o texto já cobre (com a frase) e o que falta escrever. Use antes de a pessoa entregar o método ou submeter o trabalho.", parameters: { type: "OBJECT" as any, properties: { texto: S("o plano do experimento ou a seção de método") }, required: ["texto"] } }, async run(args) { return rodarReprodutibilidade(args ?? {}); } };
 
-export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef, analisarResultadosDef, compararVersoesDef, reprodutibilidadeDef];
+const colado = (v: unknown, max = 200_000) => (typeof v === "string" ? v.slice(0, max) : "");
+export function rodarNotaDasFontes(args: Record<string, unknown>): ToolResult {
+  const lista = colado(args?.referencias), corpo = colado(args?.texto);
+  if (!lista.trim()) return falha("passe em `referencias` a lista de referências (uma por linha ou numerada) e, se houver, o texto que as cita em `texto`");
+  const r = notaDasFontes(corpo, lista);
+  if (!r.fontes.length) return falha("não achei nenhuma referência na lista: mande uma por linha");
+  return ok(cortado(`${resumoDasFontes(r)}\n\n${fontesEmMarkdown(r).trim()}`), "nota das fontes (leitura do formato da referência, sem consultar base nenhuma: não sabe fator de impacto nem retratação)");
+}
+export function rodarRevisarSeguranca(args: Record<string, unknown>): ToolResult {
+  const codigo = colado(args?.codigo, 120_000);
+  if (!codigo.trim()) return falha("passe em `codigo` o trecho a rever");
+  return ok(cortado(revisaoEmTexto(revisarSeguranca(codigo), codigo.split("\n").length).trim()), "triagem de segurança por padrão de texto (OWASP Top 10 de 2021; deixa passar falha de verdade e aponta coisa certa: não substitui revisão)");
+}
+export function rodarCartaAosRevisores(args: Record<string, unknown>): ToolResult {
+  const parecer = colado(args?.parecer);
+  if (parecer.trim().length < 40) return falha("passe em `parecer` o texto dos revisores");
+  const p = lerParecer(parecer);
+  if (!p.total) return falha("não achei pontos no parecer: mande o texto dos revisores como veio");
+  return ok(cortado(`${p.total} ${p.total === 1 ? "ponto" : "pontos"} de ${p.revisores.length} ${p.revisores.length === 1 ? "revisor" : "revisores"}, ${p.maiores} de peso maior. As respostas ficam em branco para a pessoa escrever.\n\n${cartaEmMarkdown(p, texto(args?.titulo).slice(0, 200)).trim()}`), "estrutura da carta de resposta (separa e numera os pontos; não escreve as respostas)");
+}
+export const notaDasFontesDef: ToolDef = { ...base, name: "nota_das_fontes", schema: { name: "nota_das_fontes", description: "Dá NOTA ÀS FONTES de um trabalho: cada referência da lista ganha de 0 a 10 pelo tipo (artigo, livro, norma, preprint, site, blog), pelos sinais de autoridade e por quanto o texto se apoia nela, e aponta a fonte fraca que sustenta muito, a que ninguém cita e a chamada sem referência. Use quando a pessoa colar as referências (e o texto) perguntando se as fontes estão boas.", parameters: { type: "OBJECT" as any, properties: { referencias: S("a lista de referências, uma por linha ou numerada"), texto: S("opcional: o texto que cita as referências com [1], [2]") }, required: ["referencias"] } }, async run(args) { return rodarNotaDasFontes(args ?? {}); } };
+export const revisarSegurancaDef: ToolDef = { ...base, name: "revisar_seguranca", schema: { name: "revisar_seguranca", description: "Faz a TRIAGEM DE SEGURANÇA do código que a pessoa colou (JavaScript, TypeScript, Python, PHP): injeção, segredo no código, criptografia fraca, desserialização, validação ausente, cada achado com a linha, a categoria do OWASP Top 10, a gravidade e o conserto. Use quando a pessoa pedir para rever o próprio código antes de entregar; diga que é triagem por padrão e não substitui revisão.", parameters: { type: "OBJECT" as any, properties: { codigo: S("o trecho de código a rever") }, required: ["codigo"] } }, async run(args) { return rodarRevisarSeguranca(args ?? {}); } };
+export const cartaAosRevisoresDef: ToolDef = { ...base, name: "carta_aos_revisores", schema: { name: "carta_aos_revisores", description: "Monta a ESTRUTURA da carta de resposta aos revisores a partir do parecer colado: separa por revisor, numera cada ponto (1.1, 1.2, 2.1), marca o peso (maior ou menor) e deixa, para cada um, o espaço da resposta e o da mudança no manuscrito. Use quando a pessoa receber o parecer de um artigo; as respostas são dela, não invente o que foi mudado.", parameters: { type: "OBJECT" as any, properties: { parecer: S("o texto dos revisores, como veio"), titulo: S("opcional: o título do manuscrito") }, required: ["parecer"] } }, async run(args) { return rodarCartaAosRevisores(args ?? {}); } };
+
+export const TOOLS_RIGOR: readonly ToolDef[] = [rigorDoTextoDef, conferirNumerosDef, conferirLatexDef, validarMetodoDef, constanteFisicaDef, analisarResultadosDef, compararVersoesDef, reprodutibilidadeDef, notaDasFontesDef, revisarSegurancaDef, cartaAosRevisoresDef];
