@@ -88,6 +88,9 @@ export default function ChatMarkdown({ text }: { text: string }) {
   // blocos de display/gráfico primeiro (podem ocupar várias linhas); o resto é markdown de linha
   const inteira = figuraDoJson(text);
   if (inteira) return <>{desenhar(inteira, text.trim())}</>;
+  // a resposta INTEIRA é um deck em JSON (a skill de slides responde só o array, sem bloco de código)
+  const soJson = text.trim(), deckInteiro = soJson.startsWith("[") || soJson.startsWith("{") ? visaoDoBloco("slides", soJson) : null;
+  if (deckInteiro) return <BlocoComVisao lang="json" codigo={soJson} visao={deckInteiro} />;
   const pedacos = segmentarBlocos(text);
   if (pedacos.length === 1 && pedacos[0].tipo === "texto") return <MarkdownDeLinhas text={text} />;
   return (

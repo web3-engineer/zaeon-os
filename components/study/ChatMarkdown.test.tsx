@@ -97,3 +97,16 @@ describe("ChatMarkdown — pedido de estudo (P2)", () => {
     expect(container.textContent).toContain("../x");
   });
 });
+
+describe("ChatMarkdown — deck de slides", () => {
+  const DECK = JSON.stringify([{ titulo: "As vendas caíram", conteudo: "trimestre" }, { titulo: "Três causas", conteudo: "- preço\n- estoque" }]);
+  it("a resposta que é só o JSON do deck (sem bloco de código) vira a lista dos slides com o botão de baixar", () => {
+    const { container, getByRole } = render(<ChatMarkdown text={`\n${DECK}\n`} />);
+    expect(container.querySelectorAll("[data-deck] li")).toHaveLength(2); expect(getByRole("button", { name: "Baixar os slides (PPTX)" })).toBeTruthy();
+  });
+  it("JSON que não é deck e texto com colchete seguem como estavam", () => {
+    expect(render(<ChatMarkdown text={'[1, 2, 3]'} />).container.querySelector("[data-deck]")).toBeNull(); cleanup();
+    expect(render(<ChatMarkdown text={`Veja o deck: ${DECK}`} />).container.querySelector("[data-deck]")).toBeNull(); cleanup();
+    expect(render(<ChatMarkdown text={"[nota] um parágrafo comum"} />).container.textContent).toContain("um parágrafo comum");
+  });
+});
