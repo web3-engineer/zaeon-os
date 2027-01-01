@@ -14,12 +14,13 @@ import { estaDesligada } from "@/lib/agent/desligadas";
 export type EstadoDaPeca = "chamavel" | "depende_do_servidor" | "desligada" | "sem_permissao" | "recusada";
 export const NOME_DO_ESTADO: Record<EstadoDaPeca, string> = { chamavel: "No ar", depende_do_servidor: "Depende do servidor", desligada: "Desligada", sem_permissao: "Sem permissão", recusada: "Recusada" };
 
-export type FerramentaRegistrada = { nome: string; risco: string; origem: string; descricao?: string };
+export type FerramentaRegistrada = { nome: string; risco: string; origem: string; descricao?: string; /** letras que a linha desta ferramenta ocupa no cardápio do prompt de ação (0 = não entra no cardápio) */ pesoNoCardapio?: number };
 export type FichaDaFerramenta = {
   tipo: "ferramenta"; nome: string; faz: string; estado: EstadoDaPeca; porque: string; comoChama: string;
   risco: string; origem: "casa" | "conector"; registrada: boolean; agentes: string[];
   /** o ajuste “Não buscar na internet” tira esta do turno */ saiSemInternet: boolean;
   /** o ajuste “Só consultar” tira esta do turno (tudo que não é leitura) */ saiSoConsulta: boolean;
+  /** letras que ela soma ao prompt em que a agente escolhe o que chamar (vai até duas vezes por turno) */ pesoNoCardapio: number;
 };
 export type EntradaDasFerramentas = {
   registradas: readonly FerramentaRegistrada[]; base: readonly string[]; porHabilidade: Readonly<Record<string, readonly string[]>>;
@@ -44,7 +45,7 @@ export function fichasDasFerramentas(e: EntradaDasFerramentas): FichaDaFerrament
     return {
       tipo: "ferramenta", nome, faz: (e.frases?.get(nome) ?? r?.descricao ?? "").trim() || "Sem descrição.", estado, porque,
       comoChama: estado === "chamavel" ? "A agente decide chamar quando o pedido da pessoa combina com a descrição. Não há botão: é pelo que a pessoa escreve no chat." : estado === "desligada" ? "Fora do ar por decisão do operador." : estado === "depende_do_servidor" ? "Ainda não dá para chamar neste servidor." : "Não dá para chamar: precisa entrar na lista de permissão.",
-      risco, origem, registrada: !!r, agentes, saiSemInternet: e.deInternet.includes(nome), saiSoConsulta: !!r && risco !== "read",
+      risco, origem, registrada: !!r, agentes, saiSemInternet: e.deInternet.includes(nome), saiSoConsulta: !!r && risco !== "read", pesoNoCardapio: r?.pesoNoCardapio ?? 0,
     };
   });
 }
@@ -69,9 +70,12 @@ export function fichasDasSkills(e: { skills: readonly SkillLida[]; recusadas: re
 }
 
 export type Ficha = FichaDaFerramenta | FichaDaSkill;
-export type ResumoDoInventario = { total: number; porEstado: Record<EstadoDaPeca, number>; ferramentas: number; skills: number; precisamDeAtencao: string[] };
+export type ResumoDoInventario = { total: number; porEstado: Record<EstadoDaPeca, number>; ferramentas: number; skills: number; precisamDeAtencao: string[];
+  /** o cardápio das ferramentas NO AR: total de letras e as mais pesadas (cada agente vê só as suas, então é o teto) */ cardapio: { letras: number; maisPesadas: { nome: string; letras: number }[] } };
 export function resumoDoInventario(fichas: readonly Ficha[]): ResumoDoInventario {
   const porEstado: Record<EstadoDaPeca, number> = { chamavel: 0, depende_do_servidor: 0, desligada: 0, sem_permissao: 0, recusada: 0 };
   for (const f of fichas) porEstado[f.estado]++;
-  return { total: fichas.length, porEstado, ferramentas: fichas.filter((f) => f.tipo === "ferramenta").length, skills: fichas.filter((f) => f.tipo === "skill").length, precisamDeAtencao: fichas.filter((f) => f.estado === "sem_permissao" || f.estado === "recusada").map((f) => f.nome) };
+  const noAr = fichas.filter((f): f is FichaDaFerramenta => f.tipo === "ferramenta" && f.estado === "chamavel" && f.pesoNoCardapio > 0);
+  const cardapio = { letras: noAr.reduce((n, f) => n + f.pesoNoCardapio, 0), maisPesadas: [...noAr].sort((x, y) => y.pesoNoCardapio - x.pesoNoCardapio || x.nome.localeCompare(y.nome)).slice(0, 5).map((f) => ({ nome: f.nome, letras: f.pesoNoCardapio })) };
+  return { cardapio, total: fichas.length, porEstado, ferramentas: fichas.filter((f) => f.tipo === "ferramenta").length, skills: fichas.filter((f) => f.tipo === "skill").length, precisamDeAtencao: fichas.filter((f) => f.estado === "sem_permissao" || f.estado === "recusada").map((f) => f.nome) };
 }

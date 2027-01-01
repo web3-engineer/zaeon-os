@@ -59,7 +59,7 @@ function Cartao({ f }: { f: Ficha }) {
             <p style={{ margin: "10px 0 4px", color: "#9595b4" }}>O que ela faz no mundo e o que tira ela do turno</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               <span style={chip}>{RISCO[f.risco] ?? f.risco}</span><span style={chip}>{f.origem === "conector" ? "Vem de um conector" : "Da casa"}</span>
-              {f.saiSemInternet && <span style={chip}>Sai com “Não buscar na internet”</span>}{f.saiSoConsulta && <span style={chip}>Sai com “Só consultar”</span>}
+              {f.saiSemInternet && <span style={chip}>Sai com “Não buscar na internet”</span>}{f.saiSoConsulta && <span style={chip}>Sai com “Só consultar”</span>}{f.pesoNoCardapio > 0 && <span data-peso-da-ficha style={chip}>{f.pesoNoCardapio} letras no cardápio</span>}
             </div>
           </>
         ) : (
@@ -109,6 +109,13 @@ export default function PainelDosComponentes({ fichas, resumo, avisos }: { ficha
           {problemas.length ? `${problemas.length === 1 ? "Uma peça existe e não pode ser chamada" : `${problemas.length} peças existem e não podem ser chamadas`}: ${problemas.join(", ")}.` : `${resumo.ferramentas} ferramentas e ${resumo.skills} skills. Nenhuma peça registrada está presa antes do turno.`}
         </p>
       </div>
+
+      {resumo.cardapio.letras > 0 && (
+        <p data-peso style={{ margin: "12px 2px 0", fontSize: 13, color: "#9595b4" }}>
+          <strong style={{ color: "#d7d7ea" }}>Cardápio de ferramentas: {resumo.cardapio.letras.toLocaleString("pt-BR")} letras.</strong>{" "}
+          É o texto que a agente lê para escolher o que chamar, até duas vezes por turno (cada agente vê só as suas). As mais pesadas: {resumo.cardapio.maisPesadas.map((m) => `${m.nome} (${m.letras})`).join(", ")}.
+        </p>
+      )}
 
       {avisos && (
         <p data-avisos={avisos.ligado ? "ligado" : "desligado"} style={{ margin: "12px 2px 0", fontSize: 13, color: "#9595b4" }}>

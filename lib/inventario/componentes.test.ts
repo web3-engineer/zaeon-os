@@ -9,6 +9,12 @@ const entrada = {
   base: ["buscar", "gerar", "abrir"], porHabilidade: { med: ["so_medica", "mcp:x:y"] }, agentes: { aura: { habilidades: [] }, zenita: { habilidades: ["med"] } }, deInternet: ["buscar"], frases: new Map([["buscar", "buscar na internet"]]),
 };
 
+it("o peso do cardápio soma só as ferramentas no ar e lista as mais pesadas", () => {
+  const f = fichasDasFerramentas({ registradas: [{ nome: "a", risco: "read", origem: "ts", pesoNoCardapio: 300 }, { nome: "b", risco: "read", origem: "ts", pesoNoCardapio: 120 }, { nome: "fora", risco: "read", origem: "ts", pesoNoCardapio: 0 }, { nome: "orfa", risco: "read", origem: "ts", pesoNoCardapio: 900 }], base: ["a", "b", "fora"], porHabilidade: {}, agentes: { aura: { habilidades: [] } }, deInternet: [] });
+  expect(f.find((x) => x.nome === "a")!.pesoNoCardapio).toBe(300);
+  expect(resumoDoInventario(f).cardapio).toEqual({ letras: 420, maisPesadas: [{ nome: "a", letras: 300 }, { nome: "b", letras: 120 }] });
+});
+
 describe("inventário do que o agente pode chamar", () => {
   it("separa o que está no ar, o que depende do servidor e o que ficou sem permissão", () => {
     const f = Object.fromEntries(fichasDasFerramentas(entrada).map((x) => [x.nome, x]));

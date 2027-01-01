@@ -2,6 +2,7 @@
  * lib/inventario/doServidor.ts — junta o que ESTE processo tem de verdade (registro de ferramentas, listas de permissão,
  * skills lidas do disco) e devolve as fichas de lib/inventario/componentes. Só leitura; não toca banco nem rede.
  */
+import { menuDeTools, toolVisivel, toolsDoMenu } from "@/lib/agent/acao";
 import "@/lib/agent/aura-harness"; // o harness é quem registra activate_skill e as ferramentas do chat
 import { listTools } from "@/lib/agent/runtime";
 import { CAPACIDADES as AGENTES, TOOLS_BASE, TOOLS_POR_HABILIDADE } from "@/lib/agents/capacidades";
@@ -14,7 +15,7 @@ import { fichasDasFerramentas, fichasDasSkills, resumoDoInventario, type Ficha, 
 
 export function inventarioDoServidor(): { fichas: Ficha[]; resumo: ResumoDoInventario } {
   const ferramentas = fichasDasFerramentas({
-    registradas: listTools().map((t) => ({ nome: t.name, risco: t.risk, origem: t.runtime, descricao: t.schema?.description })),
+    registradas: listTools().map((t) => ({ nome: t.name, risco: t.risk, origem: t.runtime, descricao: t.schema?.description, pesoNoCardapio: toolsDoMenu([t]).length ? menuDeTools([toolVisivel(t)]).length : 0 })),
     base: TOOLS_BASE, porHabilidade: TOOLS_POR_HABILIDADE, agentes: AGENTES as Record<string, { habilidades: readonly string[] }>,
     deInternet: TOOLS_DE_INTERNET, desligadas: ferramentasDesligadas(), frases: new Map(FRASES.map((c) => [c.tool, c.faz])),
   });

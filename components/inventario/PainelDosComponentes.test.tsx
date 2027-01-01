@@ -19,6 +19,14 @@ describe("painel dos componentes do agente", () => {
     expect(por.carta).toEqual([true, true, true]); expect(por.torta).toEqual([false, false, false]);
   });
 
+  it("mostra o peso do cardápio só quando há ferramenta no ar que entra nele", () => {
+    expect(montar().querySelector("[data-peso]")).toBeNull(); cleanup();
+    const pesadas = fichasDasFerramentas({ registradas: [{ nome: "buscar", risco: "read", origem: "ts", pesoNoCardapio: 480 }, { nome: "calc", risco: "read", origem: "ts", pesoNoCardapio: 90 }], base: ["buscar", "calc"], porHabilidade: {}, agentes: { aura: { habilidades: [] } }, deInternet: [] });
+    const c = render(<PainelDosComponentes fichas={pesadas} resumo={resumoDoInventario(pesadas)} />).container;
+    expect(c.querySelector("[data-peso]")!.textContent).toContain("570 letras"); expect(c.querySelector("[data-peso]")!.textContent).toContain("buscar (480), calc (90)");
+    expect([...c.querySelectorAll("[data-peso-da-ficha]")].map((e) => e.textContent)).toEqual(["480 letras no cardápio", "90 letras no cardápio"]);
+  });
+
   it("mostra todas as fichas, avisa das presas e filtra por estado, tipo, agente e busca", () => {
     const c = montar();
     expect(nomes(c)).toHaveLength(6);
