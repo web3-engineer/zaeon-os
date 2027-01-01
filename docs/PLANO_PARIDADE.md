@@ -406,7 +406,7 @@ Pedida pelo dono: conferir de novo se o produto já se compara bem com os projet
 ### O diagnóstico que qualquer agente repete
 
 - `npx tsx scripts/paridade-diagnostico.ts` escreve `docs/DIAGNOSTICO_PARIDADE.md`; com `--conferir` só confere e sai com erro se um pilar cair ou um caminho citado neste plano sumir. O mesmo roda como teste em `lib/paridade`.
-- Resultado em 01/01/2027: 16 de 16 pilares de pé; 248 caminhos citados neste plano, nenhum ausente; 34 arquivos de código sem teste de mesmo nome ao lado; 2 que nenhum arquivo fora de teste usa (`lib/privacidade/semTelemetria` e `lib/arquivo/zipDeTeste`, ambos apoio de teste de propósito).
+- Resultado em 01/01/2027: 16 de 16 pilares de pé; 253 caminhos citados neste plano, nenhum ausente; 34 arquivos de código sem teste de mesmo nome ao lado; 2 que nenhum arquivo fora de teste usa (`lib/privacidade/semTelemetria` e `lib/arquivo/zipDeTeste`, ambos apoio de teste de propósito).
 - O que ele prova: que o código existe, tem teste e está ligado. O que não prova: qualidade, profundidade, nem que está ligado em produção. A classificação inteiro, metade e falta continua sendo leitura humana.
 
 ### A página para buscadores e agentes

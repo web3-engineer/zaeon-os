@@ -1,6 +1,6 @@
 # Diagnóstico de paridade (gerado)
 
-Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-01, no commit `29fef37`. Não edite à mão: rode o script de novo.
+Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-01, no commit `c7eb174`. Não edite à mão: rode o script de novo.
 
 ## Como repetir
 
@@ -13,13 +13,14 @@ npx vitest run lib/paridade lib/inventario          # a mesma conferência, como
 ## O que este diagnóstico mede e o que não mede
 
 - Mede: se os arquivos que sustentam cada capacidade existem, se têm teste ao lado, se alguém que não é teste os usa, e quantas ferramentas e skills o agente pode chamar de verdade.
+- Lê só o que está versionado no git (`git ls-files`): um arquivo novo ainda sem commit aparece como ausente.
 - Não mede: qualidade, profundidade, nem se o recurso está ligado em produção. A comparação linha a linha com os 36 projetos (inteiro, metade, falta) está em `docs/PLANO_PARIDADE.md` e é leitura humana.
 
 ## Resumo
 
 - Pilares de pé (arquivos existem e há teste): **16 de 16**.
-- Caminhos citados no plano: 253. Ausentes: 5. Código sem teste de mesmo nome ao lado: 34 (pode estar coberto por outro teste). Código que nenhum arquivo fora de teste usa: 2.
-- Arquivos no repositório: 6205, dos quais 1444 são de teste.
+- Caminhos citados no plano: 253. Ausentes: 0. Código sem teste de mesmo nome ao lado: 34 (pode estar coberto por outro teste). Código que nenhum arquivo fora de teste usa: 2.
+- Arquivos no repositório: 6216, dos quais 1446 são de teste.
 - O agente pode chamar: 55 ferramentas e 55 skills registradas; 89 no ar neste ambiente, 21 dependem de configuração do servidor, 0 desligadas, 0 presas (existem e não podem ser chamadas). Cardápio de ferramentas: 11026 letras.
 
 ## Pilares
@@ -45,7 +46,7 @@ npx vitest run lib/paridade lib/inventario          # a mesma conferência, como
 
 ## Provas citadas no plano
 
-- Ausentes (5): `lib/paridade/diagnostico`, `docs/DIAGNOSTICO_PARIDADE.md`, `lib/paridade`, `app/robots.ts`, `app/sitemap.ts`.
+- Ausentes (0): nenhum.
 - Código sem teste de mesmo nome ao lado (34; pode estar coberto por outro teste): `components/docs/PainelDeDados`, `lib/chat/lixeira`, `lib/llm/custo`, `lib/chore/agendaNatural`, `lib/agent/avisosDeFora`, `lib/chat/atalhos`, `lib/docs/exportarHtml`, `lib/agent/acaoQuePedeSim`, `lib/agent/toolsCiencia`, `lib/agent/skillVistoria`, `lib/cad/perfil2d`, `lib/cad/robo`, `lib/cad/viga`, `lib/docs/infraDiagrama`, `lib/octa/tdd`, `components/cad/BancadaDeEngenharia`, `lib/estudo/favoritas`, `lib/agent/toolSaida`, `lib/agent/skillPasta`, `lib/agent/skillRegras`, `lib/cad/robo.ts`, `lib/agent/preferenciasDoTurno`, `components/obras/Memoria`, `components/chat/DiagramaMermaid`, `lib/agent/memory-segredos`, `components/study/PraticaDaLicao`, `components/obras/Leitura`, `lib/orquestra/trilha`, `components/chat/SugestoesDeComando`, `lib/orquestra/react`, `lib/orquestra/enxame`, `lib/orquestra/criticos`, `lib/agent/toolsComposto`, `lib/arquivo/zipDeTeste`.
 - Código que nenhum arquivo fora de teste usa (2): `lib/privacidade/semTelemetria`, `lib/arquivo/zipDeTeste`.
 
