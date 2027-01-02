@@ -28,6 +28,7 @@ import { consultarCompostoDef } from "@/lib/agent/toolsComposto";
 import { TOOLS_RIGOR } from "@/lib/agent/toolsRigor";
 import { bancadaDef } from "@/lib/agent/toolBancada";
 import { executarCodigoDef, podeRodarCodigo } from "@/lib/agent/toolExecutarCodigo";
+import { compilarLatexDef, podeCompilarLatex } from "@/lib/agent/toolCompilarLatex";
 import { buscarNoGuardadoDef } from "@/lib/agent/toolSaida";
 import { pedirEstudoDef } from "@/lib/pedidos/tool";
 import { descreverImagemDef, visaoNoHarnessLigado } from "@/lib/agent/toolsVisao";
@@ -589,6 +590,13 @@ export function registrarExecutarCodigo(env: Record<string, string | undefined> 
   return true;
 }
 registrarExecutarCodigo();
+/** `compilar_latex` só com o compilador configurado (LATEX_URL): sem ele, o cardápio não promete PDF de LaTeX. */
+export function registrarCompilarLatex(env: Record<string, string | undefined> = process.env): boolean {
+  if (!podeCompilarLatex(env)) return false;
+  registerTool(compilarLatexDef);
+  return true;
+}
+registrarCompilarLatex();
 registerTool(buscarNoGuardadoDef);
 
 /**

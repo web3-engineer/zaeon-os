@@ -40,6 +40,8 @@ A troca da VPS não mexe no banco nem nos modelos: os três são independentes.
 | `voice-engine` | `zaeon_voice` | Voz (Kokoro) | Só no deploy completo (`WITH_VOICE=true`); no enxuto fica como estava | 3 GB | `hf_cache` (pesos do modelo) |
 | `abnt-service` | `zaeon_abnt` | Formatação ABNT (LibreOffice) | Só no deploy completo | 1,2 GB | Não |
 | **`pdf-loader`** | `zaeon_pdf` | **Leitura estruturada de PDF e OCR de PDF escaneado** (seção 5) | **Sempre** | 2 GB | Não |
+| **`latex`** | `zaeon_latex` | **Compilador de LaTeX: Tectonic com o TeX Live 2022 inteiro na imagem** (seção 6) | **Sempre** | 1 GB | Não |
+| **`latex-porta`** | `zaeon_latex_porta` | **Porta de mão única até o compilador de LaTeX** (seção 6) | **Sempre** | 64 MB | Não |
 | `quality-engine` | `zaeon_quality` | Conferência de qualidade | Só no deploy completo | 512 MB | Não |
 | `litellm` + `litellm-db` | `zaeon_litellm`, `zaeon_litellm_db` | Gateway dos modelos (chaves e orçamento) | **Só se já existir**: o deploy recria, não cria | 2 GB + 256 MB | `litellm_pg` |
 | `wa-adapter` + `wa-db` | `zaeon_wa_adapter`, `zaeon_wa_db` | Chips de WhatsApp | Sob chave `WHATSAPP_CHIPS` | 512 MB + 256 MB | `wa_db` |
@@ -350,7 +352,79 @@ Deve mostrar `"ocr": true`. Se mostrar `false`, o Tesseract não está na imagem
 
 **Na troca de servidor.** Nada a levar: a imagem é construída no deploy e o serviço não guarda dados.
 
-## 6. Registro de instalações
+## 6. Compilador de LaTeX (`services/latex`)
+
+Gera o PDF de um documento LaTeX. Três entradas usam o mesmo serviço: a ferramenta `compilar_latex` da agente (o PDF sai como botão de baixar na resposta), o botão **Gerar o PDF** na Bancada (Conferência de LaTeX, com o PDF visível na tela) e **Baixar em PDF** nos ajustes da conversa. O cliente é `lib/docs/latexServico.ts`; a rota é `POST /api/docs/latex/pdf` (só com sessão, 8 compilações por minuto por pessoa).
+
+**Como funciona (`services/latex/server.py`, só biblioteca padrão do Python).**
+
+1. O site manda o texto (e, se houver, a bibliografia, que entra como `referencias.bib`) para `latex-porta`, a mesma porta de mão única do sandbox, apontada para `latex:8792`.
+2. O serviço cria uma pasta só daquela compilação em `/tmp/latex`, com nome sorteado, e roda o Tectonic como um usuário do sistema só dela (21000 + a vaga).
+3. Volta o PDF, ou os erros com a linha e o trecho, os arquivos que faltaram e, se for o caso, o motivo da interrupção (tempo, memória, arquivo grande).
+4. No fim a pasta é apagada e o que sobrou daquele usuário é morto.
+
+O servidor atende em várias threads, então não roda Python entre o fork e o exec: ele dá a partida em `lancar.py`, já como o usuário da compilação, e é esse processo novo que aplica os tetos (CPU, tamanho de arquivo, número de processos) e vira o Tectonic.
+
+O TeX Live 2022 inteiro (134.979 arquivos, 2,9 GB) está dentro da imagem. Nada é baixado na hora de compilar e não existe "pacote fora do cache". O motor é o XeTeX: acento direto e `fontspec` funcionam.
+
+**Isolamento.** LaTeX é linguagem de programação, então o documento é tratado como código que não é nosso.
+
+- Sem rede de saída: a única rede do contêiner é interna (`latex_interna`) e o único vizinho é a porta. O web e o worker não dividem rede com ele.
+- Sem comando de sistema (`--untrusted`): `\write18` fica desligado, e por isso `minted` não funciona (use `listings`).
+- Sem credencial, `env_file`, volume ou porta pública. Raiz só de leitura; `/tmp` em memória, de root e fechado (0755).
+- Um usuário do sistema por compilação. Isso existe porque o Tectonic deixa o documento abrir e escrever arquivo fora da própria pasta. Provado: o documento não escreve fora da pasta dele, não lê a pasta de outra compilação e não lê o ambiente do serviço.
+- O que o documento consegue ler fora da pasta é o que qualquer usuário lê na imagem: o TeX Live, `/etc`, o código deste serviço. Não há segredo ali. **Não coloque segredo nem volume neste contêiner.**
+- O servidor roda como root só com cinco capacidades (`SETUID`, `SETGID`, `CHOWN`, `DAC_OVERRIDE`, `KILL`), para criar esses usuários e limpar depois. Sem root ele recusa compilar (`sem_isolamento`), a não ser com `LATEX_SEM_ISOLAMENTO=1`, que é só para teste e não vai no servidor.
+- Nada do documento vai para o log: só a linha de partida e, em falha do serviço, o tipo do erro e a linha do arquivo.
+
+**Variáveis.**
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `LATEX_URL` | `http://latex-porta:8790` (no compose) | Endereço do serviço para o web e o worker. Vazio desliga: a ferramenta some do cardápio e os botões avisam. |
+| `LATEX_TOKEN` | vazio | Opcional. Só quando o compilador roda em outro servidor. Fora da rede interna, sem token ou sem `https` o site nem chama. |
+| `LATEX_TEMPO_S` | `45` | Teto de tempo de uma compilação. |
+| `LATEX_VAGAS` | `2` | Quantos documentos compilam ao mesmo tempo. O seguinte espera até 20 s e depois recebe "ocupado". |
+
+Limites fixos no código: documento até 1 milhão de letras, 24 arquivos de texto e 24 imagens (PNG, JPEG ou PDF, 4 MB cada, conferidos pelos bytes), PDF até 20 MB, 128 MB gravados por compilação (a pasta inteira; passou, a compilação é interrompida). As três entradas do site mandam só o texto e a bibliografia: o serviço aceita imagens, mas a Bancada e a agente ainda não as enviam, então documento com `\\includegraphics` de arquivo da pessoa não compila por aqui. Pela conversa o PDF vai até 2 MB (teto dos arquivos da agente); acima disso a agente manda gerar na Bancada. Contêiner: 1 GB, 2 processadores, 128 processos.
+
+**O que está instalado na imagem (`services/latex/Dockerfile`).**
+
+| Peça | Versão | De onde | Conferência | Licença |
+|---|---|---|---|---|
+| Tectonic | 0.15.0 (binário estático musl, x86_64) | GitHub, `tectonic-typesetting/tectonic`, release `tectonic@0.15.0` | sha256 `dfb82876…3e6407` | MIT |
+| Arquivos do TeX Live | `tlextras-2022.0r0.tar` (o pacote padrão do Tectonic 0.15) | `data1b.fullyjustified.net` | sha256 `425685e1…d7fe79` | Livres, uma por pacote (LPPL na maioria) |
+| Python | 3.13 (`python:3.13-slim`) | Docker Hub | | PSF |
+
+Os dois sha256 completos estão no Dockerfile e o build falha se o que baixou não bater. A imagem tem 4,8 GB. O "formato" do LaTeX é gerado no build, sem rede, compilando `aquecimento.tex`: se faltar arquivo no pacote, o build falha e o problema não chega a quem compila.
+
+**O build baixa 2,9 GB** (cerca de 1 minuto na VPS atual) na primeira vez e sempre que o cache de build do servidor for limpo. Depois disso a camada fica em cache e o deploy não baixa de novo. Se `data1b.fullyjustified.net` estiver fora do ar num build sem cache, o serviço `latex` não sobe; o resto do deploy não depende dele.
+
+**Medido na VPS (01/01/2027, contêineres descartáveis com as mesmas travas do compose).**
+
+- Artigo em português com sumário, conta, figura PNG, tabela, TikZ e bibliografia: 3,5 s. Trabalho em abnTeX2 com citação: 2,2 s. Slides em beamer: 1,9 s. Gráfico com pgfplots, fórmula química e texto Unicode: 2,7 s.
+- A conversa convertida pelo próprio site (markdown para LaTeX, com tabela, código, fórmula, link e referência): 1,3 s, compilou.
+- Erro de comando: resposta em 0,2 s com a linha 3 e o trecho. Pacote que não existe: o nome do arquivo em `faltou`.
+- Comando de sistema: não roda. Escrever em `/tmp`, `/dev/shm`, `/opt`, `/app` ou na pasta de cima: negado, nada ficou fora da pasta. Abrir o documento de outra compilação em andamento: fechado. Abrir o ambiente do serviço (`/proc/1/environ`): fechado. Abrir `/etc/hostname`: abre (arquivo público da imagem).
+- Laço infinito: interrompido em 12 s (o teto do teste), sem processo sobrando. Cinco pedidos juntos: todos compilaram, o último em 10,7 s.
+- De dentro do compilador: a internet e o site não respondem; a porta fecha a conexão que chega pelo lado dele. De fora, sem passar pela porta, o compilador não é alcançável.
+- Pico de 377 MB no contêiner, nenhuma morte por memória, nada do documento no log.
+- Depois da revisão (lançador no lugar do `preexec_fn`): o Tectonic roda como o usuário 21001 com os tetos aplicados (17 s de CPU, 64 MB por arquivo, 32 processos), oito pedidos juntos compilaram em 4,4 s e, depois de 20 falhas seguidas, o serviço seguiu compilando. Pasta acima do teto: interrompida em 0,7 s com o motivo `disco`.
+- O Tectonic guarda em memória o que o documento escreve e só grava no fim. Por isso quem segura um documento que escreve sem parar é o teto de tempo e o de memória do contêiner; o teto da pasta é a segunda barreira.
+
+**O que não faz.** `biblatex` com `biber` (não há biber: use BibTeX, natbib ou `biblatex` com `backend=bibtex`), `minted` e qualquer pacote que chame programa de fora, índice com `makeindex` e glossário com `makeglossaries`. Fonte do sistema pelo nome não existe; fonte do TeX Live pelo nome do arquivo funciona. Com bibliografia o serviço fixa quatro passadas, porque o Tectonic 0.15 não percebe quando o `.bbl` parou de mudar e repetiria seis.
+
+**Como conferir.**
+
+```bash
+docker exec zaeon_latex python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8792/health').read().decode())"
+```
+
+Deve mostrar `"ok": true`, `"isolado": true`, `"pacotes": true` e `"formato": true`. `zaeon_latex_porta` só fica saudável se o compilador responder do outro lado.
+
+**Na troca de servidor.** Nada a levar: a imagem é construída no deploy e o serviço não guarda dados. Conte com os 2,9 GB do primeiro build e com 5 GB de disco para a imagem. Em processador ARM é preciso trocar o binário do Tectonic (e o sha256) no Dockerfile: o fixado é x86_64.
+
+## 7. Registro de instalações
 
 Uma linha por coisa instalada em servidor, com a data, para a troca não depender de memória.
 
@@ -363,3 +437,4 @@ Uma linha por coisa instalada em servidor, com a data, para a troca não depende
 | 2027-01-01 | VPS | `sandbox-codigo` passa a rodar como root com cinco capacidades (um usuário do sistema por caderno) | Automático: `user` e `cap_add` no compose. Nada a criar no servidor: os usuários são só números |
 | 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |
 | 2027-01-01 | VPS | `pdf-loader`: Tesseract 5.3.0 com português e inglês (apt) e pypdfium2 5.16.1 (pip) para o OCR; opendataloader-pdf fixado em 2.7.0; memória 896 MB → 2 GB; entra no deploy de sempre | Automático: `pdf-loader/Dockerfile`, `requirements.txt`, compose e lista do deploy |
+| 2027-01-01 | VPS | Serviços `latex` (Tectonic 0.15.0 e TeX Live 2022 inteiro, 2,9 GB baixados no build, imagem de 4,8 GB) e `latex-porta`; rede `latex_interna` | Automático: `services/latex/Dockerfile`, compose e lista do deploy. Os usuários das compilações são só números (21000 em diante) |

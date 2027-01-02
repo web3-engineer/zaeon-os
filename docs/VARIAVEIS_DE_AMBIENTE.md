@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 189 variáveis em 35 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 193 variáveis em 36 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -365,6 +365,15 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `SANDBOX_TEMPO_S` | vazia no modelo | Teto de tempo de uma rodada, em segundos (padrão 20). |
 | `SANDBOX_SESSOES` | vazia no modelo | Caderno: quantas pessoas guardam variáveis entre rodadas ao mesmo tempo (padrão 3; 0 desliga o caderno). |
 | `SANDBOX_SESSAO_TTL_S` | vazia no modelo | Caderno: segundos parado até ser apagado (padrão 600). |
+
+## Compilador de LaTeX (services/latex): gera o PDF de um .tex (tool compilar_latex e botão "
+
+| Variável | No modelo | Para que serve |
+|---|---|---|
+| `LATEX_URL` | tem exemplo no modelo | Endereço do serviço: a porta de mão única até o compilador. Deixe como está; vazio = a casa não compila LaTeX. |
+| `LATEX_TOKEN` | vazia no modelo | Opcional. Só precisa quando o compilador roda em OUTRO servidor (fora da rede interna do compose), e aí o endereço tem de ser https. |
+| `LATEX_TEMPO_S` | vazia no modelo | Teto de tempo de uma compilação, em segundos (padrão 45). |
+| `LATEX_VAGAS` | vazia no modelo | Quantos documentos compilam ao mesmo tempo (padrão 2). |
 | `SANDBOX_PYPI_URL` | opcional (vem comentada) | Pacote a pedido: endereço do proxy do PyPI (services/pypi-proxy). No compose o padrão já é http://pypi-proxy:8791; definir VAZIO no .env do servidor desliga a instalação de pacote. |
 | `PYPI_MAX_MB` | vazia no modelo | Proxy do PyPI: maior pacote que ele entrega, em MB (padrão 120). |
 | `PYPI_PERMITIDOS` | vazia no modelo | Proxy do PyPI: vazio = qualquer pacote. Com nomes separados por vírgula, só esses são atendidos (fecha o pedido de nome arbitrário a pypi.org; ver docs/INFRA_SERVICOS.md). |

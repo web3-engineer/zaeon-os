@@ -7,6 +7,7 @@ import { ataEmMarkdown } from "@/lib/docs/ataDaConversa";
 import { useEffect, useState } from "react";
 import { conversaEmMarkdown, nomeDoArquivo, type MsgExport } from "@/lib/docs/exportarMd";
 import { markdownParaLatex } from "@/lib/docs/mdParaLatex";
+import { baixarBlob, pedirPdfDoLatex } from "@/lib/docs/pedirPdfDoLatex";
 import { conversaEmHtml } from "@/lib/docs/exportarHtml";
 import { estimar } from "@/lib/llm/custo";
 import { CHAVE_AJUSTES, gravarAjustes } from "@/lib/aparelho/historicoDeAjustes";
@@ -146,9 +147,18 @@ export function BaixarConversa({ titulo, mensagens }: { titulo: string; mensagen
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const cls = "rounded border border-slate-300 px-2 py-0.5 disabled:opacity-50 dark:border-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60";
+  // o PDF sai do mesmo .tex do botão ao lado, compilado no servidor (POST /api/docs/latex/pdf)
+  const [pdf, setPdf] = useState<"parado" | "gerando" | string>("parado");
+  const baixarPdf = async () => {
+    setPdf("gerando");
+    const r = await pedirPdfDoLatex({ tex: markdownParaLatex(conversaEmMarkdown(titulo, mensagens, { feitoEm: Date.now() })), nome: titulo });
+    if (r.ok) { baixarBlob(r.blob, nomeDoArquivo(titulo, "pdf")); setPdf("parado"); } else setPdf([r.recado, ...r.motivos.slice(0, 2)].join(" "));
+  };
   return (<>
     <button type="button" data-baixar-conversa disabled={!tem} onClick={() => baixar("md")} className={cls}>Baixar a conversa</button>
     <button type="button" disabled={!tem} onClick={() => baixar("tex")} className={cls}>Baixar em LaTeX</button>
+    <button type="button" data-baixar-pdf disabled={!tem || pdf === "gerando"} onClick={baixarPdf} className={cls} title="A conversa diagramada em LaTeX e compilada em PDF">{pdf === "gerando" ? "Gerando o PDF…" : "Baixar em PDF"}</button>
+    {pdf !== "parado" && pdf !== "gerando" ? <span role="alert" className="text-red-700 dark:text-red-300">{pdf}</span> : null}
     <button type="button" data-baixar-resumo disabled={!tem} onClick={() => baixar("resumo")} className={cls} title="O que foi perguntado, o começo de cada resposta, as fontes e o que ficou para depois, num arquivo que você pode editar">Baixar o resumo</button>
     <button type="button" disabled={!tem} onClick={() => baixar("html")} className={cls} title="Um arquivo só, que abre em qualquer navegador, para mandar a alguém">Baixar como página</button>
   </>);

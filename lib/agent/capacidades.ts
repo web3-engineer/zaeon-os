@@ -67,6 +67,7 @@ export const CAPACIDADES: readonly Capacidade[] = [
   { tool: "listar_anexos", faz: "ver quais arquivos a pessoa anexou a esta conversa" },
   { tool: "clonar_repo", faz: "ler os arquivos de um repositório de código" },
   { tool: "executar_codigo", faz: "rodar um script e devolver a saída" },
+  { tool: "compilar_latex", faz: "compilar um documento LaTeX e entregar o PDF para baixar" },
   // não existe (e não está planejada): está aqui porque o portão de drift exige frase pronta pra
   // TODA classe de ação — se um dia existir canal de saída, a frase do cardápio já está certa.
   { tool: "enviar_mensagem", faz: "enviar e-mail ou mensagem para fora desta conversa" },

@@ -1,7 +1,7 @@
 /**
  * MARKDOWN → LATEX (PURO): títulos, ênfase, listas, tabelas, código, citações em bloco, links, fórmulas ($…$ e $$…$$
  * passam como estão) e chamadas de citação [n] viram \cite{refN}. Devolve um .tex completo, que compila em qualquer
- * pdflatex/xelatex. A Zaeon não compila: isso pede um compilador instalado no servidor.
+ * pdflatex/xelatex. Quem compila é o serviço de LaTeX da casa (services/latex, lib/docs/latexServico).
  */
 const ESC: Record<string, string> = { "\\": "\\textbackslash{}", "&": "\\&", "%": "\\%", "#": "\\#", _: "\\_", "{": "\\{", "}": "\\}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}", $: "\\$" };
 export const escaparLatex = (t: string): string => t.replace(/[\\&%#_{}~^$]/g, (c) => ESC[c]);

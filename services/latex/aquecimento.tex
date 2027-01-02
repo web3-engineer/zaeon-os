@@ -1,0 +1,16 @@
+% Documento do build (services/latex/Dockerfile): gera o formato do LaTeX e prova que os pacotes de uso comum
+% compilam sem rede. Não é enviado a ninguém.
+\documentclass[12pt,a4paper]{article}
+\usepackage[brazil]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,mathtools,graphicx,xcolor,hyperref,geometry,booktabs,longtable,multirow}
+\usepackage{caption,subcaption,float,enumitem,listings,tikz,pgfplots,siunitx,natbib,setspace,fancyhdr,microtype}
+\pgfplotsset{compat=1.18}
+\begin{document}
+\section{Aquecimento}
+Ação, coração, \textbf{negrito}, \textit{itálico}, \texttt{fixo}. $E = mc^2$ e
+\[ \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2} \]
+\begin{tikzpicture}\begin{axis}[width=5cm]\addplot{x^2};\end{axis}\end{tikzpicture}
+
+\begin{tabular}{lr}\toprule Grandeza & Valor \\ \midrule $g$ & \SI{9.81}{m/s^2} \\ \bottomrule\end{tabular}
+\end{document}

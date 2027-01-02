@@ -168,6 +168,8 @@ services:
       # Sandbox de código (services/sandbox-codigo, docs/INFRA_SERVICOS.md): onde a agente roda Python.
       # Com a URL preenchida a tool `executar_codigo` entra no cardápio; vazia = a agente não roda código.
       SANDBOX_URL: ${SANDBOX_URL-http://sandbox-porta:8790}
+      # Compilador de LaTeX (services/latex), pela porta de mão única dele. `LATEX_URL=` (vazio) no .env desliga.
+      LATEX_URL: ${LATEX_URL-http://latex-porta:8790}
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
       # CANAL_QUEUE é o interruptor de ENFILEIRAR (lib/canal/queue `filaLigada`), e por isso mora no
       # WEB: é ele que decide mandar o turno pra fila em vez de rodar inline. Os de CONSUMIR
@@ -453,6 +455,7 @@ services:
       NEXT_PUBLIC_TCC_CROSS: ${NEXT_PUBLIC_TCC_CROSS:-0}
       LEITOR_PROXY_URL: ${LEITOR_PROXY_URL:-http://leitor-proxy:8787}   # Fatia 7: chores leem a web SÓ por aqui
       SANDBOX_URL: ${SANDBOX_URL-http://sandbox-porta:8790}   # o turno na fila também roda código
+      LATEX_URL: ${LATEX_URL-http://latex-porta:8790}         # e também compila LaTeX
       SANDBOX_TOKEN: ${SANDBOX_TOKEN:-}
       LEITOR_ALLOW: "${LEITOR_ALLOW:-*.gov.br, *.edu.br, *.scielo.br, *.scielo.org, *.wikipedia.org, arxiv.org, doi.org, *.nih.gov, *.who.int, raw.githubusercontent.com, github.com}"
     depends_on:
@@ -757,6 +760,55 @@ services:
     mem_limit: 128m
     restart: unless-stopped
 
+  # ── COMPILADOR DE LaTeX — Tectonic + TeX Live 2022 inteiro dentro da imagem (docs/INFRA_SERVICOS.md) ──
+  #    SEM env_file, SEM segredo, SEM volume, SEM porta pública e SEM rede de saída: a única rede dele é `internal`
+  #    e o único vizinho é a porta abaixo. LaTeX é linguagem de programação: o documento da pessoa é tratado como
+  #    código que não é nosso (sem comando de sistema, um usuário do sistema por compilação, nada secreto na imagem).
+  #    lib/docs/latexCompose.test.ts pina cada linha disto.
+  latex:
+    build: { context: ./services/latex, dockerfile: Dockerfile }
+    container_name: zaeon_latex
+    environment:
+      LATEX_TEMPO_S: ${LATEX_TEMPO_S:-45}
+      LATEX_VAGAS: ${LATEX_VAGAS:-2}
+      # O único token é o do próprio serviço. Vazio = sem autenticação, correto AQUI porque a rede é interna e só
+      # a `latex-porta` está nela; em outro servidor o serviço exige LATEX_TOKEN (falha fechado).
+      LATEX_TOKEN: ${LATEX_TOKEN:-}
+      LATEX_SEM_TOKEN: "1"
+    expose: ["8792"]
+    networks: [latex_interna]
+    read_only: true
+    # O servidor é root SEM capacidades, fora as cinco de que precisa para dar um usuário a cada compilação, ser
+    # dono das pastas delas e matar o que sobrar. O Tectonic roda sempre como usuário comum, sem nenhuma.
+    user: "0:0"
+    init: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, KILL]
+    security_opt: ["no-new-privileges:true"]
+    # /tmp é de root e fechado (0755): a compilação só escreve na pasta que o servidor criou para ela.
+    tmpfs: ["/tmp:size=384m,mode=0755"]
+    pids_limit: 128
+    cpus: 2
+    mem_limit: 1g
+    restart: unless-stopped
+
+  # ── PORTA DO LaTeX — a mesma porta de mão única do sandbox, apontada para o compilador ──
+  latex-porta:
+    build: { context: ./services/sandbox-porta, dockerfile: Dockerfile }
+    container_name: zaeon_latex_porta
+    environment:
+      PORTA_DESTINO: latex:8792
+    expose: ["8790"]
+    networks: [sandbox_porta, latex_interna]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=8m,mode=1777"]
+    pids_limit: 32
+    cpus: 0.25
+    mem_limit: 64m
+    restart: unless-stopped
+
   # ── AGENTE DE NAVEGADOR (F9) — perfil "agente": Chromium headless, SOMENTE LEITURA, SEM CREDENCIAL ──
   #    Irmão do leitor-proxy, pela MESMA razão e com as mesmas camadas; a diferença é que este
   #    EXECUTA JAVASCRIPT (o Leitor, de propósito, não), que é o único motivo de ele existir.
@@ -944,8 +996,11 @@ networks:
   # só o sandbox e a porta dele
   sandbox_interna:
     internal: true
-  # só o web, o worker e a porta do sandbox
+  # só o web, o worker e as duas portas de mão única (a do sandbox e a do LaTeX)
   sandbox_porta:
+    internal: true
+  # só o compilador de LaTeX e a porta dele
+  latex_interna:
     internal: true
   # só o sandbox e o proxy do PyPI: é por aqui (e só por aqui) que um pacote novo chega ao sandbox
   sandbox_pacotes:

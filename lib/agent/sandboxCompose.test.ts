@@ -31,7 +31,8 @@ describe("docker-compose — sandbox-codigo", () => {
     for (const quem of ["web", "worker"]) { expect(servico(quem), quem).toMatch(/networks:\s*\[default, sandbox_porta\]/); expect(servico(quem), quem).not.toMatch(/networks:.*sandbox_(interna|pacotes)/); }
     // em cada rede do sandbox ele só tem UM vizinho: a porta numa, o proxy do PyPI na outra
     expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_interna/.test(l))).toHaveLength(2);
-    expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_porta/.test(l))).toHaveLength(3);
+    // na rede das portas: web, worker, a porta do sandbox e a do LaTeX (lib/docs/latexCompose.test.ts)
+    expect(compose.split("\n").filter((l) => !/^\s*#/.test(l) && /networks:.*sandbox_porta/.test(l))).toHaveLength(4);
     expect(porta).not.toMatch(/\bdefault\b/);   // a porta não tem rota para fora nem para o resto da casa
     for (const exigido of [/read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /pids_limit:\s*32/, /mem_limit:\s*64m/]) expect(porta).toMatch(exigido);
     for (const proibido of [/^\s*ports:/m, /env_file/, /^\s*volumes:/m, /privileged/, /network_mode/, /cap_add/]) expect(porta).not.toMatch(proibido);
