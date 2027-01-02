@@ -1,6 +1,6 @@
 /**
- * VÍDEO DO DOCUMENTO — a GERAÇÃO (servidor, sem GPU). Roteiro (Gemini) → checagem contra o texto (Gemini) → narração
- * FRASE A FRASE com a voz da Zaeon (Gemini TTS, Leda) → um WAV só, com o início de cada frase no `meta` (a duração de
+ * VÍDEO DO DOCUMENTO — a GERAÇÃO (servidor, sem GPU). Roteiro (modelo padrão da casa) → checagem contra o texto →
+ * narração FRASE A FRASE com a voz local da Zaeon (voice-engine, lib/voice/sintetizar) → um WAV só, com o início de cada frase no `meta` (a duração de
  * cada WAV dá o tempo exato — sem alinhador de fala). O player do navegador sincroniza slides, tópicos e o destaque
  * por esses tempos, e a boca do holograma pelo volume. Grava em `.studio/<id>.wav` + `StudioArtifact.meta`.
  */
@@ -8,8 +8,8 @@ import { readWav } from "@/lib/studio/wav";
 import { CHECAGEM_SYSTEM, ROTEIRO_SYSTEM, frasesEmOrdem, inicios, lerRoteiro, promptChecagem, promptRoteiro, type Roteiro } from "./roteiro";
 
 export const VOZ_ZAEON = "leda";
-/** Frases narradas ao mesmo tempo. A cota do gemini-2.5-flash-tts é por MINUTO e por projeto (regional): com 4 em
- *  paralelo, a 1ª prova em prod (2026-10-22) levou 429 e o vídeo inteiro caiu. */
+/** Frases narradas ao mesmo tempo: o mesmo número de vagas do motor de voz (ZAEON_TTS_VAGAS no compose). Mais que
+ *  isso só faz fila lá dentro e gasta o prazo de cada frase esperando. */
 const TTS_PARALELO = 2;
 
 /** 429 de cota (Vertex) — espera e tenta de novo; outro erro relança na hora. */

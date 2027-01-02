@@ -33,7 +33,7 @@ def _warm_models() -> None:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "voice": engine.DEFAULT_VOICE}
+    return {"status": "ok", "voice": engine.DEFAULT_VOICE, "threads": engine.THREADS, "vagas": engine.VAGAS}
 
 
 @app.get("/voices", response_model=VoicesResponse)

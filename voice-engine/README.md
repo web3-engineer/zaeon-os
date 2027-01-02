@@ -1,37 +1,20 @@
-# Zaeon Voice Engine v2 (TTS · Kokoro + Piper)
+# Zaeon Voice Engine (Kokoro em ONNX + Piper)
 
-Voz da Zaeon. **Kokoro** (Apache-2.0, natural, leve, roda em CPU em tempo real) é o
-engine padrão; **Piper** é o fallback offline. **Não roda na Vercel** — é um engine
-local/host (padrão `abnt-service` 8001, `suggestion-forge` 8003). O Next consome via
-`POST /api/ai/voice` (`VOICE_ENGINE_URL`).
+A voz da Zaeon. **Kokoro-82M** (Apache-2.0) roda no onnxruntime, só em CPU e sem PyTorch; **Piper** é a reserva.
+Os modelos vão dentro da imagem, conferidos por sha256 (`modelos.txt`). O site chama por `VOICE_ENGINE_URL`.
+Instalação, versões, medidas e mudança de servidor: `docs/INFRA_SERVICOS.md`, seção 7.
 
-## Setup
-
-> ⚠️ **Python 3.10–3.12** (o Kokoro NÃO suporta 3.13). No macOS: `brew install python@3.12 espeak-ng`.
+## Rodar
 
 ```bash
-cd voice-engine
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -U pip
-pip install -r requirements.txt
-
-# Kokoro baixa os pesos no primeiro uso (HuggingFace). Para PT-BR use KOKORO_LANG=p.
-# Fallback Piper: baixe uma voz PT-BR para ./voices (ou aponte PIPER_VOICE_DIR):
-#   https://huggingface.co/rhasspy/piper-voices → pt_BR-faber-medium.onnx (+ .onnx.json)
-mkdir -p voices
-
-source .venv/bin/activate
-python -m uvicorn main:app --port 8004
-
+docker compose -f docker-compose.beta.yml up -d --build voice-engine
 ```
 
-No app, aponte o proxy:
-```
-VOICE_ENGINE_URL=http://localhost:8004   # ou o host da VPS
-```
+Fora do Docker (Python 3.12): `pip install -r requirements.txt`, `python baixar.py ./modelos` e
+`ZAEON_TTS_MODELOS=./modelos python -m uvicorn main:app --port 8004`.
 
 ## Endpoints
-- `GET /health` → `{status, voice}`
+- `GET /health` → `{status, voice, threads, vagas}`
 - `GET /voices` → `{voices:[{id,label,gender,lang,tier}], default}`
 - `POST /synthesize` → `{audio_base64, mime, voice}`  (body: `{text, voice?}`)
 
@@ -43,13 +26,11 @@ Se o Kokoro falhar / não estiver instalado, a síntese cai automaticamente no P
 Se nenhum modelo existir, o engine devolve 503 e o app degrada para a voz do navegador.
 
 ## Env
-- `KOKORO_LANG` (default `p` = PT-BR), `ZAEON_TTS_DEFAULT` (default `aura-f`)
-- `PIPER_VOICE_DIR`, `PIPER_VOICE` (fallback)
+- `ZAEON_TTS_THREADS` (2) linhas de processamento por fala · `ZAEON_TTS_VAGAS` (2) falas ao mesmo tempo
+- `KOKORO_LANG` (`p` = PT-BR), `ZAEON_TTS_DEFAULT` (`aura-f`), `ZAEON_TTS_MODELOS` (`/modelos`)
+- `PIPER_VOICE_DIR`, `PIPER_VOICE` (reserva)
 
 ## Testes
 ```bash
 .venv/bin/python -m pytest        # síntese mockada (não baixa modelos)
 ```
-
-## Roadmap (ver docs/VPS_VOICE_AUTONOMY_IMPLEMENTATION_PROMPT.md)
-- `/stream` (chunks, baixa latência) · Chatterbox (premium, requer GPU) · stt-engine (faster-whisper).

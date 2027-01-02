@@ -1,7 +1,7 @@
 """Síntese de voz (TTS) da Zaeon — Kokoro (default) com fallback Piper.
 
 Estratégia (Fase VPS — voz de alta textura):
-  1) KOKORO (Apache-2.0, ~82M, natural e leve, roda em CPU em tempo real) — voz padrão.
+  1) KOKORO (Apache-2.0, ~82M) em ONNX — voz padrão. Linhas de processamento e falas simultâneas com teto.
   2) PIPER (rápido, offline) — fallback se o Kokoro não estiver instalado/ falhar.
 
 Todos os imports pesados são LAZY (dentro das funções) para que os testes rodem com
@@ -16,12 +16,16 @@ Env:
   PIPER_VOICE       voz Piper padrão                                [pt_BR-faber-medium]
   KOKORO_LANG       código de idioma do Kokoro ('p'=pt, 'a'=en-us)  [p]
   ZAEON_TTS_DEFAULT id de voz padrão do catálogo                    [aura-f]
+  ZAEON_TTS_THREADS linhas de processamento por fala (1–16)          [2]
+  ZAEON_TTS_VAGAS   falas ao mesmo tempo (1–8)                       [2]
+  ZAEON_TTS_MODELOS pasta do kokoro.onnx e do kokoro-voices.bin      [/modelos]
 """
 from __future__ import annotations
 
 import base64
 import io
 import os
+import threading
 import wave
 from functools import lru_cache
 
@@ -30,6 +34,8 @@ PIPER_VOICE_DIR = os.environ.get(
 )
 PIPER_DEFAULT = os.environ.get("PIPER_VOICE", "pt_BR-faber-medium")
 KOKORO_LANG = os.environ.get("KOKORO_LANG", "p")  # 'p' = português (br) no Kokoro
+# o idioma que a pronúncia (espeak) recebe: "p" → pt-br; "a" → en-us; outro valor passa como veio
+KOKORO_IDIOMA = {"p": "pt-br", "a": "en-us", "b": "en-gb", "e": "es"}.get(KOKORO_LANG, KOKORO_LANG)
 # Default = Piper pt-BR (faber). O pt-BR do Kokoro é experimental ("grade C") e soa
 # robótico; o Piper faber-medium é mais claro/natural em português. Kokoro fica como opção.
 DEFAULT_VOICE = os.environ.get("ZAEON_TTS_DEFAULT", "natural-br")
@@ -68,34 +74,57 @@ def _voice_entry(voice_id: str | None) -> dict:
     return VOICES[0]
 
 
-# ── KOKORO ────────────────────────────────────────────────────────────────────
-@lru_cache(maxsize=2)
-def _kokoro_pipeline():
-    """Carrega (e cacheia) o pipeline do Kokoro. Import pesado e lazy."""
-    from kokoro import KPipeline  # type: ignore
+# ── KOKORO (ONNX) ─────────────────────────────────────────────────────────────
+# O mesmo Kokoro-82M, rodando no onnxruntime (sem PyTorch). Duas travas contra a lentidão medida em produção
+# (01/2027: 22–36 s por frase com as 8 linhas soltas do PyTorch numa máquina dividida; 3–6 s com 2):
+#   • ZAEON_TTS_THREADS linhas de processamento por fala (fixas — nunca "todas as da máquina");
+#   • ZAEON_TTS_VAGAS falas ao mesmo tempo (as outras esperam a vez, em vez de se atropelarem).
+def _inteiro(nome: str, padrao: int, minimo: int, maximo: int) -> int:
+    try:
+        return max(minimo, min(maximo, int(os.environ.get(nome, padrao))))
+    except ValueError:
+        return padrao
 
-    return KPipeline(lang_code=KOKORO_LANG)
+
+THREADS = _inteiro("ZAEON_TTS_THREADS", 2, 1, 16)
+VAGAS = _inteiro("ZAEON_TTS_VAGAS", 2, 1, 8)
+MODELOS = os.environ.get("ZAEON_TTS_MODELOS", "/modelos")
+_VEZ = threading.BoundedSemaphore(VAGAS)
+
+
+@lru_cache(maxsize=1)
+def _kokoro():
+    """Carrega (e guarda) o Kokoro em ONNX. Imports pesados e lazy."""
+    import onnxruntime as ort  # type: ignore
+    from kokoro_onnx import Kokoro  # type: ignore
+
+    # nada sai deste contêiner: o onnxruntime não manda telemetria (no Linux já não manda; aqui fica dito)
+    try:
+        ort.disable_telemetry_events()
+    except Exception:  # noqa: BLE001 — versão sem a chamada: segue
+        pass
+    opcoes = ort.SessionOptions()
+    opcoes.intra_op_num_threads = THREADS
+    opcoes.inter_op_num_threads = 1
+    sessao = ort.InferenceSession(os.path.join(MODELOS, "kokoro.onnx"), opcoes, providers=["CPUExecutionProvider"])
+    return Kokoro.from_session(sessao, os.path.join(MODELOS, "kokoro-voices.bin"))
 
 
 def _synthesize_kokoro(text: str, ref: str) -> bytes:
     """Sintetiza com Kokoro e devolve WAV (24kHz, mono, 16-bit)."""
     import numpy as np  # type: ignore
 
-    pipeline = _kokoro_pipeline()
-    chunks: list = []
-    for _, _, audio in pipeline(text, voice=ref, speed=KOKORO_SPEED):
-        # Kokoro devolve tensores do PyTorch — converte p/ numpy float32.
-        arr = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio)
-        chunks.append(arr.astype("float32").reshape(-1))
-    if not chunks:
+    with _VEZ:
+        audio, taxa = _kokoro().create(text, voice=ref, speed=KOKORO_SPEED, lang=KOKORO_IDIOMA)
+    audio = np.asarray(audio, dtype="float32").reshape(-1)
+    if not audio.size:
         raise RuntimeError("Kokoro não gerou áudio.")
-    audio = np.concatenate(chunks) if len(chunks) > 1 else chunks[0]
     pcm16 = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
-        wav.setframerate(24000)
+        wav.setframerate(int(taxa))
         wav.writeframes(pcm16)
     return buf.getvalue()
 
