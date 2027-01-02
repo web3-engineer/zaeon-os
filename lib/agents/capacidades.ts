@@ -89,6 +89,7 @@ export const TOOLS_BASE: readonly string[] = [
   "carta_aos_revisores",
   "bancada",
   "executar_codigo",
+  "compilar_latex",
 ];
 
 /**

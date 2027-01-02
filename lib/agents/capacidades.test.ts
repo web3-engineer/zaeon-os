@@ -20,7 +20,7 @@ import {
 } from "@/lib/agents/capacidades";
 import { AGENTES_CHAT } from "@/lib/agents/chatAgentes";
 import { ALL_MENTOR_SKILLS } from "@/lib/agent/mentors";
-import { listTools, registrarAbrirUrl, registrarBaixarParaBase, registrarDescreverImagem, registrarExecutarCodigo } from "@/lib/agent/runtime";
+import { listTools, registrarAbrirUrl, registrarBaixarParaBase, registrarDescreverImagem, registrarCompilarLatex, registrarExecutarCodigo } from "@/lib/agent/runtime";
 import { buscarAnatomiaDef, inspecionarAnatomiaDef } from "@/lib/anatomia/tools";
 import { registrarSkillsDaCasa } from "@/lib/agent/skills-boot";
 
@@ -34,6 +34,8 @@ function nomesQueExistem(): Set<string> {
   registrarDescreverImagem({ GATEWAY_URL: "http://gw:4000", VISAO_HARNESS: "1" });
   // `executar_codigo` é condicional ao sandbox de código (SANDBOX_URL); forçada aqui.
   registrarExecutarCodigo({ SANDBOX_URL: "http://sandbox-codigo:8790" });
+  // `compilar_latex` é condicional ao compilador (LATEX_URL); forçada aqui.
+  registrarCompilarLatex({ LATEX_URL: "http://latex-porta:8790" });
   // `activate_skill` quem registra é o harness do chat (lib/agent/aura-harness), pelo catálogo de skills da casa
   registrarSkillsDaCasa();
   const nomes = new Set(listTools().map((t) => t.name));

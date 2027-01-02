@@ -170,7 +170,7 @@ Movimento desde o início: 10 de ausente para inteiro, 24 de metade para inteiro
 | 93 | In-place Excel and PowerPoint edits | ausente | ausente |  |  |
 | 94 | Non-destructive editing | metade | metade | `prisma/schema.prisma` | histórico só de seções do documento; arquivo enviado não é versionado |
 | 95 | In-app file previews | metade | metade | `lib/arquivo/zip.ts` | PDF e texto no app; ZIP e SVG só na Bancada; Office não |
-| 96 | LaTeX writing and compiling | ausente | metade | `lib/docs/mdParaLatex.ts` | baixa o .tex; não compila nem mostra o PDF |
+| 96 | LaTeX writing and compiling | ausente | metade | `lib/docs/mdParaLatex.ts` | baixa o .tex; não compila nem mostra o PDF. Depois desta recontagem passou a inteiro: compila e mostra o PDF (`services/latex`, `lib/docs/latexServico.ts`) |
 | 97 | LaTeX editor aids | ausente | metade | `lib/docs/conferirLatex.ts` | só conferência de LaTeX e BibTeX (Bancada e conferir_latex); sem editor |
 | 98 | Document templates and project wizard | metade | metade | `lib/documento/tipoPeca.ts` | tipos fixos e skills de pôster e carta; sem galeria nem assistente |
 | 99 | Markdown-to-LaTeX conversion | ausente | inteiro | `lib/docs/mdParaLatex.ts` | baixar em LaTeX nos Ajustes do chat |
