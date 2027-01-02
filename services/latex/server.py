@@ -19,11 +19,6 @@ Só biblioteca padrão. Como refazer em outro servidor: docs/INFRA_SERVICOS.md.
 import base64, binascii, hmac, json, os, re, secrets, shutil, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-try:
-    import resource
-except ImportError:  # pragma: no cover - só fora do Linux/macOS
-    resource = None
-
 
 def _int(nome, padrao, minimo, maximo):
     try:
@@ -44,6 +39,10 @@ PACOTES = os.environ.get("LATEX_PACOTES", "/opt/texlive")
 FORMATOS = os.environ.get("LATEX_FORMATOS", "/opt/formatos")       # o formato pronto, gerado no build da imagem
 TRABALHO = os.environ.get("LATEX_TRABALHO", "/tmp/latex")
 PRIMEIRO_UID = 21000
+# O /tmp é um só para todas as compilações. O teto por arquivo não segura um documento que grava MUITOS arquivos,
+# então a pasta inteira de cada compilação tem teto: passou, a compilação é interrompida e a pasta some.
+MAX_PASTA = _int("LATEX_MAX_PASTA_MB", 128, 32, 1024) * 1024 * 1024
+LANCADOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lancar.py")
 SEM_ISOLAMENTO = os.environ.get("LATEX_SEM_ISOLAMENTO", "") == "1"  # SÓ para teste: nunca no servidor
 ISOLADO = hasattr(os, "geteuid") and os.geteuid() == 0 and not SEM_ISOLAMENTO
 
@@ -108,25 +107,16 @@ def conferir(corpo):
     return tex, gravar
 
 
-def limites():
-    def aplicar():
-        os.umask(0o077)
-        try:
-            with open("/proc/self/oom_score_adj", "w") as f:   # faltou memória: quem morre é a compilação, não o serviço
-                f.write("1000")
-        except OSError:
-            pass
-        if resource is None:
-            return
-        tetos = [(resource.RLIMIT_CPU, TEMPO_S + 5), (resource.RLIMIT_FSIZE, 64 * 1024 * 1024), (resource.RLIMIT_CORE, 0)]
-        if ISOLADO and hasattr(resource, "RLIMIT_NPROC"):
-            tetos.append((resource.RLIMIT_NPROC, 32))
-        for qual, valor in tetos:
+def tamanho_da_pasta(pasta):
+    """bytes gravados na pasta da compilação (sem seguir atalho)"""
+    total = 0
+    for raiz, _, nomes in os.walk(pasta):
+        for n in nomes:
             try:
-                resource.setrlimit(qual, (valor, valor))
-            except (ValueError, OSError):
+                total += os.lstat(os.path.join(raiz, n)).st_size
+            except OSError:
                 pass
-    return aplicar
+    return total
 
 
 def processos_de(uid):
@@ -242,18 +232,28 @@ def compilar(tex, arquivos):
             # Com bibliografia o Tectonic 0.15 não percebe quando o .bbl parou de mudar e repete até 6 vezes: o número
             # de passadas fica fixo (a primeira + 3, o que LaTeX + BibTeX pede). Sem bibliografia ele decide sozinho.
             passadas = ["--reruns", "3"] if TEM_BIBLIOGRAFIA.search(tex) else []
-            p = subprocess.Popen([TECTONIC, "--untrusted", "--only-cached", "--bundle", PACOTES, "--chatter", "minimal", "--keep-logs", *passadas, PRINCIPAL],
+            # A lista de argumentos é fixa (sem shell): do pedido só entram arquivos gravados na pasta, nunca um argumento.
+            comando = [TECTONIC, "--untrusted", "--only-cached", "--bundle", PACOTES, "--chatter", "minimal", "--keep-logs", *passadas, PRINCIPAL]
+            # Servidor com threads não roda Python entre o fork e o exec: os tetos entram no lancar.py, que vira o Tectonic.
+            p = subprocess.Popen([sys.executable, "-I", "-S", LANCADOR, str(TEMPO_S + 5), "1" if ISOLADO else "0", *comando],
                                  cwd=pasta, env=ambiente, stdin=subprocess.DEVNULL, stdout=saida, stderr=subprocess.STDOUT,
-                                 start_new_session=True, preexec_fn=limites(), **({"user": uid, "group": uid, "extra_groups": []} if ISOLADO else {}))
-            try:
-                codigo = p.wait(timeout=TEMPO_S)
-            except subprocess.TimeoutExpired:
-                estourou = "tempo"
+                                 start_new_session=True, **({"user": uid, "group": uid, "extra_groups": []} if ISOLADO else {}))
+            fim, codigo = time.monotonic() + TEMPO_S, None
+            while codigo is None:
                 try:
-                    os.killpg(p.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
-                codigo = p.wait()
+                    codigo = p.wait(timeout=0.5)
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() >= fim:
+                        estourou = "tempo"
+                    elif tamanho_da_pasta(pasta) > MAX_PASTA:
+                        estourou = "disco"
+                    else:
+                        continue
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        pass
+                    codigo = p.wait()
         if estourou is None and codigo < 0:
             estourou = "tempo" if -codigo == signal.SIGXCPU else "memoria" if -codigo == signal.SIGKILL else "arquivo" if -codigo == signal.SIGXFSZ else "sinal"
         dito = ler_com_teto(registro, 200_000).decode("utf-8", "replace")

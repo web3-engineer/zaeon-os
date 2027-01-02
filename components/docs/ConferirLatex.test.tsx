@@ -36,6 +36,33 @@ describe("conferência de LaTeX, na tela", () => {
     const ver = container.querySelector("[data-ver-pdf]") as HTMLDetailsElement;
     expect(ver.open).toBe(false); expect(ver.querySelector("iframe")!.getAttribute("src")).toBe("blob:pdf-de-teste");
   });
+  it("mexeu no texto depois de gerar: o PDF antigo sai da tela; resultado de rascunho que já mudou é descartado", async () => {
+    let soltar: (r: Response) => void = () => {};
+    const pdf = () => new Response(new Blob(["%PDF-1.5 falso"], { type: "application/pdf" }), { status: 200, headers: { "Content-Type": "application/pdf" } });
+    const busca = vi.fn(async () => pdf()); vi.stubGlobal("fetch", busca);
+    URL.createObjectURL = vi.fn(() => "blob:pdf-de-teste"); URL.revokeObjectURL = vi.fn();
+    const { container } = render(<ConferirLatex />);
+    const campo = screen.getByLabelText("Texto em LaTeX");
+    fireEvent.change(campo, { target: { value: "\\documentclass{article}\\begin{document}A\\end{document}" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar o PDF" }));
+    await waitFor(() => expect(container.querySelector("[data-ver-pdf]")).not.toBeNull());
+    fireEvent.change(campo, { target: { value: "\\documentclass{article}\\begin{document}B\\end{document}" } });
+    await waitFor(() => expect(container.querySelector("[data-ver-pdf]")).toBeNull()); expect(screen.queryByRole("link", { name: /Baixar/ })).toBeNull();
+    // compilação em andamento + edição: a resposta atrasada não aparece
+    busca.mockImplementationOnce(() => new Promise<Response>((ok) => { soltar = ok; }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar o PDF" }));
+    fireEvent.change(campo, { target: { value: "\\documentclass{article}\\begin{document}C\\end{document}" } });
+    soltar(pdf()); await new Promise((r) => setTimeout(r, 20));
+    expect(container.querySelector("[data-ver-pdf]")).toBeNull(); expect((screen.getByRole("button", { name: "Gerar o PDF" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("a conexão cai no meio do PDF: mostra o recado e o botão volta", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, headers: new Headers({ "Content-Type": "application/pdf" }), blob: async () => { throw new TypeError("caiu"); } })));
+    render(<ConferirLatex />);
+    fireEvent.change(screen.getByLabelText("Texto em LaTeX"), { target: { value: "\\documentclass{article}\\begin{document}A\\end{document}" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gerar o PDF" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("A conexão caiu"));
+    expect((screen.getByRole("button", { name: "Gerar o PDF" }) as HTMLButtonElement).disabled).toBe(false);
+  });
   it("não compilou: mostra o recado e cada motivo com a linha, sem link de PDF", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ erro: "O documento não compilou.", motivos: ["linha 3: Undefined control sequence (em: \\comandoquenaoexiste)"] }), { status: 422, headers: { "Content-Type": "application/json" } })));
     const { container } = render(<ConferirLatex />);

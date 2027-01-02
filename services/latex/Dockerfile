@@ -31,7 +31,7 @@ RUN set -eu; cd /tmp/aq; \
     rm -rf /tmp/aq
 
 WORKDIR /app
-COPY server.py ./
+COPY server.py lancar.py ./
 
 # O SERVIDOR roda como root só para dar a cada compilação um usuário do sistema só dela (21000 em diante): o
 # Tectonic deixa o documento ESCREVER fora da própria pasta, e é o usuário separado que impede um documento de

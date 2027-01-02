@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const sessao = vi.hoisted(() => ({ userId: "ana" as string | null }));
-vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => sessao.userId }));
+const sessao = vi.hoisted(() => ({ userId: "ana" as string | null, quebra: false }));
+vi.mock("@/lib/agent/transcript", () => ({ resolveUserId: async () => { if (sessao.quebra) throw new Error("banco fora"); return sessao.userId; } }));
 import { POST } from "./route";
 
 const DOC = "\\documentclass{article}\\begin{document}Oi\\end{document}";
@@ -10,13 +10,31 @@ const pedido = (corpo: unknown) => new Request("http://x/api/docs/latex/pdf", { 
 let chamadas: { url: string; corpo: any }[] = [];
 const servico = (corpo: unknown, status = 200) => vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => { chamadas.push({ url, corpo: JSON.parse(String(init.body)) }); return new Response(JSON.stringify(corpo), { status }); }));
 
-beforeEach(() => { chamadas = []; sessao.userId = `u${Math.random()}`; vi.stubEnv("LATEX_URL", "http://latex-porta:8790"); });
+beforeEach(() => { chamadas = []; sessao.quebra = false; sessao.userId = `u${Math.random()}`; vi.stubEnv("LATEX_URL", "http://latex-porta:8790"); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("POST /api/docs/latex/pdf", () => {
   it("sem sessão: 401 e o compilador nem é chamado", async () => {
     sessao.userId = null; servico({});
     expect((await POST(pedido({ tex: DOC }))).status).toBe(401); expect(chamadas).toHaveLength(0);
+  });
+  it("pedido de outro endereço: 403 antes de olhar a sessão ou o corpo; do próprio site passa", async () => {
+    servico({ ok: false, pdf: null, erros: [], avisos: [], faltou: [], estourou: null, grande: false, log: "", ms: 1 });
+    const de = (origem: string) => new Request("http://x/api/docs/latex/pdf", { method: "POST", body: JSON.stringify({ tex: DOC }), headers: { origin: origem, host: "zaeon.exemplo", "content-type": "text/plain" } });
+    expect((await POST(de("https://outro.zaeon.exemplo"))).status).toBe(403); expect(chamadas).toHaveLength(0);
+    expect((await POST(de("https://zaeon.exemplo"))).status).toBe(422);
+  });
+  it("banco fora do ar não vira 'faça login': 503, e o compilador não é chamado", async () => {
+    sessao.quebra = true; servico({}); const espia = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await POST(pedido({ tex: DOC })); espia.mockRestore();
+    expect(r.status).toBe(503); expect((await r.json()).erro).toContain("sessão"); expect(chamadas).toHaveLength(0);
+  });
+  it("corpo gigante: 413 sem interpretar o JSON, pelo tamanho declarado ou pelo que chegou de fato", async () => {
+    servico({});
+    const declarado = new Request("http://x/api/docs/latex/pdf", { method: "POST", body: "{}", headers: { "content-length": "50000000" } });
+    expect((await POST(declarado)).status).toBe(413);
+    const deFato = new Request("http://x/api/docs/latex/pdf", { method: "POST", body: JSON.stringify({ tex: DOC, lixo: "x".repeat(9_100_000) }) });
+    expect((await POST(deFato)).status).toBe(413); expect(chamadas).toHaveLength(0);
   });
   it("serviço desligado: 503 com a frase, sem chamar nada", async () => {
     vi.stubEnv("LATEX_URL", ""); servico({});

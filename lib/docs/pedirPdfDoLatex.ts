@@ -11,7 +11,9 @@ export async function pedirPdfDoLatex(p: { tex: string; bib?: string; nome?: str
   } catch { return { ok: false, recado: "Não consegui falar com o servidor. Confira a conexão e tente de novo.", motivos: [] }; }
   if (r.ok && (r.headers.get("Content-Type") ?? "").startsWith("application/pdf")) {
     const nome = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "documento.pdf";
-    return { ok: true, blob: await r.blob(), nome };
+    // a conexão pode cair no meio do arquivo, depois dos cabeçalhos
+    try { return { ok: true, blob: await r.blob(), nome }; }
+    catch { return { ok: false, recado: "A conexão caiu enquanto o PDF chegava. Tente de novo.", motivos: [] }; }
   }
   const j = await r.json().catch(() => null) as { erro?: unknown; motivos?: unknown } | null;
   return {

@@ -363,6 +363,8 @@ Gera o PDF de um documento LaTeX. Três entradas usam o mesmo serviço: a ferram
 3. Volta o PDF, ou os erros com a linha e o trecho, os arquivos que faltaram e, se for o caso, o motivo da interrupção (tempo, memória, arquivo grande).
 4. No fim a pasta é apagada e o que sobrou daquele usuário é morto.
 
+O servidor atende em várias threads, então não roda Python entre o fork e o exec: ele dá a partida em `lancar.py`, já como o usuário da compilação, e é esse processo novo que aplica os tetos (CPU, tamanho de arquivo, número de processos) e vira o Tectonic.
+
 O TeX Live 2022 inteiro (134.979 arquivos, 2,9 GB) está dentro da imagem. Nada é baixado na hora de compilar e não existe "pacote fora do cache". O motor é o XeTeX: acento direto e `fontspec` funcionam.
 
 **Isolamento.** LaTeX é linguagem de programação, então o documento é tratado como código que não é nosso.
@@ -380,11 +382,11 @@ O TeX Live 2022 inteiro (134.979 arquivos, 2,9 GB) está dentro da imagem. Nada 
 | Variável | Padrão | O que faz |
 |---|---|---|
 | `LATEX_URL` | `http://latex-porta:8790` (no compose) | Endereço do serviço para o web e o worker. Vazio desliga: a ferramenta some do cardápio e os botões avisam. |
-| `LATEX_TOKEN` | vazio | Só quando o compilador roda em outro servidor. Fora da rede interna, sem token o site nem chama. |
+| `LATEX_TOKEN` | vazio | Opcional. Só quando o compilador roda em outro servidor. Fora da rede interna, sem token ou sem `https` o site nem chama. |
 | `LATEX_TEMPO_S` | `45` | Teto de tempo de uma compilação. |
 | `LATEX_VAGAS` | `2` | Quantos documentos compilam ao mesmo tempo. O seguinte espera até 20 s e depois recebe "ocupado". |
 
-Limites fixos no código: documento até 1 milhão de letras, 24 arquivos de texto e 24 imagens (PNG, JPEG ou PDF, 4 MB cada, conferidos pelos bytes), PDF até 20 MB. Pela conversa o PDF vai até 2 MB (teto dos arquivos da agente); acima disso a agente manda gerar na Bancada. Contêiner: 1 GB, 2 processadores, 128 processos.
+Limites fixos no código: documento até 1 milhão de letras, 24 arquivos de texto e 24 imagens (PNG, JPEG ou PDF, 4 MB cada, conferidos pelos bytes), PDF até 20 MB, 128 MB gravados por compilação (a pasta inteira; passou, a compilação é interrompida). As três entradas do site mandam só o texto e a bibliografia: o serviço aceita imagens, mas a Bancada e a agente ainda não as enviam, então documento com `\\includegraphics` de arquivo da pessoa não compila por aqui. Pela conversa o PDF vai até 2 MB (teto dos arquivos da agente); acima disso a agente manda gerar na Bancada. Contêiner: 1 GB, 2 processadores, 128 processos.
 
 **O que está instalado na imagem (`services/latex/Dockerfile`).**
 
@@ -407,6 +409,8 @@ Os dois sha256 completos estão no Dockerfile e o build falha se o que baixou n�
 - Laço infinito: interrompido em 12 s (o teto do teste), sem processo sobrando. Cinco pedidos juntos: todos compilaram, o último em 10,7 s.
 - De dentro do compilador: a internet e o site não respondem; a porta fecha a conexão que chega pelo lado dele. De fora, sem passar pela porta, o compilador não é alcançável.
 - Pico de 377 MB no contêiner, nenhuma morte por memória, nada do documento no log.
+- Depois da revisão (lançador no lugar do `preexec_fn`): o Tectonic roda como o usuário 21001 com os tetos aplicados (17 s de CPU, 64 MB por arquivo, 32 processos), oito pedidos juntos compilaram em 4,4 s e, depois de 20 falhas seguidas, o serviço seguiu compilando. Pasta acima do teto: interrompida em 0,7 s com o motivo `disco`.
+- O Tectonic guarda em memória o que o documento escreve e só grava no fim. Por isso quem segura um documento que escreve sem parar é o teto de tempo e o de memória do contêiner; o teto da pasta é a segunda barreira.
 
 **O que não faz.** `biblatex` com `biber` (não há biber: use BibTeX, natbib ou `biblatex` com `backend=bibtex`), `minted` e qualquer pacote que chame programa de fora, índice com `makeindex` e glossário com `makeglossaries`. Fonte do sistema pelo nome não existe; fonte do TeX Live pelo nome do arquivo funciona. Com bibliografia o serviço fixa quatro passadas, porque o Tectonic 0.15 não percebe quando o `.bbl` parou de mudar e repetiria seis.
 

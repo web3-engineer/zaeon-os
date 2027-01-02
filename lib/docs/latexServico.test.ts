@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_TEX, NOME_DO_BIB, RECADO_DA_FALHA, compilarLatex, ehDocumentoInteiro, latexEhExterno, latexLigado, lerCompilacao, motivosDaFalha, nomeDoPdf, semCerca } from "./latexServico";
 import { POR_MINUTO, podeCompilarAgora } from "./latexRitmo";
 import { rodarCompilarLatex, compilarLatexDef } from "@/lib/agent/toolCompilarLatex";
@@ -16,7 +16,7 @@ describe("cliente do compilador de LaTeX", () => {
   it("ligado só com endereço; fora da rede interna, só com token", () => {
     expect(latexLigado({})).toBe(false); expect(latexLigado(ENV)).toBe(true);
     expect(latexEhExterno(ENV)).toBe(false); expect(latexEhExterno({ LATEX_URL: "http://127.0.0.1:8792" })).toBe(false);
-    for (const fora of ["https://latex.exemplo.com", "http://10.0.0.5:8792", "http://latex.interno:8792", "isto não é endereço"]) { expect(latexEhExterno({ LATEX_URL: fora }), fora).toBe(true); expect(latexLigado({ LATEX_URL: fora }), fora).toBe(false); expect(latexLigado({ LATEX_URL: fora, LATEX_TOKEN: "t" }), fora).toBe(true); }
+    for (const fora of ["https://latex.exemplo.com", "http://10.0.0.5:8792", "http://latex.interno:8792", "isto não é endereço"]) { expect(latexEhExterno({ LATEX_URL: fora }), fora).toBe(true); expect(latexLigado({ LATEX_URL: fora }), fora).toBe(false); expect(latexLigado({ LATEX_URL: fora, LATEX_TOKEN: "t" }), fora).toBe(fora.startsWith("https://")); }
   });
   it("manda só ao endereço configurado, sem seguir redirecionamento, com o token quando há", async () => {
     const f = resposta(BOA);
@@ -30,6 +30,19 @@ describe("cliente do compilador de LaTeX", () => {
     expect(await compilarLatex({ tex: DOC }, { env: {}, buscar: f })).toEqual({ ok: false, motivo: "desligado" });
     expect(await compilarLatex({ tex: DOC }, { env: { LATEX_URL: "https://latex.exemplo.com" }, buscar: f })).toEqual({ ok: false, motivo: "sem_token" });
     expect(f.chamadas).toHaveLength(0);
+  });
+  it("fora da rede interna só por https: com http o documento e o token não saem, mesmo com token", async () => {
+    const f = resposta(BOA), env = { LATEX_URL: "http://latex.exemplo.com:8792", LATEX_TOKEN: "segredo" };
+    expect(latexLigado(env)).toBe(false); expect(await compilarLatex({ tex: DOC }, { env, buscar: f })).toEqual({ ok: false, motivo: "sem_token" }); expect(f.chamadas).toHaveLength(0);
+    expect(latexLigado({ ...env, LATEX_URL: "https://latex.exemplo.com" })).toBe(true); expect(latexLigado({ LATEX_URL: "http://127.0.0.1:8792" })).toBe(true);
+  });
+  it("token errado não vira 'documento recusado': é falha do serviço, com o motivo no registro e nada do documento", async () => {
+    const avisos: string[] = []; const espia = vi.spyOn(console, "warn").mockImplementation((m) => { avisos.push(String(m)); });
+    expect(await compilarLatex({ tex: DOC + "SEGREDO" }, { env: ENV, buscar: resposta({ erro: "nao_autorizado" }, 401) })).toEqual({ ok: false, motivo: "fora_do_ar" });
+    await compilarLatex({ tex: DOC }, { env: ENV, buscar: (async () => { const e = new Error("x"); e.name = "TimeoutError"; throw e; }) as unknown as typeof fetch });
+    await compilarLatex({ tex: DOC }, { env: ENV, buscar: resposta({ erro: "falhou" }, 500) });
+    espia.mockRestore();
+    expect(avisos.map((a) => JSON.parse(a).falha)).toEqual(["nao_autorizado", "tempo", "http_500"]); expect(avisos.join("")).not.toContain("SEGREDO");
   });
   it("ocupado, recusado e fora do ar viram motivo, cada um com a sua frase", async () => {
     expect(await compilarLatex({ tex: DOC }, { env: ENV, buscar: resposta({ erro: "ocupado" }, 429) })).toEqual({ ok: false, motivo: "ocupado" });
@@ -54,6 +67,7 @@ describe("cliente do compilador de LaTeX", () => {
     const falta = motivosDaFalha(lerCompilacao({ ...RUIM, faltou: ["x.sty"], erros: [{ linha: 1, texto: "File `x.sty' not found.", trecho: null }] })!);
     expect(falta).toHaveLength(1); expect(falta[0]).toContain('"x.sty"');
     expect(motivosDaFalha(lerCompilacao({ ...RUIM, erros: [], estourou: "tempo" })!)[0]).toContain("passou do tempo");
+    expect(motivosDaFalha(lerCompilacao({ ...RUIM, erros: [], estourou: "disco" })!)[0]).toContain("gravou mais arquivos");
     expect(motivosDaFalha(lerCompilacao({ ...RUIM, erros: [] })!)).toEqual(["o compilador não gerou o PDF e não disse o motivo"]);
   });
   it("utilitários: cerca de markdown, documento inteiro e nome do PDF", () => {

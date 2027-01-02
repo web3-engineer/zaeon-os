@@ -4,7 +4,7 @@ Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o mode
 
 São 193 variáveis em 36 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
-Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`, `LATEX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
+Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
 ## Banco (MongoDB Atlas)
 
@@ -370,8 +370,8 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 
 | Variável | No modelo | Para que serve |
 |---|---|---|
-| `LATEX_URL` | vazia no modelo | Endereço do serviço. No compose o padrão já é http://latex-porta:8790 (a porta de mão única até o compilador); vazio = a casa não compila LaTeX. |
-| `LATEX_TOKEN` | **obrigatória** | Só é obrigatório quando o compilador roda em OUTRO servidor (fora da rede interna do compose). |
+| `LATEX_URL` | tem exemplo no modelo | Endereço do serviço: a porta de mão única até o compilador. Deixe como está; vazio = a casa não compila LaTeX. |
+| `LATEX_TOKEN` | vazia no modelo | Opcional. Só precisa quando o compilador roda em OUTRO servidor (fora da rede interna do compose), e aí o endereço tem de ser https. |
 | `LATEX_TEMPO_S` | vazia no modelo | Teto de tempo de uma compilação, em segundos (padrão 45). |
 | `LATEX_VAGAS` | vazia no modelo | Quantos documentos compilam ao mesmo tempo (padrão 2). |
 | `SANDBOX_PYPI_URL` | opcional (vem comentada) | Pacote a pedido: endereço do proxy do PyPI (services/pypi-proxy). No compose o padrão já é http://pypi-proxy:8791; definir VAZIO no .env do servidor desliga a instalação de pacote. |

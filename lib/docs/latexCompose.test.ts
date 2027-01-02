@@ -56,6 +56,11 @@ describe("services/latex — a imagem e o servidor", () => {
   it("o documento é código que não é nosso: sem comando de sistema, sem rede, um usuário por compilação", () => {
     expect(servidor).toContain('[TECTONIC, "--untrusted", "--only-cached", "--bundle", PACOTES,');
     expect(servidor).not.toMatch(/shell-escape|shell=True|os\.system/);
+    // servidor com threads: nenhum Python entre o fork e o exec; os tetos entram no lançador, que vira o Tectonic
+    expect(servidor).not.toContain("preexec_fn"); expect(servidor).toContain('[sys.executable, "-I", "-S", LANCADOR,');
+    expect(ler("services/latex/lancar.py")).toMatch(/resource\.RLIMIT_CPU[\s\S]*os\.execvp\(programa\[0\], programa\)/); expect(dockerfile).toMatch(/^COPY server\.py lancar\.py \.\/$/m);
+    // o /tmp é de todos: a pasta de cada compilação tem teto e quem passa é interrompido
+    expect(servidor).toMatch(/elif tamanho_da_pasta\(pasta\) > MAX_PASTA:\n\s+estourou = "disco"/);
     // nasce como o usuário da vaga, sem grupo extra; sem isolamento o serviço recusa (a não ser no teste)
     expect(servidor).toContain('**({"user": uid, "group": uid, "extra_groups": []} if ISOLADO else {})'); expect(servidor).toContain("uid = PRIMEIRO_UID + vaga");
     expect(servidor).toMatch(/if not \(ISOLADO or SEM_ISOLAMENTO\):[^\n]*\n\s+return self\.responder\(503, \{"erro": "sem_isolamento"\}\)/);

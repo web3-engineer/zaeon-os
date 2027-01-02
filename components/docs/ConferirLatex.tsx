@@ -2,7 +2,7 @@
 /** Conferência de LaTeX e BibTeX enquanto se escreve: a lista do que quebraria a compilação, com a linha.
  *  A conferência é feita no aparelho (lib/docs/conferirLatex) e nada é enviado enquanto se digita.
  *  "Gerar o PDF" é o único momento em que o texto sai daqui: vai ao compilador da casa e volta como PDF. Fechada por padrão. */
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { conferirLatex } from "@/lib/docs/conferirLatex";
 import { pedirPdfDoLatex } from "@/lib/docs/pedirPdfDoLatex";
 
@@ -21,9 +21,14 @@ export default function ConferirLatex() {
   const [pdf, setPdf] = useState<Pdf>({ estado: "parado" });
   const urlDoPdf = pdf.estado === "pronto" ? pdf.url : null;
   useEffect(() => () => { if (urlDoPdf) URL.revokeObjectURL(urlDoPdf); }, [urlDoPdf]);
+  // o PDF vale para o texto que o gerou: mexeu no texto ou na bibliografia, o PDF antigo sai da tela
+  const rascunho = useRef({ tex, bib }); rascunho.current = { tex, bib };
+  useEffect(() => { setPdf((a) => (a.estado === "parado" ? a : { estado: "parado" })); }, [tex, bib]);
   const gerar = async () => {
+    const enviado = { tex, bib };
     setPdf({ estado: "gerando" });
-    const p = await pedirPdfDoLatex({ tex, bib });
+    const p = await pedirPdfDoLatex(enviado);
+    if (rascunho.current.tex !== enviado.tex || rascunho.current.bib !== enviado.bib) return;   // resultado de um rascunho que já mudou
     setPdf(p.ok ? { estado: "pronto", url: URL.createObjectURL(p.blob), nome: p.nome, kb: Math.max(1, Math.round(p.blob.size / 1024)) } : { estado: "falhou", recado: p.recado, motivos: p.motivos });
   };
   return (
