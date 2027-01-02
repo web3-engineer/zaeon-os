@@ -172,7 +172,8 @@
 /* celular: sete colunas não comportam os nomes — ficam os números, e o nome aparece no painel */
 @media (max-width: 759px) {
   .escada { --alto: 200px; --base: 46px; }
-  .degrau { align-items: center; padding: .55rem 0; min-width: 44px; }
+  /* sem largura mínima: em tela muito estreita os sete degraus encolhem juntos em vez de vazar */
+  .degrau { align-items: center; padding: .55rem 0; min-width: 0; }
   .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 

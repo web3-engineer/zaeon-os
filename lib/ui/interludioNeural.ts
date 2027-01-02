@@ -5,8 +5,10 @@
  * Aqui ficam o roteiro e a geometria, que dão para testar; quem pinta é components/sub/InterludioNeural.tsx.
  */
 
-/** em que ponto do ciclo o mergulho começa (fração): cérebro já em zoom, antes de o DNA começar a entrar */
-export const GATILHO = 0.638;
+/** em que ponto do ciclo o mergulho começa (fração): o cérebro acabou de encher a tela (64% nos keyframes) */
+export const GATILHO = 0.64;
+/** até onde o mergulho ainda pode começar neste ciclo (antes de o cosmos entrar), caso os quadros travem */
+export const JANELA_FIM = 0.72;
 export const DURACAO_S = 10.5;
 
 export type FaseNeural = "neuronios" | "rede" | "agentes" | "quebra" | "atomo";

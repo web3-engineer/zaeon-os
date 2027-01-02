@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CICLO_S } from "./cicloFundo";
-import { DURACAO_S, FASES, GATILHO, MASCARA_AGENTE, alvosDosAgentes, celulasDoAgente, faseNeural, redeEmCamadas, sorteio } from "./interludioNeural";
+import { DURACAO_S, FASES, GATILHO, JANELA_FIM, MASCARA_AGENTE, alvosDosAgentes, celulasDoAgente, faseNeural, redeEmCamadas, sorteio } from "./interludioNeural";
 import { ENTRADAS, cobertura } from "./matrixVeu";
 
 describe("o roteiro do mergulho no cérebro", () => {
@@ -11,10 +12,13 @@ describe("o roteiro do mergulho no cérebro", () => {
     expect(faseNeural(-3).fase).toBe("neuronios"); expect(faseNeural(99).p).toBe(1);
     for (let t = 0; t <= DURACAO_S; t += 0.05) { const { p } = faseNeural(t); expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(1); }
   });
-  it("começa com o cérebro já em zoom e antes de o DNA entrar, sem o véu de caracteres por cima", () => {
-    const cerebro = ENTRADAS.find((e) => e.cena === "cerebro")!, dna = ENTRADAS.find((e) => e.cena === "dna")!;
-    expect(GATILHO).toBeGreaterThan(0.628493); expect(GATILHO).toBeGreaterThan(cerebro.em); expect(GATILHO).toBeLessThan(dna.em);
-    expect(cobertura(GATILHO * CICLO_S)).toBe(0);   // o ciclo fica parado neste instante: o véu tem de estar aberto
+  it("começa quando o cérebro acabou de encher a tela, com o véu aberto, e a janela fecha antes do cosmos", () => {
+    const css = readFileSync("components/sub/hero-aquario.module.css", "utf8");
+    const cerebro = css.slice(css.lastIndexOf("@keyframes aproximar-cerebro {")).split("\n}")[0];
+    expect(cerebro).toMatch(new RegExp(`\\n\\s*${GATILHO * 100}% \\{ opacity: 1; width: max\\(`));   // o quadro de tela cheia
+    const cosmos = ENTRADAS.find((e) => e.cena === "cosmos")!;
+    expect(cobertura(GATILHO * CICLO_S)).toBe(0);
+    expect(JANELA_FIM).toBeGreaterThan(GATILHO + 0.05); expect(JANELA_FIM).toBeLessThan(cosmos.em);
   });
 });
 

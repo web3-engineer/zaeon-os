@@ -8,7 +8,7 @@ const css = readFileSync("components/sub/hero-aquario.module.css", "utf8");
 describe("cobertura — o véu fecha na entrada de cada cena e abre depois", () => {
   it("cada entrada é o instante em que a cena começa a aparecer na folha de estilo", () => {
     for (const e of ENTRADAS) {
-      const bloco = css.slice(css.indexOf(`@keyframes ${e.quadros} {`)).split("\n}")[0];
+      const bloco = css.slice(css.lastIndexOf(`@keyframes ${e.quadros} {`)).split("\n}")[0];   // a última definição é a que vale
       expect(bloco, e.quadros).toContain("opacity: 0");
       const pct = (e.em * 100).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
       expect(bloco, `${e.quadros} deveria ter ${pct}%`).toContain(`${pct}%`);
@@ -42,9 +42,13 @@ describe("o ciclo mais curto", () => {
     expect(noCiclo(83000)).toBeCloseTo(CICLO_MS, 6); expect(noCiclo(0)).toBe(0); expect(PRESSA).toBeGreaterThan(1);
     expect(CICLO_MS).toBe(CICLO_S * 1000);
   });
-  it("nenhuma cena do ciclo ficou com a duração antiga na folha de estilo", () => {
-    const antigas = css.split("\n").filter((l) => /(?<![\d.-])83s (ease-in-out|linear|step-end) infinite/.test(l));
-    expect(antigas).toEqual([]);
+  it("toda animação do ciclo das cenas dura exatamente o ciclo (uma só fora do passo já dessincroniza o véu)", () => {
+    const DO_CICLO = ["ampliar-atomos", "anatomia-frente", "anatomia-perfil", "anatomia-tres-quartos", "aparecer-semente", "aproximar-anatomia", "aproximar-cerebro", "atividade-mar", "contraste-cosmos", "crescer-arvore", "crescer-broto", "dissolver-corpo", "mergulhar-na-copa", "mostrar-dna", "mostrar-natureza", "nascer-dna", "retirar-vidro", "revelar-anatomia", "revelar-atomos", "revelar-coracao", "revelar-cosmos", "revelar-mar", "sair-portal", "sinapses-cerebro", "viagem-buraco-negro"];
+    for (const nome of DO_CICLO) {
+      const usos = [...css.matchAll(new RegExp(`(?<![\\w-])${nome} ([\\d.]+)(m?s)`, "g"))];
+      expect(usos.length, nome).toBeGreaterThan(0);
+      for (const u of usos) expect(`${nome} ${u[1]}${u[2]}`).toBe(`${nome} ${CICLO_S}s`);
+    }
   });
 });
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { useTranslation } from "react-i18next";
 import { TituloSecao } from "@/components/layout/secao";
 import { DEGRAUS, PILARES_DA_ESCADA, proximoDegrau } from "@/lib/ui/escadaEstudo";
+import { useReduzMovimento } from "@/lib/ui/useReduzMovimento";
 import styles from "./escada-estudo.module.css";
 
 /**
@@ -21,13 +22,13 @@ export default function EscadaEstudo() {
   const mexeuEm = useRef(0);
   const fundoAberto = useRef(false);
   const [fundo, setFundo] = useState(false);
+  const reduz = useReduzMovimento();
   const secao = useRef<HTMLElement>(null);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     const el = secao.current;
-    if (!el || !("IntersectionObserver" in window)) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (reduz || !el || !("IntersectionObserver" in window)) return;
     let naTela = false;
     const obs = new IntersectionObserver(([e]) => { naTela = e.isIntersecting; }, { threshold: 0.35 });
     obs.observe(el);
@@ -36,7 +37,7 @@ export default function EscadaEstudo() {
       setAtivo((a) => proximoDegrau(a));
     }, PASSO_MS);
     return () => { obs.disconnect(); window.clearInterval(relogio); };
-  }, []);
+  }, [reduz]);
 
   const escolher = (i: number, focar = false) => {
     mexeuEm.current = Date.now(); setAtivo(i);

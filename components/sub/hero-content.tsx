@@ -119,7 +119,8 @@ export default function HeroPage() {
           className="relative flex flex-col items-center justify-center"
         >
             <h1 className="text-[clamp(2.25rem,5.2vw,4.75rem)] font-[family-name:var(--font-space)] font-semibold tracking-[-0.02em] text-slate-900 dark:text-white leading-[1.08] z-10 relative">
-              <span className="sr-only">{t("landing.hero_principal.principal_linha")} {t("landing.hero_principal.principal_termo")}</span>
+              {/* leitor de tela: a frase que está na tela agora; sem região viva, para a troca automática não ser anunciada a cada 2 s */}
+              <span className="sr-only">{palavra < 0 ? `${t("landing.hero_principal.principal_linha")} ${t("landing.hero_principal.principal_termo")}` : `${t("landing.hero_principal.linha")} ${t(`landing.hero_principal.termo_${palavra}`)}`}</span>
               {palavra < 0 ? (
               <span aria-hidden="true" className={`block ${styles.frasePrincipal} ${desfazendo ? styles.fraseDesfaz : ""}`}>
                 {t("landing.hero_principal.principal_linha")}

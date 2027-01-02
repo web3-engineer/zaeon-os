@@ -2,8 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { CICLO_MS } from "@/lib/ui/cicloFundo";
-import { DURACAO_S, GATILHO, alvosDosAgentes, celulasDoAgente, redeEmCamadas, sorteio, suave } from "@/lib/ui/interludioNeural";
+import { DURACAO_S, GATILHO, JANELA_FIM, alvosDosAgentes, celulasDoAgente, redeEmCamadas, sorteio, suave } from "@/lib/ui/interludioNeural";
 import { GLIFOS } from "@/lib/ui/matrixVeu";
+import { useReduzMovimento } from "@/lib/ui/useReduzMovimento";
 
 /**
  * O mergulho no cérebro: neurônios → rede neural → agentes de caracteres → nós quebrados → energia até o átomo.
@@ -16,13 +17,14 @@ const celDoAgente = (largura: number) => Math.max(5, Math.min(15, largura / 78))
 
 export default function InterludioNeural() {
   const tela = useRef<HTMLCanvasElement>(null);
+  const reduz = useReduzMovimento();
 
   useEffect(() => {
     const canvas = tela.current;
     const ctx = canvas?.getContext("2d");
     const fundo = canvas?.parentElement;
     if (!canvas || !ctx || !fundo) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (reduz) return;
 
     let vivo = true, quadro = 0, ultimo = 0, t = -1, jaRodou = false, larg = 0, alt = 0, dpr = 1;
     let ciclo: Animation | null = null;
@@ -171,7 +173,8 @@ export default function InterludioNeural() {
         const c = relogio();
         if (c === null) return;
         if (c < GATILHO) jaRodou = false;                       // o ciclo deu a volta: pode rodar de novo
-        else if (!jaRodou && c < GATILHO + 0.02) { jaRodou = true; t = 0; medir(); fundo.setAttribute("data-interludio", ""); }
+        // janela larga: se os quadros travarem em cima do gatilho, o mergulho ainda roda neste ciclo
+        else if (!jaRodou && c < JANELA_FIM) { jaRodou = true; t = 0; medir(); fundo.setAttribute("data-interludio", ""); }
         return;
       }
       t += dt;
@@ -182,8 +185,11 @@ export default function InterludioNeural() {
     quadro = requestAnimationFrame(laco);
     const obs = "ResizeObserver" in window ? new ResizeObserver(() => { if (t >= 0) medir(); }) : null;
     obs?.observe(canvas);
-    return () => { vivo = false; cancelAnimationFrame(quadro); obs?.disconnect(); fundo.removeAttribute("data-interludio"); };
-  }, []);
+    return () => {
+      vivo = false; cancelAnimationFrame(quadro); obs?.disconnect(); fundo.removeAttribute("data-interludio");
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+  }, [reduz]);
 
   return <canvas ref={tela} data-interludio-neural="" className="absolute inset-0 z-[1] h-full w-full" aria-hidden="true" />;
 }

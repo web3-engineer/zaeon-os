@@ -12,17 +12,17 @@ import { CICLO_S } from "./cicloFundo";
 
 /**
  * Quando cada cena COMEÇA a aparecer, em fração do ciclo — os mesmos números dos keyframes da folha de estilo
- * (o teste confere um por um): natureza, corpo, coração, cérebro, DNA, cosmos, átomos e a volta do mar.
+ * (a ÚLTIMA definição de cada um, que é a que vale; o teste confere um por um): natureza, corpo, coração, cérebro, cosmos, átomos e a volta do mar. O DNA não tem passagem própria: ele
+ * entra logo depois do mergulho no cérebro e o cosmos vem 2,7 s depois — duas capas seguidas cobririam a cena toda.
  */
 export const ENTRADAS: readonly { cena: string; quadros: string; em: number }[] = [
   { cena: "natureza", quadros: "mostrar-natureza", em: 0.177108 },
   { cena: "corpo", quadros: "revelar-anatomia", em: 0.379519 },
   { cena: "coracao", quadros: "revelar-coracao", em: 0.495 },
-  { cena: "cerebro", quadros: "aproximar-cerebro", em: 0.572414 },
-  { cena: "dna", quadros: "mostrar-dna", em: 0.650742 },
-  { cena: "cosmos", quadros: "revelar-cosmos", em: 0.746987 },
+  { cena: "cerebro", quadros: "aproximar-cerebro", em: 0.5724 },
+  { cena: "cosmos", quadros: "revelar-cosmos", em: 0.725 },
   { cena: "atomos", quadros: "revelar-atomos", em: 0.831324 },
-  { cena: "mar", quadros: "revelar-mar", em: 0.933735 },
+  { cena: "mar", quadros: "revelar-mar", em: 0.96 },
 ];
 
 const FECHA = 0.5, SO_LETRAS = 1.3, ABRE = 1.2;

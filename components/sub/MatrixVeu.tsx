@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { CICLO_S, GLIFOS, abertura, cobertura, grade } from "@/lib/ui/matrixVeu";
 import { useModoLeve } from "@/lib/ui/useModoLeve";
+import { useReduzMovimento } from "@/lib/ui/useReduzMovimento";
 
 /**
  * O véu de caracteres por cima das cenas de fundo do topo (CiclosAquario + MarCardumes, que continuam intactas).
@@ -20,15 +21,16 @@ const NIVEIS = 6;
 export default function MatrixVeu() {
   const tela = useRef<HTMLCanvasElement>(null);
   const leve = useModoLeve();
+  const reduz = useReduzMovimento();
 
   useEffect(() => {
     const canvas = tela.current;
     const ctx = canvas?.getContext("2d");
     const fundo = canvas?.parentElement;
     if (!canvas || !ctx || !fundo) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (reduz) return;
 
-    let vivo = true, quadro = 0, relogio = 0, ultimo = 0, inicio = 0;
+    let vivo = true, quadro = 0, relogio = 0, ultimo = 0, inicio = 0, mostrado = 0;
     let g = grade(1, 1), larg = 0, alt = 0, dpr = 1;
     let brilho = new Float32Array(0), glifo = new Uint8Array(0), cabeca = new Float32Array(0), passo = new Float32Array(0);
     let capa: HTMLCanvasElement | null = null, capaCtx: CanvasRenderingContext2D | null = null, corDaCapa = "";
@@ -134,15 +136,22 @@ export default function MatrixVeu() {
       const t = instante();
       if (t === null) return;   // as cenas ainda não começaram (ou não animam): nada por cima delas
       if (!inicio) inicio = agora;
-      quadroNovo(Math.max(cobertura(t), abertura((agora - inicio) / 1000)));
+      // durante o mergulho no cérebro o ciclo está parado: nada de véu por cima dele
+      const alvo = fundo.hasAttribute("data-interludio") ? 0 : Math.max(cobertura(t), abertura((agora - inicio) / 1000));
+      // o véu nunca dá salto (o ciclo pode retomar já dentro de uma passagem)
+      mostrado += Math.max(-0.22, Math.min(0.22, alvo - mostrado));
+      quadroNovo(mostrado);
     };
 
     medir();
     quadro = requestAnimationFrame(laco);
     const obs = "ResizeObserver" in window ? new ResizeObserver(() => { clearTimeout(relogio); relogio = window.setTimeout(medir, 140); }) : null;
     obs?.observe(canvas);
-    return () => { vivo = false; cancelAnimationFrame(quadro); clearTimeout(relogio); obs?.disconnect(); };
-  }, [leve]);
+    return () => {
+      vivo = false; cancelAnimationFrame(quadro); clearTimeout(relogio); obs?.disconnect();
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);   // não deixa quadro congelado
+    };
+  }, [leve, reduz]);
 
   return <canvas ref={tela} data-matrix-veu="" className="absolute inset-0 z-[2] h-full w-full" aria-hidden="true" />;
 }
