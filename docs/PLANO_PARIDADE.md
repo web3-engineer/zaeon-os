@@ -223,8 +223,8 @@ Depois dos lotes 1 a 10, este lote percorre as linhas ainda "metade" de cada ár
 
 | Item | O que é preciso |
 |---|---|
-| Vídeo das obras em produção | Ligar `VIDEO_DOC` e `NEXT_PUBLIC_VIDEO_DOC` nas variáveis do repositório |
-| Voz em produção | Confirmar que o motor de voz está de pé no servidor |
+| Vídeo das obras em produção | Feito em 02/01/2027: as duas chaves passam a subir ligadas por padrão e a voz foi trocada (ver `docs/INFRA_SERVICOS.md`, seção 7). Falta assistir a um vídeo com conta logada |
+| Voz em produção | Feito em 02/01/2027: o motor estava de pé, mas levava 22 a 36 s por frase; refeito em ONNX com tetos (2 a 5 s por frase) e incluído no deploy de sempre |
 | Vozes por agente (66) | Escolher e baixar vozes; clonagem pede GPU |
 | Compilar LaTeX (96) | Instalar um programa de LaTeX no servidor |
 | OCR (79) | Ligar o OCR do leitor de PDF (mais memória no servidor) |
@@ -452,5 +452,6 @@ Limites: leitura e busca no código, sem rodar nada; nos itens que não mudaram 
 | 31/12/2026 | Lote 1, segunda parte: lembrança entra no prompt como dado (127), contagem de provas por memória (112), destilação com aprovação da pessoa (110). Na tela só o estado "nada para juntar" foi visto; as propostas estão cobertas por teste. |
 | 31/12/2026 | Lotes 1 a 11 (33 levas) fundidos na main pelo PR #1041 e no ar. Recontagem: 111 inteiros, 213 pela metade, 97 ausentes. |
 | 01/01/2027 | Sandbox completo e porta de mão única em produção (PRs #1044, #1046, #1047). Recontagem item a item: 106 inteiros, 264 pela metade, 51 ausentes (`docs/lacunas-apoio/recontagem-2027-01-01.md`). |
+| 02/01/2027 | Voz e vídeo do documento: o motor de voz (`voice-engine`) refeito com Kokoro em ONNX e tetos de processamento, no mesmo arranjo da Escola de Anúbis; a frase que levava 22 a 36 s sai em 2 a 5 s e um vídeo de 40 frases fecha em 70 s. Entra no deploy de sempre; `VIDEO_DOC` e `NEXT_PUBLIC_VIDEO_DOC` sobem ligadas. Provado em contêiner descartável na VPS (`docs/INFRA_SERVICOS.md`, seção 7). Falta assistir a um vídeo com conta logada; o vídeo não sai como arquivo. |
 | 01/01/2027 | Compilador de LaTeX (`services/latex`: Tectonic com o TeX Live 2022 inteiro, sem rede, um usuário por compilação), provado em contêineres descartáveis na VPS (`docs/INFRA_SERVICOS.md`, seção 6). Entra pela ferramenta `compilar_latex`, pelo botão Gerar o PDF da Bancada (com o PDF na tela) e por Baixar em PDF na conversa. Item **96** passa a inteiro (107 inteiros, 263 pela metade, 51 ausentes); o **97** segue metade (sem editor de LaTeX). |
 | 01/01/2027 | OCR de PDF escaneado no `pdf-loader` (Tesseract em português e inglês, PDFium), ligado por padrão e provado em contêiner descartável na VPS (`docs/INFRA_SERVICOS.md`, seção 5). Item **79** segue metade: imagem solta ainda não passa por OCR. |

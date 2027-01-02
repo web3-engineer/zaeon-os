@@ -37,7 +37,7 @@ services:
         NEXT_PUBLIC_CHAT_UNICO: ${NEXT_PUBLIC_CHAT_UNICO:-0}
         NEXT_PUBLIC_TCC_CROSS: ${NEXT_PUBLIC_TCC_CROSS:-0}
         NEXT_PUBLIC_BLUEPRINT_PRATICO: ${NEXT_PUBLIC_BLUEPRINT_PRATICO:-0}
-        NEXT_PUBLIC_VIDEO_DOC: ${NEXT_PUBLIC_VIDEO_DOC:-0}
+        NEXT_PUBLIC_VIDEO_DOC: ${NEXT_PUBLIC_VIDEO_DOC:-1}
         NEXT_PUBLIC_LOUNGE_3D: ${NEXT_PUBLIC_LOUNGE_3D:-0}
         NEXT_PUBLIC_PROJETOS: ${NEXT_PUBLIC_PROJETOS:-0}
         NEXT_PUBLIC_MENTORES_TAB: ${NEXT_PUBLIC_MENTORES_TAB:-0}   # PR-A2: /mentores + loja com "Mentores" primeiro
@@ -116,7 +116,7 @@ services:
       # Blueprint REA (lib/rea-blueprint) — par do NEXT_PUBLIC_REA_BLUEPRINT; gateia a composição + /api/rea
       REA_BLUEPRINT: ${REA_BLUEPRINT:-0}
       # vídeo do documento com a Zaeon holograma (lib/videodoc) — par do NEXT_PUBLIC_VIDEO_DOC
-      VIDEO_DOC: ${VIDEO_DOC:-0}
+      VIDEO_DOC: ${VIDEO_DOC:-1}
       # contrato de capacidade do harness (lib/agent/capacidades): cardápio no prompt do rascunho +
       # rede contra "vou baixar a CSV" sem ninguém baixar nada. Rollback = Variable "0" + recriar o web.
       HARNESS_CAPACIDADE: ${HARNESS_CAPACIDADE:-1}
@@ -321,6 +321,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       ABNT_SERVICE_URL: http://abnt-service:8001
       PDF_LOADER_URL: http://pdf-loader:8005
+      # a voz: com CHAT_BG=1 o turno roda AQUI, e "faz um vídeo desse artigo" narra por lib/voice/sintetizar.
+      # Sem esta linha o worker herdava o endereço de desenvolvimento do .env (localhost) e o vídeo falhava.
+      VOICE_ENGINE_URL: http://voice-engine:8004
       # arquivos anexados ao chat: o MESMO volume no web e no worker (com CHAT_BG=1 o turno roda no worker)
       ANEXOS_CACHE_DIR: /app/.anexos-cache
       SCHOLAR_BG: "1"
@@ -367,7 +370,7 @@ services:
       # lib/flags/workerEnv.test.ts recusa divergência e chave nova que só entre no `web`.
       SEARXNG_URL: http://searxng:8080
       REA_BLUEPRINT: ${REA_BLUEPRINT:-0}
-      VIDEO_DOC: ${VIDEO_DOC:-0}
+      VIDEO_DOC: ${VIDEO_DOC:-1}
       BLUEPRINT_PRATICO: ${BLUEPRINT_PRATICO:-0}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       MAP_HARNESS: ${MAP_HARNESS:-0}
@@ -470,21 +473,31 @@ services:
       resources:
         limits: { memory: 1536m }   # turno do Octa na fila também captura (Chromium)
 
-  # ── Voz neural (Kokoro, CPU-only; Piper dentro dele de reserva). É a ÚNICA voz da Zaeon (lib/voice/sintetizar):
-  #    o Hugging Face e o Gemini-TTS saíram. ──
+  # ── Voz neural (Kokoro em ONNX, só CPU; Piper dentro dele de reserva). É a ÚNICA voz da Zaeon
+  #    (lib/voice/sintetizar): o Hugging Face e o Gemini-TTS saíram. Os modelos vão DENTRO da imagem (sha256 em
+  #    voice-engine/modelos.txt) — sem volume, sem baixar nada ao subir. docs/INFRA_SERVICOS.md §7. ──
   voice-engine:
     build: { context: ./voice-engine, dockerfile: Dockerfile }
     container_name: zaeon_voice
     environment:
       KOKORO_LANG: p
       ZAEON_TTS_DEFAULT: aura-f   # a voz da Zaeon (Kokoro pf_dora): o boot já aquece o Kokoro, e a 1ª fala não paga a carga
-      HF_HOME: /app/.hf
-    volumes: ["hf_cache:/app/.hf"]   # cacheia os pesos do modelo entre restarts
+      # Tetos contra a lentidão medida em 01/2027 (8 linhas soltas numa máquina dividida = 22–36 s por frase):
+      # linhas de processamento por fala e falas ao mesmo tempo. 2 × 2 = no máximo 4 dos 8 processadores.
+      ZAEON_TTS_THREADS: ${ZAEON_TTS_THREADS:-2}
+      ZAEON_TTS_VAGAS: ${ZAEON_TTS_VAGAS:-2}
     expose: ["8004"]
     restart: unless-stopped
+    init: true
+    # Só fala: sem credencial, sem volume, sem porta aberta, raiz só de leitura. A pronúncia (espeak) carrega uma
+    # biblioteca a partir do /tmp, por isso ele aceita execução.
+    read_only: true
+    tmpfs: ["/tmp:exec,size=128m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     deploy:
       resources:
-        limits: { memory: 3g }   # o Kokoro (PyTorch) fica carregado: é a voz principal agora. Com 1g ele só cabia como reserva (Piper)
+        limits: { memory: 3g, cpus: "4" }   # medido: 1,3 GB depois de um vídeo de 40 frases e um trecho longo
 
   # ── ABNT (FastAPI + LibreOffice headless) ──
   # web depende deste com condition: service_started (não service_healthy):
@@ -1013,7 +1026,6 @@ volumes:
   evolution_store:
   caddy_data:
   caddy_config:
-  hf_cache:        # pesos do Kokoro (HuggingFace) — evita re-download a cada restart
   studio_data:     # artefatos do Studio (podcast/imagem) gerados em /app/.studio
   anatomia_geometria:  # 31,4 MB da geometria do Atlas do Corpo — baixada uma vez, sobrevive a deploy
   anexos_cache:    # arquivos anexados ao chat (web + worker) — vencem em 2 h, o app apaga

@@ -22,18 +22,17 @@ app = FastAPI(title="Zaeon Voice Engine", version="2.0.0")
 def _warm_models() -> None:
     """Aquece o Kokoro no boot (em background) — carrega pipeline + pesos antes da
     primeira requisição real, eliminando o cold-start da primeira fala. Não bloqueia
-    a subida do servidor; se falhar, o 1º synth apenas paga o load (comportamento antigo)."""
-    def run() -> None:
-        try:
-            engine.synthesize_wav("Olá.", None)
-        except Exception:  # noqa: BLE001 — warmup é best-effort
-            pass
-    threading.Thread(target=run, daemon=True).start()
+    a subida do servidor; se falhar, o /health passa a responder 503 (engine.aquecer)."""
+    threading.Thread(target=engine.aquecer, daemon=True).start()
 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "voice": engine.DEFAULT_VOICE}
+    corpo = {"status": engine.AQUECIMENTO["estado"], "voice": engine.DEFAULT_VOICE, "threads": engine.THREADS, "vagas": engine.VAGAS}
+    if engine.AQUECIMENTO["estado"] == "falhou":
+        # a voz principal não carregou: 503 (o healthcheck do Docker marca "unhealthy"); só o tipo do erro, sem detalhe
+        raise HTTPException(status_code=503, detail={**corpo, "erro": engine.AQUECIMENTO["erro"]})
+    return corpo
 
 
 @app.get("/voices", response_model=VoicesResponse)

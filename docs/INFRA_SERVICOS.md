@@ -37,7 +37,7 @@ A troca da VPS não mexe no banco nem nos modelos: os três são independentes.
 | **`sandbox-porta`** | `zaeon_sandbox_porta` | **Porta de mão única: o site chama o sandbox, o sandbox não alcança o site** (seção 3) | **Sempre** | 64 MB | Não |
 | **`pypi-proxy`** | `zaeon_pypi_proxy` | **Única porta do sandbox para fora: pacote pronto do PyPI** (seção 3) | **Sempre** | 128 MB | Não |
 | `agente-navegador` | `zaeon_agente_navegador` | Navegador sem cabeça do agente | Sob chave `AGENTIC_MODE` | 1,5 GB | Não |
-| `voice-engine` | `zaeon_voice` | Voz (Kokoro) | Só no deploy completo (`WITH_VOICE=true`); no enxuto fica como estava | 3 GB | `hf_cache` (pesos do modelo) |
+| **`voice-engine`** | `zaeon_voice` | **Voz da Zaeon: Kokoro em ONNX, modelos dentro da imagem** (seção 7) | **Sempre** | 3 GB, 4 processadores | Não |
 | `abnt-service` | `zaeon_abnt` | Formatação ABNT (LibreOffice) | Só no deploy completo | 1,2 GB | Não |
 | **`pdf-loader`** | `zaeon_pdf` | **Leitura estruturada de PDF e OCR de PDF escaneado** (seção 5) | **Sempre** | 2 GB | Não |
 | **`latex`** | `zaeon_latex` | **Compilador de LaTeX: Tectonic com o TeX Live 2022 inteiro na imagem** (seção 6) | **Sempre** | 1 GB | Não |
@@ -424,7 +424,62 @@ Deve mostrar `"ok": true`, `"isolado": true`, `"pacotes": true` e `"formato": tr
 
 **Na troca de servidor.** Nada a levar: a imagem é construída no deploy e o serviço não guarda dados. Conte com os 2,9 GB do primeiro build e com 5 GB de disco para a imagem. Em processador ARM é preciso trocar o binário do Tectonic (e o sha256) no Dockerfile: o fixado é x86_64.
 
-## 7. Registro de instalações
+## 7. Voz e vídeo do documento (`voice-engine`)
+
+A voz da Zaeon é uma só, local: o `voice-engine`. Tudo que fala passa por `lib/voice/sintetizar.ts`: a voz da Aura, o podcast, a narração da aula, o vídeo do Studio e o **vídeo do documento**.
+
+**Vídeo do documento (`lib/videodoc`).** Não gera arquivo de vídeo. São três etapas:
+
+1. O modelo padrão da casa lê o documento e escreve o roteiro (5 a 8 slides, com a fala de cada frase); uma segunda chamada confere os fatos contra o texto.
+2. O `voice-engine` narra frase a frase, duas de cada vez. A duração de cada áudio dá o tempo exato de cada slide.
+3. O navegador toca: slides, destaque do trecho falado e a Zaeon holograma com a boca no volume da voz.
+
+Fila: 2 vídeos gerando ao mesmo tempo, 6 novos por pessoa por dia. Um vídeo por documento; artigo com DOI é compartilhado.
+
+**O motor de voz.** Kokoro-82M (as vozes `pf_dora` = `aura-f` e `pm_alex` = `aura-m`) rodando no onnxruntime, sem PyTorch. É o mesmo arranjo da voz da Escola de Anúbis. Piper (`pt_BR-faber-medium`) fica de reserva dentro da mesma imagem. Os dois modelos do Kokoro (337 MB) são baixados no build, conferidos por sha256 (`voice-engine/modelos.txt`), e o build só termina se o motor falar uma frase sem rede. Nada é baixado ao subir e não há volume.
+
+**Por que foi trocado (medido na VPS em 02/01/2027).** O motor antigo (Kokoro em PyTorch) usava todas as 8 linhas de processamento numa máquina dividida com outros produtos e se atropelava.
+
+| Medida | Antes (PyTorch, 8 linhas) | Agora (ONNX, 2 linhas, 2 vagas) |
+|---|---|---|
+| Frase de 4 s de áudio | 22 a 36 s | 2 a 3 s |
+| Frase de 9 s de áudio | 36 a 39 s | 5 s |
+| Vídeo de 40 frases (3 min 15 s de narração) | não fechava (prazo de 45 s por frase) | 67 a 70 s, frase mais lenta 4 a 5 s |
+| Imagem | 2,6 GB | 1,4 GB |
+| Memória depois de um vídeo | cerca de 0,9 GB parado | 1,3 GB |
+
+Mais linhas não ajuda: com 4 linhas a mesma frase voltou a demorar. Se o servidor novo tiver processador folgado, meça antes de subir `ZAEON_TTS_THREADS`.
+
+**Isolamento.** Sem credencial, `env_file`, volume ou porta pública. Raiz só de leitura, `/tmp` em memória (com execução, porque a biblioteca de pronúncia carrega dali), sem capacidades, usuário `nobody`. A telemetria do onnxruntime é desligada no código. O contêiner fica na rede comum do compose; ele não precisa de internet para falar.
+
+**Variáveis.**
+
+| Variável | Padrão | O que faz |
+|---|---|---|
+| `VOICE_ENGINE_URL` | `http://voice-engine:8004` (no compose) | Endereço do motor para o web e o worker |
+| `ZAEON_TTS_THREADS` | 2 | Linhas de processamento por fala (1 a 16) |
+| `ZAEON_TTS_VAGAS` | 2 | Falas ao mesmo tempo (1 a 8); as outras esperam. O vídeo narra 2 frases por vez (`TTS_PARALELO` em `lib/videodoc/gerar-server.ts`): mude os dois juntos |
+| `VIDEO_DOC` | 1 | Servidor: gera o vídeo e abre `/api/videodoc`. `0` desliga |
+| `NEXT_PUBLIC_VIDEO_DOC` | 1 | Navegador: mostra o card e o player. Valor de build: mudar pede novo deploy |
+
+**Versões fixadas.** Python 3.12 (imagem `python:3.12-slim`), kokoro-onnx 0.6.1 (MIT), onnxruntime 1.32.0, numpy 2.5.5, piper-tts 1.3.0, fastapi 0.115.6, uvicorn 0.34.0, pydantic 2.10.4. Modelos: `kokoro-v1.0.onnx` e `voices-v1.0.bin` da versão `model-files-v1.0` do kokoro-onnx (Kokoro-82M, Apache-2.0).
+
+**Como conferir.**
+
+```bash
+docker inspect zaeon_voice --format '{{.State.Health.Status}}'          # healthy
+docker exec zaeon_web node -e "fetch(process.env.VOICE_ENGINE_URL+'/health').then(r=>r.text()).then(console.log)"
+# {"status":"ok","voice":"aura-f","threads":2,"vagas":2}
+docker exec zaeon_voice python -m pytest -q -p no:cacheprovider        # 17 testes
+```
+
+Uma frase curta tem de voltar em poucos segundos. Se levar dezenas de segundos, veja a carga da máquina e os dois tetos.
+
+**Na troca de servidor.** Nada a levar: a imagem se refaz sozinha no deploy (precisa alcançar o GitHub e o Hugging Face uma vez, no build). O volume antigo `zaeon-beta_hf_cache` (pesos do PyTorch) não é mais usado e pode ser apagado.
+
+**Limites.** Duas vozes em português (uma feminina, uma masculina). Não há clonagem de voz nem voz por agente. O vídeo não sai como arquivo para baixar. O motor não transcreve fala (isso é o próximo motor, Whisper).
+
+## 8. Registro de instalações
 
 Uma linha por coisa instalada em servidor, com a data, para a troca não depender de memória.
 
@@ -438,3 +493,4 @@ Uma linha por coisa instalada em servidor, com a data, para a troca não depende
 | 2027-01-01 | VPS | `agente-navegador` passa a clicar e digitar (mesma imagem, código novo) | Automático: o deploy reconstrói a imagem quando `AGENTIC_MODE` está ligado |
 | 2027-01-01 | VPS | `pdf-loader`: Tesseract 5.3.0 com português e inglês (apt) e pypdfium2 5.16.1 (pip) para o OCR; opendataloader-pdf fixado em 2.7.0; memória 896 MB → 2 GB; entra no deploy de sempre | Automático: `pdf-loader/Dockerfile`, `requirements.txt`, compose e lista do deploy |
 | 2027-01-01 | VPS | Serviços `latex` (Tectonic 0.15.0 e TeX Live 2022 inteiro, 2,9 GB baixados no build, imagem de 4,8 GB) e `latex-porta`; rede `latex_interna` | Automático: `services/latex/Dockerfile`, compose e lista do deploy. Os usuários das compilações são só números (21000 em diante) |
+| 2027-01-02 | VPS | `voice-engine` refeito: Kokoro em ONNX (kokoro-onnx 0.6.1, onnxruntime 1.32.0) no lugar do PyTorch, modelos (337 MB) na imagem, tetos de 2 linhas e 2 falas, usuário `nobody`, raiz só de leitura; entra no deploy de sempre. Vídeo do documento ligado por padrão | Automático: `voice-engine/Dockerfile`, `modelos.txt`, compose e lista do deploy. O volume `hf_cache` deixou de ser usado |

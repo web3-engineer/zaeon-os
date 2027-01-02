@@ -1,6 +1,6 @@
 /**
- * VÍDEO DO DOCUMENTO — a GERAÇÃO (servidor, sem GPU). Roteiro (Gemini) → checagem contra o texto (Gemini) → narração
- * FRASE A FRASE com a voz da Zaeon (Gemini TTS, Leda) → um WAV só, com o início de cada frase no `meta` (a duração de
+ * VÍDEO DO DOCUMENTO — a GERAÇÃO (servidor, sem GPU). Roteiro (modelo padrão da casa) → checagem contra o texto →
+ * narração FRASE A FRASE com a voz local da Zaeon (voice-engine, lib/voice/sintetizar) → um WAV só, com o início de cada frase no `meta` (a duração de
  * cada WAV dá o tempo exato — sem alinhador de fala). O player do navegador sincroniza slides, tópicos e o destaque
  * por esses tempos, e a boca do holograma pelo volume. Grava em `.studio/<id>.wav` + `StudioArtifact.meta`.
  */
@@ -8,8 +8,8 @@ import { readWav } from "@/lib/studio/wav";
 import { CHECAGEM_SYSTEM, ROTEIRO_SYSTEM, frasesEmOrdem, inicios, lerRoteiro, promptChecagem, promptRoteiro, type Roteiro } from "./roteiro";
 
 export const VOZ_ZAEON = "leda";
-/** Frases narradas ao mesmo tempo. A cota do gemini-2.5-flash-tts é por MINUTO e por projeto (regional): com 4 em
- *  paralelo, a 1ª prova em prod (2026-10-22) levou 429 e o vídeo inteiro caiu. */
+/** Frases narradas ao mesmo tempo: o mesmo número de vagas do motor de voz (ZAEON_TTS_VAGAS no compose). Mais que
+ *  isso só faz fila lá dentro e gasta o prazo de cada frase esperando. */
 const TTS_PARALELO = 2;
 
 /** 429 de cota (Vertex) — espera e tenta de novo; outro erro relança na hora. */
@@ -33,6 +33,8 @@ export type GerarDeps = {
   tts: (texto: string) => Promise<Buffer>;   // um WAV
   concat: (wavs: Buffer[]) => Buffer;
   gravar: (artId: string, wav: Buffer) => Promise<void>;
+  /** apaga o áudio gravado (quando o registro do "pronto" falha, o arquivo não pode ficar órfão no disco) */
+  apagar?: (artId: string) => Promise<void>;
   marcar: (artId: string, data: { status: "running" | "done" | "error"; meta?: unknown; error?: string; mime?: string; storageRef?: string }) => Promise<void>;
 };
 export type MetaVideoDoc = { chave: string; publico: boolean; blueprints: string[]; documento: { titulo: string; tipo: string; url?: string }; roteiro?: Roteiro; tempos?: number[]; duracao?: number };
@@ -58,7 +60,13 @@ export async function gerarVideoDoc(artId: string, entrada: { titulo: string; te
     }
     const { tempos, total } = inicios(wavs.map(duracaoWav));
     await d.gravar(artId, d.concat(wavs));
-    await d.marcar(artId, { status: "done", mime: "audio/wav", storageRef: "wav", meta: { ...entrada.meta, roteiro, tempos, duracao: total } });
+    try {
+      await d.marcar(artId, { status: "done", mime: "audio/wav", storageRef: "wav", meta: { ...entrada.meta, roteiro, tempos, duracao: total } });
+    } catch (e) {
+      // o áudio já está no disco com este id; a nova tentativa cria OUTRO id — sem apagar, este ficaria para sempre
+      await d.apagar?.(artId).catch(() => null);
+      throw e;
+    }
     return "done";
   } catch (e: unknown) {
     await d.marcar(artId, { status: "error", error: (e instanceof Error ? e.message : String(e)).slice(0, 300), meta: entrada.meta }).catch(() => null);
@@ -68,7 +76,7 @@ export async function gerarVideoDoc(artId: string, entrada: { titulo: string; te
 
 /** as dependências reais (Vertex + storage do Studio + Prisma) */
 export async function depsReais(userId: string): Promise<GerarDeps> {
-  const [{ llmJson }, { MODELO_PADRAO }, { sintetizarVoz }, { concatWav }, { writeStudioFile }, { prisma }] = await Promise.all([
+  const [{ llmJson }, { MODELO_PADRAO }, { sintetizarVoz }, { concatWav }, { writeStudioFile, deleteStudioFile }, { prisma }] = await Promise.all([
     import("@/lib/scholar/llm"), import("@/lib/llm/modelos"), import("@/lib/voice/sintetizar"), import("@/lib/studio/wav"), import("@/lib/studio/storage"), import("@/src/lib/prisma"),
   ]);
   return {
@@ -80,6 +88,7 @@ export async function depsReais(userId: string): Promise<GerarDeps> {
     },
     concat: concatWav,
     gravar: async (artId, wav) => { await writeStudioFile(artId, "wav", wav); },
+    apagar: (artId) => deleteStudioFile(artId, "wav"),
     // o `meta` é relido e MESCLADO: blueprints que ganharam acesso durante a geração (minutos) não se perdem
     marcar: async (artId, data) => {
       let d: Record<string, unknown> = data;

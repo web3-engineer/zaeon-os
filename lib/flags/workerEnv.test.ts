@@ -28,7 +28,6 @@ function ambiente(svc: string): Map<string, string> {
 
 /** Só do `web`, de propósito — cada uma com o motivo. */
 const SO_NO_WEB: Record<string, string> = {
-  VOICE_ENGINE_URL: "proxy de voz: é rota HTTP do web, o turno não chama",
   CHAT_BG: "decide QUEM roda o turno; o worker só consome a fila",
   CEREBRO_BG: "liga o produtor da fila do cérebro, que é o web",
   // decisão anterior da casa, pinada em lib/agent/agenteCompose.test.ts: o worker não leva o agente de navegador

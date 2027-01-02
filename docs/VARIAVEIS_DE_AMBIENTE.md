@@ -2,7 +2,7 @@
 
 Gerado de `.env.example` por `npm run docs:env`. Não edite à mão: mude o modelo e gere de novo (um teste compara os dois).
 
-São 193 variáveis em 36 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
+São 195 variáveis em 36 seções. Para instalar: copie `.env.example` para `.env`, preencha e nunca envie o arquivo preenchido ao repositório.
 
 Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET`, `GATEWAY_URL`, `SANDBOX_TOKEN`. As demais ligam uma parte do produto; o comentário diz qual.
 
@@ -56,6 +56,8 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | Variável | No modelo | Para que serve |
 |---|---|---|
 | `VOICE_ENGINE_URL` | tem exemplo no modelo | É a ÚNICA voz da Zaeon (lib/voice/sintetizar): Kokoro em português, com o Piper dentro dele de reserva. Vozes: aura-f (feminina, padrão) e aura-m (masculina). Não há voz por serviço de fora. |
+| `ZAEON_TTS_THREADS` | opcional (vem comentada) | Tetos do motor de voz (voice-engine/; docs/INFRA_SERVICOS.md, seção 7). Opcionais: o compose já traz 2 e 2. Linhas de processamento por fala (1–16). Mais que 3 numa máquina dividida deixa a voz MAIS lenta. |
+| `ZAEON_TTS_VAGAS` | opcional (vem comentada) | Falas ao mesmo tempo (1–8); as outras esperam a vez. |
 
 ## Leitor de PDF (pdf-loader/; docs/INFRA_SERVICOS.md, seção 5)
 
@@ -205,7 +207,7 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `NEXT_PUBLIC_BLUEPRINT_PRATICO` | opcional (vem comentada) | BLUEPRINT PRÁTICO (Sala de Estudos — lib/blueprint; depende de ESTUDO_GATEKEEPER=1 pra criar os estudos): |
 | `BLUEPRINT_PRATICO` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_BLUEPRINT_PRATICO`. |
 | `GITHUB_TOKEN` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_BLUEPRINT_PRATICO`. |
-| `NEXT_PUBLIC_VIDEO_DOC` | opcional (vem comentada) | VÍDEO DO DOCUMENTO (lib/videodoc — depende do blueprint ligado): os documentos-base ganham vídeo com a Zaeon holograma |
+| `NEXT_PUBLIC_VIDEO_DOC` | opcional (vem comentada) | VÍDEO DO DOCUMENTO (lib/videodoc): vídeo com a Zaeon holograma. Na biblioteca e no chat aparece sozinho; o card na prancha do blueprint só existe com o blueprint ligado. Ligado por padrão no compose; 0 = desligar numa emergência. |
 | `VIDEO_DOC` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_VIDEO_DOC`. |
 | `NEXT_PUBLIC_CARTOLINA_COWORK` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_VIDEO_DOC`. |
 | `CADERNO_ENABLED` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_VIDEO_DOC`. |

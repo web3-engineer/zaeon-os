@@ -40,6 +40,12 @@ describe("gerarVideoDoc", () => {
     expect(await gerarVideoDoc("a".repeat(24), { titulo: "Z", texto: "t", meta }, x.d)).toBe("error");
     expect(x.marcas.at(-1)).toMatchObject({ status: "error", error: expect.stringContaining("roteiro") });
   });
+  it("gravou o áudio mas o registro do 'pronto' falhou → apaga o áudio (não fica órfão) e marca erro", async () => {
+    const apagados: string[] = []; let n = 0;
+    const x = deps({ apagar: async (id) => { apagados.push(id); }, marcar: async (_id, data) => { n++; if (data.status === "done") throw new Error("banco fora"); } });
+    expect(await gerarVideoDoc("a".repeat(24), { titulo: "Z", texto: "t", meta }, x.d)).toBe("error");
+    expect(apagados).toEqual(["a".repeat(24)]); expect(n).toBe(3);   // running, done (falhou), error
+  });
   it("checagem que falha mantém o roteiro original", async () => {
     let n = 0; const x = deps({ gen: async <T,>() => (n++ === 0 ? roteiroBruto : { quebrado: true }) as T });
     expect(await gerarVideoDoc("a".repeat(24), { titulo: "Z", texto: "t", meta }, x.d)).toBe("done");

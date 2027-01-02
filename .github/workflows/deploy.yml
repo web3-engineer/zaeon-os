@@ -12,8 +12,8 @@ name: Deploy (VPS)
 #   • .env.secrets é REESCRITO do zero pelo pipeline a cada deploy, só com o que vem dos Secrets
 #     (cron do Octa, Upstash, Resend…). Não há mais credencial do Google nem do Hugging Face nele (dez/2026).
 #   • cria swap de 8G se não existir (a box travou por falta de RAM no build+voz).
-#   • sobe só web+redis+caddy por padrão (voice-engine/abnt são glutões de RAM e
-#     ficam opcionais — liguem com a var/opção with_voice).
+#   • sobe a lista enxuta por padrão (o abnt é glutão de RAM e fica opcional —
+#     liguem com a var/opção with_voice; a voz já vai na lista enxuta).
 #   • health-gate: o job FALHA e mostra logs se o /api/health não responder.
 #
 # Secrets (Settings → Secrets and variables → Actions → New repository secret):
@@ -191,7 +191,7 @@ jobs:
           # navegação visível — `vars.NEXT_PUBLIC_CHAT_UNICO=0` volta ao layout anterior.
           NEXT_PUBLIC_CHAT_UNICO: ${{ vars.NEXT_PUBLIC_CHAT_UNICO || '1' }}
           NEXT_PUBLIC_BLUEPRINT_PRATICO: ${{ vars.NEXT_PUBLIC_BLUEPRINT_PRATICO || '' }}
-          NEXT_PUBLIC_VIDEO_DOC: ${{ vars.NEXT_PUBLIC_VIDEO_DOC || '' }}
+          NEXT_PUBLIC_VIDEO_DOC: ${{ vars.NEXT_PUBLIC_VIDEO_DOC || '1' }}
           NEXT_PUBLIC_LOUNGE_3D: ${{ vars.NEXT_PUBLIC_LOUNGE_3D || '' }}
           NEXT_PUBLIC_PROJETOS: ${{ vars.NEXT_PUBLIC_PROJETOS || '' }}
           NEXT_PUBLIC_MENTORES_TAB: ${{ vars.NEXT_PUBLIC_MENTORES_TAB || '' }}
@@ -227,7 +227,7 @@ jobs:
           DOC_POR_SECAO: ${{ vars.DOC_POR_SECAO || '' }}
           BLUEPRINT_PRATICO: ${{ vars.BLUEPRINT_PRATICO || '' }}
           REA_BLUEPRINT: ${{ vars.REA_BLUEPRINT || '' }}
-          VIDEO_DOC: ${{ vars.VIDEO_DOC || '' }}
+          VIDEO_DOC: ${{ vars.VIDEO_DOC || '1' }}
           # contrato de capacidade do harness (lib/agent/capacidades): o cardápio no prompt + a rede
           # contra promessa sem lastro. Ver docs/PLANO_HARNESS_AGENTICO.md.
           HARNESS_CAPACIDADE: ${{ vars.HARNESS_CAPACIDADE || '' }}
@@ -514,8 +514,8 @@ jobs:
               SERVICES=""            # vazio = todos do compose
               NODEPS=""
             else
-              SERVICES="redis caddy web colyseus searxng sandbox-codigo sandbox-porta pypi-proxy pdf-loader latex latex-porta"   # colyseus = realtime do cyberespaço (leve, 256m); searxng = busca web (512m)
-              NODEPS="--no-deps"     # não puxa voice-engine/abnt (glutões)
+              SERVICES="redis caddy web colyseus searxng sandbox-codigo sandbox-porta pypi-proxy pdf-loader latex latex-porta voice-engine"   # colyseus = realtime do cyberespaço (leve, 256m); searxng = busca web (512m)
+              NODEPS="--no-deps"     # não puxa abnt (glutão)
             fi
             # Fatia 7: o Leitor (perfil "chores") — nomeado, o compose habilita o perfil.
             # O LEITOR SOBE SEMPRE (antes: só com CHORES_QUEUE=1). O web agora anuncia `abrir_url`

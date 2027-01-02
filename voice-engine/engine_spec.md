@@ -1,38 +1,34 @@
 # Voice Engine — contrato (porta 8004)
 
-Engine FastAPI de TTS (Piper). **Não roda na Vercel** — local/host, igual aos demais
-engines Python. O Next consome via proxy `POST /api/ai/voice` usando `VOICE_ENGINE_URL`.
+Serviço FastAPI de voz: **Kokoro-82M em ONNX** (voz padrão) com **Piper** de reserva. Roda só em CPU, sem PyTorch,
+com os modelos dentro da imagem. O site chama por `VOICE_ENGINE_URL` (`lib/voice/sintetizar.ts`).
+Instalação, versões e mudança de servidor: `docs/INFRA_SERVICOS.md`, seção 7.
 
 ## Endpoints
 
 ### `GET /health`
 ```json
-{ "status": "ok", "voice": "pt_BR-faber-medium" }
+{ "status": "ok", "voice": "aura-f", "threads": 2, "vagas": 2 }
 ```
+`status` é `aquecendo` até o Kokoro carregar. Se a carga falhar, responde `503` (o contêiner fica `unhealthy`).
+
+### `GET /voices`
+`{ "voices": [{ "id", "label", "gender", "lang", "tier" }], "default": "aura-f" }`
 
 ### `POST /synthesize`
-Request:
 ```json
-{ "text": "Texto a falar (1..4000 chars)", "voice": "pt_BR-faber-medium" }
+{ "text": "Texto a falar (1..4000 caracteres)", "voice": "aura-f" }
 ```
-- `text` (obrigatório, 1–4000): texto JÁ limpo (sem markdown/marcadores).
-- `voice` (opcional): id do modelo Piper (`<voice>.onnx` em `PIPER_VOICE_DIR`). Default: `PIPER_VOICE`.
+- `text` (obrigatório): texto já limpo (sem markdown).
+- `voice` (opcional): `aura-f` (Kokoro `pf_dora`), `aura-m` (Kokoro `pm_alex`), `natural-br` (Piper). Desconhecida = a padrão.
 
-Response `200`:
-```json
-{ "audio_base64": "<WAV em base64>", "mime": "audio/wav", "voice": "pt_BR-faber-medium" }
-```
+Resposta `200`: `{ "audio_base64": "<WAV 24 kHz, mono, 16 bits>", "mime": "audio/wav", "voice": "aura-f" }`
 
-Erros:
-- `400` texto vazio (após trim).
-- `422` payload inválido (faltando `text`, ou fora de 1–4000).
-- `503` modelo de voz ausente (`.onnx` não encontrado) — o proxy degrada graciosamente.
-- `500` falha de síntese.
+Erros: `400` texto vazio · `422` pedido inválido · `503` nenhum modelo de voz · `500` falha ao falar.
 
-## Config (env)
-- `PIPER_VOICE_DIR` — pasta com os `.onnx`/`.onnx.json`. Default: `voice-engine/voices`.
-- `PIPER_VOICE` — voz padrão. Default: `pt_BR-faber-medium`.
-
-## Vozes
-Baixe vozes PT-BR de https://huggingface.co/rhasspy/piper-voices
-(ex.: `pt_BR-faber-medium.onnx` + `.onnx.json`) para `PIPER_VOICE_DIR`.
+## Variáveis
+- `ZAEON_TTS_THREADS` (padrão 2, 1–16): linhas de processamento por fala.
+- `ZAEON_TTS_VAGAS` (padrão 2, 1–8): falas ao mesmo tempo; as outras esperam a vez.
+- `ZAEON_TTS_DEFAULT` (padrão do compose `aura-f`), `ZAEON_TTS_SPEED` (1.0), `KOKORO_LANG` (`p` = pt-BR).
+- `ZAEON_TTS_MODELOS` (`/modelos`): pasta do `kokoro.onnx` e do `kokoro-voices.bin`.
+- `PIPER_VOICE_DIR`, `PIPER_VOICE`: a voz de reserva.
