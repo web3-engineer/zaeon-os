@@ -96,11 +96,10 @@ export default function EstudoAnatomiaLanding() {
           <span>Σ xᵢ / n</span>
         </div>
         <div className="estudo-anatomia-frases">
-          <h2 id="estudo-anatomia-titulo">{t("landing.anatomia_amostra.saber")}</h2>
+          <h2 id="estudo-anatomia-titulo">{t("landing.anatomia_amostra.prova")}</h2>
 
         </div>
         <div className="estudo-anatomia">
-          <p className="estudo-anatomia-frase-chip">{t("landing.anatomia_amostra.prova")}</p>
           <p className="estudo-anatomia-frase-chip estudo-anatomia-crescer">{t("landing.anatomia_amostra.provar")}</p>
           <p className="estudo-anatomia-frase-chip estudo-anatomia-convite">{t("landing.anatomia_amostra.proximo")}</p>
           <canvas ref={canvas} className="estudo-anatomia-modelo" width={680} height={950} aria-hidden="true" />

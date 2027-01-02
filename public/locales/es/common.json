@@ -631,68 +631,55 @@
     },
     "landing": {
         "escada": {
-            "titulo": "Del tema al estudio listo, escalón por escalón.",
-            "sub": "Tú escribes el tema. Zaeon sube la escalera sola y tú sigues cada escalón.",
+            "titulo": "Del tema a la entrega, con prueba en cada peldaño.",
+            "privado": "Privado de principio a fin.",
+            "sub": "Aquí solo subes cuando demuestras que aprendiste.",
             "aprofundar": "Profundizar",
             "pecas": "Piezas de este escalón",
             "d1": {
-                "t": "Pregunta",
-                "r": "Escribes lo que quieres aprender, en una frase.",
-                "d": "Zaeon identifica el área, el nivel y el formato: estudio, investigación, proyecto o código. Eso decide qué piezas entran en los siguientes escalones."
+                "t": "Tema",
+                "r": "Escribes lo que quieres dominar. El estudio nace privado.",
+                "d": "Solo tú ves el estudio, y solo entra quien invitas por enlace. Lo generan modelos que corren en nuestro servidor y Claude, sin otros proveedores en el camino."
             },
             "d2": {
                 "t": "Fuentes",
-                "r": "Busca artículos, libros y lo que ya guardaste.",
-                "d": "La búsqueda recorre ocho bases académicas y la web, sin duplicados. También lee PDF escaneados. Los artículos retractados quedan fuera y los preprints se marcan."
+                "r": "Cada afirmación nace ligada a una obra real.",
+                "d": "La búsqueda recorre ocho bases académicas y la web abierta. Los PDF se leen enteros, también los escaneados, y todo queda guardado para la siguiente consulta."
             },
             "d3": {
-                "t": "Guion",
-                "r": "El contenido se convierte en introducción, capítulos, lecciones y preguntas.",
-                "d": "Cada lección tiene un objetivo y una pregunta que evalúa lo importante. El estudio completo aparece como un árbol, de lo básico a lo avanzado."
+                "t": "Consejo",
+                "r": "Un consejo de modelos lo revisa todo antes de que llegue a ti.",
+                "d": "Cada afirmación se contrasta con las referencias. Lo que no cuadra se corrige o aparece marcado como suposición; el artículo retractado queda fuera."
             },
             "d4": {
-                "t": "Visual",
-                "r": "Cada lección muestra lo que explica.",
-                "d": "Escena 3D, ilustración por capas, montaje de electrónica, diagrama o matemática dibujada. Zaeon elige la forma según el tema, y lo visual acompaña la pregunta."
+                "t": "Lecciones",
+                "r": "El estudio se vuelve lecciones que siempre muestran, nunca solo cuentan.",
+                "d": "Escena 3D, ilustración por capas, montaje de circuito, diagrama o matemática dibujada, lo que sirva al tema, siempre junto a la pregunta."
             },
             "d5": {
                 "t": "Prueba",
-                "r": "Nada te llega sin ser verificado.",
-                "d": "El código se ejecuta en un entorno aislado. Un consejo de modelos verifica cada afirmación con las referencias. Lo que no cierra aparece marcado como suposición."
+                "r": "Solo avanzas demostrando que aprendiste.",
+                "d": "En las salas de estudio, cada tema se abre solo cuando se aprueba la prueba del anterior. Mirar no desbloquea nada: un examinador pide la respuesta."
             },
             "d6": {
                 "t": "Entrega",
-                "r": "El estudio llega listo para estudiar y compartir.",
-                "d": "Estudias en el anillo, escuchas con la voz de Zaeon e invitas a amigos con un enlace. Lo que terminas se convierte en credencial verificable en una red pública."
+                "r": "Al final entregas: un trabajo, un proyecto, un código.",
+                "d": "El código corre en un entorno aislado. El trabajo sale con formato y pasa por revisiones de método, estadística y números antes de aceptarse."
             },
             "d7": {
-                "t": "Evolución",
-                "r": "Cada estudio deja a Zaeon mejor para el siguiente.",
-                "d": "La memoria guarda lo que ya aprendiste, ligado a las obras de origen. El enrutamiento se revisa cada noche. Cada pieza es un módulo: entra una mejor y el resto sigue funcionando."
-            },
-            "pilares": {
-                "evolui": {
-                    "t": "Evoluciona sola",
-                    "d": "Aprende con cada estudio y revisa sus propias decisiones cada noche."
-                },
-                "modular": {
-                    "t": "Hecha de módulos",
-                    "d": "Búsqueda, lectura, dibujo, voz y verificación son piezas abiertas que se cambian sin detener el resto."
-                },
-                "didatica": {
-                    "t": "Enseña cualquier área",
-                    "d": "Salud, ciencias exactas, humanidades, tecnología: el mismo camino, con lo visual adecuado para cada tema."
-                }
+                "t": "Credencial",
+                "r": "Lo que demostraste se vuelve una credencial que cualquiera puede comprobar.",
+                "d": "Queda registrada en una red pública. Y la memoria guarda lo que ya dominas, ligado a las obras de origen, para que el próximo estudio empiece donde terminó este."
             }
         },
         "anel_pasta": {
             "rotulo": "Del anillo de estudio a la carpeta del proyecto",
             "pausar": "Pausar la animación",
             "continuar": "Continuar la animación",
-            "projeto": "Huerto automático",
-            "projeto_curto": "Huerto",
-            "documento": "Estudio",
-            "pasta_conteudo": "Estudio, foto y enlace",
+            "projeto": "Trabajo",
+            "projeto_curto": "Tu idea",
+            "documento": "Investigación",
+            "pasta_conteudo": "Estudio, investigación y la prueba de que entregas.",
             "fases": {
                 "fundamento": "Fundamento",
                 "prova": "Prueba de concepto",
@@ -700,40 +687,47 @@
                 "final": "Final"
             },
             "licoes": {
-                "solo": "Suelo",
-                "agua": "Agua",
-                "plantas": "Plantas",
-                "energia": "Energía",
-                "sensor": "Sensor",
-                "bomba": "Bomba",
-                "prototipo": "Prototipo",
+                "conceitos": "Conceptos",
+                "fontes": "Fuentes",
+                "termos": "Términos",
+                "exemplos": "Ejemplos",
+                "exercicio": "Ejercicio",
+                "simulacao": "Simulación",
+                "teste": "Prueba",
+                "projeto": "Proyecto",
                 "montagem": "Montaje",
-                "codigo": "Código",
-                "testes": "Pruebas",
-                "instalacao": "Instalación",
-                "relatorio": "Informe"
+                "revisao": "Revisión",
+                "entrega": "Entrega",
+                "credencial": "Credencial"
             },
             "etapas": {
                 "anel": {
                     "titulo": "Tu idea se vuelve un anillo",
-                    "texto": "Cada pieza es una lección que necesitas para construirla."
+                    "texto": "Zaeon divide cualquier asunto en cuatro fases y doce lecciones."
                 },
                 "licoes": {
                     "titulo": "Estudias y lo completas",
                     "texto": "Las lecciones se encienden cuando demuestras que entendiste."
                 },
                 "produto": {
-                    "titulo": "El estudio se vuelve producto",
-                    "texto": "Lo que aprendiste se construye, con foto del resultado."
+                    "titulo": "Cada lección por dentro",
+                    "texto": "Un visual, una pregunta y la fuente, revisados antes de llegar a ti."
                 },
                 "link": {
                     "titulo": "Cualquiera puede comprobarlo",
                     "texto": "La entrega recibe un enlace que muestra lo que hiciste."
                 },
                 "pasta": {
-                    "titulo": "Todo en una sola carpeta",
-                    "texto": "Estudio, foto y enlace juntos, listos para presentar."
+                    "titulo": "Todo sellado en una carpeta",
+                    "texto": "Estudio, investigación y un enlace que cualquiera puede comprobar."
                 }
+            },
+            "cartao": {
+                "titulo": "Estudio",
+                "visual": "Visual",
+                "pergunta": "Pregunta",
+                "fonte": "Fuente",
+                "conferido": "Revisado"
             }
         },
         "knowledge_cards": {

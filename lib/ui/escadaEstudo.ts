@@ -6,16 +6,15 @@
 export type Degrau = { chave: string; pecas: readonly string[]; pilares: readonly string[] };
 
 export const DEGRAUS: readonly Degrau[] = [
-  { chave: "d1", pecas: ["Claude", "Qwen3 local"], pilares: ["nucleo-do-agente"] },
-  { chave: "d2", pecas: ["OpenAlex", "arXiv", "PubMed", "Crossref", "SearXNG", "opendataloader-pdf", "Tesseract", "pgvector"], pilares: ["busca-academica", "verificacao-de-citacao", "seguranca-da-rede"] },
-  { chave: "d3", pecas: ["Claude", "Qwen3 local", "React Flow"], pilares: ["estudo-gerado"] },
+  { chave: "d1", pecas: ["Qwen3 local", "Claude"], pilares: ["nucleo-do-agente"] },
+  { chave: "d2", pecas: ["OpenAlex", "arXiv", "PubMed", "Crossref", "SearXNG", "opendataloader-pdf", "Tesseract", "pgvector"], pilares: ["busca-academica", "seguranca-da-rede"] },
+  { chave: "d3", pecas: ["Claude", "Qwen3 local"], pilares: ["estudo-gerado", "verificacao-de-citacao"] },
   { chave: "d4", pecas: ["Three.js", "Wokwi Elements", "KaTeX", "Mermaid", "JSXGraph"], pilares: ["estudo-visual"] },
-  { chave: "d5", pecas: ["Python", "NumPy", "SymPy", "Matplotlib", "Tectonic"], pilares: ["estudo-gerado", "conferencias-de-ciencia"] },
-  { chave: "d6", pecas: ["Kokoro", "Solana"], pilares: ["estudo-em-grupo", "credencial-verificavel"] },
-  { chave: "d7", pecas: ["pgvector", "SKILL.md", "MCP"], pilares: ["memoria", "skills", "mcp"] },
+  { chave: "d5", pecas: ["React Flow", "Kokoro"], pilares: ["estudo-em-grupo"] },
+  { chave: "d6", pecas: ["Python", "NumPy", "SymPy", "Matplotlib", "Tectonic"], pilares: ["escrita-academica", "conferencias-de-ciencia"] },
+  { chave: "d7", pecas: ["Solana", "pgvector"], pilares: ["credencial-verificavel", "memoria"] },
 ];
 
-export const PILARES_DA_ESCADA = ["evolui", "modular", "didatica"] as const;
 
 /** o degrau seguinte na subida automática; do topo volta ao primeiro */
 export function proximoDegrau(atual: number, total = DEGRAUS.length): number {

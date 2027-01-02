@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 
 /**
- * O nome ZAEON do menu (app/zaeon-name.png) em VETOR: mesmas proporções, medidas em cima do PNG (recorte 1580×340).
+ * O nome ZAEON em VETOR (é ele que a barra do topo usa; o O é limpo, sem símbolo dentro): mesmas proporções, medidas em cima do PNG (recorte 1580×340).
  * O PNG tem 130 px de altura de letra — grande, na abertura da landing, ele borra. Cada letra é feita de TRAÇOS com
  * `pathLength={1}`, então quem usa pode "desenhar" a logo só com `stroke-dashoffset` (ver abertura.module.css).
  * `recorte` = prefixo dos ids dos clipPath (dois na mesma página não podem repetir id).
@@ -29,7 +29,6 @@ export default function LogoZaeonVetor({ recorte = "logo", ...svg }: { recorte?:
       </g>
       <g data-letra="4">
         <ellipse pathLength={1} strokeWidth={24} cx={1101} cy={169} rx={120} ry={116} />
-        <path data-miolo="" stroke="none" fill="currentColor" d="M1099 122L1126 168L1099 184L1072 168ZM1072 175L1099 191L1126 175L1099 216Z" />
       </g>
       <path data-letra="5" pathLength={1} strokeWidth={62} strokeLinejoin="miter" clipPath={`url(#${n})`} d="M1320 300V60L1524 275V40" />
     </svg>

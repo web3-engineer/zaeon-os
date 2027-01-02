@@ -8,7 +8,7 @@
   --vidro: #ffffffb8;
   position: relative;
   z-index: 30;
-  padding-block: clamp(2.5rem, 5vw, 4rem);
+  padding-block: clamp(.25rem, 1vw, 1rem) clamp(2.5rem, 5vw, 4rem);
 }
 :global(.dark) .secao {
   --cor: #72d8ff;
@@ -19,9 +19,25 @@
   --vidro: #0b13229e;
 }
 
+/* a promessa de privacidade é o título da seção */
+.privado {
+  margin: 0 auto;
+  max-width: 52rem;
+  text-align: center;
+  text-wrap: balance;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(1.7rem, 4.2vw, 3.125rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.01em;
+  color: var(--cor);
+  text-shadow: 0 0 34px var(--cor-suave);
+}
+.privado svg { display: inline-block; vertical-align: -.06em; margin-right: .3em; width: .8em; height: .8em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
 .sub {
   max-width: 38rem;
-  margin: 1rem auto 0;
+  margin: .75rem auto 0;
   text-align: center;
   font-size: clamp(1rem, 1.4vw, 1.2rem);
   line-height: 1.5;
@@ -41,7 +57,7 @@
 }
 
 /* tela larga: o degrau aberto fica à esquerda e a escada à direita, os dois à vista de uma vez */
-.palco { display: grid; gap: clamp(1.25rem, 3vw, 2.25rem); margin-top: clamp(1.75rem, 3.5vw, 3rem); }
+.palco { display: grid; gap: clamp(1.25rem, 3vw, 2.25rem); margin-top: clamp(1rem, 2vw, 1.75rem); }
 @media (min-width: 1100px) {
   .palco { grid-template-columns: minmax(0, .72fr) minmax(0, 1.6fr); align-items: end; gap: clamp(2rem, 4vw, 4rem); }
   .palco .painel { order: -1; margin: 0; max-width: none; min-height: calc(var(--alto-painel) + 0px); }
@@ -60,7 +76,7 @@
   border-top: 2px solid var(--linha);
   border-left: 1px solid var(--linha);
   background: linear-gradient(to bottom, var(--cor-suave), transparent 85%);
-  transition: color .35s ease, border-color .35s ease, background-color .35s ease;
+  transition: color .6s ease, border-color .6s ease, background-color .6s ease, box-shadow .6s ease;
 }
 .degrau:first-child { border-left-color: transparent; }
 .degrau:hover { color: var(--texto); }
@@ -98,7 +114,56 @@
   border-radius: 50%;
   box-shadow: 0 0 18px var(--cor), inset 0 0 8px var(--cor-suave);
   pointer-events: none;
-  transition: left .7s cubic-bezier(.5, 0, .2, 1), bottom .7s cubic-bezier(.3, 1.4, .5, 1);
+  transition: left .8s cubic-bezier(.45, 0, .2, 1), bottom .8s cubic-bezier(.45, 0, .2, 1);
+}
+/* a cada degrau o anel solta uma onda */
+.anel i {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--cor);
+  border-radius: 50%;
+  animation: onda-do-anel 1.3s .65s ease-out both;   /* a onda sai quando o anel pousa */
+}
+@keyframes onda-do-anel { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+
+/* o caminho já subido: uma faixa de luz que cresce por baixo dos degraus, com um brilho correndo */
+.rastro {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc((var(--ativo) + 1) * 100% / var(--n));
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--cor) 30%, var(--cor));
+  box-shadow: 0 0 14px var(--cor);
+  pointer-events: none;
+  overflow: hidden;
+  transition: width .8s cubic-bezier(.45, 0, .2, 1);
+}
+.rastro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0 40%, #fff 50%, transparent 60% 100%);
+  animation: brilho-do-rastro 1.7s linear infinite;
+}
+@keyframes brilho-do-rastro { from { transform: translateX(-60%); } to { transform: translateX(60%); } }
+
+/* os degraus sobem um a um quando a seção chega na tela */
+.degrau { transform-origin: bottom; transform: scaleY(.04); opacity: 0; }
+.secao[data-na-tela] .degrau { animation: erguer-degrau .9s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(var(--i) * 110ms); }
+@keyframes erguer-degrau { from { transform: scaleY(.04); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+.numero { display: inline-block; transform-origin: left center; }
+
+/* o texto do degrau troca com um deslize curto */
+.troca { animation: trocar-texto .5s ease-out both; }
+@keyframes trocar-texto { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .degrau, .secao[data-na-tela] .degrau { animation: none; transform: none; opacity: 1; }
+  .anel i, .rastro::after, .troca { animation: none; }
+  .anel i { display: none; }
+  .rastro { transition: none; }
 }
 @media (prefers-reduced-motion: reduce) { .anel, .degrau { transition: none; } }
 
@@ -154,20 +219,6 @@
   font: 500 .8rem/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   color: var(--texto);
 }
-
-/* ── o que a escada prova ── */
-.pilares {
-  display: grid;
-  gap: 1.25rem;
-  max-width: 64rem;
-  margin: clamp(2rem, 5vw, 3.5rem) auto 0;
-  padding: 0;
-  list-style: none;
-}
-.pilares li { display: grid; gap: .35rem; padding-top: .9rem; border-top: 1px solid var(--linha); }
-.pilares strong { font-size: 1.1rem; font-weight: 600; color: var(--texto); }
-.pilares span { line-height: 1.5; color: var(--texto-fraco); }
-@media (min-width: 760px) { .pilares { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; } }
 
 /* celular: sete colunas não comportam os nomes — ficam os números, e o nome aparece no painel */
 @media (max-width: 759px) {

@@ -99,7 +99,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(3.25rem, auto) auto minmax(6.5rem, auto);
-  gap: .5rem;
+  gap: 1.25rem .5rem;
   max-width: 69rem;
   margin-inline: auto;
 }
@@ -111,6 +111,12 @@
 .estudo-anatomia-secao[data-animado="true"] h2 {
   grid-area: 1 / 1;
   align-self: end;
+  position: relative;
+  z-index: 2;
+  padding-inline: .75rem;
+  font-size: clamp(1.5rem, 4.4vw, 3.125rem);
+  font-weight: 600;
+  line-height: 1.12;
   text-align: center;
 }
 .estudo-anatomia-secao[data-animado="true"] .estudo-anatomia-frases p {
@@ -141,7 +147,9 @@
 .estudo-anatomia-secao[data-animado="true"] .estudo-anatomia-anotacoes {
   display: block;
   position: absolute;
-  inset: 12% 2% 15%;
+  /* as fórmulas vivem só nas linhas da cena (2 e 3): nunca sobem para cima do título */
+  grid-area: 2 / 1 / 4 / -1;
+  inset: 3% 2% 8%;
   color: #08768c;
   pointer-events: none;
 }

@@ -81,12 +81,12 @@
 /* tudo gira e cresce em volta do centro do anel, que é o 0,0 do desenho */
 .svg g, .svg path { transform-box: view-box; transform-origin: 0 0; }
 .anel, .foto, .documento, .link, .pastaFrente, .pastaFundo {
-  transition: transform 1.1s cubic-bezier(.3, .9, .25, 1), opacity .5s ease;
+  transition: transform .7s cubic-bezier(.3, .9, .25, 1), opacity .35s ease;
 }
 
 /* ── o anel ── */
-.licao, .fase { transition: transform .95s var(--entra) cubic-bezier(.2, .9, .25, 1.12), opacity .5s var(--entra) ease; }
-.licao > path, .fase > path { fill: var(--cor); fill-opacity: .3; stroke: var(--cor); stroke-width: 1.2; transition: fill-opacity .45s ease; }
+.licao, .fase { transition: transform .6s var(--entra) cubic-bezier(.2, .9, .25, 1.18), opacity .3s var(--entra) ease; }
+.licao > path, .fase > path { fill: var(--cor); fill-opacity: .3; stroke: var(--cor); stroke-width: 1.2; transition: fill-opacity .25s ease; }
 .fase > path { fill-opacity: .2; }
 .licao > .parte { fill-opacity: .12; }
 .licao text { fill: #f1faff; font-size: 14.5px; font-weight: 700; transition: fill .45s ease, opacity .3s ease; }
@@ -96,6 +96,61 @@
 .centro path { fill: #e8f6ff; }
 .centro text { fill: #e8f6ff; font-size: 15px; font-weight: 700; }
 .selo { fill: #0b1f3a; opacity: 0; transition: opacity .5s ease; }
+
+/* ── o núcleo: o centro do anel tem energia própria ── */
+.svg circle { transform-box: view-box; transform-origin: 0 0; }
+.centro .nucleo { fill: url(#anel-nucleo); stroke: none; animation: respirar-nucleo 1.7s ease-in-out infinite; }
+@keyframes respirar-nucleo { 0%, 100% { opacity: .7; transform: scale(.88); } 50% { opacity: 1; transform: scale(1.06); } }
+.centro > path { fill: #fff; filter: drop-shadow(0 0 6px #bff2ff); }
+.centro > text { paint-order: stroke; stroke: #0b2540; stroke-width: 3px; stroke-linejoin: round; }
+.centro :is(.orbita, .orbitaB) circle { fill: none; stroke: #7fe0ff; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 3 15; opacity: .8; }
+.centro .orbitaB circle { stroke: #c4b5fd; stroke-dasharray: 18 26; opacity: .55; }
+.orbita { animation: girar-orbita 4.5s linear infinite; }
+.orbitaB { animation: girar-orbita 7s linear infinite reverse; }
+@keyframes girar-orbita { to { transform: rotate(360deg); } }
+/* a carga: um aro que enche junto com as lições */
+.centro .carga { fill: none; stroke: #e6fbff; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px #7fe0ff); transition: stroke-dashoffset .3s ease; }
+.svg[data-etapa="1"] .centro .carga { stroke-dashoffset: 0; transition: stroke-dashoffset 1.95s .15s linear; }
+.svg:is([data-etapa="2"], [data-etapa="3"], [data-etapa="4"]) .centro .carga { stroke-dashoffset: 0; transition: none; }
+.centro path, .centro text { position: relative; }
+
+/* cada lição feita: estala de luz, dá um pulso para fora e manda a energia para o centro */
+.raio, .licao > .raio { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .4 1.4; stroke-dashoffset: .4; opacity: 0; filter: drop-shadow(0 0 4px var(--cor)); }
+.svg[data-etapa="1"]:not([data-parado]) .peca { animation: estalar-licao .45s var(--feita) cubic-bezier(.2, .9, .3, 1) both; }
+.svg[data-etapa="1"]:not([data-parado]) .raio { animation: correr-raio .36s var(--feita) ease-in both; }
+@keyframes estalar-licao { 0% { transform: none; filter: none; } 28% { transform: scale(1.05); filter: brightness(2.1) drop-shadow(0 0 10px var(--cor)); } 100% { transform: none; filter: none; } }
+@keyframes correr-raio { 0% { stroke-dashoffset: .4; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
+
+/* o anel fechou: o núcleo explode em luz e duas ondas varrem o anel inteiro */
+.onda { fill: none; stroke: #e6fbff; stroke-width: 5; opacity: 0; pointer-events: none; filter: drop-shadow(0 0 10px #7fe0ff); }
+.svg[data-etapa="1"]:not([data-parado]) .onda { animation: varrer-onda .95s var(--fecha) cubic-bezier(.3, .5, .4, 1) both; }
+@keyframes varrer-onda { 0% { transform: scale(.26); opacity: 0; stroke-width: 12; } 10% { opacity: 1; } 70% { opacity: .8; } 100% { transform: scale(1.14); opacity: 0; stroke-width: 2; } }
+.svg[data-etapa="1"]:not([data-parado]) .centro { animation: pulsar-centro .6s var(--fecha) cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes pulsar-centro { 0% { transform: none; filter: none; } 30% { transform: scale(1.16); filter: brightness(1.9) drop-shadow(0 0 22px #7fe0ff); } 100% { transform: none; filter: none; } }
+.svg[data-etapa="1"]:not([data-parado]) .anel { animation: assentar-anel .6s var(--fecha) cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes assentar-anel { 0% { transform: none; } 30% { transform: scale(1.025); } 100% { transform: none; } }
+
+/* ── a pasta selada: os papéis descem para dentro, a faixa fecha a boca e o selo carimba ── */
+.lacre { opacity: 0; }
+.svg[data-etapa="4"] .lacre { opacity: 1; transition: opacity 0s; }
+.lacreFaixa { fill: none; stroke: #bfeaff; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; filter: drop-shadow(0 0 6px #7fe0ff); }
+.lacreOnda { fill: none; stroke: #e6fbff; stroke-width: 4; opacity: 0; }
+.svg[data-etapa="4"]:not([data-parado]) .documento { animation: guardar-documento .5s 1.7s cubic-bezier(.5, 0, .6, 1) both; }
+.svg[data-etapa="4"]:not([data-parado]) .foto { animation: guardar-cartao .5s 1.82s cubic-bezier(.5, 0, .6, 1) both; }
+@keyframes guardar-documento { from { transform: translate(-104px, -96px) rotate(-5deg) scale(.92); } to { transform: translate(-78px, 74px) rotate(0deg) scale(.78); } }
+@keyframes guardar-cartao { from { transform: translate(78px, -92px) rotate(4deg) scale(.86); } to { transform: translate(52px, 72px) rotate(0deg) scale(.6); } }
+.svg[data-etapa="4"]:not([data-parado]) .lacreFaixa { animation: fechar-faixa .35s 2.3s ease-out both; }
+@keyframes fechar-faixa { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.svg[data-etapa="4"]:not([data-parado]) .lacreSelo { animation: carimbar .42s 2.6s cubic-bezier(.2, .9, .3, 1.4) both; }
+@keyframes carimbar { 0% { transform: scale(2.6); opacity: 0; } 55% { transform: scale(.9); opacity: 1; } 100% { transform: none; opacity: 1; } }
+.svg[data-etapa="4"]:not([data-parado]) .lacreOnda { animation: onda-do-lacre .7s 2.85s ease-out both; }
+@keyframes onda-do-lacre { from { transform: none; opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+.svg[data-etapa="4"]:not([data-parado]) .pastaFrente { animation: bater-pasta .4s 2.82s ease-out; }
+@keyframes bater-pasta { 0%, 100% { transform: none; } 35% { transform: translateY(5px) scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .svg :is(.documento, .foto, .lacreFaixa, .lacreSelo, .lacreOnda, .pastaFrente) { animation: none !important; } }
+
+.svg[data-parado] :is(.nucleo, .orbita, .orbitaB) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .svg :is(.nucleo, .orbita, .orbitaB, .peca, .raio, .onda, .centro, .anel) { animation: none !important; } }
 
 /* −1: peças espalhadas, invisíveis (primeiro somem, depois voltam pro lugar de partida) */
 .svg[data-etapa="-1"] :is(.licao, .fase) { opacity: 0; transform: translate(var(--dx), var(--dy)); transition: opacity .45s ease, transform 0s .5s; }
@@ -114,37 +169,43 @@
 /* 2+: o anel completo encolhe e vira o selo do produto */
 .svg[data-etapa="2"] .anel { transform: translate(176px, -152px) scale(.21); }
 .svg[data-etapa="3"] .anel { transform: translate(216px, -176px) scale(.17); }
-.svg[data-etapa="4"] .anel { transform: translate(-140px, 50px) scale(.165); transition-delay: .95s; }
+.svg[data-etapa="4"] .anel { transform: translate(-140px, 50px) scale(.165); transition-delay: 0.59s; }
 
-/* ── a foto do produto ── */
+/* ── a lição aberta (o cartão que ocupa o lugar da antiga foto) ── */
 .foto { opacity: 0; transform: scale(.2); }
-.svg[data-etapa="2"] .foto { opacity: 1; transform: rotate(-3deg) scale(1.28); transition-delay: .12s; }
+.svg[data-etapa="2"] .foto { opacity: 1; transform: rotate(-3deg) scale(1.28); transition-delay: 0.07s; }
 .svg[data-etapa="3"] .foto { opacity: 1; transform: translate(86px, -58px) rotate(4deg) scale(.96); }
-.svg[data-etapa="4"] .foto { opacity: 1; transform: translate(78px, -92px) rotate(4deg) scale(.86); transition-delay: .55s; }
+.svg[data-etapa="4"] .foto { opacity: 1; transform: translate(78px, -92px) rotate(4deg) scale(.86); transition-delay: 0.34s; }
 .fotoNome { fill: #16283c; font-size: 17px; font-weight: 700; }
+.cartaoRotulo { fill: #4b6178; font-size: 12px; font-weight: 700; }
+.cartaoRotuloClaro { fill: #9fd8f2; font-size: 12px; font-weight: 700; }
+.cartaoGira { transform-origin: 0 0; }   /* o desenho já está centrado no 0,0 do grupo */
+.svg[data-etapa="2"]:not([data-parado]) .cartaoGira { animation: girar-visual 2.4s ease-in-out; }
+@keyframes girar-visual { 0%, 100% { transform: none; } 50% { transform: rotate(60deg) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .cartaoGira { animation: none !important; } }
 
 /* ── o documento do estudo ── */
 .documento { opacity: 0; transform: translate(-190px, -20px) rotate(-14deg) scale(.7); }
-.svg[data-etapa="3"] .documento { opacity: 1; transform: translate(-128px, -62px) rotate(-6deg); transition-delay: .15s; }
-.svg[data-etapa="4"] .documento { opacity: 1; transform: translate(-104px, -96px) rotate(-5deg) scale(.92); transition-delay: .4s; }
+.svg[data-etapa="3"] .documento { opacity: 1; transform: translate(-128px, -62px) rotate(-6deg); transition-delay: 0.09s; }
+.svg[data-etapa="4"] .documento { opacity: 1; transform: translate(-104px, -96px) rotate(-5deg) scale(.92); transition-delay: 0.25s; }
 .docTitulo { fill: #16283c; font-size: 16px; font-weight: 700; }
 .docCurva { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
-.svg:is([data-etapa="3"], [data-etapa="4"]) .docCurva { stroke-dashoffset: 0; transition: stroke-dashoffset 1s .7s ease; }
+.svg:is([data-etapa="3"], [data-etapa="4"]) .docCurva { stroke-dashoffset: 0; transition: stroke-dashoffset 0.62s 0.43s ease; }
 
 /* ── o link ── */
 .link { opacity: 0; transform: translate(0, 210px) scale(.9); }
-.svg[data-etapa="3"] .link { opacity: 1; transform: translate(0, 134px); transition-delay: .5s; }
-.svg[data-etapa="4"] .link { opacity: 1; transform: translate(0, 141px) scale(.96); transition-delay: 1.05s; }
+.svg[data-etapa="3"] .link { opacity: 1; transform: translate(0, 134px); transition-delay: 0.31s; }
+.svg[data-etapa="4"] .link { opacity: 1; transform: translate(0, 141px) scale(.96); transition-delay: 0.65s; }
 .linkFundo { fill: #071a30; stroke: #67d8f2; stroke-width: 1.4; }
 .linkTexto { fill: #e8f6ff; font-size: 16.5px; font-weight: 600; }
 .linkCerto { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
-.svg:is([data-etapa="3"], [data-etapa="4"]) .linkCerto { stroke-dashoffset: 0; transition: stroke-dashoffset .45s 1.3s ease; }
+.svg:is([data-etapa="3"], [data-etapa="4"]) .linkCerto { stroke-dashoffset: 0; transition: stroke-dashoffset 0.28s 0.81s ease; }
 
 /* ── a pasta ── */
 .pastaFundo { opacity: 0; transform: translate(0, 150px); }
 .svg[data-etapa="4"] .pastaFundo { opacity: 1; transform: none; }
 .svg .pastaFrente { opacity: 0; transform: translate(0, 150px) scaleY(.4); transform-origin: 0 190px; }
-.svg[data-etapa="4"] .pastaFrente { opacity: 1; transform: none; transition-delay: .15s, 0s; }
+.svg[data-etapa="4"] .pastaFrente { opacity: 1; transform: none; transition-delay: 0.09s, 0s; }
 .pastaNome { fill: #fff; font-size: 25px; font-weight: 700; }
 .pastaSub { fill: #cfe6fb; font-size: 15px; }
 
