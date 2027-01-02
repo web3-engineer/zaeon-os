@@ -10,6 +10,7 @@ Instalação, versões e mudança de servidor: `docs/INFRA_SERVICOS.md`, seção
 ```json
 { "status": "ok", "voice": "aura-f", "threads": 2, "vagas": 2 }
 ```
+`status` é `aquecendo` até o Kokoro carregar. Se a carga falhar, responde `503` (o contêiner fica `unhealthy`).
 
 ### `GET /voices`
 `{ "voices": [{ "id", "label", "gender", "lang", "tier" }], "default": "aura-f" }`

@@ -207,7 +207,7 @@ Marcadas como obrigatórias no modelo: `TOKEN_ENC_KEY`, `WHATSAPP_WEBHOOK_SECRET
 | `NEXT_PUBLIC_BLUEPRINT_PRATICO` | opcional (vem comentada) | BLUEPRINT PRÁTICO (Sala de Estudos — lib/blueprint; depende de ESTUDO_GATEKEEPER=1 pra criar os estudos): |
 | `BLUEPRINT_PRATICO` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_BLUEPRINT_PRATICO`. |
 | `GITHUB_TOKEN` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_BLUEPRINT_PRATICO`. |
-| `NEXT_PUBLIC_VIDEO_DOC` | opcional (vem comentada) | VÍDEO DO DOCUMENTO (lib/videodoc — depende do blueprint ligado): os documentos-base ganham vídeo com a Zaeon holograma Ligado por padrão no compose; 0 = desligar numa emergência. |
+| `NEXT_PUBLIC_VIDEO_DOC` | opcional (vem comentada) | VÍDEO DO DOCUMENTO (lib/videodoc): vídeo com a Zaeon holograma. Na biblioteca e no chat aparece sozinho; o card na prancha do blueprint só existe com o blueprint ligado. Ligado por padrão no compose; 0 = desligar numa emergência. |
 | `VIDEO_DOC` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_VIDEO_DOC`. |
 | `NEXT_PUBLIC_CARTOLINA_COWORK` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_VIDEO_DOC`. |
 | `CADERNO_ENABLED` | opcional (vem comentada) | Mesmo grupo de `NEXT_PUBLIC_VIDEO_DOC`. |

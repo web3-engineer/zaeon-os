@@ -470,7 +470,7 @@ Mais linhas não ajuda: com 4 linhas a mesma frase voltou a demorar. Se o servid
 docker inspect zaeon_voice --format '{{.State.Health.Status}}'          # healthy
 docker exec zaeon_web node -e "fetch(process.env.VOICE_ENGINE_URL+'/health').then(r=>r.text()).then(console.log)"
 # {"status":"ok","voice":"aura-f","threads":2,"vagas":2}
-docker exec zaeon_voice python -m pytest -q -p no:cacheprovider        # 12 testes
+docker exec zaeon_voice python -m pytest -q -p no:cacheprovider        # 17 testes
 ```
 
 Uma frase curta tem de voltar em poucos segundos. Se levar dezenas de segundos, veja a carga da máquina e os dois tetos.

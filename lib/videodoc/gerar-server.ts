@@ -33,6 +33,8 @@ export type GerarDeps = {
   tts: (texto: string) => Promise<Buffer>;   // um WAV
   concat: (wavs: Buffer[]) => Buffer;
   gravar: (artId: string, wav: Buffer) => Promise<void>;
+  /** apaga o áudio gravado (quando o registro do "pronto" falha, o arquivo não pode ficar órfão no disco) */
+  apagar?: (artId: string) => Promise<void>;
   marcar: (artId: string, data: { status: "running" | "done" | "error"; meta?: unknown; error?: string; mime?: string; storageRef?: string }) => Promise<void>;
 };
 export type MetaVideoDoc = { chave: string; publico: boolean; blueprints: string[]; documento: { titulo: string; tipo: string; url?: string }; roteiro?: Roteiro; tempos?: number[]; duracao?: number };
@@ -58,7 +60,13 @@ export async function gerarVideoDoc(artId: string, entrada: { titulo: string; te
     }
     const { tempos, total } = inicios(wavs.map(duracaoWav));
     await d.gravar(artId, d.concat(wavs));
-    await d.marcar(artId, { status: "done", mime: "audio/wav", storageRef: "wav", meta: { ...entrada.meta, roteiro, tempos, duracao: total } });
+    try {
+      await d.marcar(artId, { status: "done", mime: "audio/wav", storageRef: "wav", meta: { ...entrada.meta, roteiro, tempos, duracao: total } });
+    } catch (e) {
+      // o áudio já está no disco com este id; a nova tentativa cria OUTRO id — sem apagar, este ficaria para sempre
+      await d.apagar?.(artId).catch(() => null);
+      throw e;
+    }
     return "done";
   } catch (e: unknown) {
     await d.marcar(artId, { status: "error", error: (e instanceof Error ? e.message : String(e)).slice(0, 300), meta: entrada.meta }).catch(() => null);
@@ -68,7 +76,7 @@ export async function gerarVideoDoc(artId: string, entrada: { titulo: string; te
 
 /** as dependências reais (Vertex + storage do Studio + Prisma) */
 export async function depsReais(userId: string): Promise<GerarDeps> {
-  const [{ llmJson }, { MODELO_PADRAO }, { sintetizarVoz }, { concatWav }, { writeStudioFile }, { prisma }] = await Promise.all([
+  const [{ llmJson }, { MODELO_PADRAO }, { sintetizarVoz }, { concatWav }, { writeStudioFile, deleteStudioFile }, { prisma }] = await Promise.all([
     import("@/lib/scholar/llm"), import("@/lib/llm/modelos"), import("@/lib/voice/sintetizar"), import("@/lib/studio/wav"), import("@/lib/studio/storage"), import("@/src/lib/prisma"),
   ]);
   return {
@@ -80,6 +88,7 @@ export async function depsReais(userId: string): Promise<GerarDeps> {
     },
     concat: concatWav,
     gravar: async (artId, wav) => { await writeStudioFile(artId, "wav", wav); },
+    apagar: (artId) => deleteStudioFile(artId, "wav"),
     // o `meta` é relido e MESCLADO: blueprints que ganharam acesso durante a geração (minutos) não se perdem
     marcar: async (artId, data) => {
       let d: Record<string, unknown> = data;

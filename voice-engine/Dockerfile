@@ -22,7 +22,7 @@ COPY . .
 # Voz pt-BR de reserva (Piper faber-medium) — baixa no build; se falhar, segue só com o Kokoro.
 RUN bash scripts/download_voice.sh pt_BR-faber-medium || echo "aviso: download da voz Piper falhou (segue com Kokoro)"
 # Prova no build que o Kokoro carrega e fala sem rede (falhou = a imagem não sai).
-RUN HF_HUB_OFFLINE=1 python -c "import engine; w = engine._synthesize_kokoro('Olá, tudo pronto.', 'pf_dora'); assert len(w) > 20000, len(w); print('kokoro ok', len(w))"
+RUN HF_HUB_OFFLINE=1 python -c "import engine; w = engine._synthesize_kokoro('Olá, tudo pronto.', 'pf_dora'); assert len(w) > 20000, len(w); engine.aquecer(); assert engine.AQUECIMENTO['estado'] == 'ok', engine.AQUECIMENTO; print('kokoro ok', len(w))"
 # Roda sem privilégio, com a raiz só de leitura (compose): o que precisar de pasta própria usa o /tmp.
 ENV HOME=/tmp HF_HUB_OFFLINE=1
 USER nobody

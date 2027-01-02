@@ -1,6 +1,6 @@
 # Diagnóstico de paridade (gerado)
 
-Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-02, no commit `45ca54d`. Não edite à mão: rode o script de novo.
+Gerado por `scripts/paridade-diagnostico.ts` em 2027-01-02, no commit `d15c170`. Não edite à mão: rode o script de novo.
 
 ## Como repetir
 

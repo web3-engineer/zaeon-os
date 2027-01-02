@@ -22,7 +22,9 @@ const voz = servico("voice-engine");
 
 describe("docker-compose — voice-engine", () => {
   it("sobe na lista enxuta do deploy (senão a correção nunca chega à produção)", () => {
-    expect(wf).toMatch(/SERVICES="[^"]*\bvoice-engine\b[^"]*"/);
+    // a lista do deploy PADRÃO (o ramo `else` do WITH_VOICE), não qualquer atribuição de SERVICES
+    const enxuta = /\n\s+else\n\s+SERVICES="([^"]+)"[^\n]*\n\s+NODEPS="--no-deps"/.exec(wf)?.[1] ?? "";
+    expect(enxuta.split(/\s+/)).toEqual(expect.arrayContaining(["web", "voice-engine"]));
   });
   it("tem teto de linhas por fala, de falas ao mesmo tempo, de processador e de memória", () => {
     expect(voz).toMatch(/ZAEON_TTS_THREADS: \$\{ZAEON_TTS_THREADS:-2\}/); expect(voz).toMatch(/ZAEON_TTS_VAGAS: \$\{ZAEON_TTS_VAGAS:-2\}/);
@@ -33,8 +35,8 @@ describe("docker-compose — voice-engine", () => {
     for (const exigido of [/expose:\s*\["8004"\]/, /read_only:\s*true/, /cap_drop:\s*\[ALL\]/, /no-new-privileges:true/, /init:\s*true/, /tmpfs:\s*\["\/tmp:exec,size=128m"\]/]) expect(voz).toMatch(exigido);
     expect(compose).not.toMatch(/hf_cache/);
   });
-  it("o site chama o motor pelo nome do serviço", () => {
-    expect(servico("web")).toMatch(/VOICE_ENGINE_URL: http:\/\/voice-engine:8004/);
+  it("o site E o worker chamam o motor pelo nome do serviço (com CHAT_BG o vídeo pedido no chat narra no worker)", () => {
+    for (const quem of ["web", "worker"]) expect(servico(quem), quem).toMatch(/VOICE_ENGINE_URL: http:\/\/voice-engine:8004/);
   });
 });
 
@@ -54,7 +56,8 @@ describe("voice-engine — a imagem", () => {
     expect(dockerfile).toMatch(/HEALTHCHECK/); expect(dockerfile).toMatch(/^USER nobody$/m); expect(motor).toMatch(/disable_telemetry_events\(\)/);
   });
   it("o motor fixa as linhas de processamento e faz fila nas falas", () => {
-    expect(motor).toMatch(/intra_op_num_threads = THREADS/); expect(motor).toMatch(/BoundedSemaphore\(VAGAS\)/); expect(motor).toMatch(/with _VEZ:/);
+    expect(motor).toMatch(/intra_op_num_threads = THREADS/); expect(motor).toMatch(/BoundedSemaphore\(VAGAS\)/); expect(motor).toMatch(/with _VEZ:\n\s+return _falar\(text, voice_id\)/);
+    expect(motor).toMatch(/with _CARGA:/);   // a carga do modelo é uma só
     expect(motor).toMatch(/_inteiro\("ZAEON_TTS_THREADS", 2, 1, 16\)/); expect(motor).toMatch(/_inteiro\("ZAEON_TTS_VAGAS", 2, 1, 8\)/);
   });
 });

@@ -321,6 +321,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       ABNT_SERVICE_URL: http://abnt-service:8001
       PDF_LOADER_URL: http://pdf-loader:8005
+      # a voz: com CHAT_BG=1 o turno roda AQUI, e "faz um vídeo desse artigo" narra por lib/voice/sintetizar.
+      # Sem esta linha o worker herdava o endereço de desenvolvimento do .env (localhost) e o vídeo falhava.
+      VOICE_ENGINE_URL: http://voice-engine:8004
       # arquivos anexados ao chat: o MESMO volume no web e no worker (com CHAT_BG=1 o turno roda no worker)
       ANEXOS_CACHE_DIR: /app/.anexos-cache
       SCHOLAR_BG: "1"

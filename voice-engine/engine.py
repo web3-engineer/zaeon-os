@@ -36,9 +36,9 @@ PIPER_DEFAULT = os.environ.get("PIPER_VOICE", "pt_BR-faber-medium")
 KOKORO_LANG = os.environ.get("KOKORO_LANG", "p")  # 'p' = português (br) no Kokoro
 # o idioma que a pronúncia (espeak) recebe: "p" → pt-br; "a" → en-us; outro valor passa como veio
 KOKORO_IDIOMA = {"p": "pt-br", "a": "en-us", "b": "en-gb", "e": "es"}.get(KOKORO_LANG, KOKORO_LANG)
-# Default = Piper pt-BR (faber). O pt-BR do Kokoro é experimental ("grade C") e soa
-# robótico; o Piper faber-medium é mais claro/natural em português. Kokoro fica como opção.
-DEFAULT_VOICE = os.environ.get("ZAEON_TTS_DEFAULT", "natural-br")
+# Padrão = a voz da Zaeon (Kokoro pf_dora), a mesma do compose: quem roda fora do Docker só com os modelos do
+# Kokoro baixados (baixar.py) fala sem precisar da voz de reserva do Piper.
+DEFAULT_VOICE = os.environ.get("ZAEON_TTS_DEFAULT", "aura-f")
 # Velocidade do Kokoro: 1.0 = natural. (<1.0 tende a "arrastar" e piorar a textura.)
 try:
     KOKORO_SPEED = float(os.environ.get("ZAEON_TTS_SPEED", "1.0"))
@@ -90,11 +90,23 @@ THREADS = _inteiro("ZAEON_TTS_THREADS", 2, 1, 16)
 VAGAS = _inteiro("ZAEON_TTS_VAGAS", 2, 1, 8)
 MODELOS = os.environ.get("ZAEON_TTS_MODELOS", "/modelos")
 _VEZ = threading.BoundedSemaphore(VAGAS)
+_CARGA = threading.Lock()
+_MODELO: list = []  # o Kokoro carregado (no máximo um)
 
 
-@lru_cache(maxsize=1)
 def _kokoro():
-    """Carrega (e guarda) o Kokoro em ONNX. Imports pesados e lazy."""
+    """O Kokoro em ONNX, carregado UMA vez: quem chega durante a carga espera por ela, em vez de abrir outra
+    sessão do modelo na memória."""
+    if _MODELO:
+        return _MODELO[0]
+    with _CARGA:
+        if not _MODELO:
+            _MODELO.append(_carregar_kokoro())
+    return _MODELO[0]
+
+
+def _carregar_kokoro():
+    """Imports pesados e lazy."""
     import onnxruntime as ort  # type: ignore
     from kokoro_onnx import Kokoro  # type: ignore
 
@@ -114,8 +126,7 @@ def _synthesize_kokoro(text: str, ref: str) -> bytes:
     """Sintetiza com Kokoro e devolve WAV (24kHz, mono, 16-bit)."""
     import numpy as np  # type: ignore
 
-    with _VEZ:
-        audio, taxa = _kokoro().create(text, voice=ref, speed=KOKORO_SPEED, lang=KOKORO_IDIOMA)
+    audio, taxa = _kokoro().create(text, voice=ref, speed=KOKORO_SPEED, lang=KOKORO_IDIOMA)
     audio = np.asarray(audio, dtype="float32").reshape(-1)
     if not audio.size:
         raise RuntimeError("Kokoro não gerou áudio.")
@@ -154,8 +165,14 @@ def _synthesize_piper(text: str, ref: str) -> bytes:
 def synthesize_wav(text: str, voice_id: str | None = None) -> tuple[bytes, str]:
     """Sintetiza `text`. Usa o engine da voz; cai no Piper se o Kokoro falhar.
 
-    Retorna (wav_bytes, voice_id_efetivo).
+    Retorna (wav_bytes, voice_id_efetivo). A vaga (_VEZ) vale para a fala inteira, em qualquer motor: o Piper e a
+    queda do Kokoro para o Piper também contam no teto de falas simultâneas.
     """
+    with _VEZ:
+        return _falar(text, voice_id)
+
+
+def _falar(text: str, voice_id: str | None) -> tuple[bytes, str]:
     entry = _voice_entry(voice_id)
     if entry["engine"] == "kokoro":
         try:
@@ -168,6 +185,21 @@ def synthesize_wav(text: str, voice_id: str | None = None) -> tuple[bytes, str]:
             except Exception as pe:
                 raise RuntimeError(f"Kokoro falhou: {ke!r}. Piper indisponível: {pe!r}")
     return _synthesize_piper(text, entry["ref"]), entry["id"]
+
+
+# ── aquecimento (o /health diz se o Kokoro está de pé) ────────────────────────
+AQUECIMENTO = {"estado": "aquecendo", "erro": ""}
+
+
+def aquecer() -> None:
+    """Carrega o Kokoro e fala uma palavra. Falhou = o /health passa a responder 503 (o contêiner fica "unhealthy")
+    em vez de dizer "ok" com a voz principal fora do ar."""
+    try:
+        with _VEZ:
+            _synthesize_kokoro("Olá.", "pf_dora")
+        AQUECIMENTO.update(estado="ok", erro="")
+    except Exception as e:  # noqa: BLE001 — qualquer falha de carga conta
+        AQUECIMENTO.update(estado="falhou", erro=type(e).__name__)
 
 
 def synthesize_base64(text: str, voice_id: str | None = None) -> dict:
