@@ -630,14 +630,56 @@
         "success_message": "Credenciais atualizadas"
     },
     "landing": {
+        "escada": {
+            "titulo": "Do tema à entrega, com prova em cada degrau.",
+            "privado": "Privado do começo ao fim.",
+            "sub": "Aqui você só sobe quando prova que aprendeu.",
+            "aprofundar": "Aprofundar",
+            "pecas": "Peças deste degrau",
+            "d1": {
+                "t": "Tema",
+                "r": "Você escreve o que quer dominar. O estudo nasce privado.",
+                "d": "Só você vê o estudo, e só entra quem você convida por link. Ele é gerado por modelos que rodam no nosso servidor e pelo Claude, sem outros provedores no caminho."
+            },
+            "d2": {
+                "t": "Fontes",
+                "r": "Cada afirmação nasce presa a uma obra real.",
+                "d": "A busca passa por oito bases acadêmicas e pela web aberta. Os PDFs são lidos por inteiro, inclusive os escaneados, e tudo fica guardado para a consulta seguinte."
+            },
+            "d3": {
+                "t": "Conselho",
+                "r": "Um conselho de modelos confere tudo antes de chegar a você.",
+                "d": "Cada afirmação é batida com as referências. O que não fecha é corrigido ou aparece marcado como suposição; artigo retratado fica de fora."
+            },
+            "d4": {
+                "t": "Lições",
+                "r": "O estudo vira lições que sempre mostram, nunca só contam.",
+                "d": "Cena 3D, ilustração em camadas, montagem de circuito, diagrama ou matemática desenhada, o que servir ao assunto, sempre ao lado da pergunta."
+            },
+            "d5": {
+                "t": "Teste",
+                "r": "Você só avança provando que aprendeu.",
+                "d": "Nas salas de estudo, cada tema só abre depois que o teste do anterior é aprovado. Assistir não destrava nada: um examinador cobra a resposta."
+            },
+            "d6": {
+                "t": "Entrega",
+                "r": "No fim você entrega: um trabalho, um projeto, um código.",
+                "d": "O código roda num ambiente isolado. O trabalho sai formatado e passa por conferências de método, estatística e números antes de ser aceito."
+            },
+            "d7": {
+                "t": "Credencial",
+                "r": "O que você provou vira credencial que qualquer pessoa confere.",
+                "d": "Ela fica registrada em rede pública. E a memória guarda o que você já domina, ligado às obras de origem, para o próximo estudo começar de onde este parou."
+            }
+        },
         "anel_pasta": {
             "rotulo": "Do anel de estudo à pasta do projeto",
             "pausar": "Pausar a animação",
             "continuar": "Continuar a animação",
-            "projeto": "Horta automática",
-            "projeto_curto": "Horta",
-            "documento": "Estudo",
-            "pasta_conteudo": "Estudo, foto e link",
+            "projeto": "Trabalho",
+            "projeto_curto": "Sua ideia",
+            "documento": "Pesquisa",
+            "pasta_conteudo": "Estudo, pesquisa e a prova de que você entrega.",
             "fases": {
                 "fundamento": "Fundamento",
                 "prova": "Prova de conceito",
@@ -645,40 +687,47 @@
                 "final": "Final"
             },
             "licoes": {
-                "solo": "Solo",
-                "agua": "Água",
-                "plantas": "Plantas",
-                "energia": "Energia",
-                "sensor": "Sensor",
-                "bomba": "Bomba",
-                "prototipo": "Protótipo",
+                "conceitos": "Conceitos",
+                "fontes": "Fontes",
+                "termos": "Termos",
+                "exemplos": "Exemplos",
+                "exercicio": "Exercício",
+                "simulacao": "Simulação",
+                "teste": "Teste",
+                "projeto": "Projeto",
                 "montagem": "Montagem",
-                "codigo": "Código",
-                "testes": "Testes",
-                "instalacao": "Instalação",
-                "relatorio": "Relatório"
+                "revisao": "Revisão",
+                "entrega": "Entrega",
+                "credencial": "Credencial"
             },
             "etapas": {
                 "anel": {
                     "titulo": "Sua ideia vira um anel",
-                    "texto": "Cada pedaço é uma lição do que você precisa saber para construir."
+                    "texto": "A Zaeon quebra qualquer assunto em quatro fases e doze lições."
                 },
                 "licoes": {
                     "titulo": "Você estuda e completa",
                     "texto": "As lições acendem conforme você prova que entendeu."
                 },
                 "produto": {
-                    "titulo": "O estudo vira produto",
-                    "texto": "O que você aprendeu sai do papel, com foto do resultado."
+                    "titulo": "Cada lição por dentro",
+                    "texto": "Um visual, uma pergunta e a fonte, conferidos antes de chegar a você."
                 },
                 "link": {
                     "titulo": "Qualquer pessoa confere",
                     "texto": "A entrega ganha um link para mostrar o que você fez."
                 },
                 "pasta": {
-                    "titulo": "Tudo numa pasta só",
-                    "texto": "Estudo, foto e link juntos, prontos para apresentar."
+                    "titulo": "Tudo selado numa pasta",
+                    "texto": "Estudo, pesquisa e um link que qualquer pessoa confere."
                 }
+            },
+            "cartao": {
+                "titulo": "Estudo",
+                "visual": "Visual",
+                "pergunta": "Pergunta",
+                "fonte": "Fonte",
+                "conferido": "Conferido"
             }
         },
         "knowledge_cards": {
@@ -1071,6 +1120,9 @@
             "termo_9": "explorado",
             "termo_10": "expandido",
             "termo_11": "compartilhado",
+            "termo_12": "privado",
+            "principal_linha": "Onde o conhecimento é",
+            "principal_termo": "dinheiro",
             "chat": "Iniciar chat",
             "conta": "Criar minha conta"
         }

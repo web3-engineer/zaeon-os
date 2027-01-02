@@ -1,5 +1,6 @@
 "use client";
 
+import { CICLO_MS, PRESSA, noCiclo } from "@/lib/ui/cicloFundo";
 import { useEffect, useRef } from "react";
 
 export default function BuracoNegroLanding() {
@@ -12,9 +13,10 @@ export default function BuracoNegroLanding() {
     const cena = elemento.parentElement?.parentElement;
     const sincronizar = () => {
       const tempo = cena?.getAnimations()[0]?.currentTime;
-      const ciclo = typeof tempo === "number" ? tempo % 83000 : 0;
+      const ciclo = typeof tempo === "number" ? tempo % CICLO_MS : 0;
       const visivel = !document.hidden && !elemento.closest("[data-fundo-pausado]");
-      if (!movimento.matches && visivel && ciclo >= 61400 && ciclo <= 69800) {
+      if (!movimento.matches && visivel && ciclo >= noCiclo(61400) && ciclo <= noCiclo(69800)) {
+        elemento.playbackRate = PRESSA;   // o vídeo acompanha o ciclo mais curto
         if (elemento.paused) void elemento.play().catch(() => {});
       } else if (!elemento.paused) elemento.pause();
     };

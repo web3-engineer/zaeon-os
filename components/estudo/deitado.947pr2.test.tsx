@@ -14,7 +14,8 @@ describe("#947 PR 2 · celular deitado", () => {
   it("a barra de cima da Zaeon desce de 64 para 44 px (e o logo encolhe)", () => {
     const nav = ler("components/main/navbar.tsx");
     expect(linha(nav, "h-[64px]")).toContain(`${DEITADO}:h-[44px]`);
-    expect(linha(nav, "alt=\"Zaeon\"")).toContain(`${DEITADO}:h-7`);
+    // a logo da barra é o desenho vetorial (sem o símbolo no O): deitado, ela desce de 14 para 12 px de altura
+    expect(linha(nav, "aria-label=\"Zaeon\"")).toContain(`${DEITADO}:h-3`);
   });
   it("o laboratório começa logo abaixo da barra mais baixa (46 px; no Foco, 4 px)", () => {
     const lab = ler("app/research-lab/page.tsx");

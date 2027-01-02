@@ -3,12 +3,12 @@ export type Fase = { id: "fundamento" | "prova" | "produto" | "final"; cor: stri
 
 export const RAIOS = { centro: 74, fase0: 80, fase1: 124, licao0: 128, licao1: 222, parte0: 226, parte1: 262 } as const;
 
-/** 12 lições de 30°; `partes` = lições que têm pedaço no anel de fora (ele é incompleto de propósito) */
+/** 12 lições de 30° — os nomes são as etapas em que a Zaeon quebra QUALQUER assunto, não um exemplo; `partes` = lições que têm pedaço no anel de fora (ele é incompleto de propósito) */
 export const FASES: readonly Fase[] = [
-  { id: "fundamento", cor: "#7fe0ff", ini: 30, span: 120, licoes: ["solo", "agua", "plantas", "energia"], partes: [] },
-  { id: "prova", cor: "#9d92ff", ini: 150, span: 90, licoes: ["sensor", "bomba", "prototipo"], partes: [1, 2] },
-  { id: "produto", cor: "#f07fcd", ini: 300, span: 90, licoes: ["montagem", "codigo", "testes"], partes: [0, 1] },
-  { id: "final", cor: "#ffc468", ini: 240, span: 60, licoes: ["instalacao", "relatorio"], partes: [1] },
+  { id: "fundamento", cor: "#7fe0ff", ini: 30, span: 120, licoes: ["conceitos", "fontes", "termos", "exemplos"], partes: [] },
+  { id: "prova", cor: "#9d92ff", ini: 150, span: 90, licoes: ["exercicio", "simulacao", "teste"], partes: [1, 2] },
+  { id: "produto", cor: "#f07fcd", ini: 300, span: 90, licoes: ["projeto", "montagem", "revisao"], partes: [0, 1] },
+  { id: "final", cor: "#ffc468", ini: 240, span: 60, licoes: ["entrega", "credencial"], partes: [1] },
 ];
 
 const rad = (g: number) => (g * Math.PI) / 180;

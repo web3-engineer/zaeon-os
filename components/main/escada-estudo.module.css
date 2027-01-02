@@ -1,0 +1,232 @@
+/* A escada do estudo. Cor de destaque = a mesma da cena de caracteres do topo. */
+.secao {
+  --cor: #0e7490;
+  --cor-suave: #0e74901f;
+  --linha: #0f172a24;
+  --texto: #0f172a;
+  --texto-fraco: #334155;
+  --vidro: #ffffffb8;
+  position: relative;
+  z-index: 30;
+  padding-block: clamp(.25rem, 1vw, 1rem) clamp(2.5rem, 5vw, 4rem);
+}
+:global(.dark) .secao {
+  --cor: #72d8ff;
+  --cor-suave: #72d8ff1c;
+  --linha: #ffffff24;
+  --texto: #fff;
+  --texto-fraco: #cbd5e1;
+  --vidro: #0b13229e;
+}
+
+/* a promessa de privacidade é o título da seção */
+.privado {
+  margin: 0 auto;
+  max-width: 52rem;
+  text-align: center;
+  text-wrap: balance;
+  font-family: var(--font-display, inherit);
+  font-size: clamp(1.7rem, 4.2vw, 3.125rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.01em;
+  color: var(--cor);
+  text-shadow: 0 0 34px var(--cor-suave);
+}
+.privado svg { display: inline-block; vertical-align: -.06em; margin-right: .3em; width: .8em; height: .8em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+.sub {
+  max-width: 38rem;
+  margin: .75rem auto 0;
+  text-align: center;
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
+  line-height: 1.5;
+  color: var(--texto-fraco);
+}
+
+/* ── os degraus ── */
+.escada {
+  --alto: clamp(220px, 24vw, 360px);
+  --base: clamp(54px, 6vw, 82px);
+  --subida: calc((var(--alto) - var(--base)) / (var(--n) - 1));
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  align-items: end;
+  height: calc(var(--alto) + 2.75rem);
+}
+
+/* tela larga: o degrau aberto fica à esquerda e a escada à direita, os dois à vista de uma vez */
+.palco { display: grid; gap: clamp(1.25rem, 3vw, 2.25rem); margin-top: clamp(1rem, 2vw, 1.75rem); }
+@media (min-width: 1100px) {
+  .palco { grid-template-columns: minmax(0, .72fr) minmax(0, 1.6fr); align-items: end; gap: clamp(2rem, 4vw, 4rem); }
+  .palco .painel { order: -1; margin: 0; max-width: none; min-height: calc(var(--alto-painel) + 0px); }
+}
+
+.degrau {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .3rem;
+  height: calc(var(--base) + var(--i) * var(--subida));
+  padding: .65rem .5rem .65rem .6rem;
+  text-align: left;
+  color: var(--texto-fraco);
+  border-top: 2px solid var(--linha);
+  border-left: 1px solid var(--linha);
+  background: linear-gradient(to bottom, var(--cor-suave), transparent 85%);
+  transition: color .6s ease, border-color .6s ease, background-color .6s ease, box-shadow .6s ease;
+}
+.degrau:first-child { border-left-color: transparent; }
+.degrau:hover { color: var(--texto); }
+.degrau:focus-visible { outline: 2px solid var(--cor); outline-offset: -2px; }
+.degrau[data-subido] { border-top-color: color-mix(in srgb, var(--cor) 55%, transparent); }
+.degrau[data-ativo] {
+  color: var(--texto);
+  border-top-color: var(--cor);
+  background-color: var(--cor-suave);
+  box-shadow: 0 -10px 28px -14px var(--cor);
+}
+
+.numero {
+  font: 600 .8rem/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--cor);
+}
+.nome {
+  font-size: clamp(.74rem, .98vw, 1rem);
+  font-weight: 600;
+  line-height: 1.2;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+/* o anel do estudo: fica em cima do degrau ativo e sobe junto */
+.anel {
+  position: absolute;
+  left: calc((var(--ativo) + .5) * 100% / var(--n));
+  bottom: calc(var(--base) + var(--ativo) * var(--subida) + 10px);
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  border: 3px solid var(--cor);
+  border-radius: 50%;
+  box-shadow: 0 0 18px var(--cor), inset 0 0 8px var(--cor-suave);
+  pointer-events: none;
+  transition: left .8s cubic-bezier(.45, 0, .2, 1), bottom .8s cubic-bezier(.45, 0, .2, 1);
+}
+/* a cada degrau o anel solta uma onda */
+.anel i {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--cor);
+  border-radius: 50%;
+  animation: onda-do-anel 1.3s .65s ease-out both;   /* a onda sai quando o anel pousa */
+}
+@keyframes onda-do-anel { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+
+/* o caminho já subido: uma faixa de luz que cresce por baixo dos degraus, com um brilho correndo */
+.rastro {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc((var(--ativo) + 1) * 100% / var(--n));
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--cor) 30%, var(--cor));
+  box-shadow: 0 0 14px var(--cor);
+  pointer-events: none;
+  overflow: hidden;
+  transition: width .8s cubic-bezier(.45, 0, .2, 1);
+}
+.rastro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0 40%, #fff 50%, transparent 60% 100%);
+  animation: brilho-do-rastro 1.7s linear infinite;
+}
+@keyframes brilho-do-rastro { from { transform: translateX(-60%); } to { transform: translateX(60%); } }
+
+/* os degraus sobem um a um quando a seção chega na tela */
+.degrau { transform-origin: bottom; transform: scaleY(.04); opacity: 0; }
+.secao[data-na-tela] .degrau { animation: erguer-degrau .9s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(var(--i) * 110ms); }
+@keyframes erguer-degrau { from { transform: scaleY(.04); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+.numero { display: inline-block; transform-origin: left center; }
+
+/* o texto do degrau troca com um deslize curto */
+.troca { animation: trocar-texto .5s ease-out both; }
+@keyframes trocar-texto { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .degrau, .secao[data-na-tela] .degrau { animation: none; transform: none; opacity: 1; }
+  .anel i, .rastro::after, .troca { animation: none; }
+  .anel i { display: none; }
+  .rastro { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) { .anel, .degrau { transition: none; } }
+
+/* ── o degrau aberto ── */
+.painel {
+  --alto-painel: 15rem;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: clamp(1.1rem, 2.4vw, 1.75rem);
+  border: 1px solid var(--linha);
+  border-radius: 18px;
+  background: var(--vidro);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  color: var(--texto);
+}
+.painelTitulo {
+  display: flex;
+  align-items: baseline;
+  gap: .7rem;
+  font-size: clamp(1.25rem, 2.2vw, 1.7rem);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.painelTitulo span {
+  font: 600 .95rem/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--cor);
+}
+.resumo { margin-top: .5rem; font-size: 1.05rem; line-height: 1.5; color: var(--texto); }
+
+.fundo { margin-top: .9rem; }
+.fundo summary {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+  color: var(--cor);
+}
+.fundo summary::-webkit-details-marker { display: none; }
+.fundo summary::after { content: "+"; font-family: ui-monospace, Menlo, monospace; }
+.fundo[open] summary::after { content: "−"; }
+.fundo summary:focus-visible { outline: 2px solid var(--cor); outline-offset: 3px; border-radius: .4rem; }
+.fundo p { max-width: 38rem; line-height: 1.6; color: var(--texto-fraco); }
+.fundo .pecasRotulo { margin-top: 1rem; font-size: .85rem; font-weight: 600; color: var(--texto); }
+.pecas { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; padding: 0; list-style: none; }
+.pecas li {
+  padding: .3rem .65rem;
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  font: 500 .8rem/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--texto);
+}
+
+/* celular: sete colunas não comportam os nomes — ficam os números, e o nome aparece no painel */
+@media (max-width: 759px) {
+  .escada { --alto: 200px; --base: 46px; }
+  /* sem largura mínima: em tela muito estreita os sete degraus encolhem juntos em vez de vazar */
+  .degrau { align-items: center; padding: .55rem 0; min-width: 0; }
+  .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* o dedo arrasta de lado pela escada (a página continua rolando para cima e para baixo) */
+.escada { touch-action: pan-y; }

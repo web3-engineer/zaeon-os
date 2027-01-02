@@ -630,14 +630,56 @@
         "success_message": "Anmeldeinformationen aktualisiert"
     },
     "landing": {
+        "escada": {
+            "titulo": "Vom Thema bis zur Abgabe, mit Nachweis auf jeder Stufe.",
+            "privado": "Privat von Anfang bis Ende.",
+            "sub": "Hier steigst du nur auf, wenn du zeigst, dass du es gelernt hast.",
+            "aprofundar": "Vertiefen",
+            "pecas": "Bausteine dieser Stufe",
+            "d1": {
+                "t": "Thema",
+                "r": "Du schreibst, was du beherrschen willst. Die Studie entsteht privat.",
+                "d": "Nur du siehst die Studie, und nur wer per Link eingeladen ist, kommt hinein. Erzeugt wird sie von Modellen auf unserem eigenen Server und von Claude, ohne weitere Anbieter dazwischen."
+            },
+            "d2": {
+                "t": "Quellen",
+                "r": "Jede Aussage entsteht an ein echtes Werk gebunden.",
+                "d": "Die Suche läuft über acht akademische Datenbanken und das offene Web. PDFs werden vollständig gelesen, auch gescannte, und alles bleibt für die nächste Abfrage gespeichert."
+            },
+            "d3": {
+                "t": "Rat",
+                "r": "Ein Rat aus Modellen prüft alles, bevor es dich erreicht.",
+                "d": "Jede Aussage wird mit den Quellen abgeglichen. Was nicht stimmt, wird korrigiert oder als Annahme markiert; zurückgezogene Artikel bleiben draußen."
+            },
+            "d4": {
+                "t": "Lektionen",
+                "r": "Die Studie wird zu Lektionen, die immer zeigen statt nur erzählen.",
+                "d": "3D-Szene, Illustration in Schichten, Schaltungsaufbau, Diagramm oder gezeichnete Mathematik, was zum Thema passt, immer neben der Frage."
+            },
+            "d5": {
+                "t": "Test",
+                "r": "Du kommst nur weiter, wenn du zeigst, dass du es gelernt hast.",
+                "d": "In den Lernräumen öffnet sich jedes Thema erst, wenn der Test zum vorherigen bestanden ist. Zusehen schaltet nichts frei: Ein Prüfer verlangt die Antwort."
+            },
+            "d6": {
+                "t": "Abgabe",
+                "r": "Am Ende gibst du ab: eine Arbeit, ein Projekt, einen Code.",
+                "d": "Der Code läuft in einer isolierten Umgebung. Die Arbeit kommt formatiert heraus und durchläuft Prüfungen von Methode, Statistik und Zahlen, bevor sie angenommen wird."
+            },
+            "d7": {
+                "t": "Nachweis",
+                "r": "Was du gezeigt hast, wird ein Nachweis, den jeder prüfen kann.",
+                "d": "Er wird in einem öffentlichen Netzwerk eingetragen. Und das Gedächtnis behält, was du schon beherrschst, verknüpft mit den Ursprungswerken, damit die nächste Studie dort beginnt, wo diese aufgehört hat."
+            }
+        },
         "anel_pasta": {
             "rotulo": "Vom Lernring zur Projektmappe",
             "pausar": "Animation anhalten",
             "continuar": "Animation fortsetzen",
-            "projeto": "Automatischer Garten",
-            "projeto_curto": "Garten",
-            "documento": "Studie",
-            "pasta_conteudo": "Studie, Foto und Link",
+            "projeto": "Arbeit",
+            "projeto_curto": "Deine Idee",
+            "documento": "Forschung",
+            "pasta_conteudo": "Studie, Forschung und der Nachweis, dass du lieferst.",
             "fases": {
                 "fundamento": "Grundlagen",
                 "prova": "Machbarkeit",
@@ -645,40 +687,47 @@
                 "final": "Finale"
             },
             "licoes": {
-                "solo": "Boden",
-                "agua": "Wasser",
-                "plantas": "Pflanzen",
-                "energia": "Energie",
-                "sensor": "Sensor",
-                "bomba": "Pumpe",
-                "prototipo": "Prototyp",
+                "conceitos": "Konzepte",
+                "fontes": "Quellen",
+                "termos": "Begriffe",
+                "exemplos": "Beispiele",
+                "exercicio": "Übung",
+                "simulacao": "Simulation",
+                "teste": "Test",
+                "projeto": "Projekt",
                 "montagem": "Aufbau",
-                "codigo": "Code",
-                "testes": "Tests",
-                "instalacao": "Einbau",
-                "relatorio": "Bericht"
+                "revisao": "Prüfung",
+                "entrega": "Abgabe",
+                "credencial": "Nachweis"
             },
             "etapas": {
                 "anel": {
                     "titulo": "Deine Idee wird ein Ring",
-                    "texto": "Jedes Stück ist eine Lektion, die du zum Bauen brauchst."
+                    "texto": "Zaeon zerlegt jedes Thema in vier Phasen und zwölf Lektionen."
                 },
                 "licoes": {
                     "titulo": "Du lernst und füllst ihn",
                     "texto": "Lektionen leuchten auf, wenn du sie verstanden hast."
                 },
                 "produto": {
-                    "titulo": "Aus Lernen wird ein Produkt",
-                    "texto": "Das Gelernte wird gebaut, mit Foto vom Ergebnis."
+                    "titulo": "Jede Lektion von innen",
+                    "texto": "Ein Bild, eine Frage und die Quelle, geprüft, bevor sie dich erreichen."
                 },
                 "link": {
                     "titulo": "Jeder kann es prüfen",
                     "texto": "Deine Abgabe bekommt einen Link, der deine Arbeit zeigt."
                 },
                 "pasta": {
-                    "titulo": "Alles in einer Mappe",
-                    "texto": "Studie, Foto und Link zusammen, bereit zum Vorzeigen."
+                    "titulo": "Alles versiegelt in einem Ordner",
+                    "texto": "Studie, Forschung und ein Link, den jeder prüfen kann."
                 }
+            },
+            "cartao": {
+                "titulo": "Studie",
+                "visual": "Bild",
+                "pergunta": "Frage",
+                "fonte": "Quelle",
+                "conferido": "Geprüft"
             }
         },
         "knowledge_cards": {
@@ -1071,6 +1120,9 @@
             "termo_9": "erkundet",
             "termo_10": "erweitert",
             "termo_11": "geteilt",
+            "termo_12": "privat gehalten",
+            "principal_linha": "Hier ist Wissen",
+            "principal_termo": "Geld",
             "chat": "Chat starten",
             "conta": "Konto erstellen"
         }

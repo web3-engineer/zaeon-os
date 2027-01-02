@@ -1,5 +1,6 @@
 "use client";
 
+import { CICLO_MS, PRESSA, noCiclo } from "@/lib/ui/cicloFundo";
 import React, { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import {
@@ -184,8 +185,8 @@ const StarBackground: React.FC<{ central?: boolean }> = ({ central = false }) =>
         const draw = (agora: number) => {
             if (central) {
                 const tempo = animacaoDaCena?.currentTime;
-                const cicloFundo = (typeof tempo === "number" ? tempo : agora - inicio) % 83000;
-                if (document.hidden || canvas.closest("[data-fundo-pausado]") || cicloFundo < 53500 || cicloFundo > 74500) {
+                const cicloFundo = (typeof tempo === "number" ? tempo : agora - inicio) % CICLO_MS;
+                if (document.hidden || canvas.closest("[data-fundo-pausado]") || cicloFundo < noCiclo(53500) || cicloFundo > noCiclo(74500)) {
                     ultimo = 0;
                     esperaCena = window.setTimeout(() => { animationId = requestAnimationFrame(draw); }, 250);
                     return;
@@ -206,8 +207,8 @@ const StarBackground: React.FC<{ central?: boolean }> = ({ central = false }) =>
             if (central) {
                 ctx.clearRect(0, 0, width, height);
                 const tempoCena = animacaoDaCena?.currentTime;
-                const tempoDoFundo = (typeof tempoCena === "number" ? tempoCena : agora - inicio) % 83000;
-                ciclo = Math.max(0, tempoDoFundo - 55000);
+                const tempoDoFundo = (typeof tempoCena === "number" ? tempoCena : agora - inicio) % CICLO_MS;
+                ciclo = Math.max(0, tempoDoFundo * PRESSA - 55000);   // o roteiro interno segue em tempo do desenho original
             } else {
                 fundo(fatorLerp(RASTRO, passo));
                 relogio = avancarFaseSemGlobo(relogio, passo);

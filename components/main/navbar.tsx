@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import logoPng from "@/app/zaeon-name.png";
+import LogoZaeonVetor from "./LogoZaeonVetor";
 import ThemeToggle from "@/components/sub/ThemeToggle";
 import ConfigMenu from "@/components/sub/ConfigMenu";
 import { ehRotaImersiva } from "@/lib/ui/loungeHub";
@@ -189,7 +189,7 @@ export const Navbar = () => {
         <div className="w-full zaeon-borda flex items-center justify-between">
 
           <Link href="/" className="flex min-h-[44px] items-center transition-opacity hover:opacity-80">
-            <Image src={logoPng} alt="Zaeon" width={220} height={100} priority className="h-9 [@media(max-height:500px)_and_(pointer:coarse)]:h-7 w-auto invert dark:invert-0" />
+            <LogoZaeonVetor recorte="barra" role="img" aria-label="Zaeon" className="my-[0.6875rem] h-[0.875rem] [@media(max-height:500px)_and_(pointer:coarse)]:my-2 [@media(max-height:500px)_and_(pointer:coarse)]:h-3 w-auto text-slate-900 dark:text-white" />
           </Link>
 
           <nav aria-label={t("siteNav.site")} className="hidden lg:flex items-center gap-7">

@@ -9,6 +9,7 @@ import ProjetoVencedor from "./ProjetoVencedor";
 import EstudoAnatomiaLanding from "./EstudoAnatomiaLanding";
 import particulas from "@/components/sub/hero-aquario.module.css";
 import AnelPasta from "./AnelPasta";
+import EscadaEstudo from "./EscadaEstudo";
 import { Rotulo, TituloSecao } from "@/components/layout/secao";
 
 // --- TICKER DE PATROCINADORES ---
@@ -167,8 +168,9 @@ function SubtituloEstudos() {
 export function TituloConhecimento() {
     const { t } = useTranslation();
     return (
-        <div id="como-funciona" className="zaeon-borda scroll-mt-28 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 md:pb-0 md:pt-16">
+        <div id="como-funciona" className="zaeon-borda scroll-mt-28 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 md:pb-8 md:pt-16">
             <TituloSecao className="mx-auto !mt-0 text-balance text-center font-display !text-[clamp(1.4rem,5.1vw,2rem)] md:!text-[3.125rem]" forte={t("landing.knowledge_title", { defaultValue: "" })} />
+            <p className="mx-auto mt-3 max-w-2xl text-balance text-center text-[clamp(1.05rem,1.9vw,1.5rem)] font-medium leading-snug text-slate-700 dark:text-white/80 md:mt-4">{t("landing.anatomia_amostra.saber")}</p>
         </div>
     );
 }
@@ -176,6 +178,7 @@ export function TituloConhecimento() {
 export default function Encryption() {
     return (
         <div className="w-full relative">
+            <EscadaEstudo />
             <section className="relative z-[30] w-full overflow-x-clip bg-transparent pb-12 pt-5 md:pb-16 md:pt-0">
                 <div className="zaeon-borda">
 
