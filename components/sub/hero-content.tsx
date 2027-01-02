@@ -14,6 +14,8 @@ import styles from "./hero-aquario.module.css";
 import LiquidGlassButton from "@/components/ui/LiquidGlassButton";
 import CiclosAquario from "./CiclosAquario";
 import MarCardumes from "./MarCardumes";
+import InterludioNeural from "./InterludioNeural";
+import MatrixVeu from "./MatrixVeu";
 
 /** o botão do cyberespaço (lá embaixo, em cima do módulo) pede o login daqui quando a pessoa está deslogada */
 export const EVENTO_ABRIR_LOGIN = "zaeon:abrir-login";
@@ -25,23 +27,37 @@ const CHAT_ROTA = "/research-lab?tab=sala-de-estudos&estudo=chat";
 /** o GAME: o cyberespaço — a rota já abre a sessão em jogo (sem menu). Sem conta, o botão abre o login, que volta direto pra cá. */
 const GAME_ROTA = "/lounge-cosmico";
 
+/** quantas palavras-chave giram nas frases secundárias (termo_0 … termo_12) */
+const TERMOS = 13;
+/** quanto a frase principal fica na tela antes de se desfazer (ms) */
+const TEMPO_DA_PRINCIPAL = 4200;
+
 export default function HeroPage() {
   const { t } = useTranslation();
   const { status } = useSession();
   const router = useRouter();
   const modoLeve = useModoLeve();
 
-  const [palavra, setPalavra] = useState(0);
+  // −1 = a frase principal ("Onde o conhecimento é dinheiro"), a primeira que todo mundo vê. Ela se desfaz e dá
+  // lugar às secundárias, que só trocam a palavra-chave. Com "reduzir movimento" fica a principal, parada.
+  const [palavra, setPalavra] = useState(-1);
+  const [desfazendo, setDesfazendo] = useState(false);
   useEffect(() => {
     const movimento = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer: number | undefined;
+    let timer: number | undefined, sair: number | undefined, trocar: number | undefined;
+    const limpar = () => { window.clearInterval(timer); window.clearTimeout(sair); window.clearTimeout(trocar); };
     const sincronizar = () => {
-      window.clearInterval(timer);
-      if (!movimento.matches) timer = window.setInterval(() => setPalavra((i) => (i + 1) % 12), 2100);
+      limpar();
+      if (movimento.matches) { setDesfazendo(false); setPalavra(-1); return; }
+      sair = window.setTimeout(() => setDesfazendo(true), TEMPO_DA_PRINCIPAL);
+      trocar = window.setTimeout(() => {
+        setDesfazendo(false); setPalavra(0);
+        timer = window.setInterval(() => setPalavra((i) => (i + 1) % TERMOS), 2100);
+      }, TEMPO_DA_PRINCIPAL + 750);
     };
     sincronizar();
     movimento.addEventListener("change", sincronizar);
-    return () => { window.clearInterval(timer); movimento.removeEventListener("change", sincronizar); };
+    return () => { limpar(); movimento.removeEventListener("change", sincronizar); };
   }, []);
   const [mensagem, setMensagem] = useState("");
   const [showChatbox, setShowChatbox] = useState(false);
@@ -83,6 +99,8 @@ export default function HeroPage() {
       <div ref={fundo} data-fundo-hero="" className={styles.oceano} aria-hidden="true">
         <CiclosAquario />
         <MarCardumes leve />
+        <InterludioNeural />
+        <MatrixVeu />
       </div>
 
       <motion.div
@@ -101,8 +119,14 @@ export default function HeroPage() {
           className="relative flex flex-col items-center justify-center"
         >
             <h1 className="text-[clamp(2.25rem,5.2vw,4.75rem)] font-[family-name:var(--font-space)] font-semibold tracking-[-0.02em] text-slate-900 dark:text-white leading-[1.08] z-10 relative">
-              <span className="sr-only">{t("landing.hero_principal.linha")} {t("landing.hero_principal.termo_0")}</span>
-              <span aria-hidden="true">
+              <span className="sr-only">{t("landing.hero_principal.principal_linha")} {t("landing.hero_principal.principal_termo")}</span>
+              {palavra < 0 ? (
+              <span aria-hidden="true" className={`block ${styles.frasePrincipal} ${desfazendo ? styles.fraseDesfaz : ""}`}>
+                {t("landing.hero_principal.principal_linha")}
+                <span className="block text-cyan-600 dark:text-[#67d8f2]">{t("landing.hero_principal.principal_termo")}</span>
+              </span>
+              ) : (
+              <span aria-hidden="true" className={`block ${styles.fraseSecundaria}`}>
                 {t("landing.hero_principal.linha")}
                 <span className={`block text-cyan-600 dark:text-[#67d8f2] ${styles.palavraParticulas}`}>
                   <span key={palavra} className={styles.termoParticulas}>{t(`landing.hero_principal.termo_${palavra}`)}</span>
@@ -111,6 +135,7 @@ export default function HeroPage() {
                   </span>
                 </span>
               </span>
+              )}
             </h1>
 
         </motion.div>

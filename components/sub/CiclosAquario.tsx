@@ -1,6 +1,5 @@
 import StarBackground from "@/components/main/star-background";
 import BuracoNegroLanding from "./BuracoNegroLanding";
-import Borboletas from "./Borboletas";
 import styles from "./hero-aquario.module.css";
 
 const nos = [
@@ -26,7 +25,6 @@ export default function CiclosAquario() {
         </div>
         <StarBackground central />
       </div>
-      <Borboletas />
       <div className={styles.anatomia}>
         <div className={styles.corpoAnatomico}>
           <i className={styles.anatomiaFrente} />

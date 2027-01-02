@@ -630,6 +630,61 @@
         "success_message": "Credentials Updated"
     },
     "landing": {
+        "escada": {
+            "titulo": "From a topic to a finished study, step by step.",
+            "sub": "You write the topic. Zaeon climbs the stairs on its own and you follow every step.",
+            "aprofundar": "Go deeper",
+            "pecas": "Parts behind this step",
+            "d1": {
+                "t": "Question",
+                "r": "You write what you want to learn, in one sentence.",
+                "d": "Zaeon works out the field, the level and the format: study, research, project or code. That decides which parts join the next steps."
+            },
+            "d2": {
+                "t": "Sources",
+                "r": "It looks for papers, books and what you already saved.",
+                "d": "The search covers eight academic databases and the web, with duplicates removed. Scanned PDFs are read too. Retracted papers stay out and preprints are flagged."
+            },
+            "d3": {
+                "t": "Outline",
+                "r": "The content becomes an introduction, chapters, lessons and questions.",
+                "d": "Each lesson has a goal and a question that tests what matters. The whole study appears as a tree, from basic to advanced."
+            },
+            "d4": {
+                "t": "Visual",
+                "r": "Every lesson shows what it explains.",
+                "d": "A 3D scene, a layered illustration, an electronics build, a diagram or drawn math. Zaeon picks the form by subject, and the visual follows the question."
+            },
+            "d5": {
+                "t": "Proof",
+                "r": "Nothing reaches you unchecked.",
+                "d": "Code runs in an isolated environment. A council of models checks each claim against the references. What does not hold is shown as an assumption."
+            },
+            "d6": {
+                "t": "Delivery",
+                "r": "The study arrives ready to study and share.",
+                "d": "You study on the ring, listen in Zaeon's voice and invite friends with a link. What you finish becomes a verifiable credential on a public network."
+            },
+            "d7": {
+                "t": "Evolution",
+                "r": "Each study makes Zaeon better for the next one.",
+                "d": "Memory keeps what you already learned, tied to the works it came from. Routing is reviewed every night. Each part is a module: a better one comes in and the rest keeps working."
+            },
+            "pilares": {
+                "evolui": {
+                    "t": "Improves on its own",
+                    "d": "It learns from each study and reviews its own choices every night."
+                },
+                "modular": {
+                    "t": "Built from modules",
+                    "d": "Search, reading, drawing, voice and checking are open parts that can be swapped without stopping the rest."
+                },
+                "didatica": {
+                    "t": "Teaches any field",
+                    "d": "Health, sciences, humanities, technology: the same path, with the right visual for each subject."
+                }
+            }
+        },
         "anel_pasta": {
             "rotulo": "From the study ring to the project folder",
             "pausar": "Pause the animation",
@@ -1071,6 +1126,9 @@
             "termo_9": "explored",
             "termo_10": "expanded",
             "termo_11": "shared",
+            "termo_12": "private",
+            "principal_linha": "Where knowledge is",
+            "principal_termo": "money",
             "chat": "Start chat",
             "conta": "Create my account"
         }

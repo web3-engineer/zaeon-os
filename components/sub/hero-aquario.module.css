@@ -329,7 +329,7 @@
 .camadaMarinha {
   position: absolute;
   inset: 0;
-  animation: revelar-mar 83s ease-in-out infinite;
+  animation: revelar-mar 54s ease-in-out infinite;
 }
 
 .ciclos { z-index: 1; }
@@ -346,7 +346,7 @@
 .dnaOriginal {
   position: absolute;
   inset: 0;
-  animation: mostrar-dna 83s ease-in-out infinite;
+  animation: mostrar-dna 54s ease-in-out infinite;
 }
 
 @keyframes mostrar-dna {
@@ -381,7 +381,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  animation: retirar-vidro 83s linear infinite;
+  animation: retirar-vidro 54s linear infinite;
   background: linear-gradient(118deg, transparent 14%, #e7f3ff1c 30%, transparent 47%, #e7f3ff12 79%, transparent 91%);
 }
 
@@ -389,7 +389,7 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  animation: revelar-cosmos 83s linear infinite;
+  animation: revelar-cosmos 54s linear infinite;
   overflow: hidden;
   background:
     radial-gradient(ellipse at 80% 36%, #3a28674a, transparent 55%),
@@ -418,7 +418,7 @@
   left: 86%;
   transform: translate(-50%, -50%);
   isolation: isolate;
-  animation: sair-portal 83s linear infinite;
+  animation: sair-portal 54s linear infinite;
 }
 
 @keyframes sair-portal {
@@ -429,7 +429,7 @@
 .dnaOriginal canvas {
   position: relative;
   transform-origin: 50% 27%;
-  animation: nascer-dna 83s ease-in-out infinite;
+  animation: nascer-dna 54s ease-in-out infinite;
 }
 
 @keyframes nascer-dna {
@@ -444,7 +444,7 @@
 
 /* Preserve the headline contrast when the light theme enters the dark sky. */
 :global(html:not(.dark)) .aquario h1 {
-  animation: contraste-cosmos 83s linear infinite;
+  animation: contraste-cosmos 54s linear infinite;
 }
 
 @keyframes contraste-cosmos {
@@ -462,7 +462,7 @@
   inset: 0;
   opacity: 0;
   overflow: hidden;
-  animation: revelar-atomos 83s ease-in-out infinite;
+  animation: revelar-atomos 54s ease-in-out infinite;
 }
 
 .mapaAtomico {
@@ -474,7 +474,7 @@
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
   mask-image: radial-gradient(#000 20%, #000a 48%, transparent 71%);
-  animation: ampliar-atomos 83s linear infinite;
+  animation: ampliar-atomos 54s linear infinite;
 }
 
 .mapaAtomico i {
@@ -527,7 +527,7 @@
   inset: 0;
   overflow: hidden;
   opacity: 0;
-  animation: revelar-anatomia 83s ease-in-out infinite;
+  animation: revelar-anatomia 54s ease-in-out infinite;
   background: radial-gradient(ellipse at 50% 27%, #102e45b0, transparent 64%);
 }
 
@@ -538,7 +538,7 @@
   height: min(70vh, 38rem);
   aspect-ratio: 17 / 24;
   transform-origin: 50% 27%;
-  animation: aproximar-anatomia 83s ease-in-out infinite, dissolver-corpo 83s linear infinite;
+  animation: aproximar-anatomia 54s ease-in-out infinite, dissolver-corpo 54s linear infinite;
 }
 
 @keyframes revelar-anatomia {
@@ -564,7 +564,7 @@
   aspect-ratio: 1;
   background: url("/models/coracao-landing-fundo.webp") center / contain no-repeat;
   opacity: 0;
-  animation: revelar-coracao 83s ease-in-out infinite, batimento 1.12s ease-in-out infinite;
+  animation: revelar-coracao 54s ease-in-out infinite, batimento 1.12s ease-in-out infinite;
 }
 
 @keyframes dissolver-corpo {
@@ -598,7 +598,7 @@
   aspect-ratio: 1;
   background: url("/models/cerebro-landing-fundo.webp") center / contain no-repeat;
   opacity: 0;
-  animation: aproximar-cerebro 83s ease-in-out infinite;
+  animation: aproximar-cerebro 54s ease-in-out infinite;
 }
 
 @keyframes aproximar-cerebro {
@@ -649,17 +649,17 @@
 
 .corpoAnatomico .anatomiaFrente {
   background-image: url("/models/anatomia-landing-fundo.webp");
-  animation: anatomia-frente 83s linear infinite;
+  animation: anatomia-frente 54s linear infinite;
 }
 
 .corpoAnatomico .anatomiaTresQuartos {
   background-image: url("/models/anatomia-landing-tres-quartos-fundo.webp");
-  animation: anatomia-tres-quartos 83s linear infinite;
+  animation: anatomia-tres-quartos 54s linear infinite;
 }
 
 .corpoAnatomico .anatomiaPerfil {
   background-image: url("/models/anatomia-landing-perfil-fundo.webp");
-  animation: anatomia-perfil 83s linear infinite;
+  animation: anatomia-perfil 54s linear infinite;
 }
 
 @keyframes anatomia-frente {
@@ -689,7 +689,7 @@
   overflow: hidden;
   opacity: 0;
   background: linear-gradient(#76bced, #b8e2ff 72%, #d8efff);
-  animation: mostrar-natureza 83s ease-in-out infinite;
+  animation: mostrar-natureza 54s ease-in-out infinite;
 }
 :global(.dark) .natureza { background: linear-gradient(#153558, #397ab0 72%, #87bddb); }
 
@@ -709,13 +709,13 @@
   bottom: 3%;
   left: 50%;
   transform: translateX(-50%);
-  animation: mergulhar-na-copa 83s ease-in-out infinite;
+  animation: mergulhar-na-copa 54s ease-in-out infinite;
 }
 
 .arvoreNatureza g { transform-box: view-box; transform-origin: 50% 93%; }
-.semente { animation: aparecer-semente 83s linear infinite; }
-.broto { animation: crescer-broto 83s linear infinite; }
-.arvoreAdulta { animation: crescer-arvore 83s ease-in-out infinite; }
+.semente { animation: aparecer-semente 54s linear infinite; }
+.broto { animation: crescer-broto 54s linear infinite; }
+.arvoreAdulta { animation: crescer-arvore 54s ease-in-out infinite; }
 .trajetoriaBorboleta {
   position: absolute;
   top: 66%;
@@ -821,7 +821,7 @@
 /* O relógio do mar continua, mas seus detalhes param nas cenas em que estão invisíveis. */
 .camadaMarinha {
   --mar-em-movimento: running;
-  animation: revelar-mar 83s ease-in-out infinite, atividade-mar 83s step-end infinite;
+  animation: revelar-mar 54s ease-in-out infinite, atividade-mar 54s step-end infinite;
 }
 .camadaMarinha :is(.cardume, .peixe, .reflexos, .algas i, .bolhas span),
 .camadaMarinha .peixe::before,
@@ -860,7 +860,7 @@
 .natureza::after { display: none; }
 .dnaOriginal, :global(.dark) .dnaOriginal { background: none; box-shadow: none; }
 .dnaOriginal::after { display: none; }
-.redeNeural { position: absolute; inset: 0; width: 100%; height: 100%; color: #168ba0; opacity: 0; animation: sinapses-cerebro 83s ease-in-out infinite; }
+.redeNeural { position: absolute; inset: 0; width: 100%; height: 100%; color: #168ba0; opacity: 0; animation: sinapses-cerebro 54s ease-in-out infinite; }
 :global(.dark) .redeNeural { color: #83edff; }
 .sinapses { fill: none; stroke: currentColor; stroke-width: .12; opacity: .65; }
 .neuronio { fill: none; stroke: currentColor; stroke-width: .14; transform-box: fill-box; transform-origin: center; animation: impulso-neural 4.8s ease-in-out infinite; }
@@ -910,7 +910,7 @@
 
 /* O DNA se dissipa enquanto o portal entra; o zoom conduz suavemente aos átomos. */
 .mapaAtomico { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.buracoNegro { animation: viagem-buraco-negro 83s ease-in-out infinite; }
+.buracoNegro { animation: viagem-buraco-negro 54s ease-in-out infinite; }
 @keyframes revelar-cosmos {
   0%, 72.5% { opacity: 0; }
   77%, 81.5% { opacity: 1; }
@@ -935,3 +935,21 @@
 }
 
 @keyframes mostrar-dna { 0%, 67.5%, 96.3853%, 100% { opacity: 0; } 68.5% { opacity: .36; } 69.5%, 84.9399% { opacity: 1; } 88.5539% { opacity: 0; } }
+
+/* A frase principal do topo se desfaz e dá lugar às secundárias. */
+.fraseDesfaz { animation: desfazer-frase .75s ease-in forwards; }
+.fraseSecundaria { animation: surgir-frase .6s ease-out both; }
+@keyframes desfazer-frase {
+  to { opacity: 0; filter: blur(12px); letter-spacing: .06em; transform: scale(1.04); }
+}
+@keyframes surgir-frase {
+  from { opacity: 0; filter: blur(8px); }
+}
+@media (prefers-reduced-motion: reduce) { .fraseDesfaz, .fraseSecundaria { animation: none; } }
+
+/* O mergulho no cérebro (InterludioNeural) roda com o ciclo das cenas parado; depois segue de onde parou. */
+.oceano[data-interludio] *,
+.oceano[data-interludio] *::before,
+.oceano[data-interludio] *::after {
+  animation-play-state: paused;
+}

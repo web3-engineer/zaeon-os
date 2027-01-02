@@ -630,6 +630,61 @@
         "success_message": "Informations d'identification mises à jour"
     },
     "landing": {
+        "escada": {
+            "titulo": "Du sujet à l'étude prête, marche après marche.",
+            "sub": "Vous écrivez le sujet. Zaeon monte l'escalier seule et vous suivez chaque marche.",
+            "aprofundar": "Approfondir",
+            "pecas": "Pièces de cette marche",
+            "d1": {
+                "t": "Question",
+                "r": "Vous écrivez ce que vous voulez apprendre, en une phrase.",
+                "d": "Zaeon identifie le domaine, le niveau et le format : étude, recherche, projet ou code. Cela décide des pièces qui entrent dans les marches suivantes."
+            },
+            "d2": {
+                "t": "Sources",
+                "r": "Elle cherche des articles, des livres et ce que vous avez déjà gardé.",
+                "d": "La recherche parcourt huit bases académiques et le web, sans doublons. Les PDF scannés sont lus aussi. Les articles rétractés sont écartés et les prépublications signalées."
+            },
+            "d3": {
+                "t": "Plan",
+                "r": "Le contenu devient introduction, chapitres, leçons et questions.",
+                "d": "Chaque leçon a un objectif et une question qui teste l'essentiel. L'étude entière apparaît comme un arbre, du plus simple au plus avancé."
+            },
+            "d4": {
+                "t": "Visuel",
+                "r": "Chaque leçon montre ce qu'elle explique.",
+                "d": "Scène 3D, illustration en couches, montage électronique, diagramme ou mathématiques dessinées. Zaeon choisit la forme selon le sujet, et le visuel accompagne la question."
+            },
+            "d5": {
+                "t": "Preuve",
+                "r": "Rien ne vous parvient sans vérification.",
+                "d": "Le code s'exécute dans un environnement isolé. Un conseil de modèles vérifie chaque affirmation avec les références. Ce qui ne tient pas est marqué comme hypothèse."
+            },
+            "d6": {
+                "t": "Remise",
+                "r": "L'étude arrive prête à étudier et à partager.",
+                "d": "Vous étudiez sur l'anneau, écoutez avec la voix de Zaeon et invitez des amis par un lien. Ce que vous terminez devient un titre vérifiable sur un réseau public."
+            },
+            "d7": {
+                "t": "Évolution",
+                "r": "Chaque étude rend Zaeon meilleure pour la suivante.",
+                "d": "La mémoire garde ce que vous avez déjà appris, relié aux œuvres d'origine. Le routage est revu chaque nuit. Chaque pièce est un module : une meilleure arrive et le reste continue de fonctionner."
+            },
+            "pilares": {
+                "evolui": {
+                    "t": "Évolue seule",
+                    "d": "Elle apprend de chaque étude et revoit ses propres choix chaque nuit."
+                },
+                "modular": {
+                    "t": "Faite de modules",
+                    "d": "Recherche, lecture, dessin, voix et vérification sont des pièces ouvertes qu'on remplace sans arrêter le reste."
+                },
+                "didatica": {
+                    "t": "Enseigne tout domaine",
+                    "d": "Santé, sciences exactes, sciences humaines, technologie : le même chemin, avec le bon visuel pour chaque sujet."
+                }
+            }
+        },
         "anel_pasta": {
             "rotulo": "De l’anneau d’étude au dossier du projet",
             "pausar": "Mettre l’animation en pause",
@@ -1071,6 +1126,9 @@
             "termo_9": "exploré",
             "termo_10": "approfondi",
             "termo_11": "partagé",
+            "termo_12": "privé",
+            "principal_linha": "Là où le savoir est",
+            "principal_termo": "de l'argent",
             "chat": "Démarrer la discussion",
             "conta": "Créer mon compte"
         }

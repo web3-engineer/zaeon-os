@@ -9,6 +9,7 @@ import ProjetoVencedor from "./ProjetoVencedor";
 import EstudoAnatomiaLanding from "./EstudoAnatomiaLanding";
 import particulas from "@/components/sub/hero-aquario.module.css";
 import AnelPasta from "./AnelPasta";
+import EscadaEstudo from "./EscadaEstudo";
 import { Rotulo, TituloSecao } from "@/components/layout/secao";
 
 // --- TICKER DE PATROCINADORES ---
@@ -176,6 +177,7 @@ export function TituloConhecimento() {
 export default function Encryption() {
     return (
         <div className="w-full relative">
+            <EscadaEstudo />
             <section className="relative z-[30] w-full overflow-x-clip bg-transparent pb-12 pt-5 md:pb-16 md:pt-0">
                 <div className="zaeon-borda">
 

@@ -630,6 +630,61 @@
         "success_message": "Anmeldeinformationen aktualisiert"
     },
     "landing": {
+        "escada": {
+            "titulo": "Vom Thema zur fertigen Studie, Stufe für Stufe.",
+            "sub": "Du schreibst das Thema. Zaeon steigt die Treppe allein hinauf und du verfolgst jede Stufe.",
+            "aprofundar": "Vertiefen",
+            "pecas": "Bausteine dieser Stufe",
+            "d1": {
+                "t": "Frage",
+                "r": "Du schreibst in einem Satz, was du lernen willst.",
+                "d": "Zaeon erkennt Fachgebiet, Niveau und Format: Studie, Recherche, Projekt oder Code. Das entscheidet, welche Bausteine in den nächsten Stufen dazukommen."
+            },
+            "d2": {
+                "t": "Quellen",
+                "r": "Sie sucht Artikel, Bücher und das, was du schon gespeichert hast.",
+                "d": "Die Suche läuft über acht wissenschaftliche Datenbanken und das Web, ohne Dubletten. Auch gescannte PDFs werden gelesen. Zurückgezogene Artikel bleiben außen vor, Preprints werden markiert."
+            },
+            "d3": {
+                "t": "Ablauf",
+                "r": "Aus dem Inhalt werden Einleitung, Kapitel, Lektionen und Fragen.",
+                "d": "Jede Lektion hat ein Ziel und eine Frage, die das Wesentliche prüft. Die ganze Studie erscheint als Baum, von den Grundlagen bis zum Fortgeschrittenen."
+            },
+            "d4": {
+                "t": "Bild",
+                "r": "Jede Lektion zeigt, was sie erklärt.",
+                "d": "3D-Szene, Illustration in Schichten, Elektronikaufbau, Diagramm oder gezeichnete Mathematik. Zaeon wählt die Form nach dem Thema, und das Bild begleitet die Frage."
+            },
+            "d5": {
+                "t": "Prüfung",
+                "r": "Nichts erreicht dich ungeprüft.",
+                "d": "Code läuft in einer isolierten Umgebung. Ein Rat aus Modellen prüft jede Aussage anhand der Quellen. Was nicht standhält, wird als Annahme markiert."
+            },
+            "d6": {
+                "t": "Übergabe",
+                "r": "Die Studie kommt fertig zum Lernen und Teilen an.",
+                "d": "Du lernst am Ring, hörst mit Zaeons Stimme zu und lädst Freunde per Link ein. Was du abschließt, wird zu einem überprüfbaren Nachweis in einem öffentlichen Netzwerk."
+            },
+            "d7": {
+                "t": "Entwicklung",
+                "r": "Jede Studie macht Zaeon besser für die nächste.",
+                "d": "Das Gedächtnis bewahrt, was du schon gelernt hast, verknüpft mit den Ursprungswerken. Das Routing wird jede Nacht überprüft. Jeder Baustein ist ein Modul: Ein besserer kommt hinzu und der Rest läuft weiter."
+            },
+            "pilares": {
+                "evolui": {
+                    "t": "Entwickelt sich selbst",
+                    "d": "Sie lernt aus jeder Studie und überprüft jede Nacht ihre eigenen Entscheidungen."
+                },
+                "modular": {
+                    "t": "Aus Modulen gebaut",
+                    "d": "Suche, Lesen, Zeichnen, Stimme und Prüfung sind offene Bausteine, die sich tauschen lassen, ohne den Rest anzuhalten."
+                },
+                "didatica": {
+                    "t": "Lehrt jedes Fach",
+                    "d": "Gesundheit, Naturwissenschaften, Geisteswissenschaften, Technik: derselbe Weg, mit dem passenden Bild für jedes Thema."
+                }
+            }
+        },
         "anel_pasta": {
             "rotulo": "Vom Lernring zur Projektmappe",
             "pausar": "Animation anhalten",
@@ -1071,6 +1126,9 @@
             "termo_9": "erkundet",
             "termo_10": "erweitert",
             "termo_11": "geteilt",
+            "termo_12": "privat gehalten",
+            "principal_linha": "Hier ist Wissen",
+            "principal_termo": "Geld",
             "chat": "Chat starten",
             "conta": "Konto erstellen"
         }

@@ -630,6 +630,61 @@
         "success_message": "Credenciales actualizadas"
     },
     "landing": {
+        "escada": {
+            "titulo": "Del tema al estudio listo, escalón por escalón.",
+            "sub": "Tú escribes el tema. Zaeon sube la escalera sola y tú sigues cada escalón.",
+            "aprofundar": "Profundizar",
+            "pecas": "Piezas de este escalón",
+            "d1": {
+                "t": "Pregunta",
+                "r": "Escribes lo que quieres aprender, en una frase.",
+                "d": "Zaeon identifica el área, el nivel y el formato: estudio, investigación, proyecto o código. Eso decide qué piezas entran en los siguientes escalones."
+            },
+            "d2": {
+                "t": "Fuentes",
+                "r": "Busca artículos, libros y lo que ya guardaste.",
+                "d": "La búsqueda recorre ocho bases académicas y la web, sin duplicados. También lee PDF escaneados. Los artículos retractados quedan fuera y los preprints se marcan."
+            },
+            "d3": {
+                "t": "Guion",
+                "r": "El contenido se convierte en introducción, capítulos, lecciones y preguntas.",
+                "d": "Cada lección tiene un objetivo y una pregunta que evalúa lo importante. El estudio completo aparece como un árbol, de lo básico a lo avanzado."
+            },
+            "d4": {
+                "t": "Visual",
+                "r": "Cada lección muestra lo que explica.",
+                "d": "Escena 3D, ilustración por capas, montaje de electrónica, diagrama o matemática dibujada. Zaeon elige la forma según el tema, y lo visual acompaña la pregunta."
+            },
+            "d5": {
+                "t": "Prueba",
+                "r": "Nada te llega sin ser verificado.",
+                "d": "El código se ejecuta en un entorno aislado. Un consejo de modelos verifica cada afirmación con las referencias. Lo que no cierra aparece marcado como suposición."
+            },
+            "d6": {
+                "t": "Entrega",
+                "r": "El estudio llega listo para estudiar y compartir.",
+                "d": "Estudias en el anillo, escuchas con la voz de Zaeon e invitas a amigos con un enlace. Lo que terminas se convierte en credencial verificable en una red pública."
+            },
+            "d7": {
+                "t": "Evolución",
+                "r": "Cada estudio deja a Zaeon mejor para el siguiente.",
+                "d": "La memoria guarda lo que ya aprendiste, ligado a las obras de origen. El enrutamiento se revisa cada noche. Cada pieza es un módulo: entra una mejor y el resto sigue funcionando."
+            },
+            "pilares": {
+                "evolui": {
+                    "t": "Evoluciona sola",
+                    "d": "Aprende con cada estudio y revisa sus propias decisiones cada noche."
+                },
+                "modular": {
+                    "t": "Hecha de módulos",
+                    "d": "Búsqueda, lectura, dibujo, voz y verificación son piezas abiertas que se cambian sin detener el resto."
+                },
+                "didatica": {
+                    "t": "Enseña cualquier área",
+                    "d": "Salud, ciencias exactas, humanidades, tecnología: el mismo camino, con lo visual adecuado para cada tema."
+                }
+            }
+        },
         "anel_pasta": {
             "rotulo": "Del anillo de estudio a la carpeta del proyecto",
             "pausar": "Pausar la animación",
@@ -1071,6 +1126,9 @@
             "termo_9": "explora",
             "termo_10": "amplía",
             "termo_11": "comparte",
+            "termo_12": "mantiene privado",
+            "principal_linha": "Donde el conocimiento es",
+            "principal_termo": "dinero",
             "chat": "Iniciar chat",
             "conta": "Crear mi cuenta"
         }
